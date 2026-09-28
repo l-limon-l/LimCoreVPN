@@ -136,7 +136,7 @@ fun SubscriptionEditSheet(
     var title by rememberSaveable { mutableStateOf(base.customName) }
     var url by rememberSaveable { mutableStateOf(base.url) }
     // An encrypted subscription's URL is never revealed, so it can't be edited either.
-    val urlLocked = initial != null && initial.encrypted
+    val urlLocked = initial != null && initial.urlHidden
     val urlValid = url.trim().let { (it.startsWith("https://") || it.startsWith("http://")) && it.length > 10 }
 
     ModalBottomSheet(
@@ -164,8 +164,18 @@ fun SubscriptionEditSheet(
                     .clip(RoundedCornerShape(20.dp)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                OptionRow(R.string.sub_hide_settings, R.string.sub_hide_settings_hint, hideSettings) { hideSettings = it }
-                OptionRow(R.string.sub_encrypted, R.string.sub_encrypted_hint, encrypted) { encrypted = it }
+                OptionRow(
+                    R.string.sub_hide_settings,
+                    R.string.sub_hide_settings_hint,
+                    hideSettings || base.providerHidesSettings,
+                    lockedByProvider = base.providerHidesSettings,
+                ) { hideSettings = it }
+                OptionRow(
+                    R.string.sub_encrypted,
+                    R.string.sub_encrypted_hint,
+                    encrypted || base.providerHidesUrl,
+                    lockedByProvider = base.providerHidesUrl,
+                ) { encrypted = it }
                 OptionRow(R.string.sub_allow_insecure, R.string.sub_allow_insecure_hint, allowInsecure) { allowInsecure = it }
                 OptionRow(R.string.sub_hwid_cookie, null, hwidInCookie) { hwidInCookie = it }
             }
@@ -250,13 +260,19 @@ private fun SheetSection(text: String) {
 
 /** Switch row; the (i) next to the title reveals what the option does. */
 @Composable
-private fun OptionRow(title: Int, hint: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun OptionRow(
+    title: Int,
+    hint: Int?,
+    checked: Boolean,
+    lockedByProvider: Boolean = false,
+    onChange: (Boolean) -> Unit,
+) {
     var showHint by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable { onChange(!checked) }
+            .clickable(enabled = !lockedByProvider) { onChange(!checked) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +291,14 @@ private fun OptionRow(title: Int, hint: Int?, checked: Boolean, onChange: (Boole
                 )
             }
             Spacer(Modifier.weight(1f))
-            Switch(checked = checked, onCheckedChange = onChange)
+            Switch(checked = checked, onCheckedChange = onChange, enabled = !lockedByProvider)
+        }
+        if (lockedByProvider) {
+            Text(
+                stringResource(R.string.set_by_provider),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (showHint && hint != null) {
             Text(

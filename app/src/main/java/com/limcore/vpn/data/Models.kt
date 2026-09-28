@@ -119,15 +119,64 @@ data class Subscription(
     val routingEnabled: Boolean = true,
     /** Routing profile for this subscription; null = the one active in Settings. */
     val routingProfileId: String? = null,
+    // What the provider decides through response headers (Happ's app-management headers).
+    /** hide-settings: servers can't be viewed or edited, whatever the user chose. */
+    val providerHidesSettings: Boolean = false,
+    /** hide-url: the URL is never shown. */
+    val providerHidesUrl: Boolean = false,
+    /** subscription-always-hwid-enable: the user can't turn off sending the HWID. */
+    val hwidRequired: Boolean = false,
+    /** subscriptions-collapse: 0 keeps the group always expanded. */
+    val allowCollapse: Boolean = true,
+    /** subscription-autoconnect: connect to one of its servers when the app is opened. */
+    val autoConnect: Boolean = false,
+    val autoConnectType: AutoConnectType = AutoConnectType.LAST_USED,
+    /** notification-subs-expire: remind before the subscription expires. */
+    val expireNotify: Boolean = false,
+    /** sub-expire: show the expiry banner on the card; [renewUrl] for its button. */
+    val expireBanner: Boolean = false,
+    val renewUrl: String = "",
+    /** sub-info-*: the provider's info block. */
+    val info: SubscriptionInfo? = null,
+    /** fallback-url: used when the main URL can't be downloaded. */
+    val fallbackUrl: String = "",
+    /** change-user-agent: sent instead of the default User-Agent. */
+    val userAgent: String = "",
 ) {
     val title: String get() = customName.ifBlank { name }
+
+    val settingsHidden: Boolean get() = hideSettings || providerHidesSettings
+
+    val urlHidden: Boolean get() = encrypted || providerHidesUrl
+
+    /** Days left until expiry when it's close enough to warn about (< 4 days), else null. */
+    fun expiryWarningDays(nowMillis: Long = System.currentTimeMillis()): Long? {
+        if (expire <= 0 || !(expireNotify || expireBanner)) return null
+        val left = expire * 1000 - nowMillis
+        return if (left < EXPIRY_WARNING_MS) (left / DAY_MS).coerceAtLeast(0) else null
+    }
 
     companion object {
         const val DEFAULT_REQUEST_TIMEOUT = 15
         const val MAX_TITLE = 25
         const val MAX_URL = 2048
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val EXPIRY_WARNING_MS = 4 * DAY_MS
     }
 }
+
+/** Which server subscription-autoconnect picks. */
+enum class AutoConnectType { LAST_USED, LOWEST_DELAY, RANDOM }
+
+/** The provider's info block (sub-info-color/text/button-text/button-link). */
+@Serializable
+data class SubscriptionInfo(
+    val text: String,
+    /** red, blue or green. */
+    val color: String = "blue",
+    val buttonText: String = "",
+    val buttonUrl: String = "",
+)
 
 /** Order of servers inside a subscription. */
 enum class ServerSort { NONE, PING, NAME }

@@ -66,8 +66,12 @@ fun SubscriptionPropertiesScreen(
 
         SectionTitle(stringResource(R.string.sub_sending_data))
         SettingsGroup {
-            SwitchRow(stringResource(R.string.sub_send_hwid), subscription.sendHwid, stringResource(R.string.sub_send_hwid_hint)) { on ->
-                onChange { it.copy(sendHwid = on) }
+            SwitchRow(
+                stringResource(R.string.sub_send_hwid),
+                subscription.sendHwid || subscription.hwidRequired,
+                stringResource(if (subscription.hwidRequired) R.string.set_by_provider else R.string.sub_send_hwid_hint),
+            ) { on ->
+                if (!subscription.hwidRequired) onChange { it.copy(sendHwid = on) }
             }
         }
     }

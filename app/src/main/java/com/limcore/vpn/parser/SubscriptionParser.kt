@@ -1,5 +1,8 @@
 package com.limcore.vpn.parser
 
+import com.limcore.vpn.data.AutoConnectType
+import com.limcore.vpn.data.ServerSort
+import com.limcore.vpn.data.SubscriptionInfo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,7 +31,11 @@ sealed interface ImportedServer {
     ) : ImportedServer
 }
 
-/** Metadata a subscription server reports through HTTP headers (Happ/Remnawave conventions). */
+/**
+ * Metadata a subscription server reports through HTTP headers (Happ/Remnawave
+ * conventions). Optional values are null when the header is absent, so the user's own
+ * choice stays until the provider decides otherwise.
+ */
 data class SubscriptionMeta(
     val title: String? = null,
     val upload: Long = 0,
@@ -39,8 +46,33 @@ data class SubscriptionMeta(
     val supportUrl: String = "",
     val webPageUrl: String = "",
     val announce: String = "",
-    /** Provider asks to measure delays when the app is opened; null = header absent. */
+    /** Provider asks to measure delays when the app is opened. */
     val pingOnOpen: Boolean? = null,
+    val hideSettings: Boolean? = null,
+    val hideUrl: Boolean? = null,
+    val pinned: Boolean? = null,
+    val sort: ServerSort? = null,
+    val updateOnOpen: Boolean? = null,
+    val autoUpdate: Boolean? = null,
+    val requestTimeoutSeconds: Int? = null,
+    val routingEnabled: Boolean? = null,
+    /** A routing profile to import (happ://routing/add/… or its base64/JSON). */
+    val routing: String? = null,
+    val allowCollapse: Boolean? = null,
+    val expandNow: Boolean = false,
+    val autoConnect: Boolean? = null,
+    val autoConnectType: AutoConnectType? = null,
+    val expireNotify: Boolean? = null,
+    val expireBanner: Boolean? = null,
+    val renewUrl: String? = null,
+    val info: SubscriptionInfo? = null,
+    val newUrl: String? = null,
+    val newDomain: String? = null,
+    val fallbackUrl: String? = null,
+    val userAgent: String? = null,
+    val hwidRequired: Boolean? = null,
+    /** All headers, lower-cased, for app-wide settings a provider may set. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 object SubscriptionParser {
@@ -131,6 +163,8 @@ object SubscriptionParser {
         val userInfo = h["subscription-userinfo"].orEmpty().split(';').associate { part ->
             part.substringBefore('=').trim() to part.substringAfter('=', "").trim()
         }
+        fun text(name: String) = h[name]?.trim()?.takeIf { it.isNotEmpty() }
+        fun bool(name: String) = h[name]?.let(::flag)
         return SubscriptionMeta(
             title = h["profile-title"]?.let(::decodeTitle),
             upload = userInfo["upload"]?.toLongOrNull() ?: 0,
@@ -141,12 +175,52 @@ object SubscriptionParser {
             supportUrl = h["support-url"].orEmpty(),
             webPageUrl = h["profile-web-page-url"].orEmpty(),
             announce = h["announce"]?.let(::decodeTitle).orEmpty(),
-            pingOnOpen = h["subscription-ping-onopen-enabled"]?.let(::flag),
+            pingOnOpen = bool("subscription-ping-onopen-enabled"),
+            hideSettings = bool("hide-settings"),
+            hideUrl = bool("hide-url"),
+            pinned = bool("subscription-pin"),
+            sort = when (text("subscriptions-sort-type") ?: text("subscription-sort-type")) {
+                "without" -> ServerSort.NONE
+                "ping" -> ServerSort.PING
+                "alphabet" -> ServerSort.NAME
+                else -> null
+            },
+            updateOnOpen = bool("subscription-auto-update-open-enable"),
+            autoUpdate = bool("subscription-auto-update-enable"),
+            requestTimeoutSeconds = text("subscription-request-timeout")?.toIntOrNull()?.coerceIn(5, 15),
+            routingEnabled = bool("routing-enable"),
+            routing = text("routing"),
+            allowCollapse = bool("subscriptions-collapse"),
+            expandNow = bool("subscriptions-expand-now") == true,
+            autoConnect = bool("subscription-autoconnect"),
+            autoConnectType = when (text("subscription-autoconnect-type")?.lowercase()) {
+                "lastused" -> AutoConnectType.LAST_USED
+                "lowestdelay" -> AutoConnectType.LOWEST_DELAY
+                "random" -> AutoConnectType.RANDOM
+                else -> null
+            },
+            expireNotify = bool("notification-subs-expire"),
+            expireBanner = bool("sub-expire"),
+            renewUrl = text("sub-expire-button-link"),
+            info = text("sub-info-text")?.let { infoText ->
+                SubscriptionInfo(
+                    text = decodeTitle(infoText),
+                    color = text("sub-info-color")?.lowercase() ?: "blue",
+                    buttonText = text("sub-info-button-text")?.let(::decodeTitle).orEmpty(),
+                    buttonUrl = text("sub-info-button-link").orEmpty(),
+                )
+            },
+            newUrl = text("new-url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+            newDomain = text("new-domain")?.takeIf { '/' !in it && ' ' !in it },
+            fallbackUrl = text("fallback-url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+            userAgent = text("change-user-agent"),
+            hwidRequired = bool("subscription-always-hwid-enable"),
+            headers = h,
         )
     }
 
     /** Happ's boolean headers: "1"/"true" or "0"/"false". */
-    private fun flag(value: String): Boolean? = when (value.trim().lowercase()) {
+    fun flag(value: String): Boolean? = when (value.trim().lowercase()) {
         "1", "true" -> true
         "0", "false" -> false
         else -> null

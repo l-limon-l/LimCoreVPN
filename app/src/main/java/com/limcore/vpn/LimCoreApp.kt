@@ -4,7 +4,13 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
+import com.limcore.vpn.data.ProviderHeaders
 import com.limcore.vpn.data.RoutingProfile
+import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.vpn.LimVpnService
+import com.limcore.vpn.vpn.VpnController
+import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.data.SubscriptionFetcher
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.TrafficStats
@@ -28,7 +34,32 @@ class LimCoreApp : Application() {
         settings = AppSettings(this)
         stats = TrafficStats(File(filesDir, "traffic.json"))
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
+        repository.onProviderHeaders = ::applyProviderHeaders
         SubscriptionUpdater.schedule(this)
+    }
+}
+
+/** App-wide settings and the routing profile a provider sends with a subscription. */
+private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta) {
+    var tunnelChanged = ProviderHeaders.applyAppSettings(settings, meta.headers)
+    val routing = meta.routing?.let { RoutingProfile.import(it.substringAfter("routing/onadd/", it)) }
+    if (routing != null) {
+        val state = settings.routing.value
+        val same = state.profiles.firstOrNull { it.name == routing.name }
+        val profile = if (same != null) routing.copy(id = same.id) else routing
+        if (same != profile) {
+            settings.routing.set(state.copy(profiles = state.profiles.filterNot { it.id == profile.id } + profile))
+            tunnelChanged = true
+        }
+        if (subscription.routingProfileId != profile.id) {
+            repository.updateSubscription(subscription.id) { it.copy(routingProfileId = profile.id) }
+            tunnelChanged = true
+        }
+    }
+    if (tunnelChanged && VpnController.statusFlow.value.state == VpnState.CONNECTED) {
+        AppLog.i("provider settings changed, reconnecting")
+        // Can be refused while the app is in the background; the change then applies on the next connect.
+        runCatching { LimVpnService.start(this) }.onFailure { AppLog.e("reconnect", it) }
     }
 }
 

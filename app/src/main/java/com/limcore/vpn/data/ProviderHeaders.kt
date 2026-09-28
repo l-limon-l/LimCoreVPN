@@ -1,0 +1,135 @@
+package com.limcore.vpn.data
+
+import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.parser.SubscriptionParser
+
+/**
+ * Applies what a provider sends in subscription response headers, the way Happ does:
+ * per-subscription options here, app-wide settings in [applyAppSettings]. A header
+ * that isn't sent leaves the current value alone.
+ */
+object ProviderHeaders {
+
+    fun apply(subscription: Subscription, meta: SubscriptionMeta, now: Long = System.currentTimeMillis()): Subscription =
+        subscription.copy(
+            name = meta.title?.takeIf { it.isNotBlank() } ?: subscription.name,
+            url = movedUrl(subscription.url, meta),
+            updatedAt = now,
+            upload = meta.upload,
+            download = meta.download,
+            total = meta.total,
+            expire = meta.expire,
+            updateIntervalHours = meta.updateIntervalHours,
+            supportUrl = meta.supportUrl,
+            webPageUrl = meta.webPageUrl,
+            announce = meta.announce,
+            pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
+            providerHidesSettings = meta.hideSettings ?: subscription.providerHidesSettings,
+            providerHidesUrl = meta.hideUrl ?: subscription.providerHidesUrl,
+            pinned = meta.pinned ?: subscription.pinned,
+            sort = meta.sort ?: subscription.sort,
+            updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,
+            autoUpdate = meta.autoUpdate ?: subscription.autoUpdate,
+            requestTimeoutSeconds = meta.requestTimeoutSeconds ?: subscription.requestTimeoutSeconds,
+            routingEnabled = meta.routingEnabled ?: subscription.routingEnabled,
+            allowCollapse = meta.allowCollapse ?: subscription.allowCollapse,
+            autoConnect = meta.autoConnect ?: subscription.autoConnect,
+            autoConnectType = meta.autoConnectType ?: subscription.autoConnectType,
+            expireNotify = meta.expireNotify ?: subscription.expireNotify,
+            expireBanner = meta.expireBanner ?: subscription.expireBanner,
+            renewUrl = meta.renewUrl ?: subscription.renewUrl,
+            info = meta.info,
+            fallbackUrl = meta.fallbackUrl ?: subscription.fallbackUrl,
+            userAgent = meta.userAgent ?: subscription.userAgent,
+            hwidRequired = meta.hwidRequired ?: subscription.hwidRequired,
+            sendHwid = subscription.sendHwid || meta.hwidRequired == true,
+        )
+
+    /** new-url replaces the address; new-domain keeps the path and swaps the host. */
+    fun movedUrl(url: String, meta: SubscriptionMeta): String {
+        meta.newUrl?.let { return it }
+        val domain = meta.newDomain ?: return url
+        val scheme = url.substringBefore("://", "")
+        if (scheme.isEmpty()) return url
+        val rest = url.substringAfter("://")
+        val hostPort = rest.substringBefore('/')
+        val path = rest.removePrefix(hostPort)
+        return "$scheme://$domain$path"
+    }
+
+    /**
+     * App-wide settings a provider may set (ping display and type, fragmentation, noise,
+     * mux, tunnel, autostart, per-app proxy, excluded routes, auto update).
+     * Returns true if something changed that a running tunnel should pick up.
+     */
+    fun applyAppSettings(settings: AppSettings, headers: Map<String, String>): Boolean {
+        fun text(name: String) = headers[name]?.trim()?.takeIf { it.isNotEmpty() }
+        fun bool(name: String) = headers[name]?.let(SubscriptionParser::flag)
+        var tunnelChanged = false
+        fun <T> AppSettings.Pref<T>.update(value: T?, affectsTunnel: Boolean = false) {
+            if (value == null || value == this.value) return
+            set(value)
+            if (affectsTunnel) tunnelChanged = true
+        }
+
+        settings.pingResult.update(
+            when (text("ping-result")) {
+                "time" -> PingResult.TIME
+                "icon" -> PingResult.ICON
+                else -> null
+            },
+        )
+        settings.pingType.update(
+            when (text("ping-type")) {
+                "proxy" -> PingType.PROXY_GET
+                "proxy-head" -> PingType.PROXY_HEAD
+                "tcp" -> PingType.TCP
+                "icmp" -> PingType.ICMP
+                else -> null
+            },
+        )
+        settings.pingMode.update(
+            when (text("proxy-ping-mode")) {
+                "default" -> PingMode.SINGLE
+                "double" -> PingMode.DOUBLE
+                "keepalive" -> PingMode.KEEP_ALIVE
+                else -> null
+            },
+        )
+        settings.pingUrl.update(text("check-url-via-proxy")?.takeIf { it.startsWith("http") })
+        settings.subscriptionAutoUpdate.update(bool("subscription-auto-update-enable"))
+        settings.autostart.update(bool("app-auto-start"))
+        settings.xrayTun.update(bool("xray-tun-enable"), affectsTunnel = true)
+        settings.mux.update(bool("mux-enable"), affectsTunnel = true)
+
+        val fragment = settings.fragment.value
+        val newFragment = fragment.copy(
+            enabled = bool("fragmentation-enable") ?: fragment.enabled,
+            packets = text("fragmentation-packets") ?: fragment.packets,
+            length = text("fragmentation-length") ?: fragment.length,
+            interval = text("fragmentation-interval") ?: fragment.interval,
+            maxSplit = text("fragmentation-maxsplit") ?: fragment.maxSplit,
+            noises = bool("noises-enable") ?: fragment.noises,
+        )
+        settings.fragment.update(newFragment, affectsTunnel = true)
+
+        settings.perAppMode.update(
+            when (text("per-app-proxy-mode")) {
+                "off" -> PerAppMode.OFF
+                "on" -> PerAppMode.ON
+                "bypass" -> PerAppMode.BYPASS
+                else -> null
+            },
+            affectsTunnel = true,
+        )
+        fun packages(name: String) = text(name)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val packages = packages("per-app-proxy-list-set") ?: packages("per-app-proxy-list")?.let { settings.perAppPackages.value + it }
+        settings.perAppPackages.update(packages, affectsTunnel = true)
+
+        fun routes(name: String) = text(name)?.split(',', ' ', '\n')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        val current = settings.excludedRoutes.value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val excluded = routes("exclude-routes-set") ?: routes("exclude-routes")?.let { (current + it).distinct() }
+        settings.excludedRoutes.update(excluded?.joinToString("\n"), affectsTunnel = true)
+        return tunnelChanged
+    }
+}

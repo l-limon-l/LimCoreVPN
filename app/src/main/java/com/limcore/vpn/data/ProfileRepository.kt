@@ -1,6 +1,7 @@
 package com.limcore.vpn.data
 
 import com.limcore.vpn.parser.ImportedServer
+import com.limcore.vpn.parser.SubscriptionMeta
 import com.limcore.vpn.parser.SubscriptionParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,9 @@ class ProfileRepository(
     private val file: File,
     private val fetcher: SubscriptionFetcher,
 ) {
+    /** Called after each update with the provider's headers (app-wide settings, routing). */
+    var onProviderHeaders: (Subscription, SubscriptionMeta) -> Unit = { _, _ -> }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val _data = MutableStateFlow(load())
     val data: StateFlow<StoredData> = _data.asStateFlow()
@@ -91,31 +95,24 @@ class ProfileRepository(
 
     private fun refreshBlocking(subscriptionId: String): Subscription {
         val subscription = _data.value.subscriptions.first { it.id == subscriptionId }
-        val fetched = fetcher.fetch(
-            subscription.url,
-            SubscriptionFetcher.Options(
-                sendHwid = subscription.sendHwid,
-                hwidInCookie = subscription.hwidInCookie,
-                allowInsecure = subscription.allowInsecure,
-                timeoutSeconds = subscription.requestTimeoutSeconds,
-            ),
+        val options = SubscriptionFetcher.Options(
+            sendHwid = subscription.sendHwid || subscription.hwidRequired,
+            hwidInCookie = subscription.hwidInCookie,
+            allowInsecure = subscription.allowInsecure,
+            timeoutSeconds = subscription.requestTimeoutSeconds,
+            userAgent = subscription.userAgent,
         )
+        // The provider's fallback-url is tried when the main address is down or blocked.
+        val fetched = try {
+            fetcher.fetch(subscription.url, options)
+        } catch (e: Exception) {
+            if (subscription.fallbackUrl.isBlank() || subscription.fallbackUrl == subscription.url) throw e
+            fetcher.fetch(subscription.fallbackUrl, options)
+        }
         val servers = SubscriptionParser.parse(fetched.body)
         check(servers.isNotEmpty()) { "В подписке нет поддерживаемых серверов" }
         val meta = SubscriptionParser.parseMeta(fetched.headers)
-        val updated = subscription.copy(
-            name = meta.title?.takeIf { it.isNotBlank() } ?: subscription.name,
-            updatedAt = System.currentTimeMillis(),
-            upload = meta.upload,
-            download = meta.download,
-            total = meta.total,
-            expire = meta.expire,
-            updateIntervalHours = meta.updateIntervalHours,
-            supportUrl = meta.supportUrl,
-            webPageUrl = meta.webPageUrl,
-            announce = meta.announce,
-            pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
-        )
+        val updated = ProviderHeaders.apply(subscription, meta)
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }
             val oldIds = oldProfiles.groupBy({ it.name }, { it.id }).mapValues { it.value.toMutableList() }
@@ -134,6 +131,7 @@ class ProfileRepository(
                 selectedProfileId = selection,
             )
         }
+        onProviderHeaders(updated, meta)
         return updated
     }
 

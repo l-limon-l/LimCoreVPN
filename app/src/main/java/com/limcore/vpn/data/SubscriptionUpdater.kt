@@ -1,6 +1,18 @@
 package com.limcore.vpn.data
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.edit
+import com.limcore.vpn.MainActivity
+import com.limcore.vpn.R
+import java.time.LocalDate
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -63,7 +75,41 @@ object SubscriptionUpdater {
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             updateDue(applicationContext)
+            notifyExpiring(applicationContext)
             return Result.success()
         }
+    }
+
+    private const val EXPIRY_CHANNEL = "expiry"
+
+    /** notification-subs-expire: at most one reminder a day per subscription close to expiry. */
+    fun notifyExpiring(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val prefs = context.getSharedPreferences("expiry_notified", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toEpochDay()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(EXPIRY_CHANNEL, context.getString(R.string.expire_channel), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        context.app.repository.data.value.subscriptions
+            .filter { it.expireNotify && it.expiryWarningDays() != null && prefs.getLong(it.id, -1) != today }
+            .forEach { subscription ->
+                val open = PendingIntent.getActivity(
+                    context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = Notification.Builder(context, EXPIRY_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(subscription.title)
+                    .setContentText(context.getString(R.string.expire_notification, subscription.title))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+                manager.notify(subscription.id.hashCode(), notification)
+                prefs.edit { putLong(subscription.id, today) }
+            }
     }
 }

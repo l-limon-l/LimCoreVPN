@@ -34,6 +34,8 @@ class SubscriptionFetcher(private val context: Context) {
         val hwidInCookie: Boolean = false,
         val allowInsecure: Boolean = false,
         val timeoutSeconds: Int = Subscription.DEFAULT_REQUEST_TIMEOUT,
+        /** The provider's change-user-agent; empty = ours. */
+        val userAgent: String = "",
     )
 
     fun fetch(url: String, options: Options = Options()): FetchedSubscription {
@@ -43,7 +45,7 @@ class SubscriptionFetcher(private val context: Context) {
             connection.connectTimeout = timeout
             connection.readTimeout = timeout
             if (options.allowInsecure && connection is HttpsURLConnection) Insecure.apply(connection)
-            connection.setRequestProperty("User-Agent", USER_AGENT)
+            connection.setRequestProperty("User-Agent", options.userAgent.ifBlank { USER_AGENT })
             connection.setRequestProperty("Accept", "*/*")
             if (options.sendHwid) {
                 connection.setRequestProperty("x-hwid", hwid)

@@ -31,6 +31,13 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     double/keep-alive), TCP, ICMP. Balancers are measured per member (`balancerMembers` +
     `buildForDelayTest(profile, member)`): a test core has no observatory data, and
     leastLoad without an observatory doesn't start.
+  - Provider headers (Happ's app-management set, docs at happ.su/main/dev-docs/app-management):
+    `SubscriptionParser.parseMeta` → `data/ProviderHeaders` (per-subscription: hide-settings,
+    hide-url, pin, sort, autoconnect, routing-enable, sub-info, fallback/new-url…; app-wide:
+    ping, fragmentation, mux, per-app, excluded routes…). Absent header = keep the user's value.
+    Per-subscription options live in `Subscription` (edit sheet, settings and routing screens).
+    Server editor (`ui/ServerEditorScreen`) shows `XrayConfigBuilder.editableJson` and saves as a
+    JSON profile after `Libcore.checkConfig`.
   - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`
     (per-day traffic in filesDir/traffic.json). `vpn/Ipv4Routes` computes routes that
     exclude networks (works on all API levels).

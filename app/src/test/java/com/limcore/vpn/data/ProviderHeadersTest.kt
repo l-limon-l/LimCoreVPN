@@ -1,0 +1,96 @@
+package com.limcore.vpn.data
+
+import com.limcore.vpn.parser.SubscriptionParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProviderHeadersTest {
+    private val sub = Subscription(id = "s", url = "https://old.example.com/sub/token?x=1", name = "old.example.com")
+
+    // The set a Remnawave panel sends with Happ's app-management options turned on.
+    private val headers = mapOf(
+        "Profile-Title" to "base64:4p2MVlBO",
+        "subscription-userinfo" to "upload=0; download=100; total=0; expire=1856591189",
+        "hide-settings" to "1",
+        "hide-url" to "1",
+        "new-domain" to "new.example.com",
+        "notification-subs-expire" to "1",
+        "routing" to "",
+        "routing-enable" to "0",
+        "subscription-auto-update-open-enable" to "0",
+        "subscription-ping-onopen-enabled" to "1",
+        "subscriptions-collapse" to "0",
+        "subscriptions-sort-type" to "ping",
+        "subscription-autoconnect" to "true",
+        "subscription-autoconnect-type" to "lowestdelay",
+        "sub-info-text" to "Pay by Friday",
+        "sub-info-color" to "red",
+        "sub-info-button-text" to "Pay",
+        "sub-info-button-link" to "https://pay.example.com",
+    )
+
+    @Test
+    fun `provider headers set subscription options`() {
+        val meta = SubscriptionParser.parseMeta(headers)
+        assertNull(meta.routing)
+        val updated = ProviderHeaders.apply(sub.copy(updateOnOpen = true, routingEnabled = true), meta, now = 5)
+        assertEquals("❌VPN", updated.name)
+        assertEquals("https://new.example.com/sub/token?x=1", updated.url)
+        assertTrue(updated.settingsHidden)
+        assertTrue(updated.urlHidden)
+        assertTrue(updated.expireNotify)
+        assertFalse(updated.routingEnabled)
+        assertFalse(updated.updateOnOpen)
+        assertTrue(updated.pingOnOpen)
+        assertFalse(updated.allowCollapse)
+        assertEquals(ServerSort.PING, updated.sort)
+        assertTrue(updated.autoConnect)
+        assertEquals(AutoConnectType.LOWEST_DELAY, updated.autoConnectType)
+        assertEquals(SubscriptionInfo("Pay by Friday", "red", "Pay", "https://pay.example.com"), updated.info)
+        assertEquals(5, updated.updatedAt)
+    }
+
+    @Test
+    fun `absent headers keep the user's choices`() {
+        val mine = sub.copy(hideSettings = true, sort = ServerSort.NAME, pingOnOpen = true, routingEnabled = false)
+        val updated = ProviderHeaders.apply(mine, SubscriptionParser.parseMeta(emptyMap()))
+        assertTrue(updated.settingsHidden)
+        assertFalse(updated.providerHidesSettings)
+        assertEquals(ServerSort.NAME, updated.sort)
+        assertTrue(updated.pingOnOpen)
+        assertFalse(updated.routingEnabled)
+        assertEquals(sub.url, updated.url)
+    }
+
+    @Test
+    fun `new-url wins over new-domain and only http urls are taken`() {
+        val meta = SubscriptionParser.parseMeta(mapOf("new-url" to "https://x.example.org/a", "new-domain" to "y.example.org"))
+        assertEquals("https://x.example.org/a", ProviderHeaders.movedUrl(sub.url, meta))
+        val bad = SubscriptionParser.parseMeta(mapOf("new-url" to "javascript:alert(1)"))
+        assertEquals(sub.url, ProviderHeaders.movedUrl(sub.url, bad))
+    }
+
+    @Test
+    fun `required hwid turns sending back on`() {
+        val updated = ProviderHeaders.apply(
+            sub.copy(sendHwid = false),
+            SubscriptionParser.parseMeta(mapOf("subscription-always-hwid-enable" to "1")),
+        )
+        assertTrue(updated.sendHwid)
+        assertTrue(updated.hwidRequired)
+    }
+
+    @Test
+    fun `expiry warning shows in the last days only when asked`() {
+        val day = 24 * 60 * 60 * 1000L
+        val now = 1_000 * day
+        val soon = sub.copy(expire = (now + 2 * day + 1000) / 1000, expireNotify = true)
+        assertEquals(2L, soon.expiryWarningDays(now))
+        assertNull(soon.copy(expireNotify = false).expiryWarningDays(now))
+        assertNull(soon.copy(expire = (now + 10 * day) / 1000).expiryWarningDays(now))
+        assertEquals(0L, soon.copy(expire = (now - day) / 1000).expiryWarningDays(now))
+    }
+}
