@@ -1,6 +1,14 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -57,6 +65,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,7 +97,10 @@ class HomeActions(
     val onSetAllCollapsed: (Boolean) -> Unit,
     val onRefresh: (String) -> Unit,
     val onPing: (String) -> Unit,
-    val onDeleteGroup: (ServerGroup) -> Unit,
+    /** Opens the ⋮ sheet of a group. */
+    val onGroupMenu: (ServerGroup) -> Unit,
+    /** Opens the config editor of a server. */
+    val onEditProfile: (Profile) -> Unit,
     val onAddSubscription: () -> Unit,
     val onPasteClipboard: () -> Unit,
     val onManualInput: () -> Unit,
@@ -156,7 +168,9 @@ fun HomeScreen(
                         item { EmptyState(actions) }
                     }
                     items(groups, key = { it.id }) { group ->
-                        GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                        Box(Modifier.animateItem()) {
+                            GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                        }
                     }
                     item { Spacer(Modifier.navigationBarsPadding()) }
                 }
@@ -345,21 +359,35 @@ private fun GroupCard(
             Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val chevronAngle by animateFloatAsState(if (collapsed) -90f else 0f, tween(260), label = "chevron")
             IconButton(onClick = { actions.onToggleGroup(group.id) }) {
                 Icon(
-                    if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown,
+                    LucideIcons.ChevronDown,
                     contentDescription = stringResource(if (collapsed) R.string.expand else R.string.collapse),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronAngle),
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    subscription?.name ?: stringResource(R.string.my_servers),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        subscription?.title ?: stringResource(R.string.my_servers),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (subscription?.pinned == true) {
+                        Icon(
+                            LucideIcons.Pin,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                        )
+                    }
+                }
                 if (subscription != null && subscription.updatedAt > 0) {
                     val interval = if (subscription.updateIntervalHours > 0) {
                         " | " + stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
@@ -385,23 +413,31 @@ private fun GroupCard(
                 }
             }
             SmallIconButton(LucideIcons.Gauge, R.string.test_ping) { actions.onPing(group.id) }
-            GroupMenu(group, actions)
+            SmallIconButton(LucideIcons.MoreVertical, R.string.more) { actions.onGroupMenu(group) }
         }
 
         if (subscription != null) SubscriptionInfo(subscription)
 
-        if (!collapsed && group.profiles.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = !collapsed && group.profiles.isNotEmpty(),
+            enter = expandVertically(tween(260)) + fadeIn(tween(260)),
+            exit = shrinkVertically(tween(220)) + fadeOut(tween(160)),
+        ) {
             Column(Modifier.padding(top = 6.dp)) {
                 group.profiles.forEachIndexed { index, profile ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
-                    ServerRow(profile, profile.id == selectedId, pings[profile.id], pings.containsKey(profile.id)) {
-                        actions.onSelect(profile)
-                    }
+                    ServerRow(
+                        profile = profile,
+                        selected = profile.id == selectedId,
+                        ping = pings[profile.id],
+                        pingRequested = pings.containsKey(profile.id),
+                        onEdit = if (subscription?.hideSettings == true) null else ({ actions.onEditProfile(profile) }),
+                        onClick = { actions.onSelect(profile) },
+                    )
                 }
             }
-        } else {
-            Spacer(Modifier.height(8.dp))
         }
+        if (collapsed || group.profiles.isEmpty()) Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -409,20 +445,6 @@ private fun GroupCard(
 private fun SmallIconButton(icon: ImageVector, description: Int, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
         Icon(icon, stringResource(description), Modifier.size(21.dp))
-    }
-}
-
-@Composable
-private fun GroupMenu(group: ServerGroup, actions: HomeActions) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SmallIconButton(LucideIcons.MoreVertical, R.string.more) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuItem(LucideIcons.Trash, R.string.delete) {
-                open = false
-                actions.onDeleteGroup(group)
-            }
-        }
     }
 }
 
@@ -515,14 +537,27 @@ private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
 }
 
 @Composable
-private fun ServerRow(profile: Profile, selected: Boolean, ping: Long?, pingRequested: Boolean, onClick: () -> Unit) {
+private fun ServerRow(
+    profile: Profile,
+    selected: Boolean,
+    ping: Long?,
+    pingRequested: Boolean,
+    onEdit: (() -> Unit)?,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val (flag, name) = splitFlag(profile.name)
+    val rowColor by animateColorAsState(
+        if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow,
+        tween(250),
+        label = "row",
+    )
+    val barColor by animateColorAsState(if (selected) colors.primary else colors.surfaceContainerLow, tween(250), label = "bar")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow)
+            .background(rowColor)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -531,7 +566,7 @@ private fun ServerRow(profile: Profile, selected: Boolean, ping: Long?, pingRequ
             Modifier
                 .width(3.dp)
                 .fillMaxHeight()
-                .background(if (selected) colors.primary else colors.surfaceContainerLow),
+                .background(barColor),
         )
         Spacer(Modifier.width(13.dp))
         Box(
@@ -566,16 +601,25 @@ private fun ServerRow(profile: Profile, selected: Boolean, ping: Long?, pingRequ
         }
         if (pingRequested) {
             Spacer(Modifier.width(8.dp))
-            PingLabel(ping)
+            AnimatedContent(
+                targetState = ping,
+                transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.8f)) togetherWith fadeOut(tween(120)) },
+                label = "ping",
+            ) { PingLabel(it) }
         }
-        Icon(
-            LucideIcons.ChevronRight,
-            null,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier
-                .padding(start = 6.dp, end = 12.dp)
-                .size(18.dp),
-        )
+        if (onEdit != null) {
+            // The chevron opens the server's config, as in Happ; the row itself selects it.
+            IconButton(onClick = onEdit, modifier = Modifier.padding(end = 2.dp).size(40.dp)) {
+                Icon(
+                    LucideIcons.ChevronRight,
+                    stringResource(R.string.server_profile),
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            Spacer(Modifier.width(14.dp))
+        }
     }
 }
 

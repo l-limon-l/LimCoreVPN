@@ -1,0 +1,113 @@
+package com.limcore.vpn.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.limcore.vpn.R
+import com.limcore.vpn.data.RoutingState
+import com.limcore.vpn.data.ServerSort
+import com.limcore.vpn.data.Subscription
+
+/** Settings of one subscription, opened from its ⋮ sheet. */
+@Composable
+fun SubscriptionPropertiesScreen(
+    subscription: Subscription,
+    onBack: () -> Unit,
+    onChange: ((Subscription) -> Subscription) -> Unit,
+) {
+    SettingsPage(stringResource(R.string.sub_settings), onBack) {
+        SectionTitle(stringResource(R.string.sub_update_section))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.sub_auto_update_single), subscription.autoUpdate) { on ->
+                onChange { it.copy(autoUpdate = on) }
+            }
+            if (subscription.autoUpdate) {
+                ChoiceRow(
+                    title = stringResource(R.string.sub_interval_single),
+                    options = listOf(0, 1, 2, 3, 6, 12, 24, 48, 72, 168),
+                    selected = subscription.autoUpdateHours,
+                    label = {
+                        if (it == 0) stringResource(R.string.sub_interval_default) else stringResource(R.string.hours_short, it)
+                    },
+                    onSelect = { hours -> onChange { it.copy(autoUpdateHours = hours) } },
+                )
+            }
+        }
+        HintText(stringResource(R.string.sub_interval_single_hint))
+
+        SectionTitle(stringResource(R.string.sub_general))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.sub_update_on_open), subscription.updateOnOpen) { on ->
+                onChange { it.copy(updateOnOpen = on) }
+            }
+            SwitchRow(stringResource(R.string.sub_ping_on_open), subscription.pingOnOpen) { on ->
+                onChange { it.copy(pingOnOpen = on) }
+            }
+            ChoiceRow(
+                title = stringResource(R.string.sub_sort),
+                options = ServerSort.entries,
+                selected = subscription.sort,
+                label = {
+                    when (it) {
+                        ServerSort.NONE -> stringResource(R.string.sort_none)
+                        ServerSort.PING -> stringResource(R.string.sort_ping)
+                        ServerSort.NAME -> stringResource(R.string.sort_name)
+                    }
+                },
+                onSelect = { sort -> onChange { it.copy(sort = sort) } },
+            )
+            ChoiceRow(
+                title = stringResource(R.string.sub_timeout),
+                options = listOf(5, 10, 15),
+                selected = subscription.requestTimeoutSeconds,
+                label = { stringResource(R.string.seconds_short, it) },
+                onSelect = { seconds -> onChange { it.copy(requestTimeoutSeconds = seconds) } },
+            )
+        }
+
+        SectionTitle(stringResource(R.string.sub_sending_data))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.sub_send_hwid), subscription.sendHwid, stringResource(R.string.sub_send_hwid_hint)) { on ->
+                onChange { it.copy(sendHwid = on) }
+            }
+        }
+    }
+}
+
+/** Which routing profile applies to the servers of one subscription. */
+@Composable
+fun SubscriptionRoutingScreen(
+    subscription: Subscription,
+    routing: RoutingState,
+    onBack: () -> Unit,
+    onChange: ((Subscription) -> Subscription) -> Unit,
+) {
+    SettingsPage(stringResource(R.string.routing), onBack) {
+        SectionTitle(subscription.title)
+        SettingsGroup {
+            SwitchRow(
+                stringResource(R.string.sub_routing_enable),
+                subscription.routingEnabled,
+                stringResource(R.string.sub_routing_enable_hint),
+            ) { on -> onChange { it.copy(routingEnabled = on) } }
+        }
+        if (subscription.routingEnabled) {
+            SectionTitle(stringResource(R.string.sub_routing_choose))
+            SettingsGroup {
+                RadioRow(
+                    title = stringResource(R.string.sub_routing_global),
+                    selected = subscription.routingProfileId == null,
+                    subtitle = stringResource(
+                        R.string.sub_routing_global_hint,
+                        routing.active?.name ?: stringResource(R.string.routing_none),
+                    ),
+                ) { onChange { it.copy(routingProfileId = null) } }
+                routing.all.forEach { profile ->
+                    RadioRow(profile.name, subscription.routingProfileId == profile.id) {
+                        onChange { it.copy(routingProfileId = profile.id) }
+                    }
+                }
+            }
+            HintText(stringResource(R.string.sub_routing_hint))
+        }
+    }
+}

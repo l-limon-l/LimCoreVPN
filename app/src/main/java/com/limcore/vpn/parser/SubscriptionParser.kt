@@ -39,8 +39,8 @@ data class SubscriptionMeta(
     val supportUrl: String = "",
     val webPageUrl: String = "",
     val announce: String = "",
-    /** Provider asks to measure delays when the app is opened. */
-    val pingOnOpen: Boolean = false,
+    /** Provider asks to measure delays when the app is opened; null = header absent. */
+    val pingOnOpen: Boolean? = null,
 )
 
 object SubscriptionParser {
@@ -141,8 +141,15 @@ object SubscriptionParser {
             supportUrl = h["support-url"].orEmpty(),
             webPageUrl = h["profile-web-page-url"].orEmpty(),
             announce = h["announce"]?.let(::decodeTitle).orEmpty(),
-            pingOnOpen = h["subscription-ping-onopen-enabled"]?.trim() == "1",
+            pingOnOpen = h["subscription-ping-onopen-enabled"]?.let(::flag),
         )
+    }
+
+    /** Happ's boolean headers: "1"/"true" or "0"/"false". */
+    private fun flag(value: String): Boolean? = when (value.trim().lowercase()) {
+        "1", "true" -> true
+        "0", "false" -> false
+        else -> null
     }
 
     /** Titles may be sent as "base64:<data>" to carry non-ASCII text in a header. */

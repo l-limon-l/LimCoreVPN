@@ -179,4 +179,35 @@ class XrayConfigBuilderTest {
             rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content },
         )
     }
+
+    @Test
+    fun `editor shows a link server as a standalone config that adapts back to the tunnel`() {
+        val link = "vless://uuid@r.example.com:443?security=reality&sni=www.microsoft.com&fp=chrome" +
+            "&pbk=KEY&sid=abcd&flow=xtls-rprx-vision&type=tcp#R"
+        val profile = com.limcore.vpn.data.Profile(id = "p", name = "Edited", outbound = ShareLinkParser.parse(link)!!.outbound)
+        val editable = XrayConfigBuilder.editableJson(profile)
+        assertTrue(editable.contains("\n  \"remarks\": \"Edited\""))
+        val config = parse(editable)
+        val inbounds = config["inbounds"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("socks", "http"), inbounds.map { it["tag"]!!.jsonPrimitive.content })
+        assertEquals(XrayConfigBuilder.EDITOR_SOCKS_PORT, inbounds[0]["port"]!!.jsonPrimitive.content.toInt())
+
+        // Saved as JSON, the server runs through the tunnel like any subscription config.
+        val server = com.limcore.vpn.parser.SubscriptionParser.parse(editable).single()
+            as com.limcore.vpn.parser.ImportedServer.XrayJson
+        assertEquals("r.example.com", server.address)
+        val adapted = parse(XrayConfigBuilder.adaptJson(server.json))
+        assertEquals(XrayConfigBuilder.TUN_TAG, adapted["inbounds"]!!.jsonArray.single().jsonObject["tag"]!!.jsonPrimitive.content)
+        val dnsRule = adapted["routing"]!!.jsonObject["rules"]!!.jsonArray.first().jsonObject
+        assertEquals(listOf(XrayConfigBuilder.TUN_TAG), dnsRule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun `editor keeps a json profile as it is, pretty-printed`() {
+        val json = """{"remarks":"A","outbounds":[{"protocol":"freedom","tag":"direct"}]}"""
+        val profile = com.limcore.vpn.data.Profile(id = "p", name = "A", xrayJson = json)
+        val editable = XrayConfigBuilder.editableJson(profile)
+        assertEquals(parse(json), parse(editable))
+        assertTrue(editable.lines().size > 3)
+    }
 }

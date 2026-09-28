@@ -77,7 +77,7 @@ class LimVpnService : VpnService() {
                 val xrayTun = app.settings.xrayTun.value
                 val inbound = if (xrayTun) LocalInbound.Tun else newSocksInbound()
                 val config = XrayConfigBuilder.withLogs(
-                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), app.configTweaks()),
+                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), app.configTweaks(profile)),
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                 )

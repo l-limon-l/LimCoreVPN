@@ -19,14 +19,18 @@ object SubscriptionUpdater {
     /** Used when the provider doesn't send profile-update-interval. */
     const val DEFAULT_INTERVAL_HOURS = 12
 
-    /** The user's interval if set (> 0), else the provider's, else the default. */
+    /**
+     * The subscription's own interval if set, else the global one from Settings (> 0),
+     * else the provider's, else the default.
+     */
     fun intervalHours(customHours: Int, subscription: Subscription): Int =
-        customHours.takeIf { it > 0 }
+        subscription.autoUpdateHours.takeIf { it > 0 }
+            ?: customHours.takeIf { it > 0 }
             ?: subscription.updateIntervalHours.takeIf { it > 0 }
             ?: DEFAULT_INTERVAL_HOURS
 
     fun isDue(customHours: Int, subscription: Subscription, now: Long = System.currentTimeMillis()) =
-        now - subscription.updatedAt >= TimeUnit.HOURS.toMillis(intervalHours(customHours, subscription).toLong())
+        subscription.autoUpdate && now - subscription.updatedAt >= TimeUnit.HOURS.toMillis(intervalHours(customHours, subscription).toLong())
 
     /** Schedules or cancels the hourly check according to the settings. */
     fun schedule(context: Context) {
@@ -41,11 +45,11 @@ object SubscriptionUpdater {
         work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    /** Updates the subscriptions that are due (or all of them with [force]). */
-    suspend fun updateDue(context: Context, force: Boolean = false) {
+    /** Updates the subscriptions that are due, or those matching [only] regardless of time. */
+    suspend fun updateDue(context: Context, only: ((Subscription) -> Boolean)? = null) {
         val app = context.app
         app.repository.data.value.subscriptions
-            .filter { force || isDue(app.settings.subscriptionIntervalHours.value, it) }
+            .filter { only?.invoke(it) ?: isDue(app.settings.subscriptionIntervalHours.value, it) }
             .forEach { subscription ->
                 try {
                     app.repository.refresh(subscription.id)

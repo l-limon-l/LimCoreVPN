@@ -8,6 +8,12 @@ import com.limcore.vpn.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 
 class FetchedSubscription(val body: String, val headers: Map<String, String>)
 
@@ -22,14 +28,27 @@ class SubscriptionFetcher(private val context: Context) {
             .joinToString("") { "%02x".format(it) }.take(16)
     }
 
-    fun fetch(url: String): FetchedSubscription {
+    /** Request options of one subscription. */
+    data class Options(
+        val sendHwid: Boolean = true,
+        val hwidInCookie: Boolean = false,
+        val allowInsecure: Boolean = false,
+        val timeoutSeconds: Int = Subscription.DEFAULT_REQUEST_TIMEOUT,
+    )
+
+    fun fetch(url: String, options: Options = Options()): FetchedSubscription {
         val connection = URI(url).toURL().openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
+            val timeout = options.timeoutSeconds.coerceIn(5, 60) * 1000
+            connection.connectTimeout = timeout
+            connection.readTimeout = timeout
+            if (options.allowInsecure && connection is HttpsURLConnection) Insecure.apply(connection)
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.setRequestProperty("Accept", "*/*")
-            connection.setRequestProperty("x-hwid", hwid)
+            if (options.sendHwid) {
+                connection.setRequestProperty("x-hwid", hwid)
+                if (options.hwidInCookie) connection.setRequestProperty("Cookie", "hwid=$hwid")
+            }
             connection.setRequestProperty("x-device-os", "Android")
             connection.setRequestProperty("x-ver-os", Build.VERSION.RELEASE)
             connection.setRequestProperty("x-device-model", Build.MODEL)
@@ -45,9 +64,26 @@ class SubscriptionFetcher(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 15_000
+    /** "Allow insecure": the user explicitly trusts this subscription's server whatever its certificate. */
+    private object Insecure {
+        @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
+        private val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        private val factory by lazy {
+            SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), SecureRandom()) }.socketFactory
+        }
 
+        @SuppressLint("BadHostnameVerifier")
+        fun apply(connection: HttpsURLConnection) {
+            connection.sslSocketFactory = factory
+            connection.hostnameVerifier = HostnameVerifier { _, _ -> true }
+        }
+    }
+
+    private companion object {
         /**
          * Panels (e.g. Remnawave) pick the response format by a User-Agent prefix and serve
          * full Xray JSON (balancers, routing) only to known clients such as Happ; any other
