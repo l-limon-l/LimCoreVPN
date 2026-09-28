@@ -4,11 +4,14 @@ import java.net.URLDecoder
 
 /**
  * App links in Happ's format, accepted as happ://… and limcore://… (from provider pages,
- * QR codes, automation apps): add/<subscription or config>, routing/add|onadd/<profile>,
+ * QR codes, automation apps): add/<subscription or config>, routing/add|onadd/<profile>, routing/off,
  * connect, disconnect, toggle (each also *_without_ui), open, close.
  */
 sealed interface DeepLink {
     data class Add(val payload: String) : DeepLink
+
+    /** routing/off: no routing profile applies. */
+    data object RoutingOff : DeepLink
 
     /** [activate]: routing/onadd also makes the profile the active one. */
     data class AddRouting(val payload: String, val activate: Boolean) : DeepLink
@@ -44,6 +47,7 @@ sealed interface DeepLink {
                     val action = payload.substringBefore('/').lowercase()
                     val data = decodeIfEncoded(payload.substringAfter('/', ""))
                     when {
+                        action == "off" -> RoutingOff
                         data.isBlank() -> null
                         action == "add" -> AddRouting(data, activate = false)
                         action == "onadd" -> AddRouting(data, activate = true)

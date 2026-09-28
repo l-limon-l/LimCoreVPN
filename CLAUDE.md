@@ -36,6 +36,12 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     hide-url, pin, sort, autoconnect, routing-enable, sub-info, fallback/new-url…; app-wide:
     ping, fragmentation, mux, per-app, excluded routes…). Absent header = keep the user's value.
     Per-subscription options live in `Subscription` (edit sheet, settings and routing screens).
+    Routing profiles follow Happ's format (`RoutingProfile.import/export`, happ://routing/add):
+    GlobalProxy off appends a catch-all direct rule, profile DNS (remote via proxy, domestic
+    direct, tag `limcore-dns`) applies to share-link servers only, own geo files are downloaded
+    by `data/GeoFiles` (User-Agent from Settings) and swapped in via `CoreEnvironment.useAssets`.
+    Local inbounds (Settings → Inbounds): SOCKS/HTTP each with auth mode auto/manual/from-JSON/off.
+    Deep links: `DeepLink` (happ:// and limcore://) via the invisible `DeepLinkActivity`.
     Server editor (`ui/ServerEditorScreen`) shows `XrayConfigBuilder.editableJson` and saves as a
     JSON profile after `Libcore.checkConfig`.
   - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`

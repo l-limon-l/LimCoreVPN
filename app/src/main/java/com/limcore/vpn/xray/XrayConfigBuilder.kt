@@ -31,13 +31,14 @@ sealed interface LocalInbound {
     data class Socks(val port: Int, val username: String, val password: String) : LocalInbound
 }
 
-/** SOCKS5 and HTTP inbounds for other apps or LAN devices. */
+/** A local inbound for other apps or LAN devices; an empty [username] means no authorization. */
+data class ProxyInbound(val port: Int, val username: String = "", val password: String = "")
+
+/** SOCKS5 and/or HTTP inbounds for other apps or LAN devices. */
 data class LocalProxy(
-    val socksPort: Int,
-    val httpPort: Int,
+    val socks: ProxyInbound?,
+    val http: ProxyInbound?,
     val allowLan: Boolean,
-    val username: String = "",
-    val password: String = "",
 )
 
 /** User options applied on top of any server config. */
@@ -149,7 +150,44 @@ object XrayConfigBuilder {
         // DNS handling rules (port 53 / dns outbounds) must stay first.
         val dnsTags = outbounds.filter { it.string("protocol") == "dns" }.mapNotNull { it.string("tag") }.toSet()
         val leading = rules.takeWhile { it.string("outboundTag") in dnsTags }
-        val newRules = leading + added + rules.drop(leading.size)
+        // Happ's "Global proxy" off: whatever no rule matched goes direct.
+        val tail = if (profile.globalProxy) {
+            emptyList()
+        } else {
+            listOf(
+                buildJsonObject {
+                    put("network", "tcp,udp")
+                    put("outboundTag", ROUTING_DIRECT_TAG)
+                },
+            )
+        }
+        val dns = profileDns(config["dns"] as? JsonObject, profile)
+        // Queries of the profile's DNS: plain-UDP domestic ones leave outside the tunnel,
+        // the rest (the remote server) always goes through the proxy.
+        val dnsRules = if (dns == null) {
+            emptyList()
+        } else {
+            buildList {
+                if (profile.domesticDnsType == RoutingProfile.DNS_DOU && profile.domesticDnsIp.isNotBlank()) {
+                    add(
+                        buildJsonObject {
+                            putJsonArray("inboundTag") { add(PROFILE_DNS_TAG) }
+                            putJsonArray("ip") { add(profile.domesticDnsIp.trim()) }
+                            put("outboundTag", ROUTING_DIRECT_TAG)
+                        },
+                    )
+                }
+                if (proxyTarget != null) {
+                    add(
+                        buildJsonObject {
+                            putJsonArray("inboundTag") { add(PROFILE_DNS_TAG) }
+                            put(proxyTarget.first, proxyTarget.second)
+                        },
+                    )
+                }
+            }
+        }
+        val newRules = dnsRules + leading + added + rules.drop(leading.size) + tail
 
         val extraOutbounds = listOf(
             buildJsonObject {
@@ -168,7 +206,71 @@ object XrayConfigBuilder {
                 "domainStrategy" to JsonPrimitive(profile.domainStrategy),
             ),
         )
-        return JsonObject(config + mapOf("routing" to newRouting, "outbounds" to JsonArray(outbounds + extraOutbounds)))
+        val changes = mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
+            "routing" to newRouting,
+            "outbounds" to JsonArray(outbounds + extraOutbounds),
+        )
+        if (dns != null) changes["dns"] = dns
+        return JsonObject(config + changes)
+    }
+
+    const val PROFILE_DNS_TAG = "limcore-dns"
+
+    /**
+     * DNS of a routing profile: the domestic server answers for direct domains (outside
+     * the tunnel), the remote one for everything else (through the proxy). Null when the
+     * profile sets no DNS. Other DNS options of the config are kept.
+     */
+    private fun profileDns(current: JsonObject?, profile: RoutingProfile): JsonObject? {
+        if (!profile.hasDns) return null
+        fun doh(domainOrUrl: String) = domainOrUrl.trim().let { if (it.startsWith("https://")) it else "https://$it/dns-query" }
+        fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')
+        val remote = when {
+            profile.remoteDnsType == RoutingProfile.DNS_DOH && profile.remoteDnsDomain.isNotBlank() -> doh(profile.remoteDnsDomain)
+            profile.remoteDnsIp.isNotBlank() -> profile.remoteDnsIp.trim()
+            else -> null
+        }
+        val domestic = when {
+            profile.domesticDnsType == RoutingProfile.DNS_DOH && profile.domesticDnsDomain.isNotBlank() ->
+                doh(profile.domesticDnsDomain).replaceFirst("https://", "https+local://")
+            profile.domesticDnsIp.isNotBlank() -> profile.domesticDnsIp.trim()
+            else -> null
+        }
+        val directDomains = profile.directDomains.filterNot { it.startsWith("geoip:") }
+        val hosts = buildMap {
+            (current?.get("hosts") as? JsonObject)?.let { putAll(it) }
+            profile.dnsHosts.forEach { (host, ip) -> put(host, JsonPrimitive(ip)) }
+            // Let DoH servers be reached without resolving their own names first.
+            if (remote != null && remote.startsWith("https") && profile.remoteDnsIp.isNotBlank()) {
+                put(hostOf(remote), JsonPrimitive(profile.remoteDnsIp.trim()))
+            }
+            if (domestic != null && domestic.startsWith("https") && profile.domesticDnsIp.isNotBlank()) {
+                put(hostOf(domestic), JsonPrimitive(profile.domesticDnsIp.trim()))
+            }
+        }
+        val servers = buildList {
+            if (domestic != null) {
+                add(
+                    buildJsonObject {
+                        put("address", domestic)
+                        if (directDomains.isNotEmpty()) putJsonArray("domains") { directDomains.forEach { add(it) } }
+                        put("skipFallback", directDomains.isNotEmpty())
+                    },
+                )
+            }
+            if (remote != null) {
+                add(JsonPrimitive(remote))
+            } else {
+                (current?.get("servers") as? JsonArray)?.let { addAll(it) }
+            }
+        }
+        return JsonObject(
+            current.orEmpty() + mapOf(
+                "servers" to JsonArray(servers),
+                "hosts" to JsonObject(hosts),
+                "tag" to JsonPrimitive(PROFILE_DNS_TAG),
+            ),
+        )
     }
 
     const val LOCAL_SOCKS_TAG = "local-socks"
@@ -179,11 +281,11 @@ object XrayConfigBuilder {
         val inbounds = (config["inbounds"] as? JsonArray).orEmpty()
         val sniffing = inbounds.firstNotNullOfOrNull { (it as? JsonObject)?.get("sniffing") }
         val listen = if (proxy.allowLan) "0.0.0.0" else "127.0.0.1"
-        val auth = proxy.username.isNotEmpty()
-        fun inbound(tag: String, protocol: String, port: Int) = buildJsonObject {
+        fun inbound(tag: String, protocol: String, settings: ProxyInbound) = buildJsonObject {
+            val auth = settings.username.isNotEmpty()
             put("tag", tag)
             put("listen", listen)
-            put("port", port)
+            put("port", settings.port)
             put("protocol", protocol)
             putJsonObject("settings") {
                 if (protocol == "socks") {
@@ -193,24 +295,26 @@ object XrayConfigBuilder {
                 if (auth) {
                     putJsonArray("accounts") {
                         addJsonObject {
-                            put("user", proxy.username)
-                            put("pass", proxy.password)
+                            put("user", settings.username)
+                            put("pass", settings.password)
                         }
                     }
                 }
             }
             if (sniffing != null) put("sniffing", sniffing)
         }
-        val added = listOf(
-            inbound(LOCAL_SOCKS_TAG, "socks", proxy.socksPort),
-            inbound(LOCAL_HTTP_TAG, "http", proxy.httpPort),
+        val added = listOfNotNull(
+            proxy.socks?.let { inbound(LOCAL_SOCKS_TAG, "socks", it) },
+            proxy.http?.let { inbound(LOCAL_HTTP_TAG, "http", it) },
         )
+        if (added.isEmpty()) return config
         val routing = (config["routing"] as? JsonObject)?.let { routing ->
             val rules = (routing["rules"] as? JsonArray).orEmpty().map { rule ->
                 val obj = rule as? JsonObject ?: return@map rule
                 val tags = (obj["inboundTag"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 if (tags == null || TUN_TAG !in tags) return@map obj
-                JsonObject(obj + ("inboundTag" to JsonArray((tags + LOCAL_SOCKS_TAG + LOCAL_HTTP_TAG).map(::JsonPrimitive))))
+                val local = added.map { it.string("tag")!! }
+                JsonObject(obj + ("inboundTag" to JsonArray((tags + local).map(::JsonPrimitive))))
             }
             JsonObject(routing + ("rules" to JsonArray(rules)))
         }
@@ -476,6 +580,22 @@ object XrayConfigBuilder {
     }
 
     private fun JsonObject.string(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
+
+    /**
+     * Credentials of the first inbound of [protocol] ("socks" or "http") in a server JSON
+     * config, for the "from JSON" authorization mode; null if it has none.
+     */
+    fun jsonInboundAccount(configJson: String, protocol: String): Pair<String, String>? {
+        val config = runCatching { Json.parseToJsonElement(configJson).jsonObject }.getOrNull() ?: return null
+        return (config["inbounds"] as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+            .filter { it.string("protocol") == protocol }
+            .firstNotNullOfOrNull { inbound ->
+                val account = ((inbound["settings"] as? JsonObject)?.get("accounts") as? JsonArray)?.firstOrNull() as? JsonObject
+                val user = account?.string("user")
+                if (user.isNullOrEmpty()) null else user to account.string("pass").orEmpty()
+            }
+    }
 
     private fun JsonObjectBuilder.putStats() {
         putJsonObject("stats") {}

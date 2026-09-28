@@ -251,6 +251,7 @@ fun UrlSchemesScreen(onBack: () -> Unit) {
                 "limcore://toggle_without_ui" to R.string.scheme_without_ui,
                 "limcore://routing/add/<base64>" to R.string.scheme_routing_add,
                 "limcore://routing/onadd/<base64>" to R.string.scheme_routing_onadd,
+                "limcore://routing/off" to R.string.routing_off,
                 "limcore://scan" to R.string.scheme_scan,
             ).forEach { (scheme, description) ->
                 Column(

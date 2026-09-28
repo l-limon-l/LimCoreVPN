@@ -59,7 +59,7 @@ object ProviderHeaders {
 
     /**
      * App-wide settings a provider may set (ping display and type, fragmentation, noise,
-     * mux, tunnel, autostart, per-app proxy, excluded routes, auto update).
+     * mux, tunnel, autostart, per-app proxy, excluded routes, auto update, inbound authorization).
      * Returns true if something changed that a running tunnel should pick up.
      */
     fun applyAppSettings(settings: AppSettings, headers: Map<String, String>): Boolean {
@@ -100,6 +100,21 @@ object ProviderHeaders {
         settings.subscriptionAutoUpdate.update(bool("subscription-auto-update-enable"))
         settings.autostart.update(bool("app-auto-start"))
         settings.xrayTun.update(bool("xray-tun-enable"), affectsTunnel = true)
+        settings.geoUserAgent.update(text("user-agent-geo-files")?.takeIf { it in GeoFiles.USER_AGENTS })
+        fun auth(name: String) = when (text(name)?.lowercase()) {
+            "auto" -> InboundAuth.AUTO
+            "manual" -> InboundAuth.MANUAL
+            "from-json" -> InboundAuth.FROM_JSON
+            "disable" -> InboundAuth.DISABLED
+            else -> null
+        }
+        settings.socksAuth.update(auth("socks-auth-mode"), affectsTunnel = true)
+        settings.socksUser.update(text("socks-auth-user"), affectsTunnel = true)
+        settings.socksPassword.update(text("socks-auth-password"), affectsTunnel = true)
+        settings.httpAuth.update(auth("http-auth-mode"), affectsTunnel = true)
+        settings.httpUser.update(text("http-auth-user"), affectsTunnel = true)
+        settings.httpPassword.update(text("http-auth-password"), affectsTunnel = true)
+        settings.localHttp.update(bool("inbound-http-enable"), affectsTunnel = true)
         settings.mux.update(bool("mux-enable"), affectsTunnel = true)
 
         val fragment = settings.fragment.value

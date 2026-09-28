@@ -537,6 +537,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             DeepLink.Open -> Unit
+            DeepLink.RoutingOff -> {
+                app.settings.routing.set(app.settings.routing.value.copy(activeId = null))
+                if (VpnController.statusFlow.value.state != VpnState.DISCONNECTED) LimVpnService.start(this)
+                toast(getString(R.string.routing_off))
+            }
             DeepLink.Scan -> openScanner.value = true
             is DeepLink.Close -> finish()
             DeepLink.Encrypted -> toast(getString(R.string.encrypted_link))

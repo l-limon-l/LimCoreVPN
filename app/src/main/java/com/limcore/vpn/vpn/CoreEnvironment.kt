@@ -27,4 +27,13 @@ object CoreEnvironment {
         libcore.Libcore.setup(dir.absolutePath)
         prepared = true
     }
+
+    /** A bundled geo file as copied to app storage. */
+    fun bundledFile(context: Context, name: String) = File(File(context.filesDir, ASSET_DIR), name)
+
+    /** Points Xray at a routing profile's own geo files, or back at the bundled ones. */
+    fun useAssets(context: Context, dir: File?) {
+        prepare(context)
+        libcore.Libcore.setup((dir ?: File(context.filesDir, ASSET_DIR)).absolutePath)
+    }
 }

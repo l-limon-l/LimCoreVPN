@@ -4,7 +4,12 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
+import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.ProviderHeaders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.limcore.vpn.data.RoutingProfile
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.parser.SubscriptionMeta
@@ -17,6 +22,9 @@ import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.xray.ConfigTweaks
 import com.limcore.vpn.xray.LocalProxy
+import com.limcore.vpn.xray.ProxyInbound
+import com.limcore.vpn.xray.XrayConfigBuilder
+import com.limcore.vpn.data.InboundAuth
 import java.io.File
 
 class LimCoreApp : Application() {
@@ -27,6 +35,9 @@ class LimCoreApp : Application() {
         private set
     lateinit var stats: TrafficStats
         private set
+
+    /** Work that outlives screens (geo file downloads). */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -54,7 +65,17 @@ fun LimCoreApp.addRoutingProfile(payload: String, activate: Boolean): RoutingPro
             activeId = if (activate) profile.id else state.activeId,
         ),
     )
+    fetchGeoFiles(profile)
     return profile
+}
+
+/** Downloads a routing profile's own geo files in the background (if it has any). */
+fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
+    if (!profile.hasGeoFiles) return
+    scope.launch {
+        runCatching { GeoFiles.download(this@fetchGeoFiles, profile, settings.geoUserAgent.value) }
+            .onFailure { AppLog.e("geo files of ${profile.name}", it) }
+    }
 }
 
 /** App-wide settings and the routing profile a provider sends with a subscription. */
@@ -67,6 +88,7 @@ private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: Su
         val profile = if (same != null) routing.copy(id = same.id) else routing
         if (same != profile) {
             settings.routing.set(state.copy(profiles = state.profiles.filterNot { it.id == profile.id } + profile))
+            fetchGeoFiles(profile)
             tunnelChanged = true
         }
         if (subscription.routingProfileId != profile.id) {
@@ -90,19 +112,41 @@ private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: Su
 fun LimCoreApp.configTweaks(profile: Profile? = null, forDelayTest: Boolean = false) = ConfigTweaks(
     fragment = settings.fragment.value,
     mux = settings.mux.value,
-    routing = if (forDelayTest) null else routingFor(profile),
-    localProxy = if (forDelayTest || !settings.localProxy.value) {
-        null
-    } else {
-        LocalProxy(
-            socksPort = settings.localSocksPort.value,
-            httpPort = settings.localHttpPort.value,
-            allowLan = settings.allowLan.value,
-            username = settings.localProxyUser.value,
-            password = settings.localProxyPassword.value,
-        )
-    },
+    routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
+    localProxy = if (forDelayTest) null else localProxy(profile),
 )
+
+/** The SOCKS/HTTP inbounds from Settings → Inbounds with their authorization resolved. */
+private fun LimCoreApp.localProxy(profile: Profile?): LocalProxy? {
+    fun inbound(enabled: Boolean, port: Int, auth: InboundAuth, user: String, password: String, protocol: String): ProxyInbound? {
+        if (!enabled) return null
+        return when (auth) {
+            InboundAuth.DISABLED -> ProxyInbound(port)
+            InboundAuth.MANUAL -> ProxyInbound(port, user, password)
+            InboundAuth.AUTO -> autoProxyCredentials().let { (u, p) -> ProxyInbound(port, u, p) }
+            InboundAuth.FROM_JSON -> profile?.xrayJson?.let { XrayConfigBuilder.jsonInboundAccount(it, protocol) }
+                ?.let { (u, p) -> ProxyInbound(port, u, p) } ?: ProxyInbound(port)
+        }
+    }
+    val s = settings
+    val socks = inbound(s.localSocks.value, s.localSocksPort.value, s.socksAuth.value, s.socksUser.value, s.socksPassword.value, "socks")
+    val http = inbound(s.localHttp.value, s.localHttpPort.value, s.httpAuth.value, s.httpUser.value, s.httpPassword.value, "http")
+    if (socks == null && http == null) return null
+    return LocalProxy(socks, http, allowLan = s.allowLan.value)
+}
+
+/** Credentials of the "auto" authorization mode, generated on first use and kept. */
+fun LimCoreApp.autoProxyCredentials(): Pair<String, String> {
+    if (settings.autoProxyUser.value.isEmpty()) {
+        val random = java.security.SecureRandom()
+        fun token(length: Int) = (1..length).map { ALPHANUMERIC[random.nextInt(ALPHANUMERIC.length)] }.joinToString("")
+        settings.autoProxyUser.set("limcore_" + token(6))
+        settings.autoProxyPassword.set(token(20))
+    }
+    return settings.autoProxyUser.value to settings.autoProxyPassword.value
+}
+
+private const val ALPHANUMERIC = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 private fun LimCoreApp.routingFor(profile: Profile?): RoutingProfile? {
     val routing = settings.routing.value
@@ -111,6 +155,14 @@ private fun LimCoreApp.routingFor(profile: Profile?): RoutingProfile? {
     if (!subscription.routingEnabled) return null
     return subscription.routingProfileId?.let { id -> routing.all.firstOrNull { it.id == id } } ?: routing.active
 }
+
+/** As in Happ, a JSON config keeps its own DNS; a routing profile's DNS applies to share links. */
+private fun RoutingProfile.forServer(profile: Profile?): RoutingProfile =
+    if (profile?.xrayJson == null) {
+        this
+    } else {
+        copy(remoteDnsDomain = "", remoteDnsIp = "", domesticDnsDomain = "", domesticDnsIp = "", dnsHosts = emptyMap())
+    }
 
 val android.content.Context.app: LimCoreApp
     get() = applicationContext as LimCoreApp

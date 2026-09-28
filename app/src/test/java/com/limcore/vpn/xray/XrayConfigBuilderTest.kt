@@ -165,7 +165,9 @@ class XrayConfigBuilderTest {
         val config = parse(
             XrayConfigBuilder.applyTweaks(
                 adapted,
-                ConfigTweaks(localProxy = LocalProxy(10808, 10809, allowLan = true, username = "u", password = "p")),
+                ConfigTweaks(
+                    localProxy = LocalProxy(ProxyInbound(10808, "u", "p"), ProxyInbound(10809, "u", "p"), allowLan = true),
+                ),
             ),
         )
         val inbounds = config["inbounds"]!!.jsonArray.map { it.jsonObject }
@@ -209,5 +211,25 @@ class XrayConfigBuilderTest {
         val editable = XrayConfigBuilder.editableJson(profile)
         assertEquals(parse(json), parse(editable))
         assertTrue(editable.lines().size > 3)
+    }
+
+    @Test
+    fun `http inbound alone gets its own authorization`() {
+        val adapted = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse("trojan://p@t.example.com:443#T")!!.outbound)
+        val config = parse(
+            XrayConfigBuilder.applyTweaks(adapted, ConfigTweaks(localProxy = LocalProxy(null, ProxyInbound(8080), allowLan = false))),
+        )
+        val inbounds = config["inbounds"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("tun-in", "local-http"), inbounds.map { it["tag"]!!.jsonPrimitive.content })
+        assertEquals("127.0.0.1", inbounds[1]["listen"]!!.jsonPrimitive.content)
+        assertTrue("accounts" !in inbounds[1]["settings"]!!.jsonObject)
+    }
+
+    @Test
+    fun `credentials are taken from the json config's own inbound`() {
+        val json = """{"inbounds":[{"protocol":"http","port":1},{"protocol":"socks","settings":{"auth":"password",
+            "accounts":[{"user":"a","pass":"b"}]}}],"outbounds":[]}"""
+        assertEquals("a" to "b", XrayConfigBuilder.jsonInboundAccount(json, "socks"))
+        assertEquals(null, XrayConfigBuilder.jsonInboundAccount(json, "http"))
     }
 }
