@@ -89,8 +89,15 @@ class MainActivity : ComponentActivity() {
                 }
                 when (screen) {
                     Screen.SETTINGS -> {
+                        val xrayTun by app.settings.xrayTun.collectAsStateWithLifecycle()
                         SettingsScreen(
                             info = remember { appInfo() },
+                            xrayTun = xrayTun,
+                            onXrayTunChange = {
+                                app.settings.setXrayTun(it)
+                                // Apply to a running connection right away.
+                                if (status.state != VpnState.DISCONNECTED) LimVpnService.start(this)
+                            },
                             onBack = { screen = Screen.HOME },
                             onOpenLogs = {
                                 reloadLogs()
@@ -214,6 +221,7 @@ class MainActivity : ComponentActivity() {
     private fun readLogs(): String = buildString {
         append("== app\n").append(AppLog.tail(AppLog.appLog))
         append("\n== xray errors\n").append(AppLog.tail(AppLog.xrayErrorLog))
+        append("\n== hev-socks5-tunnel\n").append(AppLog.tail(AppLog.hevLog))
         append("\n== xray connections\n").append(AppLog.tail(AppLog.xrayAccessLog))
     }
 

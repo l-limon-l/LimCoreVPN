@@ -15,6 +15,10 @@ import (
 // a tun inbound) and times an HTTP GET of testURL through it, in milliseconds.
 // Requests are routed as if they came from the tun inbound, so the config's rules and
 // balancers apply exactly as they would while connected.
+//
+// A first, untimed request absorbs one-off setup (DoH sessions of the config's DNS,
+// resolving the server); the reported delay is a second request over a new connection,
+// i.e. proxy handshake plus HTTP round trip. timeoutMs bounds each request.
 func MeasureDelay(configJSON string, testURL string, timeoutMs int32) (int64, error) {
 	cfg, err := loadXrayConfig(configJSON)
 	if err != nil {
@@ -45,11 +49,20 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32) (int64, er
 		},
 	}
 
-	start := time.Now()
-	resp, err := client.Get(testURL)
-	if err != nil {
+	if err := get(client, testURL); err != nil {
 		return -1, err
 	}
-	_ = resp.Body.Close()
+	start := time.Now()
+	if err := get(client, testURL); err != nil {
+		return -1, err
+	}
 	return time.Since(start).Milliseconds(), nil
+}
+
+func get(client *http.Client, url string) error {
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }

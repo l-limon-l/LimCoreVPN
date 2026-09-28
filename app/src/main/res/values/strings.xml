@@ -52,6 +52,9 @@
 
     <string name="settings">Настройки</string>
     <string name="back">Назад</string>
+    <string name="section_tunnel">Туннель</string>
+    <string name="xray_tun">Xray TUN</string>
+    <string name="xray_tun_hint">Встроенный TUN Xray вместо hev-socks5-tunnel</string>
     <string name="section_other">Другое</string>
     <string name="section_about">О приложении</string>
     <string name="logs">Логи</string>

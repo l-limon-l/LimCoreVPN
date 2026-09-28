@@ -71,9 +71,31 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun `delay test config has no inbounds`() {
-        val profile = com.limcore.vpn.data.Profile("id", "n", xrayJson = """{"inbounds": [{"protocol": "socks"}], "outbounds": []}""")
+    fun `delay test config has no inbounds and no observatory`() {
+        val profile = com.limcore.vpn.data.Profile(
+            "id", "n",
+            xrayJson = """{"inbounds": [{"protocol": "socks"}], "outbounds": [], "burstObservatory": {}}""",
+        )
         val config = parse(XrayConfigBuilder.buildForDelayTest(profile))
         assertEquals(0, config["inbounds"]!!.jsonArray.size)
+        assertTrue("burstObservatory" !in config)
+    }
+
+    @Test
+    fun `socks inbound for hev requires the generated credentials`() {
+        val original = """{"inbounds": [{"tag": "socks", "protocol": "socks", "port": 10808, "settings": {"userLevel": 8}}],
+            "outbounds": [{"protocol": "freedom"}], "routing": {"rules": [{"inboundTag": ["socks"], "outboundTag": "direct"}]}}"""
+        val config = parse(XrayConfigBuilder.adaptJson(original, LocalInbound.Socks(40123, "user", "secret")))
+        val inbound = config["inbounds"]!!.jsonArray.single().jsonObject
+        assertEquals("socks", inbound["protocol"]!!.jsonPrimitive.content)
+        assertEquals("tun-in", inbound["tag"]!!.jsonPrimitive.content)
+        assertEquals("127.0.0.1", inbound["listen"]!!.jsonPrimitive.content)
+        assertEquals("40123", inbound["port"]!!.jsonPrimitive.content)
+        val settings = inbound["settings"]!!.jsonObject
+        assertEquals("password", settings["auth"]!!.jsonPrimitive.content)
+        assertEquals("secret", settings["accounts"]!!.jsonArray[0].jsonObject["pass"]!!.jsonPrimitive.content)
+        assertEquals("8", settings["userLevel"]!!.jsonPrimitive.content)
+        val rule = config["routing"]!!.jsonObject["rules"]!!.jsonArray[0].jsonObject
+        assertEquals(listOf("tun-in"), rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 }

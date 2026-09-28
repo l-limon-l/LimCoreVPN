@@ -26,6 +26,7 @@ object AppLog {
     val appLog get() = file("app.log")
     val xrayErrorLog get() = file("xray-error.log")
     val xrayAccessLog get() = file("xray-access.log")
+    val hevLog get() = file("hev.log")
 
     @Synchronized
     fun i(message: String) = write("I", message)
@@ -44,15 +45,16 @@ object AppLog {
     fun resetXrayLogs() {
         xrayErrorLog.writeText("")
         xrayAccessLog.writeText("")
+        hevLog.writeText("")
     }
 
     /** Xray keeps appending; truncating is safe because it writes in append mode. */
     fun capXrayLogs() {
-        listOf(xrayErrorLog, xrayAccessLog).forEach { if (it.length() > XRAY_LOG_LIMIT) truncate(it) }
+        listOf(xrayErrorLog, xrayAccessLog, hevLog).forEach { if (it.length() > XRAY_LOG_LIMIT) truncate(it) }
     }
 
     fun clear() {
-        listOf(appLog, xrayErrorLog, xrayAccessLog).forEach { truncate(it) }
+        listOf(appLog, xrayErrorLog, xrayAccessLog, hevLog).forEach { truncate(it) }
     }
 
     /** The last [maxBytes] of a log. */
