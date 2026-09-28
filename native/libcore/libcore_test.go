@@ -97,7 +97,8 @@ func TestProxyEndToEnd(t *testing.T) {
 	socksPort := freePort(t)
 	client := fmt.Sprintf(`{
   "stats": {},
-  "policy": {"system": {"statsInboundUplink": true, "statsInboundDownlink": true}},
+  "policy": {"system": {"statsInboundUplink": true, "statsInboundDownlink": true,
+    "statsOutboundUplink": true, "statsOutboundDownlink": true}},
   "inbounds": [{"tag": %q, "listen": "127.0.0.1", "port": %d, "protocol": "socks"}],
   "outbounds": [{"tag": "proxy", "protocol": "vless",
     "settings": {"vnext": [{"address": "127.0.0.1", "port": %d, "users": [{"id": %q, "encryption": "none"}]}]}}]
@@ -120,6 +121,9 @@ func TestProxyEndToEnd(t *testing.T) {
 	}
 	if DownlinkTotal() < 64*1024 || UplinkTotal() == 0 {
 		t.Fatalf("traffic counters not updated: up=%d down=%d", UplinkTotal(), DownlinkTotal())
+	}
+	if OutboundTotal("proxy") < 64*1024 || OutboundTotal("direct") != 0 {
+		t.Fatalf("outbound counters: proxy=%d direct=%d", OutboundTotal("proxy"), OutboundTotal("direct"))
 	}
 
 	// Real delay through the same server, routed by an inboundTag rule like subscription configs.

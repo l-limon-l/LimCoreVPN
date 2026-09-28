@@ -390,4 +390,11 @@
     <string name="as_in_settings">Как в настройках</string>
     <string name="sub_updated_notification">Обновлено: %1$s</string>
     <string name="sub_update_channel">Обновление подписок</string>
+    <string name="stats_server">Сервер</string>
+    <string name="stats_start_time">Время начала работы</string>
+    <string name="stats_connect_time">Время коннекта</string>
+    <string name="stats_download">Входящая</string>
+    <string name="stats_upload">Исходящая</string>
+    <string name="stats_proxy_usage">Прокси трафик</string>
+    <string name="stats_direct_usage">Прямой трафик</string>
 </resources>

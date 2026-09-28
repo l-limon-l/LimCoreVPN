@@ -13,6 +13,8 @@ data class VpnStatus(
     val profileName: String? = null,
     /** elapsedRealtime of the moment the connection came up. */
     val connectedSince: Long = 0,
+    /** Wall-clock time the connection came up (ms). */
+    val startedAt: Long = 0,
     val error: String? = null,
 )
 
@@ -27,6 +29,10 @@ object VpnController {
 
     internal val traffic = MutableStateFlow(Traffic())
     val trafficFlow: StateFlow<Traffic> = traffic.asStateFlow()
+
+    /** Bytes of the current connection that went direct (freedom outbounds), not through the proxy. */
+    internal val direct = MutableStateFlow(0L)
+    val directFlow: StateFlow<Long> = direct.asStateFlow()
 
     /** Bytes through the tunnel since the current connection started. */
     internal val session = MutableStateFlow(TrafficAmount())
