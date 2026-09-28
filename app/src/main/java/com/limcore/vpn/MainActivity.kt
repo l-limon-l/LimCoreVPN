@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.data.AppLanguage
+import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.HomeActions
 import com.limcore.vpn.ui.HomeScreen
@@ -38,6 +39,7 @@ import com.limcore.vpn.ui.ServerGroup
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.ui.settings.AboutScreen
 import com.limcore.vpn.ui.settings.AppInfo
+import com.limcore.vpn.ui.settings.InboundsScreen
 import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
 import com.limcore.vpn.ui.settings.LanguageScreen
 import com.limcore.vpn.ui.settings.LogsScreen
@@ -46,6 +48,7 @@ import com.limcore.vpn.ui.settings.PingSettingsScreen
 import com.limcore.vpn.ui.settings.SettingsRoute
 import com.limcore.vpn.ui.settings.SettingsScreen
 import com.limcore.vpn.ui.settings.UrlSchemesScreen
+import com.limcore.vpn.ui.settings.VpnSettingsScreen
 import com.limcore.vpn.ui.theme.LimCoreTheme
 import com.limcore.vpn.ui.theme.isDarkTheme
 import com.limcore.vpn.vpn.AppLog
@@ -140,6 +143,8 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.INTERFACE -> InterfaceSettingsScreen(settings, onBack)
             SettingsRoute.PER_APP -> PerAppScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
+            SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
             SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, onBack)
             SettingsRoute.LOGS -> {
@@ -179,6 +184,7 @@ class MainActivity : ComponentActivity() {
         val collapsed by viewModel.collapsed.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
+        val pingResult by app.settings.pingResult.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
         var dialog by rememberSaveable { mutableStateOf<Dialog?>(null) }
         var groupToDelete by remember { mutableStateOf<ServerGroup?>(null) }
@@ -205,6 +211,7 @@ class MainActivity : ComponentActivity() {
             groups = groups,
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
+            pingAsIcon = pingResult == PingResult.ICON,
             collapsed = collapsed,
             refreshing = refreshing,
             snackbar = snackbar,

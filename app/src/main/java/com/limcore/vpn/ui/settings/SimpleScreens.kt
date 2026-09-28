@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,10 @@ import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.FontSize
+import com.limcore.vpn.data.PingMode
+import com.limcore.vpn.data.PingResult
+import com.limcore.vpn.data.PingType
+import kotlin.math.roundToInt
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.ui.theme.MonoFamily
@@ -51,33 +56,14 @@ fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
         SectionTitle(stringResource(R.string.app_language))
         SettingsGroup {
             AppLanguage.entries.forEach { option ->
-                val selected = option == language
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        )
-                        .clickable {
-                            if (!selected) {
-                                settings.language.set(option)
-                                onChanged()
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                RadioRow(
+                    title = languageLabel(option),
+                    selected = option == language,
+                    subtitle = if (option == AppLanguage.AUTO) stringResource(R.string.language_auto_hint) else null,
                 ) {
-                    RadioButton(selected = selected, onClick = null)
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(languageLabel(option), fontSize = 16.sp)
-                        if (option == AppLanguage.AUTO) {
-                            Text(
-                                stringResource(R.string.language_auto_hint),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    if (option != language) {
+                        settings.language.set(option)
+                        onChanged()
                     }
                 }
             }
@@ -119,21 +105,68 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
 
 @Composable
 fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
+    val type by settings.pingType.state.collectAsStateWithLifecycle()
+    val mode by settings.pingMode.state.collectAsStateWithLifecycle()
+    val result by settings.pingResult.state.collectAsStateWithLifecycle()
     val url by settings.pingUrl.state.collectAsStateWithLifecycle()
     val timeout by settings.pingTimeoutSeconds.state.collectAsStateWithLifecycle()
     var editUrl by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.ping), onBack) {
-        SectionTitle(stringResource(R.string.ping_method))
-        InfoCard(stringResource(R.string.ping_method_hint))
-        Spacer(Modifier.height(8.dp))
+        SectionTitle(stringResource(R.string.ping_type))
         SettingsGroup {
-            NavigationRow(stringResource(R.string.ping_url), subtitle = url) { editUrl = true }
-            SegmentedRow(
-                title = stringResource(R.string.ping_timeout),
-                options = listOf(3, 5, 10, 15),
-                selected = timeout,
-                label = { stringResource(R.string.seconds_short, it) },
-                onSelect = { settings.pingTimeoutSeconds.set(it) },
+            PingType.entries.forEach { option ->
+                RadioRow(pingTypeLabel(option), option == type) { settings.pingType.set(option) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.ping_mode),
+                options = PingMode.entries,
+                selected = mode,
+                label = { pingModeLabel(it) },
+                onSelect = { settings.pingMode.set(it) },
+            )
+        }
+        HintText(stringResource(R.string.ping_mode_hint))
+
+        SectionTitle(stringResource(R.string.ping_timeout))
+        SettingsGroup {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Slider(
+                    value = timeout.toFloat(),
+                    onValueChange = { settings.pingTimeoutSeconds.set(it.roundToInt()) },
+                    valueRange = 2f..15f,
+                    steps = 12,
+                )
+                Row {
+                    Text(stringResource(R.string.seconds_short, timeout), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.seconds_short, 15), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        SectionTitle(stringResource(R.string.ping_url))
+        SettingsGroup {
+            NavigationRow(url, onClick = { editUrl = true })
+        }
+        HintText(stringResource(R.string.ping_url_hint))
+
+        SectionTitle(stringResource(R.string.section_interface))
+        SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.ping_result),
+                options = PingResult.entries,
+                selected = result,
+                label = {
+                    stringResource(if (it == PingResult.TIME) R.string.ping_result_time else R.string.ping_result_icon)
+                },
+                onSelect = { settings.pingResult.set(it) },
             )
         }
     }
@@ -152,6 +185,56 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             },
         )
     }
+}
+
+@Composable
+fun pingTypeLabel(type: PingType) = when (type) {
+    PingType.PROXY_GET -> "via Proxy GET"
+    PingType.PROXY_HEAD -> "via Proxy HEAD"
+    PingType.TCP -> "TCP"
+    PingType.ICMP -> "ICMP"
+}
+
+@Composable
+fun pingModeLabel(mode: PingMode) = when (mode) {
+    PingMode.SINGLE -> "Default"
+    PingMode.DOUBLE -> "Double"
+    PingMode.KEEP_ALIVE -> "KeepAlive"
+}
+
+@Composable
+fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text(title, fontSize = 16.sp)
+            if (subtitle != null) {
+                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Explanatory text under a settings group. */
+@Composable
+fun HintText(text: String) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+    )
 }
 
 @Composable

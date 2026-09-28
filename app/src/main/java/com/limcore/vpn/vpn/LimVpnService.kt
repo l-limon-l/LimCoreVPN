@@ -17,6 +17,7 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
 import com.limcore.vpn.withAppLanguage
+import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.ui.formatSpeed
@@ -81,7 +82,8 @@ class LimVpnService : VpnService() {
                 )
                 // Reconnects (server switch) keep the interface only if the mode is unchanged.
                 if (tun != null && tunMode != xrayTun) closeTunnel()
-                val mtu = if (xrayTun) XrayConfigBuilder.TUN_MTU else XrayConfigBuilder.HEV_MTU
+                val mtu = app.settings.vpnMtu.value.takeIf { it in 1280..9000 }
+                    ?: if (xrayTun) XrayConfigBuilder.TUN_MTU else XrayConfigBuilder.HEV_MTU
                 val fd = tun ?: establishTun(mtu).also {
                     tun = it
                     tunMode = xrayTun
@@ -127,15 +129,32 @@ class LimVpnService : VpnService() {
             .setSession(getString(R.string.app_name))
             .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
-            .addRoute("0.0.0.0", 0)
-            // No IPv6 address or route: Android then blocks IPv6 for tunneled apps and they
-            // fall back to IPv4 at once instead of timing out on servers without IPv6.
-            .addDnsServer("1.1.1.1")
             .setConfigureIntent(openAppIntent())
+        applyRoutes(builder)
         applyPerAppRules(builder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         return builder.establish() ?: error(getString(R.string.error_vpn_permission))
     }
+
+    private fun applyRoutes(builder: Builder) {
+        val settings = app.settings
+        val dns = settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+        val excluded = buildList {
+            if (settings.bypassLan.value) addAll(Ipv4Routes.LAN)
+            settings.excludedRoutes.value.lines().mapNotNullTo(this) { Cidr.parse(it) }
+        }.filterNot { dns.let(Cidr::parse)?.within(it) == true } // the DNS server must stay reachable
+        Ipv4Routes.complement(excluded).forEach { builder.addRoute(formatAddress(it), it.prefix) }
+        runCatching { builder.addDnsServer(dns) }.onFailure { builder.addDnsServer("1.1.1.1") }
+        AppLog.i("routes: ${excluded.size} excluded, dns $dns, ${settings.ipMode.value}")
+        if (settings.ipMode.value == IpMode.IPV4_IPV6) {
+            builder.addAddress("fdfe:dcba:9876::1", 126)
+            builder.addRoute("::", 0)
+        }
+        // Otherwise no IPv6 address or route: Android then blocks IPv6 for tunneled apps and
+        // they fall back to IPv4 at once instead of timing out on servers without IPv6.
+    }
+
+    private fun formatAddress(cidr: Cidr) = cidr.toString().substringBefore('/')
 
     /** The core's own connections must never loop back into the tunnel. */
     private fun applyPerAppRules(builder: Builder) {
