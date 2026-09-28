@@ -1,5 +1,6 @@
 package com.limcore.vpn.xray
 
+import com.limcore.vpn.data.FragmentSettings
 import com.limcore.vpn.data.Outbound
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Protocol
@@ -27,6 +28,12 @@ sealed interface LocalInbound {
     data class Socks(val port: Int, val username: String, val password: String) : LocalInbound
 }
 
+/** User options applied on top of any server config. */
+data class ConfigTweaks(
+    val fragment: FragmentSettings = FragmentSettings(),
+    val mux: Boolean = false,
+)
+
 /** Builds the Xray JSON config the VPN service runs. */
 object XrayConfigBuilder {
 
@@ -49,6 +56,84 @@ object XrayConfigBuilder {
         profile.xrayJson != null -> adaptJson(profile.xrayJson, inbound)
         profile.outbound != null -> fromOutbound(profile.outbound, inbound)
         else -> error("profile ${profile.id} has no config")
+    }
+
+    /** Outbound protocols that talk to a proxy server (as opposed to freedom, dns, …). */
+    private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "socks", "http")
+
+    const val FRAGMENT_TAG = "fragment"
+
+    /**
+     * Applies [tweaks]: fragmentation routes every proxy outbound's connection through a
+     * "fragment" freedom outbound (sockopt.dialerProxy); mux is enabled where compatible.
+     */
+    fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
+        if (!tweaks.fragment.enabled && !tweaks.mux) return configJson
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { it as? JsonObject ?: return configJson }
+        val tweaked = outbounds.map { outbound ->
+            if (outbound.string("protocol") !in PROXY_PROTOCOLS) return@map outbound
+            var result = outbound
+            if (tweaks.fragment.enabled) result = withDialerProxy(result, FRAGMENT_TAG)
+            if (tweaks.mux && muxCompatible(result)) {
+                result = JsonObject(
+                    result + ("mux" to buildJsonObject {
+                        put("enabled", true)
+                        put("concurrency", 8)
+                        put("xudpConcurrency", 16)
+                        put("xudpProxyUDP443", "reject")
+                    }),
+                )
+            }
+            result
+        }
+        val extra = if (tweaks.fragment.enabled && outbounds.none { it.string("tag") == FRAGMENT_TAG }) {
+            listOf(fragmentOutbound(tweaks.fragment))
+        } else {
+            emptyList()
+        }
+        return JsonObject(config + ("outbounds" to JsonArray(tweaked + extra))).toString()
+    }
+
+    private fun withDialerProxy(outbound: JsonObject, tag: String): JsonObject {
+        val stream = outbound["streamSettings"] as? JsonObject ?: JsonObject(emptyMap())
+        val sockopt = stream["sockopt"] as? JsonObject ?: JsonObject(emptyMap())
+        if (sockopt.string("dialerProxy") != null) return outbound
+        return JsonObject(
+            outbound + ("streamSettings" to JsonObject(stream + ("sockopt" to JsonObject(sockopt + ("dialerProxy" to JsonPrimitive(tag)))))),
+        )
+    }
+
+    /** Mux can't carry XTLS Vision, and XHTTP multiplexes on its own; keep existing mux as is. */
+    private fun muxCompatible(outbound: JsonObject): Boolean {
+        if ("mux" in outbound) return false
+        val flow = ((outbound["settings"] as? JsonObject)?.get("vnext") as? JsonArray)
+            ?.firstOrNull()?.let { (it as? JsonObject)?.get("users") as? JsonArray }
+            ?.firstOrNull()?.let { (it as? JsonObject)?.string("flow") }
+        val network = (outbound["streamSettings"] as? JsonObject)?.string("network")
+        return flow.isNullOrEmpty() && network != "xhttp"
+    }
+
+    private fun fragmentOutbound(fragment: FragmentSettings) = buildJsonObject {
+        put("tag", FRAGMENT_TAG)
+        put("protocol", "freedom")
+        putJsonObject("settings") {
+            putJsonObject("fragment") {
+                put("packets", fragment.packets)
+                put("length", fragment.length)
+                put("interval", fragment.interval)
+                put("maxSplit", fragment.maxSplit)
+            }
+            if (fragment.noises) {
+                putJsonArray("noises") {
+                    addJsonObject {
+                        put("type", "rand")
+                        put("packet", "10-20")
+                        put("delay", "10-16")
+                    }
+                }
+            }
+        }
     }
 
     /**

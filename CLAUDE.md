@@ -20,7 +20,16 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   - `tunnel/HevTunnel` — JNI to hev-socks5-tunnel. Default tunnel mode (like Happ): tun →
     hev → Xray SOCKS inbound `tun-in` on 127.0.0.1, random port and credentials, MTU 8500.
     Setting "Xray TUN" switches to Xray's own tun inbound (gVisor), MTU 1500.
-  - `ui/` — Compose UI following `docs/design/LimCore-Android.pdf`.
+  - `data/AppSettings` — preferences as StateFlows (language, theme, font size, per-app
+    proxy, fragmentation, mux, Xray TUN, ping URL/timeout, autostart).
+    `xray/XrayConfigBuilder.applyTweaks` applies fragmentation (freedom `fragment` outbound
+    used via `sockopt.dialerProxy`) and mux (not with Vision/XHTTP) to any server config.
+  - `ui/` — Compose UI following `docs/design/LimCore-Android.pdf`; `ui/settings/` holds the
+    settings screens and shared row components. Navigation is a simple route state in
+    `MainActivity` (no navigation library). Also `vpn/VpnTileService` (Quick Settings tile),
+    `vpn/BootReceiver` (autostart), deep links `limcore://add|connect|disconnect|toggle`.
+  - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
+    language is applied by wrapping contexts (`withAppLanguage()` in activity and service).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via
@@ -59,5 +68,5 @@ No emulator in the cloud container (no KVM): device testing is done by the user.
   running hev on the host needs an LD_PRELOAD shim mapping AF_INET6 to AF_INET (test only).
 - Happ (su.happ.proxyutility) is the reference for features/behaviour; study how it works,
   never copy its code.
-- UI strings live in `res/values/strings.xml` (Russian for now). Colors: design palette in
-  `ui/theme/Theme.kt` (5 selectable themes + system dynamic colors are planned).
+- Colors: design palette (dark + light) in `ui/theme/Theme.kt` (5 selectable themes + system
+  dynamic colors are planned).
