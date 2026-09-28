@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <!-- Per-app proxy lists installed apps; allowed for VPN apps. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -29,14 +34,40 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- limcore://add/<subscription URL or share link>, limcore://connect|disconnect|toggle -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- happ:// and limcore:// links: add, routing/add|onadd, connect, disconnect, toggle
+             (also *_without_ui), open, close. -->
+        <activity
+            android:name=".DeepLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LimCoreVPN.Invisible">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="limcore" />
+                <data android:scheme="happ" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".vpn.ToggleWidget"
+            android:exported="false"
+            android:label="@string/app_name_short">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/toggle_widget" />
+        </receiver>
 
         <service
             android:name=".vpn.LimVpnService"

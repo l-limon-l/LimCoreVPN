@@ -21,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -104,6 +105,10 @@ class HomeActions(
     val onAddSubscription: () -> Unit,
     val onPasteClipboard: () -> Unit,
     val onManualInput: () -> Unit,
+    val onScanQr: () -> Unit,
+    val onImportFile: () -> Unit,
+    /** Long press on a server: share, edit, delete. */
+    val onServerMenu: (Profile) -> Unit,
     val onOpenSettings: () -> Unit,
 )
 
@@ -208,6 +213,14 @@ private fun TopBar(actions: HomeActions) {
                 MenuItem(LucideIcons.Clipboard, R.string.paste_clipboard) {
                     menuOpen = false
                     actions.onPasteClipboard()
+                }
+                MenuItem(LucideIcons.QrCode, R.string.qr_code) {
+                    menuOpen = false
+                    actions.onScanQr()
+                }
+                MenuItem(LucideIcons.FileText, R.string.choose_file) {
+                    menuOpen = false
+                    actions.onImportFile()
                 }
                 MenuItem(LucideIcons.Pencil, R.string.manual_input) {
                     menuOpen = false
@@ -317,7 +330,12 @@ private fun EmptyState(actions: HomeActions) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton(LucideIcons.Clipboard, R.string.from_clipboard, actions.onPasteClipboard, Modifier.weight(1f))
-            PillButton(LucideIcons.Layers, R.string.subscription, actions.onAddSubscription, Modifier.weight(1f))
+            PillButton(LucideIcons.QrCode, R.string.qr_code, actions.onScanQr, Modifier.weight(1f))
+        }
+        TextButton(onClick = actions.onAddSubscription) {
+            Icon(LucideIcons.Layers, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.add_subscription))
         }
     }
 }
@@ -440,6 +458,7 @@ private fun GroupCard(
                         ping = pings[profile.id],
                         pingRequested = pings.containsKey(profile.id),
                         onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) }),
+                        onLongClick = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) }),
                         onClick = { actions.onSelect(profile) },
                     )
                 }
@@ -598,6 +617,7 @@ private fun ServerRow(
     ping: Long?,
     pingRequested: Boolean,
     onEdit: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -613,7 +633,7 @@ private fun ServerRow(
             .fillMaxWidth()
             .height(54.dp)
             .background(rowColor)
-            .clickable(onClick = onClick),
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Accent bar marks the selected server, as in Happ.

@@ -254,7 +254,10 @@ class LimVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         scope.launch(Dispatchers.Main) {
-            VpnController.statusFlow.collect { VpnTileService.refresh(this@LimVpnService) }
+            VpnController.statusFlow.collect {
+                VpnTileService.refresh(this@LimVpnService)
+                ToggleWidget.refresh(this@LimVpnService)
+            }
         }
     }
 

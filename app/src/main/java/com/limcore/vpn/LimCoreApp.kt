@@ -39,6 +39,24 @@ class LimCoreApp : Application() {
     }
 }
 
+/**
+ * Imports a routing profile (Happ's routing/add payload, base64 or JSON); a profile with
+ * the same name is replaced. [activate] makes it the active one. Null if unreadable.
+ */
+fun LimCoreApp.addRoutingProfile(payload: String, activate: Boolean): RoutingProfile? {
+    val imported = RoutingProfile.import(payload) ?: return null
+    val state = settings.routing.value
+    val same = state.profiles.firstOrNull { it.name == imported.name }
+    val profile = if (same != null) imported.copy(id = same.id) else imported
+    settings.routing.set(
+        state.copy(
+            profiles = state.profiles.filterNot { it.id == profile.id } + profile,
+            activeId = if (activate) profile.id else state.activeId,
+        ),
+    )
+    return profile
+}
+
 /** App-wide settings and the routing profile a provider sends with a subscription. */
 private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta) {
     var tunnelChanged = ProviderHeaders.applyAppSettings(settings, meta.headers)
