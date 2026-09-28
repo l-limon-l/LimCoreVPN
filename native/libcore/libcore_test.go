@@ -168,3 +168,15 @@ func TestDelayModes(t *testing.T) {
 		}
 	}
 }
+
+func TestDelayFailsFastWithoutRetry(t *testing.T) {
+	// Blackhole never answers: one timeout, not two, in double mode.
+	cfg := `{"outbounds": [{"protocol": "blackhole"}]}`
+	start := time.Now()
+	if _, err := MeasureDelay(cfg, "http://example.com/", 500, "GET", DelayModeDouble); err == nil {
+		t.Fatal("expected failure")
+	}
+	if elapsed := time.Since(start); elapsed > 900*time.Millisecond {
+		t.Fatalf("failing double test took %v, want about one timeout", elapsed)
+	}
+}

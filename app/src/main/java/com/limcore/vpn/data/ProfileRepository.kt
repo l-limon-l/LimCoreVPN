@@ -44,9 +44,18 @@ class ProfileRepository(
     }
 
     /** Re-downloads a subscription, replacing its servers but keeping the selection by name. */
-    suspend fun refresh(subscriptionId: String): Subscription {
+    /**
+     * Re-downloads a subscription. Parsing and saving (~1 MB of JSON) happen off the main
+     * thread. Servers keep their ids across updates (matched by name), so the selection
+     * and measured delays survive.
+     */
+    suspend fun refresh(subscriptionId: String): Subscription = withContext(Dispatchers.IO) {
+        refreshBlocking(subscriptionId)
+    }
+
+    private fun refreshBlocking(subscriptionId: String): Subscription {
         val subscription = _data.value.subscriptions.first { it.id == subscriptionId }
-        val fetched = withContext(Dispatchers.IO) { fetcher.fetch(subscription.url) }
+        val fetched = fetcher.fetch(subscription.url)
         val servers = SubscriptionParser.parse(fetched.body)
         check(servers.isNotEmpty()) { "В подписке нет поддерживаемых серверов" }
         val meta = SubscriptionParser.parseMeta(fetched.headers)
@@ -65,7 +74,11 @@ class ProfileRepository(
         )
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }
-            val newProfiles = servers.map { it.toProfile(subscriptionId) }
+            val oldIds = oldProfiles.groupBy({ it.name }, { it.id }).mapValues { it.value.toMutableList() }
+            val newProfiles = servers.map { server ->
+                val profile = server.toProfile(subscriptionId)
+                oldIds[profile.name]?.removeFirstOrNull()?.let { profile.copy(id = it) } ?: profile
+            }
             val selectedName = oldProfiles.firstOrNull { it.id == d.selectedProfileId }?.name
             val selection = when {
                 selectedName == null -> d.selectedProfileId ?: newProfiles.firstOrNull()?.id
@@ -102,11 +115,11 @@ class ProfileRepository(
      * Imports pasted text: a subscription URL, share links or Xray JSON.
      * Returns the number of servers added.
      */
-    suspend fun import(text: String): Int {
+    suspend fun import(text: String): Int = withContext(Dispatchers.Default) {
         val trimmed = text.trim()
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             val subscription = addSubscription(trimmed.lines().first().trim())
-            return _data.value.profiles.count { it.subscriptionId == subscription.id }
+            return@withContext _data.value.profiles.count { it.subscriptionId == subscription.id }
         }
         val servers = SubscriptionParser.parse(trimmed)
         require(servers.isNotEmpty()) { "Не найдено поддерживаемых конфигураций" }
@@ -114,7 +127,7 @@ class ProfileRepository(
         mutate { d ->
             d.copy(profiles = d.profiles + profiles, selectedProfileId = profiles.first().id)
         }
-        return profiles.size
+        profiles.size
     }
 
     private fun ImportedServer.toProfile(subscriptionId: String?): Profile {

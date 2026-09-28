@@ -66,19 +66,18 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 		attempts = 2
 	}
 	best := int64(-1)
-	var lastErr error
 	for i := 0; i < attempts; i++ {
 		start := time.Now()
 		if err := request(client, method, testURL); err != nil {
-			lastErr = err
-			continue
+			if best < 0 {
+				// A server that fails once isn't retried: that would only double the wait.
+				return -1, err
+			}
+			break
 		}
 		if ms := time.Since(start).Milliseconds(); best < 0 || ms < best {
 			best = ms
 		}
-	}
-	if best < 0 {
-		return -1, lastErr
 	}
 	return best, nil
 }

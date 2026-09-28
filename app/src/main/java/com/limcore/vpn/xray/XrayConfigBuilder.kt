@@ -275,32 +275,35 @@ object XrayConfigBuilder {
     }
 
     /**
-     * The same config without the tun inbound, for measuring delay through a temporary
-     * core (libcore.measureDelay routes test requests as if they came from the tun).
-     *
-     * Balancers need observatory data to pick an outbound, which a short-lived test core
-     * doesn't have (and leastLoad without an observatory won't even start). So for a
-     * balancer config pass [balancerMember]: its balancer rules then lead straight to that
-     * outbound, while the rest of the routing and DNS stays as configured.
+     * A light config for measuring delay "via proxy" through a temporary core: the
+     * profile's outbounds only, with every request sent to one proxy outbound — [target]
+     * (a balancer member) or the first proxy outbound. The provider's routing, DNS and
+     * observatory are left out: they would make each test core load thousands of rules,
+     * open DoH sessions and depend on DNS servers, while the test is about the server.
      */
-    fun buildForDelayTest(profile: Profile, balancerMember: String? = null): String {
+    fun buildForDelayTest(profile: Profile, target: String? = null): String {
         val config = Json.parseToJsonElement(build(profile)).jsonObject
-        val routing = (config["routing"] as? JsonObject)?.let { routing ->
-            if (balancerMember == null) return@let routing
-            val rules = (routing["rules"] as? JsonArray).orEmpty().map { rule ->
-                val obj = rule as? JsonObject ?: return@map rule
-                if ("balancerTag" !in obj) return@map obj
-                JsonObject(obj - "balancerTag" + ("outboundTag" to JsonPrimitive(balancerMember)))
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val targetTag = target
+            ?: outbounds.firstOrNull { it.string("protocol") in PROXY_PROTOCOLS }?.string("tag")
+        val result = buildJsonObject {
+            putJsonObject("log") { put("loglevel", "none") }
+            config["policy"]?.let { put("policy", it) }
+            putJsonArray("inbounds") {}
+            put("outbounds", JsonArray(outbounds))
+            putJsonObject("routing") {
+                put("domainStrategy", "AsIs")
+                putJsonArray("rules") {
+                    if (targetTag != null) {
+                        addJsonObject {
+                            put("network", "tcp,udp")
+                            put("outboundTag", targetTag)
+                        }
+                    }
+                }
             }
-            JsonObject(routing - "balancers" + ("rules" to JsonArray(rules)))
         }
-        // The observatory only feeds balancers; without them (or without it) it's dead weight.
-        val dropped = if (balancerMember != null) setOf("observatory", "burstObservatory", "routing") else setOf("routing")
-        val adjusted = config - dropped + mapOf(
-            "inbounds" to JsonArray(emptyList()),
-            "log" to buildJsonObject { put("loglevel", "none") },
-        )
-        return JsonObject(if (routing != null) adjusted + ("routing" to routing) else adjusted).toString()
+        return result.toString()
     }
 
     /** Address of the server behind [tag] (or the first proxy outbound), for TCP/ICMP pings. */

@@ -146,12 +146,14 @@ class XrayConfigBuilderTest {
 
         val config = parse(XrayConfigBuilder.buildForDelayTest(profile, "proxy-2"))
         assertTrue("burstObservatory" !in config)
+        assertTrue("dns" !in config)
         val routing = config["routing"]!!.jsonObject
         assertTrue("balancers" !in routing)
         val rules = routing["rules"]!!.jsonArray.map { it.jsonObject }
-        assertEquals("direct", rules[0]["outboundTag"]!!.jsonPrimitive.content)
-        assertEquals("proxy-2", rules[1]["outboundTag"]!!.jsonPrimitive.content)
-        assertTrue("balancerTag" !in rules[1])
+        // Everything goes straight to the member under test.
+        assertEquals(1, rules.size)
+        assertEquals("proxy-2", rules[0]["outboundTag"]!!.jsonPrimitive.content)
+        assertEquals(4, config["outbounds"]!!.jsonArray.size)
     }
 
     @Test

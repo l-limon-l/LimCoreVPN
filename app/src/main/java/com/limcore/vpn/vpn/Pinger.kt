@@ -6,24 +6,35 @@ import com.limcore.vpn.configTweaks
 import com.limcore.vpn.data.PingType
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.xray.XrayConfigBuilder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import libcore.Libcore
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 object Pinger {
     const val FAILED = -1L
 
-    /** Parallel tests per balancer; proxy tests each run a full Xray instance. */
-    private const val MEMBER_PARALLELISM = 4
+    /**
+     * Tests block in native code, so they run on their own small pool: they must never
+     * occupy Dispatchers.IO, which subscription downloads and connecting also need.
+     */
+    private const val PARALLELISM = 4
+    private val executor = Executors.newFixedThreadPool(PARALLELISM) { Thread(it, "delay-test").apply { isDaemon = true } }
+    private val dispatcher = executor.asCoroutineDispatcher()
+
+    /** Background scope for test calls that outlive a caller that stopped waiting. */
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     /**
      * Delay of a profile using the method chosen in Settings. Proxy methods time HTTP
@@ -32,21 +43,37 @@ object Pinger {
      * ("Auto select") it is the best delay among the servers the balancer chooses from.
      * Returns ms or [FAILED].
      */
-    suspend fun delay(context: Context, profile: Profile): Long = withContext(Dispatchers.IO) {
-        CoreEnvironment.prepare(context)
-        val members = runCatching { XrayConfigBuilder.balancerMembers(profile) }.getOrDefault(emptyList())
-        if (members.isEmpty()) return@withContext measure(context, profile, null, profile.name)
-
-        val limit = Semaphore(MEMBER_PARALLELISM)
+    suspend fun delay(context: Context, profile: Profile): Long {
+        val members = withContext(Dispatchers.Default) {
+            runCatching { XrayConfigBuilder.balancerMembers(profile) }.getOrDefault(emptyList())
+        }
+        val targets = members.ifEmpty { listOf(null) }
         val results = coroutineScope {
-            members.map { member ->
-                async { limit.withPermit { measure(context, profile, member, "${profile.name} / $member") } }
+            targets.map { member ->
+                async { measureWithDeadline(context, profile, member) }
             }.awaitAll()
         }
-        results.filter { it != FAILED }.minOrNull() ?: FAILED
+        return results.filter { it != FAILED }.minOrNull() ?: FAILED
+    }
+
+    /**
+     * Runs one test on the pool and gives up waiting after twice the request timeout
+     * (plus start-up slack), so a stuck native call can never leave a spinner forever.
+     */
+    private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?): Long {
+        val label = if (member == null) profile.name else "${profile.name} / $member"
+        val deadline = context.app.settings.pingTimeoutSeconds.value * 2_000L + 5_000L
+        val test = scope.async {
+            CoreEnvironment.prepare(context)
+            measure(context, profile, member, label)
+        }
+        return withTimeoutOrNull(deadline) { test.await() } ?: FAILED.also {
+            AppLog.e("delay test $label: no result after $deadline ms")
+        }
     }
 
     private fun measure(context: Context, profile: Profile, member: String?, label: String): Long {
+        // Also covers Errors from native code; a test must always produce a result.
         val settings = context.app.settings
         val timeoutMs = settings.pingTimeoutSeconds.value * 1000
         val type = settings.pingType.value
@@ -65,7 +92,7 @@ object Pinger {
                     if (type == PingType.TCP) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
                 }
             }.also { AppLog.i("delay ($type) $label: $it ms") }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             AppLog.e("delay test ($type) $label", e)
             FAILED
         }

@@ -32,12 +32,13 @@ class LimCoreApp : Application() {
 
 /**
  * Options from Settings applied on top of every server config. Delay tests run a second
- * core next to the connection, so they get no local proxy (its ports are taken).
+ * core next to the connection, so they get no local proxy (its ports are taken) and no
+ * routing profile (they measure the server itself).
  */
 fun LimCoreApp.configTweaks(forDelayTest: Boolean = false) = ConfigTweaks(
     fragment = settings.fragment.value,
     mux = settings.mux.value,
-    routing = settings.routing.value.active,
+    routing = if (forDelayTest) null else settings.routing.value.active,
     localProxy = if (forDelayTest || !settings.localProxy.value) {
         null
     } else {
