@@ -539,16 +539,18 @@ private fun SubscriptionInfo(subscription: Subscription) {
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             LucideIcons.Info,
             contentDescription = stringResource(R.string.description),
             tint = colors.onSurfaceVariant,
+            // The ripple circle is larger than the icon so it doesn't cut off its corners.
             modifier = Modifier
-                .size(18.dp)
+                .size(26.dp)
                 .clip(CircleShape)
-                .clickable(enabled = subscription.webPageUrl.isNotEmpty()) { uriHandler.openUri(subscription.webPageUrl) },
+                .clickable(enabled = subscription.webPageUrl.isNotEmpty()) { uriHandler.openUri(subscription.webPageUrl) }
+                .padding(4.dp),
         )
         TrafficBar(used, subscription.total, Modifier.weight(1f))
         if (subscription.expire > 0) {
@@ -565,9 +567,10 @@ private fun SubscriptionInfo(subscription: Subscription) {
                 contentDescription = stringResource(R.string.support),
                 tint = colors.primary,
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
-                    .clickable { uriHandler.openUri(subscription.supportUrl) },
+                    .clickable { uriHandler.openUri(subscription.supportUrl) }
+                    .padding(4.dp),
             )
         }
     }
