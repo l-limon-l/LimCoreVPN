@@ -45,7 +45,6 @@ class ProviderHeadersTest {
         assertFalse(updated.routingEnabled)
         assertFalse(updated.updateOnOpen)
         assertTrue(updated.pingOnOpen)
-        assertFalse(updated.allowCollapse)
         assertEquals(ServerSort.PING, updated.sort)
         assertTrue(updated.autoConnect)
         assertEquals(AutoConnectType.LOWEST_DELAY, updated.autoConnectType)

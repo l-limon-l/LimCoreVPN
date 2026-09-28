@@ -59,6 +59,11 @@ class LimCoreApp : Application() {
             )
         }
         migrateBypassLan()
+        // Earlier builds applied a provider's ping-result on every update; "Time" is the default.
+        if (!settings.pingResultReset.value) {
+            settings.pingResult.set(com.limcore.vpn.data.PingResult.TIME)
+            settings.pingResultReset.set(true)
+        }
         SubscriptionUpdater.schedule(this)
     }
 }
@@ -100,8 +105,10 @@ private fun LimCoreApp.migrateBypassLan() {
 }
 
 /** App-wide settings and the routing profile a provider sends with a subscription. */
-private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta) {
-    var tunnelChanged = ProviderHeaders.applyAppSettings(settings, meta.headers)
+private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta, firstDownload: Boolean) {
+    // Like Happ, app-wide settings from a provider are taken when the subscription is added;
+    // later updates don't override what the user changed since.
+    var tunnelChanged = firstDownload && ProviderHeaders.applyAppSettings(settings, meta.headers)
     val routing = meta.routing?.let { RoutingProfile.import(it.substringAfter("routing/onadd/", it)) }
     if (routing != null) {
         val state = settings.routing.value

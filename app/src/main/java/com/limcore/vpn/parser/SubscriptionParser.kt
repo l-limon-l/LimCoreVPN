@@ -58,7 +58,6 @@ data class SubscriptionMeta(
     val routingEnabled: Boolean? = null,
     /** A routing profile to import (happ://routing/add/… or its base64/JSON). */
     val routing: String? = null,
-    val allowCollapse: Boolean? = null,
     val expandNow: Boolean = false,
     val autoConnect: Boolean? = null,
     val autoConnectType: AutoConnectType? = null,
@@ -190,7 +189,6 @@ object SubscriptionParser {
             requestTimeoutSeconds = text("subscription-request-timeout")?.toIntOrNull()?.coerceIn(5, 15),
             routingEnabled = bool("routing-enable"),
             routing = text("routing"),
-            allowCollapse = bool("subscriptions-collapse"),
             expandNow = bool("subscriptions-expand-now") == true,
             autoConnect = bool("subscription-autoconnect"),
             autoConnectType = when (text("subscription-autoconnect-type")?.lowercase()) {

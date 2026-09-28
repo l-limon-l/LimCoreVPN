@@ -32,7 +32,6 @@ object ProviderHeaders {
             autoUpdate = meta.autoUpdate ?: subscription.autoUpdate,
             requestTimeoutSeconds = meta.requestTimeoutSeconds ?: subscription.requestTimeoutSeconds,
             routingEnabled = meta.routingEnabled ?: subscription.routingEnabled,
-            allowCollapse = meta.allowCollapse ?: subscription.allowCollapse,
             autoConnect = meta.autoConnect ?: subscription.autoConnect,
             autoConnectType = meta.autoConnectType ?: subscription.autoConnectType,
             expireNotify = meta.expireNotify ?: subscription.expireNotify,
@@ -72,6 +71,7 @@ object ProviderHeaders {
             if (affectsTunnel) tunnelChanged = true
         }
 
+        settings.subscriptionsCollapse.update(bool("subscriptions-collapse"))
         settings.pingResult.update(
             when (text("ping-result")) {
                 "time" -> PingResult.TIME

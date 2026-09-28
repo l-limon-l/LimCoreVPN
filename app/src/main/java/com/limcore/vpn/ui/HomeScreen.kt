@@ -176,7 +176,7 @@ fun HomeScreen(
                     }
                     items(groups, key = { it.id }) { group ->
                         Box(Modifier.animateItem()) {
-                            val canCollapse = collapsible && group.subscription?.allowCollapse != false
+                            val canCollapse = collapsible
                             GroupCard(group, canCollapse, canCollapse && group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
                         }
                     }

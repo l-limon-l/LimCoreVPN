@@ -197,6 +197,9 @@ class AppSettings(context: Context) {
     val pingType = enumPref("ping_type", PingType.PROXY_GET)
     val pingMode = enumPref("ping_mode", PingMode.DOUBLE)
     val pingResult = enumPref("ping_result", PingResult.TIME)
+
+    /** One-time migration marker (see LimCoreApp). */
+    val pingResultReset = boolPref("ping_result_reset_v1", false)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
     val pingTimeoutSeconds = intPref("ping_timeout", 10)
 
