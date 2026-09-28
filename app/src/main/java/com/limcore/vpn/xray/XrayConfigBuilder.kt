@@ -4,6 +4,7 @@ import com.limcore.vpn.data.FragmentSettings
 import com.limcore.vpn.data.Outbound
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Protocol
+import com.limcore.vpn.data.RoutingProfile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +43,7 @@ data class ConfigTweaks(
     val fragment: FragmentSettings = FragmentSettings(),
     val mux: Boolean = false,
     val localProxy: LocalProxy? = null,
+    val routing: RoutingProfile? = null,
 )
 
 /** Builds the Xray JSON config the VPN service runs. */
@@ -78,7 +80,7 @@ object XrayConfigBuilder {
      * "fragment" freedom outbound (sockopt.dialerProxy); mux is enabled where compatible.
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
-        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null) return configJson
+        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null && tweaks.routing == null) return configJson
         val config = Json.parseToJsonElement(configJson).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { it as? JsonObject ?: return configJson }
         val tweaked = outbounds.map { outbound ->
@@ -102,8 +104,69 @@ object XrayConfigBuilder {
         } else {
             emptyList()
         }
-        val result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
-        return (tweaks.localProxy?.let { withLocalProxy(result, it) } ?: result).toString()
+        var result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
+        tweaks.routing?.takeUnless { it.isEmpty }?.let { result = withRouting(result, it) }
+        tweaks.localProxy?.let { result = withLocalProxy(result, it) }
+        return result.toString()
+    }
+
+    const val ROUTING_DIRECT_TAG = "limcore-direct"
+    const val ROUTING_BLOCK_TAG = "limcore-block"
+
+    /**
+     * Puts the profile's rules in front of the server config's own (after its DNS rules),
+     * in the order block, direct, proxy. "Proxy" goes where the config sends everything
+     * else: its catch-all balancer if it has one, otherwise the first proxy outbound.
+     */
+    private fun withRouting(config: JsonObject, profile: RoutingProfile): JsonObject {
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val catchAll = rules.lastOrNull { rule ->
+            "balancerTag" in rule && rule.keys.all { it in setOf("balancerTag", "network", "type", "ruleTag") }
+        }
+        val proxyTarget: Pair<String, String>? = catchAll?.string("balancerTag")?.let { "balancerTag" to it }
+            ?: outbounds.firstOrNull { it.string("protocol") in PROXY_PROTOCOLS }?.string("tag")?.let { "outboundTag" to it }
+
+        fun rule(field: String, values: List<String>, target: Pair<String, String>) = buildJsonObject {
+            putJsonArray(field) { values.forEach { add(it) } }
+            put(target.first, target.second)
+        }
+        val direct = "outboundTag" to ROUTING_DIRECT_TAG
+        val block = "outboundTag" to ROUTING_BLOCK_TAG
+        val added = buildList {
+            if (profile.blockDomains.isNotEmpty()) add(rule("domain", profile.blockDomains, block))
+            if (profile.blockIps.isNotEmpty()) add(rule("ip", profile.blockIps, block))
+            if (profile.directDomains.isNotEmpty()) add(rule("domain", profile.directDomains, direct))
+            if (profile.directIps.isNotEmpty()) add(rule("ip", profile.directIps, direct))
+            if (proxyTarget != null) {
+                if (profile.proxyDomains.isNotEmpty()) add(rule("domain", profile.proxyDomains, proxyTarget))
+                if (profile.proxyIps.isNotEmpty()) add(rule("ip", profile.proxyIps, proxyTarget))
+            }
+        }
+        // DNS handling rules (port 53 / dns outbounds) must stay first.
+        val dnsTags = outbounds.filter { it.string("protocol") == "dns" }.mapNotNull { it.string("tag") }.toSet()
+        val leading = rules.takeWhile { it.string("outboundTag") in dnsTags }
+        val newRules = leading + added + rules.drop(leading.size)
+
+        val extraOutbounds = listOf(
+            buildJsonObject {
+                put("tag", ROUTING_DIRECT_TAG)
+                put("protocol", "freedom")
+            },
+            buildJsonObject {
+                put("tag", ROUTING_BLOCK_TAG)
+                put("protocol", "blackhole")
+            },
+        ).filter { extra -> outbounds.none { it.string("tag") == extra.string("tag") } }
+
+        val newRouting = JsonObject(
+            routing + mapOf(
+                "rules" to JsonArray(newRules),
+                "domainStrategy" to JsonPrimitive(profile.domainStrategy),
+            ),
+        )
+        return JsonObject(config + mapOf("routing" to newRouting, "outbounds" to JsonArray(outbounds + extraOutbounds)))
     }
 
     const val LOCAL_SOCKS_TAG = "local-socks"

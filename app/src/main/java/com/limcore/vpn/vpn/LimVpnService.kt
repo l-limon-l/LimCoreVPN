@@ -20,6 +20,7 @@ import com.limcore.vpn.withAppLanguage
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.TrafficAmount
 import com.limcore.vpn.ui.formatSpeed
 import com.limcore.vpn.tunnel.HevTunnel
 import com.limcore.vpn.xray.LocalInbound
@@ -188,13 +189,18 @@ class LimVpnService : VpnService() {
             var ticks = 0
             while (isActive) {
                 delay(1000)
-                if (++ticks % 30 == 0) AppLog.capXrayLogs()
+                if (++ticks % 30 == 0) {
+                    AppLog.capXrayLogs()
+                    app.stats.flush()
+                }
                 val up = Libcore.uplinkTotal()
                 val down = Libcore.downlinkTotal()
                 val traffic = Traffic(download = down - lastDown, upload = up - lastUp)
                 lastUp = up
                 lastDown = down
                 VpnController.traffic.value = traffic
+                VpnController.session.value = TrafficAmount(upload = up, download = down)
+                app.stats.add(traffic.upload, traffic.download)
                 if (app.settings.speedInNotification.value) {
                     notificationManager.notify(
                         NOTIFICATION_ID,
@@ -228,6 +234,7 @@ class LimVpnService : VpnService() {
         trafficJob?.cancel()
         closeTunnel()
         VpnController.traffic.value = Traffic()
+        runCatching { app.stats.flush() }
     }
 
     private fun closeTunnel() {

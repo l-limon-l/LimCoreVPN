@@ -1,5 +1,6 @@
 package com.limcore.vpn.vpn
 
+import com.limcore.vpn.data.TrafficAmount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,10 @@ object VpnController {
 
     internal val traffic = MutableStateFlow(Traffic())
     val trafficFlow: StateFlow<Traffic> = traffic.asStateFlow()
+
+    /** Bytes through the tunnel since the current connection started. */
+    internal val session = MutableStateFlow(TrafficAmount())
+    val sessionFlow: StateFlow<TrafficAmount> = session.asStateFlow()
 
     fun clearError() {
         status.value = status.value.copy(error = null)

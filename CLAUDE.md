@@ -20,10 +20,20 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   - `tunnel/HevTunnel` — JNI to hev-socks5-tunnel. Default tunnel mode (like Happ): tun →
     hev → Xray SOCKS inbound `tun-in` on 127.0.0.1, random port and credentials, MTU 8500.
     Setting "Xray TUN" switches to Xray's own tun inbound (gVisor), MTU 1500.
-  - `data/AppSettings` — preferences as StateFlows (language, theme, font size, per-app
-    proxy, fragmentation, mux, Xray TUN, ping URL/timeout, autostart).
-    `xray/XrayConfigBuilder.applyTweaks` applies fragmentation (freedom `fragment` outbound
-    used via `sockopt.dialerProxy`) and mux (not with Vision/XHTTP) to any server config.
+  - `data/AppSettings` — preferences as StateFlows (interface, per-app proxy, tunnel, ping,
+    VPN routes/MTU/DNS, local proxy, routing profiles, subscription updates, autostart).
+    `xray/XrayConfigBuilder.applyTweaks` applies on top of any server config: fragmentation
+    (freedom `fragment` outbound via `sockopt.dialerProxy`), mux (not with Vision/XHTTP),
+    routing profile (`data/RoutingProfile`, rules inserted after DNS rules; "proxy" follows
+    the config's catch-all balancer), local SOCKS/HTTP inbounds. Delay tests get no local
+    proxy (`configTweaks(forDelayTest = true)`).
+  - Delay tests (`vpn/Pinger`): proxy GET/HEAD via `Libcore.measureDelay` (modes single/
+    double/keep-alive), TCP, ICMP. Balancers are measured per member (`balancerMembers` +
+    `buildForDelayTest(profile, member)`): a test core has no observatory data, and
+    leastLoad without an observatory doesn't start.
+  - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`
+    (per-day traffic in filesDir/traffic.json). `vpn/Ipv4Routes` computes routes that
+    exclude networks (works on all API levels).
   - `ui/` — Compose UI following `docs/design/LimCore-Android.pdf`; `ui/settings/` holds the
     settings screens and shared row components. Navigation is a simple route state in
     `MainActivity` (no navigation library). Also `vpn/VpnTileService` (Quick Settings tile),
@@ -58,7 +68,10 @@ No emulator in the cloud container (no KVM): device testing is done by the user.
 ## Conventions and gotchas
 
 - `native/libcore/testdata/*.json` are configs produced by `XrayConfigBuilder`; the Go test
-  loads them in real Xray. When the builder output changes, regenerate them.
+  loads them in real Xray (with geo data if `:app:downloadGeoData` ran). `tweaks_test.go`
+  reuses their fragment/mux/inbound parts for wire-level tests (fragment sizes, one mux
+  connection, noise packet, local proxy auth). When the builder output changes, regenerate
+  them (a throwaway JUnit test writing files is the easiest way).
 - Xray pinning: its semver tags are `v1.YYMMDD.x` or pseudo-versions (tags like `v26.9.9`
   can't be used as module versions). Update with `go get github.com/xtls/xray-core@<commit>`.
 - gomobile needs `-ldflags=-checklinkname=0` (github.com/wlynxg/anet).
