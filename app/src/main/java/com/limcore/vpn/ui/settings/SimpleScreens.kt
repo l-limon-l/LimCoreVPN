@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.PingType
 import kotlin.math.roundToInt
 import com.limcore.vpn.ui.LucideIcons
+import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.ui.theme.MonoFamily
 
@@ -218,7 +218,13 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        // An empty circle flows into a circle with a tick.
+        MorphIcon(
+            if (selected) LucideIcons.CircleCheck else LucideIcons.Circle,
+            null,
+            size = 22.dp,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.width(16.dp))
         Column {
             Text(title, fontSize = 16.sp)

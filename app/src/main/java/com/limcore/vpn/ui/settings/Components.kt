@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.ui.LucideIcons
+import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.ui.theme.MonoFamily
 
 @Composable
@@ -273,11 +274,8 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            thumbContent = if (checked) {
-                { Icon(LucideIcons.Check, null, Modifier.size(SwitchDefaults.IconSize)) }
-            } else {
-                null
-            },
+            // ✕ flows into ✓ as the switch turns on.
+            thumbContent = { MorphIcon(if (checked) LucideIcons.Check else LucideIcons.X, null, size = SwitchDefaults.IconSize) },
         )
     }
 }
@@ -299,7 +297,12 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: @Composab
                     label = "choice",
                 ) { Text(label(it), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Spacer(Modifier.width(4.dp))
-                Icon(LucideIcons.ChevronsUpDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                MorphIcon(
+                    if (open) LucideIcons.ChevronsDownUp else LucideIcons.ChevronsUpDown,
+                    null,
+                    size = 18.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { option ->
