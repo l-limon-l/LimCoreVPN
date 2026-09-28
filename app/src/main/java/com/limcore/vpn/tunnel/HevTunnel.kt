@@ -4,7 +4,8 @@ import java.io.File
 
 /**
  * hev-socks5-tunnel (native/hev-socks5-tunnel): moves packets between the VPN's tun and
- * Xray's local SOCKS inbound. Its JNI methods are registered on this class by name.
+ * Xray's local SOCKS inbound. Its JNI_OnLoad registers all four methods below on this
+ * class by name; if any is missing, loading the library fails.
  */
 object HevTunnel {
     init {
@@ -41,4 +42,11 @@ object HevTunnel {
 
     @Suppress("FunctionName")
     private external fun TProxyStopService(): Boolean
+
+    @Suppress("FunctionName")
+    private external fun TProxyIsRunning(): Boolean
+
+    /** [tx packets, tx bytes, rx packets, rx bytes]. */
+    @Suppress("FunctionName")
+    private external fun TProxyGetStats(): LongArray?
 }
