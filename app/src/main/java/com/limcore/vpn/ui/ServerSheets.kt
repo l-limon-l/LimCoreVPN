@@ -50,16 +50,16 @@ fun ServerActionsSheet(profile: Profile, canDelete: Boolean, onAction: (ServerAc
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 profile.name,
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
             )
             val actions = buildList {
                 if (profile.outbound != null) add(Triple(ServerAction.COPY_URL, LucideIcons.Link, R.string.copy_url))
@@ -70,9 +70,9 @@ fun ServerActionsSheet(profile: Profile, canDelete: Boolean, onAction: (ServerAc
             }
             Column(
                 Modifier
-                    .padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 actions.forEach { (action, icon, label) ->
                     ActionRow(icon, stringResource(label), danger = action == ServerAction.DELETE) { onAction(action) }
@@ -88,7 +88,7 @@ private fun ActionRow(icon: ImageVector, text: String, danger: Boolean, onClick:
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

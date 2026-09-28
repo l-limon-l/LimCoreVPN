@@ -100,7 +100,10 @@ data class Subscription(
     val customName: String = "",
     /** Shown above the other subscriptions. */
     val pinned: Boolean = false,
-    /** Servers can't be viewed or edited (the user's option or the provider's hide-settings). */
+    /**
+     * Servers can't be viewed or edited. Only the user's option: Happ, too, keeps showing
+     * servers of a provider that sends hide-settings/hide-url.
+     */
     val hideSettings: Boolean = false,
     /** The URL is never shown in the app. */
     val encrypted: Boolean = false,
@@ -123,10 +126,6 @@ data class Subscription(
     /** Routing profile for this subscription; null = the one active in Settings. */
     val routingProfileId: String? = null,
     // What the provider decides through response headers (Happ's app-management headers).
-    /** hide-settings: servers can't be viewed or edited, whatever the user chose. */
-    val providerHidesSettings: Boolean = false,
-    /** hide-url: the URL is never shown. */
-    val providerHidesUrl: Boolean = false,
     /** subscription-always-hwid-enable: the user can't turn off sending the HWID. */
     val hwidRequired: Boolean = false,
     /** subscription-autoconnect: connect to one of its servers when the app is opened. */
@@ -146,9 +145,9 @@ data class Subscription(
 ) {
     val title: String get() = customName.ifBlank { name }
 
-    val settingsHidden: Boolean get() = hideSettings || providerHidesSettings
+    val settingsHidden: Boolean get() = hideSettings
 
-    val urlHidden: Boolean get() = encrypted || providerHidesUrl
+    val urlHidden: Boolean get() = encrypted
 
     /** Days left until expiry when it's close enough to warn about (< 4 days), else null. */
     fun expiryWarningDays(nowMillis: Long = System.currentTimeMillis()): Long? {
