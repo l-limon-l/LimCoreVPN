@@ -1,0 +1,21 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/local.properties
+/.idea/
+*.iml
+.DS_Store
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+
+# Signing
+*.jks
+*.keystore
+keystore.properties
+
+# Native core build output (produced by native/build.sh)
+/app/libs/*.aar
+/app/libs/*.jar
+/native/build/

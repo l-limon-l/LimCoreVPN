@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LimCore VPN</string>
+    <string name="app_name_short">LimCore</string>
+
+    <string name="connect">Подключиться</string>
+    <string name="disconnect">Отключить</string>
+    <string name="status_disconnected">Не подключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_connected">Подключено</string>
+    <string name="tap_to_connect">Нажмите, чтобы подключиться</string>
+    <string name="download">Загрузка</string>
+    <string name="upload">Отдача</string>
+    <string name="ping_ms">%1$d мс</string>
+
+    <string name="add">Добавить</string>
+    <string name="cancel">Отмена</string>
+    <string name="delete">Удалить</string>
+    <string name="more">Ещё</string>
+    <string name="add_subscription">Добавить подписку</string>
+    <string name="subscription_url">Ссылка на подписку</string>
+    <string name="paste_clipboard">Вставить из буфера обмена</string>
+    <string name="manual_input">Ручной ввод</string>
+    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss:// или Xray JSON</string>
+    <string name="from_clipboard">Из буфера</string>
+    <string name="subscription">Подписка</string>
+    <string name="clipboard_empty">Буфер обмена пуст</string>
+    <plurals name="imported">
+        <item quantity="one">Добавлен %1$d сервер</item>
+        <item quantity="few">Добавлено %1$d сервера</item>
+        <item quantity="many">Добавлено %1$d серверов</item>
+        <item quantity="other">Добавлено %1$d сервера</item>
+    </plurals>
+
+    <string name="subscriptions">Подписки</string>
+    <string name="my_servers">Мои серверы</string>
+    <string name="collapse_all">Свернуть все</string>
+    <string name="expand_all">Развернуть все</string>
+    <string name="collapse">Свернуть</string>
+    <string name="expand">Развернуть</string>
+    <string name="updated_at">Обновлено %1$s</string>
+    <string name="auto_update_every">авто раз в %1$d ч</string>
+    <string name="refresh_subscription">Обновить подписку</string>
+    <string name="test_ping">Проверить пинг</string>
+    <string name="traffic">Трафик</string>
+    <string name="expires">Истекает</string>
+    <string name="description">Описание</string>
+    <string name="support">Поддержка</string>
+    <string name="delete_group_confirm">Удалить «%1$s»?</string>
+    <string name="empty_title">Нет серверов</string>
+    <string name="empty_hint">Добавьте подписку или вставьте конфигурацию</string>
+
+    <string name="notification_channel">VPN</string>
+    <string name="error_no_profile">Сначала выберите сервер</string>
+    <string name="error_vpn_permission">Нет разрешения на VPN</string>
+</resources>

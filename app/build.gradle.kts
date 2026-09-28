@@ -1,0 +1,140 @@
+import java.net.URI
+import java.security.MessageDigest
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.limcore.vpn"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.limcore.vpn"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    packaging {
+        // Compress the ~35 MB Go library inside the APK; it is extracted on install.
+        jniLibs.useLegacyPackaging = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// ---- Native core: native/libcore (Go + Xray-core) -> app/libs/libcore.aar via gomobile ----
+
+val libcoreAar = layout.projectDirectory.file("libs/libcore.aar")
+
+val buildLibcore by tasks.registering(Exec::class) {
+    description = "Builds the Go core into libs/libcore.aar (needs Go and the Android NDK)."
+    val nativeDir = rootProject.layout.projectDirectory.dir("native")
+    inputs.files(fileTree(nativeDir.dir("libcore")) { include("**/*.go", "go.mod", "go.sum"); exclude("**/*_test.go") })
+        .withPropertyName("sources")
+    inputs.file(nativeDir.file("build.sh")).withPropertyName("script")
+    outputs.file(libcoreAar)
+    outputs.cacheIf { true }
+    commandLine(nativeDir.file("build.sh").asFile.absolutePath)
+}
+
+tasks.named("preBuild") { dependsOn(buildLibcore) }
+
+// ---- Xray geo data (geoip.dat / geosite.dat), pinned and checksum-verified ----
+
+abstract class DownloadGeoData : DefaultTask() {
+    @get:Input abstract val release: Property<String>
+    @get:Input abstract val checksums: MapProperty<String, String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun download() {
+        val dir = outputDir.get().dir("xray").asFile.apply { mkdirs() }
+        checksums.get().forEach { (name, sha256) ->
+            val url = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${release.get()}/$name"
+            val bytes = URI(url).toURL().openStream().use { it.readBytes() }
+            val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            check(actual == sha256) { "$name: checksum mismatch (expected $sha256, got $actual)" }
+            dir.resolve(name).writeBytes(bytes)
+        }
+    }
+}
+
+val downloadGeoData by tasks.registering(DownloadGeoData::class) {
+    release = "202609280014"
+    checksums = mapOf(
+        "geoip.dat" to "3cf2236c19063c1c80803368cca5ff589c5033129fdf9ba154230c689b81fc2a",
+        "geosite.dat" to "f49b374f424693ea38745aa6175acb6cc303c5ecf7b09980101b21ed8eebfce3",
+    )
+    outputDir = layout.buildDirectory.dir("generated/geoData")
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadGeoData, DownloadGeoData::outputDir)
+    }
+}
+
+dependencies {
+    implementation(files(libcoreAar))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+}

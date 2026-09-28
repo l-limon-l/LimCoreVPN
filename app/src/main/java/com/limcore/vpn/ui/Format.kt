@@ -1,0 +1,46 @@
+package com.limcore.vpn.ui
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val UNITS = listOf("Б", "КБ", "МБ", "ГБ", "ТБ", "ПБ")
+private val RU = Locale.forLanguageTag("ru")
+
+/** "4,4 ТБ" */
+fun formatBytes(bytes: Long): String {
+    var value = bytes.toDouble().coerceAtLeast(0.0)
+    var unit = 0
+    while (value >= 1024 && unit < UNITS.lastIndex) {
+        value /= 1024
+        unit++
+    }
+    val number = if (unit == 0 || value >= 100) "%.0f".format(RU, value) else "%.1f".format(RU, value)
+    return "$number ${UNITS[unit]}"
+}
+
+/** "12,4 МБ/с" */
+fun formatSpeed(bytesPerSecond: Long): String = formatBytes(bytesPerSecond) + "/с"
+
+/** "00:12:47" */
+fun formatDuration(millis: Long): String {
+    val s = (millis / 1000).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+}
+
+fun formatDate(epochSeconds: Long): String = SimpleDateFormat("dd.MM.yyyy", RU).format(Date(epochSeconds * 1000))
+
+fun formatUpdated(epochMillis: Long): String = SimpleDateFormat("dd.MM, HH:mm", RU).format(Date(epochMillis))
+
+/** Splits a leading flag emoji (two regional indicators) off a server name. */
+fun splitFlag(name: String): Pair<String?, String> {
+    val trimmed = name.trim()
+    if (trimmed.length >= 4 && isRegionalIndicator(trimmed.codePointAt(0)) &&
+        isRegionalIndicator(trimmed.codePointAt(2))
+    ) {
+        return trimmed.substring(0, 4) to trimmed.substring(4).trim()
+    }
+    return null to trimmed
+}
+
+private fun isRegionalIndicator(codePoint: Int) = codePoint in 0x1F1E6..0x1F1FF

@@ -1,0 +1,123 @@
+package libcore
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+// A config without a tun inbound, so it runs on any host.
+func socksConfig(port int) string {
+	return fmt.Sprintf(`{
+  "log": {"loglevel": "warning"},
+  "stats": {},
+  "policy": {"system": {"statsInboundUplink": true, "statsInboundDownlink": true}},
+  "inbounds": [{"tag": "tun-in", "listen": "127.0.0.1", "port": %d, "protocol": "socks", "settings": {"udp": true}}],
+  "outbounds": [{"tag": "proxy", "protocol": "freedom"}]
+}`, port)
+}
+
+func TestXrayVersion(t *testing.T) {
+	if !strings.HasPrefix(XrayVersion(), "26.") {
+		t.Fatalf("unexpected Xray version %q", XrayVersion())
+	}
+}
+
+func TestCheckConfig(t *testing.T) {
+	if err := CheckConfig(socksConfig(freePort(t))); err != nil {
+		t.Fatalf("valid config rejected: %v", err)
+	}
+	if err := CheckConfig(`{"outbounds": [{"protocol": "no-such-protocol"}]}`); err == nil {
+		t.Fatal("invalid config accepted")
+	}
+}
+
+func TestStartStop(t *testing.T) {
+	Setup(t.TempDir())
+	port := freePort(t)
+	if err := Start(socksConfig(port), 0); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRunning() {
+		t.Fatal("core not running after Start")
+	}
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatalf("socks inbound is not listening: %v", err)
+	}
+	conn.Close()
+	if UplinkTotal() != 0 || DownlinkTotal() != 0 {
+		t.Fatal("traffic counters should start at zero")
+	}
+	if err := Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunning() {
+		t.Fatal("core still running after Stop")
+	}
+}
+
+// Full path through the core: client (socks in, tagged like the tun) -> VLESS -> a second
+// Xray acting as the server -> local HTTP server. Also checks the traffic counters.
+func TestProxyEndToEnd(t *testing.T) {
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, strings.Repeat("x", 64*1024))
+	}))
+	defer httpServer.Close()
+
+	const uuid = "b831381d-6324-4d53-ad4f-8cda48b30811"
+	serverPort := freePort(t)
+	server, err := startXray(fmt.Sprintf(`{
+  "inbounds": [{"listen": "127.0.0.1", "port": %d, "protocol": "vless",
+    "settings": {"clients": [{"id": %q}], "decryption": "none"}}],
+  "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}}]
+}`, serverPort, uuid), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	socksPort := freePort(t)
+	client := fmt.Sprintf(`{
+  "stats": {},
+  "policy": {"system": {"statsInboundUplink": true, "statsInboundDownlink": true}},
+  "inbounds": [{"tag": %q, "listen": "127.0.0.1", "port": %d, "protocol": "socks"}],
+  "outbounds": [{"tag": "proxy", "protocol": "vless",
+    "settings": {"vnext": [{"address": "127.0.0.1", "port": %d, "users": [{"id": %q, "encryption": "none"}]}]}}]
+}`, TunInboundTag, socksPort, serverPort, uuid)
+	if err := Start(client, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+
+	proxy, _ := url.Parse(fmt.Sprintf("socks5://127.0.0.1:%d", socksPort))
+	httpClient := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}, Timeout: 10 * time.Second}
+	resp, err := httpClient.Get(httpServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if len(body) != 64*1024 {
+		t.Fatalf("got %d bytes through the proxy", len(body))
+	}
+	if DownlinkTotal() < 64*1024 || UplinkTotal() == 0 {
+		t.Fatalf("traffic counters not updated: up=%d down=%d", UplinkTotal(), DownlinkTotal())
+	}
+}
