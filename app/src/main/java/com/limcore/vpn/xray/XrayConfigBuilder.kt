@@ -50,6 +50,10 @@ data class ConfigTweaks(
     val mux: Boolean = false,
     val localProxy: LocalProxy? = null,
     val routing: RoutingProfile? = null,
+    /** Off: the tunnel inbound doesn't sniff domains. */
+    val sniffing: Boolean = true,
+    /** Local DNS: tunnel DNS queries go to Xray's DNS, which also listens on this port. */
+    val localDnsPort: Int? = null,
 )
 
 /** Builds the Xray JSON config the VPN service runs. */
@@ -86,7 +90,11 @@ object XrayConfigBuilder {
      * "fragment" freedom outbound (sockopt.dialerProxy); mux is enabled where compatible.
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
-        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null && tweaks.routing == null) return configJson
+        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null && tweaks.routing == null &&
+            tweaks.sniffing && tweaks.localDnsPort == null
+        ) {
+            return configJson
+        }
         val config = Json.parseToJsonElement(configJson).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { it as? JsonObject ?: return configJson }
         val tweaked = outbounds.map { outbound ->
@@ -112,9 +120,91 @@ object XrayConfigBuilder {
         }
         var result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
         tweaks.routing?.takeUnless { it.isEmpty }?.let { result = withRouting(result, it) }
+        tweaks.localDnsPort?.let { result = withLocalDns(result, it) }
         tweaks.localProxy?.let { result = withLocalProxy(result, it) }
+        if (!tweaks.sniffing) result = withoutSniffing(result)
         return result.toString()
     }
+
+    const val LOCAL_DNS_TAG = "dns-in"
+    private const val DNS_OUT_TAG = "limcore-dns-out"
+
+    /**
+     * Local DNS (Happ's "Use local DNS"): DNS queries from the tunnel go to Xray's DNS
+     * module, which also answers on 127.0.0.1:[port] for apps that ask it directly.
+     */
+    private fun withLocalDns(config: JsonObject, port: Int): JsonObject {
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val dnsOut = outbounds.firstOrNull { it.string("protocol") == "dns" }?.string("tag")
+        val extraOutbound = if (dnsOut == null) {
+            listOf(
+                buildJsonObject {
+                    put("tag", DNS_OUT_TAG)
+                    put("protocol", "dns")
+                },
+            )
+        } else {
+            emptyList()
+        }
+        val inbound = buildJsonObject {
+            put("tag", LOCAL_DNS_TAG)
+            put("listen", "127.0.0.1")
+            put("port", port)
+            put("protocol", "dokodemo-door")
+            putJsonObject("settings") {
+                put("address", "1.1.1.1")
+                put("port", 53)
+                put("network", "tcp,udp")
+            }
+        }
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty()
+        val rule = buildJsonObject {
+            putJsonArray("inboundTag") {
+                add(LOCAL_DNS_TAG)
+                add(TUN_TAG)
+            }
+            put("port", "53")
+            put("outboundTag", dnsOut ?: DNS_OUT_TAG)
+        }
+        val fixedRule = buildJsonObject {
+            putJsonArray("inboundTag") { add(LOCAL_DNS_TAG) }
+            put("outboundTag", dnsOut ?: DNS_OUT_TAG)
+        }
+        return JsonObject(
+            config + mapOf(
+                "inbounds" to JsonArray((config["inbounds"] as? JsonArray).orEmpty() + inbound),
+                "outbounds" to JsonArray(outbounds + extraOutbound),
+                "routing" to JsonObject(routing + ("rules" to JsonArray(listOf(rule, fixedRule) + rules))),
+            ),
+        )
+    }
+
+    /** Happ's "Packet analysis" off: the tunnel inbound doesn't sniff. */
+    private fun withoutSniffing(config: JsonObject): JsonObject {
+        val inbounds = (config["inbounds"] as? JsonArray).orEmpty().map { inbound ->
+            val obj = inbound as? JsonObject ?: return@map inbound
+            if (obj.string("tag") != TUN_TAG) return@map obj
+            JsonObject(obj + ("sniffing" to buildJsonObject { put("enabled", false) }))
+        }
+        return JsonObject(config + ("inbounds" to JsonArray(inbounds)))
+    }
+
+    /**
+     * First DNS server of a JSON config that the VPN interface can announce (a plain IP,
+     * possibly with a scheme such as tcp:// or https://), or null.
+     */
+    fun jsonDnsServer(configJson: String): String? {
+        val config = runCatching { Json.parseToJsonElement(configJson).jsonObject }.getOrNull() ?: return null
+        val servers = ((config["dns"] as? JsonObject)?.get("servers") as? JsonArray).orEmpty()
+        return servers.firstNotNullOfOrNull { server ->
+            val address = (server as? JsonPrimitive)?.contentOrNull ?: (server as? JsonObject)?.string("address")
+            address?.substringAfter("://")?.substringBefore('/')?.substringBefore(':')
+                ?.takeIf { IPV4.matches(it) }
+        }
+    }
+
+    private val IPV4 = Regex("""^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$""")
 
     const val ROUTING_DIRECT_TAG = "limcore-direct"
     const val ROUTING_BLOCK_TAG = "limcore-block"

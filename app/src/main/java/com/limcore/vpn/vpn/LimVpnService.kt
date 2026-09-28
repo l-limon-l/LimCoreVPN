@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.limcore.vpn.MainActivity
@@ -27,6 +28,7 @@ import com.limcore.vpn.data.TrafficAmount
 import com.limcore.vpn.ui.formatSpeed
 import com.limcore.vpn.tunnel.HevTunnel
 import com.limcore.vpn.xray.LocalInbound
+import com.limcore.vpn.xray.ServerResolver
 import com.limcore.vpn.xray.XrayConfigBuilder
 import java.io.File
 import java.net.InetAddress
@@ -52,6 +54,7 @@ class LimVpnService : VpnService() {
 
     /** Whether [tun] was set up for Xray's tun (true) or hev-socks5-tunnel (false). */
     private var tunMode = false
+    private var tunDns = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -86,8 +89,10 @@ class LimVpnService : VpnService() {
                 }
                 val tweaks = app.configTweaks(profile)
                 CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
+                var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
+                if (app.settings.resolveServer.value) built = resolveServers(built)
                 val config = XrayConfigBuilder.withLogs(
-                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks),
+                    built,
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                     level = app.settings.coreLogLevel.value,
@@ -100,13 +105,17 @@ class LimVpnService : VpnService() {
                     onConnected(profile)
                     return@launch
                 }
-                // Reconnects (server switch) keep the interface only if the mode is unchanged.
-                if (tun != null && tunMode != xrayTun) closeTunnel()
+                // "Use DNS from JSON": the interface announces the config's own DNS server.
+                val dns = profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
+                    ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+                // Reconnects (server switch) keep the interface only if the mode and DNS are unchanged.
+                if (tun != null && (tunMode != xrayTun || tunDns != dns)) closeTunnel()
                 val mtu = app.settings.vpnMtu.value.takeIf { it in 1280..9000 }
                     ?: if (xrayTun) XrayConfigBuilder.TUN_MTU else XrayConfigBuilder.HEV_MTU
-                val fd = tun ?: establishTun(mtu).also {
+                val fd = tun ?: establishTun(mtu, dns).also {
                     tun = it
                     tunMode = xrayTun
+                    tunDns = dns
                 }
                 runCatching { HevTunnel.stop() }
                 Libcore.start(config, fd.fd)
@@ -148,23 +157,32 @@ class LimVpnService : VpnService() {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun establishTun(mtu: Int): ParcelFileDescriptor {
+    /** Server domains replaced by IPs resolved over DoH; names that fail stay as they are. */
+    private fun resolveServers(config: String): String {
+        val settings = app.settings
+        val ips = ServerResolver.serverDomains(config).mapNotNull { domain ->
+            ServerResolver.resolve(domain, settings.resolveDnsDomain.value.trim(), settings.resolveDnsIp.value.trim())
+                ?.let { domain to it }
+        }.toMap()
+        AppLog.i("resolved servers: ${ips.entries.joinToString { "${it.key} → ${it.value}" }.ifEmpty { "none" }}")
+        return ServerResolver.apply(config, ips)
+    }
+
+    private fun establishTun(mtu: Int, dns: String): ParcelFileDescriptor {
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
             .setConfigureIntent(openAppIntent())
-        applyRoutes(builder)
+        applyRoutes(builder, dns)
         applyPerAppRules(builder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         return builder.establish() ?: error(getString(R.string.error_vpn_permission))
     }
 
-    private fun applyRoutes(builder: Builder) {
+    private fun applyRoutes(builder: Builder, dns: String) {
         val settings = app.settings
-        val dns = settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
         val excluded = buildList {
-            if (settings.bypassLan.value) addAll(Ipv4Routes.LAN)
             settings.excludedRoutes.value.lines().mapNotNullTo(this) { Cidr.parse(it) }
         }.filterNot { dns.let(Cidr::parse)?.within(it) == true } // the DNS server must stay reachable
         Ipv4Routes.complement(excluded).forEach { builder.addRoute(formatAddress(it), it.prefix) }
@@ -227,7 +245,11 @@ class LimVpnService : VpnService() {
                 if (app.settings.speedInNotification.value) {
                     notificationManager.notify(
                         NOTIFICATION_ID,
-                        buildNotification(profileName, "↓ ${formatSpeed(traffic.download)}  ↑ ${formatSpeed(traffic.upload)}"),
+                        buildNotification(
+                            profileName,
+                            "↓ ${formatSpeed(traffic.download)}  ↑ ${formatSpeed(traffic.upload)}",
+                            speed = traffic.download + traffic.upload,
+                        ),
                     )
                 } else if (ticks == 1) {
                     notificationManager.notify(NOTIFICATION_ID, buildNotification(profileName, getString(R.string.status_connected)))
@@ -307,19 +329,27 @@ class LimVpnService : VpnService() {
         }
     }
 
-    private fun buildNotification(title: String?, text: String): Notification {
+    /**
+     * [speed] (bytes/s) turns the status bar icon into the current speed, as in Happ.
+     * With Live Updates (Android 16+) the notification is promoted to a status bar chip.
+     */
+    private fun buildNotification(title: String?, text: String, speed: Long? = null): Notification {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, LimVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title ?: getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(openAppIntent())
             .addAction(Notification.Action.Builder(null, getString(R.string.disconnect), stop).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
+        if (speed != null) builder.setSmallIcon(SpeedIcon.create(speed)) else builder.setSmallIcon(R.drawable.ic_notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && app.settings.liveUpdates.value) {
+            builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+            builder.setShortCriticalText(speed?.let { SpeedIcon.label(it).joinToString("") } ?: getString(R.string.app_name_short))
+        }
+        return builder.build()
     }
 
     private fun openAppIntent() = PendingIntent.getActivity(
@@ -328,6 +358,9 @@ class LimVpnService : VpnService() {
 
     companion object {
         private const val ACTION_STOP = "com.limcore.vpn.STOP"
+
+        /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (Android 16 Live Updates). */
+        private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private const val CHANNEL_ID = "vpn"
         private const val NOTIFICATION_ID = 1
 

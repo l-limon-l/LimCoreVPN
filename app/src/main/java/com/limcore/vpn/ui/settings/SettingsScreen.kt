@@ -10,7 +10,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
-import com.limcore.vpn.data.ConnectionMode
 import com.limcore.vpn.data.FragmentSettings
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
@@ -49,7 +48,6 @@ fun SettingsScreen(
     onSettingsChanged: () -> Unit,
     onFullReset: () -> Unit,
 ) {
-    val connectionMode by settings.connectionMode.state.collectAsStateWithLifecycle()
     val logLevel by settings.coreLogLevel.state.collectAsStateWithLifecycle()
     var confirmFullReset by remember { mutableStateOf(false) }
     val language by settings.language.state.collectAsStateWithLifecycle()
@@ -81,16 +79,6 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_tunnel))
         SettingsGroup {
-            ChoiceRow(
-                title = stringResource(R.string.connection_mode),
-                options = ConnectionMode.entries,
-                selected = connectionMode,
-                label = { stringResource(if (it == ConnectionMode.VPN) R.string.mode_vpn else R.string.mode_proxy) },
-                onSelect = {
-                    settings.connectionMode.set(it)
-                    onSettingsChanged()
-                },
-            )
             NavigationRow(stringResource(R.string.routing), routingName) { onOpen(SettingsRoute.ROUTING) }
             NavigationRow(stringResource(R.string.per_app_proxy), perAppModeLabel(perAppMode)) {
                 onOpen(SettingsRoute.PER_APP)
@@ -152,9 +140,6 @@ fun SettingsScreen(
             )
             NavigationRow(stringResource(R.string.reset_settings), danger = true) { confirmReset = true }
             NavigationRow(stringResource(R.string.full_reset), danger = true) { confirmFullReset = true }
-        }
-        if (connectionMode == ConnectionMode.PROXY) {
-            HintText(stringResource(R.string.mode_proxy_hint))
         }
 
         SectionTitle(stringResource(R.string.section_info))

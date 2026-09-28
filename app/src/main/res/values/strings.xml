@@ -48,8 +48,6 @@
     <string name="section_other">Other</string>
     <string name="section_info">Information</string>
     <string name="section_device">Device</string>
-    <string name="section_notifications">Notifications</string>
-    <string name="section_text">Text</string>
 
     <string name="language">Language</string>
     <string name="app_language">App language</string>
@@ -61,7 +59,7 @@
     <string name="theme_light">Light</string>
     <string name="interface_settings">Interface settings</string>
     <string name="speed_in_notification">Show speed</string>
-    <string name="speed_in_notification_hint">Current speed in the notification</string>
+    <string name="speed_in_notification_hint">Show the current speed in the notification. Its icon changes with the traffic.</string>
     <string name="font_size">Font size</string>
     <string name="font_small">Small</string>
     <string name="font_normal">Normal</string>
@@ -148,18 +146,10 @@
     <string name="auto">Auto</string>
     <string name="invalid_value">Invalid value</string>
     <string name="vpn_settings">VPN settings</string>
-    <string name="section_interface_vpn">VPN interface</string>
-    <string name="section_routes">Routes</string>
     <string name="mtu">MTU</string>
-    <string name="mtu_hint">Auto: 8500 with hev-socks5-tunnel, 1500 with Xray TUN</string>
     <string name="mtu_dialog_hint">1280–9000, empty for auto</string>
     <string name="vpn_dns">DNS server</string>
-    <string name="vpn_dns_hint">Announced to apps; queries are resolved by the server config</string>
-    <string name="bypass_lan">Bypass LAN</string>
-    <string name="bypass_lan_hint">Router, printers and other local devices stay reachable directly</string>
     <string name="excluded_routes">Excluded routes</string>
-    <string name="excluded_routes_hint">IPv4 networks that bypass the VPN</string>
-    <string name="excluded_routes_dialog_hint">One per line, e.g. 203.0.113.0/24</string>
     <string name="ip_mode">Preferred IP type</string>
     <string name="ip_mode_v4">IPv4</string>
     <string name="ip_mode_dual">IPv4 + IPv6</string>
@@ -357,4 +347,25 @@
     <string name="full_reset">Full application reset</string>
     <string name="full_reset_confirm">Delete all app data?</string>
     <string name="full_reset_hint">Subscriptions, servers, routing profiles and settings are deleted and the app closes.</string>
+    <string name="use_local_dns">Use local DNS</string>
+    <string name="local_dns_port">Local DNS port</string>
+    <string name="dns_from_json">Use DNS from JSON</string>
+    <string name="sniffing">Packet analysis</string>
+    <string name="resolve_server">Resolve server</string>
+    <string name="resolve_dns_domain">DNS domain</string>
+    <string name="resolve_dns_ip">DNS IP</string>
+    <string name="vpn_settings_warning">These settings shouldn\'t be changed unless you fully understand what they do.</string>
+    <string name="background_settings">Background settings</string>
+    <string name="background_activity">Background activity</string>
+    <string name="background_restricted">Background activity of the app is restricted, please set it to “Unrestricted”.</string>
+    <string name="background_ok">Background activity is unrestricted.</string>
+    <string name="excluded_add_private">Add private</string>
+    <string name="excluded_clear_all">Clear all</string>
+    <string name="excluded_export">Export</string>
+    <string name="excluded_import">Import</string>
+    <string name="excluded_ip">IP address</string>
+    <string name="excluded_ip_hint">Enter a valid IPv4 address or network, e.g. 203.0.113.0/24. Traffic to it bypasses the VPN.</string>
+    <string name="excluded_empty">No excluded routes</string>
+    <string name="live_updates">Enable Live Update notifications</string>
+    <string name="live_updates_hint">Android 16+: the connection shows as a chip in the status bar.</string>
 </resources>

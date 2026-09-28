@@ -75,16 +75,16 @@ fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
 fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
+    val liveUpdates by settings.liveUpdates.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.interface_settings), onBack) {
-        SectionTitle(stringResource(R.string.section_notifications))
+        SectionTitle(stringResource(R.string.interface_settings))
         SettingsGroup {
-            SwitchRow(stringResource(R.string.speed_in_notification), speed, stringResource(R.string.speed_in_notification_hint)) {
-                settings.speedInNotification.set(it)
-            }
+            SwitchRow(stringResource(R.string.speed_in_notification), speed) { settings.speedInNotification.set(it) }
         }
-        SectionTitle(stringResource(R.string.section_text))
+        HintText(stringResource(R.string.speed_in_notification_hint))
+        Spacer(Modifier.height(16.dp))
         SettingsGroup {
-            SegmentedRow(
+            ChoiceRow(
                 title = stringResource(R.string.font_size),
                 options = FontSize.entries,
                 selected = fontSize,
@@ -99,6 +99,9 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                 },
                 onSelect = { settings.fontSize.set(it) },
             )
+            SwitchRow(stringResource(R.string.live_updates), liveUpdates, stringResource(R.string.live_updates_hint)) {
+                settings.liveUpdates.set(it)
+            }
         }
     }
 }
