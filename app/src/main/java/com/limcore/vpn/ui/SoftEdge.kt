@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Softens the edges of a scrolling list: what passes under them blurs more and more
@@ -37,8 +38,10 @@ fun Modifier.softEdges(top: Float, bottom: Float, height: Dp = 56.dp, blur: Dp =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { ProgressiveBlur()::effect }.getOrNull() else null
     }
     return graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        val topEdge = height.toPx() * top
-        val bottomEdge = height.toPx() * bottom
+        // Whole pixels: a fractional border would leave a row half covered by both the
+        // sharp list and the band, showing a thin line of background between them.
+        val topEdge = (height.toPx() * top).roundToInt().toFloat()
+        val bottomEdge = (height.toPx() * bottom).roundToInt().toFloat()
         if (topEdge < 1f && bottomEdge < 1f) {
             drawContent()
             return@drawWithContent
