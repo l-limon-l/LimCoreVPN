@@ -11,12 +11,13 @@ import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.FragmentSettings
+import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.ThemeMode
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.TextInputDialog
 
-enum class SettingsRoute { MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS }
+enum class SettingsRoute { MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS }
 
 @Composable
 fun languageLabel(language: AppLanguage) = when (language) {
@@ -53,6 +54,8 @@ fun SettingsScreen(
     val mux by settings.mux.state.collectAsStateWithLifecycle()
     val xrayTun by settings.xrayTun.state.collectAsStateWithLifecycle()
     val autostart by settings.autostart.state.collectAsStateWithLifecycle()
+    val ipMode by settings.ipMode.state.collectAsStateWithLifecycle()
+    val allowLan by settings.allowLan.state.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -82,6 +85,17 @@ fun SettingsScreen(
                 settings.mux.set(it)
                 onSettingsChanged()
             }
+            ChoiceRow(
+                title = stringResource(R.string.ip_mode),
+                options = IpMode.entries,
+                selected = ipMode,
+                label = { stringResource(if (it == IpMode.IPV4) R.string.ip_mode_v4 else R.string.ip_mode_dual) },
+                onSelect = {
+                    settings.ipMode.set(it)
+                    onSettingsChanged()
+                },
+            )
+            NavigationRow(stringResource(R.string.inbounds)) { onOpen(SettingsRoute.INBOUNDS) }
             SwitchRow(stringResource(R.string.xray_tun), xrayTun, stringResource(R.string.xray_tun_hint)) {
                 settings.xrayTun.set(it)
                 onSettingsChanged()
@@ -90,7 +104,14 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_advanced))
         SettingsGroup {
+            NavigationRow(stringResource(R.string.vpn_settings)) { onOpen(SettingsRoute.VPN) }
             NavigationRow(stringResource(R.string.ping)) { onOpen(SettingsRoute.PING) }
+            SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(R.string.allow_lan_main_hint)) {
+                settings.allowLan.set(it)
+                // LAN access needs the local proxy.
+                if (it) settings.localProxy.set(true)
+                onSettingsChanged()
+            }
             SwitchRow(stringResource(R.string.autostart), autostart, stringResource(R.string.autostart_hint)) {
                 settings.autostart.set(it)
             }

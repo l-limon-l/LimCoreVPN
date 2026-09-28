@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -129,11 +130,41 @@ func TestProxyEndToEnd(t *testing.T) {
      "settings": {"vnext": [{"address": "127.0.0.1", "port": %d, "users": [{"id": %q, "encryption": "none"}]}]}}],
   "routing": {"rules": [{"inboundTag": [%q], "outboundTag": "proxy"}]}
 }`, serverPort, uuid, TunInboundTag)
-	delay, err := MeasureDelay(delayConfig, httpServer.URL, 5000)
+	delay, err := MeasureDelay(delayConfig, httpServer.URL, 5000, "GET", DelayModeDouble)
 	if err != nil || delay < 0 {
 		t.Fatalf("MeasureDelay = %d, %v", delay, err)
 	}
-	if _, err := MeasureDelay(delayConfig, "http://127.0.0.1:1/unreachable", 2000); err == nil {
+	if _, err := MeasureDelay(delayConfig, "http://127.0.0.1:1/unreachable", 2000, "HEAD", DelayModeSingle); err == nil {
 		t.Fatal("MeasureDelay succeeded for an unreachable URL")
+	}
+}
+
+func TestDelayModes(t *testing.T) {
+	var conns atomic.Int32
+	hs := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("X-Head", "1")
+		}
+		w.WriteHeader(204)
+	}))
+	hs.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	hs.Start()
+	defer hs.Close()
+	cfg := `{"outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {"finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}}]}`
+	for _, tc := range []struct {
+		mode  int32
+		conns int32
+	}{{DelayModeSingle, 1}, {DelayModeDouble, 2}, {DelayModeKeepAlive, 1}} {
+		conns.Store(0)
+		if d, err := MeasureDelay(cfg, hs.URL, 3000, "HEAD", tc.mode); err != nil || d < 0 {
+			t.Fatalf("mode %d: %d, %v", tc.mode, d, err)
+		}
+		if got := conns.Load(); got != tc.conns {
+			t.Errorf("mode %d opened %d connections, want %d", tc.mode, got, tc.conns)
+		}
 	}
 }

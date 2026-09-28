@@ -35,7 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,9 @@ import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.vpn.VpnStatus
 import kotlinx.coroutines.delay
 
+/** Settings → Ping → result shown as a colored mark only. */
+private val LocalPingAsIcon = staticCompositionLocalOf { false }
+
 /** A block of servers on the home screen: one subscription or the hand-added servers. */
 data class ServerGroup(val id: String, val subscription: Subscription?, val profiles: List<Profile>)
 
@@ -85,6 +90,7 @@ fun HomeScreen(
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
+    pingAsIcon: Boolean,
     collapsed: Set<String>,
     refreshing: Set<String>,
     snackbar: SnackbarHostState,
@@ -113,7 +119,9 @@ fun HomeScreen(
                     GroupsHeader(allCollapsed = groups.all { it.id in collapsed }, onSetAllCollapsed = actions.onSetAllCollapsed)
                 }
                 items(groups, key = { it.id }) { group ->
-                    GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                    CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
+                        GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                    }
                 }
             }
         }
@@ -601,6 +609,10 @@ private fun PingLabel(ping: Long?) {
         ping < 300 -> colors.primary
         ping < 800 -> colors.tertiary
         else -> colors.error
+    }
+    if (LocalPingAsIcon.current) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        return
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))

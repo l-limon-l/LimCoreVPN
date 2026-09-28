@@ -308,3 +308,63 @@ func TestNoiseBeforeUDPTransport(t *testing.T) {
 	}
 	t.Logf("first UDP packets: %v", sizes)
 }
+
+func fixtureInbound(t *testing.T, file, tag string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	json.Unmarshal(raw, &cfg)
+	for _, in := range cfg["inbounds"].([]any) {
+		if ib := in.(map[string]any); ib["tag"] == tag {
+			return ib
+		}
+	}
+	t.Fatalf("no inbound %q in %s", tag, file)
+	return nil
+}
+
+// The local proxy inbounds (as the app generates them) serve other apps and require auth.
+func TestLocalProxyInbounds(t *testing.T) {
+	hs := okServer(t)
+	socks := fixtureInbound(t, "tweaks-local-proxy.json", "local-socks")
+	httpIn := fixtureInbound(t, "tweaks-local-proxy.json", "local-http")
+	socksPort, httpPort := freePort(t), freePort(t)
+	socks["port"], httpIn["port"] = socksPort, httpPort
+	socks["listen"], httpIn["listen"] = "127.0.0.1", "127.0.0.1"
+	cfg := fmt.Sprintf(`{"log": {"loglevel": "error"}, "inbounds": %s,
+  "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}}]}`,
+		mustJSON([]any{socks, httpIn}))
+	if err := Start(cfg, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+
+	get := func(proxy string) error {
+		u, _ := url.Parse(proxy)
+		c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(u)}}
+		resp, err := c.Get(hs.URL)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			return fmt.Errorf("status %d", resp.StatusCode)
+		}
+		return nil
+	}
+	if err := get(fmt.Sprintf("socks5://user:pass@127.0.0.1:%d", socksPort)); err != nil {
+		t.Fatalf("socks with credentials: %v", err)
+	}
+	if err := get(fmt.Sprintf("http://user:pass@127.0.0.1:%d", httpPort)); err != nil {
+		t.Fatalf("http with credentials: %v", err)
+	}
+	if get(fmt.Sprintf("socks5://127.0.0.1:%d", socksPort)) == nil {
+		t.Fatal("socks accepted a client without credentials")
+	}
+	if get(fmt.Sprintf("http://127.0.0.1:%d", httpPort)) == nil {
+		t.Fatal("http accepted a client without credentials")
+	}
+}

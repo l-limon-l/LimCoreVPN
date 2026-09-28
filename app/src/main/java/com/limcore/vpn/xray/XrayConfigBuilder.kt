@@ -28,10 +28,20 @@ sealed interface LocalInbound {
     data class Socks(val port: Int, val username: String, val password: String) : LocalInbound
 }
 
+/** SOCKS5 and HTTP inbounds for other apps or LAN devices. */
+data class LocalProxy(
+    val socksPort: Int,
+    val httpPort: Int,
+    val allowLan: Boolean,
+    val username: String = "",
+    val password: String = "",
+)
+
 /** User options applied on top of any server config. */
 data class ConfigTweaks(
     val fragment: FragmentSettings = FragmentSettings(),
     val mux: Boolean = false,
+    val localProxy: LocalProxy? = null,
 )
 
 /** Builds the Xray JSON config the VPN service runs. */
@@ -68,7 +78,7 @@ object XrayConfigBuilder {
      * "fragment" freedom outbound (sockopt.dialerProxy); mux is enabled where compatible.
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
-        if (!tweaks.fragment.enabled && !tweaks.mux) return configJson
+        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null) return configJson
         val config = Json.parseToJsonElement(configJson).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { it as? JsonObject ?: return configJson }
         val tweaked = outbounds.map { outbound ->
@@ -92,7 +102,55 @@ object XrayConfigBuilder {
         } else {
             emptyList()
         }
-        return JsonObject(config + ("outbounds" to JsonArray(tweaked + extra))).toString()
+        val result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
+        return (tweaks.localProxy?.let { withLocalProxy(result, it) } ?: result).toString()
+    }
+
+    const val LOCAL_SOCKS_TAG = "local-socks"
+    const val LOCAL_HTTP_TAG = "local-http"
+
+    /** Adds the local proxy inbounds; rules written for the tun apply to them as well. */
+    private fun withLocalProxy(config: JsonObject, proxy: LocalProxy): JsonObject {
+        val inbounds = (config["inbounds"] as? JsonArray).orEmpty()
+        val sniffing = inbounds.firstNotNullOfOrNull { (it as? JsonObject)?.get("sniffing") }
+        val listen = if (proxy.allowLan) "0.0.0.0" else "127.0.0.1"
+        val auth = proxy.username.isNotEmpty()
+        fun inbound(tag: String, protocol: String, port: Int) = buildJsonObject {
+            put("tag", tag)
+            put("listen", listen)
+            put("port", port)
+            put("protocol", protocol)
+            putJsonObject("settings") {
+                if (protocol == "socks") {
+                    put("auth", if (auth) "password" else "noauth")
+                    put("udp", true)
+                }
+                if (auth) {
+                    putJsonArray("accounts") {
+                        addJsonObject {
+                            put("user", proxy.username)
+                            put("pass", proxy.password)
+                        }
+                    }
+                }
+            }
+            if (sniffing != null) put("sniffing", sniffing)
+        }
+        val added = listOf(
+            inbound(LOCAL_SOCKS_TAG, "socks", proxy.socksPort),
+            inbound(LOCAL_HTTP_TAG, "http", proxy.httpPort),
+        )
+        val routing = (config["routing"] as? JsonObject)?.let { routing ->
+            val rules = (routing["rules"] as? JsonArray).orEmpty().map { rule ->
+                val obj = rule as? JsonObject ?: return@map rule
+                val tags = (obj["inboundTag"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                if (tags == null || TUN_TAG !in tags) return@map obj
+                JsonObject(obj + ("inboundTag" to JsonArray((tags + LOCAL_SOCKS_TAG + LOCAL_HTTP_TAG).map(::JsonPrimitive))))
+            }
+            JsonObject(routing + ("rules" to JsonArray(rules)))
+        }
+        val withInbounds = config + ("inbounds" to JsonArray(inbounds + added))
+        return JsonObject(if (routing != null) withInbounds + ("routing" to routing) else withInbounds)
     }
 
     private fun withDialerProxy(outbound: JsonObject, tag: String): JsonObject {
@@ -180,6 +238,21 @@ object XrayConfigBuilder {
             "log" to buildJsonObject { put("loglevel", "none") },
         )
         return JsonObject(if (routing != null) adjusted + ("routing" to routing) else adjusted).toString()
+    }
+
+    /** Address of the server behind [tag] (or the first proxy outbound), for TCP/ICMP pings. */
+    fun serverOf(profile: Profile, tag: String? = null): Pair<String, Int>? {
+        if (profile.outbound != null) return profile.outbound.address to profile.outbound.port
+        val config = Json.parseToJsonElement(profile.xrayJson ?: return null).jsonObject
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
+            ?: return null
+        val settings = outbound["settings"] as? JsonObject ?: return null
+        val server = listOf("vnext", "servers").firstNotNullOfOrNull { (settings[it] as? JsonArray)?.firstOrNull() as? JsonObject }
+            ?: settings
+        val address = server.string("address") ?: return null
+        val port = (server["port"] as? JsonPrimitive)?.intOrNull ?: return null
+        return address to port
     }
 
     /** Outbound tags the config's balancers can choose from (selectors are tag prefixes). */

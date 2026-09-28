@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"time"
@@ -11,15 +12,24 @@ import (
 	"github.com/xtls/xray-core/core"
 )
 
+// Delay test modes.
+const (
+	// DelayModeSingle times one request (DNS, proxy handshake and HTTP round trip).
+	DelayModeSingle int32 = 0
+	// DelayModeDouble makes two requests over separate connections and reports the
+	// better one; the second benefits from warmed-up DNS.
+	DelayModeDouble int32 = 1
+	// DelayModeKeepAlive makes two requests over one connection and reports the better
+	// one, i.e. the round trip through an established connection.
+	DelayModeKeepAlive int32 = 2
+)
+
 // MeasureDelay runs a temporary Xray instance from configJSON (which must not contain
-// a tun inbound) and times an HTTP GET of testURL through it, in milliseconds.
-// Requests are routed as if they came from the tun inbound, so the config's rules and
-// balancers apply exactly as they would while connected.
-//
-// A first, untimed request absorbs one-off setup (DoH sessions of the config's DNS,
-// resolving the server); the reported delay is a second request over a new connection,
-// i.e. proxy handshake plus HTTP round trip. timeoutMs bounds each request.
-func MeasureDelay(configJSON string, testURL string, timeoutMs int32) (int64, error) {
+// a tun inbound) and times HTTP requests (method GET or HEAD) to testURL through it,
+// in milliseconds. Requests are routed as if they came from the tun inbound, so the
+// config's rules apply exactly as they would while connected. timeoutMs bounds each
+// request; mode is one of the DelayMode constants.
+func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method string, mode int32) (int64, error) {
 	cfg, err := loadXrayConfig(configJSON)
 	if err != nil {
 		return -1, err
@@ -35,34 +45,53 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32) (int64, er
 	defer inst.Close()
 
 	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
-	client := &http.Client{
-		Timeout: time.Duration(timeoutMs) * time.Millisecond,
-		Transport: &http.Transport{
-			DisableKeepAlives: true,
-			DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
-				dest, err := xnet.ParseDestination(network + ":" + addr)
-				if err != nil {
-					return nil, err
-				}
-				return core.Dial(dispatchCtx, inst, dest)
-			},
+	transport := &http.Transport{
+		DisableKeepAlives: mode != DelayModeKeepAlive,
+		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+			dest, err := xnet.ParseDestination(network + ":" + addr)
+			if err != nil {
+				return nil, err
+			}
+			return core.Dial(dispatchCtx, inst, dest)
 		},
 	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}
 
-	if err := get(client, testURL); err != nil {
-		return -1, err
+	if method != http.MethodHead {
+		method = http.MethodGet
 	}
-	start := time.Now()
-	if err := get(client, testURL); err != nil {
-		return -1, err
+	attempts := 1
+	if mode == DelayModeDouble || mode == DelayModeKeepAlive {
+		attempts = 2
 	}
-	return time.Since(start).Milliseconds(), nil
+	best := int64(-1)
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		start := time.Now()
+		if err := request(client, method, testURL); err != nil {
+			lastErr = err
+			continue
+		}
+		if ms := time.Since(start).Milliseconds(); best < 0 || ms < best {
+			best = ms
+		}
+	}
+	if best < 0 {
+		return -1, lastErr
+	}
+	return best, nil
 }
 
-func get(client *http.Client, url string) error {
-	resp, err := client.Get(url)
+func request(client *http.Client, method, url string) error {
+	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
 		return err
 	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.Body.Close()
 }

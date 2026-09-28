@@ -153,4 +153,28 @@ class XrayConfigBuilderTest {
         assertEquals("proxy-2", rules[1]["outboundTag"]!!.jsonPrimitive.content)
         assertTrue("balancerTag" !in rules[1])
     }
+
+    @Test
+    fun `local proxy adds socks and http inbounds that follow tun rules`() {
+        val original = """{"inbounds": [{"tag": "socks", "protocol": "socks", "port": 10808}],
+            "outbounds": [{"tag": "proxy", "protocol": "freedom"}],
+            "routing": {"rules": [{"inboundTag": ["socks"], "outboundTag": "proxy"}]}}"""
+        val adapted = XrayConfigBuilder.adaptJson(original)
+        val config = parse(
+            XrayConfigBuilder.applyTweaks(
+                adapted,
+                ConfigTweaks(localProxy = LocalProxy(10808, 10809, allowLan = true, username = "u", password = "p")),
+            ),
+        )
+        val inbounds = config["inbounds"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("tun-in", "local-socks", "local-http"), inbounds.map { it["tag"]!!.jsonPrimitive.content })
+        val socks = inbounds[1]
+        assertEquals("0.0.0.0", socks["listen"]!!.jsonPrimitive.content)
+        assertEquals("password", socks["settings"]!!.jsonObject["auth"]!!.jsonPrimitive.content)
+        val rule = config["routing"]!!.jsonObject["rules"]!!.jsonArray[0].jsonObject
+        assertEquals(
+            listOf("tun-in", "local-socks", "local-http"),
+            rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+    }
 }

@@ -25,6 +25,28 @@ enum class PerAppMode {
     BYPASS,
 }
 
+enum class PingType {
+    /** HTTP GET through the server (default, like Happ). */
+    PROXY_GET,
+    PROXY_HEAD,
+    /** TCP handshake with the server itself (not through it). */
+    TCP,
+    ICMP,
+}
+
+/** How many requests a proxy delay test makes; see libcore.DelayMode*. */
+enum class PingMode(val libcoreMode: Int) { SINGLE(0), DOUBLE(1), KEEP_ALIVE(2) }
+
+/** Address families carried by the tunnel. */
+enum class IpMode {
+    /** IPv6 is blocked so apps fall back to IPv4 at once (servers often lack IPv6). */
+    IPV4,
+    IPV4_IPV6,
+}
+
+/** Show delays as numbers or as a colored mark only. */
+enum class PingResult { TIME, ICON }
+
 /** Xray "fragment" of the TLS ClientHello (and optional UDP noise) against DPI. */
 data class FragmentSettings(
     val enabled: Boolean = false,
@@ -85,8 +107,35 @@ class AppSettings(context: Context) {
     /** Multiplex connections to servers that support it (not with XTLS Vision). */
     val mux = boolPref("mux", false)
 
+    val pingType = enumPref("ping_type", PingType.PROXY_GET)
+    val pingMode = enumPref("ping_mode", PingMode.DOUBLE)
+    val pingResult = enumPref("ping_result", PingResult.TIME)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
     val pingTimeoutSeconds = intPref("ping_timeout", 10)
+
+    val ipMode = enumPref("ip_mode", IpMode.IPV4)
+
+    /** Local SOCKS5/HTTP proxy for other apps (and LAN devices with [allowLan]). */
+    val localProxy = boolPref("local_proxy", false)
+    val localSocksPort = intPref("local_socks_port", 10808)
+    val localHttpPort = intPref("local_http_port", 10809)
+    val localProxyUser = stringPref("local_proxy_user", "")
+    val localProxyPassword = stringPref("local_proxy_password", "")
+
+    /** Listen on all interfaces so devices in the local network can use the proxy. */
+    val allowLan = boolPref("allow_lan", false)
+
+    /** VPN interface MTU; 0 = automatic (8500 with hev, 1500 with Xray TUN). */
+    val vpnMtu = intPref("vpn_mtu", 0)
+
+    /** DNS server announced on the VPN interface (queries are handled by Xray's routing). */
+    val vpnDns = stringPref("vpn_dns", "1.1.1.1")
+
+    /** Keep private networks (home router, printers…) outside the tunnel. */
+    val bypassLan = boolPref("bypass_lan", false)
+
+    /** IPv4 networks kept outside the tunnel, one CIDR per line. */
+    val excludedRoutes = stringPref("excluded_routes", "")
 
     /** Reconnect after the device boots or the app updates if the VPN was on. */
     val autostart = boolPref("autostart", false)

@@ -101,7 +101,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             profiles.map { profile ->
                 async {
-                    val ms = limit.withPermit { Pinger.realDelay(getApplication(), profile) }
+                    val ms = limit.withPermit { Pinger.delay(getApplication(), profile) }
                     _pings.update { it + (profile.id to ms) }
                 }
             }.awaitAll()
