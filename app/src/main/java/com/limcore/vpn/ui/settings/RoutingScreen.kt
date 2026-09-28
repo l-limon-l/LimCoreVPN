@@ -175,14 +175,14 @@ fun RoutingScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Un
                 )
             }
             HintText(stringResource(R.string.routing_hint))
-            SectionTitle(stringResource(R.string.routing_profile))
-            SettingsGroup {
+            // Like Happ: with no profiles the page is just the User-Agent and the explanation.
+            if (state.profiles.isNotEmpty()) SectionTitle(stringResource(R.string.routing_profile))
+            if (state.profiles.isNotEmpty()) SettingsGroup {
                 RadioRow(stringResource(R.string.routing_none), state.activeId == null, stringResource(R.string.routing_none_hint)) {
                     settings.routing.set(state.copy(activeId = null))
                     onChanged()
                 }
                 state.all.forEach { profile ->
-                    val preset = RoutingProfile.PRESETS.any { it.id == profile.id }
                     val geoMissing = remember(profile, geoVersion) { profile.hasGeoFiles && !GeoFiles.isDownloaded(app, profile) }
                     ProfileRow(
                         profile = profile,
@@ -193,14 +193,14 @@ fun RoutingScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Un
                             if (geoMissing) downloadGeo(profile)
                             onChanged()
                         },
-                        onEdit = if (preset) null else ({ editingId = profile.id }),
+                        onEdit = { editingId = profile.id },
                         onCopy = { text ->
                             context.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newPlainText("routing", text))
                             onMessage(context.getString(R.string.copied))
                         },
                         onDownloadGeo = if (profile.hasGeoFiles) ({ downloadGeo(profile) }) else null,
-                        onDelete = if (preset) null else ({ toDelete = profile }),
+                        onDelete = { toDelete = profile },
                     )
                 }
             }

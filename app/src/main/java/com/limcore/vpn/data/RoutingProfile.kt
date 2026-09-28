@@ -65,20 +65,6 @@ data class RoutingProfile(
         const val DNS_DOU = "DoU"
         val DNS_TYPES = listOf(DNS_DOH, DNS_DOU)
 
-        val PRESETS = listOf(
-            RoutingProfile(
-                id = "preset-russia-direct",
-                name = "Россия напрямую",
-                directDomains = listOf("geosite:category-ru", "domain:ru", "domain:su", "domain:xn--p1ai"),
-                directIps = listOf("geoip:ru", "geoip:private"),
-            ),
-            RoutingProfile(
-                id = "preset-block-ads",
-                name = "Блокировка рекламы",
-                blockDomains = listOf("geosite:category-ads-all"),
-            ),
-        )
-
         private val json = Json { ignoreUnknownKeys = true }
 
         /**
@@ -167,6 +153,7 @@ data class RoutingProfile(
 
 @Serializable
 data class RoutingState(val profiles: List<RoutingProfile> = emptyList(), val activeId: String? = null) {
-    val all: List<RoutingProfile> get() = RoutingProfile.PRESETS + profiles
+    /** Only the user's (or provider's) profiles; there are no built-in ones, as in Happ. */
+    val all: List<RoutingProfile> get() = profiles
     val active: RoutingProfile? get() = all.firstOrNull { it.id == activeId }
 }
