@@ -42,17 +42,14 @@
     <string name="empty_hint">Add a subscription or paste a configuration</string>
 
     <string name="settings">Settings</string>
-    <string name="section_interface">Interface</string>
-    <string name="section_tunnel">Tunnel</string>
-    <string name="section_advanced">Advanced</string>
-    <string name="section_other">Other</string>
+    <string name="section_interface">Interface settings</string>
+    <string name="section_tunnel">Tunnel settings</string>
+    <string name="section_advanced">Advanced settings</string>
+    <string name="section_other">Other settings</string>
     <string name="section_info">Information</string>
     <string name="section_device">Device</string>
 
     <string name="language">Language</string>
-    <string name="app_language">App language</string>
-    <string name="language_auto">Auto</string>
-    <string name="language_auto_hint">System default</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
@@ -91,21 +88,17 @@
         <item quantity="other">Added %1$d apps</item>
     </plurals>
 
-    <string name="fragment">Fragmentation</string>
-    <string name="fragment_hint">Splits data into small pieces to obfuscate it and avoid detection. Applies to all server configurations.</string>
+    <string name="fragment">Enable fragmentation</string>
+    <string name="fragment_hint">Fragmentation in Xray splits data into smaller parts for better obfuscation and anti-detection. Turning it on applies it to all server configurations.</string>
     <string name="fragment_packets">Packets to fragment</string>
-    <string name="fragment_length">Fragment length</string>
-    <string name="fragment_length_hint">from – to, bytes</string>
-    <string name="fragment_interval">Fragment delay</string>
-    <string name="fragment_interval_hint">min – max, ms</string>
-    <string name="fragment_max_split">Maximum split</string>
-    <string name="fragment_noises">Noise</string>
-    <string name="fragment_noises_hint">Random UDP packets before connecting</string>
+    <string name="fragment_length">Fragment length (min-max)</string>
+    <string name="fragment_interval">Fragment delay (min-max)</string>
+    <string name="fragment_max_split">Fragment max split</string>
+    <string name="fragment_noises">Enable noises</string>
     <string name="range_hint" tools:ignore="TypographyDashes">For example, 50-100</string>
     <string name="mux">Use Mux</string>
-    <string name="mux_hint">Several connections in one (except XTLS Vision and XHTTP)</string>
-    <string name="xray_tun">Xray TUN</string>
-    <string name="xray_tun_hint">Xray\'s built-in TUN instead of hev-socks5-tunnel</string>
+    <string name="mux_hint">Mux in Xray multiplexes several connections into one, reducing handshake overhead. Turning it on applies it to all server configurations (except XTLS Vision and XHTTP).</string>
+    <string name="xray_tun">Enable Xray TUN</string>
 
     <string name="ping">Ping</string>
     <string name="ping_type">Ping type</string>
@@ -118,8 +111,7 @@
     <string name="ping_url">Test URL</string>
     <string name="ping_timeout">Timeout</string>
     <string name="seconds_short">%1$d s</string>
-    <string name="autostart">Autostart</string>
-    <string name="autostart_hint">Reconnect after a reboot or update if the VPN was on</string>
+    <string name="autostart">Auto-start application</string>
 
     <string name="logs">Logs</string>
     <string name="logs_empty">Nothing yet. Connect or test ping, then refresh.</string>
@@ -143,11 +135,8 @@
     <string name="clear">Clear</string>
     <string name="copied">Copied</string>
 
-    <string name="auto">Auto</string>
     <string name="invalid_value">Invalid value</string>
     <string name="vpn_settings">VPN settings</string>
-    <string name="mtu">MTU</string>
-    <string name="mtu_dialog_hint">1280–9000, empty for auto</string>
     <string name="vpn_dns">DNS server</string>
     <string name="excluded_routes">Excluded routes</string>
     <string name="ip_mode">Preferred IP type</string>
@@ -163,7 +152,6 @@
     <string name="lan">Local network</string>
     <string name="allow_lan">Allow LAN connections</string>
     <string name="allow_lan_hint">Other devices on your network can use the proxy</string>
-    <string name="allow_lan_main_hint">Share the connection with devices on your network via the local proxy</string>
     <string name="lan_addresses">Addresses</string>
     <string name="lan_no_network">Not connected to a local network</string>
     <string name="lan_without_auth_warning">Without a username and password anyone on this network can use your connection.</string>
@@ -187,15 +175,10 @@
     <string name="domain_strategy">Domain strategy</string>
     <string name="edit">Edit</string>
     <string name="name">Name</string>
-    <string name="sub_updates">Updates</string>
-    <string name="sub_auto_update">Auto-update</string>
-    <string name="sub_auto_update_hint">Check for updates in the background</string>
-    <string name="sub_interval">Interval</string>
-    <string name="sub_interval_provider">Provider\'s</string>
+    <string name="sub_auto_update">Automatic subscription updates</string>
+    <string name="sub_interval">Auto-update interval</string>
+    <string name="sub_interval_provider">As the provider says</string>
     <string name="hours_short">%1$d h</string>
-    <string name="sub_update_on_start">Update on app start</string>
-    <string name="sub_update_on_start_hint">Refresh all subscriptions when the app opens</string>
-    <string name="sub_interval_hint">“Provider\'s” uses the interval the subscription sends (profile-update-interval), or %1$d h if it sends none.</string>
     <string name="statistics">Statistics</string>
     <string name="stats_session">Current connection</string>
     <string name="stats_traffic">Traffic through the VPN</string>
@@ -368,4 +351,39 @@
     <string name="excluded_empty">No excluded routes</string>
     <string name="live_updates">Enable Live Update notifications</string>
     <string name="live_updates_hint">Android 16+: the connection shows as a chip in the status bar.</string>
+    <string name="noise_type">Type</string>
+    <string name="noise_packet">Packet</string>
+    <string name="noise_delay">Delay</string>
+    <string name="mux_tcp">TCP connections</string>
+    <string name="mux_xudp">XUDP connections</string>
+    <string name="mux_range">Range -1 to 1024</string>
+    <string name="mux_quic">QUIC handling</string>
+    <string name="xray_tun_mtu">Xray TUN MTU</string>
+    <string name="mtu_range">Range 68 to 65535</string>
+    <string name="current_ip">Current IP</string>
+    <string name="lan_auth_warning">Warning: inbounds without authorization are open to the whole network</string>
+    <string name="reset_settings_description">After “Reset settings” all preferences return to their defaults; your subscriptions, servers and routing profiles stay.</string>
+    <string name="full_reset_description">After “Full application reset” the app closes and all its data is deleted.</string>
+    <string name="select_language">Select language</string>
+    <string name="reset_title">Reset</string>
+    <string name="sub_groups">Groups</string>
+    <string name="sub_update_notifications">Update notifications</string>
+    <string name="sub_interval_hint_happ">The subscription update interval while the app runs, in hours (from 1 to 730). Empty: the provider\'s interval.</string>
+    <string name="sub_interval_range">Hours, 1–730 (empty = provider\'s)</string>
+    <string name="connect_on_open">Connect on open</string>
+    <string name="connect_to">Connect to</string>
+    <string name="connect_last_used">Last used</string>
+    <string name="connect_lowest_delay">Lowest delay</string>
+    <string name="connect_random">Random</string>
+    <string name="reject_duplicates">Prohibit adding duplicates</string>
+    <string name="subscriptions_collapse">Collapsing subscriptions</string>
+    <string name="sub_on_open_hint">Subscription update, connection and/or ping check run every time the app starts.</string>
+    <string name="seconds_long">%1$d sec</string>
+    <string name="sub_sort_title">Server sorting in a subscription</string>
+    <string name="sort_none_happ">No sorting</string>
+    <string name="sort_ping_happ">Sort by ping</string>
+    <string name="sort_name_happ">Sort alphabetically</string>
+    <string name="as_in_settings">As in settings</string>
+    <string name="sub_updated_notification">%1$s updated</string>
+    <string name="sub_update_channel">Subscription updates</string>
 </resources>

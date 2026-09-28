@@ -11,6 +11,7 @@ import com.limcore.vpn.data.Subscription
 @Composable
 fun SubscriptionPropertiesScreen(
     subscription: Subscription,
+    globalSendHwid: Boolean,
     onBack: () -> Unit,
     onChange: ((Subscription) -> Subscription) -> Unit,
 ) {
@@ -44,10 +45,11 @@ fun SubscriptionPropertiesScreen(
             }
             ChoiceRow(
                 title = stringResource(R.string.sub_sort),
-                options = ServerSort.entries,
+                options = listOf<ServerSort?>(null) + ServerSort.entries,
                 selected = subscription.sort,
-                label = {
-                    when (it) {
+                label = { sort ->
+                    when (sort) {
+                        null -> stringResource(R.string.as_in_settings)
                         ServerSort.NONE -> stringResource(R.string.sort_none)
                         ServerSort.PING -> stringResource(R.string.sort_ping)
                         ServerSort.NAME -> stringResource(R.string.sort_name)
@@ -57,9 +59,11 @@ fun SubscriptionPropertiesScreen(
             )
             ChoiceRow(
                 title = stringResource(R.string.sub_timeout),
-                options = listOf(5, 10, 15),
+                options = listOf(null, 5, 10, 15),
                 selected = subscription.requestTimeoutSeconds,
-                label = { stringResource(R.string.seconds_short, it) },
+                label = { seconds ->
+                    if (seconds == null) stringResource(R.string.as_in_settings) else stringResource(R.string.seconds_short, seconds)
+                },
                 onSelect = { seconds -> onChange { it.copy(requestTimeoutSeconds = seconds) } },
             )
         }
@@ -68,7 +72,7 @@ fun SubscriptionPropertiesScreen(
         SettingsGroup {
             SwitchRow(
                 stringResource(R.string.sub_send_hwid),
-                subscription.sendHwid || subscription.hwidRequired,
+                subscription.hwidRequired || (subscription.sendHwid ?: globalSendHwid),
                 stringResource(if (subscription.hwidRequired) R.string.set_by_provider else R.string.sub_send_hwid_hint),
             ) { on ->
                 if (!subscription.hwidRequired) onChange { it.copy(sendHwid = on) }

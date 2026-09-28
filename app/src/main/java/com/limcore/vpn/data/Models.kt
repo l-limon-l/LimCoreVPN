@@ -108,13 +108,16 @@ data class Subscription(
     val allowInsecure: Boolean = false,
     /** Also send the HWID as a cookie, for panels behind proxies that strip custom headers. */
     val hwidInCookie: Boolean = false,
-    val sendHwid: Boolean = true,
+    /** Null = as in Settings → Subscriptions. */
+    val sendHwid: Boolean? = null,
     val autoUpdate: Boolean = true,
     /** Hours between background updates; 0 = the provider's interval or the global setting. */
     val autoUpdateHours: Int = 0,
     val updateOnOpen: Boolean = false,
-    val sort: ServerSort = ServerSort.NONE,
-    val requestTimeoutSeconds: Int = DEFAULT_REQUEST_TIMEOUT,
+    /** Null = as in Settings → Subscriptions. */
+    val sort: ServerSort? = null,
+    /** Seconds; null = as in Settings → Subscriptions. */
+    val requestTimeoutSeconds: Int? = null,
     /** Off: only the server config's own routing applies. */
     val routingEnabled: Boolean = true,
     /** Routing profile for this subscription; null = the one active in Settings. */
@@ -164,6 +167,14 @@ data class Subscription(
         private const val EXPIRY_WARNING_MS = 4 * DAY_MS
     }
 }
+
+/** Settings → Subscriptions: what applies to every subscription that doesn't set its own. */
+data class SubscriptionDefaults(
+    val sendHwid: Boolean = true,
+    val timeoutSeconds: Int = Subscription.DEFAULT_REQUEST_TIMEOUT,
+    val sort: ServerSort = ServerSort.NONE,
+    val rejectDuplicates: Boolean = true,
+)
 
 /** Which server subscription-autoconnect picks. */
 enum class AutoConnectType { LAST_USED, LOWEST_DELAY, RANDOM }

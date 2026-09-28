@@ -18,6 +18,9 @@ class ProfileRepository(
     private val file: File,
     private val fetcher: SubscriptionFetcher,
 ) {
+    /** Settings → Subscriptions, for options a subscription leaves to the global ones. */
+    var defaults: () -> SubscriptionDefaults = { SubscriptionDefaults() }
+
     /** Called after each update with the provider's headers (app-wide settings, routing). */
     var onProviderHeaders: (Subscription, SubscriptionMeta) -> Unit = { _, _ -> }
 
@@ -38,7 +41,8 @@ class ProfileRepository(
      * add sheet (name, hide settings, insecure TLS…); its id and URL are replaced.
      */
     suspend fun addSubscription(url: String, options: Subscription? = null): Subscription {
-        val existing = _data.value.subscriptions.firstOrNull { it.url == url }
+        // "Prohibit duplicates": the same URL updates the subscription that's already there.
+        val existing = _data.value.subscriptions.firstOrNull { it.url == url }.takeIf { defaults().rejectDuplicates }
         if (existing != null) return refresh(existing.id)
         val subscription = (options ?: Subscription(id = "", url = url, name = ""))
             .copy(id = UUID.randomUUID().toString(), url = url, name = hostOf(url))
@@ -96,10 +100,10 @@ class ProfileRepository(
     private fun refreshBlocking(subscriptionId: String): Subscription {
         val subscription = _data.value.subscriptions.first { it.id == subscriptionId }
         val options = SubscriptionFetcher.Options(
-            sendHwid = subscription.sendHwid || subscription.hwidRequired,
+            sendHwid = subscription.hwidRequired || (subscription.sendHwid ?: defaults().sendHwid),
             hwidInCookie = subscription.hwidInCookie,
             allowInsecure = subscription.allowInsecure,
-            timeoutSeconds = subscription.requestTimeoutSeconds,
+            timeoutSeconds = subscription.requestTimeoutSeconds ?: defaults().timeoutSeconds,
             userAgent = subscription.userAgent,
         )
         // The provider's fallback-url is tried when the main address is down or blocked.
@@ -165,7 +169,11 @@ class ProfileRepository(
         }
         val servers = SubscriptionParser.parse(trimmed)
         require(servers.isNotEmpty()) { "Не найдено поддерживаемых конфигураций" }
-        val profiles = servers.map { it.toProfile(subscriptionId = null) }
+        val manual = _data.value.profiles.filter { it.subscriptionId == null }
+        val profiles = servers.map { it.toProfile(subscriptionId = null) }.filterNot { new ->
+            defaults().rejectDuplicates && manual.any { it.outbound == new.outbound && it.xrayJson == new.xrayJson }
+        }
+        require(profiles.isNotEmpty()) { "Эти серверы уже добавлены" }
         mutate { d ->
             d.copy(profiles = d.profiles + profiles, selectedProfileId = profiles.first().id)
         }

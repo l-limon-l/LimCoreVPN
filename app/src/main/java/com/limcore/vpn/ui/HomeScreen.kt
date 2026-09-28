@@ -126,6 +126,8 @@ fun HomeScreen(
     selected: Profile?,
     pings: Map<String, Long?>,
     pingAsIcon: Boolean,
+    /** Settings → Subscriptions → Collapsing subscriptions. */
+    collapsible: Boolean,
     collapsed: Set<String>,
     refreshing: Set<String>,
     snackbar: SnackbarHostState,
@@ -149,7 +151,7 @@ fun HomeScreen(
             ) {
                 PowerButton(status.state, actions.onToggleVpn)
             }
-            if (groups.isNotEmpty()) {
+            if (groups.isNotEmpty() && collapsible) {
                 val allCollapsed = groups.all { it.id in collapsed }
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
@@ -174,8 +176,8 @@ fun HomeScreen(
                     }
                     items(groups, key = { it.id }) { group ->
                         Box(Modifier.animateItem()) {
-                            val collapsible = group.subscription?.allowCollapse != false
-                            GroupCard(group, collapsible && group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                            val canCollapse = collapsible && group.subscription?.allowCollapse != false
+                            GroupCard(group, canCollapse, canCollapse && group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
                         }
                     }
                     item { Spacer(Modifier.navigationBarsPadding()) }
@@ -360,6 +362,7 @@ private fun PillButton(icon: ImageVector, text: Int, onClick: () -> Unit, modifi
 @Composable
 private fun GroupCard(
     group: ServerGroup,
+    canCollapse: Boolean,
     collapsed: Boolean,
     refreshing: Boolean,
     selectedId: String?,
@@ -378,7 +381,7 @@ private fun GroupCard(
             Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (subscription?.allowCollapse != false) {
+            if (canCollapse) {
                 val chevronAngle by animateFloatAsState(if (collapsed) -90f else 0f, tween(260), label = "chevron")
                 IconButton(onClick = { actions.onToggleGroup(group.id) }) {
                     Icon(

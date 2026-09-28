@@ -1,6 +1,7 @@
 package com.limcore.vpn.xray
 
 import com.limcore.vpn.data.FragmentSettings
+import com.limcore.vpn.data.MuxSettings
 import com.limcore.vpn.data.Outbound
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Protocol
@@ -47,7 +48,7 @@ data class LocalProxy(
 /** User options applied on top of any server config. */
 data class ConfigTweaks(
     val fragment: FragmentSettings = FragmentSettings(),
-    val mux: Boolean = false,
+    val mux: MuxSettings = MuxSettings(),
     val localProxy: LocalProxy? = null,
     val routing: RoutingProfile? = null,
     /** Off: the tunnel inbound doesn't sniff domains. */
@@ -90,7 +91,7 @@ object XrayConfigBuilder {
      * "fragment" freedom outbound (sockopt.dialerProxy); mux is enabled where compatible.
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
-        if (!tweaks.fragment.enabled && !tweaks.mux && tweaks.localProxy == null && tweaks.routing == null &&
+        if (!tweaks.fragment.active && !tweaks.mux.enabled && tweaks.localProxy == null && tweaks.routing == null &&
             tweaks.sniffing && tweaks.localDnsPort == null
         ) {
             return configJson
@@ -100,20 +101,20 @@ object XrayConfigBuilder {
         val tweaked = outbounds.map { outbound ->
             if (outbound.string("protocol") !in PROXY_PROTOCOLS) return@map outbound
             var result = outbound
-            if (tweaks.fragment.enabled) result = withDialerProxy(result, FRAGMENT_TAG)
-            if (tweaks.mux && muxCompatible(result)) {
+            if (tweaks.fragment.active) result = withDialerProxy(result, FRAGMENT_TAG)
+            if (tweaks.mux.enabled && muxCompatible(result)) {
                 result = JsonObject(
                     result + ("mux" to buildJsonObject {
                         put("enabled", true)
-                        put("concurrency", 8)
-                        put("xudpConcurrency", 16)
-                        put("xudpProxyUDP443", "reject")
+                        put("concurrency", tweaks.mux.concurrency)
+                        put("xudpConcurrency", tweaks.mux.xudpConcurrency)
+                        put("xudpProxyUDP443", tweaks.mux.xudpProxyUDP443)
                     }),
                 )
             }
             result
         }
-        val extra = if (tweaks.fragment.enabled && outbounds.none { it.string("tag") == FRAGMENT_TAG }) {
+        val extra = if (tweaks.fragment.active && outbounds.none { it.string("tag") == FRAGMENT_TAG }) {
             listOf(fragmentOutbound(tweaks.fragment))
         } else {
             emptyList()
@@ -438,18 +439,20 @@ object XrayConfigBuilder {
         put("tag", FRAGMENT_TAG)
         put("protocol", "freedom")
         putJsonObject("settings") {
-            putJsonObject("fragment") {
-                put("packets", fragment.packets)
-                put("length", fragment.length)
-                put("interval", fragment.interval)
-                put("maxSplit", fragment.maxSplit)
+            if (fragment.enabled) {
+                putJsonObject("fragment") {
+                    put("packets", fragment.packets)
+                    put("length", fragment.length)
+                    put("interval", fragment.interval)
+                    put("maxSplit", fragment.maxSplit)
+                }
             }
             if (fragment.noises) {
                 putJsonArray("noises") {
                     addJsonObject {
-                        put("type", "rand")
-                        put("packet", "10-20")
-                        put("delay", "10-16")
+                        put("type", fragment.noiseType)
+                        put("packet", fragment.noisePacket)
+                        put("delay", fragment.noiseDelay)
                     }
                 }
             }

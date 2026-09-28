@@ -70,8 +70,34 @@ data class FragmentSettings(
     val length: String = "50-100",
     val interval: String = "10-20",
     val maxSplit: String = "100-200",
+    /** UDP noise before connections (Xray freedom "noises"), independent of fragmentation. */
     val noises: Boolean = false,
-)
+    /** rand (packet = length range), str, hex or base64. */
+    val noiseType: String = "rand",
+    val noisePacket: String = "10-20",
+    val noiseDelay: String = "10-16",
+) {
+    /** Whether the "fragment" freedom outbound is needed at all. */
+    val active: Boolean get() = enabled || noises
+
+    companion object {
+        val NOISE_TYPES = listOf("rand", "str", "hex", "base64")
+    }
+}
+
+/** Xray mux options (Happ: TCP connections, XUDP connections, QUIC handling). */
+data class MuxSettings(
+    val enabled: Boolean = false,
+    /** -1…1024; -1 turns TCP multiplexing off. */
+    val concurrency: Int = 8,
+    val xudpConcurrency: Int = 16,
+    /** reject, allow or skip. */
+    val xudpProxyUDP443: String = "reject",
+) {
+    companion object {
+        val QUIC_MODES = listOf("reject", "allow", "skip")
+    }
+}
 
 /** User preferences, persisted in SharedPreferences and observable as StateFlows. */
 class AppSettings(context: Context) {
@@ -131,6 +157,9 @@ class AppSettings(context: Context) {
                 interval = prefs.getString("fragment_interval", null) ?: d.interval,
                 maxSplit = prefs.getString("fragment_max_split", null) ?: d.maxSplit,
                 noises = prefs.getBoolean("fragment_noises", d.noises),
+                noiseType = prefs.getString("noise_type", null) ?: d.noiseType,
+                noisePacket = prefs.getString("noise_packet", null) ?: d.noisePacket,
+                noiseDelay = prefs.getString("noise_delay", null) ?: d.noiseDelay,
             )
         },
         write = {
@@ -140,11 +169,30 @@ class AppSettings(context: Context) {
             putString("fragment_interval", it.interval)
             putString("fragment_max_split", it.maxSplit)
             putBoolean("fragment_noises", it.noises)
+            putString("noise_type", it.noiseType)
+            putString("noise_packet", it.noisePacket)
+            putString("noise_delay", it.noiseDelay)
         },
     )
 
     /** Multiplex connections to servers that support it (not with XTLS Vision). */
-    val mux = boolPref("mux", false)
+    val mux = Pref(
+        read = {
+            val d = MuxSettings()
+            MuxSettings(
+                enabled = prefs.getBoolean("mux", d.enabled),
+                concurrency = prefs.getInt("mux_concurrency", d.concurrency),
+                xudpConcurrency = prefs.getInt("mux_xudp", d.xudpConcurrency),
+                xudpProxyUDP443 = prefs.getString("mux_quic", null) ?: d.xudpProxyUDP443,
+            )
+        },
+        write = {
+            putBoolean("mux", it.enabled)
+            putInt("mux_concurrency", it.concurrency)
+            putInt("mux_xudp", it.xudpConcurrency)
+            putString("mux_quic", it.xudpProxyUDP443)
+        },
+    )
 
     val pingType = enumPref("ping_type", PingType.PROXY_GET)
     val pingMode = enumPref("ping_mode", PingMode.DOUBLE)
@@ -213,6 +261,26 @@ class AppSettings(context: Context) {
 
     /** Update subscriptions whenever the app is opened. */
     val subscriptionUpdateOnStart = boolPref("sub_update_on_start", true)
+
+    /** Notify when a background update changed a subscription. */
+    val subscriptionUpdateNotifications = boolPref("sub_update_notifications", false)
+
+    /** Measure delays of all subscriptions when the app is opened. */
+    val pingOnOpen = boolPref("ping_on_open", false)
+
+    /** Connect when the app is opened, to the server picked by [connectTo]. */
+    val connectOnOpen = boolPref("connect_on_open", false)
+    val connectTo = enumPref("connect_to", AutoConnectType.LAST_USED)
+
+    /** Don't add a subscription or server that is already there. */
+    val rejectDuplicates = boolPref("reject_duplicates", true)
+
+    /** Subscriptions can be collapsed on the home screen. */
+    val subscriptionsCollapse = boolPref("subscriptions_collapse", true)
+
+    val subscriptionSendHwid = boolPref("sub_send_hwid", true)
+    val subscriptionTimeoutSeconds = intPref("sub_timeout", Subscription.DEFAULT_REQUEST_TIMEOUT)
+    val subscriptionSort = enumPref("sub_sort", ServerSort.NONE)
 
     /** Routing profiles and the active one (null = server config's routing only). */
     val routing = Pref(

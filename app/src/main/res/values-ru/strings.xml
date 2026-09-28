@@ -44,17 +44,14 @@
     <string name="empty_hint">Добавьте подписку или вставьте конфигурацию</string>
 
     <string name="settings">Настройки</string>
-    <string name="section_interface">Интерфейс</string>
-    <string name="section_tunnel">Туннель</string>
-    <string name="section_advanced">Расширенные</string>
-    <string name="section_other">Другое</string>
+    <string name="section_interface">Настройки интерфейса</string>
+    <string name="section_tunnel">Настройки туннеля</string>
+    <string name="section_advanced">Расширенные настройки</string>
+    <string name="section_other">Другие настройки</string>
     <string name="section_info">Информация</string>
     <string name="section_device">Устройство</string>
 
     <string name="language">Язык</string>
-    <string name="app_language">Язык приложения</string>
-    <string name="language_auto">Авто</string>
-    <string name="language_auto_hint">Как в системе</string>
     <string name="theme">Тема оформления</string>
     <string name="theme_system">Как в системе</string>
     <string name="theme_dark">Тёмная</string>
@@ -95,21 +92,17 @@
         <item quantity="other">Добавлено %1$d приложения</item>
     </plurals>
 
-    <string name="fragment">Фрагментирование</string>
-    <string name="fragment_hint">Разбивает данные на мелкие части для обфускации и защиты от обнаружения. Применяется ко всем конфигурациям серверов.</string>
+    <string name="fragment">Использовать фрагментирование</string>
+    <string name="fragment_hint">Фрагментация в Xray разбивает данные на более мелкие части для лучшей обфускации и защиты от обнаружения. Включение этой функции применяет её ко всем конфигурациям серверов.</string>
     <string name="fragment_packets">Фрагментирование пакетов</string>
-    <string name="fragment_length">Длина фрагмента</string>
-    <string name="fragment_length_hint">от — до, байт</string>
-    <string name="fragment_interval">Задержка фрагмента</string>
-    <string name="fragment_interval_hint">мин — макс, мс</string>
-    <string name="fragment_max_split">Максимальное разделение</string>
-    <string name="fragment_noises">Шумы</string>
-    <string name="fragment_noises_hint">Случайные UDP-пакеты перед соединением</string>
+    <string name="fragment_length">Длина фрагмента (от - до)</string>
+    <string name="fragment_interval">Задержка фрагмента (мин-макс)</string>
+    <string name="fragment_max_split">Максимальное разделение фрагмента</string>
+    <string name="fragment_noises">Включить шумы</string>
     <string name="range_hint" tools:ignore="TypographyDashes">Например, 50-100</string>
     <string name="mux">Использовать Mux</string>
-    <string name="mux_hint">Несколько соединений в одном (кроме XTLS Vision и XHTTP)</string>
-    <string name="xray_tun">Xray TUN</string>
-    <string name="xray_tun_hint">Встроенный TUN Xray вместо hev-socks5-tunnel</string>
+    <string name="mux_hint">Mux в Xray объединяет несколько подключений в одно, сокращая накладные расходы на рукопожатия и повышая эффективность проксируемого трафика. Включение этой функции применяет её ко всем конфигурациям серверов (кроме XTLS Vision и XHTTP).</string>
+    <string name="xray_tun">Включить Xray TUN</string>
 
     <string name="ping">Пинг</string>
     <string name="ping_type">Тип пинга</string>
@@ -122,8 +115,7 @@
     <string name="ping_url">Адрес проверки</string>
     <string name="ping_timeout">Таймаут</string>
     <string name="seconds_short">%1$d с</string>
-    <string name="autostart">Автозапуск</string>
-    <string name="autostart_hint">Подключаться после перезагрузки и обновления, если VPN был включён</string>
+    <string name="autostart">Автозапуск приложения</string>
 
     <string name="logs">Логи</string>
     <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>
@@ -136,7 +128,7 @@
     <string name="scheme_connect">Подключиться к выбранному серверу</string>
     <string name="scheme_disconnect">Отключиться</string>
     <string name="scheme_toggle">Подключиться или отключиться</string>
-    <string name="about">О приложении</string>
+    <string name="about">Информация</string>
     <string name="app_version">Версия приложения</string>
     <string name="xray_version">Версия Xray</string>
     <string name="android_version">Версия Android</string>
@@ -147,11 +139,8 @@
     <string name="clear">Очистить</string>
     <string name="copied">Скопировано</string>
 
-    <string name="auto">Авто</string>
     <string name="invalid_value">Неверное значение</string>
     <string name="vpn_settings">Настройки VPN</string>
-    <string name="mtu">MTU</string>
-    <string name="mtu_dialog_hint">1280–9000, пусто — авто</string>
     <string name="vpn_dns">DNS-сервер</string>
     <string name="excluded_routes">Исключённые маршруты</string>
     <string name="ip_mode">Предпочтительный тип IP</string>
@@ -167,7 +156,6 @@
     <string name="lan">Локальная сеть</string>
     <string name="allow_lan">Разрешить подключения из LAN</string>
     <string name="allow_lan_hint">Другие устройства в вашей сети смогут пользоваться прокси</string>
-    <string name="allow_lan_main_hint">Раздавать подключение устройствам в вашей сети через локальный прокси</string>
     <string name="lan_addresses">Адреса</string>
     <string name="lan_no_network">Нет подключения к локальной сети</string>
     <string name="lan_without_auth_warning">Без логина и пароля вашим подключением сможет пользоваться любой в этой сети.</string>
@@ -191,15 +179,10 @@
     <string name="domain_strategy">Стратегия доменов</string>
     <string name="edit">Изменить</string>
     <string name="name">Название</string>
-    <string name="sub_updates">Обновление</string>
-    <string name="sub_auto_update">Автообновление</string>
-    <string name="sub_auto_update_hint">Проверять обновления в фоне</string>
-    <string name="sub_interval">Интервал</string>
+    <string name="sub_auto_update">Автоматическое обновление подписок</string>
+    <string name="sub_interval">Интервал автообновления</string>
     <string name="sub_interval_provider">Как у провайдера</string>
     <string name="hours_short">%1$d ч</string>
-    <string name="sub_update_on_start">Обновлять при запуске</string>
-    <string name="sub_update_on_start_hint">Обновлять все подписки при открытии приложения</string>
-    <string name="sub_interval_hint">«Как у провайдера» — интервал из подписки (profile-update-interval), а если его нет — %1$d ч.</string>
     <string name="statistics">Статистика</string>
     <string name="stats_session">Текущее подключение</string>
     <string name="stats_traffic">Трафик через VPN</string>
@@ -260,8 +243,8 @@
     <string name="sub_interval_default">По умолчанию</string>
     <string name="sub_interval_single_hint">Как часто подписка обновляется в фоне. По умолчанию — интервал провайдера или из общих настроек.</string>
     <string name="sub_general">Общие</string>
-    <string name="sub_update_on_open">Обновлять при открытии</string>
-    <string name="sub_ping_on_open">Пинговать при открытии</string>
+    <string name="sub_update_on_open">Обновить при открытии</string>
+    <string name="sub_ping_on_open">Пинг при открытии</string>
     <string name="sub_sort">Сортировка серверов</string>
     <string name="sort_none">Как в подписке</string>
     <string name="sort_ping">По пингу</string>
@@ -372,4 +355,39 @@
     <string name="excluded_empty">Нет исключённых маршрутов</string>
     <string name="live_updates">Включить Live Update уведомления</string>
     <string name="live_updates_hint">Android 16+: подключение показывается значком-чипом в строке состояния.</string>
+    <string name="noise_type">Тип</string>
+    <string name="noise_packet">Пакет</string>
+    <string name="noise_delay">Задержка</string>
+    <string name="mux_tcp">TCP-соединения</string>
+    <string name="mux_xudp">XUDP-соединения</string>
+    <string name="mux_range">Диапазон от -1 до 1024</string>
+    <string name="mux_quic">Обработка QUIC</string>
+    <string name="xray_tun_mtu">Xray TUN MTU</string>
+    <string name="mtu_range">Диапазон от 68 до 65535</string>
+    <string name="current_ip">Текущий IP</string>
+    <string name="lan_auth_warning">Предупреждение: inbound без авторизации доступен всей сети</string>
+    <string name="reset_settings_description">После нажатия «Сброс настроек» все настройки вернутся к значениям по умолчанию, но ваши данные (подписки, серверы и профили маршрутизации) останутся.</string>
+    <string name="full_reset_description">После нажатия «Полный сброс приложения» приложение закроется, а все его данные будут удалены.</string>
+    <string name="select_language">Выбрать язык</string>
+    <string name="reset_title">Сброс</string>
+    <string name="sub_groups">Группы</string>
+    <string name="sub_update_notifications">Уведомления обновления</string>
+    <string name="sub_interval_hint_happ">Установите интервал обновления подписки во время работы приложения в часах (минимум 1 — максимум 730). Пусто — интервал провайдера.</string>
+    <string name="sub_interval_range">Часы, 1–730 (пусто — как у провайдера)</string>
+    <string name="connect_on_open">Подключаться при открытии</string>
+    <string name="connect_to">Подключаться к</string>
+    <string name="connect_last_used">Последний использованный</string>
+    <string name="connect_lowest_delay">Наименьшая задержка</string>
+    <string name="connect_random">Случайный</string>
+    <string name="reject_duplicates">Запретить добавление дубликатов</string>
+    <string name="subscriptions_collapse">Сворачивание подписок</string>
+    <string name="sub_on_open_hint">Обновление подписки, подключение и/или проверка пинга будут выполняться при каждом запуске приложения.</string>
+    <string name="seconds_long">%1$d сек</string>
+    <string name="sub_sort_title">Сортировка серверов в подписке</string>
+    <string name="sort_none_happ">Без сортировки</string>
+    <string name="sort_ping_happ">Сортировать по пингу</string>
+    <string name="sort_name_happ">Сортировать по алфавиту</string>
+    <string name="as_in_settings">Как в настройках</string>
+    <string name="sub_updated_notification">Обновлено: %1$s</string>
+    <string name="sub_update_channel">Обновление подписок</string>
 </resources>

@@ -71,6 +71,7 @@ import com.limcore.vpn.ui.settings.LanguageScreen
 import com.limcore.vpn.ui.settings.LogsScreen
 import com.limcore.vpn.ui.settings.PerAppScreen
 import com.limcore.vpn.ui.settings.PingSettingsScreen
+import com.limcore.vpn.ui.settings.ResetScreen
 import com.limcore.vpn.ui.settings.RoutingScreen
 import com.limcore.vpn.ui.settings.SettingsRoute
 import com.limcore.vpn.ui.settings.SettingsScreen
@@ -219,11 +220,7 @@ class MainActivity : ComponentActivity() {
                     reconnectIfRunning()
                     recreateIfLanguageChanged()
                 },
-                onFullReset = {
-                    // Deletes every file and preference of the app, then Android closes it.
-                    LimVpnService.stop(this)
-                    getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
-                },
+                onMessage = { toast(it) },
             )
             else -> SettingsSubScreen(current, onBack = { setRoute(SettingsRoute.MAIN) }, reconnectIfRunning)
         }
@@ -240,9 +237,22 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.ROUTING -> RoutingScreen(settings, onBack, reconnectIfRunning) { toast(it) }
-            SettingsRoute.SUBSCRIPTIONS -> SubscriptionSettingsScreen(settings, onBack)
+            SettingsRoute.SUBSCRIPTIONS -> SubscriptionSettingsScreen(settings, onBack) { toast(it) }
             SettingsRoute.STATISTICS -> StatisticsScreen(app.stats, onBack)
             SettingsRoute.FAQ -> FaqScreen(onBack)
+            SettingsRoute.RESET -> ResetScreen(
+                onBack = onBack,
+                onResetSettings = {
+                    settings.reset()
+                    reconnectIfRunning()
+                    recreateIfLanguageChanged()
+                },
+                onFullReset = {
+                    // Deletes every file and preference of the app, then Android closes it.
+                    LimVpnService.stop(this)
+                    getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+                },
+            )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
             SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, onBack)
             SettingsRoute.LOGS -> {
@@ -318,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 val subscription = data.subscriptions.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
                 val onChange: ((Subscription) -> Subscription) -> Unit = { viewModel.updateSubscription(subscription.id, it) }
                 if (page.kind == Page.SUB_SETTINGS) {
-                    SubscriptionPropertiesScreen(subscription, onBack) {
+                    SubscriptionPropertiesScreen(subscription, app.settings.subscriptionSendHwid.value, onBack) {
                         onChange(it)
                         SubscriptionUpdater.schedule(this)
                     }
@@ -368,10 +378,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val subscriptionSort by app.settings.subscriptionSort.state.collectAsStateWithLifecycle()
+        val subscriptionsCollapse by app.settings.subscriptionsCollapse.state.collectAsStateWithLifecycle()
         val groups = buildList {
             // Pinned subscriptions go first; the rest keep the order they were added in.
             data.subscriptions.sortedByDescending { it.pinned }.forEach { sub ->
-                add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }.sortedFor(sub.sort, pings)))
+                add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }.sortedFor(sub.sort ?: subscriptionSort, pings)))
             }
             val manual = data.profiles.filter { it.subscriptionId == null }
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
@@ -383,6 +395,7 @@ class MainActivity : ComponentActivity() {
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
             pingAsIcon = pingResult == PingResult.ICON,
+            collapsible = subscriptionsCollapse,
             collapsed = collapsed,
             refreshing = refreshing,
             snackbar = snackbar,

@@ -95,26 +95,35 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     }
 }
 
+/**
+ * Happ-style section header: a full-width band in the rows' color with the title in the
+ * accent color; the rows of the section follow right under it.
+ */
 @Composable
 fun SectionTitle(text: String) {
-    Text(
-        text,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
-    )
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+        )
+    }
 }
 
-/** Rounded card of rows separated by thin gaps, as in the design. */
+/** Full-width rows separated by thin lines, as in Happ's settings. */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(20.dp)),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
         content = content,
     )
 }
@@ -275,10 +284,8 @@ fun InfoCard(text: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(16.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(LucideIcons.Info, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,9 +293,18 @@ fun InfoCard(text: String) {
     }
 }
 
-/** Title with its value on the right, as Happ lays out ports and credentials; dimmed when [onClick] is null. */
+/**
+ * Title with its value on the right, as Happ lays out ports, ranges and credentials;
+ * [subtitle] goes under the title, [trailing] after the value. Dimmed when [onClick] is null.
+ */
 @Composable
-fun ValueRow(title: String, value: String, onClick: (() -> Unit)?) {
+fun ValueRow(
+    title: String,
+    value: String,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -298,13 +314,15 @@ fun ValueRow(title: String, value: String, onClick: (() -> Unit)?) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
-            fontSize = 16.sp,
-            color = if (onClick != null) colors.onSurface else colors.onSurface.copy(alpha = 0.45f),
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, color = if (onClick != null) colors.onSurface else colors.onSurface.copy(alpha = 0.45f))
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+        }
         Spacer(Modifier.width(12.dp))
+        trailing?.let {
+            it()
+            Spacer(Modifier.width(6.dp))
+        }
         Text(value, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

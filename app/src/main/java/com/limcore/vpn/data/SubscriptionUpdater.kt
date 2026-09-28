@@ -58,23 +58,51 @@ object SubscriptionUpdater {
     }
 
     /** Updates the subscriptions that are due, or those matching [only] regardless of time. */
-    suspend fun updateDue(context: Context, only: ((Subscription) -> Boolean)? = null) {
+    suspend fun updateDue(context: Context, only: ((Subscription) -> Boolean)? = null): List<Subscription> {
         val app = context.app
-        app.repository.data.value.subscriptions
+        return app.repository.data.value.subscriptions
             .filter { only?.invoke(it) ?: isDue(app.settings.subscriptionIntervalHours.value, it) }
-            .forEach { subscription ->
+            .mapNotNull { subscription ->
                 try {
-                    app.repository.refresh(subscription.id)
-                    AppLog.i("subscription updated: ${subscription.name}")
+                    app.repository.refresh(subscription.id).also { AppLog.i("subscription updated: ${subscription.name}") }
                 } catch (e: Exception) {
                     AppLog.e("subscription update ${subscription.name}", e)
+                    null
                 }
             }
     }
 
+    private const val UPDATE_CHANNEL = "subscription-updates"
+
+    /** Settings → Subscriptions → Update notifications, after background updates. */
+    private fun notifyUpdated(context: Context, updated: List<Subscription>) {
+        if (updated.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(UPDATE_CHANNEL, context.getString(R.string.sub_update_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = Notification.Builder(context, UPDATE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.sub_update_channel))
+            .setContentText(context.getString(R.string.sub_updated_notification, updated.joinToString { it.title }))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    private const val UPDATE_NOTIFICATION_ID = 7
+
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
-            updateDue(applicationContext)
+            val updated = updateDue(applicationContext)
+            if (applicationContext.app.settings.subscriptionUpdateNotifications.value) notifyUpdated(applicationContext, updated)
             notifyExpiring(applicationContext)
             return Result.success()
         }
