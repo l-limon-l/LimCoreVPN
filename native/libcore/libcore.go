@@ -20,7 +20,7 @@ import (
 var (
 	envOnce sync.Once
 	mu      sync.Mutex
-	current *session
+	current *connection
 )
 
 // XrayVersion reports the version of the embedded Xray-core.
@@ -47,13 +47,13 @@ func Setup(assetDir string) {
 	})
 }
 
-// session is one running VPN connection.
-type session struct {
+// connection is one running VPN connection.
+type connection struct {
 	xray  *core.Instance
 	stats trafficStats
 }
 
-func (s *session) close() error {
+func (s *connection) close() error {
 	return s.xray.Close()
 }
 
@@ -70,7 +70,7 @@ func Start(configJSON string, tunFd int32) error {
 	if err != nil {
 		return err
 	}
-	s := &session{xray: inst}
+	s := &connection{xray: inst}
 	s.stats.bind(inst)
 	current = s
 	return nil

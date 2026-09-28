@@ -65,7 +65,7 @@ data class Profile(
         get() = outbound?.let { o ->
             listOfNotNull(
                 o.protocol.label.uppercase(),
-                o.network.uppercase(),
+                o.network.uppercase().takeIf { o.protocol != Protocol.SHADOWSOCKS },
                 o.security.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
             ).joinToString(" · ")
         } ?: if (isBalancer) "XRAY · BALANCER" else "XRAY JSON"

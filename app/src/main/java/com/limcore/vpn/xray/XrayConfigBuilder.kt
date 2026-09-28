@@ -36,6 +36,20 @@ object XrayConfigBuilder {
         else -> error("profile ${profile.id} has no config")
     }
 
+    /**
+     * The same config without the tun inbound, for measuring delay through a temporary
+     * core (libcore.measureDelay routes test requests as if they came from the tun).
+     */
+    fun buildForDelayTest(profile: Profile): String {
+        val config = Json.parseToJsonElement(build(profile)).jsonObject
+        return JsonObject(
+            config + mapOf(
+                "inbounds" to JsonArray(emptyList()),
+                "log" to buildJsonObject { put("loglevel", "none") },
+            ),
+        ).toString()
+    }
+
     /** A complete config around a single parsed server. */
     fun fromOutbound(outbound: Outbound): String = buildJsonObject {
         putJsonObject("log") { put("loglevel", "warning") }

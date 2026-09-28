@@ -95,7 +95,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             profiles.map { profile ->
                 async {
-                    val ms = limit.withPermit { Pinger.tcpPing(profile.address, profile.port) }
+                    val ms = limit.withPermit { Pinger.realDelay(getApplication(), profile) }
                     _pings.update { it + (profile.id to ms) }
                 }
             }.awaitAll()
@@ -115,6 +115,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         /** Group id for servers added by hand rather than from a subscription. */
         const val MANUAL_GROUP = "manual"
-        private const val PING_PARALLELISM = 16
+        /** Each test runs its own Xray instance, so keep memory in check. */
+        private const val PING_PARALLELISM = 6
     }
 }

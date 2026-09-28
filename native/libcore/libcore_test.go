@@ -120,4 +120,20 @@ func TestProxyEndToEnd(t *testing.T) {
 	if DownlinkTotal() < 64*1024 || UplinkTotal() == 0 {
 		t.Fatalf("traffic counters not updated: up=%d down=%d", UplinkTotal(), DownlinkTotal())
 	}
+
+	// Real delay through the same server, routed by an inboundTag rule like subscription configs.
+	delayConfig := fmt.Sprintf(`{
+  "outbounds": [
+    {"tag": "block", "protocol": "blackhole"},
+    {"tag": "proxy", "protocol": "vless",
+     "settings": {"vnext": [{"address": "127.0.0.1", "port": %d, "users": [{"id": %q, "encryption": "none"}]}]}}],
+  "routing": {"rules": [{"inboundTag": [%q], "outboundTag": "proxy"}]}
+}`, serverPort, uuid, TunInboundTag)
+	delay, err := MeasureDelay(delayConfig, httpServer.URL, 5000)
+	if err != nil || delay < 0 {
+		t.Fatalf("MeasureDelay = %d, %v", delay, err)
+	}
+	if _, err := MeasureDelay(delayConfig, "http://127.0.0.1:1/unreachable", 2000); err == nil {
+		t.Fatal("MeasureDelay succeeded for an unreachable URL")
+	}
 }

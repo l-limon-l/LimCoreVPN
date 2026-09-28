@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -124,7 +125,8 @@ private fun TopBar(actions: HomeActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 24.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
             .height(64.dp)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
