@@ -473,7 +473,15 @@ private fun GroupCard(
                     }
                 }
             }
-            SmallIconButton(LucideIcons.Gauge, R.string.test_ping) { actions.onPing(group.id) }
+            val groupPinging = group.profiles.any { pings.containsKey(it.id) && pings[it.id] == null }
+            IconButton(onClick = { actions.onPing(group.id) }, enabled = !groupPinging, modifier = Modifier.size(44.dp)) {
+                // While the group is measured the gauge gives way to the orb.
+                if (groupPinging) {
+                    ThinkingOrb(size = 28.dp, dots = 72, dotScale = 2f, color = colors.onSurface)
+                } else {
+                    Icon(LucideIcons.Gauge, stringResource(R.string.test_ping), Modifier.size(21.dp))
+                }
+            }
             SmallIconButton(LucideIcons.MoreVertical, R.string.more) { actions.onGroupMenu(group) }
         }
 
@@ -808,7 +816,8 @@ private fun ServerRow(
 private fun PingLabel(ping: Long?) {
     val colors = MaterialTheme.colorScheme
     if (ping == null) {
-        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        // Measuring: the thinking orb, with fewer and bigger dots at this small size.
+        ThinkingOrb(size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
         return
     }
     val pingColors = LocalPingColors.current
