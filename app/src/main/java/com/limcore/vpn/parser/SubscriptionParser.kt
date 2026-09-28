@@ -23,7 +23,7 @@ sealed interface ImportedServer {
         val port: Int,
         /** Short note from the provider, e.g. "Wi-Fi / LTE" (Happ's meta.serverDescription). */
         val description: String = "",
-        /** "VLESS · TCP · REALITY" of the first proxy outbound. */
+        /** "VLESS / TCP / REALITY" of the first proxy outbound. */
         val transport: String = "",
     ) : ImportedServer
 }
@@ -103,7 +103,7 @@ object SubscriptionParser {
             outbound.string("protocol")?.uppercase(),
             (stream?.string("network") ?: "tcp").uppercase().takeIf { outbound.string("protocol") != "shadowsocks" },
             stream?.string("security")?.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
-        ).joinToString(" · ")
+        ).joinToString(" / ")
     }
 
     /** Address of the first proxy outbound, used for latency tests. */

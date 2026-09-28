@@ -49,7 +49,7 @@ class SubscriptionParserTest {
         """.trimIndent()
         val server = SubscriptionParser.parse(body).single() as ImportedServer.XrayJson
         assertEquals("Wi-Fi / LTE", server.description)
-        assertEquals("VLESS · XHTTP · TLS", server.transport)
+        assertEquals("VLESS / XHTTP / TLS", server.transport)
     }
 
     @Test
