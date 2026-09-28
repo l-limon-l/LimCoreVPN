@@ -478,7 +478,7 @@ private fun SubscriptionInfo(subscription: Subscription) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
     val hasUsage = subscription.upload + subscription.download > 0 || subscription.total > 0
-    if (!hasUsage && subscription.expire == 0L && subscription.supportUrl.isEmpty()) return
+    if (!hasUsage && subscription.expire == 0L && subscription.supportUrl.isEmpty() && subscription.announce.isEmpty()) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -500,8 +500,17 @@ private fun SubscriptionInfo(subscription: Subscription) {
                 Modifier.weight(1f),
             )
         }
-        if (subscription.supportUrl.isNotEmpty() || subscription.webPageUrl.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        if (subscription.announce.isNotEmpty() || subscription.supportUrl.isNotEmpty() || subscription.webPageUrl.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    subscription.announce,
+                    fontFamily = MonoFamily,
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 if (subscription.webPageUrl.isNotEmpty()) {
                     LinkButton(LucideIcons.Info, R.string.description) { uriHandler.openUri(subscription.webPageUrl) }
                 }

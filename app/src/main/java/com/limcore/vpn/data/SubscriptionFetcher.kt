@@ -27,7 +27,7 @@ class SubscriptionFetcher(private val context: Context) {
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
-            connection.setRequestProperty("User-Agent", "LimCore/${BuildConfig.VERSION_NAME}")
+            connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.setRequestProperty("Accept", "*/*")
             connection.setRequestProperty("x-hwid", hwid)
             connection.setRequestProperty("x-device-os", "Android")
@@ -47,5 +47,13 @@ class SubscriptionFetcher(private val context: Context) {
 
     private companion object {
         const val TIMEOUT_MS = 15_000
+
+        /**
+         * Panels (e.g. Remnawave) pick the response format by a User-Agent prefix and serve
+         * full Xray JSON (balancers, routing) only to known clients such as Happ; any other
+         * agent gets bare share links. So we present ourselves as Happ-compatible.
+         */
+        val USER_AGENT = "Happ/$HAPP_COMPAT_VERSION LimCore/${BuildConfig.VERSION_NAME}"
+        const val HAPP_COMPAT_VERSION = "4.4.1"
     }
 }

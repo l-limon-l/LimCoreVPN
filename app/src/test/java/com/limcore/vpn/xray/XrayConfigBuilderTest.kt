@@ -37,12 +37,12 @@ class XrayConfigBuilderTest {
         val original = """
             {"remarks": "⚡ Автовыбор",
              "inbounds": [
-               {"tag": "socks", "protocol": "socks", "port": 10808,
+               {"tag": "socks", "protocol": "socks", "port": 10808, "settings": {"userLevel": 8},
                 "sniffing": {"enabled": true, "destOverride": ["http", "tls"], "routeOnly": false}},
                {"tag": "http", "protocol": "http", "port": 10809}],
              "outbounds": [{"tag": "proxy-1", "protocol": "freedom"}, {"tag": "proxy-2", "protocol": "freedom"}],
              "observatory": {"subjectSelector": ["proxy-"]},
-             "policy": {"levels": {"0": {"handshake": 4}}},
+             "policy": {"levels": {"8": {"handshake": 4}}, "system": {"statsOutboundUplink": true}},
              "routing": {
                "balancers": [{"tag": "auto", "selector": ["proxy-"], "strategy": {"type": "leastPing"}}],
                "rules": [
@@ -55,6 +55,7 @@ class XrayConfigBuilderTest {
         val inbound = config["inbounds"]!!.jsonArray.single().jsonObject
         assertEquals("tun", inbound["protocol"]!!.jsonPrimitive.content)
         assertEquals("false", inbound["sniffing"]!!.jsonObject["routeOnly"]!!.jsonPrimitive.content)
+        assertEquals("8", inbound["settings"]!!.jsonObject["userLevel"]!!.jsonPrimitive.content)
         assertTrue("remarks" !in config)
         assertTrue("observatory" in config)
 
@@ -66,5 +67,13 @@ class XrayConfigBuilderTest {
         val policy = config["policy"]!!.jsonObject
         assertTrue("levels" in policy)
         assertEquals("true", policy["system"]!!.jsonObject["statsInboundUplink"]!!.jsonPrimitive.content)
+        assertEquals("true", policy["system"]!!.jsonObject["statsOutboundUplink"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `delay test config has no inbounds`() {
+        val profile = com.limcore.vpn.data.Profile("id", "n", xrayJson = """{"inbounds": [{"protocol": "socks"}], "outbounds": []}""")
+        val config = parse(XrayConfigBuilder.buildForDelayTest(profile))
+        assertEquals(0, config["inbounds"]!!.jsonArray.size)
     }
 }

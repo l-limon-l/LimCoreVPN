@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -103,14 +104,19 @@ object XrayConfigBuilder {
         val inbounds = config["inbounds"] as? JsonArray ?: JsonArray(emptyList())
         val replacedTags = inbounds.mapNotNull { (it as? JsonObject)?.string("tag") }.toSet()
         val sniffing = inbounds.firstNotNullOfOrNull { (it as? JsonObject)?.get("sniffing") as? JsonObject }
+        // Policy levels (timeouts etc.) are chosen by the inbound's user level.
+        val userLevel = inbounds.firstNotNullOfOrNull {
+            ((it as? JsonObject)?.get("settings") as? JsonObject)?.get("userLevel") as? JsonPrimitive
+        }?.intOrNull ?: 0
 
         val adapted = config.toMutableMap()
         adapted.remove("remarks")
-        adapted["inbounds"] = JsonArray(listOf(tunInbound(sniffing)))
+        adapted["inbounds"] = JsonArray(listOf(tunInbound(sniffing, userLevel)))
         adapted["stats"] = JsonObject(emptyMap())
         adapted["policy"] = buildJsonObject {
-            (config["policy"] as? JsonObject)?.forEach { (k, v) -> if (k != "system") put(k, v) }
-            put("system", statsPolicy())
+            val policy = config["policy"] as? JsonObject
+            policy?.forEach { (k, v) -> if (k != "system") put(k, v) }
+            put("system", JsonObject((policy?.get("system") as? JsonObject).orEmpty() + statsPolicy()))
         }
         (config["routing"] as? JsonObject)?.let { adapted["routing"] = retargetRules(it, replacedTags) }
         return JsonObject(adapted).toString()
@@ -141,13 +147,14 @@ object XrayConfigBuilder {
         put("statsInboundDownlink", true)
     }
 
-    private fun tunInbound(sniffing: JsonObject? = null) = buildJsonObject {
+    private fun tunInbound(sniffing: JsonObject? = null, userLevel: Int = 0) = buildJsonObject {
         put("tag", TUN_TAG)
         put("port", 0)
         put("protocol", "tun")
         putJsonObject("settings") {
             put("name", "xray0")
-            put("MTU", TUN_MTU)
+            put("mtu", TUN_MTU)
+            if (userLevel != 0) put("userLevel", userLevel)
         }
         if (sniffing != null) {
             put("sniffing", sniffing)

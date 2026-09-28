@@ -58,6 +58,7 @@ class ProfileRepository(
             supportUrl = meta.supportUrl,
             webPageUrl = meta.webPageUrl,
             announce = meta.announce,
+            pingOnOpen = meta.pingOnOpen,
         )
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }
@@ -117,7 +118,10 @@ class ProfileRepository(
         val id = UUID.randomUUID().toString()
         return when (this) {
             is ImportedServer.Link -> Profile(id, name, subscriptionId, outbound = parsed.outbound)
-            is ImportedServer.XrayJson -> Profile(id, name, subscriptionId, xrayJson = json, address = address, port = port)
+            is ImportedServer.XrayJson -> Profile(
+                id, name, subscriptionId, xrayJson = json, address = address, port = port,
+                description = description, transport = transport,
+            )
         }
     }
 
