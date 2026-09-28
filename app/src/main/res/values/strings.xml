@@ -287,4 +287,11 @@
     <string name="sub_routing_global_hint">Now: %1$s</string>
     <string name="sub_routing_hint">Rules of the profile go before the rules of the server config (after its DNS rules).</string>
     <string name="delete_server_confirm">Delete server %1$s?</string>
+    <string name="sub_expires_in_days">Your subscription expires in %1$d d.</string>
+    <string name="sub_expires_today">Your subscription expires today.</string>
+    <string name="sub_expired">Your subscription has expired.</string>
+    <string name="renew">Renew</string>
+    <string name="expire_channel">Subscription expiry</string>
+    <string name="expire_notification">Subscription %1$s expires soon, remember to renew it.</string>
+    <string name="set_by_provider">Set by the provider</string>
 </resources>

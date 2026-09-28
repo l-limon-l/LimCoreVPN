@@ -169,7 +169,8 @@ fun HomeScreen(
                     }
                     items(groups, key = { it.id }) { group ->
                         Box(Modifier.animateItem()) {
-                            GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                            val collapsible = group.subscription?.allowCollapse != false
+                            GroupCard(group, collapsible && group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
                         }
                     }
                     item { Spacer(Modifier.navigationBarsPadding()) }
@@ -359,15 +360,19 @@ private fun GroupCard(
             Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val chevronAngle by animateFloatAsState(if (collapsed) -90f else 0f, tween(260), label = "chevron")
-            IconButton(onClick = { actions.onToggleGroup(group.id) }) {
-                Icon(
-                    LucideIcons.ChevronDown,
-                    contentDescription = stringResource(if (collapsed) R.string.expand else R.string.collapse),
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(chevronAngle),
-                )
+            if (subscription?.allowCollapse != false) {
+                val chevronAngle by animateFloatAsState(if (collapsed) -90f else 0f, tween(260), label = "chevron")
+                IconButton(onClick = { actions.onToggleGroup(group.id) }) {
+                    Icon(
+                        LucideIcons.ChevronDown,
+                        contentDescription = stringResource(if (collapsed) R.string.expand else R.string.collapse),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronAngle),
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -416,7 +421,10 @@ private fun GroupCard(
             SmallIconButton(LucideIcons.MoreVertical, R.string.more) { actions.onGroupMenu(group) }
         }
 
-        if (subscription != null) SubscriptionInfo(subscription)
+        if (subscription != null) {
+            SubscriptionInfo(subscription)
+            ProviderNotices(subscription)
+        }
 
         AnimatedVisibility(
             visible = !collapsed && group.profiles.isNotEmpty(),
@@ -431,7 +439,7 @@ private fun GroupCard(
                         selected = profile.id == selectedId,
                         ping = pings[profile.id],
                         pingRequested = pings.containsKey(profile.id),
-                        onEdit = if (subscription?.hideSettings == true) null else ({ actions.onEditProfile(profile) }),
+                        onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) }),
                         onClick = { actions.onSelect(profile) },
                     )
                 }
@@ -503,6 +511,53 @@ private fun SubscriptionInfo(subscription: Subscription) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         )
+    }
+}
+
+/** The provider's info block (sub-info-*) and the expiry warning (sub-expire / notification-subs-expire). */
+@Composable
+private fun ProviderNotices(subscription: Subscription) {
+    val ping = LocalPingColors.current
+    subscription.expiryWarningDays()?.let { days ->
+        val expired = subscription.expire * 1000 <= System.currentTimeMillis()
+        val text = when {
+            expired -> stringResource(R.string.sub_expired)
+            days == 0L -> stringResource(R.string.sub_expires_today)
+            else -> stringResource(R.string.sub_expires_in_days, days.toInt())
+        }
+        val link = subscription.renewUrl.ifEmpty { subscription.webPageUrl }.ifEmpty { subscription.supportUrl }
+        Notice(text, ping.bad, stringResource(R.string.renew).takeIf { link.isNotEmpty() }, link)
+    }
+    subscription.info?.let { info ->
+        val color = when (info.color) {
+            "red" -> ping.bad
+            "green" -> ping.good
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Notice(info.text, color, info.buttonText.takeIf { it.isNotEmpty() && info.buttonUrl.isNotEmpty() }, info.buttonUrl)
+    }
+}
+
+@Composable
+private fun Notice(text: String, accent: androidx.compose.ui.graphics.Color, button: String?, link: String) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+        if (button != null) {
+            TextButton(onClick = { runCatching { uriHandler.openUri(link) } }) {
+                Text(button, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else {
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }
 

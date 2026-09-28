@@ -319,6 +319,14 @@ class MainActivity : ComponentActivity() {
         var menuGroupId by rememberSaveable { mutableStateOf<String?>(null) }
         var editSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
 
+        val connectRequest by viewModel.connectRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(connectRequest) {
+            if (connectRequest) {
+                viewModel.consumeConnectRequest()
+                if (VpnController.statusFlow.value.state == VpnState.DISCONNECTED) connect()
+            }
+        }
+
         val shownMessage = message ?: status.error
         LaunchedEffect(shownMessage) {
             if (shownMessage != null) {

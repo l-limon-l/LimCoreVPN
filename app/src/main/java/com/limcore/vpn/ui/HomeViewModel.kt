@@ -13,10 +13,14 @@ import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
+import com.limcore.vpn.data.AutoConnectType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -55,7 +59,37 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             // Providers can ask for fresh delays whenever the app is opened.
             data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
+            autoConnect()
+            SubscriptionUpdater.notifyExpiring(application)
         }
+    }
+
+    /** Set when a subscription asks to connect on open; the activity starts the VPN (it holds the permission flow). */
+    private val _connectRequest = MutableStateFlow(false)
+    val connectRequest: StateFlow<Boolean> = _connectRequest.asStateFlow()
+
+    fun consumeConnectRequest() {
+        _connectRequest.value = false
+    }
+
+    /** subscription-autoconnect: pick a server of that subscription and connect. */
+    private suspend fun autoConnect() {
+        if (status.value.state != VpnState.DISCONNECTED) return
+        val subscription = data.value.subscriptions.firstOrNull { it.autoConnect } ?: return
+        val profiles = data.value.profiles.filter { it.subscriptionId == subscription.id }
+        if (profiles.isEmpty()) return
+        val chosen = when (subscription.autoConnectType) {
+            AutoConnectType.LAST_USED -> profiles.firstOrNull { it.id == data.value.selectedProfileId } ?: profiles.first()
+            AutoConnectType.RANDOM -> profiles.random()
+            AutoConnectType.LOWEST_DELAY -> {
+                pingGroup(subscription.id).joinAll()
+                // Delays may already be measuring (ping on open); wait for those too.
+                val pings = _pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
+                profiles.filter { (pings[it.id] ?: -1) >= 0 }.minByOrNull { pings[it.id]!! } ?: profiles.first()
+            }
+        }
+        repository.select(chosen.id)
+        _connectRequest.value = true
     }
 
     fun showMessage(text: String) {
@@ -122,13 +156,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val testing = mutableSetOf<String>()
 
     /** Measures latency of every server of a subscription (or of the manual group). */
-    fun pingGroup(groupId: String) {
+    fun pingGroup(groupId: String): List<Job> {
         val profiles = data.value.profiles
             .filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
             .filter { testing.add(it.id) }
-        if (profiles.isEmpty()) return
+        if (profiles.isEmpty()) return emptyList()
         _pings.update { pings -> pings + profiles.associate { it.id to null } }
-        profiles.forEach { profile ->
+        return profiles.map { profile ->
             viewModelScope.launch {
                 val ms = try {
                     Pinger.delay(getApplication(), profile)

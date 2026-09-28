@@ -291,4 +291,11 @@
     <string name="sub_routing_global_hint">Сейчас: %1$s</string>
     <string name="sub_routing_hint">Правила профиля ставятся перед правилами конфигурации сервера (после её DNS-правил).</string>
     <string name="delete_server_confirm">Удалить сервер %1$s?</string>
+    <string name="sub_expires_in_days">Срок вашей подписки истекает через %1$d д.</string>
+    <string name="sub_expires_today">Срок вашей подписки истекает сегодня.</string>
+    <string name="sub_expired">Срок вашей подписки истёк.</string>
+    <string name="renew">Продлить</string>
+    <string name="expire_channel">Истечение подписки</string>
+    <string name="expire_notification">Подписка %1$s скоро истечёт, не забудьте продлить её.</string>
+    <string name="set_by_provider">Задано провайдером</string>
 </resources>
