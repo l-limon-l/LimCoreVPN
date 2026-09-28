@@ -21,7 +21,7 @@ fun SubscriptionPropertiesScreen(
             SwitchRow(stringResource(R.string.sub_auto_update_single), subscription.autoUpdate) { on ->
                 onChange { it.copy(autoUpdate = on) }
             }
-            if (subscription.autoUpdate) {
+            ExpandableRows(subscription.autoUpdate) {
                 ChoiceRow(
                     title = stringResource(R.string.sub_interval_single),
                     options = listOf(0, 1, 2, 3, 6, 12, 24, 48, 72, 168),
@@ -98,7 +98,7 @@ fun SubscriptionRoutingScreen(
                 stringResource(R.string.sub_routing_enable_hint),
             ) { on -> onChange { it.copy(routingEnabled = on) } }
         }
-        if (subscription.routingEnabled) {
+        ExpandableBlock(subscription.routingEnabled) {
             SectionTitle(stringResource(R.string.sub_routing_choose))
             SettingsGroup {
                 RadioRow(

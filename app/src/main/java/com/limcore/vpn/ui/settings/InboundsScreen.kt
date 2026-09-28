@@ -78,7 +78,7 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                 settings.localSocks.set(it)
                 onChanged()
             }
-            if (socks) {
+            ExpandableRows(socks) {
                 AuthRows(
                     portTitle = stringResource(R.string.socks_port),
                     port = socksPort,
@@ -97,7 +97,7 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                 )
             }
         }
-        if (socks) AuthHint(socksAuth, "SOCKS", socksPort)
+        ExpandableBlock(socks) { AuthHint(socksAuth, "SOCKS", socksPort) }
 
         SectionTitle("Http")
         SettingsGroup {
@@ -105,7 +105,7 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                 settings.localHttp.set(it)
                 onChanged()
             }
-            if (http) {
+            ExpandableRows(http) {
                 AuthRows(
                     portTitle = stringResource(R.string.http_port),
                     port = httpPort,
@@ -124,16 +124,16 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                 )
             }
         }
-        if (http) AuthHint(httpAuth, "HTTP", httpPort)
+        ExpandableBlock(http) { AuthHint(httpAuth, "HTTP", httpPort) }
 
-        if (socks || http) {
+        ExpandableBlock(socks || http) {
             SectionTitle(stringResource(R.string.lan))
             SettingsGroup {
                 SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(R.string.allow_lan_hint)) {
                     settings.allowLan.set(it)
                     onChanged()
                 }
-                if (allowLan) {
+                ExpandableRows(allowLan) {
                     val addresses = remember { lanAddresses() }
                     NavigationRow(
                         stringResource(R.string.lan_addresses),
@@ -147,7 +147,7 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                 }
             }
             val open = (socks && socksAuth == InboundAuth.DISABLED) || (http && httpAuth == InboundAuth.DISABLED)
-            if (allowLan && open) HintText(stringResource(R.string.lan_without_auth_warning))
+            ExpandableBlock(allowLan && open) { HintText(stringResource(R.string.lan_without_auth_warning)) }
         }
     }
 

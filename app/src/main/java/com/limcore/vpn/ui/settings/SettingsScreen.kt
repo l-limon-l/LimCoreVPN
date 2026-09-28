@@ -126,7 +126,7 @@ fun SettingsScreen(
             SwitchRow(stringResource(R.string.fragment), fragment.enabled, stringResource(R.string.fragment_hint)) {
                 setFragment(fragment.copy(enabled = it))
             }
-            if (fragment.enabled) {
+            ExpandableRows(fragment.enabled) {
                 ChoiceRow(
                     title = stringResource(R.string.fragment_packets),
                     options = listOf("tlshello", "1-3"),
@@ -139,7 +139,7 @@ fun SettingsScreen(
                 ValueRow(stringResource(R.string.fragment_max_split), fragment.maxSplit) { editing = Field.FRAG_SPLIT }
             }
             SwitchRow(stringResource(R.string.fragment_noises), fragment.noises) { setFragment(fragment.copy(noises = it)) }
-            if (fragment.noises) {
+            ExpandableRows(fragment.noises) {
                 ChoiceRow(
                     title = stringResource(R.string.noise_type),
                     options = FragmentSettings.NOISE_TYPES,
@@ -151,7 +151,7 @@ fun SettingsScreen(
                 ValueRow(stringResource(R.string.noise_delay), fragment.noiseDelay) { editing = Field.NOISE_DELAY }
             }
             SwitchRow(stringResource(R.string.mux), mux.enabled, stringResource(R.string.mux_hint)) { setMux(mux.copy(enabled = it)) }
-            if (mux.enabled) {
+            ExpandableRows(mux.enabled) {
                 ValueRow(stringResource(R.string.mux_tcp), mux.concurrency.toString(), stringResource(R.string.mux_range)) {
                     editing = Field.MUX_TCP
                 }
@@ -181,7 +181,7 @@ fun SettingsScreen(
                 settings.xrayTun.set(it)
                 onSettingsChanged()
             }
-            if (xrayTun) {
+            ExpandableRows(xrayTun) {
                 ValueRow(
                     stringResource(R.string.xray_tun_mtu),
                     (tunMtu.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU).toString(),
@@ -206,7 +206,7 @@ fun SettingsScreen(
                 if (it && !socks && !http) settings.localSocks.set(true)
                 onSettingsChanged()
             }
-            if (allowLan) {
+            ExpandableRows(allowLan) {
                 val ip = remember { lanAddresses().firstOrNull().orEmpty() }
                 ValueRow(stringResource(R.string.current_ip), ip.ifEmpty { "—" }) { if (ip.isNotEmpty()) copy(ip) }
                 if (socks) {
