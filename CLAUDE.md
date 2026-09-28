@@ -15,12 +15,20 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     subscriptions are kept as-is except: their inbounds are replaced by the tun inbound
     (`tun-in`), `inboundTag` rules pointing at them are retargeted to `tun-in`, stats are enabled.
   - `vpn/` — `LimVpnService` (VpnService; app itself is excluded from the tunnel so the
-    core's sockets bypass it), `VpnController` (state flows), `CoreEnvironment` (copies geo data).
+    core's sockets bypass it; IPv4 only, IPv6 is blocked), `VpnController` (state flows),
+    `CoreEnvironment` (copies geo data), `AppLog` (app/Xray/hev logs for the Logs screen).
+  - `tunnel/HevTunnel` — JNI to hev-socks5-tunnel. Default tunnel mode (like Happ): tun →
+    hev → Xray SOCKS inbound `tun-in` on 127.0.0.1, random port and credentials, MTU 8500.
+    Setting "Xray TUN" switches to Xray's own tun inbound (gVisor), MTU 1500.
   - `ui/` — Compose UI following `docs/design/LimCore-Android.pdf`.
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
-  `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`, …).
-  Xray's own `tun` inbound reads the VpnService fd (passed via the `xray.tun.fd` env).
-  Traffic stats come from the `tun-in` inbound counters.
+  `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
+  `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via
+  the `xray.tun.fd` env). Traffic stats come from the `tun-in` inbound counters. Host names
+  are resolved by Android's resolver (Go's cgo resolver) — don't override net.DefaultResolver.
+- `native/hev-socks5-tunnel/` — git submodule (pinned release tag), built by AGP's ndkBuild
+  with `PKGNAME/CLSNAME` pointing at `com.limcore.vpn.tunnel.HevTunnel`. Clone with
+  `--recurse-submodules` (or `git submodule update --init --recursive`).
 - `native/build.sh` — gomobile build → `app/libs/libcore.aar` (not committed).
   Gradle runs it automatically (`:app:buildLibcore`, hooked to `preBuild`).
 - Geo data (`geoip.dat`/`geosite.dat`, Loyalsoldier, pinned release + sha256) is downloaded
@@ -47,5 +55,9 @@ No emulator in the cloud container (no KVM): device testing is done by the user.
 - gomobile needs `-ldflags=-checklinkname=0` (github.com/wlynxg/anet).
 - New Xray rejects plaintext VLESS to public addresses — that error is expected, not a bug.
 - Only gomobile-compatible types in exported Go signatures (string, bool, int32, int64, error).
+- The cloud container has no IPv6 at all; hev only creates IPv6 (dual-stack) sockets, so
+  running hev on the host needs an LD_PRELOAD shim mapping AF_INET6 to AF_INET (test only).
+- Happ (su.happ.proxyutility) is the reference for features/behaviour; study how it works,
+  never copy its code.
 - UI strings live in `res/values/strings.xml` (Russian for now). Colors: design palette in
   `ui/theme/Theme.kt` (5 selectable themes + system dynamic colors are planned).

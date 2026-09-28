@@ -11,6 +11,7 @@ plugins {
 android {
     namespace = "com.limcore.vpn"
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.limcore.vpn"
@@ -18,6 +19,24 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        externalNativeBuild {
+            ndkBuild {
+                // hev-socks5-tunnel registers its JNI methods on this class.
+                arguments(
+                    "APP_CFLAGS+=-O3 -DPKGNAME=com/limcore/vpn/tunnel -DCLSNAME=HevTunnel",
+                    "APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true",
+                )
+                targets("hev-socks5-tunnel")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            // git submodule, pinned to a release tag
+            path = file("../native/hev-socks5-tunnel/Android.mk")
+        }
     }
 
     buildTypes {

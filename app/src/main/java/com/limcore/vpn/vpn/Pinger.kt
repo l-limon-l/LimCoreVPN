@@ -10,7 +10,7 @@ import libcore.Libcore
 object Pinger {
     const val FAILED = -1L
     private const val TEST_URL = "https://www.gstatic.com/generate_204"
-    private const val TIMEOUT_MS = 5000
+    private const val TIMEOUT_MS = 10_000
 
     /**
      * Real delay: time of an HTTP request made through the profile's own config (proxy,
@@ -20,6 +20,7 @@ object Pinger {
         try {
             CoreEnvironment.prepare(context)
             Libcore.measureDelay(XrayConfigBuilder.buildForDelayTest(profile), TEST_URL, TIMEOUT_MS)
+                .also { AppLog.i("delay ${profile.name}: $it ms") }
         } catch (e: Exception) {
             AppLog.e("delay test ${profile.name}", e)
             FAILED

@@ -12,6 +12,7 @@ export ANDROID_HOME=/opt/android-sdk
 export GOTOOLCHAIN=go1.27.1
 
 ./scripts/setup-android-sdk.sh --ndk
+git submodule update --init --recursive
 
 {
   echo "export ANDROID_HOME=$ANDROID_HOME"

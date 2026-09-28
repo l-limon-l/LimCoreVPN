@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -100,7 +101,32 @@ private fun SettingsRow(title: String, value: String? = null, onClick: (() -> Un
 class AppInfo(val appVersion: String, val xrayVersion: String, val android: String, val model: String, val hwid: String)
 
 @Composable
-fun SettingsScreen(info: AppInfo, onBack: () -> Unit, onOpenLogs: () -> Unit) {
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    info: AppInfo,
+    xrayTun: Boolean,
+    onXrayTunChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onOpenLogs: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -109,6 +135,10 @@ fun SettingsScreen(info: AppInfo, onBack: () -> Unit, onOpenLogs: () -> Unit) {
             .navigationBarsPadding(),
     ) {
         ScreenTopBar(stringResource(R.string.settings), onBack)
+        SectionTitle(R.string.section_tunnel)
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.xray_tun), stringResource(R.string.xray_tun_hint), xrayTun, onXrayTunChange)
+        }
         SectionTitle(R.string.section_other)
         SettingsGroup { SettingsRow(stringResource(R.string.logs), onClick = onOpenLogs) }
         SectionTitle(R.string.section_about)

@@ -18,30 +18,47 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
+/** Where traffic enters Xray. Both variants use the [XrayConfigBuilder.TUN_TAG] tag. */
+sealed interface LocalInbound {
+    /** Xray's own tun inbound reads the VPN interface. */
+    data object Tun : LocalInbound
+
+    /** hev-socks5-tunnel feeds a loopback SOCKS inbound that only accepts these credentials. */
+    data class Socks(val port: Int, val username: String, val password: String) : LocalInbound
+}
+
 /** Builds the Xray JSON config the VPN service runs. */
 object XrayConfigBuilder {
 
     /** Must match libcore.TunInboundTag: traffic stats are read from this inbound. */
     const val TUN_TAG = "tun-in"
     const val PROXY_TAG = "proxy"
+
+    /** MTU of the VPN interface with Xray's tun (gVisor). */
     const val TUN_MTU = 1500
+
+    /** MTU with hev-socks5-tunnel; larger packets mean fewer syscalls. */
+    const val HEV_MTU = 8500
 
     private val PRIVATE_NETWORKS = listOf(
         "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
         "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10",
     )
 
-    fun build(profile: Profile): String = when {
-        profile.xrayJson != null -> adaptJson(profile.xrayJson)
-        profile.outbound != null -> fromOutbound(profile.outbound)
+    fun build(profile: Profile, inbound: LocalInbound = LocalInbound.Tun): String = when {
+        profile.xrayJson != null -> adaptJson(profile.xrayJson, inbound)
+        profile.outbound != null -> fromOutbound(profile.outbound, inbound)
         else -> error("profile ${profile.id} has no config")
     }
 
-    /** Points Xray's error and access logs at files the Logs screen can show. */
+    /**
+     * Points Xray's error and access logs at files the Logs screen can show. "info" also
+     * records why individual connections failed, which is what diagnosing needs.
+     */
     fun withLogs(configJson: String, errorLog: String, accessLog: String): String {
         val config = Json.parseToJsonElement(configJson).jsonObject
         val level = ((config["log"] as? JsonObject)?.get("loglevel") as? JsonPrimitive)?.contentOrNull
-            ?.takeIf { it in listOf("debug", "info") } ?: "warning"
+            ?.takeIf { it == "debug" } ?: "info"
         return JsonObject(
             config + ("log" to buildJsonObject {
                 put("loglevel", level)
@@ -57,8 +74,10 @@ object XrayConfigBuilder {
      */
     fun buildForDelayTest(profile: Profile): String {
         val config = Json.parseToJsonElement(build(profile)).jsonObject
+        // Without observatory probes (dozens of handshakes at once) a balancer uses its
+        // default outbound, which is what it does right after connecting too.
         return JsonObject(
-            config + mapOf(
+            config - setOf("observatory", "burstObservatory") + mapOf(
                 "inbounds" to JsonArray(emptyList()),
                 "log" to buildJsonObject { put("loglevel", "none") },
             ),
@@ -66,7 +85,7 @@ object XrayConfigBuilder {
     }
 
     /** A complete config around a single parsed server. */
-    fun fromOutbound(outbound: Outbound): String = buildJsonObject {
+    fun fromOutbound(outbound: Outbound, inbound: LocalInbound = LocalInbound.Tun): String = buildJsonObject {
         putJsonObject("log") { put("loglevel", "warning") }
         putStats()
         putJsonObject("dns") {
@@ -75,7 +94,7 @@ object XrayConfigBuilder {
                 add("8.8.8.8")
             }
         }
-        putJsonArray("inbounds") { add(tunInbound()) }
+        putJsonArray("inbounds") { add(localInbound(inbound)) }
         putJsonArray("outbounds") {
             add(outboundJson(outbound))
             addJsonObject {
@@ -113,7 +132,7 @@ object XrayConfigBuilder {
      * as they are). Its local inbounds are replaced by the VPN tun: routing rules that
      * referenced them now match the tun, and the tun takes over their sniffing settings.
      */
-    fun adaptJson(configJson: String): String {
+    fun adaptJson(configJson: String, inbound: LocalInbound = LocalInbound.Tun): String {
         val config = Json.parseToJsonElement(configJson).jsonObject
         val inbounds = config["inbounds"] as? JsonArray ?: JsonArray(emptyList())
         val replacedTags = inbounds.mapNotNull { (it as? JsonObject)?.string("tag") }.toSet()
@@ -125,7 +144,7 @@ object XrayConfigBuilder {
 
         val adapted = config.toMutableMap()
         adapted.remove("remarks")
-        adapted["inbounds"] = JsonArray(listOf(tunInbound(sniffing, userLevel)))
+        adapted["inbounds"] = JsonArray(listOf(localInbound(inbound, sniffing, userLevel)))
         adapted["stats"] = JsonObject(emptyMap())
         adapted["policy"] = buildJsonObject {
             val policy = config["policy"] as? JsonObject
@@ -161,14 +180,35 @@ object XrayConfigBuilder {
         put("statsInboundDownlink", true)
     }
 
-    private fun tunInbound(sniffing: JsonObject? = null, userLevel: Int = 0) = buildJsonObject {
+    private fun localInbound(inbound: LocalInbound, sniffing: JsonObject? = null, userLevel: Int = 0) = buildJsonObject {
         put("tag", TUN_TAG)
-        put("port", 0)
-        put("protocol", "tun")
-        putJsonObject("settings") {
-            put("name", "xray0")
-            put("mtu", TUN_MTU)
-            if (userLevel != 0) put("userLevel", userLevel)
+        when (inbound) {
+            LocalInbound.Tun -> {
+                put("port", 0)
+                put("protocol", "tun")
+                putJsonObject("settings") {
+                    put("name", "xray0")
+                    put("mtu", TUN_MTU)
+                    if (userLevel != 0) put("userLevel", userLevel)
+                }
+            }
+            is LocalInbound.Socks -> {
+                put("listen", "127.0.0.1")
+                put("port", inbound.port)
+                put("protocol", "socks")
+                putJsonObject("settings") {
+                    put("auth", "password")
+                    putJsonArray("accounts") {
+                        addJsonObject {
+                            put("user", inbound.username)
+                            put("pass", inbound.password)
+                        }
+                    }
+                    put("udp", true)
+                    put("ip", "127.0.0.1")
+                    if (userLevel != 0) put("userLevel", userLevel)
+                }
+            }
         }
         if (sniffing != null) {
             put("sniffing", sniffing)

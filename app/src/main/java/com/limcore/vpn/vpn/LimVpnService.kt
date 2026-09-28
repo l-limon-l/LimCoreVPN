@@ -16,7 +16,13 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.ui.formatSpeed
+import com.limcore.vpn.tunnel.HevTunnel
+import com.limcore.vpn.xray.LocalInbound
 import com.limcore.vpn.xray.XrayConfigBuilder
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +39,9 @@ class LimVpnService : VpnService() {
     private var connectJob: Job? = null
     private var trafficJob: Job? = null
     private var tun: ParcelFileDescriptor? = null
+
+    /** Whether [tun] was set up for Xray's tun (true) or hev-socks5-tunnel (false). */
+    private var tunMode = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -58,13 +67,29 @@ class LimVpnService : VpnService() {
                 CoreEnvironment.prepare(this@LimVpnService)
                 AppLog.resetXrayLogs()
                 AppLog.i("connecting: ${profile.name} (${profile.summary}), Xray ${Libcore.xrayVersion()}")
+                val xrayTun = app.settings.xrayTun.value
+                val inbound = if (xrayTun) LocalInbound.Tun else newSocksInbound()
                 val config = XrayConfigBuilder.withLogs(
-                    XrayConfigBuilder.build(profile),
+                    XrayConfigBuilder.build(profile, inbound),
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                 )
-                val fd = tun ?: establishTun().also { tun = it }
+                // Reconnects (server switch) keep the interface only if the mode is unchanged.
+                if (tun != null && tunMode != xrayTun) closeTunnel()
+                val mtu = if (xrayTun) XrayConfigBuilder.TUN_MTU else XrayConfigBuilder.HEV_MTU
+                val fd = tun ?: establishTun(mtu).also {
+                    tun = it
+                    tunMode = xrayTun
+                }
+                HevTunnel.stop()
                 Libcore.start(config, fd.fd)
+                if (inbound is LocalInbound.Socks) {
+                    val hevConfig = File(cacheDir, "hev.yml").apply {
+                        writeText(HevTunnel.config(mtu, inbound.port, inbound.username, inbound.password, AppLog.hevLog))
+                    }
+                    check(HevTunnel.start(hevConfig, fd.fd)) { "hev-socks5-tunnel failed to start" }
+                }
+                AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
                 AppLog.i("connected: ${profile.name}")
                 VpnController.status.value = VpnStatus(
                     VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
@@ -77,14 +102,25 @@ class LimVpnService : VpnService() {
         }
     }
 
-    private fun establishTun(): ParcelFileDescriptor {
+    /** Loopback SOCKS inbound on a free port with one-off credentials. */
+    private fun newSocksInbound(): LocalInbound.Socks {
+        val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        return LocalInbound.Socks(port, randomToken(), randomToken())
+    }
+
+    private fun randomToken(): String {
+        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun establishTun(mtu: Int): ParcelFileDescriptor {
         val builder = Builder()
             .setSession(getString(R.string.app_name))
-            .setMtu(XrayConfigBuilder.TUN_MTU)
+            .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
             .addRoute("0.0.0.0", 0)
-            .addAddress("fdfe:dcba:9876::1", 126)
-            .addRoute("::", 0)
+            // No IPv6 address or route: Android then blocks IPv6 for tunneled apps and they
+            // fall back to IPv4 at once instead of timing out on servers without IPv6.
             .addDnsServer("1.1.1.1")
             // The core's own connections to the servers must not loop back into the tunnel.
             .addDisallowedApplication(packageName)
@@ -134,11 +170,16 @@ class LimVpnService : VpnService() {
     private fun stopCore() {
         connectJob?.cancel()
         trafficJob?.cancel()
+        closeTunnel()
+        VpnController.traffic.value = Traffic()
+    }
+
+    private fun closeTunnel() {
+        runCatching { HevTunnel.stop() }
         runCatching { Libcore.stop() }
-        // Xray does not own the descriptor; close it only after the core has stopped.
+        // Neither hev nor Xray owns the descriptor; close it only after both have stopped.
         tun?.close()
         tun = null
-        VpnController.traffic.value = Traffic()
     }
 
     override fun onRevoke() = disconnect()
