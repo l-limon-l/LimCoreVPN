@@ -71,6 +71,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -453,17 +456,27 @@ private fun GroupCard(
                     }
                 }
                 if (subscription != null && subscription.updatedAt > 0) {
+                    val updated = formatUpdatedFull(subscription.updatedAt)
                     val interval = if (subscription.updateIntervalHours > 0) {
-                        " | " + stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
+                        stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
                     } else {
-                        ""
+                        null
                     }
+                    // "date | interval" on one line when it fits, otherwise the interval
+                    // goes to a second line instead of being cut off.
+                    var wrap by remember(updated, interval) { mutableStateOf(false) }
                     Text(
-                        formatUpdatedFull(subscription.updatedAt) + interval,
+                        when {
+                            interval == null -> updated
+                            wrap -> updated + "\n" + interval
+                            else -> "$updated | $interval"
+                        },
                         fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = if (wrap) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!wrap && interval != null && it.hasVisualOverflow) wrap = true },
                     )
                 }
             }
@@ -662,6 +675,12 @@ private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
             fontSize = 11.sp,
             fontFamily = MonoFamily,
             maxLines = 1,
+            // Without this the text keeps the theme's 24sp line and sits low in the 20dp bar.
+            style = LocalTextStyle.current.copy(
+                lineHeight = 11.sp,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
         )
     }
 }
