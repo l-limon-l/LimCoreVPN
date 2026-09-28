@@ -17,6 +17,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +38,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.PingResult
+import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.sortedFor
+import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.ui.ConfirmDialog
+import com.limcore.vpn.ui.GroupAction
+import com.limcore.vpn.ui.GroupActionsSheet
+import com.limcore.vpn.ui.ServerEditorScreen
+import com.limcore.vpn.ui.SubscriptionEditSheet
+import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
+import com.limcore.vpn.ui.settings.SubscriptionRoutingScreen
 import com.limcore.vpn.ui.HomeActions
 import com.limcore.vpn.ui.HomeScreen
 import com.limcore.vpn.ui.HomeViewModel
@@ -77,6 +94,19 @@ class MainActivity : ComponentActivity() {
 
     private enum class Dialog { ADD_SUBSCRIPTION, MANUAL_INPUT }
 
+    /** Pages opened from the home screen: "server:<id>", "sub-settings:<id>", "sub-routing:<id>". */
+    private data class Page(val kind: String, val id: String) {
+        override fun toString() = "$kind:$id"
+
+        companion object {
+            const val SERVER = "server"
+            const val SUB_SETTINGS = "sub-settings"
+            const val SUB_ROUTING = "sub-routing"
+
+            fun parse(value: String?) = value?.let { Page(it.substringBefore(':'), it.substringAfter(':')) }
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase.withAppLanguage())
     }
@@ -114,28 +144,66 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppContent() {
         var route by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
+        var pageValue by rememberSaveable { mutableStateOf<String?>(null) }
+        val page = Page.parse(pageValue)
         val status by viewModel.status.collectAsStateWithLifecycle()
         // Settings that change the tunnel apply to a running connection right away.
         val reconnectIfRunning = {
             if (status.state != VpnState.DISCONNECTED) LimVpnService.start(this)
         }
 
-        BackHandler(enabled = route != null) {
-            route = if (route == SettingsRoute.MAIN) null else SettingsRoute.MAIN
+        BackHandler(enabled = route != null || page != null) {
+            when {
+                page != null -> pageValue = null
+                else -> route = if (route == SettingsRoute.MAIN) null else SettingsRoute.MAIN
+            }
+        }
+        // Screens slide in from the right when going deeper and back out when returning.
+        AnimatedContent(
+            targetState = route to pageValue,
+            transitionSpec = {
+                val forward = depth(targetState) > depth(initialState)
+                val enter = slideInHorizontally(tween(280)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(280))
+                val exit = slideOutHorizontally(tween(280)) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(200))
+                enter togetherWith exit
+            },
+            label = "screen",
+        ) { (shownRoute, shownPage) ->
+            Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+        }
+    }
+
+    private fun depth(screen: Pair<SettingsRoute?, String?>) = when {
+        screen.first == null -> if (screen.second == null) 0 else 1
+        screen.first == SettingsRoute.MAIN -> 1
+        else -> 2
+    }
+
+    @Composable
+    private fun Screen(
+        route: SettingsRoute?,
+        page: Page?,
+        setRoute: (SettingsRoute?) -> Unit,
+        setPage: (String?) -> Unit,
+        reconnectIfRunning: () -> Unit,
+    ) {
+        if (page != null && route == null) {
+            HomePage(page, onBack = { setPage(null) }, reconnectIfRunning)
+            return
         }
         when (val current = route) {
-            null -> HomeContent(onOpenSettings = { route = SettingsRoute.MAIN })
+            null -> HomeContent(onOpenSettings = { setRoute(SettingsRoute.MAIN) }, onOpenPage = { setPage(it.toString()) })
             SettingsRoute.MAIN -> SettingsScreen(
                 settings = app.settings,
                 appVersion = BuildConfig.VERSION_NAME,
-                onOpen = { route = it },
-                onBack = { route = null },
+                onOpen = { setRoute(it) },
+                onBack = { setRoute(null) },
                 onSettingsChanged = {
                     reconnectIfRunning()
                     recreateIfLanguageChanged()
                 },
             )
-            else -> SettingsSubScreen(current, onBack = { route = SettingsRoute.MAIN }, reconnectIfRunning)
+            else -> SettingsSubScreen(current, onBack = { setRoute(SettingsRoute.MAIN) }, reconnectIfRunning)
         }
     }
 
@@ -184,7 +252,60 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HomeContent(onOpenSettings: () -> Unit) {
+    private fun HomePage(page: Page, onBack: () -> Unit, reconnectIfRunning: () -> Unit) {
+        val data by viewModel.data.collectAsStateWithLifecycle()
+        when (page.kind) {
+            Page.SERVER -> {
+                val profile = data.profiles.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
+                var confirmDelete by remember { mutableStateOf(false) }
+                ServerEditorScreen(
+                    profile = profile,
+                    canDelete = profile.subscriptionId == null,
+                    onBack = onBack,
+                    onSave = { name, json ->
+                        viewModel.saveProfile(profile.id, name, json).also { error ->
+                            if (error == null && profile.id == data.selectedProfileId) reconnectIfRunning()
+                        }
+                    },
+                    onCopy = { copyToClipboard(it) },
+                    onShare = { shareText(it) },
+                    onDelete = { confirmDelete = true },
+                    onMessage = { toast(it) },
+                )
+                if (confirmDelete) {
+                    ConfirmDialog(
+                        title = stringResource(R.string.delete_server_confirm, profile.name),
+                        onConfirm = {
+                            confirmDelete = false
+                            onBack()
+                            viewModel.deleteProfile(profile.id)
+                        },
+                        onDismiss = { confirmDelete = false },
+                    )
+                }
+            }
+            Page.SUB_SETTINGS, Page.SUB_ROUTING -> {
+                val subscription = data.subscriptions.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
+                val onChange: ((Subscription) -> Subscription) -> Unit = { viewModel.updateSubscription(subscription.id, it) }
+                if (page.kind == Page.SUB_SETTINGS) {
+                    SubscriptionPropertiesScreen(subscription, onBack) {
+                        onChange(it)
+                        SubscriptionUpdater.schedule(this)
+                    }
+                } else {
+                    val routing by app.settings.routing.state.collectAsStateWithLifecycle()
+                    SubscriptionRoutingScreen(subscription, routing, onBack) {
+                        onChange(it)
+                        if (app.repository.selectedProfile?.subscriptionId == subscription.id) reconnectIfRunning()
+                    }
+                }
+            }
+            else -> LaunchedEffect(Unit) { onBack() }
+        }
+    }
+
+    @Composable
+    private fun HomeContent(onOpenSettings: () -> Unit, onOpenPage: (Page) -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val status by viewModel.status.collectAsStateWithLifecycle()
         val pings by viewModel.pings.collectAsStateWithLifecycle()
@@ -195,6 +316,8 @@ class MainActivity : ComponentActivity() {
         val snackbar = remember { SnackbarHostState() }
         var dialog by rememberSaveable { mutableStateOf<Dialog?>(null) }
         var groupToDelete by remember { mutableStateOf<ServerGroup?>(null) }
+        var menuGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+        var editSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
 
         val shownMessage = message ?: status.error
         LaunchedEffect(shownMessage) {
@@ -205,8 +328,9 @@ class MainActivity : ComponentActivity() {
         }
 
         val groups = buildList {
-            data.subscriptions.forEach { sub ->
-                add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }))
+            // Pinned subscriptions go first; the rest keep the order they were added in.
+            data.subscriptions.sortedByDescending { it.pinned }.forEach { sub ->
+                add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }.sortedFor(sub.sort, pings)))
             }
             val manual = data.profiles.filter { it.subscriptionId == null }
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
@@ -228,7 +352,8 @@ class MainActivity : ComponentActivity() {
                 onSetAllCollapsed = viewModel::setAllCollapsed,
                 onRefresh = viewModel::refresh,
                 onPing = viewModel::pingGroup,
-                onDeleteGroup = { groupToDelete = it },
+                onGroupMenu = { menuGroupId = it.id },
+                onEditProfile = { onOpenPage(Page(Page.SERVER, it.id)) },
                 onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
                 onPasteClipboard = ::importClipboard,
                 onManualInput = { dialog = Dialog.MANUAL_INPUT },
@@ -237,13 +362,12 @@ class MainActivity : ComponentActivity() {
         )
 
         when (dialog) {
-            Dialog.ADD_SUBSCRIPTION -> TextInputDialog(
-                title = R.string.add_subscription,
-                label = R.string.subscription_url,
-                multiline = false,
-                onConfirm = {
+            Dialog.ADD_SUBSCRIPTION -> SubscriptionEditSheet(
+                initial = null,
+                initialUrl = remember { clipboardText()?.trim()?.takeIf { it.startsWith("http") && '\n' !in it }.orEmpty() },
+                onSave = { url, options ->
                     dialog = null
-                    viewModel.addSubscription(it)
+                    viewModel.addSubscription(url, options)
                 },
                 onDismiss = { dialog = null },
             )
@@ -260,11 +384,43 @@ class MainActivity : ComponentActivity() {
             null -> Unit
         }
 
+        groups.firstOrNull { it.id == menuGroupId }?.let { group ->
+            GroupActionsSheet(
+                group = group,
+                onAction = { action ->
+                    menuGroupId = null
+                    when (action) {
+                        GroupAction.ROUTING -> onOpenPage(Page(Page.SUB_ROUTING, group.id))
+                        GroupAction.UPDATE -> viewModel.refresh(group.id)
+                        GroupAction.PING -> viewModel.pingGroup(group.id)
+                        GroupAction.SETTINGS -> onOpenPage(Page(Page.SUB_SETTINGS, group.id))
+                        GroupAction.EDIT -> editSubscriptionId = group.id
+                        GroupAction.PIN -> viewModel.togglePin(group.id)
+                        GroupAction.DELETE -> groupToDelete = group
+                    }
+                },
+                onDismiss = { menuGroupId = null },
+            )
+        }
+
+        data.subscriptions.firstOrNull { it.id == editSubscriptionId }?.let { subscription ->
+            SubscriptionEditSheet(
+                initial = subscription,
+                onSave = { url, options ->
+                    editSubscriptionId = null
+                    val urlChanged = url != subscription.url
+                    viewModel.updateSubscription(subscription.id) { options.copy(url = url) }
+                    if (urlChanged) viewModel.refresh(subscription.id)
+                },
+                onDismiss = { editSubscriptionId = null },
+            )
+        }
+
         groupToDelete?.let { group ->
             ConfirmDialog(
                 title = stringResource(
                     R.string.delete_group_confirm,
-                    group.subscription?.name ?: stringResource(R.string.my_servers),
+                    group.subscription?.title ?: stringResource(R.string.my_servers),
                 ),
                 onConfirm = {
                     groupToDelete = null
@@ -328,9 +484,23 @@ class MainActivity : ComponentActivity() {
         if (consent != null) vpnPermission.launch(consent) else LimVpnService.start(this)
     }
 
-    private fun importClipboard() {
+    private fun clipboardText(): String? {
         val clipboard = getSystemService(ClipboardManager::class.java)
-        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+    }
+
+    private fun copyToClipboard(text: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", text))
+        toast(getString(R.string.copied))
+    }
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, getString(R.string.share)))
+    }
+
+    private fun importClipboard() {
+        val text = clipboardText()
         if (text.isNullOrBlank()) {
             viewModel.showMessage(getString(R.string.clipboard_empty))
         } else {

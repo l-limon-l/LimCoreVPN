@@ -96,7 +96,48 @@ data class Subscription(
     val webPageUrl: String = "",
     val announce: String = "",
     val pingOnOpen: Boolean = false,
-)
+    /** Name given by the user; overrides the provider's profile-title. */
+    val customName: String = "",
+    /** Shown above the other subscriptions. */
+    val pinned: Boolean = false,
+    /** Servers can't be viewed or edited (the user's option or the provider's hide-settings). */
+    val hideSettings: Boolean = false,
+    /** The URL is never shown in the app. */
+    val encrypted: Boolean = false,
+    /** Accept any TLS certificate when downloading. */
+    val allowInsecure: Boolean = false,
+    /** Also send the HWID as a cookie, for panels behind proxies that strip custom headers. */
+    val hwidInCookie: Boolean = false,
+    val sendHwid: Boolean = true,
+    val autoUpdate: Boolean = true,
+    /** Hours between background updates; 0 = the provider's interval or the global setting. */
+    val autoUpdateHours: Int = 0,
+    val updateOnOpen: Boolean = false,
+    val sort: ServerSort = ServerSort.NONE,
+    val requestTimeoutSeconds: Int = DEFAULT_REQUEST_TIMEOUT,
+    /** Off: only the server config's own routing applies. */
+    val routingEnabled: Boolean = true,
+    /** Routing profile for this subscription; null = the one active in Settings. */
+    val routingProfileId: String? = null,
+) {
+    val title: String get() = customName.ifBlank { name }
+
+    companion object {
+        const val DEFAULT_REQUEST_TIMEOUT = 15
+        const val MAX_TITLE = 25
+        const val MAX_URL = 2048
+    }
+}
+
+/** Order of servers inside a subscription. */
+enum class ServerSort { NONE, PING, NAME }
+
+/** Servers in the order [sort] asks for; by ping, unmeasured and failed ones (< 0) go last. */
+fun List<Profile>.sortedFor(sort: ServerSort, pings: Map<String, Long?>): List<Profile> = when (sort) {
+    ServerSort.NONE -> this
+    ServerSort.NAME -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    ServerSort.PING -> sortedBy { p -> pings[p.id]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
+}
 
 /** Everything the app persists. */
 @Serializable

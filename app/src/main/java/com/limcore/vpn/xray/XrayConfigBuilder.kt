@@ -7,6 +7,7 @@ import com.limcore.vpn.data.Protocol
 import com.limcore.vpn.data.RoutingProfile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -377,6 +379,60 @@ object XrayConfigBuilder {
             }
         }
     }.toString()
+
+    private val prettyJson = Json {
+        prettyPrint = true
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        prettyPrintIndent = "  "
+    }
+
+    /** Local ports of the standalone configs shown in the editor, as usual for Xray clients. */
+    const val EDITOR_SOCKS_PORT = 10808
+    const val EDITOR_HTTP_PORT = 10809
+
+    /**
+     * The config shown in the server editor, pretty-printed: a JSON profile as it is, a
+     * share link as a standalone Xray config with local SOCKS/HTTP inbounds. Either way
+     * its inbounds are swapped for the tunnel when the server is used.
+     */
+    fun editableJson(profile: Profile): String {
+        val raw = profile.xrayJson ?: standaloneConfig(profile.name, requireNotNull(profile.outbound))
+        return prettyJson.encodeToString(JsonElement.serializer(), Json.parseToJsonElement(raw))
+    }
+
+    private fun standaloneConfig(name: String, outbound: Outbound): String {
+        val base = Json.parseToJsonElement(fromOutbound(outbound)).jsonObject
+        val localTags = listOf("socks", "http")
+        return buildJsonObject {
+            put("remarks", name)
+            base["log"]?.let { put("log", it) }
+            base["dns"]?.let { put("dns", it) }
+            putJsonArray("inbounds") {
+                addJsonObject {
+                    put("tag", "socks")
+                    put("listen", "127.0.0.1")
+                    put("port", EDITOR_SOCKS_PORT)
+                    put("protocol", "socks")
+                    putJsonObject("settings") { put("udp", true) }
+                    base["inbounds"]?.jsonArray?.firstOrNull()?.jsonObject?.get("sniffing")?.let { put("sniffing", it) }
+                }
+                addJsonObject {
+                    put("tag", "http")
+                    put("listen", "127.0.0.1")
+                    put("port", EDITOR_HTTP_PORT)
+                    put("protocol", "http")
+                }
+            }
+            base["outbounds"]?.let { put("outbounds", it) }
+            (base["routing"] as? JsonObject)?.let { routing ->
+                val rules = (routing["rules"] as? JsonArray).orEmpty().map { rule ->
+                    val obj = rule.jsonObject
+                    if ("inboundTag" in obj) JsonObject(obj + ("inboundTag" to JsonArray(localTags.map(::JsonPrimitive)))) else obj
+                }
+                put("routing", JsonObject(routing + ("rules" to JsonArray(rules))))
+            }
+        }.toString()
+    }
 
     /**
      * A full Xray config from a subscription (balancers, observatory, routing and DNS stay

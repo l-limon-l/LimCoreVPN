@@ -29,11 +29,15 @@ class ProfileRepository(
 
     fun select(profileId: String) = mutate { it.copy(selectedProfileId = profileId) }
 
-    /** Adds a subscription by URL and downloads it. */
-    suspend fun addSubscription(url: String): Subscription {
+    /**
+     * Adds a subscription and downloads it. [options] carries what the user chose in the
+     * add sheet (name, hide settings, insecure TLS…); its id and URL are replaced.
+     */
+    suspend fun addSubscription(url: String, options: Subscription? = null): Subscription {
         val existing = _data.value.subscriptions.firstOrNull { it.url == url }
         if (existing != null) return refresh(existing.id)
-        val subscription = Subscription(id = UUID.randomUUID().toString(), url = url, name = hostOf(url))
+        val subscription = (options ?: Subscription(id = "", url = url, name = ""))
+            .copy(id = UUID.randomUUID().toString(), url = url, name = hostOf(url))
         mutate { it.copy(subscriptions = it.subscriptions + subscription) }
         return try {
             refresh(subscription.id)
@@ -43,7 +47,39 @@ class ProfileRepository(
         }
     }
 
-    /** Re-downloads a subscription, replacing its servers but keeping the selection by name. */
+    /** Changes a subscription's own settings (name, options, pin…). */
+    fun updateSubscription(subscriptionId: String, change: (Subscription) -> Subscription) = mutate { d ->
+        d.copy(subscriptions = d.subscriptions.map { if (it.id == subscriptionId) change(it) else it })
+    }
+
+    /**
+     * Saves a server edited by hand. [configJson] must hold one Xray config; the server
+     * becomes a JSON profile (as in Happ, a subscription update brings back the provider's version).
+     */
+    fun saveProfile(profileId: String, name: String, configJson: String) {
+        val server = SubscriptionParser.parse(configJson).singleOrNull() as? ImportedServer.XrayJson
+            ?: throw IllegalArgumentException("Нужна одна конфигурация Xray с разделом outbounds")
+        mutate { d ->
+            d.copy(
+                profiles = d.profiles.map { p ->
+                    if (p.id != profileId) {
+                        p
+                    } else {
+                        p.copy(
+                            name = name.trim().ifEmpty { server.name },
+                            outbound = null,
+                            xrayJson = server.json,
+                            address = server.address,
+                            port = server.port,
+                            description = server.description.ifEmpty { p.description },
+                            transport = server.transport,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     /**
      * Re-downloads a subscription. Parsing and saving (~1 MB of JSON) happen off the main
      * thread. Servers keep their ids across updates (matched by name), so the selection
@@ -55,7 +91,15 @@ class ProfileRepository(
 
     private fun refreshBlocking(subscriptionId: String): Subscription {
         val subscription = _data.value.subscriptions.first { it.id == subscriptionId }
-        val fetched = fetcher.fetch(subscription.url)
+        val fetched = fetcher.fetch(
+            subscription.url,
+            SubscriptionFetcher.Options(
+                sendHwid = subscription.sendHwid,
+                hwidInCookie = subscription.hwidInCookie,
+                allowInsecure = subscription.allowInsecure,
+                timeoutSeconds = subscription.requestTimeoutSeconds,
+            ),
+        )
         val servers = SubscriptionParser.parse(fetched.body)
         check(servers.isNotEmpty()) { "В подписке нет поддерживаемых серверов" }
         val meta = SubscriptionParser.parseMeta(fetched.headers)
@@ -70,7 +114,7 @@ class ProfileRepository(
             supportUrl = meta.supportUrl,
             webPageUrl = meta.webPageUrl,
             announce = meta.announce,
-            pingOnOpen = meta.pingOnOpen,
+            pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
         )
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }

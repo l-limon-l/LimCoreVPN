@@ -65,7 +65,7 @@ class SubscriptionParserTest {
             ),
         )
         assertEquals("id: 4711", meta.announce)
-        assertTrue(meta.pingOnOpen)
+        assertEquals(true, meta.pingOnOpen)
         assertEquals("Мой VPN", meta.title)
         assertEquals(100L, meta.upload)
         assertEquals(200L, meta.download)

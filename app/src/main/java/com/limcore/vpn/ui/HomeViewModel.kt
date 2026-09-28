@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
@@ -42,10 +43,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            if (application.app.settings.subscriptionUpdateOnStart.value) {
-                _refreshing.value = data.value.subscriptions.map { it.id }.toSet()
+            val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value
+            val onOpen = data.value.subscriptions.filter { everyOnOpen || it.updateOnOpen }.map { it.id }.toSet()
+            if (onOpen.isNotEmpty()) {
+                _refreshing.value = onOpen
                 try {
-                    SubscriptionUpdater.updateDue(application, force = true)
+                    SubscriptionUpdater.updateDue(application) { it.id in onOpen }
                 } finally {
                     _refreshing.value = emptySet()
                 }
@@ -78,9 +81,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun groupIds() = data.value.subscriptions.map { it.id }.toSet() + MANUAL_GROUP
 
-    fun addSubscription(url: String) = launchWithErrors {
-        val subscription = repository.addSubscription(url.trim())
+    /** [options] are the choices of the add sheet (name, hide settings, insecure TLS…). */
+    fun addSubscription(url: String, options: Subscription? = null) = launchWithErrors {
+        val subscription = repository.addSubscription(url.trim(), options)
         pingGroup(subscription.id)
+    }
+
+    fun updateSubscription(subscriptionId: String, change: (Subscription) -> Subscription) =
+        repository.updateSubscription(subscriptionId, change)
+
+    fun togglePin(subscriptionId: String) = repository.updateSubscription(subscriptionId) { it.copy(pinned = !it.pinned) }
+
+    /** Saves an edited server; returns an error message or null. */
+    fun saveProfile(profileId: String, name: String, configJson: String): String? = try {
+        repository.saveProfile(profileId, name, configJson)
+        null
+    } catch (e: Exception) {
+        e.message ?: e.toString()
     }
 
     fun import(text: String) = launchWithErrors {
