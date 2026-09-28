@@ -14,7 +14,13 @@ import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.data.AutoConnectType
+import com.limcore.vpn.vpn.CoreEnvironment
+import com.limcore.vpn.xray.LocalInbound
+import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import libcore.Libcore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,11 +143,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun togglePin(subscriptionId: String) = repository.updateSubscription(subscriptionId) { it.copy(pinned = !it.pinned) }
 
     /** Saves an edited server; returns an error message or null. */
-    fun saveProfile(profileId: String, name: String, configJson: String): String? = try {
-        repository.saveProfile(profileId, name, configJson)
-        null
-    } catch (e: Exception) {
-        e.message ?: e.toString()
+    suspend fun saveProfile(profileId: String, name: String, configJson: String): String? = withContext(Dispatchers.IO) {
+        try {
+            // Xray itself checks the config (as the tunnel will run it) before it's stored.
+            CoreEnvironment.prepare(getApplication())
+            val adapted = XrayConfigBuilder.adaptJson(configJson, LocalInbound.Socks(1, "check", "check"))
+            Libcore.checkConfig(adapted)
+            repository.saveProfile(profileId, name, configJson)
+            null
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
     }
 
     fun import(text: String) = launchWithErrors {
@@ -164,6 +176,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Profiles whose delay test is running; a new request for them is ignored. */
     private val testing = mutableSetOf<String>()
+
+    /** Measures one server (swipe on its row). */
+    fun pingProfile(profile: Profile) {
+        if (!testing.add(profile.id)) return
+        _pings.update { it + (profile.id to null) }
+        viewModelScope.launch {
+            val ms = try {
+                Pinger.delay(getApplication(), profile)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("delay ${profile.name}", e)
+                Pinger.FAILED
+            } finally {
+                testing.remove(profile.id)
+            }
+            _pings.update { it + (profile.id to ms) }
+        }
+    }
 
     /** Measures latency of every server of a subscription (or of the manual group). */
     fun pingGroup(groupId: String): List<Job> {

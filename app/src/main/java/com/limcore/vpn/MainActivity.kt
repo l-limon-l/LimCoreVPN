@@ -297,32 +297,16 @@ class MainActivity : ComponentActivity() {
             )
             Page.SERVER -> {
                 val profile = data.profiles.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
-                var confirmDelete by remember { mutableStateOf(false) }
                 ServerEditorScreen(
                     profile = profile,
-                    canDelete = profile.subscriptionId == null,
                     onBack = onBack,
                     onSave = { name, json ->
                         viewModel.saveProfile(profile.id, name, json).also { error ->
                             if (error == null && profile.id == data.selectedProfileId) reconnectIfRunning()
                         }
                     },
-                    onCopy = { copyToClipboard(it) },
-                    onShare = { shareText(it) },
-                    onDelete = { confirmDelete = true },
                     onMessage = { toast(it) },
                 )
-                if (confirmDelete) {
-                    ConfirmDialog(
-                        title = stringResource(R.string.delete_server_confirm, profile.name),
-                        onConfirm = {
-                            confirmDelete = false
-                            onBack()
-                            viewModel.deleteProfile(profile.id)
-                        },
-                        onDismiss = { confirmDelete = false },
-                    )
-                }
             }
             Page.SUB_SETTINGS, Page.SUB_ROUTING -> {
                 val subscription = data.subscriptions.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
@@ -414,6 +398,8 @@ class MainActivity : ComponentActivity() {
                 onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
                 onImportFile = { openFile.launch(arrayOf("*/*")) },
                 onServerMenu = { serverMenuId = it.id },
+                onPingProfile = viewModel::pingProfile,
+                onDeleteProfile = { viewModel.deleteProfile(it.id) },
                 onOpenSettings = onOpenSettings,
             ),
         )

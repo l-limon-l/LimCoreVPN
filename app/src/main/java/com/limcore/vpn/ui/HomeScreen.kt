@@ -1,5 +1,17 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -107,6 +119,10 @@ class HomeActions(
     val onManualInput: () -> Unit,
     val onScanQr: () -> Unit,
     val onImportFile: () -> Unit,
+    /** Swipe right on a server. */
+    val onPingProfile: (Profile) -> Unit,
+    /** Swipe left on a server. */
+    val onDeleteProfile: (Profile) -> Unit,
     /** Long press on a server: share, edit, delete. */
     val onServerMenu: (Profile) -> Unit,
     val onOpenSettings: () -> Unit,
@@ -455,15 +471,20 @@ private fun GroupCard(
             Column(Modifier.padding(top = 6.dp)) {
                 group.profiles.forEachIndexed { index, profile ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
-                    ServerRow(
-                        profile = profile,
-                        selected = profile.id == selectedId,
-                        ping = pings[profile.id],
-                        pingRequested = pings.containsKey(profile.id),
-                        onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) }),
-                        onLongClick = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) }),
-                        onClick = { actions.onSelect(profile) },
-                    )
+                    SwipeActions(
+                        onPing = { actions.onPingProfile(profile) },
+                        onDelete = { actions.onDeleteProfile(profile) },
+                    ) {
+                        ServerRow(
+                            profile = profile,
+                            selected = profile.id == selectedId,
+                            ping = pings[profile.id],
+                            pingRequested = pings.containsKey(profile.id),
+                            onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) }),
+                            onLongClick = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) }),
+                            onClick = { actions.onSelect(profile) },
+                        )
+                    }
                 }
             }
         }
@@ -610,6 +631,66 @@ private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
             fontFamily = MonoFamily,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * Happ's swipes on a server: to the right reveals a ping button, to the left a delete
+ * button. The row snaps open or closed; tapping an action closes it again.
+ */
+@Composable
+private fun SwipeActions(onPing: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val reveal = with(density) { 76.dp.toPx() }
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val ping = LocalPingColors.current
+    fun close(then: () -> Unit) {
+        scope.launch { offset.animateTo(0f, tween(180)) }
+        then()
+    }
+    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Row(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .width(76.dp)
+                    .fillMaxHeight()
+                    .background(ping.good)
+                    .clickable { close(onPing) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LucideIcons.Gauge, stringResource(R.string.test_ping), tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .width(76.dp)
+                    .fillMaxHeight()
+                    .background(ping.bad)
+                    .clickable { close(onDelete) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LucideIcons.Trash, stringResource(R.string.delete), tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch { offset.snapTo((offset.value + delta).coerceIn(-reveal, reveal)) }
+                    },
+                    onDragStopped = { velocity ->
+                        val target = when {
+                            offset.value > reveal / 2 || velocity > 1500f && offset.value > 0 -> reveal
+                            offset.value < -reveal / 2 || velocity < -1500f && offset.value < 0 -> -reveal
+                            else -> 0f
+                        }
+                        offset.animateTo(target, tween(200))
+                    },
+                ),
+        ) { content() }
     }
 }
 

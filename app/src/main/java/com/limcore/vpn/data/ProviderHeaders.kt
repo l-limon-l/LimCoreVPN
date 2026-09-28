@@ -24,8 +24,6 @@ object ProviderHeaders {
             webPageUrl = meta.webPageUrl,
             announce = meta.announce,
             pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
-            providerHidesSettings = meta.hideSettings ?: subscription.providerHidesSettings,
-            providerHidesUrl = meta.hideUrl ?: subscription.providerHidesUrl,
             pinned = meta.pinned ?: subscription.pinned,
             sort = meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,

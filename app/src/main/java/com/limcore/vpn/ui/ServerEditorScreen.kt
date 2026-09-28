@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.ui.settings.ActionIcon
-import com.limcore.vpn.ui.settings.HintText
+import com.limcore.vpn.ui.settings.ValueRow
 import com.limcore.vpn.ui.settings.ScreenTopBar
 import com.limcore.vpn.ui.settings.SectionTitle
 import com.limcore.vpn.ui.theme.LocalPingColors
@@ -56,18 +54,15 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ServerEditorScreen(
     profile: Profile,
-    canDelete: Boolean,
     onBack: () -> Unit,
     onSave: suspend (name: String, json: String) -> String?,
-    onCopy: (String) -> Unit,
-    onShare: (String) -> Unit,
-    onDelete: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     var name by remember(profile.id) { mutableStateOf(profile.name) }
     // Not saveable: a large config would overflow the saved-state bundle.
     var json by remember(profile.id) { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val savedText = stringResource(R.string.json_saved)
     LaunchedEffect(profile.id) {
@@ -84,9 +79,6 @@ fun ServerEditorScreen(
         ScreenTopBar(stringResource(R.string.server_profile), onBack) {
             val text = json
             if (text != null) {
-                ActionIcon(LucideIcons.Copy, R.string.copy_json) { onCopy(text) }
-                ActionIcon(LucideIcons.Share, R.string.share) { onShare(text) }
-                if (canDelete) ActionIcon(LucideIcons.Trash, R.string.delete, onDelete)
                 if (saving) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -117,16 +109,16 @@ fun ServerEditorScreen(
                 .padding(bottom = 24.dp),
         ) {
             SectionTitle(stringResource(R.string.json_settings))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.name)) },
-                singleLine = true,
+            ValueRow(stringResource(R.string.name), name) { editName = true }
+            Text(
+                stringResource(R.string.json_inbound_hint),
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             )
-            HintText(stringResource(R.string.json_inbound_hint))
             SectionTitle(stringResource(R.string.json_content))
             val text = json
             if (text == null) {
@@ -137,6 +129,21 @@ fun ServerEditorScreen(
                 JsonEditor(text, onChange = { json = it })
             }
         }
+    }
+
+    if (editName) {
+        TextInputDialog(
+            title = R.string.name,
+            label = R.string.name,
+            multiline = false,
+            initial = name,
+            confirmLabel = R.string.save,
+            onDismiss = { editName = false },
+            onConfirm = {
+                editName = false
+                name = it.trim()
+            },
+        )
     }
 }
 
@@ -155,11 +162,8 @@ private fun JsonEditor(text: String, onChange: (String) -> Unit) {
     }
     val transformation = remember(jsonColors) { JsonVisualTransformation(jsonColors) }
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+        color = colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         BasicTextField(
             value = text,
@@ -180,7 +184,7 @@ private fun JsonEditor(text: String, onChange: (String) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 200.dp)
-                .padding(12.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         )
     }
 }
