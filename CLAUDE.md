@@ -1,0 +1,51 @@
+# LimCoreVPN
+
+Android VPN client in the spirit of Happ (happ.su) / Incy: Xray-core only, subscriptions
+delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS).
+
+## Layout
+
+- `app/` — Kotlin + Jetpack Compose app (`com.limcore.vpn`), minSdk 26, targetSdk 36.
+  - `data/` — models, `ProfileRepository` (JSON file in filesDir), `SubscriptionFetcher`
+    (sends `x-hwid`/`x-device-*` headers like Happ, for Remnawave device limits).
+  - `parser/` — share links (vless/vmess/trojan/ss) and subscription bodies
+    (Xray JSON array/object, base64 or plain link lists) + `subscription-userinfo`,
+    `profile-title` (`base64:` prefix), `profile-update-interval`, `support-url`… headers.
+  - `xray/XrayConfigBuilder` — builds the config the core runs. JSON configs from
+    subscriptions are kept as-is except: their inbounds are replaced by the tun inbound
+    (`tun-in`), `inboundTag` rules pointing at them are retargeted to `tun-in`, stats are enabled.
+  - `vpn/` — `LimVpnService` (VpnService; app itself is excluded from the tunnel so the
+    core's sockets bypass it), `VpnController` (state flows), `CoreEnvironment` (copies geo data).
+  - `ui/` — Compose UI following `docs/design/LimCore-Android.pdf`.
+- `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
+  `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`, …).
+  Xray's own `tun` inbound reads the VpnService fd (passed via the `xray.tun.fd` env).
+  Traffic stats come from the `tun-in` inbound counters.
+- `native/build.sh` — gomobile build → `app/libs/libcore.aar` (not committed).
+  Gradle runs it automatically (`:app:buildLibcore`, hooked to `preBuild`).
+- Geo data (`geoip.dat`/`geosite.dat`, Loyalsoldier, pinned release + sha256) is downloaded
+  by `:app:downloadGeoData` into generated assets; bump both release and checksums together.
+
+## Commands
+
+```bash
+./gradlew assembleDebug                 # APKs in app/build/outputs/apk/debug (per ABI + universal)
+./gradlew testDebugUnitTest lintDebug   # JVM unit tests + Android lint
+(cd native/libcore && go vet ./... && go test ./...)   # core tests (incl. VLESS end-to-end)
+```
+
+Env: `ANDROID_HOME=/opt/android-sdk`, `GOTOOLCHAIN=go1.27.1` (Xray needs Go ≥ 1.27; the go
+command downloads it). Cloud sessions get both from `.claude/hooks/session-start.sh`.
+No emulator in the cloud container (no KVM): device testing is done by the user.
+
+## Conventions and gotchas
+
+- `native/libcore/testdata/*.json` are configs produced by `XrayConfigBuilder`; the Go test
+  loads them in real Xray. When the builder output changes, regenerate them.
+- Xray pinning: its semver tags are `v1.YYMMDD.x` or pseudo-versions (tags like `v26.9.9`
+  can't be used as module versions). Update with `go get github.com/xtls/xray-core@<commit>`.
+- gomobile needs `-ldflags=-checklinkname=0` (github.com/wlynxg/anet).
+- New Xray rejects plaintext VLESS to public addresses — that error is expected, not a bug.
+- Only gomobile-compatible types in exported Go signatures (string, bool, int32, int64, error).
+- UI strings live in `res/values/strings.xml` (Russian for now). Colors: design palette in
+  `ui/theme/Theme.kt` (5 selectable themes + system dynamic colors are planned).

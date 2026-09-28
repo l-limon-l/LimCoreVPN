@@ -1,0 +1,70 @@
+package com.limcore.vpn.xray
+
+import com.limcore.vpn.parser.ShareLinkParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class XrayConfigBuilderTest {
+
+    private fun parse(json: String) = Json.parseToJsonElement(json).jsonObject
+
+    @Test
+    fun `builds reality outbound behind tun inbound`() {
+        val link = "vless://uuid@r.example.com:443?security=reality&sni=www.microsoft.com&fp=chrome" +
+            "&pbk=KEY&sid=abcd&flow=xtls-rprx-vision&type=tcp#R"
+        val config = parse(XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound))
+
+        val inbound = config["inbounds"]!!.jsonArray.single().jsonObject
+        assertEquals("tun", inbound["protocol"]!!.jsonPrimitive.content)
+        assertEquals(XrayConfigBuilder.TUN_TAG, inbound["tag"]!!.jsonPrimitive.content)
+
+        val proxy = config["outbounds"]!!.jsonArray.first().jsonObject
+        assertEquals("proxy", proxy["tag"]!!.jsonPrimitive.content)
+        val user = proxy["settings"]!!.jsonObject["vnext"]!!.jsonArray[0].jsonObject["users"]!!.jsonArray[0].jsonObject
+        assertEquals("xtls-rprx-vision", user["flow"]!!.jsonPrimitive.content)
+        val reality = proxy["streamSettings"]!!.jsonObject["realitySettings"]!!.jsonObject
+        assertEquals("KEY", reality["publicKey"]!!.jsonPrimitive.content)
+        assertEquals("www.microsoft.com", reality["serverName"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `adapts subscription json config`() {
+        val original = """
+            {"remarks": "⚡ Автовыбор",
+             "inbounds": [
+               {"tag": "socks", "protocol": "socks", "port": 10808,
+                "sniffing": {"enabled": true, "destOverride": ["http", "tls"], "routeOnly": false}},
+               {"tag": "http", "protocol": "http", "port": 10809}],
+             "outbounds": [{"tag": "proxy-1", "protocol": "freedom"}, {"tag": "proxy-2", "protocol": "freedom"}],
+             "observatory": {"subjectSelector": ["proxy-"]},
+             "policy": {"levels": {"0": {"handshake": 4}}},
+             "routing": {
+               "balancers": [{"tag": "auto", "selector": ["proxy-"], "strategy": {"type": "leastPing"}}],
+               "rules": [
+                 {"inboundTag": ["socks", "http"], "balancerTag": "auto"},
+                 {"inboundTag": ["api"], "outboundTag": "api"},
+                 {"ip": ["geoip:private"], "outboundTag": "direct"}]}}
+        """.trimIndent()
+        val config = parse(XrayConfigBuilder.adaptJson(original))
+
+        val inbound = config["inbounds"]!!.jsonArray.single().jsonObject
+        assertEquals("tun", inbound["protocol"]!!.jsonPrimitive.content)
+        assertEquals("false", inbound["sniffing"]!!.jsonObject["routeOnly"]!!.jsonPrimitive.content)
+        assertTrue("remarks" !in config)
+        assertTrue("observatory" in config)
+
+        val rules = config["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("tun-in"), rules[0]["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("api"), rules[1]["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(1, config["routing"]!!.jsonObject["balancers"]!!.jsonArray.size)
+
+        val policy = config["policy"]!!.jsonObject
+        assertTrue("levels" in policy)
+        assertEquals("true", policy["system"]!!.jsonObject["statsInboundUplink"]!!.jsonPrimitive.content)
+    }
+}

@@ -1,0 +1,270 @@
+package com.limcore.vpn.xray
+
+import com.limcore.vpn.data.Outbound
+import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.Protocol
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/** Builds the Xray JSON config the VPN service runs. */
+object XrayConfigBuilder {
+
+    /** Must match libcore.TunInboundTag: traffic stats are read from this inbound. */
+    const val TUN_TAG = "tun-in"
+    const val PROXY_TAG = "proxy"
+    const val TUN_MTU = 1500
+
+    private val PRIVATE_NETWORKS = listOf(
+        "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+        "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10",
+    )
+
+    fun build(profile: Profile): String = when {
+        profile.xrayJson != null -> adaptJson(profile.xrayJson)
+        profile.outbound != null -> fromOutbound(profile.outbound)
+        else -> error("profile ${profile.id} has no config")
+    }
+
+    /** A complete config around a single parsed server. */
+    fun fromOutbound(outbound: Outbound): String = buildJsonObject {
+        putJsonObject("log") { put("loglevel", "warning") }
+        putStats()
+        putJsonObject("dns") {
+            putJsonArray("servers") {
+                add("1.1.1.1")
+                add("8.8.8.8")
+            }
+        }
+        putJsonArray("inbounds") { add(tunInbound()) }
+        putJsonArray("outbounds") {
+            add(outboundJson(outbound))
+            addJsonObject {
+                put("tag", "direct")
+                put("protocol", "freedom")
+            }
+            addJsonObject {
+                put("tag", "block")
+                put("protocol", "blackhole")
+            }
+            addJsonObject {
+                put("tag", "dns-out")
+                put("protocol", "dns")
+            }
+        }
+        putJsonObject("routing") {
+            put("domainStrategy", "AsIs")
+            putJsonArray("rules") {
+                // Hand DNS queries caught by the tun to Xray's DNS, which resolves through the proxy.
+                addJsonObject {
+                    putJsonArray("inboundTag") { add(TUN_TAG) }
+                    put("port", "53")
+                    put("outboundTag", "dns-out")
+                }
+                addJsonObject {
+                    putJsonArray("ip") { PRIVATE_NETWORKS.forEach { add(it) } }
+                    put("outboundTag", "direct")
+                }
+            }
+        }
+    }.toString()
+
+    /**
+     * A full Xray config from a subscription (balancers, observatory, routing and DNS stay
+     * as they are). Its local inbounds are replaced by the VPN tun: routing rules that
+     * referenced them now match the tun, and the tun takes over their sniffing settings.
+     */
+    fun adaptJson(configJson: String): String {
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val inbounds = config["inbounds"] as? JsonArray ?: JsonArray(emptyList())
+        val replacedTags = inbounds.mapNotNull { (it as? JsonObject)?.string("tag") }.toSet()
+        val sniffing = inbounds.firstNotNullOfOrNull { (it as? JsonObject)?.get("sniffing") as? JsonObject }
+
+        val adapted = config.toMutableMap()
+        adapted.remove("remarks")
+        adapted["inbounds"] = JsonArray(listOf(tunInbound(sniffing)))
+        adapted["stats"] = JsonObject(emptyMap())
+        adapted["policy"] = buildJsonObject {
+            (config["policy"] as? JsonObject)?.forEach { (k, v) -> if (k != "system") put(k, v) }
+            put("system", statsPolicy())
+        }
+        (config["routing"] as? JsonObject)?.let { adapted["routing"] = retargetRules(it, replacedTags) }
+        return JsonObject(adapted).toString()
+    }
+
+    private fun retargetRules(routing: JsonObject, replacedTags: Set<String>): JsonObject {
+        val rules = routing["rules"] as? JsonArray ?: return routing
+        val retargeted = rules.map { rule ->
+            val obj = rule as? JsonObject ?: return@map rule
+            val tags = obj["inboundTag"] as? JsonArray ?: return@map rule
+            val names = tags.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            if (names.none { it in replacedTags }) return@map rule
+            val updated = (names.filterNot { it in replacedTags } + TUN_TAG).distinct()
+            JsonObject(obj + ("inboundTag" to JsonArray(updated.map(::JsonPrimitive))))
+        }
+        return JsonObject(routing + ("rules" to JsonArray(retargeted)))
+    }
+
+    private fun JsonObject.string(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObjectBuilder.putStats() {
+        putJsonObject("stats") {}
+        putJsonObject("policy") { put("system", statsPolicy()) }
+    }
+
+    private fun statsPolicy() = buildJsonObject {
+        put("statsInboundUplink", true)
+        put("statsInboundDownlink", true)
+    }
+
+    private fun tunInbound(sniffing: JsonObject? = null) = buildJsonObject {
+        put("tag", TUN_TAG)
+        put("port", 0)
+        put("protocol", "tun")
+        putJsonObject("settings") {
+            put("name", "xray0")
+            put("MTU", TUN_MTU)
+        }
+        if (sniffing != null) {
+            put("sniffing", sniffing)
+        } else putJsonObject("sniffing") {
+            put("enabled", true)
+            putJsonArray("destOverride") {
+                add("http")
+                add("tls")
+                add("quic")
+            }
+            put("routeOnly", true)
+        }
+    }
+
+    fun outboundJson(o: Outbound): JsonObject = buildJsonObject {
+        put("tag", PROXY_TAG)
+        put("protocol", o.protocol.xrayName)
+        putJsonObject("settings") {
+            when (o.protocol) {
+                Protocol.VLESS -> putJsonArray("vnext") {
+                    addJsonObject {
+                        put("address", o.address)
+                        put("port", o.port)
+                        putJsonArray("users") {
+                            addJsonObject {
+                                put("id", o.credential)
+                                put("encryption", o.encryption.ifEmpty { "none" })
+                                if (o.flow.isNotEmpty()) put("flow", o.flow)
+                            }
+                        }
+                    }
+                }
+                Protocol.VMESS -> putJsonArray("vnext") {
+                    addJsonObject {
+                        put("address", o.address)
+                        put("port", o.port)
+                        putJsonArray("users") {
+                            addJsonObject {
+                                put("id", o.credential)
+                                put("security", o.encryption.ifEmpty { "auto" })
+                            }
+                        }
+                    }
+                }
+                Protocol.TROJAN -> putJsonArray("servers") {
+                    addJsonObject {
+                        put("address", o.address)
+                        put("port", o.port)
+                        put("password", o.credential)
+                    }
+                }
+                Protocol.SHADOWSOCKS -> putJsonArray("servers") {
+                    addJsonObject {
+                        put("address", o.address)
+                        put("port", o.port)
+                        put("method", o.encryption)
+                        put("password", o.credential)
+                    }
+                }
+            }
+        }
+        put("streamSettings", streamSettings(o))
+    }
+
+    private fun streamSettings(o: Outbound) = buildJsonObject {
+        put("network", o.network)
+        put("security", o.security)
+        when (o.security) {
+            "tls" -> putJsonObject("tlsSettings") {
+                if (o.sni.isNotEmpty()) put("serverName", o.sni)
+                if (o.fingerprint.isNotEmpty()) put("fingerprint", o.fingerprint)
+                if (o.alpn.isNotEmpty()) putJsonArray("alpn") { o.alpn.forEach { add(it) } }
+                if (o.allowInsecure) put("allowInsecure", true)
+            }
+            "reality" -> putJsonObject("realitySettings") {
+                put("serverName", o.sni)
+                put("fingerprint", o.fingerprint.ifEmpty { "chrome" })
+                put("publicKey", o.publicKey)
+                put("shortId", o.shortId)
+                if (o.spiderX.isNotEmpty()) put("spiderX", o.spiderX)
+            }
+        }
+        when (o.network) {
+            "tcp", "raw" -> if (o.headerType == "http") {
+                putJsonObject("tcpSettings") {
+                    putJsonObject("header") {
+                        put("type", "http")
+                        putJsonObject("request") {
+                            putJsonArray("path") { add(o.path.ifEmpty { "/" }) }
+                            if (o.host.isNotEmpty()) {
+                                putJsonObject("headers") {
+                                    putJsonArray("Host") { o.host.split(',').forEach { add(it.trim()) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "ws" -> putJsonObject("wsSettings") {
+                put("path", o.path.ifEmpty { "/" })
+                if (o.host.isNotEmpty()) put("host", o.host)
+            }
+            "httpupgrade" -> putJsonObject("httpupgradeSettings") {
+                put("path", o.path.ifEmpty { "/" })
+                if (o.host.isNotEmpty()) put("host", o.host)
+            }
+            "xhttp" -> putJsonObject("xhttpSettings") {
+                put("path", o.path.ifEmpty { "/" })
+                if (o.host.isNotEmpty()) put("host", o.host)
+                if (o.mode.isNotEmpty()) put("mode", o.mode)
+                if (o.xhttpExtra.isNotEmpty()) {
+                    runCatching { Json.parseToJsonElement(o.xhttpExtra) }.getOrNull()?.let { put("extra", it) }
+                }
+            }
+            "grpc" -> putJsonObject("grpcSettings") {
+                put("serviceName", o.serviceName)
+                if (o.authority.isNotEmpty()) put("authority", o.authority)
+                if (o.mode == "multi") put("multiMode", true)
+            }
+            "kcp" -> putJsonObject("kcpSettings") {
+                if (o.headerType.isNotEmpty()) putJsonObject("header") { put("type", o.headerType) }
+                if (o.path.isNotEmpty()) put("seed", o.path)
+            }
+        }
+    }
+
+    private val Protocol.xrayName
+        get() = when (this) {
+            Protocol.VLESS -> "vless"
+            Protocol.VMESS -> "vmess"
+            Protocol.TROJAN -> "trojan"
+            Protocol.SHADOWSOCKS -> "shadowsocks"
+        }
+}

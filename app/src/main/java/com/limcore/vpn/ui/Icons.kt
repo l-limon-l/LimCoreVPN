@@ -1,0 +1,68 @@
+package com.limcore.vpn.ui
+
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/** Lucide icons used by the design (24x24, 2px round stroke), drawn from their SVG paths. */
+object LucideIcons {
+    val Plus = icon("M5 12h14", "M12 5v14")
+    val Power = icon("M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04")
+    val Zap = icon(
+        "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 " +
+            ".78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z",
+    )
+    val ChevronUp = icon("m18 15-6-6-6 6")
+    val ChevronDown = icon("m6 9 6 6 6-6")
+    val ChevronRight = icon("m9 18 6-6-6-6")
+    val Refresh = icon(
+        "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5",
+        "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
+    )
+    val Gauge = icon("m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0")
+    val MoreVertical = icon(circle(12f, 5f, 1f), circle(12f, 12f, 1f), circle(12f, 19f, 1f))
+    val Info = icon(circle(12f, 12f, 10f), "M12 16v-4", "M12 8h.01")
+    val Send = icon(
+        "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937" +
+            "l7.93 3.18a2 2 0 0 1 1.112 1.11z",
+        "m21.854 2.147-10.94 10.939",
+    )
+    val ArrowDown = icon("M12 5v14", "m19 12-7 7-7-7")
+    val ArrowUp = icon("m5 12 7-7 7 7", "M12 19V5")
+    val Clipboard = icon(
+        "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z",
+        "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+    )
+    val Layers = icon(
+        "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+        "m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65",
+        "m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65",
+    )
+    val Pencil = icon(
+        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 " +
+            ".623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+    )
+    val Trash = icon("M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")
+
+    private fun circle(cx: Float, cy: Float, r: Float) =
+        "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
+
+    private fun icon(vararg paths: String): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .apply {
+                paths.forEach { d ->
+                    addPath(
+                        pathData = PathParser().parsePathString(d).toNodes(),
+                        fill = null,
+                        stroke = SolidColor(androidx.compose.ui.graphics.Color.Black),
+                        strokeLineWidth = 2f,
+                        strokeLineCap = StrokeCap.Round,
+                        strokeLineJoin = StrokeJoin.Round,
+                    )
+                }
+            }
+            .build()
+}
