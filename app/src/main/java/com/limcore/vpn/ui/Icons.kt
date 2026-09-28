@@ -128,6 +128,9 @@ object LucideIcons {
         "M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
     )
 
+    val RoutePlus = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M13 12h8", "M17 8v8")
+    val RouteImport = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M17 6v10", "m13 12 4 4 4-4", "M12 20h10")
+
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 

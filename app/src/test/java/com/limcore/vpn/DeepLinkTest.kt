@@ -33,6 +33,7 @@ class DeepLinkTest {
     fun `routing profiles and encrypted links`() {
         assertEquals(DeepLink.AddRouting("eyJOYW1lIjoiQSJ9", activate = false), DeepLink.parse("happ://routing/add/eyJOYW1lIjoiQSJ9"))
         assertEquals(DeepLink.AddRouting("eyJOYW1lIjoiQSJ9", activate = true), DeepLink.parse("happ://routing/onadd/eyJOYW1lIjoiQSJ9"))
+        assertEquals(DeepLink.RoutingOff, DeepLink.parse("happ://routing/off"))
         assertEquals(DeepLink.Encrypted, DeepLink.parse("happ://crypt3/abcdef"))
         assertNull(DeepLink.parse("https://example.com"))
         assertNull(DeepLink.parse("vless://id@h:443"))

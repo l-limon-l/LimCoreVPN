@@ -45,6 +45,17 @@ enum class IpMode {
     IPV4_IPV6,
 }
 
+/** Authorization of a local inbound, as in Happ. */
+enum class InboundAuth {
+    /** Generated credentials (shown so they can be copied). */
+    AUTO,
+    MANUAL,
+
+    /** The credentials of the server JSON's own inbound of that protocol; none if it has none. */
+    FROM_JSON,
+    DISABLED,
+}
+
 /** Show delays as numbers or as a colored mark only. */
 enum class PingResult { TIME, ICON }
 
@@ -117,12 +128,41 @@ class AppSettings(context: Context) {
 
     val ipMode = enumPref("ip_mode", IpMode.IPV4)
 
-    /** Local SOCKS5/HTTP proxy for other apps (and LAN devices with [allowLan]). */
-    val localProxy = boolPref("local_proxy", false)
+    /** Local SOCKS5 inbound for other apps (and LAN devices with [allowLan]). */
+    val localSocks = boolPref("local_proxy", false)
     val localSocksPort = intPref("local_socks_port", 10808)
+    val socksAuth = Pref(
+        read = { authMode("socks_auth", "local_proxy_user") },
+        write = { putString("socks_auth", it.name) },
+    )
+    val socksUser = stringPref("local_proxy_user", "")
+    val socksPassword = stringPref("local_proxy_password", "")
+
+    /** Local HTTP inbound; on by default where the old single "local proxy" switch was on. */
+    val localHttp = Pref(
+        read = { prefs.getBoolean("local_http", prefs.getBoolean("local_proxy", false)) },
+        write = { putBoolean("local_http", it) },
+    )
     val localHttpPort = intPref("local_http_port", 10809)
-    val localProxyUser = stringPref("local_proxy_user", "")
-    val localProxyPassword = stringPref("local_proxy_password", "")
+    val httpAuth = Pref(
+        read = { authMode("http_auth", "local_proxy_user") },
+        write = { putString("http_auth", it.name) },
+    )
+    val httpUser = Pref({ prefs.getString("http_user", null) ?: prefs.getString("local_proxy_user", null) ?: "" }) {
+        putString("http_user", it)
+    }
+    val httpPassword = Pref({ prefs.getString("http_password", null) ?: prefs.getString("local_proxy_password", null) ?: "" }) {
+        putString("http_password", it)
+    }
+
+    /** Credentials of the "auto" authorization mode, generated once. */
+    val autoProxyUser = stringPref("auto_proxy_user", "")
+    val autoProxyPassword = stringPref("auto_proxy_password", "")
+
+    /** The saved mode, or "manual" where credentials were set before modes existed. */
+    private fun authMode(key: String, legacyUserKey: String): InboundAuth =
+        prefs.getString(key, null)?.let { runCatching { InboundAuth.valueOf(it) }.getOrNull() }
+            ?: if (prefs.getString(legacyUserKey, null).isNullOrEmpty()) InboundAuth.DISABLED else InboundAuth.MANUAL
 
     /** Listen on all interfaces so devices in the local network can use the proxy. */
     val allowLan = boolPref("allow_lan", false)
@@ -156,6 +196,9 @@ class AppSettings(context: Context) {
         },
         write = { putString("routing", json.encodeToString(RoutingState.serializer(), it)) },
     )
+
+    /** User-Agent for downloading geo files of routing profiles (a [GeoFiles.USER_AGENTS] key). */
+    val geoUserAgent = stringPref("geo_user_agent", GeoFiles.DEFAULT_USER_AGENT)
 
     /** Reconnect after the device boots or the app updates if the VPN was on. */
     val autostart = boolPref("autostart", false)

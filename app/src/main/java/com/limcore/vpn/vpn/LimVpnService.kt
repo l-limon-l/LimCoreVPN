@@ -17,6 +17,7 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
 import com.limcore.vpn.withAppLanguage
+import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
@@ -76,8 +77,10 @@ class LimVpnService : VpnService() {
                 AppLog.i("connecting: ${profile.name} (${profile.summary}), Xray ${Libcore.xrayVersion()}")
                 val xrayTun = app.settings.xrayTun.value
                 val inbound = if (xrayTun) LocalInbound.Tun else newSocksInbound()
+                val tweaks = app.configTweaks(profile)
+                CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
                 val config = XrayConfigBuilder.withLogs(
-                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), app.configTweaks(profile)),
+                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks),
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                 )

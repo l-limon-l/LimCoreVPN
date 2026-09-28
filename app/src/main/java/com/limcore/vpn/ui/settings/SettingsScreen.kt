@@ -113,7 +113,7 @@ fun SettingsScreen(
             SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(R.string.allow_lan_main_hint)) {
                 settings.allowLan.set(it)
                 // LAN access needs the local proxy.
-                if (it) settings.localProxy.set(true)
+                if (it) settings.localSocks.set(true)
                 onSettingsChanged()
             }
             SwitchRow(stringResource(R.string.autostart), autostart, stringResource(R.string.autostart_hint)) {
