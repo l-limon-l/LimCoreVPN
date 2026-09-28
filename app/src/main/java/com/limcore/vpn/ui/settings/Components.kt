@@ -41,6 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,37 +98,62 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     }
 }
 
-/**
- * Happ-style section header: a full-width band in the rows' color with the title in the
- * accent color; the rows of the section follow right under it.
- */
+/** Section title above its card, in the accent color. */
 @Composable
 fun SectionTitle(text: String) {
-    Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
-        )
+    Text(
+        text,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 10.dp),
+    )
+}
+
+/**
+ * Rounded card of rows with thin separators that start at the text (not the card edge),
+ * as in Telegram-style settings.
+ */
+@Composable
+fun SettingsGroup(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val divider = colors.outlineVariant.copy(alpha = 0.45f)
+    // Row boundaries from the last layout, read when drawing the separators.
+    val boundaries = remember { FloatArrayHolder() }
+    Layout(
+        content = content,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surfaceContainer)
+            .drawWithContent {
+                drawContent()
+                val inset = 20.dp.toPx()
+                val stroke = 1.dp.toPx()
+                boundaries.values.forEach { y ->
+                    drawLine(divider, Offset(inset, y), Offset(size.width, y), strokeWidth = stroke)
+                }
+            },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+        val height = placeables.sumOf { it.height }
+        val lines = FloatArray((placeables.size - 1).coerceAtLeast(0))
+        layout(constraints.maxWidth, height) {
+            var y = 0
+            placeables.forEachIndexed { index, placeable ->
+                placeable.placeRelative(0, y)
+                y += placeable.height
+                if (index < lines.size) lines[index] = y.toFloat()
+            }
+            boundaries.values = lines
+        }
     }
 }
 
-/** Full-width rows separated by thin lines, as in Happ's settings. */
-@Composable
-fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-        content = content,
-    )
+/** Plain holder so layout can hand values to drawing without triggering recomposition. */
+private class FloatArrayHolder {
+    var values: FloatArray = FloatArray(0)
 }
 
 @Composable
@@ -284,6 +312,8 @@ fun InfoCard(text: String) {
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

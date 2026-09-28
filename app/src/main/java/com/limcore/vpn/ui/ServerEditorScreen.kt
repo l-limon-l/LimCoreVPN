@@ -37,7 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.ui.settings.ActionIcon
+import com.limcore.vpn.ui.settings.HintText
+import com.limcore.vpn.ui.settings.SettingsGroup
 import com.limcore.vpn.ui.settings.ValueRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.limcore.vpn.ui.settings.ScreenTopBar
 import com.limcore.vpn.ui.settings.SectionTitle
 import com.limcore.vpn.ui.theme.LocalPingColors
@@ -109,16 +112,10 @@ fun ServerEditorScreen(
                 .padding(bottom = 24.dp),
         ) {
             SectionTitle(stringResource(R.string.json_settings))
-            ValueRow(stringResource(R.string.name), name) { editName = true }
-            Text(
-                stringResource(R.string.json_inbound_hint),
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            )
+            SettingsGroup {
+                ValueRow(stringResource(R.string.name), name) { editName = true }
+            }
+            HintText(stringResource(R.string.json_inbound_hint))
             SectionTitle(stringResource(R.string.json_content))
             val text = json
             if (text == null) {
@@ -163,7 +160,10 @@ private fun JsonEditor(text: String, onChange: (String) -> Unit) {
     val transformation = remember(jsonColors) { JsonVisualTransformation(jsonColors) }
     Surface(
         color = colors.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
     ) {
         BasicTextField(
             value = text,
