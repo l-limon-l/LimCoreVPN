@@ -75,6 +75,7 @@ class HomeActions(
     val onAddSubscription: () -> Unit,
     val onPasteClipboard: () -> Unit,
     val onManualInput: () -> Unit,
+    val onOpenSettings: () -> Unit,
 )
 
 @Composable
@@ -170,6 +171,9 @@ private fun TopBar(actions: HomeActions) {
                     actions.onManualInput()
                 }
             }
+        }
+        IconButton(onClick = actions.onOpenSettings) {
+            Icon(LucideIcons.Settings, contentDescription = stringResource(R.string.settings))
         }
     }
 }

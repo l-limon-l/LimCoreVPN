@@ -3,6 +3,7 @@ package com.limcore.vpn
 import android.app.Application
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.SubscriptionFetcher
+import com.limcore.vpn.vpn.AppLog
 import java.io.File
 
 class LimCoreApp : Application() {
@@ -12,6 +13,7 @@ class LimCoreApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
     }
 }

@@ -50,6 +50,22 @@
     <string name="empty_title">Нет серверов</string>
     <string name="empty_hint">Добавьте подписку или вставьте конфигурацию</string>
 
+    <string name="settings">Настройки</string>
+    <string name="back">Назад</string>
+    <string name="section_other">Другое</string>
+    <string name="section_about">О приложении</string>
+    <string name="logs">Логи</string>
+    <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>
+    <string name="app_version">Версия приложения</string>
+    <string name="xray_version">Версия Xray</string>
+    <string name="android_version">Версия Android</string>
+    <string name="device_model">Модель</string>
+    <string name="refresh">Обновить</string>
+    <string name="copy">Копировать</string>
+    <string name="share">Поделиться</string>
+    <string name="clear">Очистить</string>
+    <string name="copied">Скопировано</string>
+
     <string name="notification_channel">VPN</string>
     <string name="error_no_profile">Сначала выберите сервер</string>
     <string name="error_vpn_permission">Нет разрешения на VPN</string>

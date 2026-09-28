@@ -21,6 +21,9 @@ class ProfileRepository(
     private val _data = MutableStateFlow(load())
     val data: StateFlow<StoredData> = _data.asStateFlow()
 
+    /** Device id sent to subscription panels. */
+    val hwid: String get() = fetcher.hwid
+
     val selectedProfile: Profile?
         get() = _data.value.let { d -> d.profiles.firstOrNull { it.id == d.selectedProfileId } }
 

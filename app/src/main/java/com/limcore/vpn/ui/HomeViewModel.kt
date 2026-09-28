@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnController
@@ -112,6 +113,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 block()
             } catch (e: Exception) {
+                AppLog.e("action failed", e)
                 _message.value = e.message ?: e.toString()
             }
         }

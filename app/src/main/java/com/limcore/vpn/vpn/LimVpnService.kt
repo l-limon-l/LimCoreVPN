@@ -56,14 +56,22 @@ class LimVpnService : VpnService() {
         connectJob = scope.launch {
             try {
                 CoreEnvironment.prepare(this@LimVpnService)
-                val config = XrayConfigBuilder.build(profile)
+                AppLog.resetXrayLogs()
+                AppLog.i("connecting: ${profile.name} (${profile.summary}), Xray ${Libcore.xrayVersion()}")
+                val config = XrayConfigBuilder.withLogs(
+                    XrayConfigBuilder.build(profile),
+                    errorLog = AppLog.xrayErrorLog.absolutePath,
+                    accessLog = AppLog.xrayAccessLog.absolutePath,
+                )
                 val fd = tun ?: establishTun().also { tun = it }
                 Libcore.start(config, fd.fd)
+                AppLog.i("connected: ${profile.name}")
                 VpnController.status.value = VpnStatus(
                     VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
                 )
                 startTrafficMonitor(profile.name)
             } catch (e: Exception) {
+                AppLog.e("connect ${profile.name}", e)
                 fail(e.message ?: e.toString())
             }
         }
@@ -90,8 +98,10 @@ class LimVpnService : VpnService() {
         trafficJob = scope.launch {
             var lastUp = Libcore.uplinkTotal()
             var lastDown = Libcore.downlinkTotal()
+            var ticks = 0
             while (isActive) {
                 delay(1000)
+                if (++ticks % 30 == 0) AppLog.capXrayLogs()
                 val up = Libcore.uplinkTotal()
                 val down = Libcore.downlinkTotal()
                 val traffic = Traffic(download = down - lastDown, upload = up - lastUp)
@@ -114,6 +124,7 @@ class LimVpnService : VpnService() {
     }
 
     private fun disconnect() {
+        AppLog.i("disconnected")
         stopCore()
         VpnController.status.value = VpnStatus()
         stopForeground(STOP_FOREGROUND_REMOVE)

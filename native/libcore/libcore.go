@@ -8,10 +8,7 @@
 package libcore
 
 import (
-	"context"
-	"net"
 	"os"
-	"runtime"
 	"sync"
 
 	"github.com/xtls/xray-core/core"
@@ -30,20 +27,13 @@ func XrayVersion() string {
 
 // Setup prepares the process environment. assetDir holds geoip.dat/geosite.dat for Xray.
 // Must be called once before starting a core.
+//
+// Host names (e.g. of the proxy servers) are resolved by Go's cgo resolver, i.e. by
+// Android's own DNS with its cache. The app is excluded from the tunnel, so these
+// lookups use the underlying network's DNS, as they should.
 func Setup(assetDir string) {
 	envOnce.Do(func() {
 		_ = os.Setenv("xray.location.asset", assetDir)
-		if runtime.GOOS == "android" {
-			// Android has no /etc/resolv.conf, so Go's resolver would query [::1]:53.
-			// The app itself is excluded from the VPN, so a public resolver is reachable.
-			net.DefaultResolver = &net.Resolver{
-				PreferGo: true,
-				Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-					var d net.Dialer
-					return d.DialContext(ctx, network, "1.1.1.1:53")
-				},
-			}
-		}
 	})
 }
 

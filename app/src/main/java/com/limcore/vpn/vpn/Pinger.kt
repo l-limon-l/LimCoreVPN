@@ -20,7 +20,8 @@ object Pinger {
         try {
             CoreEnvironment.prepare(context)
             Libcore.measureDelay(XrayConfigBuilder.buildForDelayTest(profile), TEST_URL, TIMEOUT_MS)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.e("delay test ${profile.name}", e)
             FAILED
         }
     }
