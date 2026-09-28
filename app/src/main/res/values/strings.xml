@@ -95,7 +95,10 @@
     <string name="hide_system_apps">Hide system apps</string>
     <string name="import_from_clipboard">Import from clipboard</string>
     <string name="export_to_clipboard">Export to clipboard</string>
-    <string name="clipboard_no_packages">No package names in the clipboard</string>
+    <string name="no_packages_found">No package names found</string>
+    <string name="select_google_apps">Select Google apps</string>
+    <string name="select_tracking_apps">Select tracking apps</string>
+    <string name="import_from_file">Import from file</string>
     <plurals name="apps_imported">
         <item quantity="one">Added %1$d app</item>
         <item quantity="other">Added %1$d apps</item>
