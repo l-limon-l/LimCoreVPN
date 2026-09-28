@@ -21,8 +21,11 @@ class ProfileRepository(
     /** Settings → Subscriptions, for options a subscription leaves to the global ones. */
     var defaults: () -> SubscriptionDefaults = { SubscriptionDefaults() }
 
-    /** Called after each update with the provider's headers (app-wide settings, routing). */
-    var onProviderHeaders: (Subscription, SubscriptionMeta) -> Unit = { _, _ -> }
+    /**
+     * Called after each update with the provider's headers (app-wide settings, routing);
+     * the flag is true on the subscription's first download.
+     */
+    var onProviderHeaders: (Subscription, SubscriptionMeta, Boolean) -> Unit = { _, _, _ -> }
 
     private val json = Json { ignoreUnknownKeys = true }
     private val _data = MutableStateFlow(load())
@@ -135,7 +138,7 @@ class ProfileRepository(
                 selectedProfileId = selection,
             )
         }
-        onProviderHeaders(updated, meta)
+        onProviderHeaders(updated, meta, subscription.updatedAt == 0L)
         return updated
     }
 

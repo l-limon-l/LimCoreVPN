@@ -129,8 +129,6 @@ data class Subscription(
     val providerHidesUrl: Boolean = false,
     /** subscription-always-hwid-enable: the user can't turn off sending the HWID. */
     val hwidRequired: Boolean = false,
-    /** subscriptions-collapse: 0 keeps the group always expanded. */
-    val allowCollapse: Boolean = true,
     /** subscription-autoconnect: connect to one of its servers when the app is opened. */
     val autoConnect: Boolean = false,
     val autoConnectType: AutoConnectType = AutoConnectType.LAST_USED,
