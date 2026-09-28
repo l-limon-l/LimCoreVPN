@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -45,7 +44,15 @@ import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.GroupAction
 import com.limcore.vpn.ui.GroupActionsSheet
+import com.limcore.vpn.ui.QrCodec
+import com.limcore.vpn.ui.QrDialog
+import com.limcore.vpn.ui.ScannerScreen
+import com.limcore.vpn.ui.ServerAction
+import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ServerEditorScreen
+import com.limcore.vpn.parser.ShareLinkEncoder
+import com.limcore.vpn.xray.XrayConfigBuilder
+import androidx.lifecycle.lifecycleScope
 import com.limcore.vpn.ui.SubscriptionEditSheet
 import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
 import com.limcore.vpn.ui.settings.SubscriptionRoutingScreen
@@ -77,6 +84,7 @@ import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -102,6 +110,7 @@ class MainActivity : ComponentActivity() {
             const val SERVER = "server"
             const val SUB_SETTINGS = "sub-settings"
             const val SUB_ROUTING = "sub-routing"
+            const val SCANNER = "scanner"
 
             fun parse(value: String?) = value?.let { Page(it.substringBefore(':'), it.substringAfter(':')) }
         }
@@ -146,6 +155,14 @@ class MainActivity : ComponentActivity() {
         var route by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
         var pageValue by rememberSaveable { mutableStateOf<String?>(null) }
         val page = Page.parse(pageValue)
+        val scanRequested by openScanner.collectAsStateWithLifecycle()
+        LaunchedEffect(scanRequested) {
+            if (scanRequested) {
+                openScanner.value = false
+                route = null
+                pageValue = Page(Page.SCANNER, "").toString()
+            }
+        }
         val status by viewModel.status.collectAsStateWithLifecycle()
         // Settings that change the tunnel apply to a running connection right away.
         val reconnectIfRunning = {
@@ -255,6 +272,14 @@ class MainActivity : ComponentActivity() {
     private fun HomePage(page: Page, onBack: () -> Unit, reconnectIfRunning: () -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         when (page.kind) {
+            Page.SCANNER -> ScannerScreen(
+                onBack = onBack,
+                onResult = { text ->
+                    onBack()
+                    handleText(text)
+                },
+                onMessage = { toast(it) },
+            )
             Page.SERVER -> {
                 val profile = data.profiles.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
                 var confirmDelete by remember { mutableStateOf(false) }
@@ -318,6 +343,9 @@ class MainActivity : ComponentActivity() {
         var groupToDelete by remember { mutableStateOf<ServerGroup?>(null) }
         var menuGroupId by rememberSaveable { mutableStateOf<String?>(null) }
         var editSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
+        var serverMenuId by rememberSaveable { mutableStateOf<String?>(null) }
+        var qrProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+        var profileToDelete by remember { mutableStateOf<Profile?>(null) }
 
         val connectRequest by viewModel.connectRequest.collectAsStateWithLifecycle()
         LaunchedEffect(connectRequest) {
@@ -365,6 +393,9 @@ class MainActivity : ComponentActivity() {
                 onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
                 onPasteClipboard = ::importClipboard,
                 onManualInput = { dialog = Dialog.MANUAL_INPUT },
+                onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
+                onImportFile = { openFile.launch(arrayOf("*/*")) },
+                onServerMenu = { serverMenuId = it.id },
                 onOpenSettings = onOpenSettings,
             ),
         )
@@ -424,6 +455,45 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        data.profiles.firstOrNull { it.id == serverMenuId }?.let { profile ->
+            ServerActionsSheet(
+                profile = profile,
+                canDelete = profile.subscriptionId == null,
+                onAction = { action ->
+                    serverMenuId = null
+                    when (action) {
+                        ServerAction.COPY_URL -> profile.outbound?.let { copyToClipboard(ShareLinkEncoder.encode(profile.name, it)) }
+                        ServerAction.COPY_JSON -> copyToClipboard(XrayConfigBuilder.editableJson(profile))
+                        ServerAction.QR -> qrProfileId = profile.id
+                        ServerAction.EDIT -> onOpenPage(Page(Page.SERVER, profile.id))
+                        ServerAction.DELETE -> profileToDelete = profile
+                    }
+                },
+                onDismiss = { serverMenuId = null },
+            )
+        }
+
+        data.profiles.firstOrNull { it.id == qrProfileId }?.let { profile ->
+            // A link fits a QR code; a JSON config only when it's small (balancers usually aren't).
+            val payload = remember(profile) {
+                profile.outbound?.let { ShareLinkEncoder.encode(profile.name, it) }
+                    ?: profile.xrayJson?.takeIf { it.length <= QrCodec.MAX_LENGTH }
+                    ?: ""
+            }
+            QrDialog(profile.name, payload, onDismiss = { qrProfileId = null })
+        }
+
+        profileToDelete?.let { profile ->
+            ConfirmDialog(
+                title = stringResource(R.string.delete_server_confirm, profile.name),
+                onConfirm = {
+                    profileToDelete = null
+                    viewModel.deleteProfile(profile.id)
+                },
+                onDismiss = { profileToDelete = null },
+            )
+        }
+
         groupToDelete?.let { group ->
             ConfirmDialog(
                 title = stringResource(
@@ -443,19 +513,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** limcore://add/<url or link>, limcore://connect, limcore://disconnect, limcore://toggle */
+    /** Links forwarded by [DeepLinkActivity] (and launcher intents carrying one). */
     private fun handleDeepLink(intent: Intent?) {
-        val uri: Uri = intent?.data ?: return
-        if (uri.scheme != "limcore") return
-        when (uri.host) {
-            "add" -> {
-                // Everything after "limcore://add/" is the payload, possibly URL-encoded.
-                val payload = Uri.decode(uri.toString().substringAfter("://add/", ""))
-                if (payload.isNotBlank()) viewModel.import(payload)
+        val link = intent?.dataString ?: return
+        handleText(link)
+    }
+
+    /** A deep link, a subscription URL, share links or JSON — from a link, QR code, file or paste. */
+    private fun handleText(text: String) {
+        when (val link = DeepLink.parse(text)) {
+            null -> viewModel.import(text)
+            is DeepLink.Add -> viewModel.import(link.payload)
+            is DeepLink.AddRouting -> {
+                val profile = app.addRoutingProfile(link.payload, link.activate)
+                toast(profile?.let { getString(R.string.routing_profile_added, it.name) } ?: getString(R.string.routing_import_failed))
             }
-            "connect" -> if (VpnController.statusFlow.value.state == VpnState.DISCONNECTED) connect()
-            "disconnect" -> LimVpnService.stop(this)
-            "toggle" -> if (VpnController.statusFlow.value.state == VpnState.DISCONNECTED) connect() else LimVpnService.stop(this)
+            is DeepLink.Vpn -> {
+                val disconnected = VpnController.statusFlow.value.state == VpnState.DISCONNECTED
+                when (link.action) {
+                    DeepLink.VpnAction.CONNECT -> if (disconnected) connect()
+                    DeepLink.VpnAction.DISCONNECT -> LimVpnService.stop(this)
+                    DeepLink.VpnAction.TOGGLE -> if (disconnected) connect() else LimVpnService.stop(this)
+                }
+            }
+            DeepLink.Open -> Unit
+            DeepLink.Scan -> openScanner.value = true
+            is DeepLink.Close -> finish()
+            DeepLink.Encrypted -> toast(getString(R.string.encrypted_link))
+        }
+    }
+
+    /** Set by the scanner shortcut; the UI opens the scanner page. */
+    private val openScanner = MutableStateFlow(false)
+
+    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = input.readNBytesCompat(MAX_IMPORT_FILE + 1)
+                        if (bytes.size > MAX_IMPORT_FILE) null else bytes.toString(Charsets.UTF_8)
+                    }
+                }.getOrNull()
+            }
+            if (text.isNullOrBlank()) toast(getString(R.string.file_too_large)) else handleText(text)
         }
     }
 
@@ -515,4 +617,20 @@ class MainActivity : ComponentActivity() {
             viewModel.import(text)
         }
     }
+
+    private companion object {
+        const val MAX_IMPORT_FILE = 8 * 1024 * 1024
+    }
+}
+
+/** Reads at most [limit] bytes (InputStream.readNBytes needs API 33). */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (out.size() < limit) {
+        val read = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (read < 0) break
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
 }

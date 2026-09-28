@@ -22,7 +22,6 @@
     <string name="manual_input">Manual input</string>
     <string name="manual_input_hint">vless://, vmess://, trojan://, ss:// links or Xray JSON</string>
     <string name="from_clipboard">From clipboard</string>
-    <string name="subscription">Subscription</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <plurals name="imported">
         <item quantity="one">Added %1$d server</item>
@@ -130,7 +129,7 @@
     <string name="reset_settings_confirm">Reset settings?</string>
     <string name="reset_settings_hint">Subscriptions and servers are kept.</string>
     <string name="url_schemes">URL schemes</string>
-    <string name="url_schemes_hint">Links that websites and other apps can use to control LimCore.</string>
+    <string name="url_schemes_hint">Links that websites and other apps can use to control LimCore. Happ links (happ://…) work too, except encrypted ones.</string>
     <string name="scheme_add">Add a subscription, server link or Xray JSON</string>
     <string name="scheme_connect">Connect to the selected server</string>
     <string name="scheme_disconnect">Disconnect</string>
@@ -294,4 +293,26 @@
     <string name="expire_channel">Subscription expiry</string>
     <string name="expire_notification">Subscription %1$s expires soon, remember to renew it.</string>
     <string name="set_by_provider">Set by the provider</string>
+    <string name="copy_url">Copy URL</string>
+    <string name="qr_code">QR code</string>
+    <string name="qr_too_large">The configuration is too large for a QR code. Share it as JSON.</string>
+    <string name="done">Done</string>
+    <string name="qr_not_found">No QR code found in the picture</string>
+    <string name="camera_permission_hint">Allow access to the camera to scan QR codes.</string>
+    <string name="allow_camera">Allow</string>
+    <string name="torch">Flash</string>
+    <string name="album">Album</string>
+    <string name="choose_file">Choose file</string>
+    <string name="encrypted_link">Encrypted Happ links can only be opened by Happ itself</string>
+    <string name="routing_profile_added">Routing profile “%1$s” added</string>
+    <string name="file_too_large">The file is too large</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="app_widget_toggle">Connect or disconnect</string>
+    <string name="app_widget_description">Turns the VPN on and off</string>
+    <string name="shortcut_toggle">Toggle VPN</string>
+    <string name="shortcut_scan">Scan QR code</string>
+    <string name="scheme_without_ui">Same without opening the app (also connect_without_ui, disconnect_without_ui)</string>
+    <string name="scheme_routing_add">Add a routing profile</string>
+    <string name="scheme_routing_onadd">Add a routing profile and make it active</string>
+    <string name="scheme_scan">Open the QR scanner</string>
 </resources>

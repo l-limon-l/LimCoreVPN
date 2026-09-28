@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_power"
+        android:shortcutId="toggle"
+        android:shortcutShortLabel="@string/shortcut_toggle">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="limcore://toggle_without_ui"
+            android:targetClass="com.limcore.vpn.DeepLinkActivity"
+            android:targetPackage="com.limcore.vpn" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_qr"
+        android:shortcutId="scan"
+        android:shortcutShortLabel="@string/shortcut_scan">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="limcore://scan"
+            android:targetClass="com.limcore.vpn.DeepLinkActivity"
+            android:targetPackage="com.limcore.vpn" />
+    </shortcut>
+</shortcuts>

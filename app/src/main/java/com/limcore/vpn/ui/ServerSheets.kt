@@ -1,0 +1,136 @@
+package com.limcore.vpn.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.limcore.vpn.R
+import com.limcore.vpn.data.Profile
+
+enum class ServerAction { COPY_URL, COPY_JSON, QR, EDIT, DELETE }
+
+/** Long-press sheet of a server: share it as a link, JSON or QR code, edit or delete it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServerActionsSheet(profile: Profile, canDelete: Boolean, onAction: (ServerAction) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text(
+                profile.name,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+            )
+            val actions = buildList {
+                if (profile.outbound != null) add(Triple(ServerAction.COPY_URL, LucideIcons.Link, R.string.copy_url))
+                add(Triple(ServerAction.COPY_JSON, LucideIcons.Braces, R.string.copy_json))
+                add(Triple(ServerAction.QR, LucideIcons.QrCode, R.string.qr_code))
+                add(Triple(ServerAction.EDIT, LucideIcons.Pencil, R.string.edit))
+                if (canDelete) add(Triple(ServerAction.DELETE, LucideIcons.Trash, R.string.delete))
+            }
+            Column(
+                Modifier
+                    .padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(20.dp)),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                actions.forEach { (action, icon, label) ->
+                    ActionRow(icon, stringResource(label), danger = action == ServerAction.DELETE) { onAction(action) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(icon: ImageVector, text: String, danger: Boolean, onClick: () -> Unit) {
+    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = color)
+        Spacer(Modifier.width(16.dp))
+        Text(text, fontSize = 16.sp, color = color)
+    }
+}
+
+/** A QR code on white (scanners need the contrast whatever the theme). */
+@Composable
+fun QrDialog(title: String, payload: String, onDismiss: () -> Unit) {
+    val matrix = remember(payload) { runCatching { QrCodec.encode(payload) }.getOrNull() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            if (matrix == null) {
+                Text(stringResource(R.string.qr_too_large), textAlign = TextAlign.Center)
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .padding(12.dp),
+                ) {
+                    Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                        val cell = size.minDimension / matrix.width
+                        for (y in 0 until matrix.height) {
+                            for (x in 0 until matrix.width) {
+                                if (matrix[x, y]) {
+                                    drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+    )
+}
