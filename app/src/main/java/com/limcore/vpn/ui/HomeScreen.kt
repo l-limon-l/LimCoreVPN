@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.ui.theme.LocalPingColors
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.Traffic
@@ -604,11 +605,12 @@ private fun PingLabel(ping: Long?) {
         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
         return
     }
+    val pingColors = LocalPingColors.current
     val dot = when {
-        ping == Pinger.FAILED -> colors.error
-        ping < 300 -> colors.primary
-        ping < 800 -> colors.tertiary
-        else -> colors.error
+        ping == Pinger.FAILED -> pingColors.bad
+        ping < 300 -> pingColors.good
+        ping < 800 -> pingColors.medium
+        else -> pingColors.bad
     }
     if (LocalPingAsIcon.current) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
