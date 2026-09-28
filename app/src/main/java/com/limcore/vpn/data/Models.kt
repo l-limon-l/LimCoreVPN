@@ -168,6 +168,8 @@ data class Subscription(
 /** Settings → Subscriptions: what applies to every subscription that doesn't set its own. */
 data class SubscriptionDefaults(
     val sendHwid: Boolean = true,
+    /** Device data the user put in instead of the real ones (blank = real). */
+    val device: DeviceIdentity = DeviceIdentity.NONE,
     val timeoutSeconds: Int = Subscription.DEFAULT_REQUEST_TIMEOUT,
     val sort: ServerSort = ServerSort.NONE,
     val rejectDuplicates: Boolean = true,

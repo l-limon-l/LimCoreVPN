@@ -32,7 +32,8 @@ class ProfileRepository(
     val data: StateFlow<StoredData> = _data.asStateFlow()
 
     /** Device id sent to subscription panels. */
-    val hwid: String get() = fetcher.hwid
+    /** The device as it really is (Settings → About shows it next to the user's values). */
+    val realDevice: DeviceIdentity get() = fetcher.device
 
     val selectedProfile: Profile?
         get() = _data.value.let { d -> d.profiles.firstOrNull { it.id == d.selectedProfileId } }
@@ -108,6 +109,7 @@ class ProfileRepository(
             allowInsecure = subscription.allowInsecure,
             timeoutSeconds = subscription.requestTimeoutSeconds ?: defaults().timeoutSeconds,
             userAgent = subscription.userAgent,
+            device = fetcher.device.overriddenBy(defaults().device),
         )
         // The provider's fallback-url is tried when the main address is down or blocked.
         val fetched = try {

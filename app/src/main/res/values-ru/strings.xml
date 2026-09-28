@@ -397,4 +397,11 @@
     <string name="stats_upload">Исходящая</string>
     <string name="stats_proxy_usage">Прокси трафик</string>
     <string name="stats_direct_usage">Прямой трафик</string>
+    <string name="device_os">ОС</string>
+    <string name="device_changed">Изменено · настоящее: %1$s</string>
+    <string name="device_real">Настоящее: %1$s</string>
+    <string name="device_reset">Настоящее</string>
+    <string name="device_random">Случайный</string>
+    <string name="device_invalid">Только латиница, цифры и символы</string>
+    <string name="device_hint">Нажми на значение, чтобы изменить его. Эти данные уходят провайдеру при обновлении подписок: с другими значениями панель посчитает телефон другим устройством. Пустое значение — настоящее.</string>
 </resources>

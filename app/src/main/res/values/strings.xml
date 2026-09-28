@@ -393,4 +393,11 @@
     <string name="stats_upload">Upload</string>
     <string name="stats_proxy_usage">Proxy data usage</string>
     <string name="stats_direct_usage">Direct data usage</string>
+    <string name="device_os">OS</string>
+    <string name="device_changed">Changed · real: %1$s</string>
+    <string name="device_real">Real: %1$s</string>
+    <string name="device_reset">Real value</string>
+    <string name="device_random">Random</string>
+    <string name="device_invalid">Latin letters, digits and symbols only</string>
+    <string name="device_hint">Tap a value to change it. The app sends these data when it updates subscriptions, so with other values the panel counts this phone as another device. An empty value sends the real one.</string>
 </resources>

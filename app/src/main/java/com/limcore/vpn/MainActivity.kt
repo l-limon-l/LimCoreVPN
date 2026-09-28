@@ -254,7 +254,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
                 val scope = rememberCoroutineScope()
@@ -593,9 +593,7 @@ class MainActivity : ComponentActivity() {
     private fun appInfo() = AppInfo(
         appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         xrayVersion = runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"),
-        android = Build.VERSION.RELEASE,
-        model = Build.MODEL,
-        hwid = app.repository.hwid,
+        device = app.repository.realDevice,
     )
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

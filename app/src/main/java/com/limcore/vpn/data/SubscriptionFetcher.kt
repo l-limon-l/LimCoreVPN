@@ -28,6 +28,9 @@ class SubscriptionFetcher(private val context: Context) {
             .joinToString("") { "%02x".format(it) }.take(16)
     }
 
+    /** The device as it really is. */
+    val device: DeviceIdentity by lazy { DeviceIdentity(hwid, "Android", Build.VERSION.RELEASE, Build.MODEL) }
+
     /** Request options of one subscription. */
     data class Options(
         val sendHwid: Boolean = true,
@@ -36,6 +39,8 @@ class SubscriptionFetcher(private val context: Context) {
         val timeoutSeconds: Int = Subscription.DEFAULT_REQUEST_TIMEOUT,
         /** The provider's change-user-agent; empty = ours. */
         val userAgent: String = "",
+        /** What the request says about the device; null = the real [device]. */
+        val device: DeviceIdentity? = null,
     )
 
     fun fetch(url: String, options: Options = Options()): FetchedSubscription {
@@ -47,13 +52,14 @@ class SubscriptionFetcher(private val context: Context) {
             if (options.allowInsecure && connection is HttpsURLConnection) Insecure.apply(connection)
             connection.setRequestProperty("User-Agent", options.userAgent.ifBlank { USER_AGENT })
             connection.setRequestProperty("Accept", "*/*")
+            val device = options.device ?: device
             if (options.sendHwid) {
-                connection.setRequestProperty("x-hwid", hwid)
-                if (options.hwidInCookie) connection.setRequestProperty("Cookie", "hwid=$hwid")
+                connection.setRequestProperty("x-hwid", device.hwid)
+                if (options.hwidInCookie) connection.setRequestProperty("Cookie", "hwid=${device.hwid}")
             }
-            connection.setRequestProperty("x-device-os", "Android")
-            connection.setRequestProperty("x-ver-os", Build.VERSION.RELEASE)
-            connection.setRequestProperty("x-device-model", Build.MODEL)
+            connection.setRequestProperty("x-device-os", device.os)
+            connection.setRequestProperty("x-ver-os", device.osVersion)
+            connection.setRequestProperty("x-device-model", device.model)
             val code = connection.responseCode
             check(code in 200..299) { "HTTP $code" }
             val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
