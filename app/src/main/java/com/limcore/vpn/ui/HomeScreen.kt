@@ -1,16 +1,18 @@
 package com.limcore.vpn.ui
 
-import androidx.compose.animation.core.Animatable
+import kotlin.math.abs
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -635,59 +637,62 @@ private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
 }
 
 /**
- * Happ's swipes on a server: to the right reveals a ping button, to the left a delete
- * button. The row snaps open or closed; tapping an action closes it again.
+ * Happ's swipes on a server: drag it right past the threshold and let go to measure its
+ * delay, drag it left to delete it. The row springs back either way; a tick marks the
+ * moment the action is armed.
  */
 @Composable
 private fun SwipeActions(onPing: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    val reveal = with(density) { 76.dp.toPx() }
-    val offset = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
+    val threshold = with(density) { 88.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+    var offset by remember { mutableFloatStateOf(0f) }
+    var armed by remember { mutableStateOf(false) }
     val ping = LocalPingColors.current
-    fun close(then: () -> Unit) {
-        scope.launch { offset.animateTo(0f, tween(180)) }
-        then()
+    val dragState = rememberDraggableState { delta ->
+        // Follows the finger 1:1 up to the threshold, then with resistance.
+        val next = offset + if (abs(offset) > threshold) delta * 0.35f else delta
+        offset = next.coerceIn(-threshold * 1.6f, threshold * 1.6f)
+        val nowArmed = abs(offset) >= threshold
+        if (nowArmed && !armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        armed = nowArmed
     }
     Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Row(Modifier.matchParentSize()) {
+        if (offset != 0f) {
+            val toPing = offset > 0
+            val color = if (toPing) ping.good else ping.bad
             Box(
                 Modifier
-                    .width(76.dp)
-                    .fillMaxHeight()
-                    .background(ping.good)
-                    .clickable { close(onPing) },
-                contentAlignment = Alignment.Center,
+                    .matchParentSize()
+                    .background(color.copy(alpha = if (armed) 1f else 0.55f)),
+                contentAlignment = if (toPing) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                Icon(LucideIcons.Gauge, stringResource(R.string.test_ping), tint = Color.White, modifier = Modifier.size(24.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .width(76.dp)
-                    .fillMaxHeight()
-                    .background(ping.bad)
-                    .clickable { close(onDelete) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LucideIcons.Trash, stringResource(R.string.delete), tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(
+                    if (toPing) LucideIcons.Gauge else LucideIcons.Trash,
+                    stringResource(if (toPing) R.string.test_ping else R.string.delete),
+                    tint = Color.White,
+                    modifier = Modifier
+                        .padding(horizontal = 28.dp)
+                        .size(24.dp)
+                        .scale(if (armed) 1.15f else 1f),
+                )
             }
         }
         Box(
             Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .offset { IntOffset(offset.roundToInt(), 0) }
                 .draggable(
                     orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        scope.launch { offset.snapTo((offset.value + delta).coerceIn(-reveal, reveal)) }
-                    },
-                    onDragStopped = { velocity ->
-                        val target = when {
-                            offset.value > reveal / 2 || velocity > 1500f && offset.value > 0 -> reveal
-                            offset.value < -reveal / 2 || velocity < -1500f && offset.value < 0 -> -reveal
-                            else -> 0f
+                    state = dragState,
+                    onDragStopped = {
+                        val action = when {
+                            offset >= threshold -> onPing
+                            offset <= -threshold -> onDelete
+                            else -> null
                         }
-                        offset.animateTo(target, tween(200))
+                        armed = false
+                        animate(offset, 0f, animationSpec = tween(220)) { value, _ -> offset = value }
+                        action?.invoke()
                     },
                 ),
         ) { content() }
