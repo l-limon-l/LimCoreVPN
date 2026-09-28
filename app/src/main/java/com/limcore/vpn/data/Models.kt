@@ -64,15 +64,18 @@ data class Profile(
     val isBalancer: Boolean
         get() = xrayJson != null && "\"balancers\"" in xrayJson
 
-    /** Provider's description, or a "VLESS · TCP · REALITY" style summary. */
+    /** "VLESS / TCP / REALITY | JSON", as Happ shows it under the server name. */
     val summary: String
-        get() = description.ifEmpty { null } ?: outbound?.let { o ->
-            listOfNotNull(
-                o.protocol.label.uppercase(),
-                o.network.uppercase().takeIf { o.protocol != Protocol.SHADOWSOCKS },
-                o.security.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
-            ).joinToString(" · ")
-        } ?: transport.ifEmpty { null } ?: "XRAY JSON"
+        get() {
+            val transport = outbound?.let { o ->
+                listOfNotNull(
+                    o.protocol.label.uppercase(),
+                    o.network.uppercase().takeIf { o.protocol != Protocol.SHADOWSOCKS },
+                    o.security.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
+                ).joinToString(" / ")
+            } ?: transport.replace(" · ", " / ")
+            return if (xrayJson != null) listOf(transport, "JSON").filter { it.isNotEmpty() }.joinToString(" | ") else transport
+        }
 }
 
 @Serializable

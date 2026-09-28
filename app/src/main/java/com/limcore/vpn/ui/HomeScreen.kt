@@ -1,18 +1,31 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,20 +49,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,13 +75,8 @@ import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.LocalPingColors
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
-import com.limcore.vpn.vpn.Traffic
 import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.vpn.VpnStatus
-import kotlinx.coroutines.delay
-
-/** Settings → Ping → result shown as a colored mark only. */
-private val LocalPingAsIcon = staticCompositionLocalOf { false }
 
 /** A block of servers on the home screen: one subscription or the hand-added servers. */
 data class ServerGroup(val id: String, val subscription: Subscription?, val profiles: List<Profile>)
@@ -84,10 +95,16 @@ class HomeActions(
     val onOpenSettings: () -> Unit,
 )
 
+/** Settings → Ping → result shown as a colored mark only. */
+private val LocalPingAsIcon = staticCompositionLocalOf { false }
+
+/**
+ * Home screen laid out like Happ: settings and add buttons on top, the power button
+ * pinned under them, and only the subscription list scrolls below.
+ */
 @Composable
 fun HomeScreen(
     status: VpnStatus,
-    traffic: Traffic,
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
@@ -98,31 +115,50 @@ fun HomeScreen(
     actions: HomeActions,
 ) {
     Scaffold(
-        topBar = { TopBar(actions) },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = padding.calculateBottomPadding()),
         ) {
-            item { ConnectionSection(status, selected, pings[selected?.id], actions.onToggleVpn) }
-            if (status.state == VpnState.CONNECTED) {
-                item { SpeedCards(traffic) }
+            TopBar(actions)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(236.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                PowerButton(status.state, actions.onToggleVpn)
             }
-            if (groups.isEmpty()) {
-                item { EmptyState(actions) }
-            } else {
-                item {
-                    GroupsHeader(allCollapsed = groups.all { it.id in collapsed }, onSetAllCollapsed = actions.onSetAllCollapsed)
+            if (groups.isNotEmpty()) {
+                val allCollapsed = groups.all { it.id in collapsed }
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
+                        Text(
+                            stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                items(groups, key = { it.id }) { group ->
-                    CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
+            }
+            CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (groups.isEmpty()) {
+                        item { EmptyState(actions) }
+                    }
+                    items(groups, key = { it.id }) { group ->
                         GroupCard(group, group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
                     }
+                    item { Spacer(Modifier.navigationBarsPadding()) }
                 }
             }
         }
@@ -135,32 +171,15 @@ private fun TopBar(actions: HomeActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .height(64.dp)
-            .padding(start = 16.dp, end = 4.dp),
+            .height(56.dp)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(14.dp)
-                    .border(3.dp, MaterialTheme.colorScheme.onPrimary, CircleShape),
-            )
+        IconButton(onClick = actions.onOpenSettings) {
+            Icon(LucideIcons.Settings, contentDescription = stringResource(R.string.settings))
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            stringResource(R.string.app_name_short),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
+        Spacer(Modifier.weight(1f))
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(LucideIcons.Plus, contentDescription = stringResource(R.string.add))
@@ -181,9 +200,6 @@ private fun TopBar(actions: HomeActions) {
                 }
             }
         }
-        IconButton(onClick = actions.onOpenSettings) {
-            Icon(LucideIcons.Settings, contentDescription = stringResource(R.string.settings))
-        }
     }
 }
 
@@ -196,138 +212,74 @@ private fun MenuItem(icon: ImageVector, text: Int, onClick: () -> Unit) {
     )
 }
 
+/** The big power button; its fill, ring and glow alone tell the connection state. */
 @Composable
-private fun ConnectionSection(status: VpnStatus, selected: Profile?, ping: Long?, onToggle: () -> Unit) {
+private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val connected = status.state == VpnState.CONNECTED
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(236.dp)
-                .border(1.dp, if (connected) colors.primary.copy(alpha = 0.4f) else colors.outlineVariant, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                onClick = onToggle,
-                enabled = status.state != VpnState.CONNECTING,
-                shape = CircleShape,
-                color = if (connected) colors.primary else colors.surfaceContainerHigh,
-                contentColor = if (connected) colors.onPrimary else colors.onSurface,
-                border = if (connected) null else BorderStroke(1.dp, colors.outlineVariant),
-                modifier = Modifier.size(184.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (status.state == VpnState.CONNECTING) {
-                        CircularProgressIndicator(modifier = Modifier.size(64.dp))
-                    } else {
-                        Icon(LucideIcons.Power, contentDescription = stringResource(R.string.connect), Modifier.size(64.dp))
-                    }
-                }
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(
-                    when (status.state) {
-                        VpnState.DISCONNECTED -> R.string.status_disconnected
-                        VpnState.CONNECTING -> R.string.status_connecting
-                        VpnState.CONNECTED -> R.string.status_connected
-                    },
-                ),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (connected) {
-                ConnectionTimer(status.connectedSince)
-            } else if (status.state == VpnState.DISCONNECTED) {
-                Text(stringResource(R.string.tap_to_connect), fontSize = 14.sp, color = colors.onSurfaceVariant)
-            }
-        }
-        if (selected != null) {
-            val (flag, name) = splitFlag(selected.name)
-            Row(
-                modifier = Modifier
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(
-                        if (connected) Modifier.background(colors.secondaryContainer)
-                        else Modifier.border(1.dp, colors.outline, RoundedCornerShape(10.dp)),
-                    )
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (flag != null) Text(flag, fontSize = 16.sp)
-                Text(
-                    name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+    val connected = state == VpnState.CONNECTED
+    val connecting = state == VpnState.CONNECTING
+    val fill by animateColorAsState(if (connected) colors.primary else colors.surfaceContainerHigh, tween(400), label = "fill")
+    val content by animateColorAsState(if (connected) colors.onPrimary else colors.onSurface, tween(400), label = "content")
+    val ring by animateColorAsState(
+        if (connected) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant,
+        tween(400),
+        label = "ring",
+    )
+    val glow by animateFloatAsState(if (connected) 1f else 0f, tween(600), label = "glow")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "press")
+
+    Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+        // Soft glow behind the button while connected.
+        if (glow > 0f) {
+            val glowColor = colors.primary.copy(alpha = 0.18f * glow)
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(
+                    Brush.radialGradient(listOf(glowColor, glowColor.copy(alpha = 0f)), center, size.minDimension / 2),
                 )
-                if (ping != null && ping != Pinger.FAILED) {
-                    Text(
-                        stringResource(R.string.ping_ms, ping),
-                        fontFamily = MonoFamily,
-                        fontSize = 13.sp,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun ConnectionTimer(since: Long) {
-    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = android.os.SystemClock.elapsedRealtime()
-            delay(1000)
+        if (connecting) {
+            val transition = rememberInfiniteTransition(label = "connecting")
+            val angle by transition.animateFloat(
+                0f,
+                360f,
+                infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+                label = "angle",
+            )
+            val arcColor = colors.onSurface
+            Canvas(Modifier.size(206.dp)) {
+                drawArc(
+                    color = arcColor,
+                    startAngle = angle,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        } else {
+            Box(Modifier.size(206.dp).border(1.dp, ring, CircleShape))
         }
-    }
-    Text(formatDuration(now - since), fontFamily = MonoFamily, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
-}
-
-@Composable
-private fun SpeedCards(traffic: Traffic) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SpeedCard(LucideIcons.ArrowDown, R.string.download, traffic.download, Modifier.weight(1f))
-        SpeedCard(LucideIcons.ArrowUp, R.string.upload, traffic.upload, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun SpeedCard(icon: ImageVector, label: Int, bytesPerSecond: Long, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceContainerLow)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
-            Text(stringResource(label), fontSize = 13.sp, color = colors.onSurfaceVariant)
-        }
-        val (value, unit) = formatSpeed(bytesPerSecond).split(' ', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(value, fontFamily = MonoFamily, fontSize = 24.sp)
-            Text(unit, fontFamily = MonoFamily, fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+        Surface(
+            onClick = onClick,
+            enabled = !connecting,
+            shape = CircleShape,
+            color = fill,
+            contentColor = content,
+            border = if (connected) null else BorderStroke(1.dp, colors.outlineVariant),
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(172.dp)
+                .scale(scale),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    LucideIcons.Power,
+                    contentDescription = stringResource(if (connected) R.string.disconnect else R.string.connect),
+                    modifier = Modifier.size(60.dp),
+                )
+            }
         }
     }
 }
@@ -337,12 +289,17 @@ private fun EmptyState(actions: HomeActions) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(24.dp),
+            .padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.empty_title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.empty_hint), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.empty_hint),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton(LucideIcons.Clipboard, R.string.from_clipboard, actions.onPasteClipboard, Modifier.weight(1f))
             PillButton(LucideIcons.Layers, R.string.subscription, actions.onAddSubscription, Modifier.weight(1f))
@@ -357,33 +314,12 @@ private fun PillButton(icon: ImageVector, text: Int, onClick: () -> Unit, modifi
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = modifier.height(56.dp),
+        modifier = modifier.height(52.dp),
     ) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(stringResource(text), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-@Composable
-private fun GroupsHeader(allCollapsed: Boolean, onSetAllCollapsed: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.subscriptions),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { onSetAllCollapsed(!allCollapsed) }) {
-            Text(stringResource(if (allCollapsed) R.string.expand_all else R.string.collapse_all))
+            Text(stringResource(text), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -402,20 +338,21 @@ private fun GroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(colors.surfaceContainerLow)
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainerLow),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = { actions.onToggleGroup(group.id) }) {
                 Icon(
-                    if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronUp,
+                    if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown,
                     contentDescription = stringResource(if (collapsed) R.string.expand else R.string.collapse),
+                    modifier = Modifier.size(20.dp),
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     subscription?.name ?: stringResource(R.string.my_servers),
                     fontSize = 18.sp,
@@ -424,49 +361,54 @@ private fun GroupCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subscription != null && subscription.updatedAt > 0) {
+                    val interval = if (subscription.updateIntervalHours > 0) {
+                        " | " + stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
+                    } else {
+                        ""
+                    }
                     Text(
-                        stringResource(R.string.updated_at, formatUpdated(subscription.updatedAt)) +
-                            if (subscription.updateIntervalHours > 0) {
-                                " · " + stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
-                            } else {
-                                ""
-                            },
-                        fontSize = 12.sp,
+                        formatUpdatedFull(subscription.updatedAt) + interval,
+                        fontSize = 11.sp,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (subscription != null) {
                 if (refreshing) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 } else {
-                    IconButton(onClick = { actions.onRefresh(group.id) }) {
-                        Icon(LucideIcons.Refresh, stringResource(R.string.refresh_subscription), Modifier.size(22.dp))
-                    }
+                    SmallIconButton(LucideIcons.Refresh, R.string.refresh_subscription) { actions.onRefresh(group.id) }
                 }
             }
-            IconButton(onClick = { actions.onPing(group.id) }) {
-                Icon(LucideIcons.Gauge, stringResource(R.string.test_ping), Modifier.size(22.dp))
-            }
+            SmallIconButton(LucideIcons.Gauge, R.string.test_ping) { actions.onPing(group.id) }
             GroupMenu(group, actions)
         }
 
         if (subscription != null) SubscriptionInfo(subscription)
 
         if (!collapsed && group.profiles.isNotEmpty()) {
-            Column(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                group.profiles.forEach { profile ->
+            Column(Modifier.padding(top = 6.dp)) {
+                group.profiles.forEachIndexed { index, profile ->
+                    if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
                     ServerRow(profile, profile.id == selectedId, pings[profile.id], pings.containsKey(profile.id)) {
                         actions.onSelect(profile)
                     }
                 }
             }
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+@Composable
+private fun SmallIconButton(icon: ImageVector, description: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+        Icon(icon, stringResource(description), Modifier.size(21.dp))
     }
 }
 
@@ -474,9 +416,7 @@ private fun GroupCard(
 private fun GroupMenu(group: ServerGroup, actions: HomeActions) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
-            Icon(LucideIcons.MoreVertical, stringResource(R.string.more), Modifier.size(22.dp))
-        }
+        SmallIconButton(LucideIcons.MoreVertical, R.string.more) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             MenuItem(LucideIcons.Trash, R.string.delete) {
                 open = false
@@ -486,71 +426,91 @@ private fun GroupMenu(group: ServerGroup, actions: HomeActions) {
     }
 }
 
+/** Happ-style info line: (i), traffic bar, expiry, support; the announce text below. */
 @Composable
 private fun SubscriptionInfo(subscription: Subscription) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
-    val hasUsage = subscription.upload + subscription.download > 0 || subscription.total > 0
-    if (!hasUsage && subscription.expire == 0L && subscription.supportUrl.isEmpty() && subscription.announce.isEmpty()) return
-    Column(
-        modifier = Modifier
+    val used = subscription.upload + subscription.download
+    Row(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceContainer)
-            .padding(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InfoCell(
-                R.string.traffic,
-                formatBytes(subscription.upload + subscription.download) + " / " +
-                    if (subscription.total > 0) formatBytes(subscription.total) else "∞",
-                Modifier.weight(1f),
-            )
-            InfoCell(
-                R.string.expires,
-                if (subscription.expire > 0) formatDate(subscription.expire) else "∞",
-                Modifier.weight(1f),
+        Icon(
+            LucideIcons.Info,
+            contentDescription = stringResource(R.string.description),
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .clickable(enabled = subscription.webPageUrl.isNotEmpty()) { uriHandler.openUri(subscription.webPageUrl) },
+        )
+        TrafficBar(used, subscription.total, Modifier.weight(1f))
+        if (subscription.expire > 0) {
+            Text(
+                stringResource(R.string.expires_on, formatDate(subscription.expire)),
+                fontSize = 11.sp,
+                color = colors.onSurface,
+                maxLines = 1,
             )
         }
-        if (subscription.announce.isNotEmpty() || subscription.supportUrl.isNotEmpty() || subscription.webPageUrl.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    subscription.announce,
-                    fontFamily = MonoFamily,
-                    fontSize = 12.sp,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (subscription.webPageUrl.isNotEmpty()) {
-                    LinkButton(LucideIcons.Info, R.string.description) { uriHandler.openUri(subscription.webPageUrl) }
-                }
-                if (subscription.supportUrl.isNotEmpty()) {
-                    LinkButton(LucideIcons.Send, R.string.support) { uriHandler.openUri(subscription.supportUrl) }
-                }
-            }
-        } else {
-            Spacer(Modifier.height(4.dp))
+        if (subscription.supportUrl.isNotEmpty()) {
+            Icon(
+                LucideIcons.Send,
+                contentDescription = stringResource(R.string.support),
+                tint = colors.primary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .clickable { uriHandler.openUri(subscription.supportUrl) },
+            )
         }
+    }
+    if (subscription.announce.isNotEmpty()) {
+        Text(
+            subscription.announce,
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
     }
 }
 
+/** Outlined pill with "used / total"; fills up when the plan has a limit. */
 @Composable
-private fun InfoCell(label: Int, value: String, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(label), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontFamily = MonoFamily, fontSize = 15.sp)
-    }
-}
-
-@Composable
-private fun LinkButton(icon: ImageVector, text: Int, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(stringResource(text))
+private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Box(
+        modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(6.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (fraction > 0f) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .align(Alignment.CenterStart)
+                    .background(colors.primary.copy(alpha = 0.25f)),
+            )
+        }
+        Text(
+            formatBytes(used).replace(" ", "") + "/" + if (total > 0) formatBytes(total).replace(" ", "") else "∞",
+            fontSize = 11.sp,
+            fontFamily = MonoFamily,
+            maxLines = 1,
+        )
     }
 }
 
@@ -561,40 +521,61 @@ private fun ServerRow(profile: Profile, selected: Boolean, ping: Long?, pingRequ
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
-            .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 12.dp),
+            .height(54.dp)
+            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow)
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // Accent bar marks the selected server, as in Happ.
+        Box(
+            Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(if (selected) colors.primary else colors.surfaceContainerLow),
+        )
+        Spacer(Modifier.width(13.dp))
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 26.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (profile.isBalancer) colors.primaryContainer else colors.surfaceContainerHighest),
+                .size(width = 30.dp, height = 22.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(colors.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             when {
-                profile.isBalancer && flag == null ->
-                    Icon(LucideIcons.Zap, null, tint = colors.onPrimaryContainer, modifier = Modifier.size(16.dp))
-                flag != null -> Text(flag, fontSize = 18.sp)
-                else -> Text(name.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                flag != null -> Text(flag, fontSize = 16.sp)
+                profile.isBalancer -> Icon(LucideIcons.Zap, null, Modifier.size(14.dp))
+                else -> Text(name.take(1).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
             Text(
                 name,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(profile.summary, fontFamily = MonoFamily, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1)
+            Text(
+                profile.summary,
+                fontSize = 10.sp,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (pingRequested) PingLabel(ping)
-        Icon(LucideIcons.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        if (pingRequested) {
+            Spacer(Modifier.width(8.dp))
+            PingLabel(ping)
+        }
+        Icon(
+            LucideIcons.ChevronRight,
+            null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier
+                .padding(start = 6.dp, end = 12.dp)
+                .size(18.dp),
+        )
     }
 }
 
@@ -616,14 +597,14 @@ private fun PingLabel(ping: Long?) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Text(
-            if (ping == Pinger.FAILED) "—" else stringResource(R.string.ping_ms, ping),
-            fontFamily = MonoFamily,
-            fontSize = 13.sp,
-            color = colors.onSurfaceVariant,
-        )
-    }
+    Text(
+        if (ping == Pinger.FAILED) "—" else stringResource(R.string.ping_ms, ping),
+        fontFamily = MonoFamily,
+        fontSize = 12.sp,
+        color = if (ping == Pinger.FAILED) dot else colors.onSurface,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(dot.copy(alpha = 0.15f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
-

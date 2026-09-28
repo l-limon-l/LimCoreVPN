@@ -30,7 +30,8 @@ fun formatDuration(millis: Long): String {
 
 fun formatDate(epochSeconds: Long): String = SimpleDateFormat("dd.MM.yyyy", RU).format(Date(epochSeconds * 1000))
 
-fun formatUpdated(epochMillis: Long): String = SimpleDateFormat("dd.MM, HH:mm", RU).format(Date(epochMillis))
+/** "28.09.2026 17:39" */
+fun formatUpdatedFull(epochMillis: Long): String = SimpleDateFormat("dd.MM.yyyy HH:mm", RU).format(Date(epochMillis))
 
 /**
  * Splits a leading flag or other emoji ("🇫🇮 Финляндия", "🏳️ whitelist") off a server name.

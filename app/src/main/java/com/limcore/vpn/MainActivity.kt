@@ -187,7 +187,6 @@ class MainActivity : ComponentActivity() {
     private fun HomeContent(onOpenSettings: () -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val status by viewModel.status.collectAsStateWithLifecycle()
-        val traffic by viewModel.traffic.collectAsStateWithLifecycle()
         val pings by viewModel.pings.collectAsStateWithLifecycle()
         val collapsed by viewModel.collapsed.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
@@ -215,7 +214,6 @@ class MainActivity : ComponentActivity() {
 
         HomeScreen(
             status = status,
-            traffic = traffic,
             groups = groups,
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
