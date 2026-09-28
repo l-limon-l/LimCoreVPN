@@ -81,5 +81,6 @@ No emulator in the cloud container (no KVM): device testing is done by the user.
   running hev on the host needs an LD_PRELOAD shim mapping AF_INET6 to AF_INET (test only).
 - Happ (su.happ.proxyutility) is the reference for features/behaviour; study how it works,
   never copy its code.
-- Colors: design palette (dark + light) in `ui/theme/Theme.kt` (5 selectable themes + system
-  dynamic colors are planned).
+- Colors: neutral gray palettes (dark + light) in `ui/theme/Theme.kt`; the design PDF's green
+  was dropped at the user's request. Delay colors are semantic (`LocalPingColors`), not
+  theme-derived. 5 selectable themes + system dynamic colors are planned.

@@ -310,9 +310,9 @@ private fun AppIcon(app: InstalledApp) {
     }
 }
 
-/** Muted avatar tones from the design, picked by package name. */
+/** Neutral avatar tones, picked by package name. */
 private fun avatarColor(key: String): Color {
-    val palette = listOf(0xFF3D5A1E, 0xFF1F4D4A, 0xFF4A4F3A, 0xFF4E4032, 0xFF354E16, 0xFF2E4A55)
+    val palette = listOf(0xFF5F6368, 0xFF4A4A4A, 0xFF6B6B6B, 0xFF3F4448, 0xFF575757, 0xFF474C52)
     return Color(palette[Math.floorMod(key.hashCode(), palette.size)])
 }
 
