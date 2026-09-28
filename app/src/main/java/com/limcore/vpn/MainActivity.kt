@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -157,6 +158,14 @@ class MainActivity : ComponentActivity() {
         var pageValue by rememberSaveable { mutableStateOf<String?>(null) }
         val page = Page.parse(pageValue)
         val scanRequested by openScanner.collectAsStateWithLifecycle()
+        val homeRequested by openHome.collectAsStateWithLifecycle()
+        LaunchedEffect(homeRequested) {
+            if (homeRequested) {
+                openHome.value = false
+                route = null
+                pageValue = null
+            }
+        }
         LaunchedEffect(scanRequested) {
             if (scanRequested) {
                 openScanner.value = false
@@ -521,6 +530,10 @@ class MainActivity : ComponentActivity() {
 
     /** Links forwarded by [DeepLinkActivity] (and launcher intents carrying one). */
     private fun handleDeepLink(intent: Intent?) {
+        if (intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+            openHome.value = true
+            return
+        }
         val link = intent?.dataString ?: return
         handleText(link)
     }
@@ -556,6 +569,9 @@ class MainActivity : ComponentActivity() {
 
     /** Set by the scanner shortcut; the UI opens the scanner page. */
     private val openScanner = MutableStateFlow(false)
+
+    /** Back to the server list (long press on the Quick Settings tile). */
+    private val openHome = MutableStateFlow(false)
 
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
