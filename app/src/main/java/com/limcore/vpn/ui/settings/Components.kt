@@ -1,5 +1,18 @@
 package com.limcore.vpn.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,25 +129,32 @@ fun SectionTitle(text: String) {
  */
 @Composable
 fun SettingsGroup(content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val divider = colors.outlineVariant.copy(alpha = 0.45f)
+    DividedRows(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        content,
+    )
+}
+
+/** Rows stacked vertically with separators between them that start at the text. */
+@Composable
+private fun DividedRows(modifier: Modifier, content: @Composable () -> Unit) {
+    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     // Row boundaries from the last layout, read when drawing the separators.
     val boundaries = remember { FloatArrayHolder() }
     Layout(
         content = content,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainer)
-            .drawWithContent {
-                drawContent()
-                val inset = 20.dp.toPx()
-                val stroke = 1.dp.toPx()
-                boundaries.values.forEach { y ->
-                    drawLine(divider, Offset(inset, y), Offset(size.width, y), strokeWidth = stroke)
-                }
-            },
+        modifier = modifier.drawWithContent {
+            drawContent()
+            val inset = 20.dp.toPx()
+            val stroke = 1.dp.toPx()
+            boundaries.values.forEach { y ->
+                drawLine(divider, Offset(inset, y), Offset(size.width, y), strokeWidth = stroke)
+            }
+        },
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
         val height = placeables.sumOf { it.height }
@@ -148,6 +168,35 @@ fun SettingsGroup(content: @Composable () -> Unit) {
             }
             boundaries.values = lines
         }
+    }
+}
+
+/**
+ * Rows that a switch reveals: they slide open on a spring and fade in, and fold away
+ * when it's turned off. Used inside a [SettingsGroup].
+ */
+@Composable
+fun ExpandableRows(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) +
+            fadeIn(tween(220, delayMillis = 60)),
+        exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(140)),
+    ) {
+        DividedRows(Modifier.fillMaxWidth(), content)
+    }
+}
+
+/** Like [ExpandableRows] for whole blocks outside a group (titles, groups, hints). */
+@Composable
+fun ExpandableBlock(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) +
+            fadeIn(tween(220, delayMillis = 60)),
+        exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(140)),
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
     }
 }
 
@@ -221,7 +270,15 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
     RowContainer({ onChange(!checked) }) {
         RowTitle(title, subtitle, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            thumbContent = if (checked) {
+                { Icon(LucideIcons.Check, null, Modifier.size(SwitchDefaults.IconSize)) }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -233,7 +290,14 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: @Composab
         RowTitle(title, null, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label(selected), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                            (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(150)))
+                    },
+                    label = "choice",
+                ) { Text(label(it), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Spacer(Modifier.width(4.dp))
                 Icon(LucideIcons.ChevronsUpDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

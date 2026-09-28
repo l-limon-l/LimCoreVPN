@@ -116,7 +116,7 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
                 settings.resolveServer.set(it)
                 onChanged()
             }
-            if (resolve) {
+            ExpandableRows(resolve) {
                 ValueRow(stringResource(R.string.resolve_dns_domain), resolveDomain) { editing = VpnField.RESOLVE_DOMAIN }
                 ValueRow(stringResource(R.string.resolve_dns_ip), resolveIp) { editing = VpnField.RESOLVE_IP }
             }
