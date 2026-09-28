@@ -4,6 +4,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,18 +22,23 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Softens the edges of a scrolling list: what passes under them blurs more and more
- * (Android 13+) and fades out instead of being cut off sharply. [top] and [bottom]
- * (0…1) bring each edge in, e.g. only while the list can scroll that way.
+ * (Android 13+) and fades out instead of being cut off sharply. Each edge grows with how
+ * far the list can still scroll that way, so it's gone exactly when the list reaches its
+ * end, even after a fast fling.
  */
 @Composable
-fun Modifier.softEdges(top: Float, bottom: Float, height: Dp = 56.dp, blur: Dp = 12.dp): Modifier {
+fun Modifier.softEdges(list: LazyListState, height: Dp = 56.dp, blur: Dp = 12.dp): Modifier {
     val content = rememberGraphicsLayer()
     val progressive = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { ProgressiveBlur()::effect }.getOrNull() else null
     }
     return graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        val topEdge = height.toPx() * top
-        val bottomEdge = height.toPx() * bottom
+        // Read while drawing, so scrolling redraws without recomposing.
+        val band = height.toPx()
+        val top = (list.scrolledFromStart() / band).coerceIn(0f, 1f)
+        val bottom = (list.leftToEnd() / band).coerceIn(0f, 1f)
+        val topEdge = band * top
+        val bottomEdge = band * bottom
         if (topEdge < 1f && bottomEdge < 1f) {
             drawContent()
             return@drawWithContent
@@ -55,6 +61,18 @@ fun Modifier.softEdges(top: Float, bottom: Float, height: Dp = 56.dp, blur: Dp =
             blendMode = BlendMode.DstIn,
         )
     }
+}
+
+/** Pixels the list is scrolled from its start (at least a band's worth past the first item). */
+private fun LazyListState.scrolledFromStart(): Float =
+    if (firstVisibleItemIndex > 0) Float.MAX_VALUE else firstVisibleItemScrollOffset.toFloat()
+
+/** Pixels the list can still scroll towards its end. */
+private fun LazyListState.leftToEnd(): Float {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return 0f
+    if (last.index < info.totalItemsCount - 1) return Float.MAX_VALUE
+    return (last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).toFloat().coerceAtLeast(0f)
 }
 
 /**
