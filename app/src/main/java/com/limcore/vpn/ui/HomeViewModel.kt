@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.Pinger
@@ -43,8 +44,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val message: StateFlow<String?> = _message.asStateFlow()
 
     init {
-        // Providers can ask for fresh delays whenever the app is opened.
-        data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
+        viewModelScope.launch {
+            if (application.app.settings.subscriptionUpdateOnStart.value) {
+                _refreshing.value = data.value.subscriptions.map { it.id }.toSet()
+                SubscriptionUpdater.updateDue(application, force = true)
+                _refreshing.value = emptySet()
+            }
+            // Providers can ask for fresh delays whenever the app is opened.
+            data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
+        }
     }
 
     fun showMessage(text: String) {

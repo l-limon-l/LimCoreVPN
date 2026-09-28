@@ -17,7 +17,7 @@ import com.limcore.vpn.data.ThemeMode
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.TextInputDialog
 
-enum class SettingsRoute { MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS }
+enum class SettingsRoute { MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ }
 
 @Composable
 fun languageLabel(language: AppLanguage) = when (language) {
@@ -56,6 +56,8 @@ fun SettingsScreen(
     val autostart by settings.autostart.state.collectAsStateWithLifecycle()
     val ipMode by settings.ipMode.state.collectAsStateWithLifecycle()
     val allowLan by settings.allowLan.state.collectAsStateWithLifecycle()
+    val routing by settings.routing.state.collectAsStateWithLifecycle()
+    val routingName = routing.active?.name ?: stringResource(R.string.routing_none)
     var confirmReset by remember { mutableStateOf(false) }
 
     SettingsPage(stringResource(R.string.settings), onBack) {
@@ -74,6 +76,7 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_tunnel))
         SettingsGroup {
+            NavigationRow(stringResource(R.string.routing), routingName) { onOpen(SettingsRoute.ROUTING) }
             NavigationRow(stringResource(R.string.per_app_proxy), perAppModeLabel(perAppMode)) {
                 onOpen(SettingsRoute.PER_APP)
             }
@@ -105,6 +108,7 @@ fun SettingsScreen(
         SectionTitle(stringResource(R.string.section_advanced))
         SettingsGroup {
             NavigationRow(stringResource(R.string.vpn_settings)) { onOpen(SettingsRoute.VPN) }
+            NavigationRow(stringResource(R.string.subscriptions)) { onOpen(SettingsRoute.SUBSCRIPTIONS) }
             NavigationRow(stringResource(R.string.ping)) { onOpen(SettingsRoute.PING) }
             SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(R.string.allow_lan_main_hint)) {
                 settings.allowLan.set(it)
@@ -119,12 +123,14 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_other))
         SettingsGroup {
+            NavigationRow(stringResource(R.string.statistics)) { onOpen(SettingsRoute.STATISTICS) }
             NavigationRow(stringResource(R.string.logs)) { onOpen(SettingsRoute.LOGS) }
             NavigationRow(stringResource(R.string.reset_settings), danger = true) { confirmReset = true }
         }
 
         SectionTitle(stringResource(R.string.section_info))
         SettingsGroup {
+            NavigationRow("FAQ") { onOpen(SettingsRoute.FAQ) }
             NavigationRow(stringResource(R.string.url_schemes)) { onOpen(SettingsRoute.URL_SCHEMES) }
             NavigationRow(stringResource(R.string.about), appVersion, monoValue = true) { onOpen(SettingsRoute.ABOUT) }
         }

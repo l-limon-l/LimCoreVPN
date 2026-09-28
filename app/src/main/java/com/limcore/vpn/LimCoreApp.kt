@@ -4,6 +4,8 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.SubscriptionFetcher
+import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.xray.ConfigTweaks
 import com.limcore.vpn.xray.LocalProxy
@@ -15,12 +17,16 @@ class LimCoreApp : Application() {
         private set
     lateinit var settings: AppSettings
         private set
+    lateinit var stats: TrafficStats
+        private set
 
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
         settings = AppSettings(this)
+        stats = TrafficStats(File(filesDir, "traffic.json"))
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
+        SubscriptionUpdater.schedule(this)
     }
 }
 
@@ -31,6 +37,7 @@ class LimCoreApp : Application() {
 fun LimCoreApp.configTweaks(forDelayTest: Boolean = false) = ConfigTweaks(
     fragment = settings.fragment.value,
     mux = settings.mux.value,
+    routing = settings.routing.value.active,
     localProxy = if (forDelayTest || !settings.localProxy.value) {
         null
     } else {

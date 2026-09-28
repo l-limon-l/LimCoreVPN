@@ -3,6 +3,7 @@ package com.limcore.vpn.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,6 +63,7 @@ data class FragmentSettings(
 class AppSettings(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val all = mutableListOf<Pref<*>>()
+    private val json = Json { ignoreUnknownKeys = true }
 
     val language = enumPref("language", AppLanguage.AUTO)
     val theme = enumPref("theme", ThemeMode.SYSTEM)
@@ -136,6 +138,24 @@ class AppSettings(context: Context) {
 
     /** IPv4 networks kept outside the tunnel, one CIDR per line. */
     val excludedRoutes = stringPref("excluded_routes", "")
+
+    /** Update subscriptions in the background. */
+    val subscriptionAutoUpdate = boolPref("sub_auto_update", true)
+
+    /** Hours between background updates; 0 = the provider's profile-update-interval. */
+    val subscriptionIntervalHours = intPref("sub_interval_hours", 0)
+
+    /** Update subscriptions whenever the app is opened. */
+    val subscriptionUpdateOnStart = boolPref("sub_update_on_start", true)
+
+    /** Routing profiles and the active one (null = server config's routing only). */
+    val routing = Pref(
+        read = {
+            prefs.getString("routing", null)
+                ?.let { runCatching { json.decodeFromString<RoutingState>(it) }.getOrNull() } ?: RoutingState()
+        },
+        write = { putString("routing", json.encodeToString(RoutingState.serializer(), it)) },
+    )
 
     /** Reconnect after the device boots or the app updates if the VPN was on. */
     val autostart = boolPref("autostart", false)

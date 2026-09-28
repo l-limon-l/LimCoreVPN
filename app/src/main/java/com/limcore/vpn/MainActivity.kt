@@ -39,14 +39,18 @@ import com.limcore.vpn.ui.ServerGroup
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.ui.settings.AboutScreen
 import com.limcore.vpn.ui.settings.AppInfo
+import com.limcore.vpn.ui.settings.FaqScreen
+import com.limcore.vpn.ui.settings.StatisticsScreen
 import com.limcore.vpn.ui.settings.InboundsScreen
 import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
 import com.limcore.vpn.ui.settings.LanguageScreen
 import com.limcore.vpn.ui.settings.LogsScreen
 import com.limcore.vpn.ui.settings.PerAppScreen
 import com.limcore.vpn.ui.settings.PingSettingsScreen
+import com.limcore.vpn.ui.settings.RoutingScreen
 import com.limcore.vpn.ui.settings.SettingsRoute
 import com.limcore.vpn.ui.settings.SettingsScreen
+import com.limcore.vpn.ui.settings.SubscriptionSettingsScreen
 import com.limcore.vpn.ui.settings.UrlSchemesScreen
 import com.limcore.vpn.ui.settings.VpnSettingsScreen
 import com.limcore.vpn.ui.theme.LimCoreTheme
@@ -145,6 +149,10 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.ROUTING -> RoutingScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.SUBSCRIPTIONS -> SubscriptionSettingsScreen(settings, onBack)
+            SettingsRoute.STATISTICS -> StatisticsScreen(app.stats, onBack)
+            SettingsRoute.FAQ -> FaqScreen(onBack)
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
             SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, onBack)
             SettingsRoute.LOGS -> {
