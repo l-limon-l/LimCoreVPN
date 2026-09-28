@@ -1,6 +1,7 @@
 package com.limcore.vpn.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -89,8 +90,11 @@ fun isDarkTheme(mode: ThemeMode) = when (mode) {
 fun LimCoreTheme(mode: ThemeMode = ThemeMode.DARK, fontScale: Float = 1f, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val dark = isDarkTheme(mode)
-    MaterialTheme(colorScheme = if (dark) LimCoreDark else LimCoreLight) {
+    val scheme = if (dark) LimCoreDark else LimCoreLight
+    MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
+            // Text and icons outside a Surface/Scaffold would otherwise default to black.
+            LocalContentColor provides scheme.onBackground,
             LocalDensity provides Density(density.density, density.fontScale * fontScale),
             LocalPingColors provides if (dark) PingDark else PingLight,
             content = content,
