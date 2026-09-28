@@ -21,6 +21,10 @@ sealed interface ImportedServer {
         val json: String,
         val address: String,
         val port: Int,
+        /** Short note from the provider, e.g. "Wi-Fi / LTE" (Happ's meta.serverDescription). */
+        val description: String = "",
+        /** "VLESS · TCP · REALITY" of the first proxy outbound. */
+        val transport: String = "",
     ) : ImportedServer
 }
 
@@ -35,6 +39,8 @@ data class SubscriptionMeta(
     val supportUrl: String = "",
     val webPageUrl: String = "",
     val announce: String = "",
+    /** Provider asks to measure delays when the app is opened. */
+    val pingOnOpen: Boolean = false,
 )
 
 object SubscriptionParser {
@@ -42,6 +48,7 @@ object SubscriptionParser {
     private const val BOM = "\uFEFF"
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "wireguard", "socks", "http")
 
     /**
      * Parses a subscription body or pasted text: a JSON array/object of Xray configs,
@@ -73,13 +80,30 @@ object SubscriptionParser {
         }
         return configs.filter { "outbounds" in it }.mapIndexed { index, config ->
             val (address, port) = firstServer(config)
+            val proxy = firstProxyOutbound(config)
             ImportedServer.XrayJson(
                 name = config.string("remarks") ?: address.ifEmpty { "Config ${index + 1}" },
                 json = config.toString(),
                 address = address,
                 port = port,
+                description = ((config["meta"] as? JsonObject)?.string("serverDescription")).orEmpty(),
+                transport = proxy?.let(::transportOf).orEmpty(),
             )
         }
+    }
+
+    private fun firstProxyOutbound(config: JsonObject): JsonObject? =
+        config["outbounds"]?.jsonArray.orEmpty().filterIsInstance<JsonObject>().firstOrNull {
+            it.string("protocol") in PROXY_PROTOCOLS
+        }
+
+    private fun transportOf(outbound: JsonObject): String {
+        val stream = outbound["streamSettings"] as? JsonObject
+        return listOfNotNull(
+            outbound.string("protocol")?.uppercase(),
+            (stream?.string("network") ?: "tcp").uppercase().takeIf { outbound.string("protocol") != "shadowsocks" },
+            stream?.string("security")?.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
+        ).joinToString(" · ")
     }
 
     /** Address of the first proxy outbound, used for latency tests. */
@@ -117,6 +141,7 @@ object SubscriptionParser {
             supportUrl = h["support-url"].orEmpty(),
             webPageUrl = h["profile-web-page-url"].orEmpty(),
             announce = h["announce"]?.let(::decodeTitle).orEmpty(),
+            pingOnOpen = h["subscription-ping-onopen-enabled"]?.trim() == "1",
         )
     }
 

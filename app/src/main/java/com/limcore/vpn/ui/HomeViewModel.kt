@@ -41,6 +41,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    init {
+        // Providers can ask for fresh delays whenever the app is opened.
+        data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
+    }
+
     fun showMessage(text: String) {
         _message.value = text
     }

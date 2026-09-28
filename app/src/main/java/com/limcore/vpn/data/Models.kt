@@ -56,19 +56,23 @@ data class Profile(
     /** Server used for latency tests; empty if unknown. */
     val address: String = outbound?.address.orEmpty(),
     val port: Int = outbound?.port ?: 0,
+    /** Provider's note shown under the name, e.g. "Wi-Fi / LTE". */
+    val description: String = "",
+    /** Protocol summary of a JSON config's first proxy outbound. */
+    val transport: String = "",
 ) {
     val isBalancer: Boolean
         get() = xrayJson != null && "\"balancers\"" in xrayJson
 
-    /** "VLESS · TCP · REALITY" style summary. */
+    /** Provider's description, or a "VLESS · TCP · REALITY" style summary. */
     val summary: String
-        get() = outbound?.let { o ->
+        get() = description.ifEmpty { null } ?: outbound?.let { o ->
             listOfNotNull(
                 o.protocol.label.uppercase(),
                 o.network.uppercase().takeIf { o.protocol != Protocol.SHADOWSOCKS },
                 o.security.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
             ).joinToString(" · ")
-        } ?: if (isBalancer) "XRAY · BALANCER" else "XRAY JSON"
+        } ?: transport.ifEmpty { null } ?: "XRAY JSON"
 }
 
 @Serializable
@@ -88,6 +92,7 @@ data class Subscription(
     val supportUrl: String = "",
     val webPageUrl: String = "",
     val announce: String = "",
+    val pingOnOpen: Boolean = false,
 )
 
 /** Everything the app persists. */

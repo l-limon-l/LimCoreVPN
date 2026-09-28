@@ -40,6 +40,19 @@ class SubscriptionParserTest {
     }
 
     @Test
+    fun `reads provider description and transport of json configs`() {
+        val body = """
+            [{"remarks": "🇪🇺 Автовыбор", "meta": {"serverDescription": "Wi-Fi / LTE"},
+              "outbounds": [{"tag": "proxy", "protocol": "vless",
+                "settings": {"vnext": [{"address": "a.example.com", "port": 443, "users": []}]},
+                "streamSettings": {"network": "xhttp", "security": "tls"}}]}]
+        """.trimIndent()
+        val server = SubscriptionParser.parse(body).single() as ImportedServer.XrayJson
+        assertEquals("Wi-Fi / LTE", server.description)
+        assertEquals("VLESS · XHTTP · TLS", server.transport)
+    }
+
+    @Test
     fun `reads subscription headers`() {
         val meta = SubscriptionParser.parseMeta(
             mapOf(
@@ -47,8 +60,12 @@ class SubscriptionParserTest {
                 "profile-title" to "base64:" + Base64.getEncoder().encodeToString("Мой VPN".toByteArray()),
                 "profile-update-interval" to "2",
                 "support-url" to "https://t.me/support",
+                "announce" to "base64:" + Base64.getEncoder().encodeToString("id: 4711".toByteArray()),
+                "subscription-ping-onopen-enabled" to "1",
             ),
         )
+        assertEquals("id: 4711", meta.announce)
+        assertTrue(meta.pingOnOpen)
         assertEquals("Мой VPN", meta.title)
         assertEquals(100L, meta.upload)
         assertEquals(200L, meta.download)

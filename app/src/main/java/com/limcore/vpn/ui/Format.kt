@@ -32,15 +32,18 @@ fun formatDate(epochSeconds: Long): String = SimpleDateFormat("dd.MM.yyyy", RU).
 
 fun formatUpdated(epochMillis: Long): String = SimpleDateFormat("dd.MM, HH:mm", RU).format(Date(epochMillis))
 
-/** Splits a leading flag emoji (two regional indicators) off a server name. */
+/**
+ * Splits a leading flag or other emoji ("🇫🇮 Финляндия", "🏳️ whitelist") off a server name.
+ * Names that start with an emoji used as decoration (⚡️) keep it.
+ */
 fun splitFlag(name: String): Pair<String?, String> {
     val trimmed = name.trim()
-    if (trimmed.length >= 4 && isRegionalIndicator(trimmed.codePointAt(0)) &&
-        isRegionalIndicator(trimmed.codePointAt(2))
-    ) {
-        return trimmed.substring(0, 4) to trimmed.substring(4).trim()
-    }
-    return null to trimmed
+    if (trimmed.isEmpty()) return null to trimmed
+    val iterator = java.text.BreakIterator.getCharacterInstance()
+    iterator.setText(trimmed)
+    val end = iterator.next()
+    val first = trimmed.substring(0, end)
+    val codePoint = first.codePointAt(0)
+    val isFlag = codePoint in 0x1F1E6..0x1F1FF || codePoint in 0x1F3F3..0x1F3F4
+    return if (isFlag && end < trimmed.length) first to trimmed.substring(end).trim() else null to trimmed
 }
-
-private fun isRegionalIndicator(codePoint: Int) = codePoint in 0x1F1E6..0x1F1FF
