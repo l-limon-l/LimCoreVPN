@@ -50,8 +50,6 @@
     <string name="section_other">Другое</string>
     <string name="section_info">Информация</string>
     <string name="section_device">Устройство</string>
-    <string name="section_notifications">Уведомления</string>
-    <string name="section_text">Текст</string>
 
     <string name="language">Язык</string>
     <string name="app_language">Язык приложения</string>
@@ -63,7 +61,7 @@
     <string name="theme_light">Светлая</string>
     <string name="interface_settings">Настройки интерфейса</string>
     <string name="speed_in_notification">Отображение скорости</string>
-    <string name="speed_in_notification_hint">Текущая скорость в уведомлении</string>
+    <string name="speed_in_notification_hint">Показывать текущую скорость в уведомлении. Значок будет меняться в зависимости от трафика.</string>
     <string name="font_size">Размер шрифта</string>
     <string name="font_small">Маленький</string>
     <string name="font_normal">Нормальный</string>
@@ -152,18 +150,10 @@
     <string name="auto">Авто</string>
     <string name="invalid_value">Неверное значение</string>
     <string name="vpn_settings">Настройки VPN</string>
-    <string name="section_interface_vpn">VPN-интерфейс</string>
-    <string name="section_routes">Маршруты</string>
     <string name="mtu">MTU</string>
-    <string name="mtu_hint">Авто: 8500 с hev-socks5-tunnel, 1500 с Xray TUN</string>
     <string name="mtu_dialog_hint">1280–9000, пусто — авто</string>
     <string name="vpn_dns">DNS-сервер</string>
-    <string name="vpn_dns_hint">Сообщается приложениям; запросы обрабатывает конфигурация сервера</string>
-    <string name="bypass_lan">Обход локальной сети</string>
-    <string name="bypass_lan_hint">Роутер, принтеры и другие локальные устройства доступны напрямую</string>
     <string name="excluded_routes">Исключённые маршруты</string>
-    <string name="excluded_routes_hint">IPv4-сети в обход VPN</string>
-    <string name="excluded_routes_dialog_hint">По одной на строку, например 203.0.113.0/24</string>
     <string name="ip_mode">Предпочтительный тип IP</string>
     <string name="ip_mode_v4">IPv4</string>
     <string name="ip_mode_dual">IPv4 + IPv6</string>
@@ -361,4 +351,25 @@
     <string name="full_reset">Полный сброс приложения</string>
     <string name="full_reset_confirm">Удалить все данные приложения?</string>
     <string name="full_reset_hint">Подписки, серверы, профили маршрутизации и настройки будут удалены, приложение закроется.</string>
+    <string name="use_local_dns">Использовать локальную DNS</string>
+    <string name="local_dns_port">Локальный порт DNS</string>
+    <string name="dns_from_json">Использовать DNS из JSON</string>
+    <string name="sniffing">Анализ пакетов</string>
+    <string name="resolve_server">Включить резолвинг сервера</string>
+    <string name="resolve_dns_domain">DNS domain</string>
+    <string name="resolve_dns_ip">DNS ip</string>
+    <string name="vpn_settings_warning">Эти настройки не следует изменять, если вы полностью не понимаете их назначение.</string>
+    <string name="background_settings">Фоновые настройки</string>
+    <string name="background_activity">Фоновая активность</string>
+    <string name="background_restricted">В настройках приложения есть ограничение на фоновую активность, пожалуйста, измените настройки на «Без ограничений».</string>
+    <string name="background_ok">Фоновая активность не ограничена.</string>
+    <string name="excluded_add_private">Добавить приватный</string>
+    <string name="excluded_clear_all">Очистить всё</string>
+    <string name="excluded_export">Экспортировать</string>
+    <string name="excluded_import">Импортировать</string>
+    <string name="excluded_ip">IP адрес</string>
+    <string name="excluded_ip_hint">Введите действительный IPv4-адрес или сеть, например 203.0.113.0/24. Трафик к ним идёт в обход VPN.</string>
+    <string name="excluded_empty">Нет исключённых маршрутов</string>
+    <string name="live_updates">Включить Live Update уведомления</string>
+    <string name="live_updates_hint">Android 16+: подключение показывается значком-чипом в строке состояния.</string>
 </resources>

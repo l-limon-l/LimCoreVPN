@@ -115,6 +115,11 @@ object ProviderHeaders {
         settings.httpUser.update(text("http-auth-user"), affectsTunnel = true)
         settings.httpPassword.update(text("http-auth-password"), affectsTunnel = true)
         settings.localHttp.update(bool("inbound-http-enable"), affectsTunnel = true)
+        settings.dnsFromJson.update(bool("dns-from-json-enable"), affectsTunnel = true)
+        settings.sniffing.update(bool("sniffing-enable"), affectsTunnel = true)
+        settings.resolveServer.update(bool("server-address-resolve-enable"), affectsTunnel = true)
+        settings.resolveDnsDomain.update(text("server-address-resolve-dns-domain")?.takeIf { it.startsWith("https://") })
+        settings.resolveDnsIp.update(text("server-address-resolve-dns-ip"))
         settings.mux.update(bool("mux-enable"), affectsTunnel = true)
 
         val fragment = settings.fragment.value

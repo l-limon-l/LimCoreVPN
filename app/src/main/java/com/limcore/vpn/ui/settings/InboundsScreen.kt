@@ -253,26 +253,3 @@ private fun AuthHint(auth: InboundAuth, protocol: String, port: Int) {
         },
     )
 }
-
-/** Title with its value on the right, as Happ lays out ports and credentials; dimmed when [onClick] is null. */
-@Composable
-private fun ValueRow(title: String, value: String, onClick: (() -> Unit)?) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceContainer)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            fontSize = 16.sp,
-            color = if (onClick != null) colors.onSurface else colors.onSurface.copy(alpha = 0.45f),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(value, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}

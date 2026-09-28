@@ -84,7 +84,7 @@ class AppSettings(context: Context) {
     val fontSize = enumPref("font_size", FontSize.NORMAL)
 
     /** Show current speed in the VPN notification. */
-    val speedInNotification = boolPref("speed_in_notification", true)
+    val speedInNotification = boolPref("speed_in_notification", false)
 
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.
@@ -93,6 +93,24 @@ class AppSettings(context: Context) {
     val xrayTun = boolPref("xray_tun", false)
 
     val connectionMode = enumPref("connection_mode", ConnectionMode.VPN)
+
+    /** Local DNS: Xray takes the tunnel's DNS queries and also listens on [localDnsPort]. */
+    val localDns = boolPref("local_dns", false)
+    val localDnsPort = intPref("local_dns_port", 10853)
+
+    /** The VPN interface announces the first DNS server of a JSON config instead of [vpnDns]. */
+    val dnsFromJson = boolPref("dns_from_json", false)
+
+    /** Sniffing of the tunnel inbound (domains from TLS/HTTP for routing). */
+    val sniffing = boolPref("sniffing", true)
+
+    /** Resolve server domains over DoH before connecting (against poisoned system DNS). */
+    val resolveServer = boolPref("resolve_server", false)
+    val resolveDnsDomain = stringPref("resolve_dns_domain", "https://cloudflare-dns.com/dns-query")
+    val resolveDnsIp = stringPref("resolve_dns_ip", "1.1.1.1")
+
+    /** Android 16 Live Updates: the connection notification is promoted to the status bar chip. */
+    val liveUpdates = boolPref("live_updates", false)
 
     /** Xray log level written to the Logs screen (one of [LOG_LEVELS]). */
     val coreLogLevel = stringPref("core_log_level", "info")

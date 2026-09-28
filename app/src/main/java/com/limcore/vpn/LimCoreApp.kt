@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import com.limcore.vpn.data.RoutingProfile
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
@@ -48,6 +49,7 @@ class LimCoreApp : Application() {
         stats = TrafficStats(File(filesDir, "traffic.json"))
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
         repository.onProviderHeaders = ::applyProviderHeaders
+        migrateBypassLan()
         SubscriptionUpdater.schedule(this)
     }
 }
@@ -78,6 +80,14 @@ fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
         runCatching { GeoFiles.download(this@fetchGeoFiles, profile, settings.geoUserAgent.value) }
             .onFailure { AppLog.e("geo files of ${profile.name}", it) }
     }
+}
+
+/** "Bypass LAN" became Happ's "Add private" of the excluded routes: move its networks there. */
+private fun LimCoreApp.migrateBypassLan() {
+    if (!settings.bypassLan.value) return
+    val current = settings.excludedRoutes.value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    settings.excludedRoutes.set((current + Ipv4Routes.LAN.map { it.toString() }).distinct().joinToString("\n"))
+    settings.bypassLan.set(false)
 }
 
 /** App-wide settings and the routing profile a provider sends with a subscription. */
@@ -114,6 +124,8 @@ private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: Su
 fun LimCoreApp.configTweaks(profile: Profile? = null, forDelayTest: Boolean = false) = ConfigTweaks(
     fragment = settings.fragment.value,
     mux = settings.mux.value,
+    sniffing = forDelayTest || settings.sniffing.value,
+    localDnsPort = if (!forDelayTest && settings.localDns.value) settings.localDnsPort.value else null,
     routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
     localProxy = if (forDelayTest) {
         null
