@@ -104,3 +104,14 @@ func DownlinkTotal() int64 {
 	}
 	return current.stats.downlink()
 }
+
+// OutboundTotal returns bytes sent and received through the outbound with this tag since
+// start (0 if the config doesn't count outbound traffic).
+func OutboundTotal(tag string) int64 {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil {
+		return 0
+	}
+	return current.stats.outbound(tag)
+}

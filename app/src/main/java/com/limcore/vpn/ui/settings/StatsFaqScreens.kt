@@ -31,6 +31,14 @@ import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.formatBytes
+import com.limcore.vpn.ui.formatSpeed
+import android.os.SystemClock
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
@@ -43,10 +51,34 @@ fun StatisticsScreen(stats: TrafficStats, onBack: () -> Unit) {
     var confirmReset by remember { mutableStateOf(false) }
     val summary = TrafficStats.summarize(days)
 
+    val traffic by VpnController.trafficFlow.collectAsStateWithLifecycle()
+    val direct by VpnController.directFlow.collectAsStateWithLifecycle()
+    // Ticks the connection time.
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(status.state) {
+        while (status.state == VpnState.CONNECTED) {
+            now = SystemClock.elapsedRealtime()
+            delay(1000)
+        }
+    }
+
     SettingsPage(stringResource(R.string.statistics), onBack) {
+        // Happ's statistics of the running connection.
         if (status.state == VpnState.CONNECTED) {
             SectionTitle(stringResource(R.string.stats_session))
-            SettingsGroup { TrafficRow(status.profileName.orEmpty(), session) }
+            SettingsGroup {
+                ValueRow(stringResource(R.string.stats_server), status.profileName.orEmpty(), onClick = null)
+                ValueRow(stringResource(R.string.stats_start_time), formatTime(status.startedAt), onClick = null)
+                ValueRow(stringResource(R.string.stats_connect_time), formatDuration(now - status.connectedSince), onClick = null)
+                ValueRow(stringResource(R.string.stats_download), formatSpeed(traffic.download), onClick = null)
+                ValueRow(stringResource(R.string.stats_upload), formatSpeed(traffic.upload), onClick = null)
+                ValueRow(
+                    stringResource(R.string.stats_proxy_usage),
+                    formatBytes((session.total - direct).coerceAtLeast(0)),
+                    onClick = null,
+                )
+                ValueRow(stringResource(R.string.stats_direct_usage), formatBytes(direct), onClick = null)
+            }
         }
         SectionTitle(stringResource(R.string.stats_traffic))
         SettingsGroup {
@@ -153,4 +185,14 @@ fun FaqScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+private fun formatTime(millis: Long): String =
+    if (millis <= 0) "—" else SimpleDateFormat("HH:mm:ss dd.MM", Locale.getDefault()).format(Date(millis))
+
+/** 1:02:03 or 2:03. */
+private fun formatDuration(millis: Long): String {
+    val total = (millis / 1000).coerceAtLeast(0)
+    val (h, m, sec) = Triple(total / 3600, total / 60 % 60, total % 60)
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }

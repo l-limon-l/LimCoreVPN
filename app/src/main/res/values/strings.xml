@@ -386,4 +386,11 @@
     <string name="as_in_settings">As in settings</string>
     <string name="sub_updated_notification">%1$s updated</string>
     <string name="sub_update_channel">Subscription updates</string>
+    <string name="stats_server">Server</string>
+    <string name="stats_start_time">Start time</string>
+    <string name="stats_connect_time">Connect time</string>
+    <string name="stats_download">Download</string>
+    <string name="stats_upload">Upload</string>
+    <string name="stats_proxy_usage">Proxy data usage</string>
+    <string name="stats_direct_usage">Direct data usage</string>
 </resources>

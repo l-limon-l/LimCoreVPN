@@ -699,6 +699,17 @@ object XrayConfigBuilder {
     private fun statsPolicy() = buildJsonObject {
         put("statsInboundUplink", true)
         put("statsInboundDownlink", true)
+        // Per-outbound counters split the statistics into proxy and direct traffic.
+        put("statsOutboundUplink", true)
+        put("statsOutboundDownlink", true)
+    }
+
+    /** Tags of outbounds that send traffic straight to the internet (freedom), not the fragment helper. */
+    fun directOutboundTags(configJson: String): List<String> {
+        val config = runCatching { Json.parseToJsonElement(configJson).jsonObject }.getOrNull() ?: return emptyList()
+        return (config["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .filter { it.string("protocol") == "freedom" && it.string("tag") != FRAGMENT_TAG }
+            .mapNotNull { it.string("tag") }
     }
 
     private fun localInbound(inbound: LocalInbound, sniffing: JsonObject? = null, userLevel: Int = 0) = buildJsonObject {

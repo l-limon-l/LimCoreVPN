@@ -57,6 +57,7 @@ func CheckConfig(configJSON string) error {
 
 type trafficStats struct {
 	up, down stats.Counter
+	manager  stats.Manager
 }
 
 func (t *trafficStats) bind(inst *core.Instance) {
@@ -67,8 +68,23 @@ func (t *trafficStats) bind(inst *core.Instance) {
 	if !ok {
 		return
 	}
+	t.manager = manager
 	t.up = manager.GetCounter(tunUplinkCounter)
 	t.down = manager.GetCounter(tunDownlinkCounter)
+}
+
+// outbound sums both directions of an outbound's counters (policy statsOutbound*).
+func (t *trafficStats) outbound(tag string) int64 {
+	if t.manager == nil {
+		return 0
+	}
+	var sum int64
+	for _, direction := range []string{"uplink", "downlink"} {
+		if c := t.manager.GetCounter("outbound>>>" + tag + ">>>traffic>>>" + direction); c != nil {
+			sum += c.Value()
+		}
+	}
+	return sum
 }
 
 func (t *trafficStats) uplink() int64 {

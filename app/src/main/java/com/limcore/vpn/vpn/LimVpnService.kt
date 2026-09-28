@@ -56,6 +56,9 @@ class LimVpnService : VpnService() {
     private var tunMode = false
     private var tunDns = ""
 
+    /** Freedom outbounds of the running config, counted as direct traffic in the statistics. */
+    private var directTags: List<String> = emptyList()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             disconnect()
@@ -75,6 +78,7 @@ class LimVpnService : VpnService() {
     private fun connect(profile: Profile) {
         connectJob?.cancel()
         VpnController.status.value = VpnStatus(VpnState.CONNECTING, profile.id, profile.name)
+        VpnController.direct.value = 0
         connectJob = scope.launch {
             try {
                 CoreEnvironment.prepare(this@LimVpnService)
@@ -97,6 +101,7 @@ class LimVpnService : VpnService() {
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                     level = app.settings.coreLogLevel.value,
                 )
+                directTags = XrayConfigBuilder.directOutboundTags(built)
                 if (proxyOnly) {
                     // Happ's proxy mode: no VPN interface, apps connect to the local inbounds.
                     closeTunnel()
@@ -146,6 +151,7 @@ class LimVpnService : VpnService() {
         app.settings.wasConnected.set(true)
         VpnController.status.value = VpnStatus(
             VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
+            startedAt = System.currentTimeMillis(),
         )
         startTrafficMonitor(profile.name)
     }
@@ -245,6 +251,7 @@ class LimVpnService : VpnService() {
                 lastDown = down
                 VpnController.traffic.value = traffic
                 VpnController.session.value = TrafficAmount(upload = up, download = down)
+                VpnController.direct.value = directTags.sumOf { Libcore.outboundTotal(it) }
                 app.stats.add(traffic.upload, traffic.download)
                 if (app.settings.speedInNotification.value) {
                     notificationManager.notify(
