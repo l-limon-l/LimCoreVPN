@@ -28,6 +28,9 @@ import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.ThemeMode
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
+import com.limcore.vpn.ui.morph.MorphIcon
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.xray.XrayConfigBuilder
 
@@ -88,8 +91,17 @@ fun SettingsScreen(
     val routingName = routing.active?.name ?: stringResource(R.string.routing_none)
     var editing by remember { mutableStateOf<Field?>(null) }
     val copied = stringResource(R.string.copied)
+    // What was copied last: its copy mark turns into a tick for a moment.
+    var justCopied by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(justCopied) {
+        if (justCopied != null) {
+            delay(1400)
+            justCopied = null
+        }
+    }
     val copy: (String) -> Unit = { text ->
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", text))
+        justCopied = text
         onMessage(copied)
     }
     fun setFragment(value: FragmentSettings) {
@@ -210,12 +222,12 @@ fun SettingsScreen(
                 val ip = remember { lanAddresses().firstOrNull().orEmpty() }
                 ValueRow(stringResource(R.string.current_ip), ip.ifEmpty { "—" }) { if (ip.isNotEmpty()) copy(ip) }
                 if (socks) {
-                    ValueRow(stringResource(R.string.socks_port), socksPort.toString(), trailing = { CopyMark() }) {
+                    ValueRow(stringResource(R.string.socks_port), socksPort.toString(), trailing = { CopyMark(justCopied == socksPort.toString()) }) {
                         copy(socksPort.toString())
                     }
                 }
                 if (http) {
-                    ValueRow(stringResource(R.string.http_port), httpPort.toString(), trailing = { CopyMark() }) {
+                    ValueRow(stringResource(R.string.http_port), httpPort.toString(), trailing = { CopyMark(justCopied == httpPort.toString()) }) {
                         copy(httpPort.toString())
                     }
                 }
@@ -301,8 +313,8 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun CopyMark() {
-    Icon(LucideIcons.Copy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun CopyMark(done: Boolean) {
+    MorphIcon(if (done) LucideIcons.Check else LucideIcons.Copy, null, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private enum class Field { FRAG_LENGTH, FRAG_INTERVAL, FRAG_SPLIT, NOISE_PACKET, NOISE_DELAY, MUX_TCP, MUX_XUDP, TUN_MTU }
