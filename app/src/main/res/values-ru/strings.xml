@@ -353,4 +353,12 @@
     <string name="export_json">Копировать JSON</string>
     <string name="routing_name_taken">Профиль с таким именем уже существует</string>
     <string name="routing_off">Маршрутизация выключена</string>
+    <string name="connection_mode">Режим</string>
+    <string name="mode_vpn">VPN</string>
+    <string name="mode_proxy">Только прокси</string>
+    <string name="mode_proxy_hint">Только прокси: VPN не создаётся. Приложения с поддержкой прокси подключаются к порту SOCKS5 из Inbounds (по умолчанию 127.0.0.1:10808) и, если он включён, к HTTP.</string>
+    <string name="core_log_level">Логи ядра</string>
+    <string name="full_reset">Полный сброс приложения</string>
+    <string name="full_reset_confirm">Удалить все данные приложения?</string>
+    <string name="full_reset_hint">Подписки, серверы, профили маршрутизации и настройки будут удалены, приложение закроется.</string>
 </resources>

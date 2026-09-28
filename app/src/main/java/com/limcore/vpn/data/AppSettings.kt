@@ -14,6 +14,9 @@ enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 enum class FontSize(val scale: Float) { SMALL(0.9f), NORMAL(1f), LARGE(1.15f) }
 
+/** VPN: a tunnel for all (or chosen) apps. PROXY: only local SOCKS/HTTP inbounds, no VPN (Happ's proxy mode). */
+enum class ConnectionMode { VPN, PROXY }
+
 /** Which apps go through the tunnel. */
 enum class PerAppMode {
     /** All apps. */
@@ -88,6 +91,11 @@ class AppSettings(context: Context) {
      * false (default, like Happ): hev-socks5-tunnel feeds Xray's local SOCKS inbound.
      */
     val xrayTun = boolPref("xray_tun", false)
+
+    val connectionMode = enumPref("connection_mode", ConnectionMode.VPN)
+
+    /** Xray log level written to the Logs screen (one of [LOG_LEVELS]). */
+    val coreLogLevel = stringPref("core_log_level", "info")
 
     val perAppMode = enumPref("per_app_mode", PerAppMode.OFF)
     val perAppPackages = Pref(
@@ -249,5 +257,6 @@ class AppSettings(context: Context) {
 
     companion object {
         const val DEFAULT_PING_URL = "https://www.gstatic.com/generate_204"
+        val LOG_LEVELS = listOf("none", "error", "warning", "info", "debug")
     }
 }

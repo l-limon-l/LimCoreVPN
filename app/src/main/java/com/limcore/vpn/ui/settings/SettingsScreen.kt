@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.ConnectionMode
 import com.limcore.vpn.data.FragmentSettings
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
@@ -46,7 +47,11 @@ fun SettingsScreen(
     onOpen: (SettingsRoute) -> Unit,
     onBack: () -> Unit,
     onSettingsChanged: () -> Unit,
+    onFullReset: () -> Unit,
 ) {
+    val connectionMode by settings.connectionMode.state.collectAsStateWithLifecycle()
+    val logLevel by settings.coreLogLevel.state.collectAsStateWithLifecycle()
+    var confirmFullReset by remember { mutableStateOf(false) }
     val language by settings.language.state.collectAsStateWithLifecycle()
     val theme by settings.theme.state.collectAsStateWithLifecycle()
     val perAppMode by settings.perAppMode.state.collectAsStateWithLifecycle()
@@ -76,6 +81,16 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_tunnel))
         SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.connection_mode),
+                options = ConnectionMode.entries,
+                selected = connectionMode,
+                label = { stringResource(if (it == ConnectionMode.VPN) R.string.mode_vpn else R.string.mode_proxy) },
+                onSelect = {
+                    settings.connectionMode.set(it)
+                    onSettingsChanged()
+                },
+            )
             NavigationRow(stringResource(R.string.routing), routingName) { onOpen(SettingsRoute.ROUTING) }
             NavigationRow(stringResource(R.string.per_app_proxy), perAppModeLabel(perAppMode)) {
                 onOpen(SettingsRoute.PER_APP)
@@ -125,7 +140,21 @@ fun SettingsScreen(
         SettingsGroup {
             NavigationRow(stringResource(R.string.statistics)) { onOpen(SettingsRoute.STATISTICS) }
             NavigationRow(stringResource(R.string.logs)) { onOpen(SettingsRoute.LOGS) }
+            ChoiceRow(
+                title = stringResource(R.string.core_log_level),
+                options = AppSettings.LOG_LEVELS,
+                selected = logLevel,
+                label = { it },
+                onSelect = {
+                    settings.coreLogLevel.set(it)
+                    onSettingsChanged()
+                },
+            )
             NavigationRow(stringResource(R.string.reset_settings), danger = true) { confirmReset = true }
+            NavigationRow(stringResource(R.string.full_reset), danger = true) { confirmFullReset = true }
+        }
+        if (connectionMode == ConnectionMode.PROXY) {
+            HintText(stringResource(R.string.mode_proxy_hint))
         }
 
         SectionTitle(stringResource(R.string.section_info))
@@ -134,6 +163,19 @@ fun SettingsScreen(
             NavigationRow(stringResource(R.string.url_schemes)) { onOpen(SettingsRoute.URL_SCHEMES) }
             NavigationRow(stringResource(R.string.about), appVersion, monoValue = true) { onOpen(SettingsRoute.ABOUT) }
         }
+    }
+
+    if (confirmFullReset) {
+        ConfirmDialog(
+            title = stringResource(R.string.full_reset_confirm),
+            text = stringResource(R.string.full_reset_hint),
+            confirmLabel = R.string.reset,
+            onConfirm = {
+                confirmFullReset = false
+                onFullReset()
+            },
+            onDismiss = { confirmFullReset = false },
+        )
     }
 
     if (confirmReset) {

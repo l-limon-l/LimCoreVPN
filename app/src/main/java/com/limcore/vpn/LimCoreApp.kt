@@ -21,7 +21,9 @@ import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.xray.ConfigTweaks
+import com.limcore.vpn.xray.LocalInbound
 import com.limcore.vpn.xray.LocalProxy
+import com.limcore.vpn.data.ConnectionMode
 import com.limcore.vpn.xray.ProxyInbound
 import com.limcore.vpn.xray.XrayConfigBuilder
 import com.limcore.vpn.data.InboundAuth
@@ -113,8 +115,30 @@ fun LimCoreApp.configTweaks(profile: Profile? = null, forDelayTest: Boolean = fa
     fragment = settings.fragment.value,
     mux = settings.mux.value,
     routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
-    localProxy = if (forDelayTest) null else localProxy(profile),
+    localProxy = if (forDelayTest) {
+        null
+    } else {
+        // In proxy-only mode the SOCKS inbound is the core's main inbound (see proxyModeInbound).
+        localProxy(profile)?.let { proxy -> if (proxyMode) proxy.copy(socks = null).takeIf { it.http != null } else proxy }
+    },
 )
+
+val LimCoreApp.proxyMode: Boolean get() = settings.connectionMode.value == ConnectionMode.PROXY
+
+/** The main inbound in proxy-only mode: the SOCKS port and authorization from Settings → Inbounds. */
+fun LimCoreApp.proxyModeInbound(profile: Profile?): LocalInbound.Proxy {
+    val s = settings
+    val (user, password) = when (s.socksAuth.value) {
+        InboundAuth.DISABLED -> "" to ""
+        InboundAuth.MANUAL -> s.socksUser.value to s.socksPassword.value
+        InboundAuth.AUTO -> autoProxyCredentials()
+        InboundAuth.FROM_JSON -> profile?.xrayJson?.let { XrayConfigBuilder.jsonInboundAccount(it, "socks") } ?: ("" to "")
+    }
+    return LocalInbound.Proxy(s.localSocksPort.value, s.allowLan.value, user, password)
+}
+
+/** Whether connecting still needs the user's VPN consent (never in proxy-only mode). */
+fun android.content.Context.needsVpnConsent(): Boolean = !app.proxyMode && android.net.VpnService.prepare(this) != null
 
 /** The SOCKS/HTTP inbounds from Settings → Inbounds with their authorization resolved. */
 private fun LimCoreApp.localProxy(profile: Profile?): LocalProxy? {

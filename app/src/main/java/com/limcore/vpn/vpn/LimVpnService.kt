@@ -16,6 +16,8 @@ import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
+import com.limcore.vpn.proxyMode
+import com.limcore.vpn.proxyModeInbound
 import com.limcore.vpn.withAppLanguage
 import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.IpMode
@@ -75,15 +77,29 @@ class LimVpnService : VpnService() {
                 CoreEnvironment.prepare(this@LimVpnService)
                 AppLog.resetXrayLogs()
                 AppLog.i("connecting: ${profile.name} (${profile.summary}), Xray ${Libcore.xrayVersion()}")
+                val proxyOnly = app.proxyMode
                 val xrayTun = app.settings.xrayTun.value
-                val inbound = if (xrayTun) LocalInbound.Tun else newSocksInbound()
+                val inbound = when {
+                    proxyOnly -> app.proxyModeInbound(profile)
+                    xrayTun -> LocalInbound.Tun
+                    else -> newSocksInbound()
+                }
                 val tweaks = app.configTweaks(profile)
                 CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
                 val config = XrayConfigBuilder.withLogs(
                     XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks),
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
+                    level = app.settings.coreLogLevel.value,
                 )
+                if (proxyOnly) {
+                    // Happ's proxy mode: no VPN interface, apps connect to the local inbounds.
+                    closeTunnel()
+                    Libcore.start(config, -1)
+                    AppLog.i("proxy only: socks ${(inbound as LocalInbound.Proxy).port}")
+                    onConnected(profile)
+                    return@launch
+                }
                 // Reconnects (server switch) keep the interface only if the mode is unchanged.
                 if (tun != null && tunMode != xrayTun) closeTunnel()
                 val mtu = app.settings.vpnMtu.value.takeIf { it in 1280..9000 }
@@ -101,12 +117,7 @@ class LimVpnService : VpnService() {
                     check(HevTunnel.start(hevConfig, fd.fd)) { "hev-socks5-tunnel failed to start" }
                 }
                 AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
-                AppLog.i("connected: ${profile.name}")
-                app.settings.wasConnected.set(true)
-                VpnController.status.value = VpnStatus(
-                    VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
-                )
-                startTrafficMonitor(profile.name)
+                onConnected(profile)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -115,6 +126,15 @@ class LimVpnService : VpnService() {
                 fail(e.message ?: e.toString())
             }
         }
+    }
+
+    private fun onConnected(profile: Profile) {
+        AppLog.i("connected: ${profile.name}")
+        app.settings.wasConnected.set(true)
+        VpnController.status.value = VpnStatus(
+            VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
+        )
+        startTrafficMonitor(profile.name)
     }
 
     /** Loopback SOCKS inbound on a free port with one-off credentials. */
