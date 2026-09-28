@@ -69,7 +69,7 @@ object ProviderHeaders {
             if (affectsTunnel) tunnelChanged = true
         }
 
-        settings.subscriptionsCollapse.update(bool("subscriptions-collapse"))
+        // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
         settings.pingResult.update(
             when (text("ping-result")) {
                 "time" -> PingResult.TIME

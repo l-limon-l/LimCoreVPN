@@ -9,6 +9,12 @@ import androidx.compose.ui.unit.dp
 
 /** Lucide icons used by the design (24x24, 2px round stroke), drawn from their SVG paths. */
 object LucideIcons {
+    /** SVG paths of every icon, for [MorphIcon]. Declared first: the icons below register here. */
+    private val paths = HashMap<ImageVector, List<String>>()
+
+    /** The path data an icon was drawn from. */
+    fun pathsOf(icon: ImageVector): List<String> = paths[icon].orEmpty()
+
     val Plus = icon("M5 12h14", "M12 5v14")
     val Power = icon("M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04")
     val Zap = icon(
@@ -131,10 +137,21 @@ object LucideIcons {
     val RoutePlus = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M13 12h8", "M17 8v8")
     val RouteImport = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M17 6v10", "m13 12 4 4 4-4", "M12 20h10")
 
+    val ShieldCheck = icon(
+        "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72" +
+            "a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        "m9 12 2 2 4-4",
+    )
+    val FlashlightOff = icon(
+        "M16 16v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4", "M7 2h11v4c0 2-2 2-2 4v1", "M11 6h7", "m2 2 20 20",
+    )
+
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 
-    private fun icon(vararg paths: String): ImageVector =
+    private fun icon(vararg paths: String): ImageVector = build(*paths).also { this.paths[it] = paths.toList() }
+
+    private fun build(vararg paths: String): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply {
                 paths.forEach { d ->

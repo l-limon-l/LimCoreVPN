@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import libcore.Libcore
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -168,7 +169,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         } finally {
             _refreshing.update { it - subscriptionId }
         }
+        _justUpdated.update { it + subscriptionId }
+        delay(1500)
+        _justUpdated.update { it - subscriptionId }
     }
+
+    private val _justUpdated = MutableStateFlow<Set<String>>(emptySet())
+    val justUpdated: StateFlow<Set<String>> = _justUpdated.asStateFlow()
 
     fun deleteSubscription(subscriptionId: String) = repository.deleteSubscription(subscriptionId)
 

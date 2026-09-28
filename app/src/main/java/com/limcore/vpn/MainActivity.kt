@@ -335,6 +335,7 @@ class MainActivity : ComponentActivity() {
         val pings by viewModel.pings.collectAsStateWithLifecycle()
         val collapsed by viewModel.collapsed.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+        val justUpdated by viewModel.justUpdated.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
         val pingResult by app.settings.pingResult.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
@@ -382,6 +383,7 @@ class MainActivity : ComponentActivity() {
             collapsible = subscriptionsCollapse,
             collapsed = collapsed,
             refreshing = refreshing,
+            justUpdated = justUpdated,
             snackbar = snackbar,
             actions = HomeActions(
                 onToggleVpn = { if (status.state == VpnState.DISCONNECTED) connect() else LimVpnService.stop(this) },

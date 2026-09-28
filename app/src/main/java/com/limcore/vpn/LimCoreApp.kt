@@ -59,6 +59,11 @@ class LimCoreApp : Application() {
             )
         }
         migrateBypassLan()
+        // A provider's subscriptions-collapse: 0 could turn collapsing off; it's the user's choice now.
+        if (!settings.collapseReset.value) {
+            settings.subscriptionsCollapse.set(true)
+            settings.collapseReset.set(true)
+        }
         // Earlier builds applied a provider's ping-result on every update; "Time" is the default.
         if (!settings.pingResultReset.value) {
             settings.pingResult.set(com.limcore.vpn.data.PingResult.TIME)

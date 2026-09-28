@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import com.limcore.vpn.R
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.ui.LucideIcons
+import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.ui.theme.MonoFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -125,9 +127,11 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
             .background(MaterialTheme.colorScheme.background),
     ) {
         ScreenTopBar(stringResource(R.string.per_app_proxy), onBack) {
-            ActionIcon(LucideIcons.Search, R.string.search) {
+            IconButton(onClick = {
                 searching = !searching
                 if (!searching) query = ""
+            }) {
+                MorphIcon(if (searching) LucideIcons.X else LucideIcons.Search, stringResource(R.string.search))
             }
             Box {
                 ActionIcon(LucideIcons.MoreVertical, R.string.more) { menuOpen = true }
