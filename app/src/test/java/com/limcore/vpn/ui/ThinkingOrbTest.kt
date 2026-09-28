@@ -39,4 +39,17 @@ class ThinkingOrbTest {
         val up = dots.count { it.y > 0 }
         assertEquals(72f, up.toFloat(), 10f)
     }
+
+    @Test
+    fun `every dot gets a point on the icon's strokes`() {
+        val arc = com.limcore.vpn.ui.morph.Stroke(
+            List(48) { k -> com.limcore.vpn.ui.morph.P(4f + 16f * k / 47, 12f) },
+            closed = false,
+        )
+        val targets = OrbMath.iconTargets(listOf(arc), OrbMath.sphere(60))
+        assertEquals(60, targets.size)
+        assertTrue(targets.all { it.y == 12f && it.x in 4f..20f })
+        // Spread along the whole stroke, not bunched at one end.
+        assertTrue(targets.minOf { it.x } < 5f && targets.maxOf { it.x } > 19f)
+    }
 }
