@@ -23,6 +23,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.SecureRandom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,7 +82,7 @@ class LimVpnService : VpnService() {
                     tun = it
                     tunMode = xrayTun
                 }
-                HevTunnel.stop()
+                runCatching { HevTunnel.stop() }
                 Libcore.start(config, fd.fd)
                 if (inbound is LocalInbound.Socks) {
                     val hevConfig = File(cacheDir, "hev.yml").apply {
@@ -95,7 +96,10 @@ class LimVpnService : VpnService() {
                     VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
                 )
                 startTrafficMonitor(profile.name)
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Also native load failures (UnsatisfiedLinkError), which are Errors.
                 AppLog.e("connect ${profile.name}", e)
                 fail(e.message ?: e.toString())
             }
