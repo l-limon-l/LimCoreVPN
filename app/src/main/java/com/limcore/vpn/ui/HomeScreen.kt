@@ -14,6 +14,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -458,29 +464,21 @@ private fun GroupCard(
                 }
             }
             if (subscription != null) {
-                if (refreshing) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    }
-                } else {
-                    // After an update the arrows turn into a tick for a moment.
-                    IconButton(onClick = { actions.onRefresh(group.id) }, modifier = Modifier.size(44.dp)) {
-                        MorphIcon(
-                            if (updated) LucideIcons.Check else LucideIcons.Refresh,
-                            stringResource(R.string.refresh_subscription),
-                            size = 21.dp,
-                        )
-                    }
+                IconButton(onClick = { actions.onRefresh(group.id) }, enabled = !refreshing, modifier = Modifier.size(44.dp)) {
+                    RefreshMorph(refreshing, updated, colors.onSurface)
                 }
             }
             val groupPinging = group.profiles.any { pings.containsKey(it.id) && pings[it.id] == null }
+            val pingLabel = stringResource(R.string.test_ping)
             IconButton(onClick = { actions.onPing(group.id) }, enabled = !groupPinging, modifier = Modifier.size(44.dp)) {
-                // While the group is measured the gauge gives way to the orb.
-                if (groupPinging) {
-                    ThinkingOrb(size = 28.dp, dots = 72, dotScale = 2f, color = colors.onSurface)
-                } else {
-                    Icon(LucideIcons.Gauge, stringResource(R.string.test_ping), Modifier.size(21.dp))
-                }
+                // While the group is measured the gauge breaks into the orb's dots and back.
+                OrbMorph(
+                    active = groupPinging,
+                    icon = LucideIcons.Gauge,
+                    size = 28.dp,
+                    color = colors.onSurface,
+                    modifier = Modifier.semantics { contentDescription = pingLabel },
+                )
             }
             SmallIconButton(LucideIcons.MoreVertical, R.string.more) { actions.onGroupMenu(group) }
         }
@@ -790,11 +788,15 @@ private fun ServerRow(
         }
         if (pingRequested) {
             Spacer(Modifier.width(8.dp))
-            AnimatedContent(
-                targetState = ping,
-                transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.8f)) togetherWith fadeOut(tween(120)) },
-                label = "ping",
-            ) { PingLabel(it) }
+            // The orb grows from a point while measuring, shrinks back, then the result pops in.
+            Box(contentAlignment = Alignment.Center) {
+                OrbMorph(active = ping == null, icon = null, size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = ping != null,
+                    enter = fadeIn(tween(220, delayMillis = 380)) + scaleIn(tween(260, delayMillis = 380), initialScale = 0.7f),
+                    exit = fadeOut(tween(120)),
+                ) { PingLabel(ping) }
+            }
         }
         if (onEdit != null) {
             // The chevron opens the server's config, as in Happ; the row itself selects it.
@@ -812,14 +814,40 @@ private fun ServerRow(
     }
 }
 
+/**
+ * Refresh arrows that morph into an open ring spinning while the subscription downloads,
+ * into a tick when it's done, and back.
+ */
+@Composable
+private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) rotation.animateTo(rotation.value + 360f, tween(900, easing = LinearEasing))
+        } else {
+            // Finish the turn smoothly instead of snapping back.
+            val rest = (kotlin.math.ceil(rotation.value / 360f) * 360f)
+            rotation.animateTo(rest, tween(350, easing = FastOutSlowInEasing))
+            rotation.snapTo(0f)
+        }
+    }
+    MorphIcon(
+        when {
+            refreshing -> LucideIcons.LoaderCircle
+            updated -> LucideIcons.Check
+            else -> LucideIcons.Refresh
+        },
+        stringResource(R.string.refresh_subscription),
+        size = 21.dp,
+        tint = color,
+        modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+    )
+}
+
 @Composable
 private fun PingLabel(ping: Long?) {
     val colors = MaterialTheme.colorScheme
-    if (ping == null) {
-        // Measuring: the thinking orb, with fewer and bigger dots at this small size.
-        ThinkingOrb(size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
-        return
-    }
+    if (ping == null) return
     val pingColors = LocalPingColors.current
     val dot = when {
         ping == Pinger.FAILED -> pingColors.bad

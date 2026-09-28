@@ -137,6 +137,7 @@ object LucideIcons {
     val RoutePlus = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M13 12h8", "M17 8v8")
     val RouteImport = icon(circle(6f, 4f, 2f), circle(6f, 20f, 2f), "M6 6v12", "M17 6v10", "m13 12 4 4 4-4", "M12 20h10")
 
+    val LoaderCircle = icon("M21 12a9 9 0 1 1-6.219-8.56")
     val ShieldCheck = icon(
         "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72" +
             "a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
