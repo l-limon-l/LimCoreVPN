@@ -349,4 +349,12 @@
     <string name="export_json">Copy JSON</string>
     <string name="routing_name_taken">A profile with this name already exists</string>
     <string name="routing_off">Routing turned off</string>
+    <string name="connection_mode">Mode</string>
+    <string name="mode_vpn">VPN</string>
+    <string name="mode_proxy">Proxy only</string>
+    <string name="mode_proxy_hint">Proxy only: no VPN is created. Apps that support proxies connect to the SOCKS5 port from Inbounds (127.0.0.1:10808 by default) and, if enabled, to the HTTP port.</string>
+    <string name="core_log_level">Core logs</string>
+    <string name="full_reset">Full application reset</string>
+    <string name="full_reset_confirm">Delete all app data?</string>
+    <string name="full_reset_hint">Subscriptions, servers, routing profiles and settings are deleted and the app closes.</string>
 </resources>

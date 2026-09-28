@@ -1,11 +1,11 @@
 package com.limcore.vpn.vpn
 
+import com.limcore.vpn.needsVpnConsent
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -34,7 +34,7 @@ class VpnTileService : TileService() {
     override fun onClick() {
         if (VpnController.statusFlow.value.state != VpnState.DISCONNECTED) {
             LimVpnService.stop(this)
-        } else if (VpnService.prepare(this) == null) {
+        } else if (!needsVpnConsent()) {
             LimVpnService.start(this)
         } else {
             // The system VPN consent dialog needs an activity.

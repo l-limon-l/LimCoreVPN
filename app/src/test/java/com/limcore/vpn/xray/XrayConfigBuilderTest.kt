@@ -232,4 +232,18 @@ class XrayConfigBuilderTest {
         assertEquals("a" to "b", XrayConfigBuilder.jsonInboundAccount(json, "socks"))
         assertEquals(null, XrayConfigBuilder.jsonInboundAccount(json, "http"))
     }
+
+    @Test
+    fun `proxy-only mode listens on the socks port with optional auth`() {
+        val outbound = ShareLinkParser.parse("trojan://p@t.example.com:443#T")!!.outbound
+        val open = parse(XrayConfigBuilder.fromOutbound(outbound, LocalInbound.Proxy(10808, allowLan = false)))
+            .getValue("inbounds").jsonArray.single().jsonObject
+        assertEquals(XrayConfigBuilder.TUN_TAG, open["tag"]!!.jsonPrimitive.content)
+        assertEquals("127.0.0.1", open["listen"]!!.jsonPrimitive.content)
+        assertEquals("noauth", open["settings"]!!.jsonObject["auth"]!!.jsonPrimitive.content)
+        val locked = parse(XrayConfigBuilder.fromOutbound(outbound, LocalInbound.Proxy(1080, allowLan = true, "u", "p")))
+            .getValue("inbounds").jsonArray.single().jsonObject
+        assertEquals("0.0.0.0", locked["listen"]!!.jsonPrimitive.content)
+        assertEquals("u", locked["settings"]!!.jsonObject["accounts"]!!.jsonArray[0].jsonObject["user"]!!.jsonPrimitive.content)
+    }
 }

@@ -2,7 +2,6 @@ package com.limcore.vpn
 
 import android.app.Activity
 import android.content.Intent
-import android.net.VpnService
 import android.os.Bundle
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
@@ -46,7 +45,7 @@ class DeepLinkActivity : Activity() {
             LimVpnService.stop(this)
             return true
         }
-        if (VpnService.prepare(this) != null || app.repository.selectedProfile == null) return false
+        if (needsVpnConsent() || app.repository.selectedProfile == null) return false
         LimVpnService.start(this)
         return true
     }

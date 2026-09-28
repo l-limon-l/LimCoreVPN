@@ -219,6 +219,11 @@ class MainActivity : ComponentActivity() {
                     reconnectIfRunning()
                     recreateIfLanguageChanged()
                 },
+                onFullReset = {
+                    // Deletes every file and preference of the app, then Android closes it.
+                    LimVpnService.stop(this)
+                    getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+                },
             )
             else -> SettingsSubScreen(current, onBack = { setRoute(SettingsRoute.MAIN) }, reconnectIfRunning)
         }
@@ -595,7 +600,7 @@ class MainActivity : ComponentActivity() {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun connect() {
-        val consent = VpnService.prepare(this)
+        val consent = if (needsVpnConsent()) VpnService.prepare(this) else null
         if (consent != null) vpnPermission.launch(consent) else LimVpnService.start(this)
     }
 

@@ -29,6 +29,9 @@ sealed interface LocalInbound {
 
     /** hev-socks5-tunnel feeds a loopback SOCKS inbound that only accepts these credentials. */
     data class Socks(val port: Int, val username: String, val password: String) : LocalInbound
+
+    /** Proxy-only mode: no VPN, apps use this SOCKS inbound directly (empty [username] = no auth). */
+    data class Proxy(val port: Int, val allowLan: Boolean, val username: String = "", val password: String = "") : LocalInbound
 }
 
 /** A local inbound for other apps or LAN devices; an empty [username] means no authorization. */
@@ -367,10 +370,8 @@ object XrayConfigBuilder {
      * Points Xray's error and access logs at files the Logs screen can show. "info" also
      * records why individual connections failed, which is what diagnosing needs.
      */
-    fun withLogs(configJson: String, errorLog: String, accessLog: String): String {
+    fun withLogs(configJson: String, errorLog: String, accessLog: String, level: String = "info"): String {
         val config = Json.parseToJsonElement(configJson).jsonObject
-        val level = ((config["log"] as? JsonObject)?.get("loglevel") as? JsonPrimitive)?.contentOrNull
-            ?.takeIf { it == "debug" } ?: "info"
         return JsonObject(
             config + ("log" to buildJsonObject {
                 put("loglevel", level)
@@ -633,6 +634,24 @@ object XrayConfigBuilder {
                     }
                     put("udp", true)
                     put("ip", "127.0.0.1")
+                    if (userLevel != 0) put("userLevel", userLevel)
+                }
+            }
+            is LocalInbound.Proxy -> {
+                put("listen", if (inbound.allowLan) "0.0.0.0" else "127.0.0.1")
+                put("port", inbound.port)
+                put("protocol", "socks")
+                putJsonObject("settings") {
+                    put("auth", if (inbound.username.isEmpty()) "noauth" else "password")
+                    if (inbound.username.isNotEmpty()) {
+                        putJsonArray("accounts") {
+                            addJsonObject {
+                                put("user", inbound.username)
+                                put("pass", inbound.password)
+                            }
+                        }
+                    }
+                    put("udp", true)
                     if (userLevel != 0) put("userLevel", userLevel)
                 }
             }
