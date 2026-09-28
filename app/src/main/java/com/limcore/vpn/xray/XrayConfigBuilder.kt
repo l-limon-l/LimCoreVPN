@@ -156,17 +156,44 @@ object XrayConfigBuilder {
     /**
      * The same config without the tun inbound, for measuring delay through a temporary
      * core (libcore.measureDelay routes test requests as if they came from the tun).
+     *
+     * Balancers need observatory data to pick an outbound, which a short-lived test core
+     * doesn't have (and leastLoad without an observatory won't even start). So for a
+     * balancer config pass [balancerMember]: its balancer rules then lead straight to that
+     * outbound, while the rest of the routing and DNS stays as configured.
      */
-    fun buildForDelayTest(profile: Profile): String {
+    fun buildForDelayTest(profile: Profile, balancerMember: String? = null): String {
         val config = Json.parseToJsonElement(build(profile)).jsonObject
-        // Without observatory probes (dozens of handshakes at once) a balancer uses its
-        // default outbound, which is what it does right after connecting too.
-        return JsonObject(
-            config - setOf("observatory", "burstObservatory") + mapOf(
-                "inbounds" to JsonArray(emptyList()),
-                "log" to buildJsonObject { put("loglevel", "none") },
-            ),
-        ).toString()
+        val routing = (config["routing"] as? JsonObject)?.let { routing ->
+            if (balancerMember == null) return@let routing
+            val rules = (routing["rules"] as? JsonArray).orEmpty().map { rule ->
+                val obj = rule as? JsonObject ?: return@map rule
+                if ("balancerTag" !in obj) return@map obj
+                JsonObject(obj - "balancerTag" + ("outboundTag" to JsonPrimitive(balancerMember)))
+            }
+            JsonObject(routing - "balancers" + ("rules" to JsonArray(rules)))
+        }
+        // The observatory only feeds balancers; without them (or without it) it's dead weight.
+        val dropped = if (balancerMember != null) setOf("observatory", "burstObservatory", "routing") else setOf("routing")
+        val adjusted = config - dropped + mapOf(
+            "inbounds" to JsonArray(emptyList()),
+            "log" to buildJsonObject { put("loglevel", "none") },
+        )
+        return JsonObject(if (routing != null) adjusted + ("routing" to routing) else adjusted).toString()
+    }
+
+    /** Outbound tags the config's balancers can choose from (selectors are tag prefixes). */
+    fun balancerMembers(profile: Profile): List<String> {
+        val json = profile.xrayJson ?: return emptyList()
+        val config = Json.parseToJsonElement(json).jsonObject
+        val balancers = ((config["routing"] as? JsonObject)?.get("balancers") as? JsonArray).orEmpty()
+        val prefixes = balancers.flatMap { balancer ->
+            ((balancer as? JsonObject)?.get("selector") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        }
+        if (prefixes.isEmpty()) return emptyList()
+        return (config["outbounds"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.string("tag") }
+            .filter { tag -> prefixes.any { tag.startsWith(it) } }
     }
 
     /** A complete config around a single parsed server. */

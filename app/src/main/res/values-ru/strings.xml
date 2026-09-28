@@ -97,7 +97,10 @@
     <string name="hide_system_apps">Скрыть системные</string>
     <string name="import_from_clipboard">Импорт из буфера обмена</string>
     <string name="export_to_clipboard">Экспорт в буфер обмена</string>
-    <string name="clipboard_no_packages">В буфере нет имён пакетов</string>
+    <string name="no_packages_found">Имена пакетов не найдены</string>
+    <string name="select_google_apps">Выбрать приложения Google</string>
+    <string name="select_tracking_apps">Выбрать шпионские приложения</string>
+    <string name="import_from_file">Импорт из файла</string>
     <plurals name="apps_imported">
         <item quantity="one">Добавлено %1$d приложение</item>
         <item quantity="few">Добавлено %1$d приложения</item>

@@ -4,6 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.util.LruCache
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +94,26 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
         onChanged()
     }
 
+    /** Adds package names found in [text] (one per line, or separated by commas/spaces). */
+    fun importPackages(text: String) {
+        val packages = text.split('\n', ',', ' ', ';').map { it.trim() }.filter { PACKAGE_NAME.matches(it) }.toSet()
+        if (packages.isEmpty()) {
+            onMessage(context.getString(R.string.no_packages_found))
+        } else {
+            setSelection(selected + packages)
+            onMessage(context.resources.getQuantityString(R.plurals.apps_imported, packages.size, packages.size))
+        }
+    }
+
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrNull()
+            importPackages(text.orEmpty())
+        }
+    }
+
     val visible = apps.orEmpty()
         .filter { showSystem || !it.system || it.packageName in selected }
         .filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
@@ -116,21 +143,23 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                     }
                     MenuAction(LucideIcons.X, close, R.string.clear_selection) { setSelection(emptySet()) }
                     HorizontalDivider()
+                    MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
+                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
+                    }
+                    MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
+                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isRussianTracking))
+                    }
+                    HorizontalDivider()
                     MenuAction(LucideIcons.Monitor, close, if (showSystem) R.string.hide_system_apps else R.string.show_system_apps) {
                         showSystem = !showSystem
                     }
                     HorizontalDivider()
                     MenuAction(LucideIcons.Clipboard, close, R.string.import_from_clipboard) {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                        val packages = text.split('\n', ',', ' ').map { it.trim() }
-                            .filter { PACKAGE_NAME.matches(it) }.toSet()
-                        if (packages.isEmpty()) {
-                            onMessage(context.getString(R.string.clipboard_no_packages))
-                        } else {
-                            setSelection(selected + packages)
-                            onMessage(context.resources.getQuantityString(R.plurals.apps_imported, packages.size, packages.size))
-                        }
+                        importPackages(clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
+                    }
+                    MenuAction(LucideIcons.FileDown, close, R.string.import_from_file) {
+                        openFile.launch(arrayOf("text/*"))
                     }
                     MenuAction(LucideIcons.Copy, close, R.string.export_to_clipboard) {
                         context.getSystemService(ClipboardManager::class.java)
@@ -231,19 +260,7 @@ private fun AppRow(app: InstalledApp, checked: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(avatarColor(app.packageName)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                app.label.take(1).uppercase(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        AppIcon(app)
         Column(Modifier.weight(1f)) {
             Text(app.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -256,6 +273,40 @@ private fun AppRow(app: InstalledApp, checked: Boolean, onToggle: () -> Unit) {
             )
         }
         Checkbox(checked = checked, onCheckedChange = { onToggle() })
+    }
+}
+
+/** Loaded app icons, shared across recompositions and screen visits. */
+private val iconCache = LruCache<String, ImageBitmap>(256)
+
+@Composable
+private fun AppIcon(app: InstalledApp) {
+    val context = LocalContext.current
+    val icon by produceState(iconCache.get(app.packageName), app.packageName) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.packageManager.getApplicationIcon(app.packageName).toBitmap(96, 96).asImageBitmap()
+                }.getOrNull()?.also { iconCache.put(app.packageName, it) }
+            }
+        }
+    }
+    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        val bitmap = icon
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
+            // Letter avatar from the design while the icon loads (or if there is none).
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(avatarColor(app.packageName)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(app.label.take(1).uppercase(), fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
     }
 }
 

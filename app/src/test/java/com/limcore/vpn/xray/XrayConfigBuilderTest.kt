@@ -71,14 +71,13 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun `delay test config has no inbounds and no observatory`() {
+    fun `delay test config has no inbounds`() {
         val profile = com.limcore.vpn.data.Profile(
             "id", "n",
             xrayJson = """{"inbounds": [{"protocol": "socks"}], "outbounds": [], "burstObservatory": {}}""",
         )
         val config = parse(XrayConfigBuilder.buildForDelayTest(profile))
         assertEquals(0, config["inbounds"]!!.jsonArray.size)
-        assertTrue("burstObservatory" !in config)
     }
 
     @Test
@@ -131,5 +130,27 @@ class XrayConfigBuilderTest {
         assertEquals(base, XrayConfigBuilder.applyTweaks(base, ConfigTweaks()))
         val proxy = parse(XrayConfigBuilder.applyTweaks(base, ConfigTweaks(mux = true)))["outbounds"]!!.jsonArray[0].jsonObject
         assertEquals("true", proxy["mux"]!!.jsonObject["enabled"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `balancer delay tests target each member directly`() {
+        val json = """
+            {"outbounds": [{"tag": "proxy", "protocol": "vless"}, {"tag": "proxy-2", "protocol": "vless"},
+                           {"tag": "wl", "protocol": "vless"}, {"tag": "direct", "protocol": "freedom"}],
+             "burstObservatory": {"subjectSelector": ["proxy", "wl"]},
+             "routing": {"balancers": [{"tag": "auto", "selector": ["proxy", "wl"], "strategy": {"type": "leastLoad"}}],
+               "rules": [{"ip": ["10.0.0.0/8"], "outboundTag": "direct"}, {"network": "tcp,udp", "balancerTag": "auto"}]}}
+        """.trimIndent()
+        val profile = com.limcore.vpn.data.Profile("id", "Auto", xrayJson = json)
+        assertEquals(listOf("proxy", "proxy-2", "wl"), XrayConfigBuilder.balancerMembers(profile))
+
+        val config = parse(XrayConfigBuilder.buildForDelayTest(profile, "proxy-2"))
+        assertTrue("burstObservatory" !in config)
+        val routing = config["routing"]!!.jsonObject
+        assertTrue("balancers" !in routing)
+        val rules = routing["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("direct", rules[0]["outboundTag"]!!.jsonPrimitive.content)
+        assertEquals("proxy-2", rules[1]["outboundTag"]!!.jsonPrimitive.content)
+        assertTrue("balancerTag" !in rules[1])
     }
 }
