@@ -80,7 +80,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -95,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.LocalPingColors
 import com.limcore.vpn.ui.theme.MonoFamily
@@ -148,6 +148,8 @@ fun HomeScreen(
     collapsible: Boolean,
     collapsed: Set<String>,
     refreshing: Set<String>,
+    /** Subscriptions updated a moment ago (their refresh icon shows a tick). */
+    justUpdated: Set<String>,
     snackbar: SnackbarHostState,
     actions: HomeActions,
 ) {
@@ -195,7 +197,16 @@ fun HomeScreen(
                     items(groups, key = { it.id }) { group ->
                         Box(Modifier.animateItem()) {
                             val canCollapse = collapsible
-                            GroupCard(group, canCollapse, canCollapse && group.id in collapsed, group.id in refreshing, selected?.id, pings, actions)
+                            GroupCard(
+                                group,
+                                canCollapse,
+                                canCollapse && group.id in collapsed,
+                                group.id in refreshing,
+                                group.id in justUpdated,
+                                selected?.id,
+                                pings,
+                                actions,
+                            )
                         }
                     }
                     item { Spacer(Modifier.navigationBarsPadding()) }
@@ -222,7 +233,7 @@ private fun TopBar(actions: HomeActions) {
         Spacer(Modifier.weight(1f))
         Box {
             IconButton(onClick = { menuOpen = true }) {
-                Icon(LucideIcons.Plus, contentDescription = stringResource(R.string.add))
+                MorphIcon(if (menuOpen) LucideIcons.X else LucideIcons.Plus, contentDescription = stringResource(R.string.add))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 MenuItem(LucideIcons.Layers, R.string.add_subscription) {
@@ -322,10 +333,11 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 .scale(scale),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    LucideIcons.Power,
+                // Power turns into a shield with a tick once the tunnel is up.
+                MorphIcon(
+                    if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
                     contentDescription = stringResource(if (connected) R.string.disconnect else R.string.connect),
-                    modifier = Modifier.size(60.dp),
+                    size = 60.dp,
                 )
             }
         }
@@ -383,6 +395,7 @@ private fun GroupCard(
     canCollapse: Boolean,
     collapsed: Boolean,
     refreshing: Boolean,
+    updated: Boolean,
     selectedId: String?,
     pings: Map<String, Long?>,
     actions: HomeActions,
@@ -400,14 +413,11 @@ private fun GroupCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (canCollapse) {
-                val chevronAngle by animateFloatAsState(if (collapsed) -90f else 0f, tween(260), label = "chevron")
                 IconButton(onClick = { actions.onToggleGroup(group.id) }) {
-                    Icon(
-                        LucideIcons.ChevronDown,
+                    MorphIcon(
+                        if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown,
                         contentDescription = stringResource(if (collapsed) R.string.expand else R.string.collapse),
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(chevronAngle),
+                        size = 20.dp,
                     )
                 }
             } else {
@@ -453,7 +463,14 @@ private fun GroupCard(
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 } else {
-                    SmallIconButton(LucideIcons.Refresh, R.string.refresh_subscription) { actions.onRefresh(group.id) }
+                    // After an update the arrows turn into a tick for a moment.
+                    IconButton(onClick = { actions.onRefresh(group.id) }, modifier = Modifier.size(44.dp)) {
+                        MorphIcon(
+                            if (updated) LucideIcons.Check else LucideIcons.Refresh,
+                            stringResource(R.string.refresh_subscription),
+                            size = 21.dp,
+                        )
+                    }
                 }
             }
             SmallIconButton(LucideIcons.Gauge, R.string.test_ping) { actions.onPing(group.id) }

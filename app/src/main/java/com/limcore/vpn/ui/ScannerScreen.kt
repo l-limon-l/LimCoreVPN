@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.morph.MorphIcon
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -128,7 +129,7 @@ fun ScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit, onMessage: (St
             horizontalArrangement = Arrangement.spacedBy(48.dp),
         ) {
             if (granted) {
-                RoundAction(LucideIcons.Flashlight, stringResource(R.string.torch), active = torch) {
+                RoundAction(if (torch) LucideIcons.Flashlight else LucideIcons.FlashlightOff, stringResource(R.string.torch), active = torch) {
                     torch = !torch
                     camera?.cameraControl?.enableTorch(torch)
                 }
@@ -150,7 +151,7 @@ private fun RoundAction(icon: ImageVector, label: String, active: Boolean, onCli
             contentColor = if (active) Color.Black else Color.White,
             modifier = Modifier.size(60.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(26.dp)) }
+            Box(contentAlignment = Alignment.Center) { MorphIcon(icon, label, size = 26.dp) }
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = Color.White, fontSize = 13.sp)
