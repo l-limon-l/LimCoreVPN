@@ -12,15 +12,12 @@ import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -47,8 +44,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (application.app.settings.subscriptionUpdateOnStart.value) {
                 _refreshing.value = data.value.subscriptions.map { it.id }.toSet()
-                SubscriptionUpdater.updateDue(application, force = true)
-                _refreshing.value = emptySet()
+                try {
+                    SubscriptionUpdater.updateDue(application, force = true)
+                } finally {
+                    _refreshing.value = emptySet()
+                }
             }
             // Providers can ask for fresh delays whenever the app is opened.
             data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
@@ -101,18 +101,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteProfile(profileId: String) = repository.deleteProfile(profileId)
 
+    /** Profiles whose delay test is running; a new request for them is ignored. */
+    private val testing = mutableSetOf<String>()
+
     /** Measures latency of every server of a subscription (or of the manual group). */
     fun pingGroup(groupId: String) {
-        val profiles = data.value.profiles.filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
+        val profiles = data.value.profiles
+            .filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
+            .filter { testing.add(it.id) }
+        if (profiles.isEmpty()) return
         _pings.update { pings -> pings + profiles.associate { it.id to null } }
-        val limit = Semaphore(PING_PARALLELISM)
-        viewModelScope.launch {
-            profiles.map { profile ->
-                async {
-                    val ms = limit.withPermit { Pinger.delay(getApplication(), profile) }
-                    _pings.update { it + (profile.id to ms) }
+        profiles.forEach { profile ->
+            viewModelScope.launch {
+                val ms = try {
+                    Pinger.delay(getApplication(), profile)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    AppLog.e("delay ${profile.name}", e)
+                    Pinger.FAILED
+                } finally {
+                    testing.remove(profile.id)
                 }
-            }.awaitAll()
+                _pings.update { it + (profile.id to ms) }
+            }
         }
     }
 
@@ -130,7 +142,5 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         /** Group id for servers added by hand rather than from a subscription. */
         const val MANUAL_GROUP = "manual"
-        /** Each test runs its own Xray instance, so keep memory in check. */
-        private const val PING_PARALLELISM = 6
     }
 }
