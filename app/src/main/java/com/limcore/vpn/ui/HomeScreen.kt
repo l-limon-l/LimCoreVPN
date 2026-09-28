@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -189,11 +190,16 @@ fun HomeScreen(
                     }
                 }
             }
+            val listState = rememberLazyListState()
+            // The list blurs and fades out under the power button once it's scrolled.
+            val edge by animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, tween(220), label = "edge")
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .softTopEdge(edge),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
