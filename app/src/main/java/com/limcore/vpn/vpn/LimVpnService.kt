@@ -110,8 +110,12 @@ class LimVpnService : VpnService() {
                     ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
                 // Reconnects (server switch) keep the interface only if the mode and DNS are unchanged.
                 if (tun != null && (tunMode != xrayTun || tunDns != dns)) closeTunnel()
-                val mtu = app.settings.vpnMtu.value.takeIf { it in 1280..9000 }
-                    ?: if (xrayTun) XrayConfigBuilder.TUN_MTU else XrayConfigBuilder.HEV_MTU
+                // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
+                val mtu = if (xrayTun) {
+                    app.settings.vpnMtu.value.takeIf { it in 68..65535 } ?: XrayConfigBuilder.TUN_MTU
+                } else {
+                    XrayConfigBuilder.HEV_MTU
+                }
                 val fd = tun ?: establishTun(mtu, dns).also {
                     tun = it
                     tunMode = xrayTun

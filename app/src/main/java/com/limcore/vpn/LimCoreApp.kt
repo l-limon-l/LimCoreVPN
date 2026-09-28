@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.limcore.vpn.data.RoutingProfile
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionDefaults
 import com.limcore.vpn.parser.SubscriptionMeta
 import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
@@ -49,6 +50,14 @@ class LimCoreApp : Application() {
         stats = TrafficStats(File(filesDir, "traffic.json"))
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
         repository.onProviderHeaders = ::applyProviderHeaders
+        repository.defaults = {
+            SubscriptionDefaults(
+                sendHwid = settings.subscriptionSendHwid.value,
+                timeoutSeconds = settings.subscriptionTimeoutSeconds.value,
+                sort = settings.subscriptionSort.value,
+                rejectDuplicates = settings.rejectDuplicates.value,
+            )
+        }
         migrateBypassLan()
         SubscriptionUpdater.schedule(this)
     }

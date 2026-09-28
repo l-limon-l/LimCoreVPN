@@ -58,7 +58,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             // Providers can ask for fresh delays whenever the app is opened.
-            data.value.subscriptions.filter { it.pingOnOpen }.forEach { pingGroup(it.id) }
+            val pingAll = application.app.settings.pingOnOpen.value
+            data.value.subscriptions.filter { pingAll || it.pingOnOpen }.forEach { pingGroup(it.id) }
+            if (pingAll && data.value.profiles.any { it.subscriptionId == null }) pingGroup(MANUAL_GROUP)
             autoConnect()
             SubscriptionUpdater.notifyExpiring(application)
         }
@@ -75,14 +77,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** subscription-autoconnect: pick a server of that subscription and connect. */
     private suspend fun autoConnect() {
         if (status.value.state != VpnState.DISCONNECTED) return
-        val subscription = data.value.subscriptions.firstOrNull { it.autoConnect } ?: return
-        val profiles = data.value.profiles.filter { it.subscriptionId == subscription.id }
+        val settings = getApplication<Application>().app.settings
+        // The provider's subscription-autoconnect wins; else Settings → Subscriptions → Connect on open.
+        val subscription = data.value.subscriptions.firstOrNull { it.autoConnect }
+        if (subscription == null && !settings.connectOnOpen.value) return
+        val groupId = subscription?.id
+            ?: data.value.profiles.firstOrNull { it.id == data.value.selectedProfileId }?.let { it.subscriptionId ?: MANUAL_GROUP }
+            ?: data.value.subscriptions.firstOrNull()?.id
+            ?: MANUAL_GROUP
+        val profiles = data.value.profiles.filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
         if (profiles.isEmpty()) return
-        val chosen = when (subscription.autoConnectType) {
+        val type = subscription?.autoConnectType ?: settings.connectTo.value
+        val chosen = when (type) {
             AutoConnectType.LAST_USED -> profiles.firstOrNull { it.id == data.value.selectedProfileId } ?: profiles.first()
             AutoConnectType.RANDOM -> profiles.random()
             AutoConnectType.LOWEST_DELAY -> {
-                pingGroup(subscription.id).joinAll()
+                pingGroup(groupId).joinAll()
                 // Delays may already be measuring (ping on open); wait for those too.
                 val pings = _pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
                 profiles.filter { (pings[it.id] ?: -1) >= 0 }.minByOrNull { pings[it.id]!! } ?: profiles.first()

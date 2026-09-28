@@ -79,7 +79,7 @@ class ProviderHeadersTest {
             sub.copy(sendHwid = false),
             SubscriptionParser.parseMeta(mapOf("subscription-always-hwid-enable" to "1")),
         )
-        assertTrue(updated.sendHwid)
+        assertEquals(true, updated.sendHwid)
         assertTrue(updated.hwidRequired)
     }
 

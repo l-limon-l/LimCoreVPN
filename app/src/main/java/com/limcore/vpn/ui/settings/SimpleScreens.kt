@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,14 +54,10 @@ import com.limcore.vpn.ui.theme.MonoFamily
 fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit) {
     val language by settings.language.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.language), onBack) {
-        SectionTitle(stringResource(R.string.app_language))
+        SectionTitle(stringResource(R.string.select_language))
         SettingsGroup {
             AppLanguage.entries.forEach { option ->
-                RadioRow(
-                    title = languageLabel(option),
-                    selected = option == language,
-                    subtitle = if (option == AppLanguage.AUTO) stringResource(R.string.language_auto_hint) else null,
-                ) {
+                RadioRow(title = languageLabel(option), selected = option == language) {
                     if (option != language) {
                         settings.language.set(option)
                         onChanged()
@@ -142,14 +139,20 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
                 Slider(
-                    value = timeout.toFloat(),
+                    value = timeout.coerceIn(5, 15).toFloat(),
                     onValueChange = { settings.pingTimeoutSeconds.set(it.roundToInt()) },
-                    valueRange = 2f..15f,
-                    steps = 12,
+                    valueRange = 5f..15f,
+                    steps = 9,
                 )
                 Row {
-                    Text(stringResource(R.string.seconds_short, timeout), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.seconds_short, 15), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.seconds_long, 5), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.seconds_long, timeout), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.seconds_long, 15),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -210,9 +213,7 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
     Row(
         Modifier
             .fillMaxWidth()
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-            )
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,7 +237,7 @@ fun HintText(text: String) {
         fontSize = 13.sp,
         lineHeight = 18.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp),
     )
 }
 

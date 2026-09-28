@@ -105,7 +105,7 @@ class XrayConfigBuilderTest {
         val tweaked = parse(
             XrayConfigBuilder.applyTweaks(
                 base,
-                ConfigTweaks(fragment = com.limcore.vpn.data.FragmentSettings(enabled = true, noises = true), mux = true),
+                ConfigTweaks(fragment = com.limcore.vpn.data.FragmentSettings(enabled = true, noises = true), mux = com.limcore.vpn.data.MuxSettings(enabled = true)),
             ),
         )
         val outbounds = tweaked["outbounds"]!!.jsonArray.map { it.jsonObject }
@@ -128,7 +128,7 @@ class XrayConfigBuilderTest {
         val link = "vless://uuid@g.example.com:443?security=tls&type=grpc&serviceName=s#G"
         val base = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound)
         assertEquals(base, XrayConfigBuilder.applyTweaks(base, ConfigTweaks()))
-        val proxy = parse(XrayConfigBuilder.applyTweaks(base, ConfigTweaks(mux = true)))["outbounds"]!!.jsonArray[0].jsonObject
+        val proxy = parse(XrayConfigBuilder.applyTweaks(base, ConfigTweaks(mux = com.limcore.vpn.data.MuxSettings(enabled = true))))["outbounds"]!!.jsonArray[0].jsonObject
         assertEquals("true", proxy["mux"]!!.jsonObject["enabled"]!!.jsonPrimitive.content)
     }
 

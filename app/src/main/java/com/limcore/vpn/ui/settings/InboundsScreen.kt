@@ -36,7 +36,7 @@ import java.net.NetworkInterface
 private enum class InboundField { SOCKS_PORT, SOCKS_USER, SOCKS_PASSWORD, HTTP_PORT, HTTP_USER, HTTP_PASSWORD }
 
 /** IPv4 addresses of this device on local networks (Wi-Fi, hotspot, Ethernet). */
-private fun lanAddresses(): List<String> = runCatching {
+internal fun lanAddresses(): List<String> = runCatching {
     NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") }
         .flatMap { it.inetAddresses.toList() }

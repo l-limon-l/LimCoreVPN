@@ -247,9 +247,7 @@ private fun ProfileRow(
         }
         Box(
             Modifier
-                .background(
-                    if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             ActionIcon(LucideIcons.MoreVertical, R.string.more) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

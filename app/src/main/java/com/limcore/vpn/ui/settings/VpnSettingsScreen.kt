@@ -53,13 +53,12 @@ import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Cidr
 import com.limcore.vpn.vpn.Ipv4Routes
 
-private enum class VpnField { MTU, DNS, LOCAL_DNS_PORT, RESOLVE_DOMAIN, RESOLVE_IP }
+private enum class VpnField { DNS, LOCAL_DNS_PORT, RESOLVE_DOMAIN, RESOLVE_IP }
 
-/** Happ's "VPN settings" page, plus the interface MTU and DNS. */
+/** Happ's "VPN settings" page, plus the DNS server the interface announces. */
 @Composable
 fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
-    val mtu by settings.vpnMtu.state.collectAsStateWithLifecycle()
     val dns by settings.vpnDns.state.collectAsStateWithLifecycle()
     val routes by settings.excludedRoutes.state.collectAsStateWithLifecycle()
     val localDns by settings.localDns.state.collectAsStateWithLifecycle()
@@ -72,7 +71,6 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     val resolveIp by settings.resolveDnsIp.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<VpnField?>(null) }
     var routesOpen by rememberSaveable { mutableStateOf(false) }
-    val auto = stringResource(R.string.auto)
     val invalid = stringResource(R.string.invalid_value)
 
     // Re-checked on return from the system battery settings.
@@ -122,7 +120,6 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
                 ValueRow(stringResource(R.string.resolve_dns_domain), resolveDomain) { editing = VpnField.RESOLVE_DOMAIN }
                 ValueRow(stringResource(R.string.resolve_dns_ip), resolveIp) { editing = VpnField.RESOLVE_IP }
             }
-            ValueRow(stringResource(R.string.mtu), if (mtu == 0) auto else mtu.toString()) { editing = VpnField.MTU }
             ValueRow(stringResource(R.string.vpn_dns), dns) { editing = VpnField.DNS }
             NavigationRow(
                 stringResource(R.string.excluded_routes),
@@ -143,7 +140,6 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
 
     editing?.let { field ->
         val (title, initial) = when (field) {
-            VpnField.MTU -> R.string.mtu to (if (mtu == 0) "" else mtu.toString())
             VpnField.DNS -> R.string.vpn_dns to dns
             VpnField.LOCAL_DNS_PORT -> R.string.local_dns_port to localDnsPort.toString()
             VpnField.RESOLVE_DOMAIN -> R.string.resolve_dns_domain to resolveDomain
@@ -151,7 +147,7 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
         }
         TextInputDialog(
             title = title,
-            label = if (field == VpnField.MTU) R.string.mtu_dialog_hint else title,
+            label = title,
             multiline = false,
             initial = initial,
             confirmLabel = R.string.save,
@@ -160,11 +156,6 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
                 editing = null
                 val value = input.trim()
                 val ok = when (field) {
-                    VpnField.MTU -> when {
-                        value.isEmpty() -> true.also { settings.vpnMtu.set(0) }
-                        value.toIntOrNull() in 1280..9000 -> true.also { settings.vpnMtu.set(value.toInt()) }
-                        else -> false
-                    }
                     VpnField.DNS -> isIp(value).also { if (it) settings.vpnDns.set(value) }
                     VpnField.LOCAL_DNS_PORT -> (value.toIntOrNull() in 1024..65535).also {
                         if (it) settings.localDnsPort.set(value.toInt())

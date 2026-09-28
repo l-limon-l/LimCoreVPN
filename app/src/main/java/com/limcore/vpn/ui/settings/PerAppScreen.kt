@@ -32,7 +32,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -134,37 +133,35 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                 ActionIcon(LucideIcons.MoreVertical, R.string.more) { menuOpen = true }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     val close = { menuOpen = false }
+                    // Happ's order.
                     MenuAction(LucideIcons.CheckCheck, close, R.string.select_all) {
                         setSelection(selected + visible.map { it.packageName })
                     }
-                    MenuAction(LucideIcons.Invert, close, R.string.invert_selection) {
-                        val shown = visible.map { it.packageName }.toSet()
-                        setSelection((selected - shown) + (shown - selected))
-                    }
-                    MenuAction(LucideIcons.X, close, R.string.clear_selection) { setSelection(emptySet()) }
-                    HorizontalDivider()
-                    MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
-                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
-                    }
-                    MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
-                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isRussianTracking))
-                    }
-                    HorizontalDivider()
-                    MenuAction(LucideIcons.Monitor, close, if (showSystem) R.string.hide_system_apps else R.string.show_system_apps) {
-                        showSystem = !showSystem
-                    }
-                    HorizontalDivider()
                     MenuAction(LucideIcons.Clipboard, close, R.string.import_from_clipboard) {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         importPackages(clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
-                    }
-                    MenuAction(LucideIcons.FileDown, close, R.string.import_from_file) {
-                        openFile.launch(arrayOf("text/*"))
                     }
                     MenuAction(LucideIcons.Copy, close, R.string.export_to_clipboard) {
                         context.getSystemService(ClipboardManager::class.java)
                             .setPrimaryClip(ClipData.newPlainText("packages", selected.sorted().joinToString("\n")))
                         onMessage(context.getString(R.string.copied))
+                    }
+                    MenuAction(LucideIcons.Invert, close, R.string.invert_selection) {
+                        val shown = visible.map { it.packageName }.toSet()
+                        setSelection((selected - shown) + (shown - selected))
+                    }
+                    MenuAction(LucideIcons.Monitor, close, if (showSystem) R.string.hide_system_apps else R.string.show_system_apps) {
+                        showSystem = !showSystem
+                    }
+                    MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
+                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isRussianTracking))
+                    }
+                    MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
+                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
+                    }
+                    MenuAction(LucideIcons.X, close, R.string.clear_selection) { setSelection(emptySet()) }
+                    MenuAction(LucideIcons.FileDown, close, R.string.import_from_file) {
+                        openFile.launch(arrayOf("text/*"))
                     }
                 }
             }

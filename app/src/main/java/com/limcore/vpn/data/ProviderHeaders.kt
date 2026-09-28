@@ -42,7 +42,7 @@ object ProviderHeaders {
             fallbackUrl = meta.fallbackUrl ?: subscription.fallbackUrl,
             userAgent = meta.userAgent ?: subscription.userAgent,
             hwidRequired = meta.hwidRequired ?: subscription.hwidRequired,
-            sendHwid = subscription.sendHwid || meta.hwidRequired == true,
+            sendHwid = if (meta.hwidRequired == true) true else subscription.sendHwid,
         )
 
     /** new-url replaces the address; new-domain keeps the path and swaps the host. */
@@ -120,7 +120,16 @@ object ProviderHeaders {
         settings.resolveServer.update(bool("server-address-resolve-enable"), affectsTunnel = true)
         settings.resolveDnsDomain.update(text("server-address-resolve-dns-domain")?.takeIf { it.startsWith("https://") })
         settings.resolveDnsIp.update(text("server-address-resolve-dns-ip"))
-        settings.mux.update(bool("mux-enable"), affectsTunnel = true)
+        val mux = settings.mux.value
+        settings.mux.update(
+            mux.copy(
+                enabled = bool("mux-enable") ?: mux.enabled,
+                concurrency = text("mux-tcp-connections")?.toIntOrNull()?.coerceIn(-1, 1024) ?: mux.concurrency,
+                xudpConcurrency = text("mux-xudp-connections")?.toIntOrNull()?.coerceIn(-1, 1024) ?: mux.xudpConcurrency,
+                xudpProxyUDP443 = text("mux-quic")?.lowercase()?.takeIf { it in MuxSettings.QUIC_MODES } ?: mux.xudpProxyUDP443,
+            ),
+            affectsTunnel = true,
+        )
 
         val fragment = settings.fragment.value
         val newFragment = fragment.copy(
@@ -130,6 +139,9 @@ object ProviderHeaders {
             interval = text("fragmentation-interval") ?: fragment.interval,
             maxSplit = text("fragmentation-maxsplit") ?: fragment.maxSplit,
             noises = bool("noises-enable") ?: fragment.noises,
+            noiseType = text("noises-packet-type")?.lowercase()?.takeIf { it in FragmentSettings.NOISE_TYPES } ?: fragment.noiseType,
+            noisePacket = text("noises-packet") ?: text("noises-rand") ?: fragment.noisePacket,
+            noiseDelay = text("noises-delay") ?: fragment.noiseDelay,
         )
         settings.fragment.update(newFragment, affectsTunnel = true)
 
