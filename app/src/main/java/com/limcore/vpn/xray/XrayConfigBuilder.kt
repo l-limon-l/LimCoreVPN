@@ -37,6 +37,20 @@ object XrayConfigBuilder {
         else -> error("profile ${profile.id} has no config")
     }
 
+    /** Points Xray's error and access logs at files the Logs screen can show. */
+    fun withLogs(configJson: String, errorLog: String, accessLog: String): String {
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val level = ((config["log"] as? JsonObject)?.get("loglevel") as? JsonPrimitive)?.contentOrNull
+            ?.takeIf { it in listOf("debug", "info") } ?: "warning"
+        return JsonObject(
+            config + ("log" to buildJsonObject {
+                put("loglevel", level)
+                put("error", errorLog)
+                put("access", accessLog)
+            }),
+        ).toString()
+    }
+
     /**
      * The same config without the tun inbound, for measuring delay through a temporary
      * core (libcore.measureDelay routes test requests as if they came from the tun).

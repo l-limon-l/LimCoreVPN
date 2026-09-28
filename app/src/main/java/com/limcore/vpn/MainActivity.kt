@@ -1,7 +1,19 @@
 package com.limcore.vpn
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import com.limcore.vpn.ui.AppInfo
+import com.limcore.vpn.ui.LogsScreen
+import com.limcore.vpn.ui.SettingsScreen
+import com.limcore.vpn.vpn.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +56,8 @@ class MainActivity : ComponentActivity() {
 
     private enum class Dialog { ADD_SUBSCRIPTION, MANUAL_INPUT }
 
+    private enum class Screen { HOME, SETTINGS, LOGS }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -65,6 +79,49 @@ class MainActivity : ComponentActivity() {
                 val message by viewModel.message.collectAsStateWithLifecycle()
                 val snackbar = remember { SnackbarHostState() }
                 var dialog by rememberSaveable { mutableStateOf<Dialog?>(null) }
+                var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var logsText by remember { mutableStateOf("") }
+                val scope = rememberCoroutineScope()
+                val reloadLogs: () -> Unit = { scope.launch { logsText = withContext(Dispatchers.IO) { readLogs() } } }
+
+                BackHandler(enabled = screen != Screen.HOME) {
+                    screen = if (screen == Screen.LOGS) Screen.SETTINGS else Screen.HOME
+                }
+                when (screen) {
+                    Screen.SETTINGS -> {
+                        SettingsScreen(
+                            info = remember { appInfo() },
+                            onBack = { screen = Screen.HOME },
+                            onOpenLogs = {
+                                reloadLogs()
+                                screen = Screen.LOGS
+                            },
+                        )
+                        return@LimCoreTheme
+                    }
+                    Screen.LOGS -> {
+                        LogsScreen(
+                            text = logsText,
+                            onBack = { screen = Screen.SETTINGS },
+                            onRefresh = reloadLogs,
+                            onCopy = {
+                                getSystemService(ClipboardManager::class.java)
+                                    .setPrimaryClip(ClipData.newPlainText("LimCore logs", logsText))
+                                Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+                            },
+                            onShare = {
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, logsText)
+                                startActivity(Intent.createChooser(send, getString(R.string.share)))
+                            },
+                            onClear = {
+                                AppLog.clear()
+                                reloadLogs()
+                            },
+                        )
+                        return@LimCoreTheme
+                    }
+                    Screen.HOME -> Unit
+                }
                 var groupToDelete by remember { mutableStateOf<ServerGroup?>(null) }
 
                 val shownMessage = message ?: status.error
@@ -105,6 +162,7 @@ class MainActivity : ComponentActivity() {
                         onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
                         onPasteClipboard = ::importClipboard,
                         onManualInput = { dialog = Dialog.MANUAL_INPUT },
+                        onOpenSettings = { screen = Screen.SETTINGS },
                     ),
                 )
 
@@ -152,6 +210,20 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun readLogs(): String = buildString {
+        append("== app\n").append(AppLog.tail(AppLog.appLog))
+        append("\n== xray errors\n").append(AppLog.tail(AppLog.xrayErrorLog))
+        append("\n== xray connections\n").append(AppLog.tail(AppLog.xrayAccessLog))
+    }
+
+    private fun appInfo() = AppInfo(
+        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        xrayVersion = runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"),
+        android = Build.VERSION.RELEASE,
+        model = Build.MODEL,
+        hwid = app.repository.hwid,
+    )
 
     private fun connect() {
         val consent = VpnService.prepare(this)
