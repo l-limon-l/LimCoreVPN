@@ -24,8 +24,10 @@ fun TextInputDialog(
     multiline: Boolean,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    initial: String = "",
+    confirmLabel: Int = R.string.add,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
@@ -42,7 +44,7 @@ fun TextInputDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) {
-                Text(stringResource(R.string.add))
+                Text(stringResource(confirmLabel))
             }
         },
         dismissButton = {
@@ -52,11 +54,18 @@ fun TextInputDialog(
 }
 
 @Composable
-fun ConfirmDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(
+    title: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    text: String? = null,
+    confirmLabel: Int = R.string.delete,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.delete)) } },
+        text = text?.let { { Text(it) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(confirmLabel)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -1,28 +1,141 @@
 package com.limcore.vpn.data
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** User preferences. */
-class AppSettings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+enum class AppLanguage(val tag: String?) { AUTO(null), ENGLISH("en"), RUSSIAN("ru") }
 
-    private val _xrayTun = MutableStateFlow(prefs.getBoolean(KEY_XRAY_TUN, false))
+enum class ThemeMode { SYSTEM, DARK, LIGHT }
+
+enum class FontSize(val scale: Float) { SMALL(0.9f), NORMAL(1f), LARGE(1.15f) }
+
+/** Which apps go through the tunnel. */
+enum class PerAppMode {
+    /** All apps. */
+    OFF,
+
+    /** Only the selected apps. */
+    ON,
+
+    /** All apps except the selected ones. */
+    BYPASS,
+}
+
+/** Xray "fragment" of the TLS ClientHello (and optional UDP noise) against DPI. */
+data class FragmentSettings(
+    val enabled: Boolean = false,
+    /** "tlshello" or a packet range such as "1-3". */
+    val packets: String = "tlshello",
+    val length: String = "50-100",
+    val interval: String = "10-20",
+    val maxSplit: String = "100-200",
+    val noises: Boolean = false,
+)
+
+/** User preferences, persisted in SharedPreferences and observable as StateFlows. */
+class AppSettings(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val all = mutableListOf<Pref<*>>()
+
+    val language = enumPref("language", AppLanguage.AUTO)
+    val theme = enumPref("theme", ThemeMode.SYSTEM)
+    val fontSize = enumPref("font_size", FontSize.NORMAL)
+
+    /** Show current speed in the VPN notification. */
+    val speedInNotification = boolPref("speed_in_notification", true)
 
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.
      * false (default, like Happ): hev-socks5-tunnel feeds Xray's local SOCKS inbound.
      */
-    val xrayTun: StateFlow<Boolean> = _xrayTun.asStateFlow()
+    val xrayTun = boolPref("xray_tun", false)
 
-    fun setXrayTun(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_XRAY_TUN, enabled).apply()
-        _xrayTun.value = enabled
+    val perAppMode = enumPref("per_app_mode", PerAppMode.OFF)
+    val perAppPackages = Pref(
+        read = { prefs.getStringSet("per_app_packages", null).orEmpty().toSet() },
+        write = { putStringSet("per_app_packages", it) },
+    )
+
+    val fragment = Pref(
+        read = {
+            val d = FragmentSettings()
+            FragmentSettings(
+                enabled = prefs.getBoolean("fragment_enabled", d.enabled),
+                packets = prefs.getString("fragment_packets", null) ?: d.packets,
+                length = prefs.getString("fragment_length", null) ?: d.length,
+                interval = prefs.getString("fragment_interval", null) ?: d.interval,
+                maxSplit = prefs.getString("fragment_max_split", null) ?: d.maxSplit,
+                noises = prefs.getBoolean("fragment_noises", d.noises),
+            )
+        },
+        write = {
+            putBoolean("fragment_enabled", it.enabled)
+            putString("fragment_packets", it.packets)
+            putString("fragment_length", it.length)
+            putString("fragment_interval", it.interval)
+            putString("fragment_max_split", it.maxSplit)
+            putBoolean("fragment_noises", it.noises)
+        },
+    )
+
+    /** Multiplex connections to servers that support it (not with XTLS Vision). */
+    val mux = boolPref("mux", false)
+
+    val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
+    val pingTimeoutSeconds = intPref("ping_timeout", 10)
+
+    /** Reconnect after the device boots or the app updates if the VPN was on. */
+    val autostart = boolPref("autostart", false)
+
+    /** Whether the VPN was on when last changed; used by autostart. */
+    val wasConnected = boolPref("was_connected", false)
+
+    fun reset() {
+        prefs.edit { clear() }
+        all.forEach { it.reload() }
     }
 
-    private companion object {
-        const val KEY_XRAY_TUN = "xray_tun"
+    inner class Pref<T>(
+        private val read: () -> T,
+        private val write: SharedPreferences.Editor.(T) -> Unit,
+    ) {
+        private val flow = MutableStateFlow(read())
+        val state: StateFlow<T> = flow.asStateFlow()
+        val value: T get() = flow.value
+
+        init {
+            all += this
+        }
+
+        fun set(value: T) {
+            prefs.edit { write(value) }
+            flow.value = value
+        }
+
+        fun reload() {
+            flow.value = read()
+        }
+    }
+
+    private fun boolPref(key: String, default: Boolean) =
+        Pref({ prefs.getBoolean(key, default) }) { putBoolean(key, it) }
+
+    private fun intPref(key: String, default: Int) =
+        Pref({ prefs.getInt(key, default) }) { putInt(key, it) }
+
+    private fun stringPref(key: String, default: String) =
+        Pref({ prefs.getString(key, null) ?: default }) { putString(key, it) }
+
+    private inline fun <reified E : Enum<E>> enumPref(key: String, default: E) = Pref(
+        read = { prefs.getString(key, null)?.let { runCatching { enumValueOf<E>(it) }.getOrNull() } ?: default },
+        write = { putString(key, it.name) },
+    )
+
+    companion object {
+        const val DEFAULT_PING_URL = "https://www.gstatic.com/generate_204"
     }
 }

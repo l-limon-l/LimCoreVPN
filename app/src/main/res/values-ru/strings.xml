@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">LimCore VPN</string>
+    <string name="app_name_short">LimCore</string>
+
+    <string name="connect">Подключиться</string>
+    <string name="disconnect">Отключить</string>
+    <string name="status_disconnected">Не подключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_connected">Подключено</string>
+    <string name="tap_to_connect">Нажмите, чтобы подключиться</string>
+    <string name="download">Загрузка</string>
+    <string name="upload">Отдача</string>
+    <string name="ping_ms">%1$d мс</string>
+
+    <string name="add">Добавить</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel">Отмена</string>
+    <string name="delete">Удалить</string>
+    <string name="reset">Сбросить</string>
+    <string name="more">Ещё</string>
+    <string name="back">Назад</string>
+    <string name="search">Поиск</string>
+    <string name="add_subscription">Добавить подписку</string>
+    <string name="subscription_url">Ссылка на подписку</string>
+    <string name="paste_clipboard">Вставить из буфера обмена</string>
+    <string name="manual_input">Ручной ввод</string>
+    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss:// или Xray JSON</string>
+    <string name="from_clipboard">Из буфера</string>
+    <string name="subscription">Подписка</string>
+    <string name="clipboard_empty">Буфер обмена пуст</string>
+    <plurals name="imported">
+        <item quantity="one">Добавлен %1$d сервер</item>
+        <item quantity="few">Добавлено %1$d сервера</item>
+        <item quantity="many">Добавлено %1$d серверов</item>
+        <item quantity="other">Добавлено %1$d сервера</item>
+    </plurals>
+
+    <string name="subscriptions">Подписки</string>
+    <string name="my_servers">Мои серверы</string>
+    <string name="collapse_all">Свернуть все</string>
+    <string name="expand_all">Развернуть все</string>
+    <string name="collapse">Свернуть</string>
+    <string name="expand">Развернуть</string>
+    <string name="updated_at">Обновлено %1$s</string>
+    <string name="auto_update_every">авто раз в %1$d ч</string>
+    <string name="refresh_subscription">Обновить подписку</string>
+    <string name="test_ping">Проверить пинг</string>
+    <string name="traffic">Трафик</string>
+    <string name="expires">Истекает</string>
+    <string name="description">Описание</string>
+    <string name="support">Поддержка</string>
+    <string name="delete_group_confirm">Удалить «%1$s»?</string>
+    <string name="empty_title">Нет серверов</string>
+    <string name="empty_hint">Добавьте подписку или вставьте конфигурацию</string>
+
+    <string name="settings">Настройки</string>
+    <string name="section_interface">Интерфейс</string>
+    <string name="section_tunnel">Туннель</string>
+    <string name="section_advanced">Расширенные</string>
+    <string name="section_other">Другое</string>
+    <string name="section_info">Информация</string>
+    <string name="section_device">Устройство</string>
+    <string name="section_notifications">Уведомления</string>
+    <string name="section_text">Текст</string>
+
+    <string name="language">Язык</string>
+    <string name="app_language">Язык приложения</string>
+    <string name="language_auto">Авто</string>
+    <string name="language_auto_hint">Как в системе</string>
+    <string name="theme">Тема оформления</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="interface_settings">Настройки интерфейса</string>
+    <string name="speed_in_notification">Отображение скорости</string>
+    <string name="speed_in_notification_hint">Текущая скорость в уведомлении</string>
+    <string name="font_size">Размер шрифта</string>
+    <string name="font_small">Маленький</string>
+    <string name="font_normal">Нормальный</string>
+    <string name="font_large">Большой</string>
+
+    <string name="per_app_proxy">Прокси для выбранных приложений</string>
+    <string name="per_app_off">Выкл</string>
+    <string name="per_app_on">Вкл</string>
+    <string name="per_app_bypass">Обход</string>
+    <string name="per_app_off_hint">Все приложения идут через прокси.</string>
+    <string name="per_app_on_hint">Через прокси идут только выбранные приложения, остальные подключаются напрямую.</string>
+    <string name="per_app_bypass_hint">Выбранные приложения подключаются напрямую, все остальные идут через прокси.</string>
+    <string name="apps">Приложения</string>
+    <string name="selected_count">Выбрано: %1$d</string>
+    <string name="search_apps">Название или пакет</string>
+    <string name="select_all">Выбрать все</string>
+    <string name="invert_selection">Инвертировать</string>
+    <string name="clear_selection">Очистить выделение</string>
+    <string name="show_system_apps">Показать системные</string>
+    <string name="hide_system_apps">Скрыть системные</string>
+    <string name="import_from_clipboard">Импорт из буфера обмена</string>
+    <string name="export_to_clipboard">Экспорт в буфер обмена</string>
+    <string name="clipboard_no_packages">В буфере нет имён пакетов</string>
+    <plurals name="apps_imported">
+        <item quantity="one">Добавлено %1$d приложение</item>
+        <item quantity="few">Добавлено %1$d приложения</item>
+        <item quantity="many">Добавлено %1$d приложений</item>
+        <item quantity="other">Добавлено %1$d приложения</item>
+    </plurals>
+
+    <string name="fragment">Фрагментирование</string>
+    <string name="fragment_hint">Разбивает данные на мелкие части для обфускации и защиты от обнаружения. Применяется ко всем конфигурациям серверов.</string>
+    <string name="fragment_packets">Фрагментирование пакетов</string>
+    <string name="fragment_length">Длина фрагмента</string>
+    <string name="fragment_length_hint">от — до, байт</string>
+    <string name="fragment_interval">Задержка фрагмента</string>
+    <string name="fragment_interval_hint">мин — макс, мс</string>
+    <string name="fragment_max_split">Максимальное разделение</string>
+    <string name="fragment_noises">Шумы</string>
+    <string name="fragment_noises_hint">Случайные UDP-пакеты перед соединением</string>
+    <string name="range_hint" tools:ignore="TypographyDashes">Например, 50-100</string>
+    <string name="mux">Использовать Mux</string>
+    <string name="mux_hint">Несколько соединений в одном (кроме XTLS Vision и XHTTP)</string>
+    <string name="xray_tun">Xray TUN</string>
+    <string name="xray_tun_hint">Встроенный TUN Xray вместо hev-socks5-tunnel</string>
+
+    <string name="ping">Пинг</string>
+    <string name="ping_method">Метод</string>
+    <string name="ping_method_hint">Задержка — время HTTP-запроса через сервер с учётом маршрутизации и балансировщиков конфигурации.</string>
+    <string name="ping_url">Адрес проверки</string>
+    <string name="ping_timeout">Таймаут</string>
+    <string name="seconds_short">%1$d с</string>
+    <string name="autostart">Автозапуск</string>
+    <string name="autostart_hint">Подключаться после перезагрузки и обновления, если VPN был включён</string>
+
+    <string name="logs">Логи</string>
+    <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>
+    <string name="reset_settings">Сброс настроек</string>
+    <string name="reset_settings_confirm">Сбросить настройки?</string>
+    <string name="reset_settings_hint">Подписки и серверы останутся.</string>
+    <string name="url_schemes">Схемы URL-адресов</string>
+    <string name="url_schemes_hint">Ссылки, которыми сайты и другие приложения могут управлять LimCore.</string>
+    <string name="scheme_add">Добавить подписку, ссылку на сервер или Xray JSON</string>
+    <string name="scheme_connect">Подключиться к выбранному серверу</string>
+    <string name="scheme_disconnect">Отключиться</string>
+    <string name="scheme_toggle">Подключиться или отключиться</string>
+    <string name="about">О приложении</string>
+    <string name="app_version">Версия приложения</string>
+    <string name="xray_version">Версия Xray</string>
+    <string name="android_version">Версия Android</string>
+    <string name="device_model">Модель</string>
+    <string name="refresh">Обновить</string>
+    <string name="copy">Копировать</string>
+    <string name="share">Поделиться</string>
+    <string name="clear">Очистить</string>
+    <string name="copied">Скопировано</string>
+
+    <string name="notification_channel">VPN</string>
+    <string name="error_no_profile">Сначала выберите сервер</string>
+    <string name="error_vpn_permission">Нет разрешения на VPN</string>
+</resources>

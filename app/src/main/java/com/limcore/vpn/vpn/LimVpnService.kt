@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
@@ -14,6 +15,9 @@ import android.os.SystemClock
 import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
+import com.limcore.vpn.configTweaks
+import com.limcore.vpn.withAppLanguage
+import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.ui.formatSpeed
 import com.limcore.vpn.tunnel.HevTunnel
@@ -71,7 +75,7 @@ class LimVpnService : VpnService() {
                 val xrayTun = app.settings.xrayTun.value
                 val inbound = if (xrayTun) LocalInbound.Tun else newSocksInbound()
                 val config = XrayConfigBuilder.withLogs(
-                    XrayConfigBuilder.build(profile, inbound),
+                    XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), app.configTweaks()),
                     errorLog = AppLog.xrayErrorLog.absolutePath,
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                 )
@@ -92,6 +96,7 @@ class LimVpnService : VpnService() {
                 }
                 AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
                 AppLog.i("connected: ${profile.name}")
+                app.settings.wasConnected.set(true)
                 VpnController.status.value = VpnStatus(
                     VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
                 )
@@ -126,11 +131,34 @@ class LimVpnService : VpnService() {
             // No IPv6 address or route: Android then blocks IPv6 for tunneled apps and they
             // fall back to IPv4 at once instead of timing out on servers without IPv6.
             .addDnsServer("1.1.1.1")
-            // The core's own connections to the servers must not loop back into the tunnel.
-            .addDisallowedApplication(packageName)
             .setConfigureIntent(openAppIntent())
+        applyPerAppRules(builder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         return builder.establish() ?: error(getString(R.string.error_vpn_permission))
+    }
+
+    /** The core's own connections must never loop back into the tunnel. */
+    private fun applyPerAppRules(builder: Builder) {
+        val settings = app.settings
+        val selected = settings.perAppPackages.value - packageName
+        val mode = if (selected.isEmpty()) PerAppMode.OFF else settings.perAppMode.value
+        AppLog.i("per-app: $mode, ${selected.size} apps")
+        fun each(action: (String) -> Unit) = selected.forEach { pkg ->
+            try {
+                action(pkg)
+            } catch (_: PackageManager.NameNotFoundException) {
+                // Uninstalled since it was selected.
+            }
+        }
+        when (mode) {
+            // Allowed-list mode excludes everything else, including this app.
+            PerAppMode.ON -> each { builder.addAllowedApplication(it) }
+            PerAppMode.BYPASS -> {
+                builder.addDisallowedApplication(packageName)
+                each { builder.addDisallowedApplication(it) }
+            }
+            PerAppMode.OFF -> builder.addDisallowedApplication(packageName)
+        }
     }
 
     private fun startTrafficMonitor(profileName: String) {
@@ -148,10 +176,14 @@ class LimVpnService : VpnService() {
                 lastUp = up
                 lastDown = down
                 VpnController.traffic.value = traffic
-                notificationManager.notify(
-                    NOTIFICATION_ID,
-                    buildNotification(profileName, "↓ ${formatSpeed(traffic.download)}  ↑ ${formatSpeed(traffic.upload)}"),
-                )
+                if (app.settings.speedInNotification.value) {
+                    notificationManager.notify(
+                        NOTIFICATION_ID,
+                        buildNotification(profileName, "↓ ${formatSpeed(traffic.download)}  ↑ ${formatSpeed(traffic.upload)}"),
+                    )
+                } else if (ticks == 1) {
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification(profileName, getString(R.string.status_connected)))
+                }
             }
         }
     }
@@ -165,6 +197,7 @@ class LimVpnService : VpnService() {
 
     private fun disconnect() {
         AppLog.i("disconnected")
+        app.settings.wasConnected.set(false)
         stopCore()
         VpnController.status.value = VpnStatus()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -186,7 +219,18 @@ class LimVpnService : VpnService() {
         tun = null
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withAppLanguage())
+    }
+
     override fun onRevoke() = disconnect()
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch(Dispatchers.Main) {
+            VpnController.statusFlow.collect { VpnTileService.refresh(this@LimVpnService) }
+        }
+    }
 
     override fun onDestroy() {
         stopCore()

@@ -21,6 +21,7 @@ data class Traffic(val download: Long = 0, val upload: Long = 0)
 /** Connection state shared between the VPN service and the UI (same process). */
 object VpnController {
     internal val status = MutableStateFlow(VpnStatus())
+
     val statusFlow: StateFlow<VpnStatus> = status.asStateFlow()
 
     internal val traffic = MutableStateFlow(Traffic())

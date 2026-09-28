@@ -98,4 +98,38 @@ class XrayConfigBuilderTest {
         val rule = config["routing"]!!.jsonObject["rules"]!!.jsonArray[0].jsonObject
         assertEquals(listOf("tun-in"), rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
+
+    @Test
+    fun `fragmentation routes proxy outbounds through the fragment outbound`() {
+        val link = "vless://uuid@r.example.com:443?security=reality&sni=a.com&pbk=K&sid=1&flow=xtls-rprx-vision&type=tcp#R"
+        val base = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound)
+        val tweaked = parse(
+            XrayConfigBuilder.applyTweaks(
+                base,
+                ConfigTweaks(fragment = com.limcore.vpn.data.FragmentSettings(enabled = true, noises = true), mux = true),
+            ),
+        )
+        val outbounds = tweaked["outbounds"]!!.jsonArray.map { it.jsonObject }
+        val proxy = outbounds.first { it["tag"]!!.jsonPrimitive.content == "proxy" }
+        assertEquals(
+            "fragment",
+            proxy["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content,
+        )
+        // Vision can't be multiplexed.
+        assertTrue("mux" !in proxy)
+        val fragment = outbounds.single { it["tag"]!!.jsonPrimitive.content == "fragment" }
+        assertEquals("tlshello", fragment["settings"]!!.jsonObject["fragment"]!!.jsonObject["packets"]!!.jsonPrimitive.content)
+        assertEquals(1, fragment["settings"]!!.jsonObject["noises"]!!.jsonArray.size)
+        // direct/freedom outbounds are left alone.
+        assertTrue(outbounds.first { it["tag"]!!.jsonPrimitive.content == "direct" }["streamSettings"] == null)
+    }
+
+    @Test
+    fun `mux is added where compatible and tweaks off change nothing`() {
+        val link = "vless://uuid@g.example.com:443?security=tls&type=grpc&serviceName=s#G"
+        val base = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound)
+        assertEquals(base, XrayConfigBuilder.applyTweaks(base, ConfigTweaks()))
+        val proxy = parse(XrayConfigBuilder.applyTweaks(base, ConfigTweaks(mux = true)))["outbounds"]!!.jsonArray[0].jsonObject
+        assertEquals("true", proxy["mux"]!!.jsonObject["enabled"]!!.jsonPrimitive.content)
+    }
 }

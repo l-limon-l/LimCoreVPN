@@ -1,0 +1,251 @@
+package com.limcore.vpn.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.limcore.vpn.R
+import com.limcore.vpn.data.AppLanguage
+import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.FontSize
+import com.limcore.vpn.ui.LucideIcons
+import com.limcore.vpn.ui.TextInputDialog
+import com.limcore.vpn.ui.theme.MonoFamily
+
+@Composable
+fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit) {
+    val language by settings.language.state.collectAsStateWithLifecycle()
+    SettingsPage(stringResource(R.string.language), onBack) {
+        SectionTitle(stringResource(R.string.app_language))
+        SettingsGroup {
+            AppLanguage.entries.forEach { option ->
+                val selected = option == language
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                        .clickable {
+                            if (!selected) {
+                                settings.language.set(option)
+                                onChanged()
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text(languageLabel(option), fontSize = 16.sp)
+                        if (option == AppLanguage.AUTO) {
+                            Text(
+                                stringResource(R.string.language_auto_hint),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
+    val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
+    val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
+    SettingsPage(stringResource(R.string.interface_settings), onBack) {
+        SectionTitle(stringResource(R.string.section_notifications))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.speed_in_notification), speed, stringResource(R.string.speed_in_notification_hint)) {
+                settings.speedInNotification.set(it)
+            }
+        }
+        SectionTitle(stringResource(R.string.section_text))
+        SettingsGroup {
+            SegmentedRow(
+                title = stringResource(R.string.font_size),
+                options = FontSize.entries,
+                selected = fontSize,
+                label = {
+                    stringResource(
+                        when (it) {
+                            FontSize.SMALL -> R.string.font_small
+                            FontSize.NORMAL -> R.string.font_normal
+                            FontSize.LARGE -> R.string.font_large
+                        },
+                    )
+                },
+                onSelect = { settings.fontSize.set(it) },
+            )
+        }
+    }
+}
+
+@Composable
+fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
+    val url by settings.pingUrl.state.collectAsStateWithLifecycle()
+    val timeout by settings.pingTimeoutSeconds.state.collectAsStateWithLifecycle()
+    var editUrl by remember { mutableStateOf(false) }
+    SettingsPage(stringResource(R.string.ping), onBack) {
+        SectionTitle(stringResource(R.string.ping_method))
+        InfoCard(stringResource(R.string.ping_method_hint))
+        Spacer(Modifier.height(8.dp))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.ping_url), subtitle = url) { editUrl = true }
+            SegmentedRow(
+                title = stringResource(R.string.ping_timeout),
+                options = listOf(3, 5, 10, 15),
+                selected = timeout,
+                label = { stringResource(R.string.seconds_short, it) },
+                onSelect = { settings.pingTimeoutSeconds.set(it) },
+            )
+        }
+    }
+    if (editUrl) {
+        TextInputDialog(
+            title = R.string.ping_url,
+            label = R.string.ping_url,
+            multiline = false,
+            initial = url,
+            confirmLabel = R.string.save,
+            onDismiss = { editUrl = false },
+            onConfirm = {
+                editUrl = false
+                val value = it.trim()
+                if (value.startsWith("http://") || value.startsWith("https://")) settings.pingUrl.set(value)
+            },
+        )
+    }
+}
+
+@Composable
+fun UrlSchemesScreen(onBack: () -> Unit) {
+    SettingsPage(stringResource(R.string.url_schemes), onBack) {
+        InfoCard(stringResource(R.string.url_schemes_hint))
+        Spacer(Modifier.height(8.dp))
+        SettingsGroup {
+            listOf(
+                "limcore://add/<url>" to R.string.scheme_add,
+                "limcore://connect" to R.string.scheme_connect,
+                "limcore://disconnect" to R.string.scheme_disconnect,
+                "limcore://toggle" to R.string.scheme_toggle,
+            ).forEach { (scheme, description) ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SelectionContainer {
+                        Text(scheme, fontFamily = MonoFamily, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(stringResource(description), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+class AppInfo(val appVersion: String, val xrayVersion: String, val android: String, val model: String, val hwid: String)
+
+@Composable
+fun AboutScreen(info: AppInfo, onBack: () -> Unit) {
+    SettingsPage(stringResource(R.string.about), onBack) {
+        SectionTitle(stringResource(R.string.about))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.app_version), info.appVersion, monoValue = true)
+            NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true)
+        }
+        SectionTitle(stringResource(R.string.section_device))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.android_version), info.android, monoValue = true)
+            NavigationRow(stringResource(R.string.device_model), info.model, monoValue = true)
+            NavigationRow("HWID", info.hwid, monoValue = true)
+        }
+    }
+}
+
+@Composable
+fun LogsScreen(
+    text: String,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+    ) {
+        ScreenTopBar(stringResource(R.string.logs), onBack) {
+            ActionIcon(LucideIcons.Refresh, R.string.refresh, onRefresh)
+            ActionIcon(LucideIcons.Copy, R.string.copy, onCopy)
+            ActionIcon(LucideIcons.Send, R.string.share, onShare)
+            ActionIcon(LucideIcons.Trash, R.string.clear, onClear)
+        }
+        SelectionContainer(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .verticalScroll(rememberScrollState())
+                .horizontalScroll(rememberScrollState())
+                .padding(12.dp),
+        ) {
+            Text(
+                text.ifEmpty { stringResource(R.string.logs_empty) },
+                fontFamily = MonoFamily,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+fun ActionIcon(icon: ImageVector, description: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick) { Icon(icon, stringResource(description), Modifier.size(22.dp)) }
+}

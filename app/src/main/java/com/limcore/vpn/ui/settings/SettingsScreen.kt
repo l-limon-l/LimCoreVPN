@@ -1,0 +1,199 @@
+package com.limcore.vpn.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.limcore.vpn.R
+import com.limcore.vpn.data.AppLanguage
+import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.FragmentSettings
+import com.limcore.vpn.data.PerAppMode
+import com.limcore.vpn.data.ThemeMode
+import com.limcore.vpn.ui.ConfirmDialog
+import com.limcore.vpn.ui.TextInputDialog
+
+enum class SettingsRoute { MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS }
+
+@Composable
+fun languageLabel(language: AppLanguage) = when (language) {
+    AppLanguage.AUTO -> stringResource(R.string.language_auto)
+    AppLanguage.ENGLISH -> "English"
+    AppLanguage.RUSSIAN -> "Русский"
+}
+
+@Composable
+fun perAppModeLabel(mode: PerAppMode) = stringResource(
+    when (mode) {
+        PerAppMode.OFF -> R.string.per_app_off
+        PerAppMode.ON -> R.string.per_app_on
+        PerAppMode.BYPASS -> R.string.per_app_bypass
+    },
+)
+
+/**
+ * Main settings list following the design: Interface, Tunnel, Advanced, Other, Information.
+ * [onSettingsChanged] is called after options that affect a running connection.
+ */
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    appVersion: String,
+    onOpen: (SettingsRoute) -> Unit,
+    onBack: () -> Unit,
+    onSettingsChanged: () -> Unit,
+) {
+    val language by settings.language.state.collectAsStateWithLifecycle()
+    val theme by settings.theme.state.collectAsStateWithLifecycle()
+    val perAppMode by settings.perAppMode.state.collectAsStateWithLifecycle()
+    val fragment by settings.fragment.state.collectAsStateWithLifecycle()
+    val mux by settings.mux.state.collectAsStateWithLifecycle()
+    val xrayTun by settings.xrayTun.state.collectAsStateWithLifecycle()
+    val autostart by settings.autostart.state.collectAsStateWithLifecycle()
+    var confirmReset by remember { mutableStateOf(false) }
+
+    SettingsPage(stringResource(R.string.settings), onBack) {
+        SectionTitle(stringResource(R.string.section_interface))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.language), languageLabel(language)) { onOpen(SettingsRoute.LANGUAGE) }
+            ChoiceRow(
+                title = stringResource(R.string.theme),
+                options = ThemeMode.entries,
+                selected = theme,
+                label = { themeLabel(it) },
+                onSelect = { settings.theme.set(it) },
+            )
+            NavigationRow(stringResource(R.string.interface_settings)) { onOpen(SettingsRoute.INTERFACE) }
+        }
+
+        SectionTitle(stringResource(R.string.section_tunnel))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.per_app_proxy), perAppModeLabel(perAppMode)) {
+                onOpen(SettingsRoute.PER_APP)
+            }
+            FragmentRows(fragment) {
+                settings.fragment.set(it)
+                onSettingsChanged()
+            }
+            SwitchRow(stringResource(R.string.mux), mux, stringResource(R.string.mux_hint)) {
+                settings.mux.set(it)
+                onSettingsChanged()
+            }
+            SwitchRow(stringResource(R.string.xray_tun), xrayTun, stringResource(R.string.xray_tun_hint)) {
+                settings.xrayTun.set(it)
+                onSettingsChanged()
+            }
+        }
+
+        SectionTitle(stringResource(R.string.section_advanced))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.ping)) { onOpen(SettingsRoute.PING) }
+            SwitchRow(stringResource(R.string.autostart), autostart, stringResource(R.string.autostart_hint)) {
+                settings.autostart.set(it)
+            }
+        }
+
+        SectionTitle(stringResource(R.string.section_other))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.logs)) { onOpen(SettingsRoute.LOGS) }
+            NavigationRow(stringResource(R.string.reset_settings), danger = true) { confirmReset = true }
+        }
+
+        SectionTitle(stringResource(R.string.section_info))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.url_schemes)) { onOpen(SettingsRoute.URL_SCHEMES) }
+            NavigationRow(stringResource(R.string.about), appVersion, monoValue = true) { onOpen(SettingsRoute.ABOUT) }
+        }
+    }
+
+    if (confirmReset) {
+        ConfirmDialog(
+            title = stringResource(R.string.reset_settings_confirm),
+            text = stringResource(R.string.reset_settings_hint),
+            confirmLabel = R.string.reset,
+            onConfirm = {
+                confirmReset = false
+                settings.reset()
+                onSettingsChanged()
+            },
+            onDismiss = { confirmReset = false },
+        )
+    }
+}
+
+@Composable
+fun themeLabel(mode: ThemeMode) = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.theme_system
+        ThemeMode.DARK -> R.string.theme_dark
+        ThemeMode.LIGHT -> R.string.theme_light
+    },
+)
+
+private enum class FragmentField { LENGTH, INTERVAL, MAX_SPLIT }
+
+/** The design's fragmentation block: a switch that expands into its parameters. */
+@Composable
+private fun FragmentRows(fragment: FragmentSettings, onChange: (FragmentSettings) -> Unit) {
+    var editing by remember { mutableStateOf<FragmentField?>(null) }
+    SwitchRow(stringResource(R.string.fragment), fragment.enabled, stringResource(R.string.fragment_hint)) {
+        onChange(fragment.copy(enabled = it))
+    }
+    if (!fragment.enabled) return
+
+    val packetOptions = listOf("tlshello", "1-3")
+    SegmentedRow(
+        title = stringResource(R.string.fragment_packets),
+        options = packetOptions,
+        selected = fragment.packets.takeIf { it in packetOptions } ?: "tlshello",
+        label = { it },
+        onSelect = { onChange(fragment.copy(packets = it)) },
+    )
+    ValueChipRow(stringResource(R.string.fragment_length), stringResource(R.string.fragment_length_hint), fragment.length) {
+        editing = FragmentField.LENGTH
+    }
+    ValueChipRow(stringResource(R.string.fragment_interval), stringResource(R.string.fragment_interval_hint), fragment.interval) {
+        editing = FragmentField.INTERVAL
+    }
+    ValueChipRow(stringResource(R.string.fragment_max_split), null, fragment.maxSplit) {
+        editing = FragmentField.MAX_SPLIT
+    }
+    SwitchRow(stringResource(R.string.fragment_noises), fragment.noises, stringResource(R.string.fragment_noises_hint)) {
+        onChange(fragment.copy(noises = it))
+    }
+
+    editing?.let { field ->
+        val (title, current) = when (field) {
+            FragmentField.LENGTH -> R.string.fragment_length to fragment.length
+            FragmentField.INTERVAL -> R.string.fragment_interval to fragment.interval
+            FragmentField.MAX_SPLIT -> R.string.fragment_max_split to fragment.maxSplit
+        }
+        TextInputDialog(
+            title = title,
+            label = R.string.range_hint,
+            multiline = false,
+            initial = current,
+            confirmLabel = R.string.save,
+            onDismiss = { editing = null },
+            onConfirm = { input ->
+                editing = null
+                val value = input.trim()
+                if (RANGE.matches(value)) {
+                    onChange(
+                        when (field) {
+                            FragmentField.LENGTH -> fragment.copy(length = value)
+                            FragmentField.INTERVAL -> fragment.copy(interval = value)
+                            FragmentField.MAX_SPLIT -> fragment.copy(maxSplit = value)
+                        },
+                    )
+                }
+            },
+        )
+    }
+}
+
+/** "50-100" or "10". */
+private val RANGE = Regex("""\d{1,5}(-\d{1,5})?""")

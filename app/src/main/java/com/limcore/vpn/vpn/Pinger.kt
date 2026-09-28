@@ -1,6 +1,8 @@
 package com.limcore.vpn.vpn
 
 import android.content.Context
+import com.limcore.vpn.app
+import com.limcore.vpn.configTweaks
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.coroutines.Dispatchers
@@ -9,8 +11,6 @@ import libcore.Libcore
 
 object Pinger {
     const val FAILED = -1L
-    private const val TEST_URL = "https://www.gstatic.com/generate_204"
-    private const val TIMEOUT_MS = 10_000
 
     /**
      * Real delay: time of an HTTP request made through the profile's own config (proxy,
@@ -19,7 +19,9 @@ object Pinger {
     suspend fun realDelay(context: Context, profile: Profile): Long = withContext(Dispatchers.IO) {
         try {
             CoreEnvironment.prepare(context)
-            Libcore.measureDelay(XrayConfigBuilder.buildForDelayTest(profile), TEST_URL, TIMEOUT_MS)
+            val app = context.app
+            val config = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.buildForDelayTest(profile), app.configTweaks())
+            Libcore.measureDelay(config, app.settings.pingUrl.value, app.settings.pingTimeoutSeconds.value * 1000)
                 .also { AppLog.i("delay ${profile.name}: $it ms") }
         } catch (e: Exception) {
             AppLog.e("delay test ${profile.name}", e)
