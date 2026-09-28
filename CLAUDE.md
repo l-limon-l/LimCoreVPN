@@ -7,7 +7,8 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
 
 - `app/` — Kotlin + Jetpack Compose app (`com.limcore.vpn`), minSdk 26, targetSdk 36.
   - `data/` — models, `ProfileRepository` (JSON file in filesDir), `SubscriptionFetcher`
-    (sends `x-hwid`/`x-device-*` headers like Happ, for Remnawave device limits).
+    (sends `x-hwid`/`x-device-*` headers like Happ, for Remnawave device limits; the user can
+    replace HWID/OS/OS version/model in Settings → About, `data/DeviceIdentity`).
   - `parser/` — share links (vless/vmess/trojan/ss) and subscription bodies
     (Xray JSON array/object, base64 or plain link lists) + `subscription-userinfo`,
     `profile-title` (`base64:` prefix), `profile-update-interval`, `support-url`… headers.

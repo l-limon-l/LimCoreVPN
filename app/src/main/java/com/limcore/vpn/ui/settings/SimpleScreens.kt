@@ -38,6 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.limcore.vpn.data.DeviceIdentity
+import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.FontSize
@@ -281,10 +288,28 @@ fun UrlSchemesScreen(onBack: () -> Unit) {
     }
 }
 
-class AppInfo(val appVersion: String, val xrayVersion: String, val android: String, val model: String, val hwid: String)
+class AppInfo(val appVersion: String, val xrayVersion: String, val device: DeviceIdentity)
+
+/** One piece of device data the user can replace in [AboutScreen]. */
+private enum class DeviceField { OS, OS_VERSION, MODEL, HWID }
 
 @Composable
-fun AboutScreen(info: AppInfo, onBack: () -> Unit) {
+fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
+    val prefs = mapOf(
+        DeviceField.OS to settings.deviceOs,
+        DeviceField.OS_VERSION to settings.deviceOsVersion,
+        DeviceField.MODEL to settings.deviceModel,
+        DeviceField.HWID to settings.deviceHwid,
+    )
+    val custom = prefs.mapValues { (_, pref) -> pref.state.collectAsStateWithLifecycle().value }
+    val real = mapOf(
+        DeviceField.OS to info.device.os,
+        DeviceField.OS_VERSION to info.device.osVersion,
+        DeviceField.MODEL to info.device.model,
+        DeviceField.HWID to info.device.hwid,
+    )
+    var editing by remember { mutableStateOf<DeviceField?>(null) }
+
     SettingsPage(stringResource(R.string.about), onBack) {
         SectionTitle(stringResource(R.string.about))
         SettingsGroup {
@@ -293,11 +318,86 @@ fun AboutScreen(info: AppInfo, onBack: () -> Unit) {
         }
         SectionTitle(stringResource(R.string.section_device))
         SettingsGroup {
-            NavigationRow(stringResource(R.string.android_version), info.android, monoValue = true)
-            NavigationRow(stringResource(R.string.device_model), info.model, monoValue = true)
-            NavigationRow("HWID", info.hwid, monoValue = true)
+            DeviceField.entries.forEach { field ->
+                val own = custom.getValue(field)
+                NavigationRow(
+                    title = deviceFieldTitle(field),
+                    value = own.ifEmpty { real.getValue(field) },
+                    subtitle = if (own.isNotEmpty()) stringResource(R.string.device_changed, real.getValue(field)) else null,
+                    monoValue = true,
+                ) { editing = field }
+            }
         }
+        HintText(stringResource(R.string.device_hint))
     }
+
+    editing?.let { field ->
+        DeviceFieldDialog(
+            title = deviceFieldTitle(field),
+            real = real.getValue(field),
+            current = custom.getValue(field),
+            random = if (field == DeviceField.HWID) DeviceIdentity::randomHwid else null,
+            onDismiss = { editing = null },
+            onSave = { value ->
+                prefs.getValue(field).set(value)
+                editing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun deviceFieldTitle(field: DeviceField) = when (field) {
+    DeviceField.OS -> stringResource(R.string.device_os)
+    DeviceField.OS_VERSION -> stringResource(R.string.android_version)
+    DeviceField.MODEL -> stringResource(R.string.device_model)
+    DeviceField.HWID -> "HWID"
+}
+
+/** Edits one value; empty (or "Real value") sends the real one again. */
+@Composable
+private fun DeviceFieldDialog(
+    title: String,
+    real: String,
+    current: String,
+    random: (() -> String)?,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(current) }
+    val valid = DeviceIdentity.isValidValue(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text(real) },
+                    isError = !valid,
+                    supportingText = {
+                        Text(if (valid) stringResource(R.string.device_real, real) else stringResource(R.string.device_invalid))
+                    },
+                    textStyle = LocalTextStyle.current.copy(fontFamily = MonoFamily),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row {
+                    TextButton(onClick = { text = "" }) { Text(stringResource(R.string.device_reset)) }
+                    if (random != null) {
+                        TextButton(onClick = { text = random() }) { Text(stringResource(R.string.device_random)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text.trim()) }, enabled = valid) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

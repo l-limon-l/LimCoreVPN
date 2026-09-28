@@ -283,6 +283,11 @@ class AppSettings(context: Context) {
     val subscriptionsCollapse = boolPref("subscriptions_collapse", true)
 
     val subscriptionSendHwid = boolPref("sub_send_hwid", true)
+    // Device data sent with subscription requests instead of the real ones; empty = real.
+    val deviceHwid = stringPref("device_hwid", "")
+    val deviceOs = stringPref("device_os", "")
+    val deviceOsVersion = stringPref("device_os_version", "")
+    val deviceModel = stringPref("device_model", "")
     val subscriptionTimeoutSeconds = intPref("sub_timeout", Subscription.DEFAULT_REQUEST_TIMEOUT)
     val subscriptionSort = enumPref("sub_sort", ServerSort.NONE)
 

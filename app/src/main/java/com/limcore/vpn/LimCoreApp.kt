@@ -2,6 +2,7 @@ package com.limcore.vpn
 
 import android.app.Application
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.DeviceIdentity
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.GeoFiles
@@ -53,6 +54,12 @@ class LimCoreApp : Application() {
         repository.defaults = {
             SubscriptionDefaults(
                 sendHwid = settings.subscriptionSendHwid.value,
+                device = DeviceIdentity(
+                    settings.deviceHwid.value,
+                    settings.deviceOs.value,
+                    settings.deviceOsVersion.value,
+                    settings.deviceModel.value,
+                ),
                 timeoutSeconds = settings.subscriptionTimeoutSeconds.value,
                 sort = settings.subscriptionSort.value,
                 rejectDuplicates = settings.rejectDuplicates.value,
