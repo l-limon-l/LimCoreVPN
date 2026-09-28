@@ -191,15 +191,16 @@ fun HomeScreen(
                 }
             }
             val listState = rememberLazyListState()
-            // The list blurs and fades out under the power button once it's scrolled.
-            val edge by animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, tween(220), label = "edge")
+            // The list blurs and fades out at an edge while there's more of it past that edge.
+            val topEdge by animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, tween(220), label = "topEdge")
+            val bottomEdge by animateFloatAsState(if (listState.canScrollForward) 1f else 0f, tween(220), label = "bottomEdge")
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .softTopEdge(edge),
+                        .softEdges(topEdge, bottomEdge),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
