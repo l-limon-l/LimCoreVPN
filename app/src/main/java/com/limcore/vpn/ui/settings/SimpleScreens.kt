@@ -237,7 +237,7 @@ fun HintText(text: String) {
         fontSize = 13.sp,
         lineHeight = 18.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp, bottom = 6.dp),
     )
 }
 
