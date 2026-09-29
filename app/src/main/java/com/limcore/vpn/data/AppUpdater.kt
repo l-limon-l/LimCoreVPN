@@ -1,0 +1,219 @@
+package com.limcore.vpn.data
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import com.limcore.vpn.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+
+/** update.json in the releases repository. */
+@Serializable
+data class UpdateManifest(
+    val versionCode: Int,
+    val versionName: String,
+    val date: String = "",
+    /** Release notes by language ("ru", "en"). */
+    val notes: Map<String, String> = emptyMap(),
+    /** APK per ABI ("arm64-v8a", …) plus "universal". */
+    val apks: Map<String, UpdateApk> = emptyMap(),
+) {
+    fun notesFor(language: String) = notes[language] ?: notes["en"] ?: notes.values.firstOrNull().orEmpty()
+
+    /** The APK built for this device's ABIs (most preferred first), else the universal one. */
+    fun apkFor(abis: List<String>): UpdateApk? = abis.firstNotNullOfOrNull { apks[it] } ?: apks["universal"]
+}
+
+@Serializable
+data class UpdateApk(val file: String, val size: Long = 0, val sha256: String)
+
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
+    data class Downloading(val manifest: UpdateManifest, val apk: UpdateApk, val progress: Float) : UpdateState
+    data class Installing(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
+    data class Failed(val message: String, val manifest: UpdateManifest? = null, val apk: UpdateApk? = null) : UpdateState
+}
+
+/**
+ * Updates the app from github.com/l-limon-l/LimCore-Android: reads its update.json,
+ * downloads the APK for this device, checks its SHA-256 and hands it to the system
+ * installer (which also checks that it's signed with the same key).
+ */
+class AppUpdater(private val context: Context, private val settings: AppSettings) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val state: StateFlow<UpdateState> = _state.asStateFlow()
+    private var job: Job? = null
+
+    /** When the app opens: at most every [CHECK_INTERVAL_MS], quietly, skipping a skipped version. */
+    fun checkOnOpen() {
+        if (!settings.updateCheck.value) return
+        if (System.currentTimeMillis() - settings.updateLastCheck.value < CHECK_INTERVAL_MS) return
+        check(manual = false)
+    }
+
+    /** A [manual] check reports "up to date" and errors, and offers a skipped version again. */
+    fun check(manual: Boolean) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            if (manual) _state.value = UpdateState.Checking
+            try {
+                val manifest = fetchManifest()
+                settings.updateLastCheck.set(System.currentTimeMillis())
+                val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
+                val newer = manifest.versionCode > BuildConfig.VERSION_CODE && apk != null
+                _state.value = when {
+                    newer && (manual || manifest.versionCode != settings.updateSkipped.value) ->
+                        UpdateState.Available(manifest, apk)
+                    manual -> UpdateState.UpToDate
+                    else -> UpdateState.Idle
+                }
+            } catch (e: Exception) {
+                _state.value = if (manual) UpdateState.Failed(e.message ?: e.toString()) else UpdateState.Idle
+            }
+        }
+    }
+
+    fun dismiss() {
+        if (_state.value !is UpdateState.Downloading && _state.value !is UpdateState.Installing) _state.value = UpdateState.Idle
+    }
+
+    /** Don't offer this version again on its own. */
+    fun skip(manifest: UpdateManifest) {
+        settings.updateSkipped.set(manifest.versionCode)
+        _state.value = UpdateState.Idle
+    }
+
+    fun install(manifest: UpdateManifest, apk: UpdateApk) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            try {
+                _state.value = UpdateState.Downloading(manifest, apk, 0f)
+                val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
+                _state.value = UpdateState.Installing(manifest, apk)
+                startInstall(file)
+            } catch (e: Exception) {
+                _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
+            }
+        }
+    }
+
+    /** From [UpdateInstallReceiver] when the system installer gives up. */
+    fun onInstallFailed(message: String) {
+        val current = _state.value
+        _state.value = if (current is UpdateState.Installing) {
+            UpdateState.Failed(message, current.manifest, current.apk)
+        } else {
+            UpdateState.Failed(message)
+        }
+    }
+
+    private fun fetchManifest(): UpdateManifest {
+        val text = firstWorking { base -> get(base + MANIFEST).use { it.readBytes() }.decodeToString() }
+        return json.decodeFromString(UpdateManifest.serializer(), text)
+    }
+
+    private fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
+        val dir = File(context.cacheDir, "update").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "LimCore.apk")
+        val digest = MessageDigest.getInstance("SHA-256")
+        firstWorking { base ->
+            digest.reset()
+            get(base + apk.file).use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        done += read
+                        if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
+                    }
+                }
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!sha256.equals(apk.sha256, ignoreCase = true)) {
+            file.delete()
+            throw IOException("Checksum mismatch")
+        }
+        return file
+    }
+
+    private fun startInstall(apk: File) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+        }
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            session.openWrite("LimCore.apk", 0, apk.length()).use { out ->
+                apk.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            val intent = Intent(context, UpdateInstallReceiver::class.java).setPackage(context.packageName)
+            // Mutable: the installer adds the status and the confirmation intent.
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            session.commit(PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender)
+        }
+    }
+
+    private fun get(url: String) = (URI(url).toURL().openConnection() as HttpURLConnection).run {
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        setRequestProperty("User-Agent", "LimCore/${BuildConfig.VERSION_NAME}")
+        setRequestProperty("Cache-Control", "no-cache")
+        if (responseCode !in 200..299) {
+            disconnect()
+            throw IOException("HTTP $responseCode")
+        }
+        inputStream
+    }
+
+    /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
+    private fun <T> firstWorking(block: (String) -> T): T {
+        var error: Exception? = null
+        for (base in BASES) {
+            try {
+                return block(base)
+            } catch (e: Exception) {
+                error = e
+            }
+        }
+        throw error!!
+    }
+
+    companion object {
+        const val REPOSITORY = "l-limon-l/LimCore-Android"
+        const val PAGE = "https://github.com/$REPOSITORY"
+        private const val MANIFEST = "update.json"
+        private val BASES = listOf(
+            "https://raw.githubusercontent.com/$REPOSITORY/main/",
+            "https://github.com/$REPOSITORY/raw/main/",
+        )
+        private const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        private val json = Json { ignoreUnknownKeys = true }
+    }
+}

@@ -438,4 +438,20 @@
     <string name="manual_error_keys">WireGuard needs the secret key and the peer\'s public key</string>
     <string name="manual_error_number">A numeric field contains something else</string>
     <string name="manual_error_json">Invalid JSON</string>
+    <string name="updates">Updates</string>
+    <string name="update_auto_check">Check for updates automatically</string>
+    <string name="update_check_now">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Latest version</string>
+    <string name="update_all_versions">All versions</string>
+    <string name="update_hint">New versions are downloaded from github.com/l-limon-l/LimCore-Android. Android asks you to confirm the install; the VPN reconnects on its own if autostart is on.</string>
+    <string name="update_title">Update %1$s</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_installing">Waiting for the installer…</string>
+    <string name="update_failed">Couldn\'t update: %1$s</string>
+    <string name="update_size">Size: %1$s</string>
+    <string name="update_install">Update</string>
+    <string name="update_skip">Skip</string>
+    <string name="update_later">Later</string>
+    <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
 </resources>

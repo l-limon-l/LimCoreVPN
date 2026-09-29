@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import androidx.compose.ui.platform.LocalUriHandler
+import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.data.AppUpdater
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
@@ -294,7 +297,10 @@ class AppInfo(val appVersion: String, val xrayVersion: String, val device: Devic
 private enum class DeviceField { OS, OS_VERSION, MODEL, HWID }
 
 @Composable
-fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
+fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBack: () -> Unit) {
+    val autoCheck by settings.updateCheck.state.collectAsStateWithLifecycle()
+    val updateState by updater.state.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     val prefs = mapOf(
         DeviceField.OS to settings.deviceOs,
         DeviceField.OS_VERSION to settings.deviceOsVersion,
@@ -316,6 +322,20 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
             NavigationRow(stringResource(R.string.app_version), info.appVersion, monoValue = true)
             NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true)
         }
+        SectionTitle(stringResource(R.string.updates))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.update_auto_check), autoCheck) { settings.updateCheck.set(it) }
+            NavigationRow(
+                stringResource(R.string.update_check_now),
+                when (updateState) {
+                    UpdateState.Checking -> stringResource(R.string.update_checking)
+                    UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
+                    else -> null
+                },
+            ) { updater.check(manual = true) }
+            NavigationRow(stringResource(R.string.update_all_versions)) { uriHandler.openUri(AppUpdater.PAGE) }
+        }
+        HintText(stringResource(R.string.update_hint))
         SectionTitle(stringResource(R.string.section_device))
         SettingsGroup {
             DeviceField.entries.forEach { field ->

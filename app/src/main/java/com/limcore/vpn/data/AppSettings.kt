@@ -309,6 +309,12 @@ class AppSettings(context: Context) {
     /** Whether the VPN was on when last changed; used by autostart. */
     val wasConnected = boolPref("was_connected", false)
 
+    // App updates from github.com/l-limon-l/LimCore-Android.
+    val updateCheck = boolPref("update_check", true)
+    val updateLastCheck = longPref("update_last_check", 0)
+    /** versionCode the user chose to skip; 0 = none. */
+    val updateSkipped = intPref("update_skipped", 0)
+
     fun reset() {
         prefs.edit { clear() }
         all.forEach { it.reload() }
@@ -341,6 +347,9 @@ class AppSettings(context: Context) {
 
     private fun intPref(key: String, default: Int) =
         Pref({ prefs.getInt(key, default) }) { putInt(key, it) }
+
+    private fun longPref(key: String, default: Long) =
+        Pref({ prefs.getLong(key, default) }) { putLong(key, it) }
 
     private fun stringPref(key: String, default: String) =
         Pref({ prefs.getString(key, null) ?: default }) { putString(key, it) }
