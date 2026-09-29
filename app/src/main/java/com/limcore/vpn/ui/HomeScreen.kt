@@ -129,6 +129,7 @@ class HomeActions(
     val onAddSubscription: () -> Unit,
     val onPasteClipboard: () -> Unit,
     val onManualInput: () -> Unit,
+    val onPasteConfig: () -> Unit,
     val onScanQr: () -> Unit,
     val onImportFile: () -> Unit,
     /** Swipe right on a server. */
@@ -262,13 +263,17 @@ private fun TopBar(actions: HomeActions) {
                     menuOpen = false
                     actions.onScanQr()
                 }
-                MenuItem(LucideIcons.FileText, R.string.choose_file) {
-                    menuOpen = false
-                    actions.onImportFile()
-                }
                 MenuItem(LucideIcons.Pencil, R.string.manual_input) {
                     menuOpen = false
                     actions.onManualInput()
+                }
+                MenuItem(LucideIcons.Braces, R.string.paste_config) {
+                    menuOpen = false
+                    actions.onPasteConfig()
+                }
+                MenuItem(LucideIcons.FileText, R.string.choose_file) {
+                    menuOpen = false
+                    actions.onImportFile()
                 }
             }
         }

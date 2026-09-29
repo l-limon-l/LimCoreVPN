@@ -45,6 +45,10 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     Deep links: `DeepLink` (happ:// and limcore://) via the invisible `DeepLinkActivity`.
     Server editor (`ui/ServerEditorScreen`) shows `XrayConfigBuilder.editableJson` and saves as a
     JSON profile after `Libcore.checkConfig`.
+    Manual entry (`ui/ManualServerScreen`, Happ's "Ручной ввод") builds a one-outbound config from
+    `xray/ManualServer` (VLESS/VMess/Trojan/SS/Socks/WireGuard/Hysteria2/custom outbound; mKCP
+    header types become an `mkcp-legacy` finalmask, as this Xray dropped `kcpSettings.header`);
+    `ManualServerTest` writes `testdata/manual-*.json` with `LIMCORE_WRITE_FIXTURES=true`.
   - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`
     (per-day traffic in filesDir/traffic.json). `vpn/Ipv4Routes` computes routes that
     exclude networks (works on all API levels).
