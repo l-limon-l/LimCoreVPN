@@ -157,6 +157,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Adds a server typed into the manual entry form once Xray accepts its config. */
+    suspend fun addManualServer(configJson: String): String? = withContext(Dispatchers.IO) {
+        try {
+            CoreEnvironment.prepare(getApplication())
+            Libcore.checkConfig(XrayConfigBuilder.adaptJson(configJson, LocalInbound.Socks(1, "check", "check")))
+            repository.import(configJson)
+            null
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
+    }
+
     fun import(text: String) = launchWithErrors {
         val count = repository.import(text)
         _message.value = getApplication<Application>().resources.getQuantityString(R.plurals.imported, count, count)

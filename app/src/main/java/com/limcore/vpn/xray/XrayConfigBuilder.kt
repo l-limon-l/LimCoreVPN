@@ -425,12 +425,17 @@ object XrayConfigBuilder {
         )
     }
 
-    /** Mux can't carry XTLS Vision, and XHTTP multiplexes on its own; keep existing mux as is. */
+    /**
+     * Mux can't carry XTLS Vision, XHTTP multiplexes on its own and Hysteria is QUIC; keep
+     * existing mux as is.
+     */
     private fun muxCompatible(outbound: JsonObject): Boolean {
-        if ("mux" in outbound) return false
-        val flow = ((outbound["settings"] as? JsonObject)?.get("vnext") as? JsonArray)
+        if ("mux" in outbound || outbound.string("protocol") == "hysteria") return false
+        val settings = outbound["settings"] as? JsonObject
+        val flow = (settings?.get("vnext") as? JsonArray)
             ?.firstOrNull()?.let { (it as? JsonObject)?.get("users") as? JsonArray }
             ?.firstOrNull()?.let { (it as? JsonObject)?.string("flow") }
+            ?: settings?.string("flow")
         val network = (outbound["streamSettings"] as? JsonObject)?.string("network")
         return flow.isNullOrEmpty() && network != "xhttp"
     }
@@ -514,11 +519,21 @@ object XrayConfigBuilder {
         val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
             ?: return null
         val settings = outbound["settings"] as? JsonObject ?: return null
+        wireGuardEndpoint(settings)?.let { return it }
         val server = listOf("vnext", "servers").firstNotNullOfOrNull { (settings[it] as? JsonArray)?.firstOrNull() as? JsonObject }
             ?: settings
         val address = server.string("address") ?: return null
         val port = (server["port"] as? JsonPrimitive)?.intOrNull ?: return null
         return address to port
+    }
+
+    /** A WireGuard peer's endpoint ("host:port", "[v6]:port") as address and port. */
+    fun wireGuardEndpoint(settings: JsonObject): Pair<String, Int>? {
+        val peer = (settings["peers"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+        val endpoint = (peer["endpoint"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val port = endpoint.substringAfterLast(':').toIntOrNull() ?: return null
+        val host = endpoint.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
+        return host.takeIf { it.isNotEmpty() }?.let { it to port }
     }
 
     /** Outbound tags the config's balancers can choose from (selectors are tag prefixes). */

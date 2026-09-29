@@ -50,6 +50,7 @@ import com.limcore.vpn.ui.QrDialog
 import com.limcore.vpn.ui.ScannerScreen
 import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
+import com.limcore.vpn.ui.ManualServerScreen
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    private enum class Dialog { ADD_SUBSCRIPTION, MANUAL_INPUT }
+    private enum class Dialog { ADD_SUBSCRIPTION, PASTE_CONFIG }
 
     /** Pages opened from the home screen: "server:<id>", "sub-settings:<id>", "sub-routing:<id>". */
     private data class Page(val kind: String, val id: String) {
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
             const val SUB_SETTINGS = "sub-settings"
             const val SUB_ROUTING = "sub-routing"
             const val SCANNER = "scanner"
+            const val MANUAL = "manual"
 
             fun parse(value: String?) = value?.let { Page(it.substringBefore(':'), it.substringAfter(':')) }
         }
@@ -304,6 +306,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onMessage = { toast(it) },
             )
+            Page.MANUAL -> ManualServerScreen(
+                onBack = onBack,
+                onSave = viewModel::addManualServer,
+                onMessage = { toast(it) },
+            )
             Page.SERVER -> {
                 val profile = data.profiles.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
                 ServerEditorScreen(
@@ -405,7 +412,8 @@ class MainActivity : ComponentActivity() {
                 onEditProfile = { onOpenPage(Page(Page.SERVER, it.id)) },
                 onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
                 onPasteClipboard = ::importClipboard,
-                onManualInput = { dialog = Dialog.MANUAL_INPUT },
+                onManualInput = { onOpenPage(Page(Page.MANUAL, "")) },
+                onPasteConfig = { dialog = Dialog.PASTE_CONFIG },
                 onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
                 onImportFile = { openFile.launch(arrayOf("*/*")) },
                 onServerMenu = { serverMenuId = it.id },
@@ -425,8 +433,8 @@ class MainActivity : ComponentActivity() {
                 },
                 onDismiss = { dialog = null },
             )
-            Dialog.MANUAL_INPUT -> TextInputDialog(
-                title = R.string.manual_input,
+            Dialog.PASTE_CONFIG -> TextInputDialog(
+                title = R.string.paste_config,
                 label = R.string.manual_input_hint,
                 multiline = true,
                 onConfirm = {

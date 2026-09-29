@@ -3,6 +3,7 @@ package com.limcore.vpn.parser
 import com.limcore.vpn.data.AutoConnectType
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.SubscriptionInfo
+import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -141,6 +142,7 @@ object SubscriptionParser {
     private fun firstServer(config: JsonObject): Pair<String, Int> {
         for (outbound in config["outbounds"]?.jsonArray.orEmpty()) {
             val settings = (outbound as? JsonObject)?.get("settings") as? JsonObject ?: continue
+            XrayConfigBuilder.wireGuardEndpoint(settings)?.let { return it }
             val server = settings.firstOf("vnext", "servers")
                 ?: settings.takeIf { "address" in it }
                 ?: continue
