@@ -17,8 +17,10 @@ android {
         applicationId = "com.limcore.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Bump both for every release published to github.com/l-limon-l/LimCore-Android
+        // (tools/publish-release.sh); the in-app updater compares versionCode.
+        versionCode = 2
+        versionName = "1.0.0"
 
         externalNativeBuild {
             ndkBuild {
@@ -39,8 +41,21 @@ android {
         }
     }
 
+    signingConfigs {
+        // Every release must carry the same key, or Android refuses to install it as an
+        // update. The key lives in this private repo (signing/limcore.keystore); the
+        // LIMCORE_KEYSTORE* environment variables can point elsewhere.
+        create("release") {
+            storeFile = file(System.getenv("LIMCORE_KEYSTORE") ?: rootProject.file("signing/limcore.keystore").path)
+            storePassword = System.getenv("LIMCORE_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("LIMCORE_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("LIMCORE_KEY_PASSWORD") ?: "android"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -442,4 +442,20 @@
     <string name="manual_error_keys">Для WireGuard нужны приватный ключ и публичный ключ пира</string>
     <string name="manual_error_number">В числовом поле не число</string>
     <string name="manual_error_json">Некорректный JSON</string>
+    <string name="updates">Обновления</string>
+    <string name="update_auto_check">Проверять обновления автоматически</string>
+    <string name="update_check_now">Проверить обновления</string>
+    <string name="update_checking">Проверка…</string>
+    <string name="update_up_to_date">Последняя версия</string>
+    <string name="update_all_versions">Все версии</string>
+    <string name="update_hint">Новые версии скачиваются с github.com/l-limon-l/LimCore-Android. Android попросит подтвердить установку; VPN переподключится сам, если включён автозапуск.</string>
+    <string name="update_title">Обновление %1$s</string>
+    <string name="update_downloading">Загрузка… %1$d%%</string>
+    <string name="update_installing">Ждём установщик…</string>
+    <string name="update_failed">Не удалось обновить: %1$s</string>
+    <string name="update_size">Размер: %1$s</string>
+    <string name="update_install">Обновить</string>
+    <string name="update_skip">Пропустить</string>
+    <string name="update_later">Позже</string>
+    <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
 </resources>

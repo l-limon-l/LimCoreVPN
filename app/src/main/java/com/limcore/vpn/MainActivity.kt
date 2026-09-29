@@ -51,6 +51,8 @@ import com.limcore.vpn.ui.ScannerScreen
 import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ManualServerScreen
+import com.limcore.vpn.ui.UpdateDialog
+import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -168,6 +170,23 @@ class MainActivity : ComponentActivity() {
                 pageValue = null
             }
         }
+        // App updates: a quiet check on open; the dialog shows over any screen.
+        LaunchedEffect(Unit) { app.updater.checkOnOpen() }
+        val updateState by app.updater.state.collectAsStateWithLifecycle()
+        UpdateDialog(
+            state = updateState,
+            onUpdate = app.updater::install,
+            onLater = app.updater::dismiss,
+            onSkip = app.updater::skip,
+        )
+        val updateFailed = stringResource(R.string.update_check_failed)
+        LaunchedEffect(updateState) {
+            val state = updateState
+            if (state is UpdateState.Failed && state.manifest == null) {
+                toast(updateFailed.format(state.message))
+                app.updater.dismiss()
+            }
+        }
         LaunchedEffect(scanRequested) {
             if (scanRequested) {
                 openScanner.value = false
@@ -265,7 +284,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
                 val scope = rememberCoroutineScope()

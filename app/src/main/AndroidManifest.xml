@@ -17,6 +17,9 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+    <!-- Installs its own updates (github.com/l-limon-l/LimCore-Android). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Per-app proxy lists installed apps; allowed for VPN apps. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -107,6 +110,10 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
         </service>
+
+        <receiver
+            android:name=".data.UpdateInstallReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".vpn.BootReceiver"
