@@ -38,7 +38,7 @@ class TrafficStats(private val file: File) {
         dirty = false
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(json.encodeToString(DaysSerializer, _days.value))
-        tmp.renameTo(file)
+        replaceFile(tmp, file)
     }
 
     fun reset() {
