@@ -82,7 +82,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 	serviceLogDir = filepath.Join(dataDir(), "logs")
 	_ = os.MkdirAll(serviceLogDir, 0o755)
 
-	go servePipe()
+	go servePipe(pipeName)
 	go watchdog()
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for req := range requests {
@@ -109,13 +109,13 @@ func watchdog() {
 
 // servePipe answers one request per pipe connection: the app writes a line and reads the
 // response line. Every connection is served on its own goroutine.
-func servePipe() {
+func servePipe(pipe string) error {
 	sd, err := windows.SecurityDescriptorFromString(pipeSDDL)
 	if err != nil {
-		return
+		return err
 	}
 	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
-	name, _ := windows.UTF16PtrFromString(pipeName)
+	name, _ := windows.UTF16PtrFromString(pipe)
 	first := true
 	for {
 		flags := uint32(windows.PIPE_ACCESS_DUPLEX)
@@ -130,7 +130,7 @@ func servePipe() {
 		)
 		if err != nil {
 			if first {
-				return
+				return err
 			}
 			time.Sleep(100 * time.Millisecond)
 			continue

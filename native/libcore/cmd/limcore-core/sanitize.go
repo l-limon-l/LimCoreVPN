@@ -81,9 +81,22 @@ func checkString(key, value string) error {
 			return fmt.Errorf("%q: only files of the asset directory can be used", value)
 		}
 	}
-	// Unix sockets (a path or "@name") instead of a host.
-	if (lower == "address" || lower == "listen") && (strings.ContainsAny(value, `/\`) || strings.HasPrefix(value, "@")) {
+	// Unix sockets (a path or "@name") instead of a host. URLs such as DNS servers
+	// ("https://1.1.1.1/dns-query") are fine.
+	if (lower == "address" || lower == "listen") && isSocketPath(value) {
 		return fmt.Errorf("%s %q: local sockets are not allowed", key, value)
 	}
 	return nil
+}
+
+func isSocketPath(value string) bool {
+	if strings.Contains(value, "://") {
+		return false
+	}
+	if strings.HasPrefix(value, "/") || strings.HasPrefix(value, "@") || strings.Contains(value, `\`) {
+		return true
+	}
+	// A Windows path: "C:" followed by a separator.
+	return len(value) >= 3 && value[1] == ':' && (value[2] == '/' || value[2] == '\\') &&
+		(value[0]|0x20 >= 'a' && value[0]|0x20 <= 'z')
 }
