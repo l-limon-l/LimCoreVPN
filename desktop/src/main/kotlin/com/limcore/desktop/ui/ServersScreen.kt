@@ -651,14 +651,22 @@ private fun ConnectionPanel(app: DesktopApp) {
             }
             status.error?.let { error ->
                 Spacer(Modifier.height(16.dp))
-                if (error == ConnectionManager.ERROR_NEEDS_SERVICE) {
+                if (error == ConnectionManager.ERROR_NEEDS_SERVICE || error == ConnectionManager.ERROR_SERVICE_OUTDATED) {
                     // As in Happ, a TUN runs in a system service; installing it asks for administrator rights once.
                     val busy by app.serviceBusy.collectAsState()
+                    val update = error == ConnectionManager.ERROR_SERVICE_OUTDATED
                     Text(
-                        tr(
-                            "Для режима TUN нужна служба LimCore. Она устанавливается один раз, Windows попросит права администратора.",
-                            "TUN mode needs the LimCore service. It's installed once; Windows asks for administrator rights.",
-                        ),
+                        if (update) {
+                            tr(
+                                "Службу LimCore нужно обновить до версии приложения. Windows попросит права администратора.",
+                                "The LimCore service needs updating to this app's version. Windows asks for administrator rights.",
+                            )
+                        } else {
+                            tr(
+                                "Для режима TUN нужна служба LimCore. Она устанавливается один раз, Windows попросит права администратора.",
+                                "TUN mode needs the LimCore service. It's installed once; Windows asks for administrator rights.",
+                            )
+                        },
                         fontSize = 13.sp,
                         color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -666,7 +674,11 @@ private fun ConnectionPanel(app: DesktopApp) {
                     )
                     Spacer(Modifier.height(10.dp))
                     SecondaryButton(
-                        if (busy) tr("Установка…", "Installing…") else tr("Установить службу", "Install the service"),
+                        when {
+                            busy -> tr("Установка…", "Installing…")
+                            update -> tr("Обновить службу", "Update the service")
+                            else -> tr("Установить службу", "Install the service")
+                        },
                         icon = LucideIcons.Shield,
                     ) {
                         if (!busy) {

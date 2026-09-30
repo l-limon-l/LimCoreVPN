@@ -12,6 +12,10 @@ import (
 // here catches mismatches between what the app generates and what this Xray accepts.
 func TestAppGeneratedConfigs(t *testing.T) {
 	geoDir, _ := filepath.Abs("../../app/build/generated/geoData/xray")
+	if !fileExists(filepath.Join(geoDir, "geosite.dat")) {
+		// The desktop build downloads the same pinned files.
+		geoDir, _ = filepath.Abs("../../desktop/build/geo")
+	}
 	hasGeo := fileExists(filepath.Join(geoDir, "geosite.dat"))
 	if hasGeo {
 		t.Setenv("xray.location.asset", geoDir)
@@ -29,6 +33,11 @@ func TestAppGeneratedConfigs(t *testing.T) {
 			}
 			if strings.Contains(string(raw), "geosite:") && !hasGeo {
 				t.Skip("geo data not downloaded; run ./gradlew :app:downloadGeoData")
+			}
+			// The config as the app runs it must parse, tun settings included (the Windows
+			// app's gateway, routes and outbound binding); only starting it needs a device.
+			if _, err := loadXrayConfig(string(raw)); err != nil {
+				t.Fatalf("Xray can't parse %s: %v", file, err)
 			}
 			if err := CheckConfig(withoutTun(t, raw)); err != nil {
 				t.Fatalf("Xray rejected %s: %v", file, err)

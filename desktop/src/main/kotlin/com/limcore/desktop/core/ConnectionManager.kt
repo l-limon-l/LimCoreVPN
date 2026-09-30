@@ -78,6 +78,9 @@ class ConnectionManager(
     private val _traffic = MutableStateFlow(LiveTraffic())
     val traffic: StateFlow<LiveTraffic> = _traffic.asStateFlow()
 
+    /** The installed LimCore service runs an older core than this app ships. */
+    var serviceOutdated: () -> Boolean = { false }
+
     private val mutex = Mutex()
     private var statsJob: Job? = null
     private var systemProxySet = false
@@ -111,6 +114,11 @@ class ConnectionManager(
         // elevated app can run one itself.
         if (mode == TunnelMode.TUN && !CoreClient.viaService && !WindowsSystem.isAdmin) {
             _status.value = ConnectionStatus(error = ERROR_NEEDS_SERVICE)
+            return
+        }
+        // An old service may not understand what this app sends; it's updated with one UAC prompt.
+        if (CoreClient.viaService && serviceOutdated()) {
+            _status.value = ConnectionStatus(error = ERROR_SERVICE_OUTDATED)
             return
         }
         stopStats()
@@ -295,6 +303,7 @@ class ConnectionManager(
 
     companion object {
         const val ERROR_NEEDS_SERVICE = "needs-service"
+        const val ERROR_SERVICE_OUTDATED = "service-outdated"
         const val TUN_NAME = "LimCore"
         private const val TUN_ADDRESS4 = "172.19.0.1/30"
         private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"

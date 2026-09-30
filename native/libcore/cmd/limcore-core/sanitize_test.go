@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -28,12 +30,74 @@ func TestSanitizeRefusesFiles(t *testing.T) {
 		`{"routing":{"rules":[{"ip":["ext:C:/x.dat:tag"]}]}}`,
 		`{"outbounds":[{"settings":{"vnext":[{"address":"\\\\.\\pipe\\x"}]}}]}`,
 		`{"inbounds":[{"listen":"@abstract"}]}`,
+		`{"outbounds":[{"settings":{"servers":[{"address":"/run/x.sock"}]}}]}`,
+		`{"outbounds":[{"settings":{"servers":[{"address":"C:/x.sock"}]}}]}`,
 	}
 	for _, config := range bad {
 		if _, err := sanitizeConfig(config, "logs"); err == nil {
 			t.Errorf("accepted %s", config)
 		}
 	}
+}
+
+func TestSanitizeKeepsDnsUrls(t *testing.T) {
+	for _, address := range []string{
+		"https://77.88.8.8/dns-query", "https+local://1.1.1.1/dns-query", "quic+local://dns.adguard.com",
+		"tcp://8.8.8.8:53", "localhost", "fakedns", "1.1.1.1", "2606:4700:4700::1111",
+	} {
+		config := `{"dns":{"servers":[{"address":"` + address + `"}]}}`
+		if _, err := sanitizeConfig(config, "logs"); err != nil {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+}
+
+// Every config the app builds (native/libcore/testdata, written by the Kotlin tests) must
+// pass: the service refusing a real subscription is worse than useless.
+func TestSanitizeKeepsAppConfigs(t *testing.T) {
+	files, _ := filepath.Glob("../../testdata/*.json")
+	if len(files) == 0 {
+		t.Skip("no testdata")
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sanitizeConfig(string(data), "logs"); err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+	}
+}
+
+// LIMCORE_PROFILES=<path to profiles.json> also checks the servers of a real app install.
+func TestSanitizeKeepsInstalledProfiles(t *testing.T) {
+	path := os.Getenv("LIMCORE_PROFILES")
+	if path == "" {
+		t.Skip("LIMCORE_PROFILES not set")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored struct {
+		Profiles []struct {
+			Name     string `json:"name"`
+			XrayJSON string `json:"xrayJson"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range stored.Profiles {
+		if p.XrayJSON == "" {
+			continue
+		}
+		if _, err := sanitizeConfig(p.XrayJSON, "logs"); err != nil {
+			t.Errorf("%s: %v", p.Name, err)
+		}
+	}
+	t.Logf("%d profiles checked", len(stored.Profiles))
 }
 
 func TestSanitizeKeepsNormalConfigs(t *testing.T) {

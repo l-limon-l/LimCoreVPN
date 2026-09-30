@@ -89,6 +89,7 @@ class DesktopApp(val autostarted: Boolean) {
             if (options.applyProviderHeaders(subscription, meta, first)) connection.reconnectIfActive()
         }
         options.onRoutingProfileChanged = { AppLog.i("routing profile ${it.name} updated") }
+        connection.serviceOutdated = { _serviceState.value == ServiceManager.State.NEEDS_UPDATE }
         syncConnectionMode()
     }
 
