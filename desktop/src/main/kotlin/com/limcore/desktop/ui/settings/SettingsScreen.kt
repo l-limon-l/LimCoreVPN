@@ -1,6 +1,8 @@
 package com.limcore.desktop.ui.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
+import com.limcore.desktop.ui.drillTransition
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +41,14 @@ sealed interface SettingsRoute {
 @Composable
 fun SettingsScreen(app: DesktopApp, route: SettingsRoute, navigate: (SettingsRoute) -> Unit) {
     val back = { navigate(SettingsRoute.Main) }
+    AnimatedContent(
+        targetState = route,
+        transitionSpec = { drillTransition(forward = targetState != SettingsRoute.Main) },
+    ) { current -> SettingsPage(app, current, navigate, back) }
+}
+
+@Composable
+private fun SettingsPage(app: DesktopApp, route: SettingsRoute, navigate: (SettingsRoute) -> Unit, back: () -> Unit) {
     when (route) {
         SettingsRoute.Main -> MainSettings(app, navigate)
         SettingsRoute.Routing -> RoutingSettings(app, back)

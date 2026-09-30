@@ -10,6 +10,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -155,6 +163,7 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
                     val rows = if (open) visible.sortedFor(subscription?.sort ?: defaultSort, pings) else emptyList()
                     item(key = "group-$id") {
                         GroupHeader(
+                            modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = spring(dampingRatio = 0.85f, stiffness = 380f)),
                             app = app,
                             id = id,
                             subscription = subscription,
@@ -168,6 +177,11 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
                     }
                     itemsIndexed(rows, key = { _, p -> p.id }) { index, profile ->
                         ServerRow(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(240, delayMillis = (index * 18).coerceAtMost(220), easing = Motion.Arrive),
+                                placementSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
+                                fadeOutSpec = tween(120),
+                            ),
                             app = app,
                             profile = profile,
                             selected = profile.id == data.selectedProfileId,
@@ -278,6 +292,7 @@ private val GroupBottom = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.d
 
 @Composable
 private fun GroupHeader(
+    modifier: Modifier,
     app: DesktopApp,
     id: String,
     subscription: Subscription?,
@@ -306,7 +321,7 @@ private fun GroupHeader(
     }
 
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(if (hasRows) GroupTop else CardShape)
             .background(colors.surfaceContainer)
@@ -493,31 +508,48 @@ private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
 }
 
 @Composable
-private fun ServerRow(app: DesktopApp, profile: Profile, selected: Boolean, ping: Long?, measured: Boolean, deletable: Boolean, last: Boolean) {
+private fun ServerRow(
+    modifier: Modifier,
+    app: DesktopApp,
+    profile: Profile,
+    selected: Boolean,
+    ping: Long?,
+    measured: Boolean,
+    deletable: Boolean,
+    last: Boolean,
+) {
     val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
     val (flag, name) = splitFlag(profile.name)
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    Column {
+    val fill by animateColorAsState(
+        when {
+            selected -> colors.surfaceContainerHighest
+            hovered -> colors.surfaceContainerHigh
+            else -> colors.surfaceContainer
+        },
+        tween(if (selected) 260 else 140),
+    )
+    // The selection bar grows from the middle of the row it lands on.
+    val bar by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f))
+    Column(modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .then(if (last) Modifier.clip(GroupBottom) else Modifier)
-                .background(
-                    when {
-                        selected -> colors.surfaceContainerHighest
-                        hovered -> colors.surfaceContainerHigh
-                        else -> colors.surfaceContainer
-                    },
-                )
+                .background(fill)
                 .hoverable(interaction)
                 .clickable(interactionSource = interaction, indication = null) { app.select(profile) },
         ) {
-            if (selected) {
+            if (bar > 0.01f) {
                 // Happ marks the chosen server with a bar along its left edge.
-                Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(44.dp).background(colors.primary))
+                Box(
+                    Modifier.align(Alignment.CenterStart).width(3.dp).height(44.dp)
+                        .graphicsLayer { scaleY = bar; alpha = bar.coerceIn(0f, 1f) }
+                        .background(colors.primary),
+                )
             }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FlagBadge(flag, 22.dp)
@@ -631,25 +663,44 @@ private fun ConnectionPanel(app: DesktopApp) {
             PowerButton(status.state) { app.connection.toggle() }
             Spacer(Modifier.height(20.dp))
             val connectedFor = rememberTicker(status.since)
-            Text(
-                when (status.state) {
-                    ConnectionState.DISCONNECTED -> tr("Не подключено", "Not connected")
-                    ConnectionState.CONNECTING -> tr("Подключение…", "Connecting…")
-                    ConnectionState.CONNECTED -> formatDuration(connectedFor)
-                    ConnectionState.DISCONNECTING -> tr("Отключение…", "Disconnecting…")
+            androidx.compose.animation.AnimatedContent(
+                targetState = status.state,
+                transitionSpec = {
+                    (slideInVertically(tween(320, easing = Motion.Arrive)) { it } + fadeIn(tween(220))) togetherWith
+                        (slideOutVertically(tween(180, easing = Motion.Leave)) { -it } + fadeOut(tween(140)))
                 },
-                fontSize = 16.sp,
-                fontFamily = if (status.state == ConnectionState.CONNECTED) MonoFamily else null,
-                color = colors.onSurfaceVariant,
-            )
-            if (status.state == ConnectionState.CONNECTED) {
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            ) { state ->
+                Text(
+                    when (state) {
+                        ConnectionState.DISCONNECTED -> tr("Не подключено", "Not connected")
+                        ConnectionState.CONNECTING -> tr("Подключение…", "Connecting…")
+                        ConnectionState.CONNECTED -> formatDuration(connectedFor)
+                        ConnectionState.DISCONNECTING -> tr("Отключение…", "Disconnecting…")
+                    },
+                    fontSize = 16.sp,
+                    fontFamily = if (state == ConnectionState.CONNECTED) MonoFamily else null,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = status.state == ConnectionState.CONNECTED,
+                enter = expandVertically(tween(260, easing = Motion.Arrive)) + fadeIn(tween(260, delayMillis = 80)),
+                exit = shrinkVertically(tween(200, easing = Motion.Leave)) + fadeOut(tween(120)),
+            ) {
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     SpeedLabel(LucideIcons.ArrowDown, formatSpeed(traffic.proxySpeed.download + traffic.directSpeed.download))
                     SpeedLabel(LucideIcons.ArrowUp, formatSpeed(traffic.proxySpeed.upload + traffic.directSpeed.upload))
                 }
             }
-            status.error?.let { error ->
+            var lastError by remember { mutableStateOf<String?>(null) }
+            status.error?.let { lastError = it }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = status.error != null,
+                enter = expandVertically(tween(300, easing = Motion.Arrive)) + fadeIn(tween(240, delayMillis = 60)),
+                exit = shrinkVertically(tween(220, easing = Motion.Leave)) + fadeOut(tween(140)),
+            ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              lastError?.let { error ->
                 Spacer(Modifier.height(16.dp))
                 if (error == ConnectionManager.ERROR_NEEDS_SERVICE || error == ConnectionManager.ERROR_SERVICE_OUTDATED) {
                     // As in Happ, a TUN runs in a system service; installing it asks for administrator rights once.
@@ -689,6 +740,8 @@ private fun ConnectionPanel(app: DesktopApp) {
                 } else {
                     Text(error, fontSize = 13.sp, color = colors.error, textAlign = TextAlign.Center, maxLines = 4)
                 }
+              }
+              }
             }
         }
 
@@ -768,7 +821,32 @@ private fun PowerButton(state: ConnectionState, onClick: () -> Unit) {
     )
     val good = LocalPingColors.current.good
     val ring by animateColorAsState(if (connected) good.copy(alpha = 0.6f) else colors.outlineVariant, tween(400))
-    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+    val waves by animateFloatAsState(if (connected) 1f else 0f, tween(600))
+    val wave by rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+    )
+    // Pressing sinks the button a little.
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val pushed by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f))
+    Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        if (waves > 0f) {
+            // Two waves, half a cycle apart, spreading from the button and fading out.
+            androidx.compose.foundation.Canvas(Modifier.size(260.dp)) {
+                val inner = 70.dp.toPx()
+                val outer = size.minDimension / 2
+                for (k in 0..1) {
+                    val t = (wave + k * 0.5f) % 1f
+                    drawCircle(
+                        color = good.copy(alpha = (1 - t) * 0.35f * waves),
+                        radius = inner + (outer - inner) * t,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                    )
+                }
+            }
+        }
         Box(Modifier.size(230.dp).scale(if (busy) glow else 1f).clip(CircleShape).border(1.dp, ring, CircleShape))
         Box(
             Modifier
@@ -780,10 +858,11 @@ private fun PowerButton(state: ConnectionState, onClick: () -> Unit) {
         Box(
             Modifier
                 .size(140.dp)
+                .scale(pushed)
                 .clip(CircleShape)
                 .background(Brush.radialGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainer)))
                 .border(1.5.dp, if (connected) ring else colors.outline.copy(alpha = 0.35f), CircleShape)
-                .clickable(enabled = !busy, onClick = onClick)
+                .clickable(interactionSource = press, indication = null, enabled = !busy, onClick = onClick)
                 .pointerHoverIcon(PointerIcon.Hand),
             contentAlignment = Alignment.Center,
         ) {

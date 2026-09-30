@@ -72,6 +72,8 @@ fun Page(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Each page hands its blocks their entrance order (see Modifier.entrance).
+    val stagger = remember { Stagger() }
     Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
             if (parent != null) {
@@ -96,7 +98,7 @@ fun Page(
         }
         val body = Modifier.fillMaxWidth().weight(1f)
         Column(if (scroll) body.verticalScroll(rememberScrollState()) else body) {
-            content()
+            androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides stagger) { content() }
             if (scroll) Spacer(Modifier.height(24.dp))
         }
     }
@@ -104,7 +106,7 @@ fun Page(
 
 @Composable
 fun SectionLabel(text: String, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().entrance().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         trailing()
     }
@@ -116,6 +118,7 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
+            .entrance()
             .clip(CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CardShape),
@@ -133,7 +136,7 @@ fun Hint(text: String) {
         fontSize = 13.sp,
         lineHeight = 18.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+        modifier = Modifier.entrance().padding(top = 8.dp, start = 2.dp),
     )
 }
 
@@ -145,7 +148,12 @@ private fun SettingRow(onClick: (() -> Unit)?, content: @Composable RowScope.() 
         Modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
-            .background(if (hovered && onClick != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
+            .background(
+                androidx.compose.animation.animateColorAsState(
+                    if (hovered && onClick != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+                    androidx.compose.animation.core.tween(160),
+                ).value,
+            )
             .hoverable(interaction)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp),
