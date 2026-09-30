@@ -65,7 +65,9 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -424,13 +426,22 @@ private fun SubscriptionTraffic(s: Subscription, open: (String) -> Unit) {
         Box(
             Modifier
                 .weight(1.15f)
-                .height(16.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, colors.onSurface.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
+                .height(18.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(1.dp, colors.onSurface.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fraction).background(colors.onSurface.copy(alpha = 0.2f)))
-            Text(formatGb(used) + " / " + (if (s.total > 0) formatGb(s.total) else "∞"), fontSize = 10.sp, color = colors.onSurface)
+            // Trimmed line height keeps the digits in the middle of the thin bar.
+            Text(
+                formatGb(used) + " / " + (if (s.total > 0) formatGb(s.total) else "∞"),
+                color = colors.onSurface,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    lineHeight = 11.sp,
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                ),
+            )
         }
         Text(
             if (s.expire > 0) tr("Истекает: ", "Expires: ") + formatDate(s.expire) else "",
