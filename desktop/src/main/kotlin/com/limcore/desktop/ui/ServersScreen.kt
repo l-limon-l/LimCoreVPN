@@ -309,10 +309,9 @@ private fun GroupHeader(
             .fillMaxWidth()
             .clip(if (hasRows) GroupTop else CardShape)
             .background(colors.surfaceContainer)
-            .clickable(onClick = onToggle)
-            .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+            .clickable(onClick = onToggle),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                 MorphIcon(if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown, null, size = 16.dp, tint = colors.onSurfaceVariant)
             }
@@ -383,13 +382,15 @@ private fun GroupHeader(
             }
         }
         if (subscription != null) SubscriptionTraffic(subscription) { runCatching { uri.openUri(it) } }
+        // The provider's note: its own darker band under the traffic one, as in Happ.
         subscription?.announce?.takeIf { it.isNotBlank() }?.let {
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.8f), thickness = 1.dp)
             Text(
                 it,
                 fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
+                color = colors.onSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(vertical = 4.dp),
             )
         }
     }
@@ -406,38 +407,45 @@ private fun GroupHeader(
     }
 }
 
-/** Happ's line under a subscription: used / total in an outlined bar, expiry, support link. */
+/**
+ * Happ's band under a subscription's title: used / total in an outlined bar, the expiry
+ * date and the support link, on a darker strip across the whole card.
+ */
 @Composable
 private fun SubscriptionTraffic(s: Subscription, open: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val used = s.upload + s.download
     if (used <= 0 && s.total <= 0 && s.expire <= 0 && s.supportUrl.isBlank()) return
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val fraction = if (s.total > 0) (used.toFloat() / s.total).coerceIn(0f, 1f) else 0f
         Box(
             Modifier
-                .weight(1f)
-                .height(18.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, colors.outline.copy(alpha = 0.7f), RoundedCornerShape(9.dp)),
+                .weight(1.15f)
+                .height(16.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, colors.onSurface.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fraction).background(colors.onSurface.copy(alpha = 0.18f)))
+            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fraction).background(colors.onSurface.copy(alpha = 0.2f)))
             Text(formatGb(used) + " / " + (if (s.total > 0) formatGb(s.total) else "∞"), fontSize = 10.sp, color = colors.onSurface)
         }
-        if (s.expire > 0) {
-            Text(
-                tr("Истекает: ", "Expires: ") + formatDate(s.expire),
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-            )
-        }
-        if (s.supportUrl.isNotBlank()) {
-            SmallAction(tr("Поддержка", "Support"), onClick = { open(s.supportUrl) }) {
-                Icon(LucideIcons.Send, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
-            }
+        Text(
+            if (s.expire > 0) tr("Истекает: ", "Expires: ") + formatDate(s.expire) else "",
+            fontSize = 11.sp,
+            color = colors.onSurface,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(4.dp))
+                .then(if (s.supportUrl.isNotBlank()) Modifier.clickable { open(s.supportUrl) }.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (s.supportUrl.isNotBlank()) Icon(LucideIcons.Send, tr("Поддержка", "Support"), Modifier.size(14.dp), tint = colors.onSurface)
         }
     }
 }
