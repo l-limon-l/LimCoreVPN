@@ -1,6 +1,13 @@
 package com.limcore.desktop.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,7 +45,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.desktop.DesktopApp
-import com.limcore.desktop.core.ConnectionState
 import com.limcore.desktop.ui.settings.SettingsRoute
 import com.limcore.desktop.ui.settings.SettingsScreen
 import kotlinx.coroutines.delay
@@ -113,73 +119,98 @@ fun MainWindowContent(app: DesktopApp) {
     }
 }
 
+/**
+ * Happ's side panel: icons only, or icons with labels once the arrow at the top unfolds it
+ * (the arrow then turns to point back). The choice is remembered.
+ */
 @Composable
 private fun NavigationRail(app: DesktopApp, current: Section, onSelect: (Section) -> Unit) {
-    val status by app.connection.status.collectAsState()
+    val expanded by app.desktop.railExpanded.state.collectAsState()
+    val width by animateDpAsState(if (expanded) 190.dp else 64.dp, tween(220))
+    val arrowTurn by animateFloatAsState(if (expanded) 180f else 0f, tween(220))
     Column(
         Modifier
-            .width(64.dp)
+            .width(width)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(vertical = 12.dp, horizontal = 8.dp),
     ) {
-        RailItem(LucideIcons.ArrowRight, tr("Подключение", "Connect"), selected = false, highlight = status.state == ConnectionState.CONNECTED) {
-            app.connection.toggle()
-        }
-        RailItem(LucideIcons.SquarePlus, tr("Добавить", "Add"), current == Section.ADD) { onSelect(Section.ADD) }
-        RailItem(LucideIcons.Globe, tr("Серверы", "Servers"), current == Section.SERVERS) { onSelect(Section.SERVERS) }
-        RailItem(LucideIcons.Settings, tr("Настройки", "Settings"), current == Section.SETTINGS) { onSelect(Section.SETTINGS) }
-        RailItem(LucideIcons.Activity, tr("Статистика", "Statistics"), current == Section.STATISTICS) { onSelect(Section.STATISTICS) }
-        RailItem(LucideIcons.SquareTerminal, tr("Логи", "Logs"), current == Section.LOGS) { onSelect(Section.LOGS) }
+        RailItem(
+            LucideIcons.ArrowRight,
+            if (expanded) tr("Свернуть панель", "Collapse") else tr("Развернуть панель", "Expand"),
+            selected = false,
+            expanded = expanded,
+            showLabel = false,
+            iconRotation = arrowTurn,
+        ) { app.desktop.railExpanded.set(!expanded) }
+        Spacer(Modifier.height(6.dp))
+        RailItem(LucideIcons.SquarePlus, tr("Добавить", "Add"), current == Section.ADD, expanded) { onSelect(Section.ADD) }
+        RailItem(LucideIcons.Globe, tr("Серверы", "Servers"), current == Section.SERVERS, expanded) { onSelect(Section.SERVERS) }
+        RailItem(LucideIcons.Settings, tr("Настройки", "Settings"), current == Section.SETTINGS, expanded) { onSelect(Section.SETTINGS) }
+        RailItem(LucideIcons.Activity, tr("Статистика", "Statistics"), current == Section.STATISTICS, expanded) { onSelect(Section.STATISTICS) }
+        RailItem(LucideIcons.SquareTerminal, tr("Логи", "Logs"), current == Section.LOGS, expanded) { onSelect(Section.LOGS) }
         Spacer(Modifier.weight(1f))
-        RailItem(LucideIcons.Info, tr("О программе", "About"), current == Section.ABOUT) { onSelect(Section.ABOUT) }
+        RailItem(LucideIcons.Info, tr("О программе", "About"), current == Section.ABOUT, expanded) { onSelect(Section.ABOUT) }
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RailItem(icon: ImageVector, label: String, selected: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
+private fun RailItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    expanded: Boolean,
+    showLabel: Boolean = true,
+    iconRotation: Float = 0f,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    TooltipArea(
-        tooltip = {
-            Text(
-                label,
-                fontSize = 12.sp,
-                color = colors.inverseOnSurface,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.inverseSurface).padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        },
-        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(16.dp, 0.dp)),
-    ) {
-        Box(Modifier.padding(vertical = 3.dp).size(width = 64.dp, height = 44.dp), contentAlignment = Alignment.Center) {
-            // Happ's selection: a short bar at the left edge and a dark tile.
-            if (selected) {
-                Box(
-                    Modifier.align(Alignment.CenterStart).padding(start = 2.dp).size(width = 3.dp, height = 18.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(colors.primary),
-                )
-            }
-            Box(
+    val item = @Composable {
+        Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(40.dp)) {
+            Row(
                 Modifier
-                    .size(width = 48.dp, height = 40.dp)
+                    .fillMaxSize()
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) colors.surfaceContainerLowest else Color.Transparent)
                     .clickable(onClick = onClick)
-                    .pointerHoverIcon(PointerIcon.Hand),
-                contentAlignment = Alignment.Center,
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     icon,
                     label,
-                    Modifier.size(20.dp),
-                    tint = when {
-                        highlight -> LocalPingColors.current.good
-                        selected -> colors.onSurface
-                        else -> colors.onSurfaceVariant
-                    },
+                    Modifier.size(20.dp).rotate(iconRotation),
+                    tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                )
+                if (expanded && showLabel) {
+                    Spacer(Modifier.width(14.dp))
+                    Text(label, fontSize = 14.sp, maxLines = 1, color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                }
+            }
+            // Happ's selection mark: a short bar at the left edge of the tile.
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.CenterStart).size(width = 3.dp, height = 18.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(colors.primary),
                 )
             }
         }
+    }
+    if (expanded && showLabel) {
+        item()
+    } else {
+        TooltipArea(
+            tooltip = {
+                Text(
+                    label,
+                    fontSize = 12.sp,
+                    color = colors.inverseOnSurface,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.inverseSurface).padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            },
+            tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(16.dp, 0.dp)),
+        ) { item() }
     }
 }

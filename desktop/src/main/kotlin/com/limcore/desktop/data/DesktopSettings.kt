@@ -35,6 +35,9 @@ class DesktopSettings(private val prefs: KeyValueStore) {
     /** Interface scale in percent. */
     val uiScale = intPref("desktop_ui_scale", 100)
 
+    /** The side panel shows labels (Happ's arrow at its top). */
+    val railExpanded = boolPref("desktop_rail_expanded", false)
+
     /** The onboarding "paste" card was dismissed or used. */
     val onboarded = boolPref("desktop_onboarded", false)
 
