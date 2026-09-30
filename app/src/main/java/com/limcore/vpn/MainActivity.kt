@@ -639,7 +639,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun appInfo() = AppInfo(
-        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        appVersion = BuildConfig.VERSION_NAME,
         xrayVersion = runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"),
         device = app.repository.realDevice,
     )
