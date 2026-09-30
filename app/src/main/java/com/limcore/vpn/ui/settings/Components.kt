@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
@@ -244,13 +245,17 @@ fun NavigationRow(
         RowTitle(title, subtitle, color, Modifier.weight(1f))
         if (value != null) {
             Spacer(Modifier.width(12.dp))
-            SelectionContainer {
+            // Shares the row with the title: a long value (a custom UUID HWID) takes at most
+            // half and wraps instead of squeezing the title into a column of letters.
+            SelectionContainer(Modifier.weight(1f, fill = false)) {
                 Text(
                     value,
                     fontSize = 14.sp,
                     fontFamily = if (monoValue) MonoFamily else null,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
