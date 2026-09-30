@@ -1,7 +1,6 @@
 package com.limcore.vpn.data
 
 import android.content.Context
-import com.limcore.vpn.BuildConfig
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.CoreEnvironment
 import kotlinx.coroutines.Dispatchers
@@ -19,19 +18,8 @@ object GeoFiles {
     const val GEOSITE = "geosite.dat"
 
     /** User-Agent choices for downloads (Happ's user-agent-geo-files names). */
-    val USER_AGENTS = linkedMapOf(
-        "chrome-android" to "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/139.0.0.0 Mobile Safari/537.36",
-        "chrome-win" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/139.0.0.0 Safari/537.36",
-        "safari-mac" to "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
-            "Version/18.5 Safari/605.1.15",
-        "safari-ios" to "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 " +
-            "(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
-        "firefox" to "Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0",
-        "limcore" to "LimCore/${BuildConfig.VERSION_NAME}",
-    )
-    const val DEFAULT_USER_AGENT = "chrome-android"
+    val USER_AGENTS get() = GeoUserAgents.all
+    const val DEFAULT_USER_AGENT = GeoUserAgents.DEFAULT
 
     private const val MAX_SIZE = 64L * 1024 * 1024
 

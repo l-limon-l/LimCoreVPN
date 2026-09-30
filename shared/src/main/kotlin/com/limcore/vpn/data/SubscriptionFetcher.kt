@@ -1,10 +1,5 @@
 package com.limcore.vpn.data
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.os.Build
-import android.provider.Settings
-import com.limcore.vpn.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
@@ -17,19 +12,14 @@ import javax.net.ssl.X509TrustManager
 
 class FetchedSubscription(val body: String, val headers: Map<String, String>)
 
-/** Downloads subscriptions, identifying the device the way panels such as Remnawave expect. */
-class SubscriptionFetcher(private val context: Context) {
-
-    /** Stable per-device id for panels that limit devices per subscription. */
-    val hwid: String by lazy {
-        @SuppressLint("HardwareIds")
-        val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-        MessageDigest.getInstance("SHA-256").digest(androidId.toByteArray())
-            .joinToString("") { "%02x".format(it) }.take(16)
-    }
+/**
+ * Downloads subscriptions, identifying the device the way panels such as Remnawave expect.
+ * [realDevice] describes the device as it really is (the platform knows how).
+ */
+class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
 
     /** The device as it really is. */
-    val device: DeviceIdentity by lazy { DeviceIdentity(hwid, "Android", Build.VERSION.RELEASE, Build.MODEL) }
+    val device: DeviceIdentity by lazy(realDevice)
 
     /** Request options of one subscription. */
     data class Options(
@@ -74,7 +64,7 @@ class SubscriptionFetcher(private val context: Context) {
 
     /** "Allow insecure": the user explicitly trusts this subscription's server whatever its certificate. */
     private object Insecure {
-        @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
+        @Suppress("CustomX509TrustManager", "TrustAllX509TrustManager")
         private val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -84,7 +74,7 @@ class SubscriptionFetcher(private val context: Context) {
             SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), SecureRandom()) }.socketFactory
         }
 
-        @SuppressLint("BadHostnameVerifier")
+        @Suppress("BadHostnameVerifier")
         fun apply(connection: HttpsURLConnection) {
             connection.sslSocketFactory = factory
             connection.hostnameVerifier = HostnameVerifier { _, _ -> true }
@@ -97,7 +87,12 @@ class SubscriptionFetcher(private val context: Context) {
          * full Xray JSON (balancers, routing) only to known clients such as Happ; any other
          * agent gets bare share links. So we present ourselves as Happ-compatible.
          */
-        val USER_AGENT = "Happ/$HAPP_COMPAT_VERSION LimCore/${BuildConfig.VERSION_NAME}"
+        val USER_AGENT get() = "Happ/$HAPP_COMPAT_VERSION LimCore/${Platform.appVersion}"
+
+        /** A stable 16-hex-digit HWID derived from a platform device id. */
+        fun hwidOf(deviceId: String): String =
+            MessageDigest.getInstance("SHA-256").digest(deviceId.toByteArray())
+                .joinToString("") { "%02x".format(it) }.take(16)
         private const val HAPP_COMPAT_VERSION = "4.4.1"
     }
 }

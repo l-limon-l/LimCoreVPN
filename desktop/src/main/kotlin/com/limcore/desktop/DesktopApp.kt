@@ -1,0 +1,249 @@
+package com.limcore.desktop
+
+import com.limcore.desktop.core.AppLog
+import com.limcore.desktop.core.ConnectionManager
+import com.limcore.desktop.core.CoreClient
+import com.limcore.desktop.core.Pinger
+import com.limcore.desktop.data.DesktopSettings
+import com.limcore.desktop.data.JsonFileStore
+import com.limcore.desktop.data.TunnelMode
+import com.limcore.desktop.system.SystemProxy
+import com.limcore.desktop.system.WindowsSystem
+import com.limcore.vpn.DeepLink
+import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.ConnectionMode
+import com.limcore.vpn.data.ConnectionOptions
+import com.limcore.vpn.data.DeviceIdentity
+import com.limcore.vpn.data.GeoUserAgents
+import com.limcore.vpn.data.Platform
+import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.ProfileRepository
+import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionFetcher
+import com.limcore.vpn.data.TrafficStats
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** Everything the desktop app is made of; the Windows counterpart of the Android LimCoreApp. */
+class DesktopApp(val autostarted: Boolean) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val store = JsonFileStore(File(AppPaths.dataDir, "settings.json"))
+    val settings = AppSettings(store, geoUserAgentDefault = GeoUserAgents.DEFAULT_DESKTOP)
+    val desktop = DesktopSettings(store)
+    val trafficStats = TrafficStats(File(AppPaths.dataDir, "traffic.json"))
+
+    val realDevice: DeviceIdentity by lazy {
+        DeviceIdentity(SubscriptionFetcher.hwidOf(WindowsSystem.machineId), "Windows", WindowsSystem.osVersion, WindowsSystem.model)
+    }
+
+    val repository = ProfileRepository(File(AppPaths.dataDir, "profiles.json"), SubscriptionFetcher { realDevice })
+    val options = ConnectionOptions(settings, repository)
+    val connection = ConnectionManager(scope, settings, desktop, repository, options, trafficStats)
+    private val pinger = Pinger(settings, options)
+
+    /** Delay per profile id: null while measuring, [Pinger.FAILED] on failure. */
+    private val _pings = MutableStateFlow<Map<String, Long?>>(emptyMap())
+    val pings: StateFlow<Map<String, Long?>> = _pings.asStateFlow()
+
+    private val _refreshing = MutableStateFlow<Set<String>>(emptySet())
+    val refreshing: StateFlow<Set<String>> = _refreshing.asStateFlow()
+
+    /** A short message for the snackbar. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** Asks the window to come to the front (a second launch, a tray click). */
+    val showRequests = MutableStateFlow(0)
+
+    /** Set when the app should quit (tray "Exit", relaunch as administrator). */
+    val exitRequested = MutableStateFlow(false)
+
+    fun requestExit() {
+        exitRequested.value = true
+    }
+
+    init {
+        Platform.appVersion = APP_VERSION
+        repository.defaults = options::subscriptionDefaults
+        repository.onProviderHeaders = { subscription, meta, first ->
+            if (options.applyProviderHeaders(subscription, meta, first)) connection.reconnectIfActive()
+        }
+        options.onRoutingProfileChanged = { AppLog.i("routing profile ${it.name} updated") }
+        syncConnectionMode()
+    }
+
+    /** Called once the window is up. */
+    fun start() {
+        AppLog.i("LimCore $APP_VERSION, ${if (WindowsSystem.isAdmin) "administrator" else "user"}")
+        AppLog.i("HWID: ${realDevice.hwid}  X_Device_OS: ${realDevice.os}  X_Ver_OS: ${realDevice.osVersion}  X_Device_model: ${realDevice.model}")
+        // Left over from a crash while connected: give the user their proxy settings back.
+        if (SystemProxy.hasStaleBackup) SystemProxy.restore()
+        scope.launch {
+            runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
+                .onSuccess { AppLog.i("core: Xray ${CoreClient.xrayVersion}") }
+                .onFailure { AppLog.e("core", it) }
+            updateOnStart()
+            if (settings.pingOnOpen.value) pingAll()
+            val reconnect = autostarted && settings.autostart.value && settings.wasConnected.value
+            if (reconnect || settings.connectOnOpen.value) connection.connect()
+        }
+        scope.launch { backgroundUpdates() }
+    }
+
+    /** Android's ConnectionMode drives ConnectionOptions: PROXY unless the desktop runs a TUN. */
+    fun syncConnectionMode() {
+        val mode = if (desktop.tunnelMode.value == TunnelMode.TUN) ConnectionMode.VPN else ConnectionMode.PROXY
+        if (settings.connectionMode.value != mode) settings.connectionMode.set(mode)
+    }
+
+    fun setTunnelMode(mode: TunnelMode) {
+        if (desktop.tunnelMode.value == mode) return
+        desktop.tunnelMode.set(mode)
+        syncConnectionMode()
+        connection.reconnectIfActive()
+    }
+
+    fun select(profile: Profile) {
+        repository.select(profile.id)
+        connection.reconnectIfActive()
+    }
+
+    fun showMessage(text: String) {
+        _message.value = text
+    }
+
+    fun consumeMessage() {
+        _message.value = null
+    }
+
+    /** Pasted text: a subscription URL, share links, Xray JSON or a limcore:// / happ:// link. */
+    fun import(text: String) = launchWithErrors {
+        val trimmed = text.trim()
+        if (handleDeepLink(trimmed)) return@launchWithErrors
+        val before = repository.data.value.subscriptions.map { it.id }.toSet()
+        val count = repository.import(trimmed)
+        showMessage("Добавлено серверов: $count")
+        repository.data.value.subscriptions.filter { it.id !in before }.forEach { pingGroup(it.id) }
+    }
+
+    /** limcore://, happ:// links (from the clipboard or a second launch); true if it was one. */
+    fun handleDeepLink(text: String): Boolean {
+        val link = DeepLink.parse(text) ?: return false
+        when (link) {
+            is DeepLink.Add -> launchWithErrors {
+                val count = repository.import(link.payload)
+                showMessage("Добавлено серверов: $count")
+            }
+            is DeepLink.Vpn -> when (link.action) {
+                DeepLink.VpnAction.CONNECT -> connection.connect()
+                DeepLink.VpnAction.DISCONNECT -> connection.disconnect()
+                DeepLink.VpnAction.TOGGLE -> connection.toggle()
+            }
+            is DeepLink.AddRouting -> {
+                val profile = options.addRoutingProfile(link.payload, activate = link.activate)
+                showMessage(if (profile != null) "Профиль маршрутизации «${profile.name}» добавлен" else "Не удалось прочитать профиль маршрутизации")
+                if (profile != null) connection.reconnectIfActive()
+            }
+            DeepLink.RoutingOff -> {
+                settings.routing.set(settings.routing.value.copy(activeId = null))
+                connection.reconnectIfActive()
+            }
+            DeepLink.Open, DeepLink.Scan -> showRequests.update { it + 1 }
+            is DeepLink.Close -> connection.disconnect()
+            DeepLink.Encrypted -> showMessage("Зашифрованные ссылки Happ может открыть только сам Happ")
+        }
+        return true
+    }
+
+    fun refresh(subscriptionId: String) = launchWithErrors {
+        _refreshing.update { it + subscriptionId }
+        try {
+            repository.refresh(subscriptionId)
+        } finally {
+            _refreshing.update { it - subscriptionId }
+        }
+    }
+
+    fun refreshAll() = repository.data.value.subscriptions.forEach { refresh(it.id) }
+
+    fun deleteSubscription(id: String) = repository.deleteSubscription(id)
+
+    fun deleteProfile(id: String) = repository.deleteProfile(id)
+
+    fun updateSubscription(id: String, change: (Subscription) -> Subscription) = repository.updateSubscription(id, change)
+
+    private val testing = mutableSetOf<String>()
+
+    fun pingProfiles(profiles: List<Profile>) {
+        val fresh = synchronized(testing) { profiles.filter { testing.add(it.id) } }
+        if (fresh.isEmpty()) return
+        _pings.update { pings -> pings + fresh.associate { it.id to null } }
+        fresh.forEach { profile ->
+            scope.launch {
+                val ms = try {
+                    pinger.delay(profile)
+                } finally {
+                    synchronized(testing) { testing.remove(profile.id) }
+                }
+                _pings.update { it + (profile.id to ms) }
+            }
+        }
+    }
+
+    fun pingGroup(groupId: String) =
+        pingProfiles(repository.data.value.profiles.filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId })
+
+    fun pingAll() = pingProfiles(repository.data.value.profiles)
+
+    private suspend fun updateOnStart() {
+        val everyOnOpen = settings.subscriptionUpdateOnStart.value
+        repository.data.value.subscriptions.filter { everyOnOpen || it.updateOnOpen }.forEach { refresh(it.id).join() }
+    }
+
+    /** Hourly check; a subscription is updated when its interval (own, provider's or global) has passed. */
+    private suspend fun backgroundUpdates() {
+        while (true) {
+            delay(60 * 60 * 1000L)
+            if (!settings.subscriptionAutoUpdate.value) continue
+            val now = System.currentTimeMillis()
+            repository.data.value.subscriptions.filter { it.autoUpdate }.forEach { s ->
+                val hours = s.autoUpdateHours.takeIf { it > 0 }
+                    ?: settings.subscriptionIntervalHours.value.takeIf { it > 0 }
+                    ?: s.updateIntervalHours.takeIf { it > 0 }
+                    ?: 24
+                if (now - s.updatedAt >= hours * 3_600_000L) refresh(s.id)
+            }
+        }
+    }
+
+    private fun launchWithErrors(block: suspend () -> Unit): Job = scope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            AppLog.e("action failed", e)
+            showMessage(e.message ?: e.toString())
+        }
+    }
+
+    /** Before the process exits. */
+    fun shutdown() {
+        connection.shutdown()
+        trafficStats.flush()
+        CoreClient.shutdown()
+    }
+
+    companion object {
+        const val APP_VERSION = "1.0.0"
+        const val MANUAL_GROUP = "manual"
+    }
+}

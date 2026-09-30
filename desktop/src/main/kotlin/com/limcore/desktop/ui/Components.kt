@@ -1,0 +1,397 @@
+package com.limcore.desktop.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+val CardShape = RoundedCornerShape(8.dp)
+
+/** A settings page: its title (with the parent as a breadcrumb, as in Happ) above scrolling content. */
+@Composable
+fun Page(
+    title: String,
+    parent: String? = null,
+    onParent: () -> Unit = {},
+    scroll: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            if (parent != null) {
+                Text(
+                    parent,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onParent).pointerHoverIcon(PointerIcon.Hand),
+                )
+                Text("  ›  ", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                title,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (parent != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            actions()
+        }
+        val body = Modifier.fillMaxWidth().weight(1f)
+        Column(if (scroll) body.verticalScroll(rememberScrollState()) else body) {
+            content()
+            if (scroll) Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+fun SectionLabel(text: String, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
+
+/** Rows in one card, separated by thin lines. */
+@Composable
+fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CardShape),
+        content = content,
+    )
+}
+
+@Composable
+fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+@Composable
+fun Hint(text: String) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+    )
+}
+
+@Composable
+private fun SettingRow(onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .background(if (hovered && onClick != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
+            .hoverable(interaction)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+private fun RowTitle(title: String, subtitle: String?, modifier: Modifier, danger: Boolean = false, enabled: Boolean = true) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val color = when {
+            danger -> MaterialTheme.colorScheme.error
+            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+        Text(title, fontSize = 14.sp, color = color)
+        if (subtitle != null) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Title, optional value and a chevron when it opens something. */
+@Composable
+fun NavRow(title: String, value: String? = null, subtitle: String? = null, danger: Boolean = false, onClick: (() -> Unit)? = null) {
+    SettingRow(onClick) {
+        RowTitle(title, subtitle, Modifier.weight(1f), danger)
+        if (value != null) {
+            Spacer(Modifier.width(12.dp))
+            SelectionContainer(Modifier.widthIn(max = 420.dp)) {
+                Text(value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(8.dp))
+            Icon(LucideIcons.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A switch with Happ's "Вкл./Выкл." label next to it. */
+@Composable
+fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    SettingRow(if (enabled) ({ onChange(!checked) }) else null) {
+        RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
+        Text(
+            if (checked) tr("Вкл.", "On") else tr("Выкл.", "Off"),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 10.dp),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            modifier = Modifier.height(24.dp),
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+        )
+    }
+}
+
+/** A value picked from a menu, shown in a box on the right (Happ's combo box). */
+@Composable
+fun <T> DropdownRow(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
+    SettingRow(null) {
+        RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
+        Dropdown(options, selected, label, enabled = enabled, onSelect = onSelect)
+    }
+}
+
+@Composable
+fun <T> Dropdown(
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier.width(210.dp),
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (enabled) 1f else 0.5f))
+                .clickable(enabled = enabled) { open = true }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label(selected),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(LucideIcons.ChevronDown, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option), fontSize = 13.sp) },
+                    leadingIcon = {
+                        Box(
+                            Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (option == selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent),
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    onClick = {
+                        open = false
+                        onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** A short text or number edited in place (ports, URLs); [onCommit] runs on each valid change. */
+@Composable
+fun TextRow(
+    title: String,
+    value: String,
+    subtitle: String? = null,
+    width: Int = 210,
+    numeric: Boolean = false,
+    placeholder: String = "",
+    enabled: Boolean = true,
+    onCommit: (String) -> Unit,
+) {
+    SettingRow(null) {
+        RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
+        InlineField(value, Modifier.width(width.dp), numeric, placeholder, enabled, onCommit)
+    }
+}
+
+@Composable
+fun InlineField(
+    value: String,
+    modifier: Modifier = Modifier,
+    numeric: Boolean = false,
+    placeholder: String = "",
+    enabled: Boolean = true,
+    onCommit: (String) -> Unit,
+) {
+    var text by remember(value) { mutableStateOf(value) }
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(
+        value = text,
+        onValueChange = { new ->
+            if (numeric && new.any { !it.isDigit() }) return@BasicTextField
+            text = new
+            onCommit(new)
+        },
+        enabled = enabled,
+        singleLine = true,
+        textStyle = TextStyle(color = if (enabled) colors.onSurface else colors.onSurfaceVariant, fontSize = 13.sp),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.surfaceContainerLowest)
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(6.dp)),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                if (text.isEmpty()) Text(placeholder, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                inner()
+            }
+        },
+    )
+}
+
+/** The design's main button (neutral: near-white on dark, near-black on light). */
+@Composable
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(38.dp).pointerHoverIcon(PointerIcon.Hand),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 22.dp),
+        colors = ButtonDefaults.buttonColors(),
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, fontSize = 14.sp)
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(text, fontSize = 14.sp)
+    }
+}
+
+@Composable
+fun IconAction(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            description,
+            Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f),
+        )
+    }
+}
+
+@Composable
+fun TextAction(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)) {
+        Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

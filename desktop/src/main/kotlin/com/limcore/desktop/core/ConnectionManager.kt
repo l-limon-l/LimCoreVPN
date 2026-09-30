@@ -1,0 +1,301 @@
+package com.limcore.desktop.core
+
+import com.limcore.desktop.AppPaths
+import com.limcore.desktop.data.DesktopSettings
+import com.limcore.desktop.data.TunnelMode
+import com.limcore.desktop.system.SystemProxy
+import com.limcore.desktop.system.WindowsSystem
+import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.ConnectionOptions
+import com.limcore.vpn.data.IpMode
+import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.ProfileRepository
+import com.limcore.vpn.data.TrafficAmount
+import com.limcore.vpn.data.TrafficStats
+import com.limcore.vpn.vpn.Cidr
+import com.limcore.vpn.vpn.Ipv4Routes
+import com.limcore.vpn.xray.LocalInbound
+import com.limcore.vpn.xray.LocalProxy
+import com.limcore.vpn.xray.ProxyInbound
+import com.limcore.vpn.xray.XrayConfigBuilder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.io.File
+
+enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, DISCONNECTING }
+
+data class ConnectionStatus(
+    val state: ConnectionState = ConnectionState.DISCONNECTED,
+    val profileName: String? = null,
+    val mode: TunnelMode? = null,
+    /** System.currentTimeMillis() when the connection came up. */
+    val since: Long = 0,
+    val error: String? = null,
+)
+
+/** Current speeds (bytes/s) and totals of this connection, split into proxied and direct traffic. */
+data class LiveTraffic(
+    val proxySpeed: TrafficAmount = TrafficAmount(),
+    val directSpeed: TrafficAmount = TrafficAmount(),
+    val proxyTotal: TrafficAmount = TrafficAmount(),
+    val directTotal: TrafficAmount = TrafficAmount(),
+)
+
+/**
+ * Connects the selected server: builds its Xray config the way the Android app does
+ * (shared XrayConfigBuilder + ConnectionOptions), runs it in the core, and points Windows
+ * at it (system proxy or Xray's TUN with system routes).
+ */
+class ConnectionManager(
+    private val scope: CoroutineScope,
+    private val settings: AppSettings,
+    private val desktop: DesktopSettings,
+    private val repository: ProfileRepository,
+    private val options: ConnectionOptions,
+    private val trafficStats: TrafficStats,
+) {
+    private val _status = MutableStateFlow(ConnectionStatus())
+    val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
+
+    private val _traffic = MutableStateFlow(LiveTraffic())
+    val traffic: StateFlow<LiveTraffic> = _traffic.asStateFlow()
+
+    private val mutex = Mutex()
+    private var statsJob: Job? = null
+    private var systemProxySet = false
+
+    val isUp: Boolean get() = _status.value.state == ConnectionState.CONNECTED || _status.value.state == ConnectionState.CONNECTING
+
+    fun toggle() { if (isUp) disconnect() else connect() }
+
+    /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
+    fun connect() = scope.launch {
+        mutex.withLock { connectLocked() }
+    }
+
+    fun disconnect() = scope.launch {
+        mutex.withLock { disconnectLocked() }
+    }
+
+    /** Applies changed settings or another server if a connection is up. */
+    fun reconnectIfActive() {
+        if (isUp) connect()
+    }
+
+    private suspend fun connectLocked() {
+        val profile = repository.selectedProfile
+        if (profile == null) {
+            _status.value = ConnectionStatus(error = "Нет выбранного сервера")
+            return
+        }
+        val mode = desktop.tunnelMode.value
+        if (mode == TunnelMode.TUN && !WindowsSystem.isAdmin) {
+            _status.value = ConnectionStatus(error = ERROR_NEEDS_ADMIN)
+            return
+        }
+        stopStats()
+        if (systemProxySet) {
+            SystemProxy.restore()
+            systemProxySet = false
+        }
+        _status.value = ConnectionStatus(ConnectionState.CONNECTING, profile.name, mode)
+        try {
+            val config = buildConfig(profile, mode)
+            File(AppPaths.logsDir, "last-config.json").writeText(config)
+            CoreClient.start(config)
+            if (mode == TunnelMode.SYSTEM_PROXY) {
+                SystemProxy.enable(settings.localHttpPort.value, desktop.bypassLocal.value, desktop.proxyExceptions.value)
+                systemProxySet = true
+            }
+            settings.wasConnected.set(true)
+            _status.value = ConnectionStatus(ConnectionState.CONNECTED, profile.name, mode, since = System.currentTimeMillis())
+            AppLog.i("connected to ${profile.name} ($mode)")
+            startStats(config)
+        } catch (e: Exception) {
+            AppLog.e("connect ${profile.name}", e)
+            runCatching { CoreClient.stop() }
+            _status.value = ConnectionStatus(error = e.message ?: e.toString())
+        }
+    }
+
+    private suspend fun disconnectLocked() {
+        if (_status.value.state == ConnectionState.DISCONNECTED) return
+        _status.value = _status.value.copy(state = ConnectionState.DISCONNECTING)
+        stopStats()
+        if (systemProxySet) {
+            SystemProxy.restore()
+            systemProxySet = false
+        }
+        runCatching { CoreClient.stop() }.onFailure { AppLog.e("stop core", it) }
+        settings.wasConnected.set(false)
+        trafficStats.flush()
+        _status.value = ConnectionStatus()
+        _traffic.value = LiveTraffic()
+        AppLog.i("disconnected")
+    }
+
+    /** On app exit: the system proxy must not keep pointing at a core that is gone. */
+    fun shutdown() {
+        if (systemProxySet || SystemProxy.hasStaleBackup) SystemProxy.restore()
+        systemProxySet = false
+    }
+
+    fun clearError() {
+        if (_status.value.error != null) _status.value = _status.value.copy(error = null)
+    }
+
+    /** The config the core runs for [profile] in [mode]. */
+    fun buildConfig(profile: Profile, mode: TunnelMode): String {
+        val inbound = if (mode == TunnelMode.TUN) LocalInbound.Tun else options.proxyModeInbound(profile)
+        var tweaks = options.configTweaks(profile)
+        if (mode == TunnelMode.SYSTEM_PROXY) {
+            // WinINet can't authenticate to a proxy: while the system proxy is on, the HTTP
+            // inbound it points at runs without authorization (as in Happ).
+            val proxy = tweaks.localProxy ?: LocalProxy(socks = null, http = null, allowLan = settings.allowLan.value)
+            tweaks = tweaks.copy(localProxy = proxy.copy(http = ProxyInbound(settings.localHttpPort.value)))
+        }
+        var config = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
+        if (mode == TunnelMode.TUN) config = withWindowsTun(config)
+        return XrayConfigBuilder.withLogs(
+            config,
+            errorLog = File(AppPaths.logsDir, "xray-error.log").absolutePath,
+            accessLog = File(AppPaths.logsDir, "xray-access.log").absolutePath,
+            level = settings.coreLogLevel.value,
+        )
+    }
+
+    /**
+     * Xray's tun inbound on Windows (Wintun): it gives the adapter an address, DNS and
+     * system routes, and binds outbounds to the physical interface so the core's own
+     * connections don't loop back into the tunnel. IPv6 is routed in too and dropped
+     * unless IPv6 is enabled, so it can't leak around the tunnel.
+     */
+    private fun withWindowsTun(configJson: String): String {
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val excluded = settings.excludedRoutes.value.lines().mapNotNull { Cidr.parse(it.trim()) }
+        val routes4 = Ipv4Routes.complement(excluded).map { it.toString() }
+        val mtu = settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU
+        val dns = settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+        val inbounds = (config["inbounds"] as? JsonArray).orEmpty().map { inbound ->
+            val obj = inbound as? JsonObject ?: return@map inbound
+            if ((obj["protocol"] as? JsonPrimitive)?.contentOrNull != "tun") return@map obj
+            JsonObject(
+                obj + ("settings" to buildJsonObject {
+                    put("name", TUN_NAME)
+                    put("mtu", mtu)
+                    putJsonArray("gateway") {
+                        add(TUN_ADDRESS4)
+                        add(TUN_ADDRESS6)
+                    }
+                    putJsonArray("dns") { add(dns) }
+                    putJsonArray("autoSystemRoutingTable") {
+                        routes4.forEach { add(it) }
+                        add("::/0")
+                    }
+                    put("autoOutboundsInterface", "auto")
+                }),
+            )
+        }
+        var result = JsonObject(config + ("inbounds" to JsonArray(inbounds)))
+        if (settings.ipMode.value == IpMode.IPV4) result = withIpv6Blocked(result)
+        return result.toString()
+    }
+
+    private fun withIpv6Blocked(config: JsonObject): JsonObject {
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty()
+        val rule = buildJsonObject {
+            putJsonArray("inboundTag") { add(XrayConfigBuilder.TUN_TAG) }
+            putJsonArray("ip") { add("::/0") }
+            put("outboundTag", BLOCK6_TAG)
+        }
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty() + buildJsonObject {
+            put("tag", BLOCK6_TAG)
+            put("protocol", "blackhole")
+        }
+        return JsonObject(
+            config + mapOf(
+                "routing" to JsonObject(routing + ("rules" to JsonArray(listOf(rule) + rules))),
+                "outbounds" to JsonArray(outbounds),
+            ),
+        )
+    }
+
+    private fun startStats(config: String) {
+        val outbounds = (Json.parseToJsonElement(config).jsonObject["outbounds"] as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+        fun tagsOf(protocols: Set<String>, include: Boolean) = outbounds.filter {
+            val protocol = (it["protocol"] as? JsonPrimitive)?.contentOrNull
+            (protocol in protocols) == include
+        }.mapNotNull { (it["tag"] as? JsonPrimitive)?.contentOrNull }
+        val directTags = XrayConfigBuilder.directOutboundTags(config).toSet()
+        // Proxied: everything that isn't direct, blocked or DNS; the fragment helper only carries proxy traffic again.
+        val proxyTags = tagsOf(setOf("freedom", "blackhole", "dns"), include = false).toSet()
+        val all = directTags + proxyTags
+        statsJob = scope.launch {
+            var last: CoreStats? = null
+            var lastTime = System.nanoTime()
+            var ticks = 0
+            while (isActive) {
+                if (++ticks % 60 == 0) trafficStats.flush()
+                delay(1000)
+                val stats = runCatching { CoreClient.stats(all) }.getOrNull() ?: continue
+                val now = System.nanoTime()
+                val seconds = ((now - lastTime) / 1e9).coerceAtLeast(0.2)
+                fun sum(s: CoreStats?, tags: Set<String>) = tags.sumOf { s?.outbounds?.get(it) ?: 0L }
+                val proxyNow = sum(stats, proxyTags)
+                val directNow = sum(stats, directTags)
+                val proxyDelta = (proxyNow - sum(last, proxyTags)).coerceAtLeast(0)
+                val directDelta = (directNow - sum(last, directTags)).coerceAtLeast(0)
+                // Outbound counters don't tell directions apart; the inbound's do (for the TUN/SOCKS inbound).
+                val upShare = if (stats.uplink + stats.downlink > 0) stats.uplink.toDouble() / (stats.uplink + stats.downlink) else 0.1
+                fun split(bytes: Long) = TrafficAmount(upload = (bytes * upShare).toLong(), download = bytes - (bytes * upShare).toLong())
+                _traffic.value = LiveTraffic(
+                    proxySpeed = split((proxyDelta / seconds).toLong()),
+                    directSpeed = split((directDelta / seconds).toLong()),
+                    proxyTotal = split(proxyNow),
+                    directTotal = split(directNow),
+                )
+                if (last != null) trafficStats.add(split(proxyDelta + directDelta).upload, split(proxyDelta + directDelta).download)
+                last = stats
+                lastTime = now
+                if (!stats.running) {
+                    AppLog.e("core stopped unexpectedly")
+                    disconnect()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun stopStats() {
+        statsJob?.cancel()
+        statsJob = null
+    }
+
+    companion object {
+        const val ERROR_NEEDS_ADMIN = "needs-admin"
+        const val TUN_NAME = "LimCore"
+        private const val TUN_ADDRESS4 = "172.19.0.1/30"
+        private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"
+        private const val BLOCK6_TAG = "limcore-block6"
+    }
+}

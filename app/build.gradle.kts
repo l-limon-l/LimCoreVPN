@@ -154,6 +154,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(files(libcoreAar))
 
     implementation(libs.androidx.core.ktx)

@@ -1,8 +1,5 @@
 package com.limcore.vpn.data
 
-import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,9 +96,11 @@ data class MuxSettings(
     }
 }
 
-/** User preferences, persisted in SharedPreferences and observable as StateFlows. */
-class AppSettings(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+/**
+ * User preferences, persisted in [prefs] (SharedPreferences on Android, a file on the
+ * desktop) and observable as StateFlows. [geoUserAgentDefault] differs per platform.
+ */
+class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String = GeoUserAgents.DEFAULT) {
     private val all = mutableListOf<Pref<*>>()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -300,8 +299,8 @@ class AppSettings(context: Context) {
         write = { putString("routing", json.encodeToString(RoutingState.serializer(), it)) },
     )
 
-    /** User-Agent for downloading geo files of routing profiles (a [GeoFiles.USER_AGENTS] key). */
-    val geoUserAgent = stringPref("geo_user_agent", GeoFiles.DEFAULT_USER_AGENT)
+    /** User-Agent for downloading geo files of routing profiles (a [GeoUserAgents.all] key). */
+    val geoUserAgent = stringPref("geo_user_agent", geoUserAgentDefault)
 
     /** Reconnect after the device boots or the app updates if the VPN was on. */
     val autostart = boolPref("autostart", false)
@@ -321,7 +320,7 @@ class AppSettings(context: Context) {
 
     inner class Pref<T>(
         private val read: () -> T,
-        private val write: SharedPreferences.Editor.(T) -> Unit,
+        private val write: KeyValueStore.Editor.(T) -> Unit,
     ) {
         private val flow = MutableStateFlow(read())
         val state: StateFlow<T> = flow.asStateFlow()

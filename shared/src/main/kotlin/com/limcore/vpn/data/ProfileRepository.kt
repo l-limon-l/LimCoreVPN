@@ -211,7 +211,7 @@ class ProfileRepository(
     private fun save(data: StoredData) {
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(json.encodeToString(StoredData.serializer(), data))
-        tmp.renameTo(file)
+        replaceFile(tmp, file)
     }
 
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')

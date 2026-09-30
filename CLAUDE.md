@@ -64,6 +64,28 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     `vpn/BootReceiver` (autostart), deep links `limcore://add|connect|disconnect|toggle`.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
     language is applied by wrapping contexts (`withAppLanguage()` in activity and service).
+- `shared/` — platform-neutral Kotlin/JVM module used by `app` and `desktop`: models,
+  `ProfileRepository`, `SubscriptionFetcher` (device identity passed in), `AppSettings` (on a
+  `KeyValueStore`: SharedPreferences on Android, `JsonFileStore` on Windows), `ProviderHeaders`,
+  `RoutingProfile`, `ConnectionOptions` (config tweaks, local inbounds, provider headers —
+  formerly LimCoreApp extensions), parsers, `XrayConfigBuilder`, `ManualServer`, `Ipv4Routes`,
+  `DeepLink`, and their tests. Use `replaceFile` (not `File.renameTo`, which can't overwrite on Windows).
+- `desktop/` — Windows app (branch `windows`), Compose Desktop, package `com.limcore.desktop`.
+  Layout follows Happ desktop (left rail: connect, add, servers, settings, statistics, logs,
+  about; servers list + connection panel), colors are the Android palettes unchanged.
+  `core/CoreClient` drives `limcore-core.exe` (`native/libcore/cmd/limcore-core`: JSON lines on
+  stdin/stdout — setup/start/stop/stats/delay/check) in a child process. `core/ConnectionManager`
+  modes (`data/TunnelMode`): system proxy (WinINet registry + InternetSetOption, backup in
+  `%APPDATA%\LimCore\proxy-backup.json`, restored after crashes; HTTP inbound forced on without
+  auth), TUN (Xray tun inbound on Wintun with `gateway`/`dns`/`autoSystemRoutingTable`/
+  `autoOutboundsInterface: auto`; needs administrator — relaunch via ShellExecute runas; IPv6
+  routed in and blackholed in IPv4 mode), local proxy only. Data in `%APPDATA%\LimCore`.
+  `system/SingleInstance` (loopback port) forwards second launches / limcore:// links.
+  Strings are inline `tr("ru", "en")`. Gradle stages `limcore-core.exe` (go build, needs Go on
+  PATH or `LIMCORE_GO`), `wintun.dll` (wintun.net, sha256-checked; `LIMCORE_WINTUN_DLL` may point
+  at a local copy, same check) and geo data into `build/appResources/windows-x64`.
+  Run: `./gradlew :desktop:run`; installers: `./gradlew :desktop:packageMsi` / `packageExe`.
+  Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

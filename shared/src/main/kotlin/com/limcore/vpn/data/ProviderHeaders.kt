@@ -98,7 +98,7 @@ object ProviderHeaders {
         settings.subscriptionAutoUpdate.update(bool("subscription-auto-update-enable"))
         settings.autostart.update(bool("app-auto-start"))
         settings.xrayTun.update(bool("xray-tun-enable"), affectsTunnel = true)
-        settings.geoUserAgent.update(text("user-agent-geo-files")?.takeIf { it in GeoFiles.USER_AGENTS })
+        settings.geoUserAgent.update(text("user-agent-geo-files")?.takeIf { it in GeoUserAgents.all })
         fun auth(name: String) = when (text(name)?.lowercase()) {
             "auto" -> InboundAuth.AUTO
             "manual" -> InboundAuth.MANUAL
