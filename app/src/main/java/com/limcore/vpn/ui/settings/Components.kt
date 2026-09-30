@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -245,9 +246,9 @@ fun NavigationRow(
         RowTitle(title, subtitle, color, Modifier.weight(1f))
         if (value != null) {
             Spacer(Modifier.width(12.dp))
-            // Shares the row with the title: a long value (a custom UUID HWID) takes at most
-            // half and wraps instead of squeezing the title into a column of letters.
-            SelectionContainer(Modifier.weight(1f, fill = false)) {
+            // Capped so a long value (a custom UUID HWID) wraps instead of squeezing the title
+            // into a column of letters; short values keep hugging the right edge.
+            SelectionContainer(Modifier.widthIn(max = 180.dp)) {
                 Text(
                     value,
                     fontSize = 14.sp,

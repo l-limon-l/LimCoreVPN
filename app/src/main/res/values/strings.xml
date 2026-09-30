@@ -439,7 +439,7 @@
     <string name="manual_error_number">A numeric field contains something else</string>
     <string name="manual_error_json">Invalid JSON</string>
     <string name="updates">Updates</string>
-    <string name="update_auto_check">Check for updates automatically</string>
+    <string name="update_auto_check">Check for updates on launch</string>
     <string name="update_check_now">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">Latest version</string>

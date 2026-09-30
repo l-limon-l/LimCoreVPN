@@ -443,7 +443,7 @@
     <string name="manual_error_number">В числовом поле не число</string>
     <string name="manual_error_json">Некорректный JSON</string>
     <string name="updates">Обновления</string>
-    <string name="update_auto_check">Проверять обновления автоматически</string>
+    <string name="update_auto_check">Проверять обновления при запуске</string>
     <string name="update_check_now">Проверить обновления</string>
     <string name="update_checking">Проверка…</string>
     <string name="update_up_to_date">Последняя версия</string>

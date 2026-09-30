@@ -151,6 +151,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Also when the app comes back from the background, e.g. with the VPN on.
+        app.updater.checkOnOpen()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleDeepLink(intent)
@@ -170,8 +176,7 @@ class MainActivity : ComponentActivity() {
                 pageValue = null
             }
         }
-        // App updates: a quiet check on open; the dialog shows over any screen.
-        LaunchedEffect(Unit) { app.updater.checkOnOpen() }
+        // App updates (checked in onStart); the dialog shows over any screen.
         val updateState by app.updater.state.collectAsStateWithLifecycle()
         UpdateDialog(
             state = updateState,
