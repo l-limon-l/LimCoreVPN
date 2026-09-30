@@ -9,6 +9,10 @@
 // tests don't wait for each other. The core exits when stdin closes (the app is gone).
 //
 // Xray's own console output goes to stderr; stdout carries only responses.
+//
+// On Windows the same requests are also served by a system service (-service), one per
+// named-pipe connection, so the app can run a TUN without administrator rights (see
+// service_windows.go); -install and -uninstall set that service up.
 package main
 
 import (
@@ -41,6 +45,17 @@ type response struct {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		if err := runCommand(os.Args[1], os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	serveStdio()
+}
+
+func serveStdio() {
 	out := os.Stdout
 	// Anything else that prints (Xray's console log) must not corrupt the protocol.
 	os.Stdout = os.Stderr
@@ -76,6 +91,10 @@ func main() {
 	}
 }
 
+// serviceMode: requests come from the app through the service's pipe and are run as
+// SYSTEM, so configs are checked and file locations are the service's own.
+var serviceMode bool
+
 func handle(req request) (resp response) {
 	resp.ID = req.ID
 	defer func() {
@@ -101,14 +120,24 @@ func dispatch(req request) (any, error) {
 	case "version":
 		return map[string]string{"xray": libcore.XrayVersion()}, nil
 	case "setup":
-		libcore.Setup(req.AssetDir)
-		return nil, nil
+		if !serviceMode {
+			libcore.Setup(req.AssetDir)
+		}
+		return map[string]bool{"service": serviceMode}, nil
 	case "start":
-		return nil, libcore.Start(req.Config, 0)
+		config, err := serviceConfig(req.Config)
+		if err != nil {
+			return nil, err
+		}
+		return nil, libcore.Start(config, 0)
 	case "stop":
 		return nil, libcore.Stop()
 	case "check":
-		return nil, libcore.CheckConfig(req.Config)
+		config, err := serviceConfig(req.Config)
+		if err != nil {
+			return nil, err
+		}
+		return nil, libcore.CheckConfig(config)
 	case "stats":
 		outbounds := make(map[string]int64, len(req.Tags))
 		for _, tag := range req.Tags {
@@ -121,7 +150,11 @@ func dispatch(req request) (any, error) {
 			"outbounds": outbounds,
 		}, nil
 	case "delay":
-		ms, err := libcore.MeasureDelay(req.Config, req.URL, req.TimeoutMs, req.HTTPMethod, req.Mode)
+		config, err := serviceConfig(req.Config)
+		if err != nil {
+			return nil, err
+		}
+		ms, err := libcore.MeasureDelay(config, req.URL, req.TimeoutMs, req.HTTPMethod, req.Mode)
 		if err != nil {
 			return nil, err
 		}

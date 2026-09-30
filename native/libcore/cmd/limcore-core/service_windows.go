@@ -1,0 +1,275 @@
+//go:build windows
+
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+	"unsafe"
+
+	"github.com/l-limon-l/limcorevpn/native/libcore"
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+)
+
+const (
+	serviceName = "LimCoreService"
+	pipeName    = `\\.\pipe\limcore`
+
+	// Local SYSTEM and administrators get full access, the interactive user (the one
+	// running the app) may read and write; network logons are refused outright.
+	pipeSDDL = "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+	// A tunnel nobody asks about (the app crashed or was killed) is taken down, so the
+	// computer isn't left routed through a core no one controls.
+	watchdogTimeout = 20 * time.Second
+)
+
+// Files the service runs from; copied into its protected directory by -install.
+var serviceFiles = []string{"limcore-core.exe", "wintun.dll", "geoip.dat", "geosite.dat"}
+
+func runCommand(command string, args []string) error {
+	switch command {
+	case "-service":
+		return svc.Run(serviceName, &service{})
+	case "-install":
+		if len(args) < 1 {
+			return errors.New("usage: -install <directory with the core files>")
+		}
+		return install(args[0])
+	case "-uninstall":
+		return uninstall()
+	default:
+		return fmt.Errorf("unknown command %q", command)
+	}
+}
+
+// installDir is %ProgramFiles%\LimCore\core: only administrators can change files there,
+// so the executable a SYSTEM service runs can't be swapped by an ordinary program.
+func installDir() string {
+	base := os.Getenv("ProgramFiles")
+	if base == "" {
+		base = `C:\Program Files`
+	}
+	return filepath.Join(base, "LimCore", "core")
+}
+
+func dataDir() string {
+	base := os.Getenv("ProgramData")
+	if base == "" {
+		base = `C:\ProgramData`
+	}
+	return filepath.Join(base, "LimCore")
+}
+
+type service struct{}
+
+var lastRequest atomic.Int64
+
+func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+	status <- svc.Status{State: svc.StartPending}
+	exe, _ := os.Executable()
+	libcore.Setup(filepath.Dir(exe))
+	serviceMode = true
+	serviceLogDir = filepath.Join(dataDir(), "logs")
+	_ = os.MkdirAll(serviceLogDir, 0o755)
+
+	go servePipe()
+	go watchdog()
+	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	for req := range requests {
+		switch req.Cmd {
+		case svc.Interrogate:
+			status <- req.CurrentStatus
+		case svc.Stop, svc.Shutdown:
+			status <- svc.Status{State: svc.StopPending}
+			_ = libcore.Stop()
+			return false, 0
+		}
+	}
+	return false, 0
+}
+
+func watchdog() {
+	for range time.Tick(5 * time.Second) {
+		idle := time.Since(time.Unix(0, lastRequest.Load()))
+		if libcore.IsRunning() && idle > watchdogTimeout {
+			_ = libcore.Stop()
+		}
+	}
+}
+
+// servePipe answers one request per pipe connection: the app writes a line and reads the
+// response line. Every connection is served on its own goroutine.
+func servePipe() {
+	sd, err := windows.SecurityDescriptorFromString(pipeSDDL)
+	if err != nil {
+		return
+	}
+	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
+	name, _ := windows.UTF16PtrFromString(pipeName)
+	first := true
+	for {
+		flags := uint32(windows.PIPE_ACCESS_DUPLEX)
+		if first {
+			// Fails if someone else already made a pipe of this name.
+			flags |= windows.FILE_FLAG_FIRST_PIPE_INSTANCE
+		}
+		h, err := windows.CreateNamedPipe(
+			name, flags,
+			windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT|windows.PIPE_REJECT_REMOTE_CLIENTS,
+			windows.PIPE_UNLIMITED_INSTANCES, 64*1024, 64*1024, 0, sa,
+		)
+		if err != nil {
+			if first {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		first = false
+		if err := windows.ConnectNamedPipe(h, nil); err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
+			_ = windows.CloseHandle(h)
+			continue
+		}
+		go serveConnection(h)
+	}
+}
+
+func serveConnection(h windows.Handle) {
+	f := os.NewFile(uintptr(h), "pipe")
+	defer func() {
+		_ = windows.FlushFileBuffers(h)
+		_ = windows.DisconnectNamedPipe(h)
+		_ = f.Close()
+	}()
+	line, err := bufio.NewReaderSize(f, 1<<20).ReadBytes('\n')
+	if err != nil && !(errors.Is(err, io.EOF) && len(line) > 0) {
+		return
+	}
+	lastRequest.Store(time.Now().UnixNano())
+	var req request
+	var resp response
+	if err := json.Unmarshal(line, &req); err != nil {
+		resp = response{ID: -1, Error: "bad request: " + err.Error()}
+	} else {
+		resp = handle(req)
+	}
+	out, _ := json.Marshal(resp)
+	_, _ = f.Write(append(out, '\n'))
+}
+
+// install copies the core files from srcDir into installDir and (re)registers the service
+// to start with Windows. Needs administrator rights.
+func install(srcDir string) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	if s, err := m.OpenService(serviceName); err == nil {
+		stopService(s)
+		s.Close()
+	}
+	dir := installDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, name := range serviceFiles {
+		if err := copyFile(filepath.Join(srcDir, name), filepath.Join(dir, name)); err != nil {
+			return fmt.Errorf("copy %s: %w", name, err)
+		}
+	}
+	exe := filepath.Join(dir, "limcore-core.exe")
+	s, err := m.OpenService(serviceName)
+	if err == nil {
+		cfg, err := s.Config()
+		if err != nil {
+			s.Close()
+			return err
+		}
+		cfg.BinaryPathName = fmt.Sprintf(`"%s" -service`, exe)
+		cfg.StartType = mgr.StartAutomatic
+		if err := s.UpdateConfig(cfg); err != nil {
+			s.Close()
+			return err
+		}
+	} else {
+		s, err = m.CreateService(serviceName, exe, mgr.Config{
+			DisplayName: "LimCore Service",
+			Description: "Runs LimCore's TUN mode (Xray core, Wintun adapter and routes) for the LimCore app.",
+			StartType:   mgr.StartAutomatic,
+		}, "-service")
+		if err != nil {
+			return err
+		}
+	}
+	defer s.Close()
+	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
+	}, 86400)
+	return s.Start()
+}
+
+func uninstall() error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return nil
+	}
+	stopService(s)
+	err = s.Delete()
+	s.Close()
+	_ = os.RemoveAll(filepath.Dir(installDir()))
+	return err
+}
+
+func stopService(s *mgr.Service) {
+	st, err := s.Control(svc.Stop)
+	if err != nil {
+		return
+	}
+	for deadline := time.Now().Add(15 * time.Second); st.State != svc.Stopped && time.Now().Before(deadline); {
+		time.Sleep(200 * time.Millisecond)
+		if st, err = s.Query(); err != nil {
+			return
+		}
+	}
+	// The process may still hold its files for a moment after reporting Stopped.
+	time.Sleep(500 * time.Millisecond)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".new"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
