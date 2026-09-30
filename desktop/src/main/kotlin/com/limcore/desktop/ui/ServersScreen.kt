@@ -77,7 +77,6 @@ import com.limcore.desktop.core.ConnectionManager
 import com.limcore.desktop.core.ConnectionState
 import com.limcore.desktop.core.Pinger
 import com.limcore.desktop.data.TunnelMode
-import com.limcore.desktop.system.WindowsSystem
 import com.limcore.desktop.ui.morph.MorphIcon
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Subscription
@@ -652,16 +651,28 @@ private fun ConnectionPanel(app: DesktopApp) {
             }
             status.error?.let { error ->
                 Spacer(Modifier.height(16.dp))
-                if (error == ConnectionManager.ERROR_NEEDS_ADMIN) {
+                if (error == ConnectionManager.ERROR_NEEDS_SERVICE) {
+                    // As in Happ, a TUN runs in a system service; installing it asks for administrator rights once.
+                    val busy by app.serviceBusy.collectAsState()
                     Text(
-                        tr("Для режима TUN нужны права администратора.", "TUN mode needs administrator rights."),
+                        tr(
+                            "Для режима TUN нужна служба LimCore. Она устанавливается один раз, Windows попросит права администратора.",
+                            "TUN mode needs the LimCore service. It's installed once; Windows asks for administrator rights.",
+                        ),
                         fontSize = 13.sp,
-                        color = colors.error,
+                        color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.width(320.dp),
                     )
                     Spacer(Modifier.height(10.dp))
-                    SecondaryButton(tr("Перезапустить от администратора", "Restart as administrator"), icon = LucideIcons.Shield) {
-                        if (WindowsSystem.relaunchAsAdmin(listOf("--connect"))) app.requestExit()
+                    SecondaryButton(
+                        if (busy) tr("Установка…", "Installing…") else tr("Установить службу", "Install the service"),
+                        icon = LucideIcons.Shield,
+                    ) {
+                        if (!busy) {
+                            app.connection.clearError()
+                            app.installService(connectAfter = true)
+                        }
                     }
                 } else {
                     Text(error, fontSize = 13.sp, color = colors.error, textAlign = TextAlign.Center, maxLines = 4)

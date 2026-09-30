@@ -4,6 +4,8 @@ import com.limcore.desktop.core.AppLog
 import com.limcore.desktop.core.ConnectionManager
 import com.limcore.desktop.core.CoreClient
 import com.limcore.desktop.core.Pinger
+import com.limcore.desktop.core.ServiceManager
+import com.limcore.desktop.core.ServicePipe
 import com.limcore.desktop.data.DesktopSettings
 import com.limcore.desktop.data.JsonFileStore
 import com.limcore.desktop.data.TunnelMode
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Everything the desktop app is made of; the Windows counterpart of the Android LimCoreApp. */
@@ -62,6 +65,13 @@ class DesktopApp(val autostarted: Boolean) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** Whether the LimCore service (TUN without administrator rights) is there and current. */
+    private val _serviceState = MutableStateFlow(ServiceManager.State.NOT_INSTALLED)
+    val serviceState: StateFlow<ServiceManager.State> = _serviceState.asStateFlow()
+
+    private val _serviceBusy = MutableStateFlow(false)
+    val serviceBusy: StateFlow<Boolean> = _serviceBusy.asStateFlow()
+
     /** Asks the window to come to the front (a second launch, a tray click). */
     val showRequests = MutableStateFlow(0)
 
@@ -89,6 +99,13 @@ class DesktopApp(val autostarted: Boolean) {
         // Left over from a crash while connected: give the user their proxy settings back.
         if (SystemProxy.hasStaleBackup) SystemProxy.restore()
         scope.launch {
+            val state = withContext(Dispatchers.IO) { ServiceManager.state() }
+            _serviceState.value = state
+            if (state == ServiceManager.State.RUNNING || state == ServiceManager.State.NEEDS_UPDATE) {
+                CoreClient.useService(true)
+                // A tunnel left by a previous run of the app (it crashed): start clean.
+                runCatching { CoreClient.stop() }
+            }
             runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
                 .onSuccess { AppLog.i("core: Xray ${CoreClient.xrayVersion}") }
                 .onFailure { AppLog.e("core", it) }
@@ -98,6 +115,57 @@ class DesktopApp(val autostarted: Boolean) {
             if (reconnect || settings.connectOnOpen.value) connection.connect()
         }
         scope.launch { backgroundUpdates() }
+    }
+
+    /**
+     * Installs (or updates) the LimCore service: one UAC prompt, then TUN works without
+     * running the app as administrator. [connectAfter] connects once it's up.
+     */
+    fun installService(connectAfter: Boolean = false) = scope.launch {
+        if (_serviceBusy.value) return@launch
+        _serviceBusy.value = true
+        try {
+            val wasUp = connection.isUp
+            if (wasUp) connection.disconnect().join()
+            val ok = withContext(Dispatchers.IO) { ServiceManager.install() }
+            if (!ok) {
+                showMessage("Служба не установлена")
+                return@launch
+            }
+            // The service needs a moment to open its pipe.
+            val reachable = withContext(Dispatchers.IO) {
+                (1..50).any { Thread.sleep(200); ServicePipe.reachable() }
+            }
+            _serviceState.value = withContext(Dispatchers.IO) { ServiceManager.state() }
+            if (!reachable) {
+                showMessage("Служба установлена, но не отвечает")
+                return@launch
+            }
+            CoreClient.useService(true)
+            runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
+            AppLog.i("LimCore service installed")
+            showMessage("Служба LimCore установлена")
+            if (connectAfter || wasUp) connection.connect()
+        } finally {
+            _serviceBusy.value = false
+        }
+    }
+
+    fun uninstallService() = scope.launch {
+        if (_serviceBusy.value) return@launch
+        _serviceBusy.value = true
+        try {
+            if (connection.isUp) connection.disconnect().join()
+            val ok = withContext(Dispatchers.IO) { ServiceManager.uninstall() }
+            if (ok) {
+                CoreClient.useService(false)
+                runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
+                if (desktop.tunnelMode.value == TunnelMode.TUN && !WindowsSystem.isAdmin) setTunnelMode(TunnelMode.SYSTEM_PROXY)
+            }
+            _serviceState.value = withContext(Dispatchers.IO) { ServiceManager.state() }
+        } finally {
+            _serviceBusy.value = false
+        }
     }
 
     /** Android's ConnectionMode drives ConnectionOptions: PROXY unless the desktop runs a TUN. */

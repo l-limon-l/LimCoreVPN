@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.desktop.DesktopApp
+import com.limcore.desktop.core.ServiceManager
+import androidx.compose.runtime.collectAsState
 import com.limcore.desktop.system.WindowsSystem
 import com.limcore.desktop.ui.DropdownRow
 import com.limcore.desktop.ui.Group
@@ -281,6 +283,26 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
 
         SectionLabel("TUN")
         Group {
+            val service by app.serviceState.collectAsState()
+            val busy by app.serviceBusy.collectAsState()
+            NavRow(
+                tr("Служба LimCore", "LimCore service"),
+                when {
+                    busy -> tr("Подождите…", "Please wait…")
+                    service == ServiceManager.State.RUNNING -> tr("Работает — удалить", "Running — remove")
+                    service == ServiceManager.State.NEEDS_UPDATE -> tr("Нужно обновить", "Needs an update")
+                    service == ServiceManager.State.STOPPED -> tr("Не отвечает — переустановить", "Not responding — reinstall")
+                    else -> tr("Не установлена — установить", "Not installed — install")
+                },
+                subtitle = tr(
+                    "Запускает TUN без прав администратора у самого приложения, как служба happd у Happ",
+                    "Runs the TUN without administrator rights for the app itself, like Happ's happd",
+                ),
+            ) {
+                if (busy) return@NavRow
+                if (service == ServiceManager.State.RUNNING) app.uninstallService() else app.installService()
+            }
+            RowDivider()
             TextRow("DNS", s.vpnDns.collect(), subtitle = tr("DNS-сервер адаптера TUN", "DNS server of the TUN adapter")) { s.vpnDns.set(it.trim()) }
             RowDivider()
             TextRow("MTU", s.vpnMtu.collect().takeIf { it > 0 }?.toString() ?: "", numeric = true, placeholder = "1500", width = 110) {
@@ -291,11 +313,10 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             NavRow(tr("Исключённые маршруты", "Excluded routes"), if (routes > 0) routes.toString() else null) { editRoutes = true }
         }
         Hint(
-            if (WindowsSystem.isAdmin) {
-                tr("Приложение запущено от имени администратора: режим TUN доступен.", "Running as administrator: TUN mode is available.")
-            } else {
-                tr("Для режима TUN приложение должно быть запущено от имени администратора.", "TUN mode needs the app to run as administrator.")
-            },
+            tr(
+                "Службе нужны права администратора только при установке; дальше TUN включается из обычного окна. Если приложение закроется аварийно, служба сама отключит туннель через 20 секунд.",
+                "The service needs administrator rights only to install; after that the TUN is switched on from the normal window. If the app crashes, the service takes the tunnel down after 20 seconds.",
+            ),
         )
     }
 

@@ -27,11 +27,29 @@ class CoreException(message: String) : Exception(message)
 data class CoreStats(val running: Boolean, val uplink: Long, val downlink: Long, val outbounds: Map<String, Long>)
 
 /**
- * The native core (limcore-core.exe: Xray-core via native/libcore) in a child process,
- * driven over stdin/stdout with one JSON object per line. The process is started on first
- * use and restarted if it dies; it exits by itself when the app closes its stdin.
+ * The native core (limcore-core.exe: Xray-core via native/libcore). Two ways to reach it:
+ * - the LimCore service ([ServicePipe]), which runs as SYSTEM and so can set up a TUN
+ *   without the app having administrator rights (as Happ's happd does);
+ * - otherwise a child process driven over stdin/stdout with one JSON object per line,
+ *   started on first use and restarted if it dies; it exits when the app closes its stdin.
  */
 object CoreClient {
+    /** Requests go to the LimCore service instead of a child process. */
+    @Volatile
+    var viaService: Boolean = false
+        private set
+
+    /** Switches to (or away from) the service; a running child process is ended. */
+    fun useService(enabled: Boolean) {
+        if (enabled == viaService) return
+        if (enabled) shutdown()
+        viaService = enabled
+        AppLog.i(if (enabled) "core: using LimCore service" else "core: using a child process")
+    }
+
+    /** Where the running core writes Xray's logs (the service has its own folder). */
+    val logsDir: java.io.File get() = if (viaService) ServicePipe.logsDir else AppPaths.logsDir
+
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     private var process: Process? = null
@@ -75,6 +93,17 @@ object CoreClient {
     }
 
     private suspend fun call(method: String, timeoutMs: Long = 30_000, params: JsonObjectBuilder.() -> Unit = {}): JsonElement {
+        if (viaService) {
+            val request = buildJsonObject {
+                put("id", nextId.getAndIncrement())
+                put("method", method)
+                params()
+            }.toString()
+            val line = withTimeout(timeoutMs) { withContext(Dispatchers.IO) { ServicePipe.exchange(request) } }
+            val obj = Json.parseToJsonElement(line).jsonObject
+            (obj["error"] as? JsonPrimitive)?.contentOrNull?.let { throw CoreException(it) }
+            return obj["result"] ?: JsonObject(emptyMap())
+        }
         val id = nextId.getAndIncrement()
         val deferred = CompletableDeferred<JsonElement>()
         pending[id] = deferred
@@ -108,7 +137,7 @@ object CoreClient {
     }
 
     suspend fun stop() {
-        if (process?.isAlive != true) return
+        if (!viaService && process?.isAlive != true) return
         call("stop")
     }
 

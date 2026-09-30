@@ -121,7 +121,7 @@ fun LogsScreen(app: DesktopApp) {
 
     LaunchedEffect(tab, clearTick) {
         if (tab == LogTab.APP) return@LaunchedEffect
-        val file = File(AppPaths.logsDir, if (tab == LogTab.CORE) "xray-error.log" else "xray-access.log")
+        val file = File(CoreClient.logsDir, if (tab == LogTab.CORE) "xray-error.log" else "xray-access.log")
         while (true) {
             fileLines = withContext(Dispatchers.IO) { tail(file, 256 * 1024) }
             delay(1500)
@@ -150,7 +150,7 @@ fun LogsScreen(app: DesktopApp) {
                         onClick = {
                             menu = false
                             AppLog.clear()
-                            listOf("xray-error.log", "xray-access.log").forEach { runCatching { File(AppPaths.logsDir, it).writeText("") } }
+                            listOf("xray-error.log", "xray-access.log").forEach { runCatching { File(CoreClient.logsDir, it).writeText("") } }
                             clearTick++
                         },
                     )
@@ -236,7 +236,10 @@ fun AboutScreen(app: DesktopApp) {
             RowDivider()
             NavRow(tr("Версия Xray", "Xray version"), CoreClient.xrayVersion.ifEmpty { "-" })
             RowDivider()
-            NavRow(tr("Режим TUN", "TUN"), "Xray TUN (Wintun)")
+            NavRow(
+                tr("Режим TUN", "TUN"),
+                "Xray TUN (Wintun), " + if (CoreClient.viaService) tr("через службу LimCore", "via the LimCore service") else tr("без службы", "no service"),
+            )
             RowDivider()
             NavRow("HWID", device.hwid, onClick = { clipboard.setText(AnnotatedString(device.hwid)) })
             RowDivider()

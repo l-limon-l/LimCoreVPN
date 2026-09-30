@@ -80,6 +80,16 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   auth), TUN (Xray tun inbound on Wintun with `gateway`/`dns`/`autoSystemRoutingTable`/
   `autoOutboundsInterface: auto`; needs administrator — relaunch via ShellExecute runas; IPv6
   routed in and blackholed in IPv4 mode), local proxy only. Data in `%APPDATA%\LimCore`.
+  TUN needs admin rights, so like Happ's `happd` there is a service: `limcore-core.exe -service`
+  (`LimCoreService`, LocalSystem) serves the same requests over `\.\pipe\limcore` (one per
+  connection; ACL: SYSTEM/admins/interactive users, network denied). `-install <dir>` copies the
+  core into `%ProgramFiles%\LimCore\core` (admin-only, so the SYSTEM exe can't be swapped) and
+  registers it; the app runs it elevated once (`core/ServiceManager`, UAC). In the service,
+  configs go through `sanitize.go` (logs forced to `%ProgramData%\LimCore\logs`, `*File` keys,
+  `ext:` files outside the asset dir and socket paths refused); a watchdog stops a tunnel after
+  20 s without requests (app crashed). When the service is up, `CoreClient` sends everything to
+  it, delay tests included: Xray binds outbound sockets to the physical NIC process-wide while
+  its TUN runs, so tests from another process would go through the tunnel.
   `system/SingleInstance` (loopback port) forwards second launches / limcore:// links.
   Strings are inline `tr("ru", "en")`. Flags are round SVG badges from flag-icons 7.5.0 (MIT,
   `desktop/src/main/resources/flags`), since Windows fonts have no flag emoji. `ui/morph` and

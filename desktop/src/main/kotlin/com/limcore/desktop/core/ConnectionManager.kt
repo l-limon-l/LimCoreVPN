@@ -107,8 +107,10 @@ class ConnectionManager(
             return
         }
         val mode = desktop.tunnelMode.value
-        if (mode == TunnelMode.TUN && !WindowsSystem.isAdmin) {
-            _status.value = ConnectionStatus(error = ERROR_NEEDS_ADMIN)
+        // A TUN needs administrator rights: the LimCore service has them; without it only an
+        // elevated app can run one itself.
+        if (mode == TunnelMode.TUN && !CoreClient.viaService && !WindowsSystem.isAdmin) {
+            _status.value = ConnectionStatus(error = ERROR_NEEDS_SERVICE)
             return
         }
         stopStats()
@@ -292,7 +294,7 @@ class ConnectionManager(
     }
 
     companion object {
-        const val ERROR_NEEDS_ADMIN = "needs-admin"
+        const val ERROR_NEEDS_SERVICE = "needs-service"
         const val TUN_NAME = "LimCore"
         private const val TUN_ADDRESS4 = "172.19.0.1/30"
         private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"
