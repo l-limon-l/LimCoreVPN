@@ -311,7 +311,6 @@ class AppSettings(context: Context) {
 
     // App updates from github.com/l-limon-l/LimCore-Android.
     val updateCheck = boolPref("update_check", true)
-    val updateLastCheck = longPref("update_last_check", 0)
     /** versionCode the user chose to skip; 0 = none. */
     val updateSkipped = intPref("update_skipped", 0)
 
@@ -347,9 +346,6 @@ class AppSettings(context: Context) {
 
     private fun intPref(key: String, default: Int) =
         Pref({ prefs.getInt(key, default) }) { putInt(key, it) }
-
-    private fun longPref(key: String, default: Long) =
-        Pref({ prefs.getLong(key, default) }) { putLong(key, it) }
 
     private fun stringPref(key: String, default: String) =
         Pref({ prefs.getString(key, null) ?: default }) { putString(key, it) }

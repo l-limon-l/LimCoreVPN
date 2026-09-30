@@ -63,10 +63,13 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** When the app opens: at most every [CHECK_INTERVAL_MS], quietly, skipping a skipped version. */
+    /** "Later" on this version: not offered again on its own until the app restarts. */
+    private var postponed = 0
+
+    /** Every time the app comes to the screen, quietly, skipping a skipped version. */
     fun checkOnOpen() {
+        if (_state.value != UpdateState.Idle) return
         if (!settings.updateCheck.value) return
-        if (System.currentTimeMillis() - settings.updateLastCheck.value < CHECK_INTERVAL_MS) return
         check(manual = false)
     }
 
@@ -77,11 +80,10 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             if (manual) _state.value = UpdateState.Checking
             try {
                 val manifest = fetchManifest()
-                settings.updateLastCheck.set(System.currentTimeMillis())
                 val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
                 val newer = manifest.versionCode > BuildConfig.VERSION_CODE && apk != null
                 _state.value = when {
-                    newer && (manual || manifest.versionCode != settings.updateSkipped.value) ->
+                    newer && (manual || manifest.versionCode !in setOf(settings.updateSkipped.value, postponed)) ->
                         UpdateState.Available(manifest, apk)
                     manual -> UpdateState.UpToDate
                     else -> UpdateState.Idle
@@ -93,7 +95,12 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     }
 
     fun dismiss() {
-        if (_state.value !is UpdateState.Downloading && _state.value !is UpdateState.Installing) _state.value = UpdateState.Idle
+        when (val current = _state.value) {
+            is UpdateState.Downloading, is UpdateState.Installing -> return
+            is UpdateState.Available -> postponed = current.manifest.versionCode
+            else -> Unit
+        }
+        _state.value = UpdateState.Idle
     }
 
     /** Don't offer this version again on its own. */
@@ -213,7 +220,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             "https://raw.githubusercontent.com/$REPOSITORY/main/",
             "https://github.com/$REPOSITORY/raw/main/",
         )
-        private const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
         private val json = Json { ignoreUnknownKeys = true }
     }
 }
