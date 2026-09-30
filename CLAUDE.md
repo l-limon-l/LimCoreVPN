@@ -81,7 +81,10 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `autoOutboundsInterface: auto`; needs administrator — relaunch via ShellExecute runas; IPv6
   routed in and blackholed in IPv4 mode), local proxy only. Data in `%APPDATA%\LimCore`.
   `system/SingleInstance` (loopback port) forwards second launches / limcore:// links.
-  Strings are inline `tr("ru", "en")`. Gradle stages `limcore-core.exe` (go build, needs Go on
+  Strings are inline `tr("ru", "en")`. Flags are round SVG badges from flag-icons 7.5.0 (MIT,
+  `desktop/src/main/resources/flags`), since Windows fonts have no flag emoji. `ui/morph` and
+  `ui/ThinkingOrb.kt` are ports of the Android ones (MorphIcon measures paths with Skia's
+  PathMeasure); keep both platforms' animations alike. Gradle stages `limcore-core.exe` (go build, needs Go on
   PATH or `LIMCORE_GO`), `wintun.dll` (wintun.net, sha256-checked; `LIMCORE_WINTUN_DLL` may point
   at a local copy, same check) and geo data into `build/appResources/windows-x64`.
   Run: `./gradlew :desktop:run`; installers: `./gradlew :desktop:packageMsi` / `packageExe`.

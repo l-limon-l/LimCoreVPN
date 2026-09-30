@@ -1,15 +1,26 @@
 package com.limcore.desktop.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.LocalScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +34,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,9 +58,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +76,7 @@ import com.limcore.desktop.core.ConnectionState
 import com.limcore.desktop.core.Pinger
 import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.WindowsSystem
+import com.limcore.desktop.ui.morph.MorphIcon
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.sortedFor
@@ -73,7 +90,7 @@ fun ServersScreen(app: DesktopApp, onAdd: () -> Unit) {
     }
 }
 
-// ---- Server list ----
+// ---- Server list (Happ's layout: one card per subscription, rows with flags) ----
 
 @Composable
 private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
@@ -85,43 +102,39 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val anyPinging = pings.values.any { it == null }
 
     Page(tr("Серверы", "Servers"), scroll = false) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InlineField(query, Modifier.weight(1f), placeholder = tr("Введите текст для поиска", "Search")) { query = it }
+            SearchField(query, Modifier.weight(1f)) { query = it }
             Spacer(Modifier.width(6.dp))
-            IconAction(LucideIcons.Gauge, tr("Тест пинга всех серверов", "Test all servers")) { app.pingAll() }
+            SmallAction(tr("Тест пинга всех серверов", "Test all servers"), enabled = !anyPinging, onClick = { app.pingAll() }) {
+                OrbMorph(active = anyPinging, icon = LucideIcons.Gauge, size = 22.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box {
-                IconAction(LucideIcons.MoreVertical, tr("Ещё", "More")) { menu = true }
+                SmallAction(tr("Ещё", "More"), onClick = { menu = true }) {
+                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Вставить из буфера", "Paste from clipboard")) },
-                        leadingIcon = { Icon(LucideIcons.Clipboard, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            clipboard.getText()?.text?.let(app::import)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Обновить все подписки", "Update all subscriptions")) },
-                        leadingIcon = { Icon(LucideIcons.Refresh, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            app.refreshAll()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (collapsed.isEmpty()) tr("Свернуть все", "Collapse all") else tr("Развернуть все", "Expand all")) },
-                        leadingIcon = { Icon(LucideIcons.ChevronsDownUp, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            collapsed = if (collapsed.isEmpty()) data.subscriptions.map { it.id }.toSet() + DesktopApp.MANUAL_GROUP else emptySet()
-                        },
-                    )
+                    MenuEntry(tr("Вставить из буфера", "Paste from clipboard"), LucideIcons.Clipboard) {
+                        menu = false
+                        clipboard.getText()?.text?.let(app::import)
+                    }
+                    MenuEntry(tr("Обновить все подписки", "Update all subscriptions"), LucideIcons.Refresh) {
+                        menu = false
+                        app.refreshAll()
+                    }
+                    MenuEntry(
+                        if (collapsed.isEmpty()) tr("Свернуть все", "Collapse all") else tr("Развернуть все", "Expand all"),
+                        LucideIcons.ChevronsDownUp,
+                    ) {
+                        menu = false
+                        collapsed = if (collapsed.isEmpty()) data.subscriptions.map { it.id }.toSet() + DesktopApp.MANUAL_GROUP else emptySet()
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (data.profiles.isEmpty() && data.subscriptions.isEmpty()) {
             EmptyServers(app, onAdd)
@@ -131,24 +144,28 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
         val filter = query.trim().lowercase()
         val subscriptions = data.subscriptions.sortedByDescending { it.pinned }
         val manual = data.profiles.filter { it.subscriptionId == null }
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            fun group(id: String, subscription: Subscription?, profiles: List<Profile>) {
-                val visible = profiles.filter { filter.isEmpty() || filter in it.name.lowercase() }
-                if (filter.isNotEmpty() && visible.isEmpty()) return
-                item(key = "group-$id") {
-                    GroupHeader(
-                        app = app,
-                        id = id,
-                        subscription = subscription,
-                        count = profiles.size,
-                        collapsed = id in collapsed && filter.isEmpty(),
-                        refreshing = id in refreshing,
-                        onToggle = { collapsed = if (id in collapsed) collapsed - id else collapsed + id },
-                    )
-                }
-                if (id !in collapsed || filter.isNotEmpty()) {
-                    val sort = subscription?.sort ?: defaultSort
-                    items(visible.sortedFor(sort, pings), key = { it.id }) { profile ->
+        val listState = rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = listState) {
+                fun group(id: String, subscription: Subscription?, profiles: List<Profile>) {
+                    val visible = profiles.filter { filter.isEmpty() || filter in it.name.lowercase() }
+                    if (filter.isNotEmpty() && visible.isEmpty()) return
+                    val open = id !in collapsed || filter.isNotEmpty()
+                    val rows = if (open) visible.sortedFor(subscription?.sort ?: defaultSort, pings) else emptyList()
+                    item(key = "group-$id") {
+                        GroupHeader(
+                            app = app,
+                            id = id,
+                            subscription = subscription,
+                            count = profiles.size,
+                            collapsed = !open,
+                            refreshing = id in refreshing,
+                            pinging = profiles.any { it.id in pings && pings[it.id] == null },
+                            hasRows = rows.isNotEmpty(),
+                            onToggle = { collapsed = if (id in collapsed) collapsed - id else collapsed + id },
+                        )
+                    }
+                    itemsIndexed(rows, key = { _, p -> p.id }) { index, profile ->
                         ServerRow(
                             app = app,
                             profile = profile,
@@ -156,13 +173,46 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
                             ping = pings[profile.id],
                             measured = pings.containsKey(profile.id),
                             deletable = subscription == null,
+                            last = index == rows.lastIndex,
                         )
                     }
+                    item(key = "gap-$id") { Spacer(Modifier.height(12.dp)) }
                 }
-                item(key = "gap-$id") { Spacer(Modifier.height(10.dp)) }
+                subscriptions.forEach { s -> group(s.id, s, data.profiles.filter { it.subscriptionId == s.id }) }
+                if (manual.isNotEmpty()) group(DesktopApp.MANUAL_GROUP, null, manual)
             }
-            subscriptions.forEach { s -> group(s.id, s, data.profiles.filter { it.subscriptionId == s.id }) }
-            if (manual.isNotEmpty()) group(DesktopApp.MANUAL_GROUP, null, manual)
+            VerticalScrollbar(
+                rememberScrollbarAdapter(listState),
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp),
+                style = LocalScrollbarStyle.current.copy(
+                    unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                    hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                    thickness = 4.dp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuEntry(text: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, fontSize = 13.sp) },
+        leadingIcon = { Icon(icon, null, Modifier.size(16.dp)) },
+        onClick = onClick,
+    )
+}
+
+/** Happ's search box: the magnifier on the right turns into a cross once something is typed. */
+@Composable
+private fun SearchField(query: String, modifier: Modifier, onChange: (String) -> Unit) {
+    Box(modifier, contentAlignment = Alignment.CenterEnd) {
+        InlineField(query, Modifier.fillMaxWidth().height(38.dp), placeholder = tr("Введите текст для поиска", "Search")) { onChange(it) }
+        Box(
+            Modifier.padding(end = 6.dp).size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = query.isNotEmpty()) { onChange("") },
+            contentAlignment = Alignment.Center,
+        ) {
+            MorphIcon(if (query.isEmpty()) LucideIcons.Search else LucideIcons.X, null, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -173,12 +223,12 @@ private fun EmptyServers(app: DesktopApp, onAdd: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("HWID: ${app.realDevice.hwid}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconAction(LucideIcons.Copy, tr("Копировать", "Copy")) { clipboard.setText(AnnotatedString(app.realDevice.hwid)) }
+            CopyAction(app.realDevice.hwid) { clipboard.setText(AnnotatedString(it)) }
         }
         Text(
             tr(
-                "Чтобы начать, добавьте подписку или сервер: ссылку подписки, VLESS, VMess, Trojan, Shadowsocks или JSON-конфиг Xray.",
-                "To start, add a subscription or a server: a subscription URL, VLESS, VMess, Trojan, Shadowsocks or an Xray JSON config.",
+                "Чтобы использовать программу, необходимо добавить прокси-сервер и/или подписку на список серверов.",
+                "To use the app, add a proxy server and/or a subscription to a server list.",
             ),
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -195,6 +245,36 @@ private fun EmptyServers(app: DesktopApp, onAdd: () -> Unit) {
     }
 }
 
+/** Copy button whose icon turns into a tick for a moment after copying. */
+@Composable
+fun CopyAction(text: String, copy: (String) -> Unit) {
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(done) {
+        if (done) {
+            delay(1500)
+            done = false
+        }
+    }
+    SmallAction(tr("Копировать", "Copy"), onClick = {
+        copy(text)
+        done = true
+    }) {
+        MorphIcon(if (done) LucideIcons.Check else LucideIcons.Copy, null, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SmallAction(description: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClickLabel = description, onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+private val GroupTop = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+private val GroupBottom = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
+
 @Composable
 private fun GroupHeader(
     app: DesktopApp,
@@ -203,67 +283,114 @@ private fun GroupHeader(
     count: Int,
     collapsed: Boolean,
     refreshing: Boolean,
+    pinging: Boolean,
+    hasRows: Boolean,
     onToggle: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
+    val uri = LocalUriHandler.current
+    val colors = MaterialTheme.colorScheme
     var confirmDelete by remember { mutableStateOf(false) }
-    val items = {
-        buildList {
-            add(ContextMenuItem(if (collapsed) "Развернуть" else "Свернуть", onToggle))
-            add(ContextMenuItem("Тест пинга") { app.pingGroup(id) })
-            if (subscription != null) {
-                add(ContextMenuItem("Обновить") { app.refresh(subscription.id) })
-                add(ContextMenuItem(if (subscription.pinned) "Открепить" else "Закрепить") {
-                    app.updateSubscription(subscription.id) { it.copy(pinned = !it.pinned) }
-                })
-                if (!subscription.urlHidden) add(ContextMenuItem("Копировать ссылку") { clipboard.setText(AnnotatedString(subscription.url)) })
-                add(ContextMenuItem("Удалить") { confirmDelete = true })
-            }
+    var menu by remember { mutableStateOf(false) }
+    val globalInterval by app.settings.subscriptionIntervalHours.state.collectAsState()
+    var justUpdated by remember { mutableStateOf(false) }
+    var wasRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing) {
+        if (wasRefreshing && !refreshing) {
+            justUpdated = true
+            delay(1500)
+            justUpdated = false
         }
+        wasRefreshing = refreshing
     }
-    ContextMenuArea(items = items) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onToggle)
-                .padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown,
-                null,
-                Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(6.dp))
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(if (hasRows) GroupTop else CardShape)
+            .background(colors.surfaceContainer)
+            .clickable(onClick = onToggle)
+            .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                MorphIcon(if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown, null, size = 16.dp, tint = colors.onSurfaceVariant)
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (subscription?.pinned == true) {
-                        Icon(LucideIcons.Pin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(LucideIcons.Pin, null, Modifier.size(12.dp), tint = colors.onSurfaceVariant)
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
                         subscription?.title ?: tr("Мои серверы", "My servers"),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text("  $count", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (subscription == null) Text("  $count", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
-                subscription?.let { SubscriptionInfoLine(it) }
+                if (subscription != null && subscription.updatedAt > 0) {
+                    val hours = subscription.autoUpdateHours.takeIf { it > 0 } ?: globalInterval.takeIf { it > 0 }
+                        ?: subscription.updateIntervalHours.takeIf { it > 0 }
+                    val auto = if (subscription.autoUpdate && hours != null) " | " + tr("Автообновление - ${hours}ч.", "Auto update - ${hours}h") else ""
+                    Text(formatUpdatedFull(subscription.updatedAt) + auto, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                }
             }
             if (subscription != null) {
-                if (refreshing) {
-                    Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    }
-                } else {
-                    IconAction(LucideIcons.Refresh, tr("Обновить", "Update")) { app.refresh(subscription.id) }
+                SmallAction(tr("Обновить", "Update"), enabled = !refreshing, onClick = { app.refresh(subscription.id) }) {
+                    RefreshMorph(refreshing, justUpdated, colors.onSurfaceVariant)
                 }
             }
-            IconAction(LucideIcons.Gauge, tr("Тест пинга", "Ping test")) { app.pingGroup(id) }
+            SmallAction(tr("Тест пинга", "Ping test"), enabled = !pinging, onClick = { app.pingGroup(id) }) {
+                OrbMorph(active = pinging, icon = LucideIcons.Gauge, size = 20.dp, color = colors.onSurfaceVariant)
+            }
+            Box {
+                SmallAction(tr("Ещё", "More"), onClick = { menu = true }) {
+                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    if (subscription != null) {
+                        MenuEntry(tr("Обновить", "Update"), LucideIcons.Refresh) {
+                            menu = false
+                            app.refresh(subscription.id)
+                        }
+                        MenuEntry(
+                            if (subscription.pinned) tr("Открепить", "Unpin") else tr("Закрепить", "Pin"),
+                            if (subscription.pinned) LucideIcons.PinOff else LucideIcons.Pin,
+                        ) {
+                            menu = false
+                            app.updateSubscription(subscription.id) { it.copy(pinned = !it.pinned) }
+                        }
+                        if (!subscription.urlHidden) {
+                            MenuEntry(tr("Копировать ссылку", "Copy URL"), LucideIcons.Copy) {
+                                menu = false
+                                clipboard.setText(AnnotatedString(subscription.url))
+                            }
+                        }
+                        MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash) {
+                            menu = false
+                            confirmDelete = true
+                        }
+                    } else {
+                        MenuEntry(tr("Тест пинга", "Ping test"), LucideIcons.Gauge) {
+                            menu = false
+                            app.pingGroup(id)
+                        }
+                    }
+                }
+            }
+        }
+        if (subscription != null) SubscriptionTraffic(subscription) { runCatching { uri.openUri(it) } }
+        subscription?.announce?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
         }
     }
     if (confirmDelete && subscription != null) {
@@ -279,90 +406,179 @@ private fun GroupHeader(
     }
 }
 
+/** Happ's line under a subscription: used / total in an outlined bar, expiry, support link. */
 @Composable
-private fun SubscriptionInfoLine(s: Subscription) {
-    val parts = buildList {
-        if (s.upload + s.download > 0 || s.total > 0) {
-            add(formatBytes(s.upload + s.download) + if (s.total > 0) " / " + formatBytes(s.total) else " / ∞")
+private fun SubscriptionTraffic(s: Subscription, open: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val used = s.upload + s.download
+    if (used <= 0 && s.total <= 0 && s.expire <= 0 && s.supportUrl.isBlank()) return
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val fraction = if (s.total > 0) (used.toFloat() / s.total).coerceIn(0f, 1f) else 0f
+        Box(
+            Modifier
+                .weight(1f)
+                .height(18.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(1.dp, colors.outline.copy(alpha = 0.7f), RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fraction).background(colors.onSurface.copy(alpha = 0.18f)))
+            Text(formatGb(used) + " / " + (if (s.total > 0) formatGb(s.total) else "∞"), fontSize = 10.sp, color = colors.onSurface)
         }
-        if (s.expire > 0) add(tr("до ", "until ") + formatDate(s.expire))
-        if (s.updatedAt > 0) add(tr("обновлено ", "updated ") + formatUpdatedFull(s.updatedAt))
-    }
-    if (parts.isNotEmpty()) {
-        Text(parts.joinToString("  ·  "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        if (s.expire > 0) {
+            Text(
+                tr("Истекает: ", "Expires: ") + formatDate(s.expire),
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (s.supportUrl.isNotBlank()) {
+            SmallAction(tr("Поддержка", "Support"), onClick = { open(s.supportUrl) }) {
+                Icon(LucideIcons.Send, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+            }
+        }
     }
 }
 
+/** Traffic in whole gigabytes, as Happ shows it ("4538GB"). */
+private fun formatGb(bytes: Long): String = "${bytes / (1024L * 1024 * 1024)}GB"
+
+/**
+ * Refresh arrows that morph into an open ring spinning while the subscription downloads,
+ * into a tick when it's done, and back (as on Android).
+ */
 @Composable
-private fun ServerRow(app: DesktopApp, profile: Profile, selected: Boolean, ping: Long?, measured: Boolean, deletable: Boolean) {
-    val clipboard = LocalClipboardManager.current
-    val (flag, name) = splitFlag(profile.name)
-    val code = flagCode(flag)
-    val items = {
-        buildList {
-            add(ContextMenuItem("Подключиться") {
-                app.select(profile)
-                if (!app.connection.isUp) app.connection.connect()
-            })
-            add(ContextMenuItem("Тест пинга") { app.pingProfiles(listOf(profile)) })
-            if (profile.outbound != null) {
-                add(ContextMenuItem("Копировать ссылку") {
-                    clipboard.setText(AnnotatedString(com.limcore.vpn.parser.ShareLinkEncoder.encode(profile.name, profile.outbound!!)))
-                })
-            }
-            if (deletable) add(ContextMenuItem("Удалить") { app.deleteProfile(profile.id) })
+private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) rotation.animateTo(rotation.value + 360f, tween(900, easing = LinearEasing))
+        } else {
+            val rest = kotlin.math.ceil(rotation.value / 360f) * 360f
+            rotation.animateTo(rest, tween(350, easing = FastOutSlowInEasing))
+            rotation.snapTo(0f)
         }
     }
-    ContextMenuArea(items = items) {
-        Row(
+    MorphIcon(
+        when {
+            refreshing -> LucideIcons.LoaderCircle
+            updated -> LucideIcons.Check
+            else -> LucideIcons.Refresh
+        },
+        null,
+        size = 17.dp,
+        tint = color,
+        modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+    )
+}
+
+@Composable
+private fun ServerRow(app: DesktopApp, profile: Profile, selected: Boolean, ping: Long?, measured: Boolean, deletable: Boolean, last: Boolean) {
+    val clipboard = LocalClipboardManager.current
+    val colors = MaterialTheme.colorScheme
+    val (flag, name) = splitFlag(profile.name)
+    var menu by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column {
+        Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
-                .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(8.dp)) else Modifier)
-                .clickable { app.select(profile) }
-                .pointerHoverIcon(PointerIcon.Hand)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .then(if (last) Modifier.clip(GroupBottom) else Modifier)
+                .background(
+                    when {
+                        selected -> colors.surfaceContainerHighest
+                        hovered -> colors.surfaceContainerHigh
+                        else -> colors.surfaceContainer
+                    },
+                )
+                .hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null) { app.select(profile) },
         ) {
-            Box(
-                Modifier.size(width = 30.dp, height = 22.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(code ?: flag ?: "•", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selected) {
+                // Happ marks the chosen server with a bar along its left edge.
+                Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(44.dp).background(colors.primary))
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val summary = listOf(profile.summary, profile.description).filter { it.isNotBlank() }.joinToString("  ·  ")
-                if (summary.isNotEmpty()) {
-                    Text(summary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlagBadge(flag, 22.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val summary = profile.summary.ifBlank { profile.description }
+                    if (summary.isNotEmpty()) {
+                        Text(summary, fontSize = 10.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    // The orb grows from a point while measuring, shrinks back, then the result pops in.
+                    OrbMorph(active = measured && ping == null, icon = null, size = 22.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = measured && ping != null,
+                        enter = fadeIn(tween(220, delayMillis = 380)) + scaleIn(tween(260, delayMillis = 380), initialScale = 0.7f),
+                        exit = fadeOut(tween(120)),
+                    ) { PingLabel(ping) }
+                }
+                Box {
+                    Box(
+                        Modifier.padding(horizontal = 4.dp).size(28.dp).clip(RoundedCornerShape(6.dp)).clickable { menu = true }
+                            .pointerHoverIcon(PointerIcon.Hand),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MorphIcon(if (menu) LucideIcons.ChevronDown else LucideIcons.ChevronRight, null, size = 16.dp, tint = colors.onSurfaceVariant)
+                    }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        MenuEntry(tr("Подключиться", "Connect"), LucideIcons.Power) {
+                            menu = false
+                            app.select(profile)
+                            if (!app.connection.isUp) app.connection.connect()
+                        }
+                        MenuEntry(tr("Тест пинга", "Ping test"), LucideIcons.Gauge) {
+                            menu = false
+                            app.pingProfiles(listOf(profile))
+                        }
+                        profile.outbound?.let { outbound ->
+                            MenuEntry(tr("Копировать ссылку", "Copy link"), LucideIcons.Link) {
+                                menu = false
+                                clipboard.setText(AnnotatedString(com.limcore.vpn.parser.ShareLinkEncoder.encode(profile.name, outbound)))
+                            }
+                        }
+                        if (deletable) {
+                            MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash) {
+                                menu = false
+                                app.deleteProfile(profile.id)
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            PingLabel(ping, measured)
         }
+        if (!last) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f), thickness = 1.dp)
     }
 }
 
 @Composable
-fun PingLabel(ping: Long?, measured: Boolean) {
+fun PingLabel(ping: Long?) {
     val colors = LocalPingColors.current
-    when {
-        !measured -> Unit
-        ping == null -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-        ping == Pinger.FAILED -> Text("—", fontSize = 13.sp, color = colors.bad, fontFamily = MonoFamily)
-        else -> Text(
-            "$ping ms",
-            fontSize = 12.sp,
-            fontFamily = MonoFamily,
-            color = when {
-                ping < 300 -> colors.good
-                ping < 800 -> colors.medium
-                else -> colors.bad
-            },
-        )
+    if (ping == null) return
+    val color = when {
+        ping == Pinger.FAILED -> colors.bad
+        ping < 300 -> colors.good
+        ping < 800 -> colors.medium
+        else -> colors.bad
     }
+    Text(
+        if (ping == Pinger.FAILED) "—" else "$ping ms",
+        fontFamily = MonoFamily,
+        fontSize = 11.sp,
+        color = if (ping == Pinger.FAILED) color else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 // ---- Connection panel ----
@@ -386,37 +602,30 @@ private fun ConnectionPanel(app: DesktopApp) {
             options = TunnelMode.entries,
             selected = mode,
             label = { tunnelModeLabel(it) },
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(230.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(240.dp),
             onSelect = app::setTunnelMode,
         )
 
         Column(
-            Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+            Modifier.align(Alignment.Center).padding(horizontal = 24.dp).padding(bottom = 90.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             PowerButton(status.state) { app.connection.toggle() }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(20.dp))
             val connectedFor = rememberTicker(status.since)
             Text(
                 when (status.state) {
                     ConnectionState.DISCONNECTED -> tr("Не подключено", "Not connected")
                     ConnectionState.CONNECTING -> tr("Подключение…", "Connecting…")
-                    ConnectionState.CONNECTED -> tr("Подключено", "Connected") + "  " + formatDuration(connectedFor)
+                    ConnectionState.CONNECTED -> formatDuration(connectedFor)
                     ConnectionState.DISCONNECTING -> tr("Отключение…", "Disconnecting…")
                 },
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                selected?.name ?: tr("Сервер не выбран", "No server selected"),
-                fontSize = 13.sp,
+                fontSize = 16.sp,
+                fontFamily = if (status.state == ConnectionState.CONNECTED) MonoFamily else null,
                 color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (status.state == ConnectionState.CONNECTED) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     SpeedLabel(LucideIcons.ArrowDown, formatSpeed(traffic.proxySpeed.download + traffic.directSpeed.download))
                     SpeedLabel(LucideIcons.ArrowUp, formatSpeed(traffic.proxySpeed.upload + traffic.directSpeed.upload))
@@ -441,13 +650,28 @@ private fun ConnectionPanel(app: DesktopApp) {
             }
         }
 
+        // Happ: the selected server's flag and name above the ping button.
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (selected != null) {
-                Box(Modifier.height(22.dp)) { PingLabel(pings[selected.id], pings.containsKey(selected.id)) }
-                Spacer(Modifier.height(8.dp))
+                val (flag, name) = splitFlag(selected.name)
+                FlagBadge(flag, 34.dp)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val measured = pings.containsKey(selected.id)
+                    if (measured) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            val measuring = pings[selected.id] == null
+                            OrbMorph(active = measuring, icon = null, size = 20.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
+                            if (!measuring) PingLabel(pings[selected.id])
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
             PrimaryButton(tr("Тест пинга", "Ping test"), Modifier.width(200.dp), enabled = selected != null) {
                 selected?.let { app.pingProfiles(listOf(it)) }
@@ -464,7 +688,7 @@ fun tunnelModeLabel(mode: TunnelMode) = when (mode) {
 }
 
 @Composable
-private fun SpeedLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+private fun SpeedLabel(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(4.dp))
@@ -485,57 +709,51 @@ fun rememberTicker(since: Long): Long {
     return if (since > 0) now - since else 0
 }
 
+/**
+ * Happ's power button: a dark disc in rings, the outer ring breathing while connecting.
+ * The power symbol morphs into a shield with a tick once connected, as on Android; while
+ * connecting the orb turns in its place.
+ */
 @Composable
 private fun PowerButton(state: ConnectionState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val connected = state == ConnectionState.CONNECTED
     val busy = state == ConnectionState.CONNECTING || state == ConnectionState.DISCONNECTING
-    val pulse = rememberInfiniteTransition()
-    val glow by pulse.animateFloat(
+    val glow by rememberInfiniteTransition().animateFloat(
         initialValue = 0.96f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
     )
-    Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-        // Outer ring: breathes while connecting, solid when connected.
+    val good = LocalPingColors.current.good
+    val ring by animateColorAsState(if (connected) good.copy(alpha = 0.6f) else colors.outlineVariant, tween(400))
+    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(230.dp).scale(if (busy) glow else 1f).clip(CircleShape).border(1.dp, ring, CircleShape))
         Box(
             Modifier
-                .size(220.dp)
-                .scale(if (busy) glow else 1f)
+                .size(186.dp)
                 .clip(CircleShape)
-                .border(
-                    1.dp,
-                    if (connected) colors.primary.copy(alpha = 0.55f) else colors.outlineVariant,
-                    CircleShape,
-                ),
+                .background(Brush.radialGradient(listOf(colors.surfaceContainerHighest, colors.surfaceContainerLow)))
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), CircleShape),
         )
         Box(
             Modifier
-                .size(176.dp)
+                .size(140.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(colors.surfaceContainerHighest, colors.surfaceContainer)))
-                .border(6.dp, colors.surfaceContainerLowest.copy(alpha = 0.6f), CircleShape),
-        )
-        Box(
-            Modifier
-                .size(136.dp)
-                .clip(CircleShape)
-                .background(if (connected) colors.primary else colors.surfaceContainerHigh)
-                .border(1.dp, if (connected) Color.Transparent else colors.outline.copy(alpha = 0.4f), CircleShape)
+                .background(Brush.radialGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainer)))
+                .border(1.5.dp, if (connected) ring else colors.outline.copy(alpha = 0.35f), CircleShape)
                 .clickable(enabled = !busy, onClick = onClick)
                 .pointerHoverIcon(PointerIcon.Hand),
             contentAlignment = Alignment.Center,
         ) {
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(48.dp), color = colors.onSurfaceVariant, strokeWidth = 3.dp)
-            } else {
-                Icon(
-                    LucideIcons.Power,
-                    null,
-                    Modifier.size(52.dp),
-                    tint = if (connected) colors.onPrimary else colors.onSurfaceVariant,
-                )
-            }
+            OrbMorph(
+                active = busy,
+                icon = if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
+                size = 76.dp,
+                iconFraction = 0.74f,
+                dots = 144,
+                dotScale = 1.4f,
+                color = if (connected) good else colors.onSurfaceVariant,
+            )
         }
     }
 }

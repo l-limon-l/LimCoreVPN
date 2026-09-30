@@ -152,6 +152,8 @@ object LucideIcons {
         "M16 16v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4", "M7 2h11v4c0 2-2 2-2 4v1", "M11 6h7", "m2 2 20 20",
     )
 
+    val MoreHorizontal = icon(circle(12f, 12f, 1f), circle(19f, 12f, 1f), circle(5f, 12f, 1f))
+
     // Desktop navigation rail.
     val Globe = icon(circle(12f, 12f, 10f), "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20")
     val Activity = icon(

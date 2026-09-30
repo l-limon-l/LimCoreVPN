@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.limcore.desktop.ui.morph.MorphIcon
 
 val CardShape = RoundedCornerShape(8.dp)
 
@@ -201,6 +202,8 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, enabled
             enabled = enabled,
             modifier = Modifier.height(24.dp),
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+            // ✕ flows into ✓ as the switch turns on (as on Android).
+            thumbContent = { MorphIcon(if (checked) LucideIcons.Check else LucideIcons.X, null, size = SwitchDefaults.IconSize) },
         )
     }
 }
@@ -251,7 +254,7 @@ fun <T> Dropdown(
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Icon(LucideIcons.ChevronDown, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            MorphIcon(if (open) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
