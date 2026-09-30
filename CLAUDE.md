@@ -81,7 +81,7 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `autoOutboundsInterface: auto`; needs administrator — relaunch via ShellExecute runas; IPv6
   routed in and blackholed in IPv4 mode), local proxy only. Data in `%APPDATA%\LimCore`.
   TUN needs admin rights, so like Happ's `happd` there is a service: `limcore-core.exe -service`
-  (`LimCoreService`, LocalSystem) serves the same requests over `\.\pipe\limcore` (one per
+  (`LimCoreService`, LocalSystem) serves the same requests over `\\.\pipe\limcore` (one per
   connection; ACL: SYSTEM/admins/interactive users, network denied). `-install <dir>` copies the
   core into `%ProgramFiles%\LimCore\core` (admin-only, so the SYSTEM exe can't be swapped) and
   registers it; the app runs it elevated once (`core/ServiceManager`, UAC). In the service,
