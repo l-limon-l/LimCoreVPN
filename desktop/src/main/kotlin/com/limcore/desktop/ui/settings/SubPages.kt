@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import com.limcore.desktop.DesktopApp
-import com.limcore.desktop.data.TunDnsType
 import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.WindowsSystem
 import com.limcore.desktop.ui.DropdownRow
@@ -237,6 +236,16 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             SwitchRow(tr("Использовать DNS из JSON", "Use DNS from JSON"), s.dnsFromJson.collect()) { s.dnsFromJson.set(it); reconnect() }
             RowDivider()
             SwitchRow(tr("Включить резолвинг сервера", "Resolve server addresses"), s.resolveServer.collect()) { s.resolveServer.set(it); reconnect() }
+            Unfold(s.resolveServer.collect()) {
+                RowDivider()
+                TextRow(tr("DNS IP для резолвинга сервера", "DNS IP for resolving servers"), s.resolveDnsIp.collect(), width = 180) {
+                    s.resolveDnsIp.set(it.trim())
+                }
+                RowDivider()
+                TextRow(tr("DNS домен для резолвинга сервера", "DNS domain for resolving servers"), s.resolveDnsDomain.collect(), width = 280) {
+                    s.resolveDnsDomain.set(it.trim())
+                }
+            }
             RowDivider()
             SwitchRow(tr("Анализ пакетов", "Packet sniffing"), s.sniffing.collect()) { s.sniffing.set(it); reconnect() }
             RowDivider()
@@ -249,6 +258,12 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
                 WindowsSystem.launchAtLogin = it
                 s.autostart.set(it)
                 autostart = WindowsSystem.launchAtLogin
+            }
+            Unfold(autostart) {
+                RowDivider()
+                SwitchRow(tr("Запуск в свернутом режиме (только при автозапуске)", "Start minimized (at login only)"), d.startMinimized.collect()) {
+                    d.startMinimized.set(it)
+                }
             }
             RowDivider()
             SwitchRow(tr("Системный прокси", "System proxy"), mode.setsSystemProxy) { app.setTunnelMode(TunnelMode.of(mode.usesTun, it)) }
@@ -264,12 +279,15 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             }
             RowDivider()
             SwitchRow("TUN", mode.usesTun) { app.setTunnelMode(TunnelMode.of(it, mode.setsSystemProxy)) }
-            RowDivider()
-            DropdownRow(tr("Провайдер TUN", "TUN provider"), TUN_PROVIDERS, TUN_PROVIDERS.first(), { it }) {}
-            RowDivider()
-            DropdownRow(tr("Тип DNS для TUN", "DNS type for TUN"), TunDnsType.entries, d.tunDnsType.collect(), { tunDnsTypeLabel(it) }) {
-                d.tunDnsType.set(it)
-                if (mode.usesTun) reconnect()
+            // The provider and its DNS belong to the TUN, so they unfold under it.
+            Unfold(mode.usesTun) {
+                RowDivider()
+                DropdownRow(tr("Провайдер TUN", "TUN provider"), TUN_PROVIDERS, TUN_PROVIDERS.first(), { it }) {}
+                RowDivider()
+                SwitchRow(tr("Включить DNS для TUN", "DNS for the TUN"), d.tunDns.collect()) {
+                    d.tunDns.set(it)
+                    reconnect()
+                }
             }
             RowDivider()
             val routes = s.excludedRoutes.collect().lines().count { it.isNotBlank() }
@@ -305,12 +323,6 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
 
 /** LimCore runs Xray's own TUN; Happ also offers Happ TUN, Sing-box and tun2proxy here. */
 val TUN_PROVIDERS = listOf("Xray TUN")
-
-@Composable
-fun tunDnsTypeLabel(type: TunDnsType) = when (type) {
-    TunDnsType.REMOTE -> tr("Удалённый DNS", "Remote DNS")
-    TunDnsType.DOMESTIC -> tr("Домашний DNS", "Domestic DNS")
-}
 
 // ---- Subscriptions ----
 

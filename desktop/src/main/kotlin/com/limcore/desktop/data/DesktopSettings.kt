@@ -28,8 +28,6 @@ enum class TunnelMode(val usesTun: Boolean, val setsSystemProxy: Boolean) {
     }
 }
 
-enum class TunDnsType { REMOTE, DOMESTIC }
-
 /** Preferences only the desktop app has; the shared ones live in AppSettings (same store). */
 class DesktopSettings(private val prefs: KeyValueStore) {
     private val all = mutableListOf<Pref<*>>()
@@ -51,14 +49,14 @@ class DesktopSettings(private val prefs: KeyValueStore) {
     /** Skia's renderer (Happ's "Графический бэкенд"): DEFAULT, DIRECT3D, OPENGL or SOFTWARE; applies on restart. */
     val renderApi = stringPref("desktop_render_api", "DEFAULT")
 
-    /**
-     * Happ's "Тип DNS для TUN": the TUN adapter announces the routing profile's remote DNS
-     * (asked through the proxy) or its domestic one (asked directly).
-     */
-    val tunDnsType = enumPref("desktop_tun_dns_type", TunDnsType.REMOTE)
+    /** The TUN adapter announces a DNS server (Happ's "Включить DNS для TUN" for Xray TUN). */
+    val tunDns = boolPref("desktop_tun_dns", true)
 
     /** The side panel shows labels (Happ's arrow at its top). */
     val railExpanded = boolPref("desktop_rail_expanded", false)
+
+    /** Happ's "Запуск в свернутом режиме": started with Windows, the app stays in the tray. */
+    val startMinimized = boolPref("desktop_start_minimized", true)
 
     /** The onboarding "paste" card was dismissed or used. */
     val onboarded = boolPref("desktop_onboarded", false)

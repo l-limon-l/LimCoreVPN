@@ -2,7 +2,6 @@ package com.limcore.desktop.core
 
 import com.limcore.desktop.AppPaths
 import com.limcore.desktop.data.DesktopSettings
-import com.limcore.desktop.data.TunDnsType
 import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.SystemProxy
 import com.limcore.desktop.system.WindowsSystem
@@ -132,7 +131,8 @@ class ConnectionManager(
         }
         _status.value = ConnectionStatus(ConnectionState.CONNECTING, profile.name, mode)
         try {
-            val config = buildConfig(profile, mode)
+            var config = buildConfig(profile, mode)
+            if (settings.resolveServer.value) config = resolveServers(config)
             File(AppPaths.logsDir, "last-config.json").writeText(config)
             CoreClient.start(config)
             if (mode.setsSystemProxy) {
@@ -145,7 +145,7 @@ class ConnectionManager(
             if (mode.usesTun) {
                 val routes = settings.excludedRoutes.value.lines().count { it.isNotBlank() }
                 AppLog.i(
-                    "adapter $TUN_NAME, DNS ${tunDnsServer()} (${desktop.tunDnsType.value.name.lowercase()}), MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
+                    "adapter $TUN_NAME, DNS ${if (desktop.tunDns.value) tunDnsServer() else "off"}, MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
                         "${settings.ipMode.value}, excluded routes: $routes",
                     AppLog.Tag.TUN,
                 )
@@ -192,6 +192,20 @@ class ConnectionManager(
         if (_status.value.error != null) _status.value = _status.value.copy(error = null)
     }
 
+    /**
+     * Happ's "Включить резолвинг сервера": server domains are replaced by IPs looked up over
+     * DoH (the URL and its IP from settings), against a poisoned system DNS. Names that fail
+     * stay as they are.
+     */
+    private suspend fun resolveServers(config: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val ips = com.limcore.vpn.xray.ServerResolver.serverDomains(config).mapNotNull { domain ->
+            com.limcore.vpn.xray.ServerResolver.resolve(domain, settings.resolveDnsDomain.value.trim(), settings.resolveDnsIp.value.trim())
+                ?.let { domain to it }
+        }.toMap()
+        AppLog.i("resolved servers: ${ips.entries.joinToString { "${it.key} → ${it.value}" }.ifEmpty { "none" }}", AppLog.Tag.CORE)
+        com.limcore.vpn.xray.ServerResolver.apply(config, ips)
+    }
+
     /** The config the core runs for [profile] in [mode]. */
     fun buildConfig(profile: Profile, mode: TunnelMode): String {
         val inbound = if (mode.usesTun) LocalInbound.Tun else options.proxyModeInbound(profile)
@@ -236,7 +250,7 @@ class ConnectionManager(
                         add(TUN_ADDRESS4)
                         add(TUN_ADDRESS6)
                     }
-                    putJsonArray("dns") { add(dns) }
+                    if (desktop.tunDns.value) putJsonArray("dns") { add(dns) }
                     putJsonArray("autoSystemRoutingTable") {
                         routes4.forEach { add(it) }
                         add("::/0")
@@ -246,33 +260,17 @@ class ConnectionManager(
             )
         }
         var result = JsonObject(config + ("inbounds" to JsonArray(inbounds)))
-        if (desktop.tunDnsType.value == TunDnsType.DOMESTIC) result = withDirectDns(result, dns)
         if (settings.ipMode.value == IpMode.IPV4) result = withIpv6Blocked(result)
         return result.toString()
     }
 
     /**
-     * The DNS server the TUN adapter announces (Happ's "Тип DNS для TUN"): the active routing
-     * profile's remote DNS, asked through the proxy, or its domestic one, asked directly.
+     * The DNS server the TUN adapter announces: the active routing profile's remote DNS (it is
+     * asked through the tunnel like everything else), else 1.1.1.1.
      */
     private fun tunDnsServer(): String {
-        val routing = settings.routing.value.active
         fun ipv4(value: String?) = value?.trim()?.takeIf { Cidr.parse("$it/32") != null }
-        return when (desktop.tunDnsType.value) {
-            TunDnsType.REMOTE -> ipv4(routing?.remoteDnsIp) ?: ipv4(settings.vpnDns.value) ?: "1.1.1.1"
-            TunDnsType.DOMESTIC -> ipv4(routing?.domesticDnsIp) ?: DOMESTIC_DNS
-        }
-    }
-
-    /** Queries to the domestic DNS server leave directly, after the config's own DNS rules. */
-    private fun withDirectDns(config: JsonObject, server: String): JsonObject {
-        val rule = buildJsonObject {
-            putJsonArray("inboundTag") { add(XrayConfigBuilder.TUN_TAG) }
-            putJsonArray("ip") { add(server) }
-            put("port", "53")
-            put("outboundTag", PER_APP_DIRECT)
-        }
-        return withDirectRules(config, listOf(rule), replaceRest = false)
+        return ipv4(settings.routing.value.active?.remoteDnsIp) ?: ipv4(settings.vpnDns.value) ?: "1.1.1.1"
     }
 
     /**
@@ -420,8 +418,5 @@ class ConnectionManager(
         private const val TUN_ADDRESS6 = "fd6c:696d:636f::1/126"
         private const val BLOCK6_TAG = "limcore-block6"
         private const val PER_APP_DIRECT = "limcore-app-direct"
-
-        /** Yandex DNS, the domestic server when the routing profile names none. */
-        private const val DOMESTIC_DNS = "77.88.8.8"
     }
 }

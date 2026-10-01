@@ -54,7 +54,7 @@ fun main(args: Array<String>) {
     if ("--connect" in args) app.connection.connect()
 
     application(exitProcessOnExit = true) {
-        var visible by remember { mutableStateOf(WindowsSystem.AUTOSTART_ARG !in args) }
+        var visible by remember { mutableStateOf(!(WindowsSystem.AUTOSTART_ARG in args && app.desktop.startMinimized.value)) }
         val status by app.connection.status.collectAsState()
         val theme by app.settings.theme.state.collectAsState()
         val language by app.settings.language.state.collectAsState()

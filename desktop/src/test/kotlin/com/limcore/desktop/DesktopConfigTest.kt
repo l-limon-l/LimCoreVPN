@@ -87,17 +87,11 @@ class DesktopConfigTest {
     }
 
     @Test
-    fun `domestic tun dns is announced and asked directly`() {
+    fun `tun dns can be turned off`() {
         val s = setup()
-        s.desktop.tunDnsType.set(com.limcore.desktop.data.TunDnsType.DOMESTIC)
-        val config = build(s, TunnelMode.TUN)
-        val settings = config.inbounds().single { it.string("protocol") == "tun" }["settings"]!!.jsonObject
-        assertEquals(listOf("77.88.8.8"), settings["dns"]!!.jsonArray.map { it.jsonPrimitive.content })
-        val rule = config["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
-            .single { it["ip"]?.jsonArray?.map { ip -> ip.jsonPrimitive.content } == listOf("77.88.8.8") }
-        assertEquals("53", rule.string("port"))
-        val direct = config["outbounds"]!!.jsonArray.map { it.jsonObject }.single { it.string("tag") == rule.string("outboundTag") }
-        assertEquals("freedom", direct.string("protocol"))
+        s.desktop.tunDns.set(false)
+        val settings = build(s, TunnelMode.TUN).inbounds().single { it.string("protocol") == "tun" }["settings"]!!.jsonObject
+        assertNull(settings["dns"])
     }
 
     @Test
