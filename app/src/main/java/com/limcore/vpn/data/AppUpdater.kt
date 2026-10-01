@@ -14,6 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import libcore.Libcore
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -133,31 +138,26 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
     }
 
-    private fun fetchManifest(): UpdateManifest {
-        val text = firstWorking { base -> get(base + MANIFEST).use { it.readBytes() }.decodeToString() }
-        return json.decodeFromString(UpdateManifest.serializer(), text)
+    private suspend fun fetchManifest(): UpdateManifest {
+        val file = File(context.cacheDir, MANIFEST)
+        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS) {}
+        return json.decodeFromString(UpdateManifest.serializer(), file.readText())
     }
 
-    private fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
+    private suspend fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "LimCore.apk")
+        fetch(apk.file, file, APK_TIMEOUT_MS) { done ->
+            if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
+        }
         val digest = MessageDigest.getInstance("SHA-256")
-        firstWorking { base ->
-            digest.reset()
-            get(base + apk.file).use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        done += read
-                        if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
-                    }
-                }
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
             }
         }
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
@@ -166,6 +166,62 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             throw IOException("Checksum mismatch")
         }
         return file
+    }
+
+    /**
+     * Downloads [path] of the releases repository into [file]. With the VPN on it goes
+     * through the core first: the app itself is excluded from the tunnel, and where only
+     * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
+     * Each way is tried on both hosts (raw.githubusercontent.com is blocked by some
+     * providers; github.com/…/raw redirects to it).
+     */
+    private suspend fun fetch(path: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) {
+        val ways = buildList<suspend () -> Unit> {
+            if (Libcore.isRunning()) BASES.forEach { base -> add { viaCore(base + path, file, timeoutMs, onBytes) } }
+            BASES.forEach { base -> add { runInterruptible { direct(base + path, file, onBytes) } } }
+        }
+        var error: Exception? = null
+        for (way in ways) {
+            try {
+                return way()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e
+            }
+        }
+        throw error ?: IOException("no way to download")
+    }
+
+    private suspend fun viaCore(url: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) = coroutineScope {
+        val progress = launch {
+            while (true) {
+                onBytes(Libcore.downloadedBytes())
+                delay(250)
+            }
+        }
+        try {
+            runInterruptible { Libcore.download(url, file.path, timeoutMs) }
+        } finally {
+            progress.cancel()
+        }
+        onBytes(file.length())
+    }
+
+    private fun direct(url: String, file: File, onBytes: (Long) -> Unit) {
+        get(url).use { input ->
+            file.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    done += read
+                    onBytes(done)
+                }
+            }
+        }
     }
 
     private fun startInstall(apk: File) {
@@ -199,19 +255,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         inputStream
     }
 
-    /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
-    private fun <T> firstWorking(block: (String) -> T): T {
-        var error: Exception? = null
-        for (base in BASES) {
-            try {
-                return block(base)
-            } catch (e: Exception) {
-                error = e
-            }
-        }
-        throw error!!
-    }
-
     companion object {
         const val REPOSITORY = "l-limon-l/LimCore-Android"
         const val PAGE = "https://github.com/$REPOSITORY"
@@ -220,6 +263,8 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             "https://raw.githubusercontent.com/$REPOSITORY/main/",
             "https://github.com/$REPOSITORY/raw/main/",
         )
+        private const val MANIFEST_TIMEOUT_MS = 20_000
+        private const val APK_TIMEOUT_MS = 5 * 60_000
         private val json = Json { ignoreUnknownKeys = true }
     }
 }
