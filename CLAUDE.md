@@ -102,6 +102,12 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   drawn by `desktop/icons/make_icon.py` (Pillow). The tray (`Tray.kt`) is an AWT `TrayIcon` whose
   right click opens `ui/TrayMenu` in an undecorated always-on-top window by the cursor;
   `LIMCORE_DEBUG_TRAY_MENU=1` opens it on start for checking without the taskbar.
+  Screens follow Happ's layout (not its look: colors and controls stay LimCore's). Settings
+  mirror Happ's tree (`ui/settings`): fragmentation/noise/mux unfold under their switches,
+  per-app proxy uses Xray `process` rules (exe names; `ConnectionManager.withPerApp`), modes
+  are Happ's System proxy/TUN switches (`TunnelMode` incl. MIXED). Updates: `core/Updater`
+  reads `update.json` (version, file, size, sha256, notes) from the public repo
+  github.com/l-limon-l/LimCore-Windows, checks the installer's SHA-256 and runs it.
   Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,

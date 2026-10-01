@@ -299,7 +299,7 @@ fun TextRow(
 ) {
     SettingRow(null) {
         RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
-        InlineField(value, Modifier.width(width.dp), numeric, placeholder, enabled, onCommit)
+        InlineField(value, Modifier.width(width.dp), numeric, placeholder, enabled, onCommit = onCommit)
     }
 }
 
@@ -310,6 +310,8 @@ fun InlineField(
     numeric: Boolean = false,
     placeholder: String = "",
     enabled: Boolean = true,
+    /** No box of its own: the caller draws the frame (number fields with steppers). */
+    bare: Boolean = false,
     onCommit: (String) -> Unit,
 ) {
     var text by remember(value) { mutableStateOf(value) }
@@ -326,11 +328,15 @@ fun InlineField(
         textStyle = TextStyle(color = if (enabled) colors.onSurface else colors.onSurfaceVariant, fontSize = 13.sp),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
-        modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(colors.surfaceContainerLowest)
-            .border(1.dp, colors.outlineVariant, RoundedCornerShape(6.dp)),
+        modifier = if (bare) {
+            modifier.height(34.dp)
+        } else {
+            modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.surfaceContainerLowest)
+                .border(1.dp, colors.outlineVariant, RoundedCornerShape(6.dp))
+        },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(placeholder, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1)
@@ -406,3 +412,100 @@ fun TextAction(text: String, onClick: () -> Unit) {
         Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** One choice of a radio list (Happ lists ping types, per-app modes and sorting like this). */
+@Composable
+fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .background(colors.surfaceContainer)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // A ring that fills from the middle when chosen.
+        val fill by androidx.compose.animation.core.animateFloatAsState(
+            if (selected) 1f else 0f,
+            androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f),
+        )
+        Box(
+            Modifier
+                .size(18.dp)
+                .border(1.5.dp, if (selected) colors.primary else colors.outline.copy(alpha = if (enabled) 1f else 0.4f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(9.dp * fill).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+/** A whole number with up/down steppers, like Happ's port and interval boxes. */
+@Composable
+fun NumberRow(title: String, value: Int, range: IntRange, subtitle: String? = null, enabled: Boolean = true, onChange: (Int) -> Unit) {
+    SettingRow(null) {
+        RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
+        Row(
+            Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InlineField(value.toString(), Modifier.width(64.dp), numeric = true, enabled = enabled, bare = true) { text ->
+                text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
+            }
+            Column(Modifier.padding(end = 4.dp)) {
+                Icon(
+                    LucideIcons.ChevronUp, null,
+                    Modifier.size(width = 18.dp, height = 14.dp).clickable(enabled = enabled && value < range.last) { onChange(value + 1) },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    LucideIcons.ChevronDown, null,
+                    Modifier.size(width = 18.dp, height = 14.dp).clickable(enabled = enabled && value > range.first) { onChange(value - 1) },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** A value picked on a slider with the number beside it (Happ's request timeout). */
+@Composable
+fun SliderRow(title: String, value: Int, range: IntRange, suffix: String, onChange: (Int) -> Unit) {
+    SettingRow(null) {
+        RowTitle(title, null, Modifier.weight(1f))
+        androidx.compose.material3.Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.toInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = range.last - range.first - 1,
+            modifier = Modifier.width(160.dp),
+        )
+        Text("$value $suffix", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp).padding(start = 10.dp))
+    }
+}
+
+/** Rows a switch reveals right under it, unfolding with the switch (Happ's fragmentation, mux). */
+@Composable
+fun Unfold(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(320, easing = Motion.Arrive)) +
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 80)),
+        exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220, easing = Motion.Leave)) +
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+

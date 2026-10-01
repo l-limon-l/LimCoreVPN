@@ -96,7 +96,16 @@ fun LogsScreen(app: DesktopApp) {
     Page(
         tr("Логи", "Logs"),
         scroll = false,
-        actions = {
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+            Icon(LucideIcons.Info, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Нажмите Ctrl+R, чтобы создать отчёт", "Press Ctrl+R to create a report"), fontSize = 13.sp, color = colors.onSurfaceVariant)
+        }
+        // Happ keeps the log menu at the end of the tab strip.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { LogTabs(tab) { tab = it } }
+            Spacer(Modifier.width(6.dp))
             Box {
                 IconAction(LucideIcons.MoreHorizontal, tr("Ещё", "More")) { menu = true }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -128,14 +137,7 @@ fun LogsScreen(app: DesktopApp) {
                     )
                 }
             }
-        },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
-            Icon(LucideIcons.Info, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Нажмите Ctrl+R, чтобы создать отчёт", "Press Ctrl+R to create a report"), fontSize = 13.sp, color = colors.onSurfaceVariant)
         }
-        LogTabs(tab) { tab = it }
         Spacer(Modifier.height(10.dp))
         val listState = rememberLazyListState()
         LaunchedEffect(lines.size, tab) { if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex) }

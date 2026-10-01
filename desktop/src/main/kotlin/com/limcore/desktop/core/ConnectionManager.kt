@@ -8,6 +8,7 @@ import com.limcore.desktop.system.WindowsSystem
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ConnectionOptions
 import com.limcore.vpn.data.IpMode
+import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.TrafficAmount
@@ -112,7 +113,7 @@ class ConnectionManager(
         val mode = desktop.tunnelMode.value
         // A TUN needs administrator rights: the LimCore service has them; without it only an
         // elevated app can run one itself.
-        if (mode == TunnelMode.TUN && !CoreClient.viaService && !WindowsSystem.isAdmin) {
+        if (mode.usesTun && !CoreClient.viaService && !WindowsSystem.isAdmin) {
             AppLog.i("TUN needs the LimCore service (not installed, app not elevated)", AppLog.Tag.TUN)
             _status.value = ConnectionStatus(error = ERROR_NEEDS_SERVICE)
             return
@@ -133,14 +134,14 @@ class ConnectionManager(
             val config = buildConfig(profile, mode)
             File(AppPaths.logsDir, "last-config.json").writeText(config)
             CoreClient.start(config)
-            if (mode == TunnelMode.SYSTEM_PROXY) {
+            if (mode.setsSystemProxy) {
                 SystemProxy.enable(settings.localHttpPort.value, desktop.bypassLocal.value, desktop.proxyExceptions.value)
                 systemProxySet = true
             }
             settings.wasConnected.set(true)
             _status.value = ConnectionStatus(ConnectionState.CONNECTED, profile.name, mode, since = System.currentTimeMillis())
             AppLog.i("connected to ${profile.name}: $mode via ${if (CoreClient.viaService) "service" else "child process"}", AppLog.Tag.CORE)
-            if (mode == TunnelMode.TUN) {
+            if (mode.usesTun) {
                 val routes = settings.excludedRoutes.value.lines().count { it.isNotBlank() }
                 AppLog.i(
                     "adapter $TUN_NAME, DNS ${settings.vpnDns.value}, MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
@@ -150,7 +151,7 @@ class ConnectionManager(
             }
             startStats(config)
         } catch (e: Exception) {
-            AppLog.e("connect ${profile.name} ($mode)", e, if (mode == TunnelMode.TUN) AppLog.Tag.TUN else AppLog.Tag.CORE)
+            AppLog.e("connect ${profile.name} ($mode)", e, if (mode.usesTun) AppLog.Tag.TUN else AppLog.Tag.CORE)
             runCatching { CoreClient.stop() }
             _status.value = ConnectionStatus(error = e.message ?: e.toString())
         }
@@ -184,16 +185,17 @@ class ConnectionManager(
 
     /** The config the core runs for [profile] in [mode]. */
     fun buildConfig(profile: Profile, mode: TunnelMode): String {
-        val inbound = if (mode == TunnelMode.TUN) LocalInbound.Tun else options.proxyModeInbound(profile)
+        val inbound = if (mode.usesTun) LocalInbound.Tun else options.proxyModeInbound(profile)
         var tweaks = options.configTweaks(profile)
-        if (mode == TunnelMode.SYSTEM_PROXY) {
+        if (mode.setsSystemProxy) {
             // WinINet can't authenticate to a proxy: while the system proxy is on, the HTTP
             // inbound it points at runs without authorization (as in Happ).
             val proxy = tweaks.localProxy ?: LocalProxy(socks = null, http = null, allowLan = settings.allowLan.value)
             tweaks = tweaks.copy(localProxy = proxy.copy(http = ProxyInbound(settings.localHttpPort.value)))
         }
         var config = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
-        if (mode == TunnelMode.TUN) config = withWindowsTun(config)
+        if (mode.usesTun) config = withWindowsTun(config)
+        config = withPerApp(config)
         return XrayConfigBuilder.withLogs(
             config,
             errorLog = File(AppPaths.logsDir, "xray-error.log").absolutePath,
@@ -225,7 +227,7 @@ class ConnectionManager(
                         add(TUN_ADDRESS4)
                         add(TUN_ADDRESS6)
                     }
-                    putJsonArray("dns") { add(dns) }
+                    if (desktop.tunDns.value) putJsonArray("dns") { add(dns) }
                     putJsonArray("autoSystemRoutingTable") {
                         routes4.forEach { add(it) }
                         add("::/0")
@@ -237,6 +239,57 @@ class ConnectionManager(
         var result = JsonObject(config + ("inbounds" to JsonArray(inbounds)))
         if (settings.ipMode.value == IpMode.IPV4) result = withIpv6Blocked(result)
         return result.toString()
+    }
+
+    /**
+     * Per-app proxy (Happ's "Настройки прокси для приложений") with Xray's `process` rules:
+     * the chosen programs go direct, or only they go through the proxy and everything else
+     * goes direct. Placed after the config's DNS rules, before its own routing.
+     */
+    private fun withPerApp(configJson: String): String {
+        val mode = settings.perAppMode.value
+        val apps = settings.perAppPackages.value.map { it.trim() }.filter { it.isNotEmpty() }
+        if (mode == PerAppMode.OFF || apps.isEmpty()) return configJson
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+        // "Proxy" means wherever the config sends everything else: its catch-all balancer or first proxy.
+        val catchAll = rules.lastOrNull { r -> "balancerTag" in r && r.keys.all { it in setOf("balancerTag", "network", "type", "ruleTag") } }
+        val proxyTarget = catchAll?.str("balancerTag")?.let { "balancerTag" to it }
+            ?: outbounds.firstOrNull { it.str("protocol") !in setOf("freedom", "blackhole", "dns") }?.str("tag")?.let { "outboundTag" to it }
+            ?: return configJson
+        val dnsTags = outbounds.filter { it.str("protocol") == "dns" }.mapNotNull { it.str("tag") }.toSet()
+        val leading = rules.takeWhile { it.str("outboundTag") in dnsTags }
+        val added = buildList {
+            add(
+                buildJsonObject {
+                    putJsonArray("process") { apps.forEach { add(it) } }
+                    if (mode == PerAppMode.BYPASS) put("outboundTag", PER_APP_DIRECT) else put(proxyTarget.first, proxyTarget.second)
+                },
+            )
+            // Only the chosen apps use the proxy: whatever else reaches the core goes direct.
+            if (mode == PerAppMode.ON) add(buildJsonObject {
+                put("network", "tcp,udp")
+                put("outboundTag", PER_APP_DIRECT)
+            })
+        }
+        val newRules = if (mode == PerAppMode.ON) leading + added else leading + added + rules.drop(leading.size)
+        val extra = if (outbounds.none { it.str("tag") == PER_APP_DIRECT }) {
+            listOf(buildJsonObject {
+                put("tag", PER_APP_DIRECT)
+                put("protocol", "freedom")
+            })
+        } else {
+            emptyList()
+        }
+        return JsonObject(
+            config + mapOf(
+                "routing" to JsonObject(routing + ("rules" to JsonArray(newRules))),
+                "outbounds" to JsonArray(outbounds + extra),
+            ),
+        ).toString()
     }
 
     private fun withIpv6Blocked(config: JsonObject): JsonObject {
@@ -318,5 +371,6 @@ class ConnectionManager(
         private const val TUN_ADDRESS4 = "172.19.0.1/30"
         private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"
         private const val BLOCK6_TAG = "limcore-block6"
+        private const val PER_APP_DIRECT = "limcore-app-direct"
     }
 }

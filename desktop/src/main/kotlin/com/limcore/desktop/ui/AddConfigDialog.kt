@@ -314,6 +314,7 @@ private fun OptionSwitch(
                 enabled = enabled,
                 modifier = Modifier.height(24.dp),
                 colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
+                // ✕ flows into ✓ as the switch turns on (as on Android).
                 thumbContent = { MorphIcon(if (checked) LucideIcons.Check else LucideIcons.X, null, size = SwitchDefaults.IconSize) },
             )
         }

@@ -75,6 +75,10 @@ class DesktopApp(val autostarted: Boolean) {
     /** Asks the window to come to the front (a second launch, a tray click). */
     val showRequests = MutableStateFlow(0)
 
+    /** Shows a Windows notification from the tray icon (set by the tray). */
+    @Volatile
+    var notifier: (title: String, text: String) -> Unit = { _, _ -> }
+
     /** Set when the app should quit (tray "Exit", relaunch as administrator). */
     val exitRequested = MutableStateFlow(false)
 
@@ -169,7 +173,7 @@ class DesktopApp(val autostarted: Boolean) {
             if (ok) {
                 CoreClient.useService(false)
                 runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
-                if (desktop.tunnelMode.value == TunnelMode.TUN && !WindowsSystem.isAdmin) setTunnelMode(TunnelMode.SYSTEM_PROXY)
+                if (desktop.tunnelMode.value.usesTun && !WindowsSystem.isAdmin) setTunnelMode(TunnelMode.SYSTEM_PROXY)
             }
             _serviceState.value = withContext(Dispatchers.IO) { ServiceManager.state() }
         } finally {
@@ -179,7 +183,7 @@ class DesktopApp(val autostarted: Boolean) {
 
     /** Android's ConnectionMode drives ConnectionOptions: PROXY unless the desktop runs a TUN. */
     fun syncConnectionMode() {
-        val mode = if (desktop.tunnelMode.value == TunnelMode.TUN) ConnectionMode.VPN else ConnectionMode.PROXY
+        val mode = if (desktop.tunnelMode.value.usesTun) ConnectionMode.VPN else ConnectionMode.PROXY
         if (settings.connectionMode.value != mode) settings.connectionMode.set(mode)
     }
 
@@ -256,7 +260,7 @@ class DesktopApp(val autostarted: Boolean) {
 
     private fun gb(bytes: Long) = "%.1f GB".format(java.util.Locale.ROOT, bytes / 1_073_741_824.0)
 
-    fun refresh(subscriptionId: String) = scope.launch {
+    fun refresh(subscriptionId: String, background: Boolean = false) = scope.launch {
         val before = repository.data.value.subscriptions.firstOrNull { it.id == subscriptionId } ?: return@launch
         _refreshing.update { it + subscriptionId }
         AppLog.i("updating ${before.title}", AppLog.Tag.SUBSCRIPTION)
@@ -267,6 +271,9 @@ class DesktopApp(val autostarted: Boolean) {
                 ", traffic ${gb(updated.upload + updated.download)} of ${if (updated.total > 0) gb(updated.total) else "∞"}"
             } else {
                 ""
+            }
+            if (background && settings.subscriptionUpdateNotifications.value) {
+                notifier(updated.title, "Подписка обновлена: серверов $count")
             }
             AppLog.i("${updated.title}: $count servers$traffic, next update in ${updated.updateIntervalHours.takeIf { it > 0 } ?: "?"} h", AppLog.Tag.SUBSCRIPTION)
         } catch (e: Exception) {
@@ -324,7 +331,7 @@ class DesktopApp(val autostarted: Boolean) {
                     ?: settings.subscriptionIntervalHours.value.takeIf { it > 0 }
                     ?: s.updateIntervalHours.takeIf { it > 0 }
                     ?: 24
-                if (now - s.updatedAt >= hours * 3_600_000L) refresh(s.id)
+                if (now - s.updatedAt >= hours * 3_600_000L) refresh(s.id, background = true)
             }
         }
     }

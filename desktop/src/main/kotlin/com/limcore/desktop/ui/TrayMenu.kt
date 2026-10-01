@@ -159,6 +159,7 @@ fun TrayMenu(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 listOf(
+                    TunnelMode.MIXED to tr("Смеш.", "Mixed"),
                     TunnelMode.SYSTEM_PROXY to tr("Прокси", "Proxy"),
                     TunnelMode.TUN to "TUN",
                     TunnelMode.PROXY_ONLY to tr("Локальный", "Local"),

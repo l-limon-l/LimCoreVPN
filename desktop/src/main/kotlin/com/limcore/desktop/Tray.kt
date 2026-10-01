@@ -72,6 +72,7 @@ fun ApplicationScope.LimCoreTray(
             }
         }
         trayIcon.addMouseListener(listener)
+        app.notifier = { title, text -> trayIcon.displayMessage(title, text, TrayIcon.MessageType.INFO) }
         runCatching { SystemTray.getSystemTray().add(trayIcon) }
         onDispose {
             trayIcon.removeMouseListener(listener)

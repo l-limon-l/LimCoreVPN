@@ -129,6 +129,39 @@ class DesktopConfigTest {
     }
 
     @Test
+    fun `mixed mode runs the tun and the http inbound for the system proxy`() {
+        val s = setup()
+        val config = build(s, TunnelMode.MIXED)
+        assertTrue(config.inbounds().any { it.string("protocol") == "tun" })
+        val http = config.inbounds().single { it.string("protocol") == "http" }
+        assertNull(http["settings"]?.jsonObject?.get("accounts"))
+    }
+
+    @Test
+    fun `per-app bypass sends the chosen programs direct before the config's rules`() {
+        val s = setup()
+        s.settings.perAppMode.set(com.limcore.vpn.data.PerAppMode.BYPASS)
+        s.settings.perAppPackages.set(setOf("chrome.exe"))
+        val rules = build(s, TunnelMode.TUN)["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val rule = rules.first { "process" in it }
+        assertEquals(listOf("chrome.exe"), rule["process"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("limcore-app-direct", rule.string("outboundTag"))
+    }
+
+    @Test
+    fun `per-app only proxies the chosen programs and sends the rest direct`() {
+        val s = setup()
+        s.settings.perAppMode.set(com.limcore.vpn.data.PerAppMode.ON)
+        s.settings.perAppPackages.set(setOf("telegram.exe"))
+        val config = build(s, TunnelMode.TUN)
+        val rules = config["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val rule = rules.first { "process" in it }
+        assertEquals("proxy", rule.string("outboundTag"))
+        assertEquals("limcore-app-direct", rules.last().string("outboundTag"))
+        assertTrue(config["outbounds"]!!.jsonArray.any { it.jsonObject.string("tag") == "limcore-app-direct" })
+    }
+
+    @Test
     fun `logs go to files the logs screen reads`() {
         val config = build(setup(), TunnelMode.PROXY_ONLY)
         val log = config["log"]!!.jsonObject

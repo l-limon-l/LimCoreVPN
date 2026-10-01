@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Window
@@ -29,11 +31,14 @@ import com.limcore.desktop.ui.LucideIcons
 import com.limcore.desktop.ui.MainWindowContent
 import com.limcore.desktop.ui.isRussian
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     // A second launch (a limcore:// link, the Start menu) only hands over to the running app.
     if (SingleInstance.forwardToRunning(args)) return
 
     val app = DesktopApp(autostarted = WindowsSystem.AUTOSTART_ARG in args)
+    // The renderer is chosen before any window exists.
+    app.desktop.renderApi.value.takeIf { it != "DEFAULT" }?.let { System.setProperty("skiko.renderApi", it) }
     SingleInstance.listen { forwarded ->
         forwarded.firstOrNull { "://" in it }?.let(app::handleDeepLink)
         app.showRequests.value++
@@ -114,7 +119,20 @@ fun main(args: Array<String>) {
             val dark = com.limcore.desktop.ui.isDarkTheme(theme)
             LaunchedEffect(dark, visible) { WindowsSystem.setDarkTitleBar(window, dark) }
             LimCoreTheme(theme, language, scale / 100f) {
+              // Ctrl+mouse wheel steps through the interface scales.
+              androidx.compose.foundation.layout.Box(
+                  androidx.compose.ui.Modifier.onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { event ->
+                      if (!event.keyboardModifiers.isCtrlPressed) return@onPointerEvent
+                      val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: return@onPointerEvent
+                      val scales = com.limcore.desktop.data.DesktopSettings.UI_SCALES
+                      val i = scales.indexOf(app.desktop.uiScale.value).coerceAtLeast(0)
+                      val next = (if (dy < 0) i + 1 else i - 1).coerceIn(0, scales.lastIndex)
+                      app.desktop.uiScale.set(scales[next])
+                      event.changes.forEach { it.consume() }
+                  },
+              ) {
                 MainWindowContent(app)
+              }
             }
         }
     }

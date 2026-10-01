@@ -109,6 +109,7 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
     val defaultSort by app.settings.subscriptionSort.state.collectAsState()
     var query by remember { mutableStateOf("") }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    val canCollapse by app.settings.subscriptionsCollapse.state.collectAsState()
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val anyPinging = pings.values.any { it == null }
@@ -159,7 +160,8 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
                 fun group(id: String, subscription: Subscription?, profiles: List<Profile>) {
                     val visible = profiles.filter { filter.isEmpty() || filter in it.name.lowercase() }
                     if (filter.isNotEmpty() && visible.isEmpty()) return
-                    val open = id !in collapsed || filter.isNotEmpty()
+                    // "Сворачивание подписок" off: every group stays open.
+                    val open = !canCollapse || id !in collapsed || filter.isNotEmpty()
                     val rows = if (open) visible.sortedFor(subscription?.sort ?: defaultSort, pings) else emptyList()
                     item(key = "group-$id") {
                         GroupHeader(
@@ -172,7 +174,7 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
                             refreshing = id in refreshing,
                             pinging = profiles.any { it.id in pings && pings[it.id] == null },
                             hasRows = rows.isNotEmpty(),
-                            onToggle = { collapsed = if (id in collapsed) collapsed - id else collapsed + id },
+                            onToggle = { if (canCollapse) collapsed = if (id in collapsed) collapsed - id else collapsed + id },
                         )
                     }
                     itemsIndexed(rows, key = { _, p -> p.id }) { index, profile ->
@@ -777,6 +779,7 @@ private fun ConnectionPanel(app: DesktopApp) {
 
 @Composable
 fun tunnelModeLabel(mode: TunnelMode) = when (mode) {
+    TunnelMode.MIXED -> tr("Смешанный", "Mixed")
     TunnelMode.SYSTEM_PROXY -> tr("Системный прокси", "System proxy")
     TunnelMode.TUN -> "TUN (Xray)"
     TunnelMode.PROXY_ONLY -> tr("Только локальный прокси", "Local proxy only")

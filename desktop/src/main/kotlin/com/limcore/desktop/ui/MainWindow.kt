@@ -118,7 +118,12 @@ fun MainWindowContent(app: DesktopApp) {
                         ) { current ->
                             when (current) {
                                 Section.SERVERS -> ServersScreen(app, onAdd = { adding = true })
-                                Section.SETTINGS -> SettingsScreen(app, settingsRoute) { settingsRoute = it }
+                                Section.SETTINGS -> SettingsScreen(app, settingsRoute, navigate = { settingsRoute = it }) { exit ->
+                                    section = when (exit) {
+                                        com.limcore.desktop.ui.settings.SettingsExit.LOGS -> Section.LOGS
+                                        com.limcore.desktop.ui.settings.SettingsExit.ABOUT -> Section.ABOUT
+                                    }
+                                }
                                 Section.STATISTICS -> StatisticsScreen(app)
                                 Section.LOGS -> LogsScreen(app)
                                 Section.ABOUT -> AboutScreen(app)

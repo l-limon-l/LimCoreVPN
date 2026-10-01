@@ -1,14 +1,15 @@
 package com.limcore.desktop.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,35 +18,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limcore.desktop.DesktopApp
 import com.limcore.desktop.core.ServiceManager
-import androidx.compose.runtime.collectAsState
+import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.WindowsSystem
+import com.limcore.desktop.ui.ConfirmDialog
 import com.limcore.desktop.ui.DropdownRow
 import com.limcore.desktop.ui.Group
 import com.limcore.desktop.ui.Hint
 import com.limcore.desktop.ui.IconAction
+import com.limcore.desktop.ui.InlineField
 import com.limcore.desktop.ui.LucideIcons
 import com.limcore.desktop.ui.NavRow
+import com.limcore.desktop.ui.NumberRow
 import com.limcore.desktop.ui.Page
+import com.limcore.desktop.ui.RadioRow
 import com.limcore.desktop.ui.RowDivider
 import com.limcore.desktop.ui.SectionLabel
+import com.limcore.desktop.ui.SliderRow
 import com.limcore.desktop.ui.SwitchRow
 import com.limcore.desktop.ui.TextAreaDialog
 import com.limcore.desktop.ui.TextRow
+import com.limcore.desktop.ui.Unfold
 import com.limcore.desktop.ui.tr
 import com.limcore.vpn.data.AppSettings
-import com.limcore.vpn.data.AutoConnectType
+import com.limcore.vpn.data.DeviceIdentity
 import com.limcore.vpn.data.GeoUserAgents
 import com.limcore.vpn.data.InboundAuth
 import com.limcore.vpn.data.PingMode
 import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.PingType
 import com.limcore.vpn.data.ServerSort
-
-@Composable
-private fun settingsTitle() = tr("Настройки", "Settings")
 
 // ---- Routing profiles (Happ format: happ://routing/add/…, JSON or base64) ----
 
@@ -54,60 +57,64 @@ fun RoutingSettings(app: DesktopApp, back: () -> Unit) {
     val s = app.settings
     val routing = s.routing.collect()
     val clipboard = LocalClipboardManager.current
+    var menu by remember { mutableStateOf(false) }
     val select = { id: String? ->
         s.routing.set(routing.copy(activeId = id))
         app.connection.reconnectIfActive()
     }
-    Page(
-        tr("Правила маршрутизации", "Routing rules"),
-        parent = settingsTitle(),
-        onParent = back,
-        actions = {
-            IconAction(LucideIcons.RouteImport, tr("Импортировать профиль из буфера обмена", "Import a profile from the clipboard")) {
-                val text = clipboard.getText()?.text.orEmpty().trim()
-                val payload = text.substringAfter("routing/onadd/", text.substringAfter("routing/add/", text))
-                val profile = app.options.addRoutingProfile(payload, activate = true)
-                app.showMessage(
-                    if (profile != null) "Профиль «${profile.name}» добавлен" else "В буфере обмена нет профиля маршрутизации",
-                )
-                if (profile != null) app.connection.reconnectIfActive()
-            }
-        },
-    ) {
-        SectionLabel(tr("Профили", "Profiles"))
-        Group {
-            ProfileChoice(tr("Выключено (только правила конфигурации)", "Off (the config's own rules only)"), routing.activeId == null) { select(null) }
-            routing.profiles.forEach { profile ->
-                RowDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f)) {
-                        ProfileChoice(profile.name, routing.activeId == profile.id) { select(profile.id) }
-                    }
-                    IconAction(LucideIcons.Trash, tr("Удалить", "Delete")) {
-                        s.routing.set(
-                            routing.copy(
-                                profiles = routing.profiles.filterNot { it.id == profile.id },
-                                activeId = routing.activeId.takeIf { it != profile.id },
-                            ),
-                        )
-                        app.connection.reconnectIfActive()
-                    }
-                    Spacer(Modifier.width(8.dp))
+    val importClipboard = {
+        val text = clipboard.getText()?.text.orEmpty().trim()
+        val payload = text.substringAfter("routing/onadd/", text.substringAfter("routing/add/", text))
+        val profile = app.options.addRoutingProfile(payload, activate = true)
+        app.showMessage(if (profile != null) "Профиль «${profile.name}» добавлен" else "В буфере обмена нет профиля маршрутизации")
+        if (profile != null) app.connection.reconnectIfActive()
+    }
+    Page(tr("Правила маршрутизации", "Routing rules"), parent = settingsTitle(), onParent = back) {
+        SectionLabel(tr("Правила маршрутизации", "Routing rules")) {
+            Box {
+                IconAction(LucideIcons.MoreHorizontal, tr("Ещё", "More")) { menu = true }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Импортировать профиль из буфера обмена", "Import a profile from the clipboard")) },
+                        leadingIcon = { Icon(LucideIcons.RouteImport, null, Modifier.size(16.dp)) },
+                        onClick = {
+                            menu = false
+                            importClipboard()
+                        },
+                    )
                 }
             }
         }
-        Hint(
-            tr(
-                "Правила маршрутизации решают, что идёт через прокси, что напрямую, а что блокируется. Профиль добавляется ссылкой happ://routing/add/… или limcore://routing/add/…, либо из буфера обмена (JSON или base64).",
-                "Routing rules decide what goes through the proxy, what goes direct and what is blocked. Add a profile with a happ://routing/add/… or limcore://routing/add/… link or from the clipboard (JSON or base64).",
-            ),
-        )
-        SectionLabel(tr("Геофайлы", "Geo files"))
         Group {
+            if (routing.profiles.isNotEmpty()) {
+                RadioRow(tr("Выключено", "Off"), routing.activeId == null) { select(null) }
+                routing.profiles.forEach { profile ->
+                    RowDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { RadioRow(profile.name, routing.activeId == profile.id) { select(profile.id) } }
+                        IconAction(LucideIcons.Trash, tr("Удалить", "Delete")) {
+                            s.routing.set(
+                                routing.copy(
+                                    profiles = routing.profiles.filterNot { it.id == profile.id },
+                                    activeId = routing.activeId.takeIf { it != profile.id },
+                                ),
+                            )
+                            app.connection.reconnectIfActive()
+                        }
+                    }
+                }
+                RowDivider()
+            }
             DropdownRow("User Agent", GeoUserAgents.all.keys.toList(), s.geoUserAgent.collect(), { userAgentLabel(it) }) {
                 s.geoUserAgent.set(it)
             }
         }
+        Hint(
+            tr(
+                "Правила маршрутизации обеспечивают гибкое управление трафиком с использованием настроек Proxy, Direct и Block. Профиль добавляется ссылкой limcore://routing/add/… (или happ://), либо из буфера обмена.",
+                "Routing rules steer traffic with Proxy, Direct and Block. Add a profile with a limcore://routing/add/… (or happ://) link or from the clipboard.",
+            ),
+        )
     }
 }
 
@@ -121,70 +128,57 @@ private fun userAgentLabel(key: String) = when (key) {
     else -> key
 }
 
-@Composable
-private fun ProfileChoice(title: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(title, fontSize = 14.sp)
-    }
-}
-
-// ---- Inbounds ----
+// ---- Inbounds (Happ: SOCKS5 always there, HTTP on a switch) ----
 
 @Composable
 fun InboundsSettings(app: DesktopApp, back: () -> Unit) {
     val s = app.settings
-    val systemProxy = app.desktop.tunnelMode.collect() == com.limcore.desktop.data.TunnelMode.SYSTEM_PROXY
+    val systemProxy = app.desktop.tunnelMode.collect().setsSystemProxy
     val reconnect = { app.connection.reconnectIfActive() }
     Page("Inbounds", parent = settingsTitle(), onParent = back) {
         SectionLabel("SOCKS5")
         Group {
-            SwitchRow(tr("Включить SOCKS5-inbound", "Enable SOCKS5 inbound"), s.localSocks.collect()) {
-                s.localSocks.set(it)
+            NumberRow(tr("Порт SOCKS5 прокси", "SOCKS5 port"), s.localSocksPort.collect(), 1..65535) {
+                s.localSocksPort.set(it)
                 reconnect()
             }
             RowDivider()
-            PortRow(tr("Порт SOCKS5-прокси", "SOCKS5 port"), s.localSocksPort, reconnect)
-            RowDivider()
             AuthRows(app, s.socksAuth, s.socksUser, s.socksPassword, reconnect)
         }
+        Hint(authHint(s.socksAuth.collect(), "SOCKS5"))
         SectionLabel("HTTP")
         Group {
-            SwitchRow(
-                tr("Включить HTTP-inbound", "Enable HTTP inbound"),
-                s.localHttp.collect() || systemProxy,
-                enabled = !systemProxy,
-            ) {
+            SwitchRow(tr("Включить HTTP-inbound", "Enable HTTP inbound"), s.localHttp.collect() || systemProxy, enabled = !systemProxy) {
                 s.localHttp.set(it)
                 reconnect()
             }
             RowDivider()
-            PortRow(tr("Порт HTTP-прокси", "HTTP port"), s.localHttpPort, reconnect)
+            NumberRow(tr("Порт HTTP прокси", "HTTP port"), s.localHttpPort.collect(), 1..65535) {
+                s.localHttpPort.set(it)
+                reconnect()
+            }
             RowDivider()
             AuthRows(app, s.httpAuth, s.httpUser, s.httpPassword, reconnect, enabled = !systemProxy)
         }
-        if (systemProxy) {
-            Hint(
+        Hint(
+            if (systemProxy) {
                 tr(
-                    "Пока включён системный прокси, HTTP-inbound остаётся включённым и не защищён авторизацией: Windows не умеет передавать прокси логин и пароль.",
-                    "While the system proxy is on, the HTTP inbound stays on without authorization: Windows can't pass credentials to a proxy.",
-                ),
-            )
-        }
+                    "Пока включён системный прокси, HTTP-inbound остаётся включённым и не защищён авторизацией.",
+                    "While the system proxy is on, the HTTP inbound stays on without authorization.",
+                )
+            } else {
+                authHint(s.httpAuth.collect(), "HTTP")
+            },
+        )
     }
 }
 
 @Composable
-private fun PortRow(title: String, pref: AppSettings.Pref<Int>, onChange: () -> Unit) {
-    TextRow(title, pref.collect().toString(), width = 110, numeric = true) { v ->
-        v.toIntOrNull()?.takeIf { it in 1..65535 }?.let {
-            pref.set(it)
-            onChange()
-        }
-    }
+private fun authHint(mode: InboundAuth, name: String) = when (mode) {
+    InboundAuth.DISABLED -> tr("Авторизация не применяется. Поэтому изменений в inbound не происходит.", "No authorization: the inbound is left as it is.")
+    InboundAuth.AUTO -> tr("Логин и пароль созданы автоматически и защищают $name inbound.", "Generated credentials protect the $name inbound.")
+    InboundAuth.MANUAL -> tr("Логин и пароль выше защищают $name inbound.", "The credentials above protect the $name inbound.")
+    InboundAuth.FROM_JSON -> tr("Берутся логин и пароль inbound этого протокола из JSON-конфигурации сервера.", "The server's JSON config provides the credentials.")
 }
 
 @Composable
@@ -214,35 +208,35 @@ private fun AuthRows(
         mode.set(it)
         onChange()
     }
-    when (current) {
-        InboundAuth.MANUAL -> {
-            RowDivider()
-            TextRow(tr("Логин", "Username"), user.collect(), enabled = enabled) { user.set(it); onChange() }
-            RowDivider()
-            TextRow(tr("Пароль", "Password"), password.collect(), enabled = enabled) { password.set(it); onChange() }
-        }
-        InboundAuth.AUTO -> {
-            val (u, p) = remember { app.options.autoProxyCredentials() }
-            RowDivider()
-            NavRow(tr("Логин", "Username"), u)
-            RowDivider()
-            NavRow(tr("Пароль", "Password"), p)
-        }
-        else -> Unit
+    Unfold(current == InboundAuth.MANUAL) {
+        RowDivider()
+        TextRow(tr("Логин", "Username"), user.collect(), enabled = enabled) { user.set(it); onChange() }
+        RowDivider()
+        TextRow(tr("Пароль", "Password"), password.collect(), enabled = enabled) { password.set(it); onChange() }
+    }
+    Unfold(current == InboundAuth.AUTO) {
+        val (u, p) = remember { app.options.autoProxyCredentials() }
+        RowDivider()
+        NavRow(tr("Логин", "Username"), u)
+        RowDivider()
+        NavRow(tr("Пароль", "Password"), p)
     }
 }
 
-// ---- Advanced ----
+// ---- Advanced (Happ: DNS, sniffing, autostart, system proxy, TUN and its provider) ----
 
 @Composable
 fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
     val s = app.settings
     val d = app.desktop
     val reconnect = { app.connection.reconnectIfActive() }
+    val mode = d.tunnelMode.collect()
     var editExceptions by remember { mutableStateOf(false) }
     var editRoutes by remember { mutableStateOf(false) }
     var autostart by remember { mutableStateOf(WindowsSystem.launchAtLogin) }
     var confirmRemoveService by remember { mutableStateOf(false) }
+    val service by app.serviceState.collectAsState()
+    val busy by app.serviceBusy.collectAsState()
 
     Page(tr("Дополнительные настройки", "Advanced settings"), parent = settingsTitle(), onParent = back) {
         SectionLabel(tr("Другие настройки", "Other settings"))
@@ -251,12 +245,14 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             RowDivider()
             SwitchRow(tr("Использовать DNS из JSON", "Use DNS from JSON"), s.dnsFromJson.collect()) { s.dnsFromJson.set(it); reconnect() }
             RowDivider()
+            SwitchRow(tr("Включить резолвинг сервера", "Resolve server addresses"), s.resolveServer.collect()) { s.resolveServer.set(it); reconnect() }
+            RowDivider()
             SwitchRow(tr("Анализ пакетов", "Packet sniffing"), s.sniffing.collect()) { s.sniffing.set(it); reconnect() }
             RowDivider()
             SwitchRow(
                 tr("Автозапуск", "Launch at login"),
                 autostart,
-                subtitle = tr("Запускаться при входе в Windows и восстанавливать подключение", "Start with Windows and restore the connection"),
+                subtitle = if (WindowsSystem.isPackaged) null else tr("Доступно в установленной версии", "Available in the installed app"),
                 enabled = WindowsSystem.isPackaged,
             ) {
                 WindowsSystem.launchAtLogin = it
@@ -264,66 +260,62 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
                 autostart = WindowsSystem.launchAtLogin
             }
             RowDivider()
-            SwitchRow(tr("Сворачивать в трей при закрытии", "Close to tray"), d.closeToTray.collect()) { d.closeToTray.set(it) }
+            SwitchRow(tr("Системный прокси", "System proxy"), mode.setsSystemProxy) { app.setTunnelMode(TunnelMode.of(mode.usesTun, it)) }
             RowDivider()
-            DropdownRow(tr("Уровень логов ядра", "Core log level"), AppSettings.LOG_LEVELS, s.coreLogLevel.collect(), { it }) {
-                s.coreLogLevel.set(it)
-                reconnect()
-            }
-        }
-
-        SectionLabel(tr("Системный прокси", "System proxy"))
-        Group {
-            SwitchRow(tr("Не использовать системный прокси для локальных адресов", "Bypass the proxy for local addresses"), d.bypassLocal.collect()) {
+            SwitchRow(tr("Не использовать системный прокси для локальных адресов", "Bypass the system proxy for local addresses"), d.bypassLocal.collect()) {
                 d.bypassLocal.set(it)
                 reconnect()
             }
             RowDivider()
             NavRow(tr("Исключения системного прокси", "System proxy exceptions"), d.proxyExceptions.collect().ifBlank { null }) { editExceptions = true }
+            RowDivider()
+            SwitchRow("TUN", mode.usesTun) { app.setTunnelMode(TunnelMode.of(it, mode.setsSystemProxy)) }
+            RowDivider()
+            DropdownRow(tr("Провайдер TUN", "TUN provider"), listOf("xray"), "xray", { "Xray TUN" }) {}
+            RowDivider()
+            SwitchRow(tr("Включить DNS для TUN", "DNS for the TUN"), d.tunDns.collect()) { d.tunDns.set(it); reconnect() }
+            Unfold(d.tunDns.collect()) {
+                RowDivider()
+                TextRow(tr("DNS-сервер", "DNS server"), s.vpnDns.collect(), width = 160) { s.vpnDns.set(it.trim()) }
+            }
+            RowDivider()
+            NumberRow("MTU", s.vpnMtu.collect().takeIf { it > 0 } ?: 1500, 576..9000) { s.vpnMtu.set(it) }
+            RowDivider()
+            val routes = s.excludedRoutes.collect().lines().count { it.isNotBlank() }
+            NavRow(tr("Исключённые маршруты", "Excluded routes"), if (routes > 0) routes.toString() else null) { editRoutes = true }
         }
 
-        SectionLabel("TUN")
+        SectionLabel(tr("Служба LimCore", "LimCore service"))
         Group {
-            val service by app.serviceState.collectAsState()
-            val busy by app.serviceBusy.collectAsState()
             NavRow(
                 tr("Служба LimCore", "LimCore service"),
                 when {
                     busy -> tr("Подождите…", "Please wait…")
                     service == ServiceManager.State.RUNNING -> tr("Работает", "Running")
                     service == ServiceManager.State.NEEDS_UPDATE -> tr("Нужно обновить", "Needs an update")
-                    service == ServiceManager.State.STOPPED -> tr("Не отвечает — переустановить", "Not responding — reinstall")
-                    else -> tr("Не установлена — установить", "Not installed — install")
+                    service == ServiceManager.State.STOPPED -> tr("Не отвечает", "Not responding")
+                    else -> tr("Не установлена", "Not installed")
                 },
-                subtitle = tr(
-                    "Запускает TUN без прав администратора у самого приложения, как служба happd у Happ",
-                    "Runs the TUN without administrator rights for the app itself, like Happ's happd",
-                ),
             ) {
                 if (busy) return@NavRow
-                // Removing it stops TUN from working, so that asks first; installing doesn't.
                 if (service == ServiceManager.State.RUNNING) confirmRemoveService = true else app.installService()
             }
             RowDivider()
-            TextRow("DNS", s.vpnDns.collect(), subtitle = tr("DNS-сервер адаптера TUN", "DNS server of the TUN adapter")) { s.vpnDns.set(it.trim()) }
-            RowDivider()
-            TextRow("MTU", s.vpnMtu.collect().takeIf { it > 0 }?.toString() ?: "", numeric = true, placeholder = "1500", width = 110) {
-                s.vpnMtu.set(it.toIntOrNull()?.coerceIn(576, 9000) ?: 0)
+            DropdownRow(tr("Уровень логов ядра", "Core log level"), AppSettings.LOG_LEVELS, s.coreLogLevel.collect(), { it }) {
+                s.coreLogLevel.set(it)
+                reconnect()
             }
-            RowDivider()
-            val routes = s.excludedRoutes.collect().lines().count { it.isNotBlank() }
-            NavRow(tr("Исключённые маршруты", "Excluded routes"), if (routes > 0) routes.toString() else null) { editRoutes = true }
         }
         Hint(
             tr(
-                "Службе нужны права администратора только при установке; дальше TUN включается из обычного окна. Если приложение закроется аварийно, служба сама отключит туннель через 20 секунд.",
-                "The service needs administrator rights only to install; after that the TUN is switched on from the normal window. If the app crashes, the service takes the tunnel down after 20 seconds.",
+                "Служба запускает TUN без прав администратора у самого приложения, как служба happd у Happ. Права нужны только при установке. Если приложение закроется аварийно, служба сама отключит туннель через 20 секунд.",
+                "The service runs the TUN without administrator rights for the app, like Happ's happd. Rights are needed only to install it. If the app crashes, the service takes the tunnel down after 20 seconds.",
             ),
         )
     }
 
     if (confirmRemoveService) {
-        com.limcore.desktop.ui.ConfirmDialog(
+        ConfirmDialog(
             title = tr("Удалить службу LimCore?", "Remove the LimCore service?"),
             text = tr(
                 "Без службы режим TUN будет работать, только если запускать LimCore от имени администратора. Удаление попросит права администратора.",
@@ -340,7 +332,7 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
         TextAreaDialog(
             title = tr("Исключения системного прокси", "System proxy exceptions"),
             initial = d.proxyExceptions.value,
-            hint = tr("Адреса разделяются точкой с запятой (;), например *.example.com;10.8.*", "Separate addresses with a semicolon (;), e.g. *.example.com;10.8.*"),
+            hint = tr("Адреса разделяются точкой с запятой (;)", "Separate addresses with a semicolon (;)"),
             onDismiss = { editExceptions = false },
         ) {
             d.proxyExceptions.set(it.trim())
@@ -368,110 +360,117 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
 fun SubscriptionSettings(app: DesktopApp, back: () -> Unit) {
     val s = app.settings
     Page(tr("Подписки", "Subscriptions"), parent = settingsTitle(), onParent = back) {
-        SectionLabel(tr("Обновление", "Updates"))
+        SectionLabel(tr("Обновить", "Updates"))
         Group {
-            SwitchRow(tr("Автообновление подписок", "Update automatically"), s.subscriptionAutoUpdate.collect()) { s.subscriptionAutoUpdate.set(it) }
-            RowDivider()
-            TextRow(
-                tr("Интервал, часов", "Interval, hours"),
-                s.subscriptionIntervalHours.collect().takeIf { it > 0 }?.toString() ?: "",
-                subtitle = tr("Пусто — как задаёт провайдер", "Empty: as the provider says"),
-                numeric = true,
-                width = 110,
-            ) { s.subscriptionIntervalHours.set(it.toIntOrNull()?.coerceIn(0, 720) ?: 0) }
-            RowDivider()
-            SwitchRow(tr("Обновлять при запуске", "Update on start"), s.subscriptionUpdateOnStart.collect()) { s.subscriptionUpdateOnStart.set(it) }
-            RowDivider()
-            TextRow(tr("Тайм-аут запроса, с", "Request timeout, s"), s.subscriptionTimeoutSeconds.collect().toString(), numeric = true, width = 110) {
-                it.toIntOrNull()?.coerceIn(5, 60)?.let(s.subscriptionTimeoutSeconds::set)
-            }
-        }
-        SectionLabel(tr("Серверы", "Servers"))
-        Group {
-            DropdownRow(tr("Сортировка", "Sort"), ServerSort.entries, s.subscriptionSort.collect(), {
-                when (it) {
-                    ServerSort.NONE -> tr("Как в подписке", "As sent")
-                    ServerSort.PING -> tr("По пингу", "By delay")
-                    ServerSort.NAME -> tr("По имени", "By name")
-                }
-            }) { s.subscriptionSort.set(it) }
-            RowDivider()
-            SwitchRow(tr("Запрещать дубликаты", "Reject duplicates"), s.rejectDuplicates.collect()) { s.rejectDuplicates.set(it) }
-            RowDivider()
-            SwitchRow(tr("Тест пинга при запуске", "Ping on start"), s.pingOnOpen.collect()) { s.pingOnOpen.set(it) }
-            RowDivider()
-            SwitchRow(tr("Подключаться при запуске", "Connect on start"), s.connectOnOpen.collect()) { s.connectOnOpen.set(it) }
-            RowDivider()
-            DropdownRow(tr("Сервер при подключении", "Server to connect"), AutoConnectType.entries, s.connectTo.collect(), {
-                when (it) {
-                    AutoConnectType.LAST_USED -> tr("Последний", "Last used")
-                    AutoConnectType.LOWEST_DELAY -> tr("С наименьшим пингом", "Lowest delay")
-                    AutoConnectType.RANDOM -> tr("Случайный", "Random")
-                }
-            }) { s.connectTo.set(it) }
-        }
-        SectionLabel(tr("Устройство", "Device"))
-        Group {
-            SwitchRow(tr("Отправлять HWID", "Send HWID"), s.subscriptionSendHwid.collect()) { s.subscriptionSendHwid.set(it) }
-            RowDivider()
-            TextRow("HWID", s.deviceHwid.collect(), placeholder = app.realDevice.hwid, width = 260) { s.deviceHwid.set(it.trim()) }
-            RowDivider()
-            TextRow(tr("ОС", "OS"), s.deviceOs.collect(), placeholder = app.realDevice.os, width = 260) { s.deviceOs.set(it.trim()) }
-            RowDivider()
-            TextRow(tr("Версия ОС", "OS version"), s.deviceOsVersion.collect(), placeholder = app.realDevice.osVersion, width = 260) {
-                s.deviceOsVersion.set(it.trim())
+            SwitchRow(tr("Автоматическое обновление подписок", "Update subscriptions automatically"), s.subscriptionAutoUpdate.collect()) {
+                s.subscriptionAutoUpdate.set(it)
             }
             RowDivider()
-            TextRow(tr("Модель", "Model"), s.deviceModel.collect(), placeholder = app.realDevice.model, width = 260) { s.deviceModel.set(it.trim()) }
+            NumberRow(tr("Интервал обновления (часы)", "Update interval (hours)"), s.subscriptionIntervalHours.collect().takeIf { it > 0 } ?: 1, 1..720) {
+                s.subscriptionIntervalHours.set(it)
+            }
+            RowDivider()
+            SwitchRow(tr("Уведомление обновления", "Update notifications"), s.subscriptionUpdateNotifications.collect()) {
+                s.subscriptionUpdateNotifications.set(it)
+            }
+            RowDivider()
+            SliderRow(tr("Таймаут запроса", "Request timeout"), s.subscriptionTimeoutSeconds.collect().coerceIn(3, 30), 3..30, tr("сек.", "s")) {
+                s.subscriptionTimeoutSeconds.set(it)
+            }
         }
-        Hint(tr("Пустое поле — настоящее значение этого компьютера.", "An empty field sends this computer's real value."))
+        Hint(tr("Установите интервал обновления подписки во время работы приложения в часах.", "How often subscriptions update while the app runs."))
+        Gap()
+        Group {
+            SwitchRow(tr("Обновить при открытии", "Update on start"), s.subscriptionUpdateOnStart.collect()) { s.subscriptionUpdateOnStart.set(it) }
+            RowDivider()
+            SwitchRow(tr("Пинг при открытии", "Ping on start"), s.pingOnOpen.collect()) { s.pingOnOpen.set(it) }
+            RowDivider()
+            SwitchRow(tr("Подключаться при открытии", "Connect on start"), s.connectOnOpen.collect()) { s.connectOnOpen.set(it) }
+        }
+        Hint(tr("Проверки обновления подписки, соединения и/или пинга будут запускаться при каждом запуске программы.", "These run every time the app starts."))
+        Gap()
+        Group {
+            SwitchRow(tr("Запретить добавление дубликатов", "Reject duplicates"), s.rejectDuplicates.collect()) { s.rejectDuplicates.set(it) }
+        }
+        Hint(tr("Если эта опция включена, программа не будет добавлять серверы и подписки, которые уже есть в списке.", "Servers and subscriptions already in the list aren't added again."))
+        Gap()
+        Group {
+            SwitchRow(tr("Сворачивание подписок", "Collapsible subscriptions"), s.subscriptionsCollapse.collect()) { s.subscriptionsCollapse.set(it) }
+        }
+        Hint(tr("Позволяет сворачивать подписки в списке серверов. При отключении все подписки будут развёрнуты и не могут быть свёрнуты.", "Subscriptions can be collapsed in the server list; off keeps them all open."))
+
+        SectionLabel(tr("Отправка данных", "Device data"))
+        Group {
+            SwitchRow(tr("Передавать HWID", "Send HWID"), s.subscriptionSendHwid.collect()) { s.subscriptionSendHwid.set(it) }
+            RowDivider()
+            val custom = s.deviceHwid.collect()
+            SwitchRow(tr("Альтернативный HWID", "Alternative HWID"), custom.isNotBlank(), subtitle = custom.ifBlank { null }) {
+                s.deviceHwid.set(if (it) DeviceIdentity.randomHwid() else "")
+            }
+        }
+        Hint(
+            tr(
+                "При обращении к адресу подписки устройство передаёт версию ОС и HWID; ни то, ни другое не содержит персональных данных. Альтернативный HWID панели считают другим устройством.",
+                "Subscription requests carry the OS version and a HWID, neither of them personal. Panels count an alternative HWID as another device.",
+            ),
+        )
+
+        SectionLabel(tr("Сортировка серверов в подписке", "Server order"))
+        val sort = s.subscriptionSort.collect()
+        Group {
+            RadioRow(tr("Без сортировки", "As sent"), sort == ServerSort.NONE) { s.subscriptionSort.set(ServerSort.NONE) }
+            RowDivider()
+            RadioRow(tr("Сортировка по пингу", "By delay"), sort == ServerSort.PING) { s.subscriptionSort.set(ServerSort.PING) }
+            RowDivider()
+            RadioRow(tr("Сортировка по алфавиту", "By name"), sort == ServerSort.NAME) { s.subscriptionSort.set(ServerSort.NAME) }
+        }
     }
 }
+
+@Composable
+private fun Gap() = androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
 
 // ---- Ping ----
 
 @Composable
 fun PingSettings(app: DesktopApp, back: () -> Unit) {
     val s = app.settings
+    val type = s.pingType.collect()
+    val viaProxy = type == PingType.PROXY_GET || type == PingType.PROXY_HEAD
     Page(tr("Пинг", "Ping"), parent = settingsTitle(), onParent = back) {
+        SectionLabel(tr("Тип пинга", "Ping type"))
         Group {
-            DropdownRow(tr("Тип пинга", "Ping type"), PingType.entries, s.pingType.collect(), {
-                when (it) {
-                    PingType.PROXY_GET -> tr("Через прокси (GET)", "Via proxy (GET)")
-                    PingType.PROXY_HEAD -> tr("Через прокси (HEAD)", "Via proxy (HEAD)")
-                    PingType.TCP -> "TCP"
-                    PingType.ICMP -> "ICMP"
-                }
-            }) { s.pingType.set(it) }
-            RowDivider()
-            DropdownRow(tr("Режим", "Mode"), PingMode.entries, s.pingMode.collect(), {
-                when (it) {
-                    PingMode.SINGLE -> tr("Один запрос", "Single")
-                    PingMode.DOUBLE -> tr("Два запроса", "Double")
-                    PingMode.KEEP_ALIVE -> "Keep-alive"
-                }
-            }) { s.pingMode.set(it) }
-            RowDivider()
-            TextRow(tr("Адрес проверки", "Test URL"), s.pingUrl.collect(), width = 320) { v ->
-                if (v.startsWith("http")) s.pingUrl.set(v.trim())
+            listOf(
+                PingType.PROXY_GET to "via Proxy GET",
+                PingType.PROXY_HEAD to "via Proxy HEAD",
+                PingType.TCP to "TCP",
+                PingType.ICMP to "ICMP",
+            ).forEachIndexed { i, (t, label) ->
+                if (i > 0) RowDivider()
+                RadioRow(label, type == t) { s.pingType.set(t) }
             }
             RowDivider()
-            TextRow(tr("Тайм-аут, с", "Timeout, s"), s.pingTimeoutSeconds.collect().toString(), numeric = true, width = 110) {
-                it.toIntOrNull()?.coerceIn(1, 60)?.let(s.pingTimeoutSeconds::set)
-            }
-            RowDivider()
-            DropdownRow(tr("Результат", "Result"), PingResult.entries, s.pingResult.collect(), {
+            DropdownRow(tr("Режим (via Proxy)", "Mode (via Proxy)"), PingMode.entries, s.pingMode.collect(), {
+                when (it) {
+                    PingMode.SINGLE -> "default"
+                    PingMode.DOUBLE -> "double"
+                    PingMode.KEEP_ALIVE -> "keepalive"
+                }
+            }, enabled = viaProxy) { s.pingMode.set(it) }
+        }
+        Hint(tr("Применяется только к режимам пинга через прокси. Берётся лучший результат из 2 выполненных запросов.", "Applies to proxy pings only; the better of two requests counts."))
+        Hint(tr("double — запросы отправляются в рамках одной сессии ядра с отключённым Keep-Alive. Второй запрос выполняется быстрее за счёт кэширования DNS.", "double: two requests in one core session without keep-alive; the second one gains from cached DNS."))
+        Hint(tr("keepalive — запросы отправляются в рамках одной сессии ядра и одного соединения. Второй запрос замеряет чистую скорость ответа через уже установленное TLS-соединение.", "keepalive: two requests over one connection; the second times the reply through an established TLS connection."))
+        SectionLabel(tr("Тестовый URL (via Proxy)", "Test URL (via Proxy)"))
+        InlineField(s.pingUrl.collect(), Modifier.fillMaxWidth(), enabled = viaProxy) { v -> if (v.startsWith("http")) s.pingUrl.set(v.trim()) }
+        SectionLabel(tr("Настройки интерфейса", "Display"))
+        Group {
+            DropdownRow(tr("Результат пинга", "Ping result"), PingResult.entries, s.pingResult.collect(), {
                 when (it) {
                     PingResult.TIME -> tr("Время", "Time")
                     PingResult.ICON -> tr("Значок", "Icon")
                 }
             }) { s.pingResult.set(it) }
         }
-        Hint(
-            tr(
-                "Пинг через прокси запускает временное ядро с конфигурацией сервера и замеряет HTTP-запрос через него — так проверяется, что сервер действительно работает.",
-                "A proxy ping runs a temporary core with the server's config and times an HTTP request through it, so it shows the server really works.",
-            ),
-        )
     }
 }
