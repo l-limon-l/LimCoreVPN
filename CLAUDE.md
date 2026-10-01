@@ -97,8 +97,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   PathMeasure); keep both platforms' animations alike. Gradle stages `limcore-core.exe` (go build, needs Go on
   PATH or `LIMCORE_GO`), `wintun.dll` (wintun.net, sha256-checked; `LIMCORE_WINTUN_DLL` may point
   at a local copy, same check) and geo data into `build/appResources/windows-x64`.
-  Run: `./gradlew :desktop:run`; installers: `./gradlew :desktop:packageMsi` / `packageExe`
-  (per-user, `desktop/build/compose/binaries/main/{exe,msi}`). Icon: `desktop/icons/limcore.ico`
+  Run: `./gradlew :desktop:run`. Installer: `./gradlew :desktop:packageInstaller` → Inno Setup
+  (`desktop/installer/limcore.iss`, ISCC from `LIMCORE_ISCC` or `~/.limcore-tools/innosetup`) →
+  `desktop/build/installer/LimCore-Setup-<ver>.exe`; like Happ's it installs for the machine into
+  Program Files (one UAC), runs `limcore-core.exe -install` so the service is there from the
+  start, registers limcore:// and removes the service on uninstall; the updater runs it /SILENT. Icon: `desktop/icons/limcore.ico`
   drawn by `desktop/icons/make_icon.py` (Pillow). The tray (`Tray.kt`) is an AWT `TrayIcon` whose
   right click opens `ui/TrayMenu` in an undecorated always-on-top window by the cursor;
   `LIMCORE_DEBUG_TRAY_MENU=1` opens it on start for checking without the taskbar.

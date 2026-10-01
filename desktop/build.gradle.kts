@@ -158,3 +158,34 @@ compose.desktop {
         }
     }
 }
+
+// ---- Installer (Inno Setup, like Happ's): Program Files, one UAC, the service set up ----
+
+/**
+ * Inno Setup's compiler: LIMCORE_ISCC, the portable copy in ~/.limcore-tools/innosetup,
+ * or a regular installation.
+ */
+fun findIscc(): String = listOfNotNull(
+    System.getenv("LIMCORE_ISCC"),
+    System.getProperty("user.home") + "/.limcore-tools/innosetup/ISCC.exe",
+    "C:/Program Files (x86)/Inno Setup 6/ISCC.exe",
+    "C:/Program Files/Inno Setup 7/ISCC.exe",
+).firstOrNull { File(it).exists() } ?: "ISCC.exe"
+
+val packageInstaller by tasks.registering(Exec::class) {
+    description = "Builds build/installer/LimCore-Setup-<version>.exe with Inno Setup (desktop/installer/limcore.iss)."
+    dependsOn("createDistributable")
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/LimCore")
+    val out = layout.buildDirectory.dir("installer")
+    inputs.dir(image)
+    inputs.file("installer/limcore.iss")
+    outputs.dir(out)
+    commandLine(
+        findIscc(), "/Q",
+        "/DAppVersion=$appVersion",
+        "/DSourceDir=${image.get().asFile.absolutePath}",
+        "/DOutputDir=${out.get().asFile.absolutePath}",
+        "/DIconFile=${project.file("icons/limcore.ico").absolutePath}",
+        project.file("installer/limcore.iss").absolutePath,
+    )
+}

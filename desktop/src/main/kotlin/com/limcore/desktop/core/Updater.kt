@@ -72,7 +72,9 @@ object Updater {
             val file = File(System.getProperty("java.io.tmpdir"), release.file.substringAfterLast('/'))
             file.writeBytes(bytes)
             AppLog.i("update ${release.version} downloaded, starting the installer", AppLog.Tag.INIT)
-            ProcessBuilder(file.absolutePath).start()
+            // Inno Setup asks for administrator rights once, closes this app, updates the service
+            // and starts LimCore again when it's done.
+            ProcessBuilder(file.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS").start()
             true
         } catch (e: Exception) {
             AppLog.e("update", e, AppLog.Tag.INIT)
