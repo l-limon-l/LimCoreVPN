@@ -433,8 +433,8 @@ fun ValueRow(
 }
 
 /**
- * A seconds slider: the current value sits in a pill above the track, the range ends
- * stay small and gray under it, so the value can't be mistaken for a limit.
+ * A seconds slider: the range ends small and gray at the sides under the track, the
+ * current value between them in a small pill, so it can't be mistaken for a limit.
  */
 @Composable
 fun SecondsSliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
@@ -443,32 +443,33 @@ fun SecondsSliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(colors.surfaceContainer)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
-        Surface(
-            color = colors.secondaryContainer,
-            contentColor = colors.onSecondaryContainer,
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            AnimatedContent(value, label = "seconds") { seconds ->
-                Text(
-                    stringResource(R.string.seconds_long, seconds),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-        }
         Slider(
             value = value.coerceIn(range).toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = range.last - range.first - 1,
         )
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.seconds_long, range.first), fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.seconds_long, range.last), fontSize = 12.sp, color = colors.onSurfaceVariant)
+            Surface(color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer, shape = RoundedCornerShape(50)) {
+                AnimatedContent(value, label = "seconds") { seconds ->
+                    Text(
+                        stringResource(R.string.seconds_long, seconds),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.seconds_long, range.last),
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
