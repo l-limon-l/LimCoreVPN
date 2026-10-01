@@ -1,0 +1,866 @@
+#include "xray/XrayConfigBuilder.h"
+
+#include "parser/ShareUrl.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QSet>
+
+namespace limcore::XrayConfigBuilder {
+
+namespace {
+
+const QStringList PrivateNetworks{
+    QStringLiteral("10.0.0.0/8"), QStringLiteral("100.64.0.0/10"), QStringLiteral("127.0.0.0/8"), QStringLiteral("169.254.0.0/16"),
+    QStringLiteral("172.16.0.0/12"), QStringLiteral("192.168.0.0/16"), QStringLiteral("fc00::/7"), QStringLiteral("fe80::/10"),
+};
+
+/** Outbound protocols that talk to a proxy server (as opposed to freedom, dns, …). */
+const QSet<QString> ProxyProtocols{
+    QStringLiteral("vless"), QStringLiteral("vmess"), QStringLiteral("trojan"), QStringLiteral("shadowsocks"),
+    QStringLiteral("hysteria"), QStringLiteral("socks"), QStringLiteral("http"),
+};
+
+const QString DnsOutTag = QStringLiteral("limcore-dns-out");
+
+QJsonObject parse(const QString &json) { return QJsonDocument::fromJson(json.toUtf8()).object(); }
+QString text(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
+QString str(const QJsonObject &o, const QString &key) { return o.value(key).toString(); }
+bool hasString(const QJsonObject &o, const QString &key) { return o.value(key).isString(); }
+
+QJsonArray objects(const QJsonObject &config, const QString &key) { return config.value(key).toArray(); }
+
+QJsonArray strings(const QStringList &values) { return QJsonArray::fromStringList(values); }
+
+QJsonObject statsPolicy()
+{
+    return {
+        {QStringLiteral("statsInboundUplink"), true},
+        {QStringLiteral("statsInboundDownlink"), true},
+        // Per-outbound counters split the statistics into proxy and direct traffic.
+        {QStringLiteral("statsOutboundUplink"), true},
+        {QStringLiteral("statsOutboundDownlink"), true},
+    };
+}
+
+QJsonObject account(const QString &user, const QString &pass) { return {{QStringLiteral("user"), user}, {QStringLiteral("pass"), pass}}; }
+
+QJsonObject localInbound(const LocalInbound &inbound, const std::optional<QJsonObject> &sniffing = std::nullopt, int userLevel = 0)
+{
+    QJsonObject o{{QStringLiteral("tag"), TunTag}};
+    QJsonObject settings;
+    switch (inbound.kind) {
+    case LocalInbound::Kind::Tun:
+        o.insert(QStringLiteral("port"), 0);
+        o.insert(QStringLiteral("protocol"), QStringLiteral("tun"));
+        settings.insert(QStringLiteral("name"), QStringLiteral("xray0"));
+        settings.insert(QStringLiteral("mtu"), TunMtu);
+        break;
+    case LocalInbound::Kind::Socks:
+        o.insert(QStringLiteral("listen"), QStringLiteral("127.0.0.1"));
+        o.insert(QStringLiteral("port"), inbound.port);
+        o.insert(QStringLiteral("protocol"), QStringLiteral("socks"));
+        settings.insert(QStringLiteral("auth"), QStringLiteral("password"));
+        settings.insert(QStringLiteral("accounts"), QJsonArray{account(inbound.username, inbound.password)});
+        settings.insert(QStringLiteral("udp"), true);
+        settings.insert(QStringLiteral("ip"), QStringLiteral("127.0.0.1"));
+        break;
+    case LocalInbound::Kind::Proxy:
+        o.insert(QStringLiteral("listen"), inbound.allowLan ? QStringLiteral("0.0.0.0") : QStringLiteral("127.0.0.1"));
+        o.insert(QStringLiteral("port"), inbound.port);
+        o.insert(QStringLiteral("protocol"), QStringLiteral("socks"));
+        settings.insert(QStringLiteral("auth"), inbound.username.isEmpty() ? QStringLiteral("noauth") : QStringLiteral("password"));
+        if (!inbound.username.isEmpty()) settings.insert(QStringLiteral("accounts"), QJsonArray{account(inbound.username, inbound.password)});
+        settings.insert(QStringLiteral("udp"), true);
+        break;
+    }
+    if (userLevel != 0) settings.insert(QStringLiteral("userLevel"), userLevel);
+    o.insert(QStringLiteral("settings"), settings);
+    if (sniffing) {
+        o.insert(QStringLiteral("sniffing"), *sniffing);
+    } else {
+        o.insert(QStringLiteral("sniffing"), QJsonObject{
+                                                 {QStringLiteral("enabled"), true},
+                                                 {QStringLiteral("destOverride"), QJsonArray{QStringLiteral("http"), QStringLiteral("tls"), QStringLiteral("quic")}},
+                                                 {QStringLiteral("routeOnly"), true},
+                                             });
+    }
+    return o;
+}
+
+QString xrayName(Protocol p)
+{
+    switch (p) {
+    case Protocol::Vless: return QStringLiteral("vless");
+    case Protocol::Vmess: return QStringLiteral("vmess");
+    case Protocol::Trojan: return QStringLiteral("trojan");
+    case Protocol::Shadowsocks: return QStringLiteral("shadowsocks");
+    }
+    return {};
+}
+
+QString orElse(const QString &v, const QString &fallback) { return v.isEmpty() ? fallback : v; }
+
+QJsonObject streamSettings(const Outbound &o)
+{
+    QJsonObject s{{QStringLiteral("network"), o.network}, {QStringLiteral("security"), o.security}};
+    if (o.security == QLatin1String("tls")) {
+        QJsonObject tls;
+        if (!o.sni.isEmpty()) tls.insert(QStringLiteral("serverName"), o.sni);
+        if (!o.fingerprint.isEmpty()) tls.insert(QStringLiteral("fingerprint"), o.fingerprint);
+        if (!o.alpn.isEmpty()) tls.insert(QStringLiteral("alpn"), strings(o.alpn));
+        if (o.allowInsecure) tls.insert(QStringLiteral("allowInsecure"), true);
+        s.insert(QStringLiteral("tlsSettings"), tls);
+    } else if (o.security == QLatin1String("reality")) {
+        QJsonObject r{
+            {QStringLiteral("serverName"), o.sni},
+            {QStringLiteral("fingerprint"), orElse(o.fingerprint, QStringLiteral("chrome"))},
+            {QStringLiteral("publicKey"), o.publicKey},
+            {QStringLiteral("shortId"), o.shortId},
+        };
+        if (!o.spiderX.isEmpty()) r.insert(QStringLiteral("spiderX"), o.spiderX);
+        s.insert(QStringLiteral("realitySettings"), r);
+    }
+    const QString &n = o.network;
+    if (n == QLatin1String("tcp") || n == QLatin1String("raw")) {
+        if (o.headerType == QLatin1String("http")) {
+            QJsonObject request{{QStringLiteral("path"), QJsonArray{orElse(o.path, QStringLiteral("/"))}}};
+            if (!o.host.isEmpty()) {
+                QJsonArray hosts;
+                for (const QString &h : o.host.split(QLatin1Char(','))) hosts.append(h.trimmed());
+                request.insert(QStringLiteral("headers"), QJsonObject{{QStringLiteral("Host"), hosts}});
+            }
+            s.insert(QStringLiteral("tcpSettings"),
+                     QJsonObject{{QStringLiteral("header"), QJsonObject{{QStringLiteral("type"), QStringLiteral("http")}, {QStringLiteral("request"), request}}}});
+        }
+    } else if (n == QLatin1String("ws") || n == QLatin1String("httpupgrade")) {
+        QJsonObject ws{{QStringLiteral("path"), orElse(o.path, QStringLiteral("/"))}};
+        if (!o.host.isEmpty()) ws.insert(QStringLiteral("host"), o.host);
+        s.insert(n == QLatin1String("ws") ? QStringLiteral("wsSettings") : QStringLiteral("httpupgradeSettings"), ws);
+    } else if (n == QLatin1String("xhttp")) {
+        QJsonObject x{{QStringLiteral("path"), orElse(o.path, QStringLiteral("/"))}};
+        if (!o.host.isEmpty()) x.insert(QStringLiteral("host"), o.host);
+        if (!o.mode.isEmpty()) x.insert(QStringLiteral("mode"), o.mode);
+        if (!o.xhttpExtra.isEmpty()) {
+            QJsonParseError error;
+            const auto extra = QJsonDocument::fromJson(o.xhttpExtra.toUtf8(), &error);
+            if (error.error == QJsonParseError::NoError) {
+                if (extra.isObject()) x.insert(QStringLiteral("extra"), extra.object());
+                else if (extra.isArray()) x.insert(QStringLiteral("extra"), extra.array());
+            }
+        }
+        s.insert(QStringLiteral("xhttpSettings"), x);
+    } else if (n == QLatin1String("grpc")) {
+        QJsonObject g{{QStringLiteral("serviceName"), o.serviceName}};
+        if (!o.authority.isEmpty()) g.insert(QStringLiteral("authority"), o.authority);
+        if (o.mode == QLatin1String("multi")) g.insert(QStringLiteral("multiMode"), true);
+        s.insert(QStringLiteral("grpcSettings"), g);
+    } else if (n == QLatin1String("kcp")) {
+        QJsonObject k;
+        if (!o.headerType.isEmpty()) k.insert(QStringLiteral("header"), QJsonObject{{QStringLiteral("type"), o.headerType}});
+        if (!o.path.isEmpty()) k.insert(QStringLiteral("seed"), o.path);
+        s.insert(QStringLiteral("kcpSettings"), k);
+    }
+    return s;
+}
+
+QJsonObject withDialerProxy(QJsonObject outbound, const QString &tag)
+{
+    QJsonObject stream = outbound.value(QStringLiteral("streamSettings")).toObject();
+    QJsonObject sockopt = stream.value(QStringLiteral("sockopt")).toObject();
+    if (hasString(sockopt, QStringLiteral("dialerProxy"))) return outbound;
+    sockopt.insert(QStringLiteral("dialerProxy"), tag);
+    stream.insert(QStringLiteral("sockopt"), sockopt);
+    outbound.insert(QStringLiteral("streamSettings"), stream);
+    return outbound;
+}
+
+/** Mux can't carry XTLS Vision, XHTTP multiplexes on its own and Hysteria is QUIC; existing mux stays. */
+bool muxCompatible(const QJsonObject &outbound)
+{
+    if (outbound.contains(QStringLiteral("mux")) || str(outbound, QStringLiteral("protocol")) == QLatin1String("hysteria")) return false;
+    const QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
+    QString flow;
+    const auto vnext = settings.value(QStringLiteral("vnext")).toArray();
+    const auto users = vnext.isEmpty() ? QJsonArray() : vnext.first().toObject().value(QStringLiteral("users")).toArray();
+    if (!users.isEmpty() && users.first().toObject().value(QStringLiteral("flow")).isString())
+        flow = users.first().toObject().value(QStringLiteral("flow")).toString();
+    else
+        flow = str(settings, QStringLiteral("flow"));
+    const QString network = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
+    return flow.isEmpty() && network != QLatin1String("xhttp");
+}
+
+QJsonObject fragmentOutbound(const FragmentSettings &f)
+{
+    QJsonObject settings;
+    if (f.enabled) {
+        settings.insert(QStringLiteral("fragment"), QJsonObject{
+                                                        {QStringLiteral("packets"), f.packets},
+                                                        {QStringLiteral("length"), f.length},
+                                                        {QStringLiteral("interval"), f.interval},
+                                                        {QStringLiteral("maxSplit"), f.maxSplit},
+                                                    });
+    }
+    if (f.noises) {
+        settings.insert(QStringLiteral("noises"), QJsonArray{QJsonObject{
+                                                      {QStringLiteral("type"), f.noiseType},
+                                                      {QStringLiteral("packet"), f.noisePacket},
+                                                      {QStringLiteral("delay"), f.noiseDelay},
+                                                  }});
+    }
+    return {{QStringLiteral("tag"), FragmentTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")}, {QStringLiteral("settings"), settings}};
+}
+
+/** Local DNS: tunnel DNS queries go to Xray's DNS, which also answers on 127.0.0.1:[port]. */
+QJsonObject withLocalDns(QJsonObject config, int port)
+{
+    QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
+    // The config's first dns outbound takes the queries; one is added when it has none (or no tag).
+    QString dnsOut;
+    for (const auto &o : outbounds)
+        if (str(o.toObject(), QStringLiteral("protocol")) == QLatin1String("dns")) {
+            dnsOut = str(o.toObject(), QStringLiteral("tag"));
+            break;
+        }
+    if (dnsOut.isEmpty()) {
+        outbounds.append(QJsonObject{{QStringLiteral("tag"), DnsOutTag}, {QStringLiteral("protocol"), QStringLiteral("dns")}});
+        dnsOut = DnsOutTag;
+    }
+    const QJsonObject inbound{
+        {QStringLiteral("tag"), LocalDnsTag},
+        {QStringLiteral("listen"), QStringLiteral("127.0.0.1")},
+        {QStringLiteral("port"), port},
+        {QStringLiteral("protocol"), QStringLiteral("dokodemo-door")},
+        {QStringLiteral("settings"), QJsonObject{{QStringLiteral("address"), QStringLiteral("1.1.1.1")}, {QStringLiteral("port"), 53}, {QStringLiteral("network"), QStringLiteral("tcp,udp")}}},
+    };
+    QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+    QJsonArray rules{
+        QJsonObject{{QStringLiteral("inboundTag"), QJsonArray{LocalDnsTag, TunTag}}, {QStringLiteral("port"), QStringLiteral("53")}, {QStringLiteral("outboundTag"), dnsOut}},
+        QJsonObject{{QStringLiteral("inboundTag"), QJsonArray{LocalDnsTag}}, {QStringLiteral("outboundTag"), dnsOut}},
+    };
+    for (const auto &r : routing.value(QStringLiteral("rules")).toArray()) rules.append(r);
+    routing.insert(QStringLiteral("rules"), rules);
+    QJsonArray inbounds = objects(config, QStringLiteral("inbounds"));
+    inbounds.append(inbound);
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    config.insert(QStringLiteral("outbounds"), outbounds);
+    config.insert(QStringLiteral("routing"), routing);
+    return config;
+}
+
+/** Happ's "Packet analysis" off: the tunnel inbound doesn't sniff. */
+QJsonObject withoutSniffing(QJsonObject config)
+{
+    QJsonArray inbounds;
+    for (const auto &v : objects(config, QStringLiteral("inbounds"))) {
+        QJsonObject obj = v.toObject();
+        if (v.isObject() && str(obj, QStringLiteral("tag")) == TunTag) obj.insert(QStringLiteral("sniffing"), QJsonObject{{QStringLiteral("enabled"), false}});
+        inbounds.append(v.isObject() ? QJsonValue(obj) : v);
+    }
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    return config;
+}
+
+QString hostOfUrl(const QString &url) { return before(before(after(url, QStringLiteral("://"), url), QStringLiteral("/")), QStringLiteral(":")); }
+
+/**
+ * DNS of a routing profile: the domestic server answers for direct domains (outside the
+ * tunnel), the remote one for everything else (through the proxy). Empty when the profile
+ * sets no DNS. Other DNS options of the config are kept.
+ */
+std::optional<QJsonObject> profileDns(const QJsonObject &current, const RoutingProfile &profile)
+{
+    if (!profile.hasDns()) return std::nullopt;
+    auto doh = [](const QString &domainOrUrl) {
+        const QString t = domainOrUrl.trimmed();
+        return t.startsWith(QLatin1String("https://")) ? t : QStringLiteral("https://") + t + QStringLiteral("/dns-query");
+    };
+    QString remote, domestic;
+    if (profile.remoteDnsType == RoutingProfile::DnsDoh && !profile.remoteDnsDomain.trimmed().isEmpty()) remote = doh(profile.remoteDnsDomain);
+    else if (!profile.remoteDnsIp.trimmed().isEmpty()) remote = profile.remoteDnsIp.trimmed();
+    if (profile.domesticDnsType == RoutingProfile::DnsDoh && !profile.domesticDnsDomain.trimmed().isEmpty()) {
+        domestic = doh(profile.domesticDnsDomain);
+        domestic.replace(0, 8, QStringLiteral("https+local://"));
+    } else if (!profile.domesticDnsIp.trimmed().isEmpty()) {
+        domestic = profile.domesticDnsIp.trimmed();
+    }
+    QStringList directDomains;
+    for (const QString &d : profile.directDomains)
+        if (!d.startsWith(QLatin1String("geoip:"))) directDomains << d;
+
+    QJsonObject hosts = current.value(QStringLiteral("hosts")).toObject();
+    for (auto it = profile.dnsHosts.cbegin(); it != profile.dnsHosts.cend(); ++it) hosts.insert(it.key(), it.value());
+    // Let DoH servers be reached without resolving their own names first.
+    if (!remote.isEmpty() && remote.startsWith(QLatin1String("https")) && !profile.remoteDnsIp.trimmed().isEmpty())
+        hosts.insert(hostOfUrl(remote), profile.remoteDnsIp.trimmed());
+    if (!domestic.isEmpty() && domestic.startsWith(QLatin1String("https")) && !profile.domesticDnsIp.trimmed().isEmpty())
+        hosts.insert(hostOfUrl(domestic), profile.domesticDnsIp.trimmed());
+
+    QJsonArray servers;
+    if (!domestic.isEmpty()) {
+        QJsonObject server{{QStringLiteral("address"), domestic}};
+        if (!directDomains.isEmpty()) server.insert(QStringLiteral("domains"), strings(directDomains));
+        server.insert(QStringLiteral("skipFallback"), !directDomains.isEmpty());
+        servers.append(server);
+    }
+    if (!remote.isEmpty()) {
+        servers.append(remote);
+    } else {
+        for (const auto &s : current.value(QStringLiteral("servers")).toArray()) servers.append(s);
+    }
+    QJsonObject dns = current;
+    dns.insert(QStringLiteral("servers"), servers);
+    dns.insert(QStringLiteral("hosts"), hosts);
+    dns.insert(QStringLiteral("tag"), ProfileDnsTag);
+    return dns;
+}
+
+/**
+ * Puts the profile's rules in front of the server config's own (after its DNS rules), in the
+ * order block, direct, proxy. "Proxy" goes where the config sends everything else: its
+ * catch-all balancer if it has one, otherwise the first proxy outbound.
+ */
+QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
+{
+    QList<QJsonObject> outbounds;
+    for (const auto &v : objects(config, QStringLiteral("outbounds")))
+        if (v.isObject()) outbounds << v.toObject();
+    QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+    QList<QJsonObject> rules;
+    for (const auto &v : routing.value(QStringLiteral("rules")).toArray())
+        if (v.isObject()) rules << v.toObject();
+
+    static const QSet<QString> catchAllKeys{QStringLiteral("balancerTag"), QStringLiteral("network"), QStringLiteral("type"), QStringLiteral("ruleTag")};
+    std::optional<QPair<QString, QString>> proxyTarget;
+    for (auto it = rules.crbegin(); it != rules.crend(); ++it) {
+        if (!it->contains(QStringLiteral("balancerTag"))) continue;
+        bool all = true;
+        for (const QString &k : it->keys()) all = all && catchAllKeys.contains(k);
+        if (!all) continue;
+        if (hasString(*it, QStringLiteral("balancerTag"))) proxyTarget = qMakePair(QStringLiteral("balancerTag"), str(*it, QStringLiteral("balancerTag")));
+        break;
+    }
+    if (!proxyTarget) {
+        for (const auto &o : outbounds)
+            if (ProxyProtocols.contains(str(o, QStringLiteral("protocol")))) {
+                if (hasString(o, QStringLiteral("tag"))) proxyTarget = qMakePair(QStringLiteral("outboundTag"), str(o, QStringLiteral("tag")));
+                break;
+            }
+    }
+
+    auto rule = [](const QString &field, const QStringList &values, const QPair<QString, QString> &target) {
+        return QJsonObject{{field, strings(values)}, {target.first, target.second}};
+    };
+    const auto direct = qMakePair(QStringLiteral("outboundTag"), RoutingDirectTag);
+    const auto block = qMakePair(QStringLiteral("outboundTag"), RoutingBlockTag);
+    QList<QJsonObject> added;
+    if (!profile.blockDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.blockDomains, block);
+    if (!profile.blockIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.blockIps, block);
+    if (!profile.directDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.directDomains, direct);
+    if (!profile.directIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.directIps, direct);
+    if (proxyTarget) {
+        if (!profile.proxyDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.proxyDomains, *proxyTarget);
+        if (!profile.proxyIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.proxyIps, *proxyTarget);
+    }
+    // DNS handling rules (port 53 / dns outbounds) must stay first.
+    QSet<QString> dnsTags;
+    for (const auto &o : outbounds)
+        if (str(o, QStringLiteral("protocol")) == QLatin1String("dns") && hasString(o, QStringLiteral("tag"))) dnsTags.insert(str(o, QStringLiteral("tag")));
+    int leading = 0;
+    while (leading < rules.size() && hasString(rules[leading], QStringLiteral("outboundTag")) && dnsTags.contains(str(rules[leading], QStringLiteral("outboundTag"))))
+        ++leading;
+
+    const auto dns = profileDns(config.value(QStringLiteral("dns")).toObject(), profile);
+    QJsonArray newRules;
+    if (dns) {
+        // Queries of the profile's DNS: plain-UDP domestic ones leave outside the tunnel, the
+        // rest (the remote server) always goes through the proxy.
+        if (profile.domesticDnsType == RoutingProfile::DnsDou && !profile.domesticDnsIp.trimmed().isEmpty()) {
+            newRules.append(QJsonObject{
+                {QStringLiteral("inboundTag"), QJsonArray{ProfileDnsTag}},
+                {QStringLiteral("ip"), QJsonArray{profile.domesticDnsIp.trimmed()}},
+                {QStringLiteral("outboundTag"), RoutingDirectTag},
+            });
+        }
+        if (proxyTarget) newRules.append(QJsonObject{{QStringLiteral("inboundTag"), QJsonArray{ProfileDnsTag}}, {proxyTarget->first, proxyTarget->second}});
+    }
+    for (int i = 0; i < leading; ++i) newRules.append(rules[i]);
+    for (const auto &r : added) newRules.append(r);
+    for (int i = leading; i < rules.size(); ++i) newRules.append(rules[i]);
+    // Happ's "Global proxy" off: whatever no rule matched goes direct.
+    if (!profile.globalProxy) newRules.append(QJsonObject{{QStringLiteral("network"), QStringLiteral("tcp,udp")}, {QStringLiteral("outboundTag"), RoutingDirectTag}});
+
+    QJsonArray allOutbounds;
+    for (const auto &o : outbounds) allOutbounds.append(o);
+    for (const auto &[tag, protocol] : {qMakePair(RoutingDirectTag, QStringLiteral("freedom")), qMakePair(RoutingBlockTag, QStringLiteral("blackhole"))}) {
+        bool exists = false;
+        for (const auto &o : outbounds) exists = exists || str(o, QStringLiteral("tag")) == tag;
+        if (!exists) allOutbounds.append(QJsonObject{{QStringLiteral("tag"), tag}, {QStringLiteral("protocol"), protocol}});
+    }
+    routing.insert(QStringLiteral("rules"), newRules);
+    routing.insert(QStringLiteral("domainStrategy"), profile.domainStrategy);
+    config.insert(QStringLiteral("routing"), routing);
+    config.insert(QStringLiteral("outbounds"), allOutbounds);
+    if (dns) config.insert(QStringLiteral("dns"), *dns);
+    return config;
+}
+
+/** Adds the local proxy inbounds; rules written for the tun apply to them as well. */
+QJsonObject withLocalProxy(QJsonObject config, const LocalProxy &proxy)
+{
+    QJsonArray inbounds = objects(config, QStringLiteral("inbounds"));
+    QJsonValue sniffing;
+    for (const auto &v : inbounds)
+        if (v.toObject().contains(QStringLiteral("sniffing"))) {
+            sniffing = v.toObject().value(QStringLiteral("sniffing"));
+            break;
+        }
+    const QString listen = proxy.allowLan ? QStringLiteral("0.0.0.0") : QStringLiteral("127.0.0.1");
+    auto inbound = [&](const QString &tag, const QString &protocol, const ProxyInbound &settings) {
+        const bool auth = !settings.username.isEmpty();
+        QJsonObject s;
+        if (protocol == QLatin1String("socks")) {
+            s.insert(QStringLiteral("auth"), auth ? QStringLiteral("password") : QStringLiteral("noauth"));
+            s.insert(QStringLiteral("udp"), true);
+        }
+        if (auth) s.insert(QStringLiteral("accounts"), QJsonArray{account(settings.username, settings.password)});
+        QJsonObject o{
+            {QStringLiteral("tag"), tag},
+            {QStringLiteral("listen"), listen},
+            {QStringLiteral("port"), settings.port},
+            {QStringLiteral("protocol"), protocol},
+            {QStringLiteral("settings"), s},
+        };
+        if (!sniffing.isUndefined()) o.insert(QStringLiteral("sniffing"), sniffing);
+        return o;
+    };
+    QList<QJsonObject> added;
+    if (proxy.socks) added << inbound(LocalSocksTag, QStringLiteral("socks"), *proxy.socks);
+    if (proxy.http) added << inbound(LocalHttpTag, QStringLiteral("http"), *proxy.http);
+    if (added.isEmpty()) return config;
+    if (config.value(QStringLiteral("routing")).isObject()) {
+        QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+        QJsonArray rules;
+        for (const auto &v : routing.value(QStringLiteral("rules")).toArray()) {
+            QJsonObject obj = v.toObject();
+            const auto tags = obj.value(QStringLiteral("inboundTag"));
+            bool hasTun = false;
+            for (const auto &t : tags.toArray()) hasTun = hasTun || t.toString() == TunTag;
+            if (!v.isObject() || !tags.isArray() || !hasTun) {
+                rules.append(v);
+                continue;
+            }
+            QJsonArray updated;
+            for (const auto &t : tags.toArray())
+                if (t.isString()) updated.append(t);
+            for (const auto &a : added) updated.append(str(a, QStringLiteral("tag")));
+            obj.insert(QStringLiteral("inboundTag"), updated);
+            rules.append(obj);
+        }
+        routing.insert(QStringLiteral("rules"), rules);
+        config.insert(QStringLiteral("routing"), routing);
+    }
+    for (const auto &a : added) inbounds.append(a);
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    return config;
+}
+
+QJsonObject retargetRules(QJsonObject routing, const QSet<QString> &replacedTags)
+{
+    if (!routing.value(QStringLiteral("rules")).isArray()) return routing;
+    QJsonArray retargeted;
+    for (const auto &v : routing.value(QStringLiteral("rules")).toArray()) {
+        QJsonObject obj = v.toObject();
+        if (!v.isObject() || !obj.value(QStringLiteral("inboundTag")).isArray()) {
+            retargeted.append(v);
+            continue;
+        }
+        QStringList names;
+        for (const auto &t : obj.value(QStringLiteral("inboundTag")).toArray())
+            if (t.isString()) names << t.toString();
+        bool touches = false;
+        for (const QString &n : names) touches = touches || replacedTags.contains(n);
+        if (!touches) {
+            retargeted.append(v);
+            continue;
+        }
+        QStringList updated;
+        for (const QString &n : names)
+            if (!replacedTags.contains(n) && !updated.contains(n)) updated << n;
+        if (!updated.contains(TunTag)) updated << TunTag;
+        obj.insert(QStringLiteral("inboundTag"), strings(updated));
+        retargeted.append(obj);
+    }
+    routing.insert(QStringLiteral("rules"), retargeted);
+    return routing;
+}
+
+QString standaloneConfig(const QString &name, const Outbound &outbound)
+{
+    const QJsonObject base = parse(fromOutbound(outbound));
+    const QStringList localTags{QStringLiteral("socks"), QStringLiteral("http")};
+    QJsonObject socks{
+        {QStringLiteral("tag"), QStringLiteral("socks")},
+        {QStringLiteral("listen"), QStringLiteral("127.0.0.1")},
+        {QStringLiteral("port"), EditorSocksPort},
+        {QStringLiteral("protocol"), QStringLiteral("socks")},
+        {QStringLiteral("settings"), QJsonObject{{QStringLiteral("udp"), true}}},
+    };
+    const auto baseInbounds = base.value(QStringLiteral("inbounds")).toArray();
+    if (!baseInbounds.isEmpty() && baseInbounds.first().toObject().contains(QStringLiteral("sniffing")))
+        socks.insert(QStringLiteral("sniffing"), baseInbounds.first().toObject().value(QStringLiteral("sniffing")));
+    QJsonObject result{{QStringLiteral("remarks"), name}};
+    if (base.contains(QStringLiteral("log"))) result.insert(QStringLiteral("log"), base.value(QStringLiteral("log")));
+    if (base.contains(QStringLiteral("dns"))) result.insert(QStringLiteral("dns"), base.value(QStringLiteral("dns")));
+    result.insert(QStringLiteral("inbounds"), QJsonArray{
+                                                  socks,
+                                                  QJsonObject{
+                                                      {QStringLiteral("tag"), QStringLiteral("http")},
+                                                      {QStringLiteral("listen"), QStringLiteral("127.0.0.1")},
+                                                      {QStringLiteral("port"), EditorHttpPort},
+                                                      {QStringLiteral("protocol"), QStringLiteral("http")},
+                                                  },
+                                              });
+    if (base.contains(QStringLiteral("outbounds"))) result.insert(QStringLiteral("outbounds"), base.value(QStringLiteral("outbounds")));
+    if (base.value(QStringLiteral("routing")).isObject()) {
+        QJsonObject routing = base.value(QStringLiteral("routing")).toObject();
+        QJsonArray rules;
+        for (const auto &v : routing.value(QStringLiteral("rules")).toArray()) {
+            QJsonObject obj = v.toObject();
+            if (obj.contains(QStringLiteral("inboundTag"))) obj.insert(QStringLiteral("inboundTag"), strings(localTags));
+            rules.append(obj);
+        }
+        routing.insert(QStringLiteral("rules"), rules);
+        result.insert(QStringLiteral("routing"), routing);
+    }
+    return text(result);
+}
+
+}  // namespace
+
+QString build(const Profile &profile, const LocalInbound &inbound)
+{
+    if (profile.isJson()) return adaptJson(profile.xrayJson, inbound);
+    if (profile.outbound) return fromOutbound(*profile.outbound, inbound);
+    return {};
+}
+
+QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
+{
+    if (!tweaks.fragment.active() && !tweaks.mux.enabled && !tweaks.localProxy && !tweaks.routing && tweaks.sniffing && !tweaks.localDnsPort)
+        return configJson;
+    QJsonObject config = parse(configJson);
+    const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
+    for (const auto &v : outbounds)
+        if (!v.isObject()) return configJson;
+    QJsonArray tweaked;
+    bool hasFragment = false;
+    for (const auto &v : outbounds) {
+        QJsonObject result = v.toObject();
+        hasFragment = hasFragment || str(result, QStringLiteral("tag")) == FragmentTag;
+        if (ProxyProtocols.contains(str(result, QStringLiteral("protocol")))) {
+            if (tweaks.fragment.active()) result = withDialerProxy(result, FragmentTag);
+            if (tweaks.mux.enabled && muxCompatible(result)) {
+                result.insert(QStringLiteral("mux"), QJsonObject{
+                                                         {QStringLiteral("enabled"), true},
+                                                         {QStringLiteral("concurrency"), tweaks.mux.concurrency},
+                                                         {QStringLiteral("xudpConcurrency"), tweaks.mux.xudpConcurrency},
+                                                         {QStringLiteral("xudpProxyUDP443"), tweaks.mux.xudpProxyUDP443},
+                                                     });
+            }
+        }
+        tweaked.append(result);
+    }
+    if (tweaks.fragment.active() && !hasFragment) tweaked.append(fragmentOutbound(tweaks.fragment));
+    config.insert(QStringLiteral("outbounds"), tweaked);
+    if (tweaks.routing && !tweaks.routing->isEmpty()) config = withRouting(config, *tweaks.routing);
+    if (tweaks.localDnsPort) config = withLocalDns(config, *tweaks.localDnsPort);
+    if (tweaks.localProxy) config = withLocalProxy(config, *tweaks.localProxy);
+    if (!tweaks.sniffing) config = withoutSniffing(config);
+    return text(config);
+}
+
+QString jsonDnsServer(const QString &configJson)
+{
+    static const QRegularExpression ipv4(QStringLiteral(R"(^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$)"));
+    const QJsonObject config = parse(configJson);
+    for (const auto &server : config.value(QStringLiteral("dns")).toObject().value(QStringLiteral("servers")).toArray()) {
+        const QString address = server.isString() ? server.toString() : server.toObject().value(QStringLiteral("address")).toString();
+        if (address.isEmpty()) continue;
+        const QString host = before(before(after(address, QStringLiteral("://"), address), QStringLiteral("/")), QStringLiteral(":"));
+        if (ipv4.match(host).hasMatch()) return host;
+    }
+    return {};
+}
+
+QString preferIpv6(const QString &configJson)
+{
+    QJsonObject config = parse(configJson);
+    QJsonArray outbounds;
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        QJsonObject o = v.toObject();
+        if (v.isObject() && str(o, QStringLiteral("protocol")) == QLatin1String("freedom")) {
+            QJsonObject settings = o.value(QStringLiteral("settings")).toObject();
+            if (!settings.contains(QStringLiteral("domainStrategy"))) {
+                settings.insert(QStringLiteral("domainStrategy"), QStringLiteral("UseIPv6v4"));
+                o.insert(QStringLiteral("settings"), settings);
+            }
+            outbounds.append(o);
+        } else {
+            outbounds.append(v);
+        }
+    }
+    config.insert(QStringLiteral("outbounds"), outbounds);
+    return text(config);
+}
+
+QString withLogs(const QString &configJson, const QString &errorLog, const QString &accessLog, const QString &level)
+{
+    QJsonObject config = parse(configJson);
+    config.insert(QStringLiteral("log"), QJsonObject{{QStringLiteral("loglevel"), level}, {QStringLiteral("error"), errorLog}, {QStringLiteral("access"), accessLog}});
+    return text(config);
+}
+
+QString buildForDelayTest(const Profile &profile, const QString &target)
+{
+    const QJsonObject config = parse(build(profile));
+    QJsonArray outbounds;
+    QString targetTag = target;
+    bool pickFirstProxy = target.isEmpty();
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        if (!v.isObject()) continue;
+        outbounds.append(v);
+        if (pickFirstProxy && ProxyProtocols.contains(str(v.toObject(), QStringLiteral("protocol")))) {
+            targetTag = str(v.toObject(), QStringLiteral("tag"));
+            pickFirstProxy = false;
+        }
+    }
+    QJsonArray rules;
+    if (!targetTag.isEmpty()) rules.append(QJsonObject{{QStringLiteral("network"), QStringLiteral("tcp,udp")}, {QStringLiteral("outboundTag"), targetTag}});
+    QJsonObject result{
+        {QStringLiteral("log"), QJsonObject{{QStringLiteral("loglevel"), QStringLiteral("none")}}},
+        {QStringLiteral("inbounds"), QJsonArray()},
+        {QStringLiteral("outbounds"), outbounds},
+        {QStringLiteral("routing"), QJsonObject{{QStringLiteral("domainStrategy"), QStringLiteral("AsIs")}, {QStringLiteral("rules"), rules}}},
+    };
+    if (config.contains(QStringLiteral("policy"))) result.insert(QStringLiteral("policy"), config.value(QStringLiteral("policy")));
+    return text(result);
+}
+
+std::optional<QPair<QString, int>> wireGuardEndpoint(const QJsonObject &settings)
+{
+    const auto peers = settings.value(QStringLiteral("peers")).toArray();
+    if (peers.isEmpty()) return std::nullopt;
+    const auto endpoint = peers.first().toObject().value(QStringLiteral("endpoint"));
+    if (!endpoint.isString()) return std::nullopt;
+    const QString e = endpoint.toString();
+    const int colon = e.lastIndexOf(QLatin1Char(':'));
+    if (colon < 0) return std::nullopt;
+    bool ok = false;
+    const int port = e.mid(colon + 1).toInt(&ok);
+    if (!ok) return std::nullopt;
+    QString host = e.left(colon);
+    if (host.startsWith(QLatin1Char('['))) host.remove(0, 1);
+    if (host.endsWith(QLatin1Char(']'))) host.chop(1);
+    if (host.isEmpty()) return std::nullopt;
+    return qMakePair(host, port);
+}
+
+std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QString &tag)
+{
+    if (profile.outbound) return qMakePair(profile.outbound->address, profile.outbound->port);
+    if (!profile.isJson()) return std::nullopt;
+    const QJsonObject config = parse(profile.xrayJson);
+    QJsonObject outbound;
+    bool found = false;
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        const QJsonObject o = v.toObject();
+        if ((tag.isEmpty() && ProxyProtocols.contains(str(o, QStringLiteral("protocol")))) || (!tag.isEmpty() && str(o, QStringLiteral("tag")) == tag)) {
+            outbound = o;
+            found = true;
+            break;
+        }
+    }
+    if (!found || !outbound.value(QStringLiteral("settings")).isObject()) return std::nullopt;
+    const QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
+    if (const auto wg = wireGuardEndpoint(settings)) return wg;
+    QJsonObject server = settings;
+    for (const QString key : {QStringLiteral("vnext"), QStringLiteral("servers")}) {
+        const auto list = settings.value(key).toArray();
+        if (!list.isEmpty() && list.first().isObject()) {
+            server = list.first().toObject();
+            break;
+        }
+    }
+    if (!server.value(QStringLiteral("address")).isString() || !server.value(QStringLiteral("port")).isDouble()) return std::nullopt;
+    return qMakePair(server.value(QStringLiteral("address")).toString(), server.value(QStringLiteral("port")).toInt());
+}
+
+QStringList balancerMembers(const Profile &profile)
+{
+    if (!profile.isJson()) return {};
+    const QJsonObject config = parse(profile.xrayJson);
+    QStringList prefixes;
+    for (const auto &b : config.value(QStringLiteral("routing")).toObject().value(QStringLiteral("balancers")).toArray())
+        for (const auto &s : b.toObject().value(QStringLiteral("selector")).toArray())
+            if (s.isString()) prefixes << s.toString();
+    if (prefixes.isEmpty()) return {};
+    QStringList members;
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        const auto tag = v.toObject().value(QStringLiteral("tag"));
+        if (!tag.isString()) continue;
+        for (const QString &p : prefixes)
+            if (tag.toString().startsWith(p)) {
+                members << tag.toString();
+                break;
+            }
+    }
+    return members;
+}
+
+QJsonObject outboundJson(const Outbound &o)
+{
+    QJsonObject settings;
+    const QJsonObject server{{QStringLiteral("address"), o.address}, {QStringLiteral("port"), o.port}};
+    switch (o.protocol) {
+    case Protocol::Vless: {
+        QJsonObject user{{QStringLiteral("id"), o.credential}, {QStringLiteral("encryption"), orElse(o.encryption, QStringLiteral("none"))}};
+        if (!o.flow.isEmpty()) user.insert(QStringLiteral("flow"), o.flow);
+        QJsonObject vnext = server;
+        vnext.insert(QStringLiteral("users"), QJsonArray{user});
+        settings.insert(QStringLiteral("vnext"), QJsonArray{vnext});
+        break;
+    }
+    case Protocol::Vmess: {
+        QJsonObject vnext = server;
+        vnext.insert(QStringLiteral("users"), QJsonArray{QJsonObject{{QStringLiteral("id"), o.credential}, {QStringLiteral("security"), orElse(o.encryption, QStringLiteral("auto"))}}});
+        settings.insert(QStringLiteral("vnext"), QJsonArray{vnext});
+        break;
+    }
+    case Protocol::Trojan: {
+        QJsonObject s = server;
+        s.insert(QStringLiteral("password"), o.credential);
+        settings.insert(QStringLiteral("servers"), QJsonArray{s});
+        break;
+    }
+    case Protocol::Shadowsocks: {
+        QJsonObject s = server;
+        s.insert(QStringLiteral("method"), o.encryption);
+        s.insert(QStringLiteral("password"), o.credential);
+        settings.insert(QStringLiteral("servers"), QJsonArray{s});
+        break;
+    }
+    }
+    return {
+        {QStringLiteral("tag"), ProxyTag},
+        {QStringLiteral("protocol"), xrayName(o.protocol)},
+        {QStringLiteral("settings"), settings},
+        {QStringLiteral("streamSettings"), streamSettings(o)},
+    };
+}
+
+QString fromOutbound(const Outbound &outbound, const LocalInbound &inbound)
+{
+    const QJsonObject config{
+        {QStringLiteral("log"), QJsonObject{{QStringLiteral("loglevel"), QStringLiteral("warning")}}},
+        {QStringLiteral("stats"), QJsonObject()},
+        {QStringLiteral("policy"), QJsonObject{{QStringLiteral("system"), statsPolicy()}}},
+        {QStringLiteral("dns"), QJsonObject{{QStringLiteral("servers"), QJsonArray{QStringLiteral("1.1.1.1"), QStringLiteral("8.8.8.8")}}}},
+        {QStringLiteral("inbounds"), QJsonArray{localInbound(inbound)}},
+        {QStringLiteral("outbounds"), QJsonArray{
+                                          outboundJson(outbound),
+                                          QJsonObject{{QStringLiteral("tag"), QStringLiteral("direct")}, {QStringLiteral("protocol"), QStringLiteral("freedom")}},
+                                          QJsonObject{{QStringLiteral("tag"), QStringLiteral("block")}, {QStringLiteral("protocol"), QStringLiteral("blackhole")}},
+                                          QJsonObject{{QStringLiteral("tag"), QStringLiteral("dns-out")}, {QStringLiteral("protocol"), QStringLiteral("dns")}},
+                                      }},
+        {QStringLiteral("routing"), QJsonObject{
+                                        {QStringLiteral("domainStrategy"), QStringLiteral("AsIs")},
+                                        {QStringLiteral("rules"), QJsonArray{
+                                                                      // DNS queries caught by the tun go to Xray's DNS, which resolves through the proxy.
+                                                                      QJsonObject{{QStringLiteral("inboundTag"), QJsonArray{TunTag}}, {QStringLiteral("port"), QStringLiteral("53")}, {QStringLiteral("outboundTag"), QStringLiteral("dns-out")}},
+                                                                      QJsonObject{{QStringLiteral("ip"), strings(PrivateNetworks)}, {QStringLiteral("outboundTag"), QStringLiteral("direct")}},
+                                                                  }},
+                                    }},
+    };
+    return text(config);
+}
+
+QString editableJson(const Profile &profile)
+{
+    const QString raw = profile.isJson() ? profile.xrayJson : (profile.outbound ? standaloneConfig(profile.name, *profile.outbound) : QString());
+    // Qt indents with four spaces; the editor uses two, like the Android app.
+    QString pretty = QString::fromUtf8(QJsonDocument::fromJson(raw.toUtf8()).toJson(QJsonDocument::Indented));
+    QString out;
+    out.reserve(pretty.size());
+    for (const QString &line : pretty.split(QLatin1Char('\n'))) {
+        int spaces = 0;
+        while (spaces < line.size() && line[spaces] == QLatin1Char(' ')) ++spaces;
+        out += QString(spaces / 2, QLatin1Char(' ')) + line.mid(spaces) + QLatin1Char('\n');
+    }
+    return out.trimmed();
+}
+
+QString adaptJson(const QString &configJson, const LocalInbound &inbound)
+{
+    const QJsonObject config = parse(configJson);
+    const QJsonArray inbounds = objects(config, QStringLiteral("inbounds"));
+    QSet<QString> replacedTags;
+    std::optional<QJsonObject> sniffing;
+    int userLevel = 0;
+    bool levelFound = false;
+    for (const auto &v : inbounds) {
+        const QJsonObject o = v.toObject();
+        if (hasString(o, QStringLiteral("tag"))) replacedTags.insert(str(o, QStringLiteral("tag")));
+        if (!sniffing && o.value(QStringLiteral("sniffing")).isObject()) sniffing = o.value(QStringLiteral("sniffing")).toObject();
+        // Policy levels (timeouts etc.) are chosen by the inbound's user level.
+        const auto level = o.value(QStringLiteral("settings")).toObject().value(QStringLiteral("userLevel"));
+        if (!levelFound && !level.isUndefined()) {
+            levelFound = true;
+            userLevel = level.isDouble() ? level.toInt() : 0;
+        }
+    }
+    QJsonObject adapted = config;
+    adapted.remove(QStringLiteral("remarks"));
+    adapted.insert(QStringLiteral("inbounds"), QJsonArray{localInbound(inbound, sniffing, userLevel)});
+    adapted.insert(QStringLiteral("stats"), QJsonObject());
+    QJsonObject policy = config.value(QStringLiteral("policy")).toObject();
+    QJsonObject system = policy.value(QStringLiteral("system")).toObject();
+    const QJsonObject stats = statsPolicy();
+    for (auto it = stats.begin(); it != stats.end(); ++it) system.insert(it.key(), it.value());
+    policy.insert(QStringLiteral("system"), system);
+    adapted.insert(QStringLiteral("policy"), policy);
+    if (config.value(QStringLiteral("routing")).isObject())
+        adapted.insert(QStringLiteral("routing"), retargetRules(config.value(QStringLiteral("routing")).toObject(), replacedTags));
+    return text(adapted);
+}
+
+std::optional<QPair<QString, QString>> jsonInboundAccount(const QString &configJson, const QString &protocol)
+{
+    const QJsonObject config = parse(configJson);
+    for (const auto &v : objects(config, QStringLiteral("inbounds"))) {
+        const QJsonObject inbound = v.toObject();
+        if (str(inbound, QStringLiteral("protocol")) != protocol) continue;
+        const auto accounts = inbound.value(QStringLiteral("settings")).toObject().value(QStringLiteral("accounts")).toArray();
+        if (accounts.isEmpty()) continue;
+        const QJsonObject a = accounts.first().toObject();
+        const QString user = str(a, QStringLiteral("user"));
+        if (user.isEmpty()) continue;
+        return qMakePair(user, str(a, QStringLiteral("pass")));
+    }
+    return std::nullopt;
+}
+
+QStringList directOutboundTags(const QString &configJson)
+{
+    QStringList tags;
+    for (const auto &v : objects(parse(configJson), QStringLiteral("outbounds"))) {
+        const QJsonObject o = v.toObject();
+        if (str(o, QStringLiteral("protocol")) == QLatin1String("freedom") && hasString(o, QStringLiteral("tag")) && str(o, QStringLiteral("tag")) != FragmentTag)
+            tags << str(o, QStringLiteral("tag"));
+    }
+    return tags;
+}
+
+}  // namespace limcore::XrayConfigBuilder

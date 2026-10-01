@@ -1,0 +1,74 @@
+#pragma once
+
+#include "data/Models.h"
+#include "parser/ShareLinkParser.h"
+
+#include <QList>
+#include <QMap>
+#include <QString>
+#include <optional>
+
+namespace limcore {
+
+/** One entry of a subscription or import: a share link or a full Xray config. */
+struct ImportedServer {
+    QString name;
+    std::optional<Outbound> outbound;  // a share link
+    QString json;                      // a full Xray config
+    QString address;
+    int port = 0;
+    /** Short note from the provider, e.g. "Wi-Fi / LTE" (Happ's meta.serverDescription). */
+    QString description;
+    /** "VLESS / TCP / REALITY" of the first proxy outbound. */
+    QString transport;
+
+    bool isJson() const { return !json.isEmpty(); }
+};
+
+/**
+ * Metadata a subscription server reports through HTTP headers (Happ/Remnawave conventions).
+ * Optional values are empty when the header is absent, so the user's own choice stays.
+ */
+struct SubscriptionMeta {
+    std::optional<QString> title;
+    qint64 upload = 0, download = 0, total = 0, expire = 0;
+    int updateIntervalHours = 0;
+    QString supportUrl;
+    QString webPageUrl;
+    QString announce;
+    std::optional<bool> pingOnOpen, hideSettings, hideUrl, pinned;
+    std::optional<ServerSort> sort;
+    std::optional<bool> updateOnOpen, autoUpdate;
+    std::optional<int> requestTimeoutSeconds;
+    std::optional<bool> routingEnabled;
+    /** A routing profile to import (happ://routing/add/… or its base64/JSON). */
+    std::optional<QString> routing;
+    bool expandNow = false;
+    std::optional<bool> autoConnect;
+    std::optional<AutoConnectType> autoConnectType;
+    std::optional<bool> expireNotify, expireBanner;
+    std::optional<QString> renewUrl;
+    std::optional<SubscriptionInfo> info;
+    std::optional<QString> newUrl, newDomain, fallbackUrl, userAgent;
+    std::optional<bool> hwidRequired;
+    /** All headers, lower-cased, for app-wide settings a provider may set. */
+    QMap<QString, QString> headers;
+};
+
+namespace SubscriptionParser {
+
+/**
+ * Parses a subscription body or pasted text: a JSON array/object of Xray configs, base64 of
+ * share links, or share links one per line.
+ */
+QList<ImportedServer> parse(const QString &body);
+
+/** Reads metadata from response headers; names are matched case-insensitively. */
+SubscriptionMeta parseMeta(const QMap<QString, QString> &headers);
+
+/** Happ's boolean headers: "1"/"true" or "0"/"false". */
+std::optional<bool> flag(const QString &value);
+
+}  // namespace SubscriptionParser
+
+}  // namespace limcore
