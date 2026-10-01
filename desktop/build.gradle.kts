@@ -132,7 +132,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(st
 
 // The app's version: the installer, the About screen and the updater all read it from here.
 // Bump it before tools/publish-desktop-release.sh.
-val appVersion = "1.0.1"
+val appVersion = "1.0.2"
 
 compose.desktop {
     application {
