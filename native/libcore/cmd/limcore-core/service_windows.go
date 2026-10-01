@@ -265,7 +265,8 @@ func uninstall() error {
 	stopService(s)
 	err = s.Delete()
 	s.Close()
-	_ = os.RemoveAll(filepath.Dir(installDir()))
+	// Only the service's own copy: the app itself may be installed next to it, in Program Files\LimCore.
+	_ = os.RemoveAll(installDir())
 	return err
 }
 
