@@ -51,7 +51,8 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     `ManualServerTest` writes `testdata/manual-*.json` with `LIMCORE_WRITE_FIXTURES=true`.
   - App updates (`data/AppUpdater`): reads `update.json` from the public releases repo
     github.com/l-limon-l/LimCore-Android (APKs are plain files there), picks the APK for the
-    device's ABI, checks SHA-256 and installs through `PackageInstaller` (`UpdateInstallReceiver`
+    device's ABI (through the running core first, `Libcore.download`, since the app bypasses
+    the tunnel and GitHub may be reachable only via the VPN), checks SHA-256 and installs through `PackageInstaller` (`UpdateInstallReceiver`
     shows the system confirmation). Publish with `tools/publish-release.sh` after bumping
     versionCode/versionName. Releases are signed with `signing/limcore.keystore` (committed here,
     this repo is private; never copy it to the public repo): a different key breaks updates.
