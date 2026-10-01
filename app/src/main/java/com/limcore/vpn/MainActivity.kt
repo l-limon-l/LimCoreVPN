@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -211,6 +212,19 @@ class MainActivity : ComponentActivity() {
                 else -> route = if (route == SettingsRoute.MAIN) null else SettingsRoute.MAIN
             }
         }
+        // Screens on the way to the current one (home, settings, a section) keep their
+        // state, e.g. the scroll position, while a deeper screen is open; one left by going
+        // back is forgotten, so it opens from the top next time.
+        val screens = rememberSaveableStateHolder()
+        val screenKey = "$route|$pageValue"
+        val visited = remember { mutableMapOf<String, Int>() }
+        LaunchedEffect(screenKey) {
+            val depth = depth(route to pageValue)
+            visited.entries.removeAll { (key, d) ->
+                (key != screenKey && d >= depth).also { if (it) screens.removeState(key) }
+            }
+            visited[screenKey] = depth
+        }
         // Screens slide in from the right when going deeper and back out when returning.
         AnimatedContent(
             targetState = route to pageValue,
@@ -222,7 +236,9 @@ class MainActivity : ComponentActivity() {
             },
             label = "screen",
         ) { (shownRoute, shownPage) ->
-            Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+            screens.SaveableStateProvider("$shownRoute|$shownPage") {
+                Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+            }
         }
     }
 
