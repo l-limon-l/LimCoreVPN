@@ -2,6 +2,8 @@ package com.limcore.desktop.core
 
 import com.limcore.desktop.DesktopApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +45,10 @@ object Updater {
     const val REPOSITORY = "l-limon-l/LimCore-Desktop"
     const val PAGE = "https://github.com/$REPOSITORY"
 
+    /** Parallel connections for the installer, and the size worth splitting from. */
+    private const val PARTS = 4
+    private const val PARALLEL_FROM = 4L * 1024 * 1024
+
     /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
     private val BASES = listOf("https://raw.githubusercontent.com/$REPOSITORY/main/", "https://github.com/$REPOSITORY/raw/main/")
 
@@ -66,7 +72,11 @@ object Updater {
     suspend fun install(release: WindowsRelease): Boolean = withContext(Dispatchers.IO) {
         try {
             _state.value = UpdateState.Downloading(release, 0f)
-            val bytes = fetch(release.file) { done -> if (release.size > 0) _state.value = UpdateState.Downloading(release, done.toFloat() / release.size) }
+            val report = { done: Long -> if (release.size > 0) _state.value = UpdateState.Downloading(release, done.toFloat() / release.size) }
+            // Several connections at once: GitHub often limits each one, not the total.
+            val bytes = runCatching { fetchInParts(release.file, release.size, report) }
+                .onFailure { AppLog.i("parallel download failed (${it.message}), one connection instead", AppLog.Tag.INIT) }
+                .getOrNull() ?: fetch(release.file, report)
             val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
             check(actual.equals(release.sha256, ignoreCase = true)) { "checksum mismatch" }
             val file = File(System.getProperty("java.io.tmpdir"), release.file.substringAfterLast('/'))
@@ -81,6 +91,55 @@ object Updater {
             _state.value = UpdateState.Failed(e.message ?: e.toString())
             false
         }
+    }
+
+    /**
+     * Downloads [size] bytes of [name] as [PARTS] byte ranges in parallel. Fails (and the caller
+     * falls back to one connection) if a source ignores ranges or a part comes up short.
+     */
+    private suspend fun fetchInParts(name: String, size: Long, progress: (Long) -> Unit): ByteArray = kotlinx.coroutines.coroutineScope {
+        check(size >= PARALLEL_FROM) { "small file" }
+        val result = ByteArray(Math.toIntExact(size))
+        val done = java.util.concurrent.atomic.AtomicLong()
+        val part = (size + PARTS - 1) / PARTS
+        var last: Exception? = null
+        for (base in BASES) {
+            try {
+                (0 until PARTS).map { i ->
+                    val from = i * part
+                    val to = minOf(size, from + part) - 1
+                    async(Dispatchers.IO) {
+                        val connection = URI(base + name).toURL().openConnection() as HttpURLConnection
+                        connection.connectTimeout = 15_000
+                        connection.readTimeout = 60_000
+                        connection.setRequestProperty("User-Agent", "LimCore/${DesktopApp.APP_VERSION}")
+                        connection.setRequestProperty("Range", "bytes=$from-$to")
+                        try {
+                            check(connection.responseCode == 206) { "no ranges (HTTP ${connection.responseCode})" }
+                            connection.inputStream.use { input ->
+                                var at = from.toInt()
+                                val end = to.toInt() + 1
+                                while (at < end) {
+                                    val n = input.read(result, at, end - at)
+                                    if (n < 0) break
+                                    at += n
+                                    progress(done.addAndGet(n.toLong()))
+                                }
+                                check(at == end) { "part ${i + 1} ended early" }
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                }.awaitAll()
+                return@coroutineScope result
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                last = e
+                done.set(0)
+            }
+        }
+        throw last ?: IllegalStateException("no source")
     }
 
     private fun fetch(name: String, progress: (Long) -> Unit = {}): ByteArray {

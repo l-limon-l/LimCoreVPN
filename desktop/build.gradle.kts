@@ -130,6 +130,30 @@ val stageAppFiles by tasks.registering(Sync::class) {
 // Compose copies appResources into run/package tasks in its own prepareAppResources.
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(stageAppFiles) }
 
+// The runtime Compose links keeps every locale's data (27 MB); the app speaks Russian and
+// English, so it is linked again with the same modules and only those locales.
+tasks.matching { it.name == "createRuntimeImage" }.configureEach {
+    doLast {
+        val runtime = outputs.files.files.firstOrNull { File(it, "release").exists() } ?: return@doLast
+        val modules = File(runtime, "release").readLines()
+            .firstOrNull { it.startsWith("MODULES=") }
+            ?.substringAfter('=')?.trim('"')?.split(' ')?.filter { it.isNotBlank() }
+            ?: return@doLast
+        val jlink = File(System.getProperty("java.home"), "bin/jlink.exe").takeIf { it.exists() }
+            ?: File(System.getProperty("java.home"), "bin/jlink")
+        val linked = File(temporaryDir, "runtime")
+        linked.deleteRecursively()
+        project.exec {
+            commandLine(
+                jlink.absolutePath, "--add-modules", modules.joinToString(","), "--output", linked.absolutePath,
+                "--strip-debug", "--no-header-files", "--no-man-pages", "--include-locales=en,ru",
+            )
+        }
+        runtime.deleteRecursively()
+        linked.copyRecursively(runtime)
+    }
+}
+
 // The app's version: the installer, the About screen and the updater all read it from here.
 // Bump it before tools/publish-desktop-release.sh.
 val appVersion = "1.0.2"
