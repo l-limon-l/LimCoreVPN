@@ -1,4 +1,4 @@
-package com.limcore.desktop.ui
+﻿package com.limcore.desktop.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -26,6 +26,9 @@ import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import com.limcore.vpn.xray.XrayConfigBuilder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,9 +133,9 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
             }
             Box {
                 SmallAction(tr("Ещё", "More"), onClick = { menu = true }) {
-                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(Ui.IconSize), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                AppMenu(menu, onDismiss = { menu = false }) {
                     MenuEntry(tr("Вставить из буфера", "Paste from clipboard"), LucideIcons.Clipboard) {
                         menu = false
                         clipboard.getText()?.text?.let(app::import)
@@ -218,24 +222,19 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun MenuEntry(text: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text, fontSize = 13.sp) },
-        leadingIcon = { Icon(icon, null, Modifier.size(16.dp)) },
-        onClick = onClick,
-    )
-}
+private fun MenuEntry(text: String, icon: ImageVector, danger: Boolean = false, onClick: () -> Unit) =
+    MenuItem(text, icon, danger = danger, onClick = onClick)
 
 /** Happ's search box: the magnifier on the right turns into a cross once something is typed. */
 @Composable
 private fun SearchField(query: String, modifier: Modifier, onChange: (String) -> Unit) {
     Box(modifier, contentAlignment = Alignment.CenterEnd) {
-        InlineField(query, Modifier.fillMaxWidth().height(38.dp), placeholder = tr("Введите текст для поиска", "Search")) { onChange(it) }
+        InlineField(query, Modifier.fillMaxWidth(), placeholder = tr("Введите текст для поиска", "Search")) { onChange(it) }
         Box(
-            Modifier.padding(end = 6.dp).size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = query.isNotEmpty()) { onChange("") },
+            Modifier.padding(end = 4.dp).size(24.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = query.isNotEmpty()) { onChange("") },
             contentAlignment = Alignment.Center,
         ) {
-            MorphIcon(if (query.isEmpty()) LucideIcons.Search else LucideIcons.X, null, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            MorphIcon(if (query.isEmpty()) LucideIcons.Search else LucideIcons.X, null, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -287,13 +286,8 @@ fun CopyAction(text: String, copy: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallAction(description: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClickLabel = description, onClick = onClick)
-            .pointerHoverIcon(PointerIcon.Hand),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
+private fun SmallAction(description: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) =
+    IconButtonBox(description, enabled, onClick, content)
 
 private val GroupTop = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
 private val GroupBottom = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
@@ -334,15 +328,16 @@ private fun GroupHeader(
             .clip(if (hasRows) GroupTop else CardShape)
             .background(colors.surfaceContainer),
     ) {
-        Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.heightIn(min = 52.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             // Only the arrow collapses the group, as in Happ; the header itself doesn't react.
-            Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onToggle).pointerHoverIcon(PointerIcon.Hand),
-                contentAlignment = Alignment.Center,
-            ) {
+            IconButtonBox(tr("Свернуть", "Collapse"), onClick = onToggle) {
                 MorphIcon(if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown, null, size = 16.dp, tint = colors.onSurfaceVariant)
             }
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (subscription?.pinned == true) {
                         Icon(LucideIcons.Pin, null, Modifier.size(12.dp), tint = colors.onSurfaceVariant)
@@ -374,9 +369,9 @@ private fun GroupHeader(
             }
             Box {
                 SmallAction(tr("Ещё", "More"), onClick = { menu = true }) {
-                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    Icon(LucideIcons.MoreHorizontal, null, Modifier.size(Ui.IconSize), tint = colors.onSurfaceVariant)
                 }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                AppMenu(menu, onDismiss = { menu = false }) {
                     if (subscription != null) {
                         MenuEntry(tr("Обновить", "Update"), LucideIcons.Refresh) {
                             menu = false
@@ -395,7 +390,8 @@ private fun GroupHeader(
                                 clipboard.setText(AnnotatedString(subscription.url))
                             }
                         }
-                        MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash) {
+                        MenuDivider()
+                        MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash, danger = true) {
                             menu = false
                             confirmDelete = true
                         }
@@ -444,7 +440,7 @@ private fun SubscriptionTraffic(s: Subscription, open: (String) -> Unit) {
     val used = s.upload + s.download
     if (used <= 0 && s.total <= 0 && s.expire <= 0 && s.supportUrl.isBlank()) return
     Row(
-        Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+        Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fraction = if (s.total > 0) (used.toFloat() / s.total).coerceIn(0f, 1f) else 0f
@@ -476,12 +472,12 @@ private fun SubscriptionTraffic(s: Subscription, open: (String) -> Unit) {
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
-        Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(4.dp))
-                .then(if (s.supportUrl.isNotBlank()) Modifier.clickable { open(s.supportUrl) }.pointerHoverIcon(PointerIcon.Hand) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (s.supportUrl.isNotBlank()) Icon(LucideIcons.Send, tr("Поддержка", "Support"), Modifier.size(14.dp), tint = colors.onSurface)
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (s.supportUrl.isNotBlank()) {
+                IconButtonBox(tr("Поддержка", "Support"), onClick = { open(s.supportUrl) }) {
+                    Icon(LucideIcons.Send, tr("Поддержка", "Support"), Modifier.size(14.dp), tint = colors.onSurface)
+                }
+            }
         }
     }
 }
@@ -518,6 +514,7 @@ private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
     )
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun ServerRow(
     modifier: Modifier,
@@ -532,7 +529,8 @@ private fun ServerRow(
     val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
     val (flag, name) = splitFlag(profile.name)
-    var menu by remember { mutableStateOf(false) }
+    // Right click: the context menu opens where the pointer is (as in Happ).
+    var menuAt by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val fill by animateColorAsState(
@@ -552,6 +550,9 @@ private fun ServerRow(
                 .then(if (last) Modifier.clip(GroupBottom) else Modifier)
                 .background(fill)
                 .hoverable(interaction)
+                .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed) menuAt = event.changes.first().position
+                }
                 .clickable(interactionSource = interaction, indication = null) { app.select(profile) },
         ) {
             if (bar > 0.01f) {
@@ -562,7 +563,7 @@ private fun ServerRow(
                         .background(colors.primary),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FlagBadge(flag, 22.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -582,35 +583,60 @@ private fun ServerRow(
                         exit = fadeOut(tween(120)),
                     ) { PingLabel(ping) }
                 }
-                Box {
-                    Box(
-                        Modifier.padding(horizontal = 4.dp).size(28.dp).clip(RoundedCornerShape(6.dp)).clickable { menu = true }
-                            .pointerHoverIcon(PointerIcon.Hand),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MorphIcon(if (menu) LucideIcons.ChevronDown else LucideIcons.ChevronRight, null, size = 16.dp, tint = colors.onSurfaceVariant)
-                    }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        MenuEntry(tr("Подключиться", "Connect"), LucideIcons.Power) {
-                            menu = false
-                            app.select(profile)
-                            if (!app.connection.isUp) app.connection.connect()
+                Spacer(Modifier.width(4.dp))
+                // Happ's arrow opens the server's config for editing.
+                IconButtonBox(tr("Редактировать", "Edit"), onClick = { app.editingProfile.value = profile.id }) {
+                    Icon(LucideIcons.ChevronRight, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                }
+            }
+            menuAt?.let { at ->
+                Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.x.toInt(), at.y.toInt()) }.size(1.dp)) {
+                    AppMenu(true, onDismiss = { menuAt = null }) {
+                        // The server itself on top: picking it connects.
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp)
+                                .height(36.dp)
+                                .clip(Ui.ControlShape)
+                                .border(1.dp, colors.outlineVariant, Ui.ControlShape)
+                                .clickable {
+                                    menuAt = null
+                                    app.select(profile)
+                                    if (!app.connection.isUp) app.connection.connect()
+                                }
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FlagBadge(flag, 18.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         MenuEntry(tr("Тест пинга", "Ping test"), LucideIcons.Gauge) {
-                            menu = false
+                            menuAt = null
                             app.pingProfiles(listOf(profile))
                         }
-                        profile.outbound?.let { outbound ->
+                        val outbound = profile.outbound
+                        if (outbound != null) {
                             MenuEntry(tr("Копировать ссылку", "Copy link"), LucideIcons.Link) {
-                                menu = false
+                                menuAt = null
                                 clipboard.setText(AnnotatedString(com.limcore.vpn.parser.ShareLinkEncoder.encode(profile.name, outbound)))
                             }
-                        }
-                        if (deletable) {
-                            MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash) {
-                                menu = false
-                                app.deleteProfile(profile.id)
+                        } else {
+                            MenuEntry(tr("Копировать JSON", "Copy JSON"), LucideIcons.Braces) {
+                                menuAt = null
+                                clipboard.setText(AnnotatedString(runCatching { XrayConfigBuilder.editableJson(profile) }.getOrElse { profile.xrayJson.orEmpty() }))
                             }
+                        }
+                        MenuEntry(tr("Редактировать", "Edit"), LucideIcons.Sliders) {
+                            menuAt = null
+                            app.editingProfile.value = profile.id
+                        }
+                        MenuDivider()
+                        MenuEntry(tr("Удалить", "Delete"), LucideIcons.Trash, danger = true) {
+                            menuAt = null
+                            app.deleteProfile(profile.id)
                         }
                     }
                 }
@@ -659,7 +685,7 @@ private fun ConnectionPanel(app: DesktopApp) {
             .fillMaxSize()
             .background(Brush.linearGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainerLowest))),
     ) {
-        TransportDropdown(app, mode, Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(240.dp))
+        TransportDropdown(app, mode, Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(260.dp))
 
         Column(
             Modifier.align(Alignment.Center).padding(horizontal = 24.dp).padding(bottom = 90.dp),
@@ -802,8 +828,8 @@ private fun TransportDropdown(app: DesktopApp, mode: TunnelMode, modifier: Modif
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(34.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(Ui.ControlHeight)
+                .clip(Ui.ControlShape)
                 .background(colors.surfaceContainerHighest)
                 .clickable { open = true }
                 .pointerHoverIcon(PointerIcon.Hand)
@@ -832,7 +858,7 @@ private fun TransportDropdown(app: DesktopApp, mode: TunnelMode, modifier: Modif
             }
             MorphIcon(if (open) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, size = 14.dp, tint = colors.onSurfaceVariant)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(240.dp)) {
+        AppMenu(open, onDismiss = { open = false }, modifier = Modifier.width(260.dp)) {
             TransportItem(tr("Прокси", "Proxy"), mode.setsSystemProxy) {
                 app.setTunnelMode(TunnelMode.of(mode.usesTun, !mode.setsSystemProxy))
             }
@@ -840,7 +866,7 @@ private fun TransportDropdown(app: DesktopApp, mode: TunnelMode, modifier: Modif
                 "TUN",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 23.dp, top = 8.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 23.dp, top = 6.dp, bottom = 2.dp),
             )
             TUN_PROVIDERS.forEach { provider ->
                 TransportItem(provider, mode.usesTun) { app.setTunnelMode(TunnelMode.of(!mode.usesTun, mode.setsSystemProxy)) }
@@ -854,27 +880,7 @@ private fun TransportDropdown(app: DesktopApp, mode: TunnelMode, modifier: Modif
 }
 
 @Composable
-private fun TransportItem(text: String, on: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (on) colors.surfaceContainerHighest else Color.Transparent, tween(160))
-    val bar by animateColorAsState(if (on) colors.primary else Color.Transparent, tween(160))
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(fill)
-            .clickable(onClick = onClick)
-            .pointerHoverIcon(PointerIcon.Hand)
-            .heightIn(min = 34.dp)
-            .padding(start = 4.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(bar))
-        Spacer(Modifier.width(10.dp))
-        Text(text, fontSize = 13.sp, color = if (on) colors.onSurface else colors.onSurfaceVariant)
-    }
-}
+private fun TransportItem(text: String, on: Boolean, onClick: () -> Unit) = MenuItem(text, selected = on, onClick = onClick)
 
 @Composable
 private fun SpeedLabel(icon: ImageVector, text: String) {

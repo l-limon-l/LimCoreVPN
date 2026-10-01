@@ -290,6 +290,23 @@ class DesktopApp(val autostarted: Boolean) {
 
     fun deleteProfile(id: String) = repository.deleteProfile(id)
 
+    /** The server whose config is open in Happ's "Редактирование конфигурации сервера" window. */
+    val editingProfile = MutableStateFlow<String?>(null)
+
+    /** Saves an edited server once Xray accepts its config; returns an error message or null. */
+    suspend fun saveProfileJson(profileId: String, name: String, configJson: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val adapted = com.limcore.vpn.xray.XrayConfigBuilder.adaptJson(configJson, com.limcore.vpn.xray.LocalInbound.Socks(1, "check", "check"))
+            CoreClient.check(adapted)
+            repository.saveProfile(profileId, name, configJson)
+            AppLog.i("server $name edited", AppLog.Tag.UI)
+            if (repository.data.value.selectedProfileId == profileId) connection.reconnectIfActive()
+            null
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
+    }
+
     fun updateSubscription(id: String, change: (Subscription) -> Subscription) = repository.updateSubscription(id, change)
 
     private val testing = mutableSetOf<String>()

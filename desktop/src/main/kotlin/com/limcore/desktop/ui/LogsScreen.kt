@@ -112,59 +112,33 @@ fun LogsScreen(app: DesktopApp) {
             Spacer(Modifier.width(6.dp))
             Box {
                 IconAction(LucideIcons.MoreHorizontal, tr("Ещё", "More")) { menu = true }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Создать отчёт", "Create a report")) },
-                        leadingIcon = { Icon(LucideIcons.FileDown, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            app.createReport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Копировать", "Copy")) },
-                        leadingIcon = { Icon(LucideIcons.Copy, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            clipboard.setText(AnnotatedString(lines.joinToString("\n")))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Очистить логи", "Clear logs")) },
-                        leadingIcon = { Icon(LucideIcons.Trash, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            AppLog.clear()
-                            listOf("xray-error.log", "xray-access.log").forEach { runCatching { File(CoreClient.logsDir, it).writeText("") } }
-                            clearTick++
-                        },
-                    )
-                    // How much Xray writes to the core and access logs (was in Advanced settings).
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant)
-                    Text(
-                        tr("Уровень логов ядра", "Core log level"),
-                        fontSize = 12.sp,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                AppMenu(menu, onDismiss = { menu = false }) {
+                    MenuItem(tr("Создать отчёт", "Create a report"), LucideIcons.FileDown) {
+                        menu = false
+                        app.createReport()
+                    }
+                    MenuItem(tr("Копировать", "Copy"), LucideIcons.Copy) {
+                        menu = false
+                        clipboard.setText(AnnotatedString(lines.joinToString("\n")))
+                    }
+                    MenuItem(tr("Очистить логи", "Clear logs"), LucideIcons.Trash, danger = true) {
+                        menu = false
+                        AppLog.clear()
+                        listOf("xray-error.log", "xray-access.log").forEach { runCatching { File(CoreClient.logsDir, it).writeText("") } }
+                        clearTick++
+                    }
+                    // How much Xray writes to the core and access logs.
+                    MenuDivider()
+                    MenuLabel(tr("Уровень логов ядра", "Core log level"))
                     val level = app.settings.coreLogLevel.collect()
                     AppSettings.LOG_LEVELS.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option, fontSize = 13.sp) },
-                            leadingIcon = {
-                                Box(
-                                    Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp))
-                                        .background(if (option == level) colors.primary else Color.Transparent),
-                                )
-                            },
-                            onClick = {
-                                menu = false
-                                if (option != level) {
-                                    app.settings.coreLogLevel.set(option)
-                                    app.connection.reconnectIfActive()
-                                }
-                            },
-                        )
+                        MenuItem(option, selected = option == level) {
+                            menu = false
+                            if (option != level) {
+                                app.settings.coreLogLevel.set(option)
+                                app.connection.reconnectIfActive()
+                            }
+                        }
                     }
                 }
             }

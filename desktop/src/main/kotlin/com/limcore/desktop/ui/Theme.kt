@@ -111,6 +111,12 @@ fun LimCoreTheme(mode: ThemeMode, language: AppLanguage, scale: Float, content: 
             LocalDensity provides Density(density.density * scale, density.fontScale),
             LocalPingColors provides if (dark) PingDark else PingLight,
             LocalRussian provides isRussian(language),
+            // Right-click menus of text fields (copy, paste, select all) in the theme's colours.
+            androidx.compose.foundation.LocalContextMenuRepresentation provides androidx.compose.foundation.DefaultContextMenuRepresentation(
+                backgroundColor = scheme.surfaceContainerHigh,
+                textColor = scheme.onSurface,
+                itemHoverColor = scheme.onSurface.copy(alpha = 0.08f),
+            ),
             content = content,
         )
     }

@@ -319,15 +319,15 @@ private fun PerAppSettings(app: DesktopApp, back: () -> Unit) {
         SectionLabel(tr("Выбранные приложения", "Chosen apps")) {
             Box {
                 IconAction(LucideIcons.MoreHorizontal, tr("Добавить", "Add")) { menu = true }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(tr("Из списка процессов", "From running processes")) }, onClick = {
+                com.limcore.desktop.ui.AppMenu(menu, onDismiss = { menu = false }) {
+                    com.limcore.desktop.ui.MenuItem(tr("Из списка процессов", "From running processes"), LucideIcons.Activity) {
                         menu = false
                         picking = true
-                    })
-                    DropdownMenuItem(text = { Text(tr("Выбрать…", "Choose…")) }, onClick = {
+                    }
+                    com.limcore.desktop.ui.MenuItem(tr("Выбрать…", "Choose…"), LucideIcons.FileText) {
                         menu = false
                         chooseExe()?.let { s.perAppPackages.set(s.perAppPackages.value + it); reconnect() }
-                    })
+                    }
                 }
             }
         }

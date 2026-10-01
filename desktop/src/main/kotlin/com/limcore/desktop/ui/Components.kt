@@ -62,6 +62,23 @@ import com.limcore.desktop.ui.morph.MorphIcon
 
 val CardShape = RoundedCornerShape(8.dp)
 
+/** One set of sizes for every screen, so rows, fields and buttons line up. */
+object Ui {
+    /** A settings row without a subtitle; controls inside it are centred. */
+    val RowHeight = 48.dp
+
+    /** Text fields, combo boxes and number boxes inside rows. */
+    val ControlHeight = 32.dp
+    val ControlShape = RoundedCornerShape(6.dp)
+
+    /** Square icon-only buttons and the icon in them. */
+    val IconButton = 32.dp
+    val IconSize = 18.dp
+
+    /** Big buttons (dialogs, empty states, ping). */
+    val ButtonHeight = 36.dp
+}
+
 /** A settings page: its title (with the parent as a breadcrumb, as in Happ) above scrolling content. */
 @Composable
 fun Page(
@@ -148,7 +165,7 @@ private fun SettingRow(onClick: (() -> Unit)?, content: @Composable RowScope.() 
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
+            .heightIn(min = Ui.RowHeight)
             .background(
                 androidx.compose.animation.animateColorAsState(
                     if (hovered && onClick != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
@@ -157,7 +174,7 @@ private fun SettingRow(onClick: (() -> Unit)?, content: @Composable RowScope.() 
             )
             .hoverable(interaction)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -248,10 +265,11 @@ fun <T> Dropdown(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(34.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(Ui.ControlHeight)
+                .clip(Ui.ControlShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (enabled) 1f else 0.5f))
                 .clickable(enabled = enabled) { open = true }
+                .pointerHoverIcon(PointerIcon.Hand)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -265,22 +283,12 @@ fun <T> Dropdown(
             )
             MorphIcon(if (open) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppMenu(open, onDismiss = { open = false }, modifier = Modifier.widthIn(min = 160.dp)) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(label(option), fontSize = 13.sp) },
-                    leadingIcon = {
-                        Box(
-                            Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp))
-                                .background(if (option == selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent),
-                        )
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    onClick = {
-                        open = false
-                        onSelect(option)
-                    },
-                )
+                MenuItem(label(option), selected = option == selected) {
+                    open = false
+                    onSelect(option)
+                }
             }
         }
     }
@@ -330,11 +338,11 @@ fun InlineField(
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
         modifier = if (bare) {
-            modifier.height(34.dp)
+            modifier.height(Ui.ControlHeight)
         } else {
             modifier
-                .height(34.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(Ui.ControlHeight)
+                .clip(Ui.ControlShape)
                 .background(colors.surfaceContainerLowest)
                 .border(1.dp, colors.outlineVariant, RoundedCornerShape(6.dp))
         },
@@ -353,7 +361,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(38.dp).pointerHoverIcon(PointerIcon.Hand),
+        modifier = modifier.height(Ui.ButtonHeight).pointerHoverIcon(PointerIcon.Hand),
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 22.dp),
         colors = ButtonDefaults.buttonColors(),
@@ -370,7 +378,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
         modifier
-            .height(38.dp)
+            .height(Ui.ButtonHeight)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(8.dp))
@@ -390,22 +398,114 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVect
 
 @Composable
 fun IconAction(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .pointerHoverIcon(PointerIcon.Hand),
-        contentAlignment = Alignment.Center,
-    ) {
+    IconButtonBox(description, enabled, onClick) {
         Icon(
             icon,
             description,
-            Modifier.size(18.dp),
+            Modifier.size(Ui.IconSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f),
         )
     }
 }
+
+/** The square, hover-tinted frame every icon-only button uses. */
+@Composable
+fun IconButtonBox(description: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val fill by androidx.compose.animation.animateColorAsState(
+        if (hovered && enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent,
+        androidx.compose.animation.core.tween(120),
+    )
+    Box(
+        Modifier
+            .size(Ui.IconButton)
+            .clip(Ui.ControlShape)
+            .background(fill)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClickLabel = description, onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/**
+ * The app's context menus: a compact card with 32 dp rows, icons on one line, a hover tint
+ * and destructive items in red. Every "⋯" and right-click menu uses it.
+ */
+@Composable
+fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = modifier.widthIn(min = 180.dp).padding(horizontal = 4.dp),
+        shape = RoundedCornerShape(10.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
+        content = content,
+    )
+}
+
+@Composable
+fun MenuItem(
+    text: String,
+    icon: ImageVector? = null,
+    danger: Boolean = false,
+    /** For choices: an accent bar marks the current one (in place of an icon). */
+    selected: Boolean? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val fill by androidx.compose.animation.animateColorAsState(
+        if (hovered && enabled) colors.onSurface.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent,
+        androidx.compose.animation.core.tween(100),
+    )
+    val content = when {
+        !enabled -> colors.onSurface.copy(alpha = 0.38f)
+        danger -> colors.error
+        else -> colors.onSurface
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(Ui.ControlShape)
+            .background(fill)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            selected != null -> Box(
+                Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (selected) colors.primary else androidx.compose.ui.graphics.Color.Transparent),
+            )
+            icon != null -> Icon(icon, null, Modifier.size(16.dp), tint = if (danger || !enabled) content else colors.onSurfaceVariant)
+        }
+        if (selected != null || icon != null) Spacer(Modifier.width(10.dp))
+        Text(text, fontSize = 13.sp, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A thin line between groups of menu items. */
+@Composable
+fun MenuDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+/** A small caption above a group of menu items. */
+@Composable
+fun MenuLabel(text: String) = Text(
+    text,
+    fontSize = 11.sp,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp),
+)
 
 @Composable
 fun TextAction(text: String, onClick: () -> Unit) {
@@ -421,10 +521,10 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, enabled
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
+            .heightIn(min = Ui.RowHeight)
             .background(colors.surfaceContainer)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A ring that fills from the middle when chosen.
@@ -455,8 +555,8 @@ fun NumberRow(title: String, value: Int, range: IntRange, subtitle: String? = nu
         RowTitle(title, subtitle, Modifier.weight(1f), enabled = enabled)
         Row(
             Modifier
-                .height(34.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(Ui.ControlHeight)
+                .clip(Ui.ControlShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)),
             verticalAlignment = Alignment.CenterVertically,

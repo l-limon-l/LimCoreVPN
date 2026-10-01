@@ -134,6 +134,8 @@ fun MainWindowContent(app: DesktopApp) {
             }
         }
 
+        ServerEditorDialog(app)
+
         AddConfigDialog(
             visible = adding,
             onDismiss = { adding = false },

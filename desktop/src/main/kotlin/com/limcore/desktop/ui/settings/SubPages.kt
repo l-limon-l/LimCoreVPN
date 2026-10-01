@@ -71,15 +71,11 @@ fun RoutingSettings(app: DesktopApp, back: () -> Unit) {
         SectionLabel(tr("Правила маршрутизации", "Routing rules")) {
             Box {
                 IconAction(LucideIcons.MoreHorizontal, tr("Ещё", "More")) { menu = true }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Импортировать профиль из буфера обмена", "Import a profile from the clipboard")) },
-                        leadingIcon = { Icon(LucideIcons.RouteImport, null, Modifier.size(16.dp)) },
-                        onClick = {
-                            menu = false
-                            importClipboard()
-                        },
-                    )
+                com.limcore.desktop.ui.AppMenu(menu, onDismiss = { menu = false }) {
+                    com.limcore.desktop.ui.MenuItem(tr("Импортировать профиль из буфера обмена", "Import a profile from the clipboard"), LucideIcons.RouteImport) {
+                        menu = false
+                        importClipboard()
+                    }
                 }
             }
         }
