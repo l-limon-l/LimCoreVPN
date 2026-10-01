@@ -50,10 +50,10 @@ class Pinger(private val settings: AppSettings, private val options: ConnectionO
                     val (host, port) = XrayConfigBuilder.serverOf(profile, member) ?: error("no server address")
                     if (type == PingType.TCP) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
                 }
-            }.also { AppLog.i("delay ($type) $label: $it ms") }
+            }.also { AppLog.i("$type $label: $it ms", AppLog.Tag.PING) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            AppLog.e("delay test ($type) $label", e)
+            AppLog.e("$type $label", e, AppLog.Tag.PING)
             FAILED
         }
     }

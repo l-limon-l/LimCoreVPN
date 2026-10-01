@@ -59,7 +59,7 @@ object SystemProxy {
         // A PAC script would take precedence over the manual proxy.
         if (readString("AutoConfigURL") != null) Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, KEY, "AutoConfigURL")
         notifyChanged()
-        AppLog.i("system proxy set to 127.0.0.1:$httpPort")
+        AppLog.i("system proxy set to 127.0.0.1:$httpPort, bypass: ${bypass.size} entries", AppLog.Tag.PROXY)
     }
 
     /** Puts back what was there before [enable], if anything was changed. */
@@ -73,9 +73,9 @@ object SystemProxy {
             writeOrDelete("ProxyOverride", backup.override)
             writeOrDelete("AutoConfigURL", backup.autoConfigUrl)
             notifyChanged()
-            AppLog.i("system proxy restored")
+            AppLog.i("system proxy restored (enabled=${backup.enabled}, server=${backup.server ?: "-"})", AppLog.Tag.PROXY)
         } catch (e: Exception) {
-            AppLog.e("restoring system proxy", e)
+            AppLog.e("restoring system proxy", e, AppLog.Tag.PROXY)
             runCatching {
                 Advapi32Util.registrySetIntValue(WinReg.HKEY_CURRENT_USER, KEY, "ProxyEnable", 0)
                 notifyChanged()
@@ -117,6 +117,6 @@ object SystemProxy {
         runCatching {
             wininet.InternetSetOptionW(null, INTERNET_OPTION_SETTINGS_CHANGED, null, 0)
             wininet.InternetSetOptionW(null, INTERNET_OPTION_REFRESH, null, 0)
-        }.onFailure { AppLog.e("InternetSetOption", it) }
+        }.onFailure { AppLog.e("InternetSetOption", it, AppLog.Tag.PROXY) }
     }
 }

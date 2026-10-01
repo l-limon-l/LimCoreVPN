@@ -86,17 +86,25 @@ class DesktopApp(val autostarted: Boolean) {
         Platform.appVersion = APP_VERSION
         repository.defaults = options::subscriptionDefaults
         repository.onProviderHeaders = { subscription, meta, first ->
+            val known = meta.headers.keys.map { it.lowercase() }.filter { it in PROVIDER_HEADERS_LOGGED }
+            if (known.isNotEmpty()) AppLog.i("${subscription.title}: provider headers ${known.sorted().joinToString(", ")}", AppLog.Tag.SUBSCRIPTION)
             if (options.applyProviderHeaders(subscription, meta, first)) connection.reconnectIfActive()
         }
-        options.onRoutingProfileChanged = { AppLog.i("routing profile ${it.name} updated") }
+        options.onRoutingProfileChanged = { AppLog.i("routing profile ${it.name} updated", AppLog.Tag.SUBSCRIPTION) }
         connection.serviceOutdated = { _serviceState.value == ServiceManager.State.NEEDS_UPDATE }
         syncConnectionMode()
     }
 
     /** Called once the window is up. */
     fun start() {
-        AppLog.i("LimCore $APP_VERSION, ${if (WindowsSystem.isAdmin) "administrator" else "user"}")
-        AppLog.i("HWID: ${realDevice.hwid}  X_Device_OS: ${realDevice.os}  X_Ver_OS: ${realDevice.osVersion}  X_Device_model: ${realDevice.model}")
+        AppLog.i("LimCore $APP_VERSION, ${if (WindowsSystem.isAdmin) "administrator" else "user"}, Java ${System.getProperty("java.version")}", AppLog.Tag.INIT)
+        AppLog.i("HWID: ${realDevice.hwid}", AppLog.Tag.INIT)
+        AppLog.i("X_Device_OS: ${realDevice.os}", AppLog.Tag.INIT)
+        AppLog.i("X_Ver_OS: ${realDevice.osVersion}", AppLog.Tag.INIT)
+        AppLog.i("X_Device_model: ${realDevice.model}", AppLog.Tag.INIT)
+        AppLog.i("X_Device_Locale: ${java.util.Locale.getDefault().country}", AppLog.Tag.INIT)
+        AppLog.i("data folder: ${AppPaths.dataDir}", AppLog.Tag.INIT)
+        repository.data.value.let { AppLog.i("loaded ${it.subscriptions.size} subscriptions, ${it.profiles.size} servers", AppLog.Tag.SUBSCRIPTION) }
         // Left over from a crash while connected: give the user their proxy settings back.
         if (SystemProxy.hasStaleBackup) SystemProxy.restore()
         scope.launch {
@@ -108,8 +116,8 @@ class DesktopApp(val autostarted: Boolean) {
                 runCatching { CoreClient.stop() }
             }
             runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
-                .onSuccess { AppLog.i("core: Xray ${CoreClient.xrayVersion}") }
-                .onFailure { AppLog.e("core", it) }
+                .onSuccess { AppLog.i("Xray ${CoreClient.xrayVersion}, assets ${AppPaths.coreDir}", AppLog.Tag.CORE) }
+                .onFailure { AppLog.e("core setup", it, AppLog.Tag.CORE) }
             updateOnStart()
             if (settings.pingOnOpen.value) pingAll()
             val reconnect = autostarted && settings.autostart.value && settings.wasConnected.value
@@ -144,7 +152,7 @@ class DesktopApp(val autostarted: Boolean) {
             }
             CoreClient.useService(true)
             runCatching { CoreClient.setup(AppPaths.coreDir.absolutePath) }
-            AppLog.i("LimCore service installed")
+            AppLog.i("service installed and reachable", AppLog.Tag.SERVICE)
             showMessage("Служба LimCore установлена")
             if (connectAfter || wasUp) connection.connect()
         } finally {
@@ -234,10 +242,36 @@ class DesktopApp(val autostarted: Boolean) {
         return true
     }
 
-    fun refresh(subscriptionId: String) = launchWithErrors {
+    /** A subscription from the add window, with its options (name, hidden settings, insecure TLS). */
+    fun addSubscription(url: String, options: Subscription) = launchWithErrors {
+        AppLog.i("adding subscription ${hostOf(url)}", AppLog.Tag.SUBSCRIPTION)
+        val subscription = repository.addSubscription(url, options)
+        val count = repository.data.value.profiles.count { it.subscriptionId == subscription.id }
+        AppLog.i("subscription ${subscription.title}: $count servers", AppLog.Tag.SUBSCRIPTION)
+        showMessage("Добавлено серверов: $count")
+        pingGroup(subscription.id)
+    }
+
+    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/')
+
+    private fun gb(bytes: Long) = "%.1f GB".format(java.util.Locale.ROOT, bytes / 1_073_741_824.0)
+
+    fun refresh(subscriptionId: String) = scope.launch {
+        val before = repository.data.value.subscriptions.firstOrNull { it.id == subscriptionId } ?: return@launch
         _refreshing.update { it + subscriptionId }
+        AppLog.i("updating ${before.title}", AppLog.Tag.SUBSCRIPTION)
         try {
-            repository.refresh(subscriptionId)
+            val updated = repository.refresh(subscriptionId)
+            val count = repository.data.value.profiles.count { it.subscriptionId == subscriptionId }
+            val traffic = if (updated.total > 0 || updated.upload + updated.download > 0) {
+                ", traffic ${gb(updated.upload + updated.download)} of ${if (updated.total > 0) gb(updated.total) else "∞"}"
+            } else {
+                ""
+            }
+            AppLog.i("${updated.title}: $count servers$traffic, next update in ${updated.updateIntervalHours.takeIf { it > 0 } ?: "?"} h", AppLog.Tag.SUBSCRIPTION)
+        } catch (e: Exception) {
+            AppLog.e("${before.title} not updated", e, AppLog.Tag.SUBSCRIPTION)
+            showMessage(e.message ?: e.toString())
         } finally {
             _refreshing.update { it - subscriptionId }
         }
@@ -304,6 +338,13 @@ class DesktopApp(val autostarted: Boolean) {
         }
     }
 
+    /** Ctrl+R: logs and a summary in a zip in Downloads, shown in Explorer. */
+    fun createReport() = launchWithErrors {
+        val file = withContext(Dispatchers.IO) { com.limcore.desktop.core.Report.create(this@DesktopApp) }
+        showMessage("Отчёт сохранён: ${file.name}")
+        runCatching { ProcessBuilder("explorer.exe", "/select,", file.absolutePath).start() }
+    }
+
     /** Before the process exits. */
     fun shutdown() {
         connection.shutdown()
@@ -314,5 +355,11 @@ class DesktopApp(val autostarted: Boolean) {
     companion object {
         const val APP_VERSION = "1.0.0"
         const val MANUAL_GROUP = "manual"
+
+        /** Response headers worth noting in the subscription log (their names, not values). */
+        private val PROVIDER_HEADERS_LOGGED = setOf(
+            "profile-title", "subscription-userinfo", "profile-update-interval", "support-url", "profile-web-page-url",
+            "announce", "routing", "hide-settings", "ping-type", "fragmentation-enable", "mux-enable", "new-url", "fallback-url",
+        )
     }
 }

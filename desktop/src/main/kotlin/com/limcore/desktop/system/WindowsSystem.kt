@@ -45,7 +45,7 @@ object WindowsSystem {
         val params = (args + extraArgs).joinToString(" ") { quote(it) }
         val result = shell.ShellExecuteW(null, WString("runas"), WString(command), WString(params), WString(File(".").absolutePath), SW_SHOWNORMAL)
         val code = result?.let(Pointer::nativeValue) ?: 0
-        AppLog.i("relaunch as administrator: $code")
+        AppLog.i("relaunch as administrator: $code", AppLog.Tag.INIT)
         return code > 32
     }
 
@@ -61,7 +61,7 @@ object WindowsSystem {
                 } else if (launchAtLogin) {
                     Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)
                 }
-            }.onFailure { AppLog.e("autostart", it) }
+            }.onFailure { AppLog.e("autostart", it, AppLog.Tag.INIT) }
         }
 
     /** Registers limcore:// links for the current user so they open this app. */
@@ -73,7 +73,7 @@ object WindowsSystem {
             Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, root, "", "URL:LimCore")
             Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, root, "URL Protocol", "")
             Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, "$root\\shell\\open\\command", "", "\"$exe\" \"%1\"")
-        }.onFailure { AppLog.e("url scheme", it) }
+        }.onFailure { AppLog.e("url scheme", it, AppLog.Tag.INIT) }
     }
 
     private interface Dwm : StdCallLibrary {

@@ -81,8 +81,14 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 	serviceMode = true
 	serviceLogDir = filepath.Join(dataDir(), "logs")
 	_ = os.MkdirAll(serviceLogDir, 0o755)
+	openServiceLog(serviceLogDir)
+	logf("service started: %s, Xray %s", exe, libcore.XrayVersion())
 
-	go servePipe(pipeName)
+	go func() {
+		if err := servePipe(pipeName); err != nil {
+			logf("pipe %s: %v", pipeName, err)
+		}
+	}()
 	go watchdog()
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for req := range requests {
@@ -91,6 +97,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			status <- req.CurrentStatus
 		case svc.Stop, svc.Shutdown:
 			status <- svc.Status{State: svc.StopPending}
+			logf("service stopping (%v)", req.Cmd)
 			_ = libcore.Stop()
 			return false, 0
 		}
@@ -102,6 +109,7 @@ func watchdog() {
 	for range time.Tick(5 * time.Second) {
 		idle := time.Since(time.Unix(0, lastRequest.Load()))
 		if libcore.IsRunning() && idle > watchdogTimeout {
+			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
 			_ = libcore.Stop()
 		}
 	}
@@ -160,8 +168,20 @@ func serveConnection(h windows.Handle) {
 	var resp response
 	if err := json.Unmarshal(line, &req); err != nil {
 		resp = response{ID: -1, Error: "bad request: " + err.Error()}
+		logf("bad request: %v", err)
 	} else {
 		resp = handle(req)
+		// Stats come every second and delay tests by the dozen: only what changes the state.
+		switch {
+		case req.Method == "start" || req.Method == "stop":
+			if resp.Error != "" {
+				logf("%s: %s", req.Method, resp.Error)
+			} else {
+				logf("%s: ok", req.Method)
+			}
+		case resp.Error != "" && req.Method != "delay":
+			logf("%s: %s", req.Method, resp.Error)
+		}
 	}
 	out, _ := json.Marshal(resp)
 	_, _ = f.Write(append(out, '\n'))
@@ -169,7 +189,16 @@ func serveConnection(h windows.Handle) {
 
 // install copies the core files from srcDir into installDir and (re)registers the service
 // to start with Windows. Needs administrator rights.
-func install(srcDir string) error {
+func install(srcDir string) (err error) {
+	_ = os.MkdirAll(filepath.Join(dataDir(), "logs"), 0o755)
+	openServiceLog(filepath.Join(dataDir(), "logs"))
+	defer func() {
+		if err != nil {
+			logf("install from %s failed: %v", srcDir, err)
+		} else {
+			logf("installed from %s into %s", srcDir, installDir())
+		}
+	}()
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -222,6 +251,8 @@ func install(srcDir string) error {
 }
 
 func uninstall() error {
+	openServiceLog(filepath.Join(dataDir(), "logs"))
+	logf("uninstalling")
 	m, err := mgr.Connect()
 	if err != nil {
 		return err

@@ -108,7 +108,7 @@ object ServiceManager {
             nShow = 0
         }
         if (!shell.ShellExecuteExW(info)) {
-            AppLog.e("service $args: not started (UAC declined?)")
+            AppLog.e("$args: not started (UAC declined?)", tag = AppLog.Tag.SERVICE)
             return false
         }
         val process = info.hProcess ?: return false
@@ -116,7 +116,7 @@ object ServiceManager {
             Kernel32.INSTANCE.WaitForSingleObject(process, WinBase.INFINITE)
             val code = IntByReference()
             Kernel32.INSTANCE.GetExitCodeProcess(process, code)
-            AppLog.i("service $args: exit ${code.value}")
+            AppLog.i("$args: exit code ${code.value}", AppLog.Tag.SERVICE)
             return code.value == 0
         } finally {
             Kernel32.INSTANCE.CloseHandle(process)

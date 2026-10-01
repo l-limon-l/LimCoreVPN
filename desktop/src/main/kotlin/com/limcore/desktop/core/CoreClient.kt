@@ -44,7 +44,7 @@ object CoreClient {
         if (enabled == viaService) return
         if (enabled) shutdown()
         viaService = enabled
-        AppLog.i(if (enabled) "core: using LimCore service" else "core: using a child process")
+        AppLog.i(if (enabled) "using the LimCore service" else "using a child process", AppLog.Tag.CORE)
     }
 
     /** Where the running core writes Xray's logs (the service has its own folder). */
@@ -71,7 +71,7 @@ object CoreClient {
         process = p
         writer = p.outputStream.bufferedWriter(Charsets.UTF_8)
         thread(name = "core-reader", isDaemon = true) { readLoop(p) }
-        AppLog.i("core started (pid ${p.pid()})")
+        AppLog.i("core process started (pid ${p.pid()})", AppLog.Tag.CORE)
         return writer!!
     }
 
@@ -87,7 +87,7 @@ object CoreClient {
             }
         } catch (_: Exception) {
         }
-        AppLog.i("core exited (${runCatching { p.waitFor() }.getOrNull()})")
+        AppLog.i("core process exited (${runCatching { p.waitFor() }.getOrNull()})", AppLog.Tag.CORE)
         // Everything still waiting belongs to the dead process.
         pending.keys.toList().forEach { id -> pending.remove(id)?.completeExceptionally(CoreException("core exited")) }
     }

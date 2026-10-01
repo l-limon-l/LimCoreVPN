@@ -11,6 +11,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -83,6 +88,15 @@ fun main(args: Array<String>) {
             state = windowState,
             title = "LimCore ${DesktopApp.APP_VERSION}",
             icon = TintedPainter(rememberVectorPainter(LucideIcons.Shield), Color(0xFF9E9E9E)),
+            onPreviewKeyEvent = {
+                // Ctrl+R: a support report, as in Happ.
+                if (it.type == KeyEventType.KeyDown && it.isCtrlPressed && it.key == Key.R) {
+                    app.createReport()
+                    true
+                } else {
+                    false
+                }
+            },
         ) {
             window.minimumSize = java.awt.Dimension(900, 600)
             LaunchedEffect(showRequests) {
@@ -98,5 +112,5 @@ fun main(args: Array<String>) {
             }
         }
     }
-    AppLog.i("exit")
+    AppLog.i("exit", AppLog.Tag.INIT)
 }

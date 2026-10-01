@@ -113,11 +113,13 @@ class ConnectionManager(
         // A TUN needs administrator rights: the LimCore service has them; without it only an
         // elevated app can run one itself.
         if (mode == TunnelMode.TUN && !CoreClient.viaService && !WindowsSystem.isAdmin) {
+            AppLog.i("TUN needs the LimCore service (not installed, app not elevated)", AppLog.Tag.TUN)
             _status.value = ConnectionStatus(error = ERROR_NEEDS_SERVICE)
             return
         }
         // An old service may not understand what this app sends; it's updated with one UAC prompt.
         if (CoreClient.viaService && serviceOutdated()) {
+            AppLog.i("the installed service is older than the app's core", AppLog.Tag.SERVICE)
             _status.value = ConnectionStatus(error = ERROR_SERVICE_OUTDATED)
             return
         }
@@ -137,10 +139,18 @@ class ConnectionManager(
             }
             settings.wasConnected.set(true)
             _status.value = ConnectionStatus(ConnectionState.CONNECTED, profile.name, mode, since = System.currentTimeMillis())
-            AppLog.i("connected to ${profile.name} ($mode)")
+            AppLog.i("connected to ${profile.name}: $mode via ${if (CoreClient.viaService) "service" else "child process"}", AppLog.Tag.CORE)
+            if (mode == TunnelMode.TUN) {
+                val routes = settings.excludedRoutes.value.lines().count { it.isNotBlank() }
+                AppLog.i(
+                    "adapter $TUN_NAME, DNS ${settings.vpnDns.value}, MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
+                        "${settings.ipMode.value}, excluded routes: $routes",
+                    AppLog.Tag.TUN,
+                )
+            }
             startStats(config)
         } catch (e: Exception) {
-            AppLog.e("connect ${profile.name}", e)
+            AppLog.e("connect ${profile.name} ($mode)", e, if (mode == TunnelMode.TUN) AppLog.Tag.TUN else AppLog.Tag.CORE)
             runCatching { CoreClient.stop() }
             _status.value = ConnectionStatus(error = e.message ?: e.toString())
         }
@@ -154,12 +164,12 @@ class ConnectionManager(
             SystemProxy.restore()
             systemProxySet = false
         }
-        runCatching { CoreClient.stop() }.onFailure { AppLog.e("stop core", it) }
+        runCatching { CoreClient.stop() }.onFailure { AppLog.e("stop core", it, AppLog.Tag.CORE) }
         settings.wasConnected.set(false)
         trafficStats.flush()
         _status.value = ConnectionStatus()
         _traffic.value = LiveTraffic()
-        AppLog.i("disconnected")
+        AppLog.i("disconnected", AppLog.Tag.CORE)
     }
 
     /** On app exit: the system proxy must not keep pointing at a core that is gone. */
@@ -288,7 +298,7 @@ class ConnectionManager(
                 last = stats
                 lastTime = now
                 if (!stats.running) {
-                    AppLog.e("core stopped unexpectedly")
+                    AppLog.e("core stopped unexpectedly", tag = AppLog.Tag.CORE)
                     disconnect()
                     break
                 }

@@ -71,17 +71,21 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Top-level sections of the navigation rail, top to bottom as in Happ. */
-enum class Section { ADD, SERVERS, SETTINGS, STATISTICS, LOGS, ABOUT }
+enum class Section { SERVERS, SETTINGS, STATISTICS, LOGS, ABOUT }
 
 @Composable
 fun MainWindowContent(app: DesktopApp) {
-    val data by app.repository.data.collectAsState()
-    val onboarded by app.desktop.onboarded.state.collectAsState()
-    val firstRun = !onboarded && data.profiles.isEmpty() && data.subscriptions.isEmpty()
-    var section by remember { mutableStateOf(if (firstRun) Section.ADD else Section.SERVERS) }
+    // The full-window "paste" card greets only the very first launch; it's marked as seen at
+    // once, so a later start without servers opens the app itself.
+    var onboarding by remember {
+        val data = app.repository.data.value
+        mutableStateOf(!app.desktop.onboarded.value && data.profiles.isEmpty() && data.subscriptions.isEmpty())
+    }
+    LaunchedEffect(Unit) { if (onboarding) app.desktop.onboarded.set(true) }
+    var section by remember { mutableStateOf(Section.SERVERS) }
     var settingsRoute by remember { mutableStateOf<SettingsRoute>(SettingsRoute.Main) }
+    var adding by remember { mutableStateOf(false) }
     val message by app.message.collectAsState()
-    val onboarding = section == Section.ADD && firstRun
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Leaving the first-run card: it recedes while the app surfaces behind it.
@@ -97,17 +101,13 @@ fun MainWindowContent(app: DesktopApp) {
                 AddScreen(
                     onSubmit = {
                         app.import(it)
-                        app.desktop.onboarded.set(true)
-                        section = Section.SERVERS
+                        onboarding = false
                     },
-                    onSkip = {
-                        app.desktop.onboarded.set(true)
-                        section = Section.SERVERS
-                    },
+                    onSkip = { onboarding = false },
                 )
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    NavigationRail(app, section) {
+                    NavigationRail(app, section, onAdd = { adding = true }) {
                         if (it == Section.SETTINGS && section == Section.SETTINGS) settingsRoute = SettingsRoute.Main
                         section = it
                     }
@@ -117,14 +117,7 @@ fun MainWindowContent(app: DesktopApp) {
                             transitionSpec = { sectionTransition(if (targetState.ordinal > initialState.ordinal) 1 else -1) },
                         ) { current ->
                             when (current) {
-                                Section.ADD -> AddScreen(
-                                    onSubmit = {
-                                        app.import(it)
-                                        section = Section.SERVERS
-                                    },
-                                    onSkip = null,
-                                )
-                                Section.SERVERS -> ServersScreen(app, onAdd = { section = Section.ADD })
+                                Section.SERVERS -> ServersScreen(app, onAdd = { adding = true })
                                 Section.SETTINGS -> SettingsScreen(app, settingsRoute) { settingsRoute = it }
                                 Section.STATISTICS -> StatisticsScreen(app)
                                 Section.LOGS -> LogsScreen(app)
@@ -135,6 +128,21 @@ fun MainWindowContent(app: DesktopApp) {
                 }
             }
         }
+
+        AddConfigDialog(
+            visible = adding,
+            onDismiss = { adding = false },
+            onAddSubscription = { url, options ->
+                adding = false
+                section = Section.SERVERS
+                app.addSubscription(url, options)
+            },
+            onAddConfig = { text ->
+                adding = false
+                section = Section.SERVERS
+                app.import(text)
+            },
+        )
 
         // Notices spring up from the bottom edge and sink back.
         AnimatedVisibility(
@@ -164,7 +172,7 @@ private val RailItemHeight = 46.dp
  * bar stretches toward where it's going and pulls its tail after it.
  */
 @Composable
-private fun NavigationRail(app: DesktopApp, current: Section, onSelect: (Section) -> Unit) {
+private fun NavigationRail(app: DesktopApp, current: Section, onAdd: () -> Unit, onSelect: (Section) -> Unit) {
     val expanded by app.desktop.railExpanded.state.collectAsState()
     val width by animateDpAsState(if (expanded) 190.dp else 64.dp, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
     val arrowTurn by animateFloatAsState(if (expanded) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))
@@ -193,8 +201,9 @@ private fun NavigationRail(app: DesktopApp, current: Section, onSelect: (Section
                 iconRotation = arrowTurn,
             ) { app.desktop.railExpanded.set(!expanded) }
             Spacer(Modifier.height(6.dp))
+            // The plus opens the add window over the current page, as in Happ.
+            RailItem(LucideIcons.SquarePlus, tr("Добавить", "Add"), selected = false, expanded = expanded, onClick = onAdd)
             listOf(
-                Triple(Section.ADD, LucideIcons.SquarePlus, tr("Добавить", "Add")),
                 Triple(Section.SERVERS, LucideIcons.Globe, tr("Серверы", "Servers")),
                 Triple(Section.SETTINGS, LucideIcons.Settings, tr("Настройки", "Settings")),
                 Triple(Section.STATISTICS, LucideIcons.Activity, tr("Статистика", "Statistics")),
