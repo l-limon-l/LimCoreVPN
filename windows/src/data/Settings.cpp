@@ -120,6 +120,7 @@ QVariantMap defaults()
         {QStringLiteral("device_model"), QString()},
         // App
         {QStringLiteral("autostart"), false},
+        {QStringLiteral("was_connected"), false},
         {QStringLiteral("update_check"), true},
     };
 }

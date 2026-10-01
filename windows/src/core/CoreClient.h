@@ -1,0 +1,97 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+#include <QProcess>
+#include <QStringList>
+#include <functional>
+
+namespace limcore {
+
+/** Traffic counters of the running core, in bytes since it started. */
+struct CoreStats {
+    bool running = false;
+    qint64 uplink = 0;
+    qint64 downlink = 0;
+    QHash<QString, qint64> outbounds;
+};
+
+/**
+ * The native core (limcore-core.exe: Xray-core via native/libcore). Two ways to reach it:
+ * - the LimCore service (named pipe \\.\pipe\limcore, one request per connection), which runs
+ *   as SYSTEM and so can set up a TUN without the app having administrator rights (as Happ's
+ *   happd does);
+ * - otherwise a child process driven over stdin/stdout with one JSON object per line, started
+ *   on first use and restarted if it dies; it exits when the app closes its stdin.
+ * Every call is asynchronous and answers on the thread the client lives on.
+ */
+class CoreClient : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool viaService READ viaService NOTIFY viaServiceChanged)
+    Q_PROPERTY(QString xrayVersion READ xrayVersion NOTIFY xrayVersionChanged)
+
+public:
+    /** The result object, or an error message (then the result is empty). */
+    using Reply = std::function<void(const QJsonObject &result, const QString &error)>;
+    using Done = std::function<void(const QString &error)>;
+
+    explicit CoreClient(QObject *parent = nullptr);
+    ~CoreClient() override;
+
+    /** The child process to run (default: AppPaths::coreExe()) and its working directory. */
+    void setExecutable(const QString &exe, const QString &workDir);
+    /** The service's pipe name (tests use their own). */
+    void setPipeName(const QString &name) { m_pipeName = name; }
+    QString pipeName() const { return m_pipeName; }
+
+    bool viaService() const { return m_viaService; }
+    /** Switches to (or away from) the service; a running child process is ended. */
+    void useService(bool enabled);
+    /** Where the running core writes Xray's logs (the service has its own folder). */
+    QString logsDir() const;
+    QString xrayVersion() const { return m_xrayVersion; }
+
+    void call(const QString &method, QJsonObject params, int timeoutMs, Reply reply);
+
+    void setup(const QString &assetDir, Done done);
+    void start(const QString &config, Done done);
+    void stop(Done done);
+    void check(const QString &config, Done done);
+    void stats(const QStringList &tags, std::function<void(const CoreStats &, const QString &error)> done);
+    /** Delay in ms of HTTP requests to [url] through a temporary core running [config]. */
+    void delay(const QString &config, const QString &url, int timeoutMs, const QString &httpMethod, int mode,
+               std::function<void(qint64 ms, const QString &error)> done);
+
+    /** Whether the service answers within [timeoutMs]. */
+    void pingService(int timeoutMs, std::function<void(bool)> done);
+    /** Ends the core process (on app exit). */
+    void shutdown();
+
+signals:
+    void viaServiceChanged();
+    void xrayVersionChanged();
+
+private:
+    struct Pending {
+        Reply reply;
+        class QTimer *timer = nullptr;
+    };
+    bool ensureStarted(QString &error);
+    void readOutput();
+    void processEnded();
+    void finish(qint64 id, const QJsonObject &result, const QString &error);
+    void exchange(const QByteArray &request, int timeoutMs, std::function<void(const QByteArray &line, const QString &error)> done);
+
+    QProcess *m_process = nullptr;
+    QByteArray m_buffer;
+    QHash<qint64, Pending> m_pending;
+    qint64 m_nextId = 1;
+    bool m_viaService = false;
+    QString m_xrayVersion;
+    QString m_exe;
+    QString m_workDir;
+    QString m_pipeName = QStringLiteral("limcore");
+};
+
+}  // namespace limcore

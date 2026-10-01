@@ -1,0 +1,138 @@
+#pragma once
+
+#include "core/CoreClient.h"
+#include "data/ConnectionOptions.h"
+#include "data/TrafficStats.h"
+
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+#include <deque>
+#include <functional>
+#include <optional>
+
+namespace limcore {
+
+/** The Windows-only parts of the config the core runs (pure functions, tested on their own). */
+namespace DesktopConfig {
+
+inline const QString TunName = QStringLiteral("LimCore");
+// Our own subnet: 172.19.0.1 and fdfe:dcba:9876::1 are the Xray/sing-box defaults, which Happ
+// and other clients already hold, and Windows refuses an address twice.
+inline const QString TunAddress4 = QStringLiteral("10.199.36.1/30");
+inline const QString TunAddress6 = QStringLiteral("fd6c:696d:636f::1/126");
+inline const QString Block6Tag = QStringLiteral("limcore-block6");
+inline const QString PerAppDirectTag = QStringLiteral("limcore-app-direct");
+
+/**
+ * Xray's tun inbound on Windows (Wintun): it gives the adapter an address, DNS and system
+ * routes, and binds outbounds to the physical interface so the core's own connections don't
+ * loop back into the tunnel. IPv6 is routed in too and, with [ipv4Only], dropped, so it can't
+ * leak around the tunnel. An empty [dns] announces none.
+ */
+QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only);
+/**
+ * Per-app proxy (Happ's "Настройки прокси для приложений") with Xray's `process` rules:
+ * BYPASS sends the programs direct, ON proxies only them. Placed after the config's DNS rules.
+ */
+QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps);
+
+}  // namespace DesktopConfig
+
+/**
+ * Connects the selected server: builds its Xray config (XrayConfigBuilder + ConnectionOptions),
+ * runs it in the core, and points Windows at it (system proxy or Xray's TUN with system routes).
+ */
+class ConnectionManager : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(State state READ state NOTIFY statusChanged)
+    Q_PROPERTY(bool up READ isUp NOTIFY statusChanged)
+    Q_PROPERTY(QString profileName READ profileName NOTIFY statusChanged)
+    Q_PROPERTY(QString mode READ modeName NOTIFY statusChanged)
+    Q_PROPERTY(qint64 since READ since NOTIFY statusChanged)
+    Q_PROPERTY(QString error READ error NOTIFY statusChanged)
+    /** proxyUp/proxyDown/directUp/directDown (bytes/s) and proxyUpTotal… (bytes) of this connection. */
+    Q_PROPERTY(QVariantMap traffic READ traffic NOTIFY trafficChanged)
+
+public:
+    enum class State { Disconnected, Connecting, Connected, Disconnecting };
+    Q_ENUM(State)
+
+    static inline const QString ErrorNeedsService = QStringLiteral("needs-service");
+    static inline const QString ErrorServiceOutdated = QStringLiteral("service-outdated");
+
+    ConnectionManager(Settings &settings, ProfileRepository &repository, ConnectionOptions &options, TrafficStats &traffic, CoreClient &core,
+                      QObject *parent = nullptr);
+
+    State state() const { return m_state; }
+    bool isUp() const { return m_state == State::Connected || m_state == State::Connecting; }
+    QString profileName() const { return m_profileName; }
+    QString modeName() const { return m_mode ? m_mode->name() : QString(); }
+    qint64 since() const { return m_since; }
+    QString error() const { return m_error; }
+    QVariantMap traffic() const { return m_traffic; }
+
+    /** The installed LimCore service runs an older core than this app ships. */
+    std::function<bool()> serviceOutdated = [] { return false; };
+    /** Whether this process may run a TUN itself (it is elevated). */
+    std::function<bool()> isAdmin = [] { return false; };
+
+    Q_INVOKABLE void toggle();
+    /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
+    Q_INVOKABLE void connectSelected();
+    Q_INVOKABLE void disconnectNow();
+    /** Applies changed settings or another server if a connection is up. */
+    Q_INVOKABLE void reconnectIfActive();
+    Q_INVOKABLE void clearError();
+    /** On app exit: the system proxy must not keep pointing at a core that is gone. */
+    void shutdown();
+
+    /** The config the core runs for [profile] in [mode]. */
+    QString buildConfig(const Profile &profile, TunnelMode mode);
+
+signals:
+    void statusChanged();
+    void trafficChanged();
+
+private:
+    using Step = std::function<void(std::function<void()> finished)>;
+    void enqueue(Step step);
+    void runNext();
+    void connectStep(std::function<void()> finished);
+    void disconnectStep(std::function<void()> finished);
+    void startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished);
+    void setStatus(State state, const QString &name = {}, std::optional<TunnelMode> mode = std::nullopt, qint64 since = 0, const QString &error = {});
+    void restoreSystemProxy();
+    QString tunDnsServer() const;
+    void startStats(const QString &config);
+    void stopStats();
+    void pollStats();
+
+    Settings &m_settings;
+    ProfileRepository &m_repository;
+    ConnectionOptions &m_options;
+    TrafficStats &m_trafficStats;
+    CoreClient &m_core;
+    QNetworkAccessManager m_network;
+
+    State m_state = State::Disconnected;
+    QString m_profileName;
+    std::optional<TunnelMode> m_mode;
+    qint64 m_since = 0;
+    QString m_error;
+    QVariantMap m_traffic;
+    bool m_systemProxySet = false;
+
+    std::deque<Step> m_queue;
+    bool m_running = false;
+
+    QTimer m_statsTimer;
+    bool m_statsPending = false;
+    QStringList m_proxyTags, m_directTags;
+    std::optional<CoreStats> m_lastStats;
+    qint64 m_lastStatsTime = 0;
+    int m_ticks = 0;
+};
+
+}  // namespace limcore
