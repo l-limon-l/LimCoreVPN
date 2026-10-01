@@ -39,6 +39,9 @@ fun main(args: Array<String>) {
     val app = DesktopApp(autostarted = WindowsSystem.AUTOSTART_ARG in args)
     // The renderer is chosen before any window exists.
     app.desktop.renderApi.value.takeIf { it != "DEFAULT" }?.let { System.setProperty("skiko.renderApi", it) }
+    // Frames are painted through Swing, in step with the window: with its own DirectX surface
+    // the content lags behind a resize and black strips show at the new edges.
+    System.setProperty(SWING_RENDERING, "true")
     SingleInstance.listen { forwarded ->
         forwarded.firstOrNull { "://" in it }?.let(app::handleDeepLink)
         app.showRequests.value++

@@ -162,7 +162,7 @@ private fun ServerList(app: DesktopApp, onAdd: () -> Unit) {
         val manual = data.profiles.filter { it.subscriptionId == null }
         val listState = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = listState) {
+            LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp).smoothWheel(listState), state = listState) {
                 fun group(id: String, subscription: Subscription?, profiles: List<Profile>) {
                     val visible = profiles.filter { filter.isEmpty() || filter in it.name.lowercase() }
                     if (filter.isNotEmpty() && visible.isEmpty()) return

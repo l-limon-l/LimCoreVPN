@@ -186,7 +186,7 @@ fun LogsScreen(app: DesktopApp) {
                     Text(tr("Пока пусто", "Nothing yet"), fontSize = 13.sp, color = colors.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize().padding(12.dp), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().padding(12.dp).smoothWheel(listState), state = listState) {
                     items(lines) { line ->
                         Text(
                             line,

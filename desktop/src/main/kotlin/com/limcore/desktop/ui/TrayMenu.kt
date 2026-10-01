@@ -1,14 +1,11 @@
 package com.limcore.desktop.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,6 +65,8 @@ fun TrayMenu(
     onOpen: () -> Unit,
     onQuit: () -> Unit,
     onClose: () -> Unit,
+    /** The window is in place by the cursor: the card's entrance plays from here. */
+    shown: Boolean = true,
     /** The card's laid-out size in pixels, so the popup window can fit it exactly. */
     onSize: (androidx.compose.ui.unit.IntSize) -> Unit = {},
 ) {
@@ -80,17 +79,28 @@ fun TrayMenu(
     val connected = status.state == ConnectionState.CONNECTED
     val busy = status.state == ConnectionState.CONNECTING || status.state == ConnectionState.DISCONNECTING
     val good = LocalPingColors.current.good
-    val appear = remember { MutableTransitionState(false).apply { targetState = true } }
+    // The card is laid out (and measured for the window) at once; it only appears once shown.
+    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scale = remember { androidx.compose.animation.core.Animatable(0.92f) }
+    val lift = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(shown) {
+        if (!shown) return@LaunchedEffect
+        launch { alpha.animateTo(1f, tween(140)) }
+        launch { scale.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) }
+        lift.animateTo(0f, tween(260, easing = Motion.Arrive))
+    }
 
-    AnimatedVisibility(
-        visibleState = appear,
-        enter = fadeIn(tween(140)) +
-            scaleIn(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium), initialScale = 0.92f, transformOrigin = TransformOrigin(1f, 1f)) +
-            slideInVertically(tween(260, easing = Motion.Arrive)) { it / 20 },
-    ) {
+    run {
         Column(
             Modifier
                 .onSizeChanged(onSize)
+                .graphicsLayer {
+                    this.alpha = alpha.value
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    transformOrigin = TransformOrigin(1f, 1f)
+                    translationY = lift.value * size.height / 20
+                }
                 .width(300.dp)
                 .padding(6.dp)
                 .clip(RoundedCornerShape(12.dp))
@@ -163,15 +173,12 @@ fun TrayMenu(
                     Triple("Xray TUN", mode.usesTun) { TunnelMode.of(!mode.usesTun, mode.setsSystemProxy) },
                 ).forEach { (label, on, toggled) ->
                     val fill by animateColorAsState(if (on) colors.surfaceContainerHighest else Color.Transparent, tween(180))
-                    val bar by animateColorAsState(if (on) colors.primary else Color.Transparent, tween(180))
                     Row(
                         Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(fill)
                             .clickable { app.setTunnelMode(toggled()) }.pointerHoverIcon(PointerIcon.Hand),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(bar))
-                        Spacer(Modifier.width(8.dp))
                         Text(label, fontSize = 12.sp, color = if (on) colors.onSurface else colors.onSurfaceVariant)
                     }
                 }
@@ -190,7 +197,7 @@ fun TrayMenu(
                     val index = data.profiles.indexOfFirst { it.id == data.selectedProfileId }
                     if (index > 2) listState.scrollToItem(index - 2)
                 }
-                LazyColumn(Modifier.heightIn(max = 216.dp), state = listState) {
+                LazyColumn(Modifier.heightIn(max = 216.dp).smoothWheel(listState), state = listState) {
                     items(data.profiles, key = { it.id }) { profile ->
                         val (flag, name) = splitFlag(profile.name)
                         TrayRow(

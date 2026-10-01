@@ -24,6 +24,7 @@ import com.limcore.desktop.core.CoreClient
 import com.limcore.desktop.core.ServiceManager
 import com.limcore.desktop.data.DesktopSettings
 import com.limcore.desktop.system.SystemProxy
+import com.limcore.desktop.ui.smoothWheel
 import com.limcore.desktop.ui.ConfirmDialog
 import com.limcore.desktop.ui.DropdownRow
 import com.limcore.desktop.ui.Group
@@ -389,7 +390,8 @@ private fun ProcessPicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
             androidx.compose.foundation.layout.Column {
                 com.limcore.desktop.ui.InlineField(filter, Modifier.fillMaxWidth(), placeholder = tr("Поиск", "Search")) { filter = it }
                 androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.size(width = 420.dp, height = 320.dp)) {
+                val pickerState = androidx.compose.foundation.lazy.rememberLazyListState()
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.size(width = 420.dp, height = 320.dp).smoothWheel(pickerState), state = pickerState) {
                     items(names.filter { filter.isBlank() || filter.lowercase() in it.lowercase() }.size) { i ->
                         val name = names.filter { filter.isBlank() || filter.lowercase() in it.lowercase() }[i]
                         NavRow(name) { onPick(name) }

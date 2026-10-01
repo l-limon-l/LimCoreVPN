@@ -97,7 +97,8 @@ fun Page(
             actions()
         }
         val body = Modifier.fillMaxWidth().weight(1f)
-        Column(if (scroll) body.verticalScroll(rememberScrollState()) else body) {
+        val scrollState = rememberScrollState()
+        Column(if (scroll) body.smoothWheel(scrollState).verticalScroll(scrollState) else body) {
             androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides stagger) { content() }
             if (scroll) Spacer(Modifier.height(24.dp))
         }

@@ -158,7 +158,8 @@ private fun DialogCard(
             ) { MorphIcon(LucideIcons.X, tr("Закрыть", "Close"), size = 22.dp, tint = colors.onSurfaceVariant) }
         }
         Spacer(Modifier.height(16.dp))
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(end = 8.dp)) {
+        val scrollState = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).smoothWheel(scrollState).verticalScroll(scrollState).padding(end = 8.dp)) {
             FieldLabel(tr("Тип", "Type"))
             Dropdown(
                 AddType.entries,

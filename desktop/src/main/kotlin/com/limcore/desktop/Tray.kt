@@ -86,15 +86,22 @@ fun ApplicationScope.LimCoreTray(
     Window(
         onPreviewKeyEvent = { if (it.key == Key.Escape) { menuAt = null; true } else false },
         create = {
-            ComposeWindow().apply {
+            // Painting through Swing (set for the main window, see Main.kt) makes this see-through
+            // window blink on every redraw, so the popup keeps its own surface.
+            val throughSwing = System.getProperty(SWING_RENDERING)
+            System.setProperty(SWING_RENDERING, "false")
+            val created = try { ComposeWindow() } finally { throughSwing?.let { System.setProperty(SWING_RENDERING, it) } }
+            created.apply {
                 // A popup: no frame, no taskbar button, above everything, see-through around the card.
                 isUndecorated = true
                 type = java.awt.Window.Type.UTILITY
                 isAlwaysOnTop = true
                 isResizable = false
                 isTransparent = true
+                // No grey box before the first frame: the window opens off-screen and moves to
+                // the cursor once the card is measured and drawn (onSize below).
                 title = "LimCore"
-                setLocation(at.x, at.y)
+                setLocation(OFF_SCREEN, OFF_SCREEN)
             }
         },
         dispose = ComposeWindow::dispose,
@@ -102,7 +109,6 @@ fun ApplicationScope.LimCoreTray(
             if (!window.isVisible) {
                 // A first guess; the card reports its real size once laid out (onSize below).
                 window.setSize(MENU_WIDTH, menuHeight(app) + 240)
-                place(window, at)
                 window.isVisible = true
                 window.toFront()
                 window.requestFocus()
@@ -116,12 +122,22 @@ fun ApplicationScope.LimCoreTray(
     ) {
         LimCoreTheme(theme, language, 1f) {
             val density = androidx.compose.ui.platform.LocalDensity.current.density
-            TrayMenu(app, onOpen = onOpen, onQuit = onQuit, onClose = { menuAt = null }) { size ->
+            var shown by remember { mutableStateOf(false) }
+            TrayMenu(app, onOpen = onOpen, onQuit = onQuit, onClose = { menuAt = null }, shown = shown) { size ->
                 val w = kotlin.math.ceil(size.width / density).toInt()
                 val h = kotlin.math.ceil(size.height / density).toInt()
                 if (w > 0 && h > 0 && (w != window.width || h != window.height)) {
                     window.setSize(w, h)
-                    place(window, at)
+                    if (window.x != OFF_SCREEN) place(window, at)
+                }
+                if (w > 0 && h > 0) {
+                    // Moved into view after the frame at this size has been drawn.
+                    java.awt.EventQueue.invokeLater {
+                        if (window.x == OFF_SCREEN) {
+                            place(window, at)
+                            shown = true
+                        }
+                    }
                 }
             }
         }
@@ -129,6 +145,9 @@ fun ApplicationScope.LimCoreTray(
 }
 
 private const val MENU_WIDTH = 300
+private const val OFF_SCREEN = -32000
+
+const val SWING_RENDERING = "compose.swing.render.on.graphics"
 
 /** The popup's height for its content (the card measures the same rows). */
 private fun menuHeight(app: DesktopApp): Int {

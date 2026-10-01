@@ -20,6 +20,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -92,4 +94,42 @@ fun Modifier.entrance(): Modifier {
         this.alpha = alpha.value
         translationY = offset.value * lift
     }
+}
+
+/**
+ * Mouse-wheel scrolling that glides instead of jumping a notch at a time. Notches that come
+ * while a glide is running add to where it is heading.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun Modifier.smoothWheel(state: androidx.compose.foundation.gestures.ScrollableState, step: androidx.compose.ui.unit.Dp = 56.dp): Modifier {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val stepPx = with(LocalDensity.current) { step.toPx() }
+    val glide = remember { WheelGlide() }
+    // Initial pass: the wheel is taken before the scrollable underneath would jump on its own.
+    return this.onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.input.pointer.PointerEventPass.Initial) { event ->
+        val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: return@onPointerEvent
+        if (dy == 0f || event.keyboardModifiers.isCtrlPressed) return@onPointerEvent
+        event.changes.forEach { it.consume() }
+        glide.pending += dy * stepPx
+        glide.job?.cancel()
+        glide.job = scope.launch {
+            val total = glide.pending
+            var done = 0f
+            state.scroll {
+                Animatable(0f).animateTo(total, tween(260, easing = Motion.Arrive)) {
+                    val delta = value - done
+                    done = value
+                    glide.pending -= delta
+                    scrollBy(delta)
+                }
+            }
+            glide.pending = 0f
+        }
+    }
+}
+
+private class WheelGlide {
+    var pending = 0f
+    var job: kotlinx.coroutines.Job? = null
 }
