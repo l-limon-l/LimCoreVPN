@@ -86,12 +86,7 @@ fun ApplicationScope.LimCoreTray(
     Window(
         onPreviewKeyEvent = { if (it.key == Key.Escape) { menuAt = null; true } else false },
         create = {
-            // Painting through Swing (set for the main window, see Main.kt) makes this see-through
-            // window blink on every redraw, so the popup keeps its own surface.
-            val throughSwing = System.getProperty(SWING_RENDERING)
-            System.setProperty(SWING_RENDERING, "false")
-            val created = try { ComposeWindow() } finally { throughSwing?.let { System.setProperty(SWING_RENDERING, it) } }
-            created.apply {
+            ComposeWindow().apply {
                 // A popup: no frame, no taskbar button, above everything, see-through around the card.
                 isUndecorated = true
                 type = java.awt.Window.Type.UTILITY
@@ -146,8 +141,6 @@ fun ApplicationScope.LimCoreTray(
 
 private const val MENU_WIDTH = 300
 private const val OFF_SCREEN = -32000
-
-const val SWING_RENDERING = "compose.swing.render.on.graphics"
 
 /** The popup's height for its content (the card measures the same rows). */
 private fun menuHeight(app: DesktopApp): Int {
