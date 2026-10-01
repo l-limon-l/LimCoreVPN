@@ -1,0 +1,146 @@
+{
+    "stats": {},
+    "policy": {
+        "system": {
+            "statsInboundUplink": true,
+            "statsInboundDownlink": true,
+            "statsOutboundUplink": true,
+            "statsOutboundDownlink": true
+        }
+    },
+    "dns": {
+        "servers": [
+            "1.1.1.1",
+            "8.8.8.8"
+        ]
+    },
+    "inbounds": [
+        {
+            "tag": "tun-in",
+            "port": 0,
+            "protocol": "tun",
+            "settings": {
+                "name": "LimCore",
+                "mtu": 1500,
+                "gateway": [
+                    "172.19.0.1/30",
+                    "fdfe:dcba:9876::1/126"
+                ],
+                "dns": [
+                    "1.1.1.1"
+                ],
+                "autoSystemRoutingTable": [
+                    "0.0.0.0/0",
+                    "::/0"
+                ],
+                "autoOutboundsInterface": "auto"
+            },
+            "sniffing": {
+                "enabled": true,
+                "destOverride": [
+                    "http",
+                    "tls",
+                    "quic"
+                ],
+                "routeOnly": true
+            }
+        },
+        {
+            "tag": "local-http",
+            "listen": "127.0.0.1",
+            "port": 10809,
+            "protocol": "http",
+            "settings": {},
+            "sniffing": {
+                "enabled": true,
+                "destOverride": [
+                    "http",
+                    "tls",
+                    "quic"
+                ],
+                "routeOnly": true
+            }
+        }
+    ],
+    "outbounds": [
+        {
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "srv.example.com",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "11111111-2222-3333-4444-555555555555",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "network": "tcp",
+                "security": "reality",
+                "realitySettings": {
+                    "serverName": "www.example.com",
+                    "fingerprint": "chrome",
+                    "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                    "shortId": "ab"
+                }
+            }
+        },
+        {
+            "tag": "direct",
+            "protocol": "freedom"
+        },
+        {
+            "tag": "block",
+            "protocol": "blackhole"
+        },
+        {
+            "tag": "dns-out",
+            "protocol": "dns"
+        },
+        {
+            "tag": "limcore-block6",
+            "protocol": "blackhole"
+        }
+    ],
+    "routing": {
+        "domainStrategy": "AsIs",
+        "rules": [
+            {
+                "inboundTag": [
+                    "tun-in"
+                ],
+                "ip": [
+                    "::/0"
+                ],
+                "outboundTag": "limcore-block6"
+            },
+            {
+                "inboundTag": [
+                    "tun-in",
+                    "local-http"
+                ],
+                "port": "53",
+                "outboundTag": "dns-out"
+            },
+            {
+                "ip": [
+                    "10.0.0.0/8",
+                    "100.64.0.0/10",
+                    "127.0.0.0/8",
+                    "169.254.0.0/16",
+                    "172.16.0.0/12",
+                    "192.168.0.0/16",
+                    "fc00::/7",
+                    "fe80::/10"
+                ],
+                "outboundTag": "direct"
+            }
+        ]
+    }
+}
