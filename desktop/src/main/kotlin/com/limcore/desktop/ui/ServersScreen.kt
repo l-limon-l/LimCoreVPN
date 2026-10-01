@@ -9,6 +9,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +75,9 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -89,6 +94,7 @@ import com.limcore.desktop.ui.morph.MorphIcon
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.sortedFor
+import com.limcore.desktop.ui.settings.TUN_PROVIDERS
 import kotlinx.coroutines.delay
 
 @Composable
@@ -653,13 +659,7 @@ private fun ConnectionPanel(app: DesktopApp) {
             .fillMaxSize()
             .background(Brush.linearGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainerLowest))),
     ) {
-        Dropdown(
-            options = TunnelMode.entries,
-            selected = mode,
-            label = { tunnelModeLabel(it) },
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(240.dp),
-            onSelect = app::setTunnelMode,
-        )
+        TransportDropdown(app, mode, Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 24.dp).width(240.dp))
 
         Column(
             Modifier.align(Alignment.Center).padding(horizontal = 24.dp).padding(bottom = 90.dp),
@@ -783,9 +783,97 @@ private fun ConnectionPanel(app: DesktopApp) {
 @Composable
 fun tunnelModeLabel(mode: TunnelMode) = when (mode) {
     TunnelMode.MIXED -> tr("Смешанный", "Mixed")
-    TunnelMode.SYSTEM_PROXY -> tr("Системный прокси", "System proxy")
-    TunnelMode.TUN -> "TUN (Xray)"
+    TunnelMode.SYSTEM_PROXY -> tr("Прокси", "Proxy")
+    TunnelMode.TUN -> "TUN - Xray TUN"
     TunnelMode.PROXY_ONLY -> tr("Только локальный прокси", "Local proxy only")
+}
+
+/**
+ * Happ's transport mode picker: "Прокси" and a TUN provider are switched on and off
+ * independently (both on is "Смешанный"), plus "Использовать локальный DNS". The menu stays
+ * open while items are toggled.
+ */
+@Composable
+private fun TransportDropdown(app: DesktopApp, mode: TunnelMode, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val localDns by app.settings.localDns.state.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.surfaceContainerHighest)
+                .clickable { open = true }
+                .pointerHoverIcon(PointerIcon.Hand)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                modifier = Modifier.weight(1f),
+            ) { m ->
+                Text(
+                    when (m) {
+                        // Happ: "TUN" stands out, the provider follows it.
+                        TunnelMode.TUN -> buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("TUN") }
+                            withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append(" - Xray TUN") }
+                        }
+                        else -> AnnotatedString(tunnelModeLabel(m))
+                    },
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (m == TunnelMode.PROXY_ONLY) colors.onSurfaceVariant else colors.onSurface,
+                )
+            }
+            MorphIcon(if (open) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, size = 14.dp, tint = colors.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(240.dp)) {
+            TransportItem(tr("Прокси", "Proxy"), mode.setsSystemProxy) {
+                app.setTunnelMode(TunnelMode.of(mode.usesTun, !mode.setsSystemProxy))
+            }
+            Text(
+                "TUN",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 23.dp, top = 8.dp, bottom = 4.dp),
+            )
+            TUN_PROVIDERS.forEach { provider ->
+                TransportItem(provider, mode.usesTun) { app.setTunnelMode(TunnelMode.of(!mode.usesTun, mode.setsSystemProxy)) }
+            }
+            TransportItem(tr("Использовать локальный DNS", "Use local DNS"), localDns) {
+                app.settings.localDns.set(!localDns)
+                app.connection.reconnectIfActive()
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransportItem(text: String, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (on) colors.surfaceContainerHighest else Color.Transparent, tween(160))
+    val bar by animateColorAsState(if (on) colors.primary else Color.Transparent, tween(160))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(fill)
+            .clickable(onClick = onClick)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .heightIn(min = 34.dp)
+            .padding(start = 4.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(bar))
+        Spacer(Modifier.width(10.dp))
+        Text(text, fontSize = 13.sp, color = if (on) colors.onSurface else colors.onSurfaceVariant)
+    }
 }
 
 @Composable

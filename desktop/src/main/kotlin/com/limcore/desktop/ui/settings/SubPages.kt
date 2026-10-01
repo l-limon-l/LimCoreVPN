@@ -9,7 +9,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,10 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import com.limcore.desktop.DesktopApp
-import com.limcore.desktop.core.ServiceManager
+import com.limcore.desktop.data.TunDnsType
 import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.WindowsSystem
-import com.limcore.desktop.ui.ConfirmDialog
 import com.limcore.desktop.ui.DropdownRow
 import com.limcore.desktop.ui.Group
 import com.limcore.desktop.ui.Hint
@@ -234,9 +232,6 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
     var editExceptions by remember { mutableStateOf(false) }
     var editRoutes by remember { mutableStateOf(false) }
     var autostart by remember { mutableStateOf(WindowsSystem.launchAtLogin) }
-    var confirmRemoveService by remember { mutableStateOf(false) }
-    val service by app.serviceState.collectAsState()
-    val busy by app.serviceBusy.collectAsState()
 
     Page(tr("Дополнительные настройки", "Advanced settings"), parent = settingsTitle(), onParent = back) {
         SectionLabel(tr("Другие настройки", "Other settings"))
@@ -261,73 +256,31 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             }
             RowDivider()
             SwitchRow(tr("Системный прокси", "System proxy"), mode.setsSystemProxy) { app.setTunnelMode(TunnelMode.of(mode.usesTun, it)) }
-            RowDivider()
-            SwitchRow(tr("Не использовать системный прокси для локальных адресов", "Bypass the system proxy for local addresses"), d.bypassLocal.collect()) {
-                d.bypassLocal.set(it)
-                reconnect()
+            // Happ shows the proxy's exceptions only while it is set.
+            Unfold(mode.setsSystemProxy) {
+                RowDivider()
+                SwitchRow(tr("Не использовать системный прокси для локальных адресов", "Bypass the system proxy for local addresses"), d.bypassLocal.collect()) {
+                    d.bypassLocal.set(it)
+                    reconnect()
+                }
+                RowDivider()
+                NavRow(tr("Исключения системного прокси", "System proxy exceptions"), d.proxyExceptions.collect().ifBlank { null }) { editExceptions = true }
             }
-            RowDivider()
-            NavRow(tr("Исключения системного прокси", "System proxy exceptions"), d.proxyExceptions.collect().ifBlank { null }) { editExceptions = true }
             RowDivider()
             SwitchRow("TUN", mode.usesTun) { app.setTunnelMode(TunnelMode.of(it, mode.setsSystemProxy)) }
             RowDivider()
-            DropdownRow(tr("Провайдер TUN", "TUN provider"), listOf("xray"), "xray", { "Xray TUN" }) {}
+            DropdownRow(tr("Провайдер TUN", "TUN provider"), TUN_PROVIDERS, TUN_PROVIDERS.first(), { it }) {}
             RowDivider()
-            SwitchRow(tr("Включить DNS для TUN", "DNS for the TUN"), d.tunDns.collect()) { d.tunDns.set(it); reconnect() }
-            Unfold(d.tunDns.collect()) {
-                RowDivider()
-                TextRow(tr("DNS-сервер", "DNS server"), s.vpnDns.collect(), width = 160) { s.vpnDns.set(it.trim()) }
+            DropdownRow(tr("Тип DNS для TUN", "DNS type for TUN"), TunDnsType.entries, d.tunDnsType.collect(), { tunDnsTypeLabel(it) }) {
+                d.tunDnsType.set(it)
+                if (mode.usesTun) reconnect()
             }
-            RowDivider()
-            NumberRow("MTU", s.vpnMtu.collect().takeIf { it > 0 } ?: 1500, 576..9000) { s.vpnMtu.set(it) }
             RowDivider()
             val routes = s.excludedRoutes.collect().lines().count { it.isNotBlank() }
             NavRow(tr("Исключённые маршруты", "Excluded routes"), if (routes > 0) routes.toString() else null) { editRoutes = true }
         }
-
-        SectionLabel(tr("Служба LimCore", "LimCore service"))
-        Group {
-            NavRow(
-                tr("Служба LimCore", "LimCore service"),
-                when {
-                    busy -> tr("Подождите…", "Please wait…")
-                    service == ServiceManager.State.RUNNING -> tr("Работает", "Running")
-                    service == ServiceManager.State.NEEDS_UPDATE -> tr("Нужно обновить", "Needs an update")
-                    service == ServiceManager.State.STOPPED -> tr("Не отвечает", "Not responding")
-                    else -> tr("Не установлена", "Not installed")
-                },
-            ) {
-                if (busy) return@NavRow
-                if (service == ServiceManager.State.RUNNING) confirmRemoveService = true else app.installService()
-            }
-            RowDivider()
-            DropdownRow(tr("Уровень логов ядра", "Core log level"), AppSettings.LOG_LEVELS, s.coreLogLevel.collect(), { it }) {
-                s.coreLogLevel.set(it)
-                reconnect()
-            }
-        }
-        Hint(
-            tr(
-                "Служба запускает TUN без прав администратора у самого приложения, как служба happd у Happ. Права нужны только при установке. Если приложение закроется аварийно, служба сама отключит туннель через 20 секунд.",
-                "The service runs the TUN without administrator rights for the app, like Happ's happd. Rights are needed only to install it. If the app crashes, the service takes the tunnel down after 20 seconds.",
-            ),
-        )
     }
 
-    if (confirmRemoveService) {
-        ConfirmDialog(
-            title = tr("Удалить службу LimCore?", "Remove the LimCore service?"),
-            text = tr(
-                "Без службы режим TUN будет работать, только если запускать LimCore от имени администратора. Удаление попросит права администратора.",
-                "Without the service, TUN works only when LimCore runs as administrator. Removing it asks for administrator rights.",
-            ),
-            confirm = tr("Удалить", "Remove"),
-            onDismiss = { confirmRemoveService = false },
-        ) {
-            confirmRemoveService = false
-            app.uninstallService()
-        }
-    }
     if (editExceptions) {
         TextAreaDialog(
             title = tr("Исключения системного прокси", "System proxy exceptions"),
@@ -352,6 +305,15 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
             reconnect()
         }
     }
+}
+
+/** LimCore runs Xray's own TUN; Happ also offers Happ TUN, Sing-box and tun2proxy here. */
+val TUN_PROVIDERS = listOf("Xray TUN")
+
+@Composable
+fun tunDnsTypeLabel(type: TunDnsType) = when (type) {
+    TunDnsType.REMOTE -> tr("Удалённый DNS", "Remote DNS")
+    TunDnsType.DOMESTIC -> tr("Домашний DNS", "Domestic DNS")
 }
 
 // ---- Subscriptions ----

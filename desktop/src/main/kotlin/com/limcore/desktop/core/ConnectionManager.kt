@@ -2,6 +2,7 @@ package com.limcore.desktop.core
 
 import com.limcore.desktop.AppPaths
 import com.limcore.desktop.data.DesktopSettings
+import com.limcore.desktop.data.TunDnsType
 import com.limcore.desktop.data.TunnelMode
 import com.limcore.desktop.system.SystemProxy
 import com.limcore.desktop.system.WindowsSystem
@@ -215,7 +216,7 @@ class ConnectionManager(
         val excluded = settings.excludedRoutes.value.lines().mapNotNull { Cidr.parse(it.trim()) }
         val routes4 = Ipv4Routes.complement(excluded).map { it.toString() }
         val mtu = settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU
-        val dns = settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+        val dns = tunDnsServer()
         val inbounds = (config["inbounds"] as? JsonArray).orEmpty().map { inbound ->
             val obj = inbound as? JsonObject ?: return@map inbound
             if ((obj["protocol"] as? JsonPrimitive)?.contentOrNull != "tun") return@map obj
@@ -227,7 +228,7 @@ class ConnectionManager(
                         add(TUN_ADDRESS4)
                         add(TUN_ADDRESS6)
                     }
-                    if (desktop.tunDns.value) putJsonArray("dns") { add(dns) }
+                    putJsonArray("dns") { add(dns) }
                     putJsonArray("autoSystemRoutingTable") {
                         routes4.forEach { add(it) }
                         add("::/0")
@@ -237,8 +238,33 @@ class ConnectionManager(
             )
         }
         var result = JsonObject(config + ("inbounds" to JsonArray(inbounds)))
+        if (desktop.tunDnsType.value == TunDnsType.DOMESTIC) result = withDirectDns(result, dns)
         if (settings.ipMode.value == IpMode.IPV4) result = withIpv6Blocked(result)
         return result.toString()
+    }
+
+    /**
+     * The DNS server the TUN adapter announces (Happ's "Тип DNS для TUN"): the active routing
+     * profile's remote DNS, asked through the proxy, or its domestic one, asked directly.
+     */
+    private fun tunDnsServer(): String {
+        val routing = settings.routing.value.active
+        fun ipv4(value: String?) = value?.trim()?.takeIf { Cidr.parse("$it/32") != null }
+        return when (desktop.tunDnsType.value) {
+            TunDnsType.REMOTE -> ipv4(routing?.remoteDnsIp) ?: ipv4(settings.vpnDns.value) ?: "1.1.1.1"
+            TunDnsType.DOMESTIC -> ipv4(routing?.domesticDnsIp) ?: DOMESTIC_DNS
+        }
+    }
+
+    /** Queries to the domestic DNS server leave directly, after the config's own DNS rules. */
+    private fun withDirectDns(config: JsonObject, server: String): JsonObject {
+        val rule = buildJsonObject {
+            putJsonArray("inboundTag") { add(XrayConfigBuilder.TUN_TAG) }
+            putJsonArray("ip") { add(server) }
+            put("port", "53")
+            put("outboundTag", PER_APP_DIRECT)
+        }
+        return withDirectRules(config, listOf(rule), replaceRest = false)
     }
 
     /**
@@ -260,8 +286,6 @@ class ConnectionManager(
         val proxyTarget = catchAll?.str("balancerTag")?.let { "balancerTag" to it }
             ?: outbounds.firstOrNull { it.str("protocol") !in setOf("freedom", "blackhole", "dns") }?.str("tag")?.let { "outboundTag" to it }
             ?: return configJson
-        val dnsTags = outbounds.filter { it.str("protocol") == "dns" }.mapNotNull { it.str("tag") }.toSet()
-        val leading = rules.takeWhile { it.str("outboundTag") in dnsTags }
         val added = buildList {
             add(
                 buildJsonObject {
@@ -275,7 +299,21 @@ class ConnectionManager(
                 put("outboundTag", PER_APP_DIRECT)
             })
         }
-        val newRules = if (mode == PerAppMode.ON) leading + added else leading + added + rules.drop(leading.size)
+        return withDirectRules(config, added, replaceRest = mode == PerAppMode.ON).toString()
+    }
+
+    /**
+     * Puts [added] after the config's leading DNS rules (or in place of everything after them
+     * when [replaceRest]) and adds the [PER_APP_DIRECT] freedom outbound the rules may point at.
+     */
+    private fun withDirectRules(config: JsonObject, added: List<JsonObject>, replaceRest: Boolean): JsonObject {
+        fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val dnsTags = outbounds.filter { it.str("protocol") == "dns" }.mapNotNull { it.str("tag") }.toSet()
+        val leading = rules.takeWhile { it.str("outboundTag") in dnsTags }
+        val newRules = if (replaceRest) leading + added else leading + added + rules.drop(leading.size)
         val extra = if (outbounds.none { it.str("tag") == PER_APP_DIRECT }) {
             listOf(buildJsonObject {
                 put("tag", PER_APP_DIRECT)
@@ -289,7 +327,7 @@ class ConnectionManager(
                 "routing" to JsonObject(routing + ("rules" to JsonArray(newRules))),
                 "outbounds" to JsonArray(outbounds + extra),
             ),
-        ).toString()
+        )
     }
 
     private fun withIpv6Blocked(config: JsonObject): JsonObject {
@@ -372,5 +410,8 @@ class ConnectionManager(
         private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"
         private const val BLOCK6_TAG = "limcore-block6"
         private const val PER_APP_DIRECT = "limcore-app-direct"
+
+        /** Yandex DNS, the domestic server when the routing profile names none. */
+        private const val DOMESTIC_DNS = "77.88.8.8"
     }
 }

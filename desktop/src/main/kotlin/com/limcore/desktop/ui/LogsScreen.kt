@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -53,6 +55,8 @@ import com.limcore.desktop.DesktopApp
 import com.limcore.desktop.core.AppLog
 import com.limcore.desktop.core.CoreClient
 import com.limcore.desktop.core.ServicePipe
+import com.limcore.desktop.ui.settings.collect
+import com.limcore.vpn.data.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -135,6 +139,33 @@ fun LogsScreen(app: DesktopApp) {
                             clearTick++
                         },
                     )
+                    // How much Xray writes to the core and access logs (was in Advanced settings).
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant)
+                    Text(
+                        tr("Уровень логов ядра", "Core log level"),
+                        fontSize = 12.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                    val level = app.settings.coreLogLevel.collect()
+                    AppSettings.LOG_LEVELS.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Box(
+                                    Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp))
+                                        .background(if (option == level) colors.primary else Color.Transparent),
+                                )
+                            },
+                            onClick = {
+                                menu = false
+                                if (option != level) {
+                                    app.settings.coreLogLevel.set(option)
+                                    app.connection.reconnectIfActive()
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -10,13 +10,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * "System proxy" and "TUN") as one value.
  */
 enum class TunnelMode(val usesTun: Boolean, val setsSystemProxy: Boolean) {
-    /** Both: the TUN carries every app, the system proxy is set as well (Happ's default "Смешанный"). */
+    /** Both: the TUN carries every app, the system proxy is set as well (Happ's "Смешанный"). */
     MIXED(true, true),
 
     /** Windows system proxy → the core's HTTP inbound; no administrator rights needed. */
     SYSTEM_PROXY(false, true),
 
-    /** Xray's tun inbound (Wintun) with system routes; needs the LimCore service. */
+    /** Xray's tun inbound (Wintun) with system routes; needs the LimCore service. The default. */
     TUN(true, false),
 
     /** Only the local SOCKS/HTTP inbounds; apps are pointed at them by hand. */
@@ -28,11 +28,13 @@ enum class TunnelMode(val usesTun: Boolean, val setsSystemProxy: Boolean) {
     }
 }
 
+enum class TunDnsType { REMOTE, DOMESTIC }
+
 /** Preferences only the desktop app has; the shared ones live in AppSettings (same store). */
 class DesktopSettings(private val prefs: KeyValueStore) {
     private val all = mutableListOf<Pref<*>>()
 
-    val tunnelMode = enumPref("desktop_tunnel_mode", TunnelMode.SYSTEM_PROXY)
+    val tunnelMode = enumPref("desktop_tunnel_mode", TunnelMode.TUN)
 
     /** System proxy: local addresses (<local>, private networks) bypass it. */
     val bypassLocal = boolPref("desktop_bypass_local", true)
@@ -49,8 +51,11 @@ class DesktopSettings(private val prefs: KeyValueStore) {
     /** Skia's renderer (Happ's "Графический бэкенд"): DEFAULT, DIRECT3D, OPENGL or SOFTWARE; applies on restart. */
     val renderApi = stringPref("desktop_render_api", "DEFAULT")
 
-    /** The TUN adapter announces a DNS server (Happ's "Включить DNS для TUN"). */
-    val tunDns = boolPref("desktop_tun_dns", true)
+    /**
+     * Happ's "Тип DNS для TUN": the TUN adapter announces the routing profile's remote DNS
+     * (asked through the proxy) or its domestic one (asked directly).
+     */
+    val tunDnsType = enumPref("desktop_tun_dns_type", TunDnsType.REMOTE)
 
     /** The side panel shows labels (Happ's arrow at its top). */
     val railExpanded = boolPref("desktop_rail_expanded", false)

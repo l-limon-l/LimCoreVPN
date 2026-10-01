@@ -153,25 +153,26 @@ fun TrayMenu(
                 Text(if (connected || busy) tr("Отключить", "Disconnect") else tr("Подключить", "Connect"), fontSize = 14.sp, color = tint)
             }
 
-            // Mode: three segments, the chosen one lifted.
+            // Mode, as Happ's transport menu: the proxy and the TUN are switched independently.
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerLow).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 listOf(
-                    TunnelMode.MIXED to tr("Смеш.", "Mixed"),
-                    TunnelMode.SYSTEM_PROXY to tr("Прокси", "Proxy"),
-                    TunnelMode.TUN to "TUN",
-                    TunnelMode.PROXY_ONLY to tr("Локальный", "Local"),
-                ).forEach { (m, label) ->
-                    val chosen = m == mode
-                    val fill by animateColorAsState(if (chosen) colors.surfaceContainerHighest else Color.Transparent, tween(180))
-                    Box(
+                    Triple(tr("Прокси", "Proxy"), mode.setsSystemProxy) { TunnelMode.of(mode.usesTun, !mode.setsSystemProxy) },
+                    Triple("Xray TUN", mode.usesTun) { TunnelMode.of(!mode.usesTun, mode.setsSystemProxy) },
+                ).forEach { (label, on, toggled) ->
+                    val fill by animateColorAsState(if (on) colors.surfaceContainerHighest else Color.Transparent, tween(180))
+                    val bar by animateColorAsState(if (on) colors.primary else Color.Transparent, tween(180))
+                    Row(
                         Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(fill)
-                            .clickable { app.setTunnelMode(m) }.pointerHoverIcon(PointerIcon.Hand),
-                        contentAlignment = Alignment.Center,
+                            .clickable { app.setTunnelMode(toggled()) }.pointerHoverIcon(PointerIcon.Hand),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                     ) {
-                        Text(label, fontSize = 12.sp, color = if (chosen) colors.onSurface else colors.onSurfaceVariant)
+                        Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(bar))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, fontSize = 12.sp, color = if (on) colors.onSurface else colors.onSurfaceVariant)
                     }
                 }
             }
