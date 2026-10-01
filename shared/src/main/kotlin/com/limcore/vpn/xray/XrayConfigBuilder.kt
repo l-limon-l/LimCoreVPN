@@ -468,6 +468,22 @@ object XrayConfigBuilder {
      * Points Xray's error and access logs at files the Logs screen can show. "info" also
      * records why individual connections failed, which is what diagnosing needs.
      */
+    /**
+     * Preferred IP type "IPv6": direct connections try a host's IPv6 address first. Freedom
+     * outbounds that already choose a strategy keep it; proxied traffic is resolved by the server.
+     */
+    fun preferIpv6(configJson: String): String {
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { element ->
+            val outbound = element as? JsonObject ?: return@map element
+            if ((outbound["protocol"] as? JsonPrimitive)?.contentOrNull != "freedom") return@map outbound
+            val settings = outbound["settings"] as? JsonObject ?: JsonObject(emptyMap())
+            if ("domainStrategy" in settings) return@map outbound
+            JsonObject(outbound + ("settings" to JsonObject(settings + ("domainStrategy" to JsonPrimitive("UseIPv6v4")))))
+        }
+        return JsonObject(config + ("outbounds" to JsonArray(outbounds))).toString()
+    }
+
     fun withLogs(configJson: String, errorLog: String, accessLog: String, level: String = "info"): String {
         val config = Json.parseToJsonElement(configJson).jsonObject
         return JsonObject(

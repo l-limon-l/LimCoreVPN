@@ -95,6 +95,7 @@ class LimVpnService : VpnService() {
                 CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
                 if (app.settings.resolveServer.value) built = resolveServers(built)
+                if (app.settings.ipMode.value == IpMode.IPV6) built = XrayConfigBuilder.preferIpv6(built)
                 val config = XrayConfigBuilder.withLogs(
                     built,
                     errorLog = AppLog.xrayErrorLog.absolutePath,
@@ -198,7 +199,7 @@ class LimVpnService : VpnService() {
         Ipv4Routes.complement(excluded).forEach { builder.addRoute(formatAddress(it), it.prefix) }
         runCatching { builder.addDnsServer(dns) }.onFailure { builder.addDnsServer("1.1.1.1") }
         AppLog.i("routes: ${excluded.size} excluded, dns $dns, ${settings.ipMode.value}")
-        if (settings.ipMode.value == IpMode.IPV4_IPV6) {
+        if (settings.ipMode.value != IpMode.IPV4) {
             builder.addAddress("fdfe:dcba:9876::1", 126)
             builder.addRoute("::", 0)
         }

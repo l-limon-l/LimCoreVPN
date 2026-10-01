@@ -182,7 +182,15 @@ fun SettingsScreen(
                 title = stringResource(R.string.ip_mode),
                 options = IpMode.entries,
                 selected = ipMode,
-                label = { stringResource(if (it == IpMode.IPV4) R.string.ip_mode_v4 else R.string.ip_mode_dual) },
+                label = {
+                    stringResource(
+                        when (it) {
+                            IpMode.IPV4 -> R.string.ip_mode_v4
+                            IpMode.IPV6 -> R.string.ip_mode_v6
+                            IpMode.IPV4_IPV6 -> R.string.ip_mode_dual
+                        },
+                    )
+                },
                 onSelect = {
                     settings.ipMode.set(it)
                     onSettingsChanged()
