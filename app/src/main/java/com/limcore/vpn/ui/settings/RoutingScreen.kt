@@ -22,7 +22,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.app
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.GeoFiles
@@ -436,11 +437,11 @@ private fun DnsFields(
 
 @Composable
 private fun Field(label: Int, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    LimTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
+        label = stringResource(label),
+        keyboardType = KeyboardType.Uri,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
@@ -457,13 +458,14 @@ private fun RuleField(label: String, value: String, onChange: (String) -> Unit) 
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
         )
-        OutlinedTextField(
+        LimTextField(
             value = value,
             onValueChange = onChange,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFamily),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 96.dp),
+            singleLine = false,
+            mono = true,
+            keyboardType = KeyboardType.Uri,
+            minHeight = 96.dp,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
