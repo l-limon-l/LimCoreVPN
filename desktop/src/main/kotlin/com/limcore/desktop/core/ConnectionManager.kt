@@ -145,7 +145,7 @@ class ConnectionManager(
             if (mode.usesTun) {
                 val routes = settings.excludedRoutes.value.lines().count { it.isNotBlank() }
                 AppLog.i(
-                    "adapter $TUN_NAME, DNS ${settings.vpnDns.value}, MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
+                    "adapter $TUN_NAME, DNS ${tunDnsServer()} (${desktop.tunDnsType.value.name.lowercase()}), MTU ${settings.vpnMtu.value.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU}, " +
                         "${settings.ipMode.value}, excluded routes: $routes",
                     AppLog.Tag.TUN,
                 )
@@ -154,7 +154,15 @@ class ConnectionManager(
         } catch (e: Exception) {
             AppLog.e("connect ${profile.name} ($mode)", e, if (mode.usesTun) AppLog.Tag.TUN else AppLog.Tag.CORE)
             runCatching { CoreClient.stop() }
-            _status.value = ConnectionStatus(error = e.message ?: e.toString())
+            val message = e.message ?: e.toString()
+            _status.value = ConnectionStatus(
+                error = if (mode.usesTun && "unable to set ips" in message) {
+                    // Windows' "The object already exists": another VPN's adapter holds the address.
+                    "Не удалось создать адаптер TUN: его адрес занят другим VPN (например, Happ в режиме TUN). Отключите его и подключитесь снова."
+                } else {
+                    message
+                },
+            )
         }
     }
 
@@ -406,8 +414,10 @@ class ConnectionManager(
         const val ERROR_NEEDS_SERVICE = "needs-service"
         const val ERROR_SERVICE_OUTDATED = "service-outdated"
         const val TUN_NAME = "LimCore"
-        private const val TUN_ADDRESS4 = "172.19.0.1/30"
-        private const val TUN_ADDRESS6 = "fdfe:dcba:9876::1/126"
+        // Our own subnet: 172.19.0.1 and fdfe:dcba:9876::1 are the Xray/sing-box defaults, which
+        // Happ and other clients already hold, and Windows refuses an address twice.
+        private const val TUN_ADDRESS4 = "10.199.36.1/30"
+        private const val TUN_ADDRESS6 = "fd6c:696d:636f::1/126"
         private const val BLOCK6_TAG = "limcore-block6"
         private const val PER_APP_DIRECT = "limcore-app-direct"
 
