@@ -127,10 +127,7 @@ fun AboutScreen(app: DesktopApp) {
             )
             AboutRow("HWID", device.hwid) { clipboard.setText(AnnotatedString(device.hwid)) }
             AboutRow(tr("Об устройстве", "Device"), "${device.os} ${device.osVersion} ${device.model}")
-            AboutRow("GitHub", "github.com/l-limon-l/LimCoreVPN", link = true) { uri.openUri("https://github.com/l-limon-l/LimCoreVPN") }
-            AboutRow(tr("Папка данных", "Data folder"), AppPaths.dataDir.absolutePath, link = true) {
-                runCatching { java.awt.Desktop.getDesktop().open(AppPaths.dataDir) }
-            }
+            AboutRow("GitHub", "github.com/l-limon-l/LimCore-Desktop", link = true) { uri.openUri(com.limcore.desktop.core.Updater.PAGE) }
             AboutRow("Third-Party Licenses", tr("Показать", "Show"), link = true, last = true) { licenses = true }
         }
         Spacer(Modifier.height(16.dp))
