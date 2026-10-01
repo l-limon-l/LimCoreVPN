@@ -97,7 +97,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   PathMeasure); keep both platforms' animations alike. Gradle stages `limcore-core.exe` (go build, needs Go on
   PATH or `LIMCORE_GO`), `wintun.dll` (wintun.net, sha256-checked; `LIMCORE_WINTUN_DLL` may point
   at a local copy, same check) and geo data into `build/appResources/windows-x64`.
-  Run: `./gradlew :desktop:run`; installers: `./gradlew :desktop:packageMsi` / `packageExe`.
+  Run: `./gradlew :desktop:run`; installers: `./gradlew :desktop:packageMsi` / `packageExe`
+  (per-user, `desktop/build/compose/binaries/main/{exe,msi}`). Icon: `desktop/icons/limcore.ico`
+  drawn by `desktop/icons/make_icon.py` (Pillow). The tray (`Tray.kt`) is an AWT `TrayIcon` whose
+  right click opens `ui/TrayMenu` in an undecorated always-on-top window by the cursor;
+  `LIMCORE_DEBUG_TRAY_MENU=1` opens it on start for checking without the taskbar.
   Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,

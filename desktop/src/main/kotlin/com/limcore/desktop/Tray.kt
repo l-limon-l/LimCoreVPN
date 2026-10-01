@@ -1,0 +1,149 @@
+package com.limcore.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.ApplicationScope
+import androidx.compose.ui.window.Window
+import com.limcore.desktop.ui.LimCoreTheme
+import com.limcore.desktop.ui.TrayMenu
+import com.limcore.vpn.data.AppLanguage
+import com.limcore.vpn.data.ThemeMode
+import java.awt.GraphicsEnvironment
+import java.awt.Point
+import java.awt.SystemTray
+import java.awt.Toolkit
+import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+
+/**
+ * LimCore in the notification area: left click opens the window, right click opens
+ * [TrayMenu] next to the cursor (LimCore's own popup, not the plain Windows menu).
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun ApplicationScope.LimCoreTray(
+    app: DesktopApp,
+    icon: Painter,
+    tooltip: String,
+    theme: ThemeMode,
+    language: AppLanguage,
+    onOpen: () -> Unit,
+    onQuit: () -> Unit,
+) {
+    var menuAt by remember { mutableStateOf<Point?>(null) }
+    // LIMCORE_DEBUG_TRAY_MENU=1: open the menu at the screen's bottom-right corner on start
+    // (where the tray is), to check it without clicking the taskbar.
+    LaunchedEffect(Unit) {
+        if (System.getenv("LIMCORE_DEBUG_TRAY_MENU") == "1") {
+            val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
+            menuAt = Point(bounds.x + bounds.width - 120, bounds.y + bounds.height - 10)
+        }
+    }
+    // The tray draws icons small; render at twice the size for sharp edges on HiDPI.
+    val image = remember(icon) { icon.toAwtImage(Density(1f), LayoutDirection.Ltr, Size(32f, 32f)) }
+    val trayIcon = remember {
+        TrayIcon(image, tooltip).apply { isImageAutoSize = true }
+    }
+
+    DisposableEffect(Unit) {
+        if (!SystemTray.isSupported()) return@DisposableEffect onDispose {}
+        val listener = object : MouseAdapter() {
+            override fun mouseReleased(e: MouseEvent) {
+                when (e.button) {
+                    MouseEvent.BUTTON1 -> onOpen()
+                    MouseEvent.BUTTON3 -> menuAt = e.locationOnScreen
+                }
+            }
+        }
+        trayIcon.addMouseListener(listener)
+        runCatching { SystemTray.getSystemTray().add(trayIcon) }
+        onDispose {
+            trayIcon.removeMouseListener(listener)
+            runCatching { SystemTray.getSystemTray().remove(trayIcon) }
+        }
+    }
+    LaunchedEffect(image) { trayIcon.image = image }
+    LaunchedEffect(tooltip) { trayIcon.toolTip = tooltip }
+
+    val at = menuAt ?: return
+    Window(
+        onPreviewKeyEvent = { if (it.key == Key.Escape) { menuAt = null; true } else false },
+        create = {
+            ComposeWindow().apply {
+                // A popup: no frame, no taskbar button, above everything, see-through around the card.
+                isUndecorated = true
+                type = java.awt.Window.Type.UTILITY
+                isAlwaysOnTop = true
+                isResizable = false
+                isTransparent = true
+                title = "LimCore"
+                setLocation(at.x, at.y)
+            }
+        },
+        dispose = ComposeWindow::dispose,
+        update = { window: ComposeWindow ->
+            if (!window.isVisible) {
+                window.setSize(MENU_WIDTH, menuHeight(app))
+                place(window, at)
+                window.isVisible = true
+                window.toFront()
+                window.requestFocus()
+                window.addWindowFocusListener(object : WindowAdapter() {
+                    override fun windowLostFocus(e: WindowEvent) {
+                        menuAt = null
+                    }
+                })
+            }
+        },
+    ) {
+        LimCoreTheme(theme, language, 1f) {
+            TrayMenu(app, onOpen = onOpen, onQuit = onQuit, onClose = { menuAt = null })
+        }
+    }
+}
+
+private const val MENU_WIDTH = 312
+
+/** The popup's height for its content (the card measures the same rows). */
+private fun menuHeight(app: DesktopApp): Int {
+    val data = app.repository.data.value
+    val selected = data.profiles.any { it.id == data.selectedProfileId }
+    val servers = if (data.profiles.isEmpty()) 0 else 26 + minOf(data.profiles.size * 34, 216)
+    return 12 + 20 + 2 + 28 + (if (selected) 32 else 0) + 46 + 41 + servers + 17 + 3 * 34
+}
+
+/** Puts the popup's corner at the cursor, on the side away from the taskbar, inside the screen. */
+private fun place(window: java.awt.Window, at: Point) {
+    val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        .map { it.defaultConfiguration }
+        .firstOrNull { it.bounds.contains(at) } ?: window.graphicsConfiguration
+    val insets = Toolkit.getDefaultToolkit().getScreenInsets(screen)
+    val b = screen.bounds
+    val left = b.x + insets.left
+    val top = b.y + insets.top
+    val right = b.x + b.width - insets.right
+    val bottom = b.y + b.height - insets.bottom
+    val w = window.width
+    val h = window.height
+    var x = at.x - w
+    var y = at.y - h
+    if (x < left) x = at.x
+    if (y < top) y = at.y
+    window.setLocation(x.coerceIn(left, (right - w).coerceAtLeast(left)), y.coerceIn(top, (bottom - h).coerceAtLeast(top)))
+}

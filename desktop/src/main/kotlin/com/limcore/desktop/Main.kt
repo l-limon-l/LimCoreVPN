@@ -16,7 +16,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
@@ -64,22 +63,25 @@ fun main(args: Array<String>) {
 
         val connected = status.state == ConnectionState.CONNECTED
         val trayIcon: Painter = rememberVectorPainter(if (connected) LucideIcons.ShieldCheck else LucideIcons.Shield)
-        Tray(
-            icon = TintedPainter(trayIcon, if (connected) Color(0xFF81C784) else Color(0xFFBDBDBD)),
+        LimCoreTray(
+            app = app,
+            icon = TintedPainter(trayIcon, if (connected) Color(0xFF81C784) else Color(0xFFE6E6E6)),
             tooltip = "LimCore — " + if (connected) (status.profileName ?: "") else if (russian) "не подключено" else "not connected",
-            onAction = { visible = true },
-            menu = {
-                Item(if (russian) "Открыть" else "Open", onClick = { visible = true })
-                Item(
-                    if (connected) (if (russian) "Отключить" else "Disconnect") else (if (russian) "Подключить" else "Connect"),
-                    onClick = { app.connection.toggle() },
-                )
-                Separator()
-                Item(if (russian) "Выход" else "Exit", onClick = quit)
+            theme = theme,
+            language = language,
+            onOpen = {
+                visible = true
+                app.showRequests.value++
             },
+            onQuit = quit,
         )
 
-        val windowState = rememberWindowState(size = DpSize(1120.dp, 740.dp), position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center))
+        // Fit the screen: small laptop screens and large scaling can't hold 1120x740.
+        val usable = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+        val windowState = rememberWindowState(
+            size = DpSize(minOf(1120, (usable.width * 0.92).toInt()).dp, minOf(740, (usable.height * 0.92).toInt()).dp),
+            position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center),
+        )
         Window(
             onCloseRequest = {
                 if (app.desktop.closeToTray.value) visible = false else quit()
@@ -87,7 +89,11 @@ fun main(args: Array<String>) {
             visible = visible,
             state = windowState,
             title = "LimCore ${DesktopApp.APP_VERSION}",
-            icon = TintedPainter(rememberVectorPainter(LucideIcons.Shield), Color(0xFF9E9E9E)),
+            icon = remember {
+                androidx.compose.ui.graphics.painter.BitmapPainter(
+                    DesktopApp::class.java.getResourceAsStream("/icon.png")!!.use { androidx.compose.ui.res.loadImageBitmap(it) },
+                )
+            },
             onPreviewKeyEvent = {
                 // Ctrl+R: a support report, as in Happ.
                 if (it.type == KeyEventType.KeyDown && it.isCtrlPressed && it.key == Key.R) {
@@ -98,7 +104,7 @@ fun main(args: Array<String>) {
                 }
             },
         ) {
-            window.minimumSize = java.awt.Dimension(900, 600)
+            window.minimumSize = java.awt.Dimension(minOf(900, usable.width), minOf(560, usable.height))
             LaunchedEffect(showRequests) {
                 if (showRequests > 0) {
                     window.toFront()

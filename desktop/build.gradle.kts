@@ -139,8 +139,10 @@ compose.desktop {
             packageVersion = "1.0.0"
             vendor = "LimCore"
             description = "LimCore VPN"
-            modules("java.naming", "jdk.crypto.ec", "jdk.accessibility")
+            // suggestRuntimeModules + TLS curves for subscriptions, ping.exe's code page, Russian dates.
+            modules("java.instrument", "jdk.unsupported", "java.naming", "jdk.crypto.ec", "jdk.charsets", "jdk.localedata", "jdk.accessibility")
             windows {
+                iconFile.set(project.file("icons/limcore.ico"))
                 menuGroup = "LimCore"
                 perUserInstall = true
                 dirChooser = true
