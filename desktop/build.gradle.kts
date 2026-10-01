@@ -130,13 +130,18 @@ val stageAppFiles by tasks.registering(Sync::class) {
 // Compose copies appResources into run/package tasks in its own prepareAppResources.
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(stageAppFiles) }
 
+// The app's version: the installer, the About screen and the updater all read it from here.
+// Bump it before tools/publish-desktop-release.sh.
+val appVersion = "1.0.0"
+
 compose.desktop {
     application {
         mainClass = "com.limcore.desktop.MainKt"
+        jvmArgs("-Dlimcore.version=$appVersion")
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "LimCore"
-            packageVersion = "1.0.0"
+            packageVersion = appVersion
             vendor = "LimCore"
             description = "LimCore VPN"
             // suggestRuntimeModules + TLS curves for subscriptions, ping.exe's code page, Russian dates.

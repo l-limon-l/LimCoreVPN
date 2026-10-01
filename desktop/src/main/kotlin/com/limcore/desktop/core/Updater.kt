@@ -36,11 +36,11 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates from github.com/l-limon-l/LimCore-Windows, the way the Android app does from
+ * Updates from github.com/l-limon-l/LimCore-Desktop, the way the Android app does from
  * LimCore-Android: reads update.json, downloads the installer, checks its SHA-256 and runs it.
  */
 object Updater {
-    const val REPOSITORY = "l-limon-l/LimCore-Windows"
+    const val REPOSITORY = "l-limon-l/LimCore-Desktop"
     const val PAGE = "https://github.com/$REPOSITORY"
 
     /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */

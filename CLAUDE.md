@@ -107,7 +107,7 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   per-app proxy uses Xray `process` rules (exe names; `ConnectionManager.withPerApp`), modes
   are Happ's System proxy/TUN switches (`TunnelMode` incl. MIXED). Updates: `core/Updater`
   reads `update.json` (version, file, size, sha256, notes) from the public repo
-  github.com/l-limon-l/LimCore-Windows, checks the installer's SHA-256 and runs it.
+  github.com/l-limon-l/LimCore-Desktop, checks the installer's SHA-256 and runs it.
   Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,

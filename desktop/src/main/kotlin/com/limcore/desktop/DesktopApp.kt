@@ -360,7 +360,8 @@ class DesktopApp(val autostarted: Boolean) {
     }
 
     companion object {
-        const val APP_VERSION = "1.0.0"
+        /** From desktop/build.gradle.kts (appVersion), passed to the JVM by the launcher. */
+        val APP_VERSION: String = System.getProperty("limcore.version") ?: "dev"
         const val MANUAL_GROUP = "manual"
 
         /** Response headers worth noting in the subscription log (their names, not values). */
