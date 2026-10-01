@@ -112,6 +112,18 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   reads `update.json` (version, file, size, sha256, notes) from the public repo
   github.com/l-limon-l/LimCore-Desktop, checks the installer's SHA-256 and runs it.
   Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
+- `windows/` — the Windows app rewritten in C++ / Qt 6.8 / QML (branch `windows`), replacing
+  `desktop/` once it reaches parity. Build and test: `windows\build.ps1` (MSVC, Qt from
+  `LIMCORE_QT` or `~/.limcore-tools/qt/6.8.3/msvc2022_64`, CMake + Ninja). `cmake/CoreFiles.cmake`
+  stages `resources/` next to LimCore.exe: `limcore-core.exe` (go build), `wintun.dll` (from the
+  hev submodule, sha256-checked) and geo data. Logic ported from Kotlin with the same JSON
+  formats/keys: `data/` (models, settings, repository, `ConnectionOptions`, `TrafficStats`),
+  `parser/`, `xray/` (`XrayConfigBuilder`, `ServerResolver`), `vpn/Ipv4Routes`, `core/`
+  (`CoreClient`: child process or service pipe via QLocalSocket; `ServiceManager`;
+  `ConnectionManager` + `DesktopConfig` for TUN/system proxy/per-app; `Pinger`; `AppLog`),
+  `system/` (`SystemProxy`, `WindowsSystem`). Tests in `tests/` (Qt Test); `tst_coreclient` runs
+  the real core and, if installed, the service; with `LIMCORE_TEST_SUBSCRIPTION` (+
+  `LIMCORE_TEST_HWID/_OS/_OS_VERSION/_MODEL`) it downloads and delay-tests a real subscription.
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

@@ -1,0 +1,133 @@
+#include "core/Pinger.h"
+
+#include "core/AppLog.h"
+
+#include <QElapsedTimer>
+#include <QHostAddress>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QTcpSocket>
+#include <QTimer>
+#include <memory>
+
+namespace limcore {
+
+Pinger::Pinger(Settings &settings, ConnectionOptions &options, CoreClient &core, QObject *parent)
+    : QObject(parent), m_settings(settings), m_options(options), m_core(core)
+{
+}
+
+void Pinger::delay(const Profile &profile, std::function<void(qint64)> done)
+{
+    QStringList members = XrayConfigBuilder::balancerMembers(profile);
+    if (members.isEmpty()) members << QString();
+    struct State {
+        qsizetype left;
+        qint64 best = Failed;
+    };
+    auto state = std::make_shared<State>(State{members.size()});
+    for (const QString &member : members) {
+        schedule([this, profile, member, state, done](std::function<void()> release) {
+            measure(profile, member, [state, done, release](qint64 ms) {
+                release();
+                if (ms != Failed && (state->best == Failed || ms < state->best)) state->best = ms;
+                if (--state->left == 0) done(state->best);
+            });
+        });
+    }
+}
+
+void Pinger::schedule(Job job)
+{
+    m_queue.push_back(std::move(job));
+    runQueued();
+}
+
+void Pinger::runQueued()
+{
+    while (m_active < Parallel && !m_queue.empty()) {
+        Job job = std::move(m_queue.front());
+        m_queue.pop_front();
+        ++m_active;
+        auto released = std::make_shared<bool>(false);
+        job([this, released] {
+            if (*released) return;
+            *released = true;
+            --m_active;
+            QMetaObject::invokeMethod(this, &Pinger::runQueued, Qt::QueuedConnection);
+        });
+    }
+}
+
+void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done)
+{
+    const QString label = member.isEmpty() ? profile.name : profile.name + QStringLiteral(" / ") + member;
+    const int timeoutMs = m_settings.number(QStringLiteral("ping_timeout")) * 1000;
+    const QString type = m_settings.text(QStringLiteral("ping_type"));
+    auto report = [type, label, done](qint64 ms, const QString &error) {
+        if (!error.isEmpty() || ms < 0) {
+            AppLog::e(QStringLiteral("%1 %2: %3").arg(type, label, error.isEmpty() ? QStringLiteral("failed") : error), AppLog::Tag::Ping);
+            return done(Failed);
+        }
+        AppLog::i(QStringLiteral("%1 %2: %3 ms").arg(type, label).arg(ms), AppLog::Tag::Ping);
+        done(ms);
+    };
+    if (type == QLatin1String("TCP") || type == QLatin1String("ICMP")) {
+        const auto server = XrayConfigBuilder::serverOf(profile, member);
+        if (!server) return report(Failed, QStringLiteral("no server address"));
+        if (type == QLatin1String("TCP")) tcp(server->first, server->second, timeoutMs, report);
+        else icmp(server->first, timeoutMs, report);
+        return;
+    }
+    const QString config = XrayConfigBuilder::applyTweaks(XrayConfigBuilder::buildForDelayTest(profile, member), m_options.configTweaks(nullptr, true));
+    const QString mode = m_settings.text(QStringLiteral("ping_mode"));
+    const int libcoreMode = mode == QLatin1String("SINGLE") ? 0 : mode == QLatin1String("KEEP_ALIVE") ? 2 : 1;
+    m_core.delay(config, m_settings.text(QStringLiteral("ping_url")), timeoutMs,
+                 type == QLatin1String("PROXY_HEAD") ? QStringLiteral("HEAD") : QStringLiteral("GET"), libcoreMode, report);
+}
+
+void Pinger::tcp(const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done)
+{
+    auto *socket = new QTcpSocket(this);
+    auto timer = std::make_shared<QElapsedTimer>();
+    auto finished = std::make_shared<bool>(false);
+    auto finish = [socket, finished, done](qint64 ms, const QString &error) {
+        if (*finished) return;
+        *finished = true;
+        socket->abort();
+        socket->deleteLater();
+        done(ms, error);
+    };
+    // The handshake alone is timed: the name is looked up first.
+    connect(socket, &QTcpSocket::stateChanged, socket, [timer](QAbstractSocket::SocketState state) {
+        if (state == QAbstractSocket::ConnectingState) timer->start();
+    });
+    connect(socket, &QTcpSocket::connected, socket, [timer, finish] { finish(qMax<qint64>(1, timer->elapsed()), {}); });
+    connect(socket, &QTcpSocket::errorOccurred, socket, [socket, finish] { finish(Failed, socket->errorString()); });
+    QTimer::singleShot(timeoutMs, socket, [finish] { finish(Failed, QStringLiteral("timed out")); });
+    socket->connectToHost(host, quint16(port));
+}
+
+void Pinger::icmp(const QString &host, int timeoutMs, std::function<void(qint64, const QString &)> done)
+{
+    // One echo via Windows' ping.exe ("время=12мс" / "time=12ms", "<1ms").
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, process, [process, done] {
+        // ping.exe writes in the OEM code page, where "мс" is 0xAC 0xE1 (CP866): matched byte for byte.
+        const QByteArray raw = process->readAll().trimmed();
+        process->deleteLater();
+        static const QRegularExpression time(QStringLiteral("[=<]\\s?(\\d+)\\s?(ms|\\x{AC}\\x{E1})"));
+        const auto match = time.match(QString::fromLatin1(raw));
+        if (match.hasMatch()) return done(qMax<qint64>(1, match.captured(1).toLongLong()), {});
+        done(Failed, raw.isEmpty() ? QStringLiteral("no reply") : QString::fromLocal8Bit(raw.split('\n').last()).trimmed());
+    });
+    connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        process->deleteLater();
+        done(Failed, process->errorString());
+    });
+    process->start(QStringLiteral("ping"), {QStringLiteral("-n"), QStringLiteral("1"), QStringLiteral("-w"), QString::number(timeoutMs), host});
+}
+
+}  // namespace limcore

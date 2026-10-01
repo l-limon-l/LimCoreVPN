@@ -1,0 +1,358 @@
+// Ipv4RoutesTest, TrafficStatsTest, the ServerResolver part of VpnTweaksTest and the desktop
+// app's DesktopConfigTest of the Kotlin apps: the configs the Windows app hands to the core.
+#include "core/ConnectionManager.h"
+#include "parser/ShareLinkParser.h"
+#include "system/SystemProxy.h"
+#include "vpn/Ipv4Routes.h"
+#include "xray/ServerResolver.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTest>
+#include <algorithm>
+#include <memory>
+
+using namespace limcore;
+namespace X = limcore::XrayConfigBuilder;
+
+namespace {
+
+QJsonObject parse(const QString &json) { return QJsonDocument::fromJson(json.toUtf8()).object(); }
+QJsonArray arr(const QJsonValue &v) { return v.toArray(); }
+QJsonObject obj(const QJsonValue &v) { return v.toObject(); }
+QString s(const QJsonValue &v) { return v.toString(); }
+
+QStringList strings(const QJsonValue &v)
+{
+    QStringList r;
+    for (const auto &e : v.toArray()) r << e.toString();
+    return r;
+}
+
+QList<QJsonObject> objects(const QJsonValue &v)
+{
+    QList<QJsonObject> r;
+    for (const auto &e : v.toArray()) r << e.toObject();
+    return r;
+}
+
+const QString Link = QStringLiteral(
+    "vless://11111111-2222-3333-4444-555555555555@srv.example.com:443"
+    "?type=tcp&security=reality&sni=www.example.com&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=ab#%F0%9F%87%AB%F0%9F%87%AE%20Finland");
+
+/** Settings, repository, options and the connection manager in a temporary folder. */
+struct Setup {
+    QTemporaryDir dir;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<ProfileRepository> repository;
+    std::unique_ptr<ConnectionOptions> options;
+    std::unique_ptr<TrafficStats> traffic;
+    std::unique_ptr<CoreClient> core;
+    std::unique_ptr<ConnectionManager> manager;
+
+    Setup()
+    {
+        settings = std::make_unique<Settings>(dir.filePath(QStringLiteral("settings.json")));
+        repository = std::make_unique<ProfileRepository>(dir.filePath(QStringLiteral("profiles.json")),
+                                                         DeviceIdentity{QStringLiteral("h"), QStringLiteral("Windows"), QStringLiteral("11"), QStringLiteral("PC")});
+        options = std::make_unique<ConnectionOptions>(*settings, *repository);
+        traffic = std::make_unique<TrafficStats>(dir.filePath(QStringLiteral("traffic.json")));
+        core = std::make_unique<CoreClient>();
+        manager = std::make_unique<ConnectionManager>(*settings, *repository, *options, *traffic, *core);
+    }
+
+    QJsonObject build(TunnelMode::Value mode)
+    {
+        settings->set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{mode}.name());
+        Profile profile;
+        profile.id = QStringLiteral("p1");
+        profile.name = QStringLiteral("Finland");
+        profile.outbound = ShareLinkParser::parse(Link)->outbound;
+        return parse(manager->buildConfig(profile, TunnelMode{mode}));
+    }
+};
+
+QList<QJsonObject> inbounds(const QJsonObject &config) { return objects(config[QStringLiteral("inbounds")]); }
+
+QJsonObject single(const QList<QJsonObject> &list, const QString &key, const QString &value)
+{
+    QJsonObject found;
+    int count = 0;
+    for (const auto &o : list)
+        if (s(o[key]) == value) {
+            found = o;
+            ++count;
+        }
+    return count == 1 ? found : QJsonObject();
+}
+
+QList<QJsonObject> rules(const QJsonObject &config) { return objects(obj(config[QStringLiteral("routing")])[QStringLiteral("rules")]); }
+
+bool hasOutbound(const QJsonObject &config, const QString &tag)
+{
+    for (const auto &o : objects(config[QStringLiteral("outbounds")]))
+        if (s(o[QStringLiteral("tag")]) == tag) return true;
+    return false;
+}
+
+}  // namespace
+
+class Connection : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        // AppPaths: logs and the proxy backup go to a temporary APPDATA.
+        static QTemporaryDir appData;
+        qputenv("APPDATA", QFile::encodeName(appData.path()));
+    }
+
+    // Ipv4RoutesTest
+    void parsesNetworksAndNormalizesHostBits()
+    {
+        QCOMPARE(Cidr::parse(QStringLiteral("10.1.2.3/8"))->toString(), QStringLiteral("10.0.0.0/8"));
+        QCOMPARE(Cidr::parse(QStringLiteral(" 1.2.3.4 "))->toString(), QStringLiteral("1.2.3.4/32"));
+        QVERIFY(!Cidr::parse(QStringLiteral("300.1.1.1/8")));
+        QVERIFY(!Cidr::parse(QStringLiteral("10.0.0.0/33")));
+        QVERIFY(!Cidr::parse(QStringLiteral("example.com")));
+    }
+
+    void nothingExcludedRoutesEverything()
+    {
+        const auto routes = Ipv4Routes::complement({});
+        QCOMPARE(routes.size(), 1);
+        QCOMPARE(routes[0].toString(), QStringLiteral("0.0.0.0/0"));
+    }
+
+    void complementCoversExactlyEverythingOutsideTheExclusions()
+    {
+        QList<Cidr> excluded = Ipv4Routes::lan();
+        excluded << *Cidr::parse(QStringLiteral("8.8.8.8"));
+        QList<Cidr> routes = Ipv4Routes::complement(excluded);
+        quint64 total = 0;
+        bool has11 = false;
+        for (const auto &r : routes) {
+            for (const auto &e : excluded) QVERIFY2(!e.overlaps(r), qPrintable(r.toString()));
+            total += r.size();
+            has11 = has11 || r.toString() == QLatin1String("11.0.0.0/8");
+        }
+        std::sort(routes.begin(), routes.end(), [](const Cidr &a, const Cidr &b) { return a.address < b.address; });
+        for (qsizetype i = 1; i < routes.size(); ++i) QVERIFY(routes[i - 1].end() < routes[i].address);
+        for (const auto &e : excluded) total += e.size();
+        QCOMPARE(total, quint64(1) << 32);
+        QVERIFY(has11);
+        QVERIFY(routes.size() < 100);
+    }
+
+    // TrafficStatsTest
+    void accumulatesPerDaySummarizesAndPersists()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("traffic.json"));
+        TrafficStats stats(file);
+        stats.add(10, 100, QDate(2026, 8, 31));
+        stats.add(1, 2, QDate(2026, 9, 1));
+        stats.add(3, 4, QDate(2026, 9, 1));
+        stats.add(-5, 0, QDate(2026, 9, 1));  // counters restarted: ignored
+        const auto summary = TrafficStats::summarize(stats.days(), QDate(2026, 9, 1));
+        QCOMPARE(summary.today, (TrafficAmount{4, 6}));
+        QCOMPARE(summary.month, (TrafficAmount{4, 6}));
+        QCOMPARE(summary.total, (TrafficAmount{14, 106}));
+        QCOMPARE(summary.since, QStringLiteral("2026-08-31"));
+        stats.flush();
+        QCOMPARE(TrafficStats(file).days(), stats.days());
+    }
+
+    // VpnTweaksTest (ServerResolver)
+    void resolvedServersKeepTheirTlsNameAndHost()
+    {
+        const QString config = X::fromOutbound(ShareLinkParser::parse(QStringLiteral("vless://id@srv.example.com:443?type=ws&security=tls&path=%2Fws#WS"))->outbound);
+        QCOMPARE(ServerResolver::serverDomains(config), (QSet<QString>{QStringLiteral("srv.example.com")}));
+        const auto resolved = parse(ServerResolver::apply(config, {{QStringLiteral("srv.example.com"), QStringLiteral("203.0.113.7")}}));
+        const auto proxy = obj(arr(resolved[QStringLiteral("outbounds")])[0]);
+        QCOMPARE(s(obj(arr(obj(proxy[QStringLiteral("settings")])[QStringLiteral("vnext")])[0])[QStringLiteral("address")]), QStringLiteral("203.0.113.7"));
+        const auto stream = obj(proxy[QStringLiteral("streamSettings")]);
+        QCOMPARE(s(obj(stream[QStringLiteral("tlsSettings")])[QStringLiteral("serverName")]), QStringLiteral("srv.example.com"));
+        QCOMPARE(s(obj(stream[QStringLiteral("wsSettings")])[QStringLiteral("host")]), QStringLiteral("srv.example.com"));
+    }
+
+    void dohJsonAnswerGivesTheFirstARecord()
+    {
+        QCOMPARE(ServerResolver::parseAnswer(R"({"Status":0,"Answer":[{"name":"x.","type":5,"data":"y."},{"name":"y.","type":1,"data":"198.51.100.4"}]})"),
+                 QStringLiteral("198.51.100.4"));
+        QVERIFY(ServerResolver::parseAnswer(R"({"Status":3})").isEmpty());
+    }
+
+    // DesktopConfigTest
+    void tunModeRunsXraysWindowsTunWithRoutesDnsAndOutboundBinding()
+    {
+        Setup setup;
+        const auto config = setup.build(TunnelMode::Tun);
+        const auto tun = single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun"));
+        QCOMPARE(s(tun[QStringLiteral("tag")]), QStringLiteral("tun-in"));
+        const auto settings = obj(tun[QStringLiteral("settings")]);
+        QCOMPARE(s(settings[QStringLiteral("name")]), DesktopConfig::TunName);
+        QCOMPARE(s(settings[QStringLiteral("autoOutboundsInterface")]), QStringLiteral("auto"));
+        QCOMPARE(strings(settings[QStringLiteral("dns")]), QStringList{QStringLiteral("1.1.1.1")});
+        QCOMPARE(strings(settings[QStringLiteral("autoSystemRoutingTable")]), (QStringList{QStringLiteral("0.0.0.0/0"), QStringLiteral("::/0")}));
+        QCOMPARE(arr(settings[QStringLiteral("gateway")]).size(), 2);
+        // IPv4 only: IPv6 is routed into the tunnel and dropped, so it can't leak around it.
+        QCOMPARE(s(rules(config).first()[QStringLiteral("outboundTag")]), DesktopConfig::Block6Tag);
+        QVERIFY(hasOutbound(config, DesktopConfig::Block6Tag));
+    }
+
+    void ipv6ModePrefersIpv6ForDirectConnections()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("ip_mode"), QStringLiteral("IPV6"));
+        const auto config = setup.build(TunnelMode::Tun);
+        int freedom = 0;
+        for (const auto &o : objects(config[QStringLiteral("outbounds")]))
+            if (s(o[QStringLiteral("protocol")]) == QLatin1String("freedom")) {
+                ++freedom;
+                QCOMPARE(s(obj(o[QStringLiteral("settings")])[QStringLiteral("domainStrategy")]), QStringLiteral("UseIPv6v4"));
+            }
+        QVERIFY(freedom > 0);
+        for (const auto &r : rules(config)) QVERIFY(s(r[QStringLiteral("outboundTag")]) != DesktopConfig::Block6Tag);
+    }
+
+    void tunDnsCanBeTurnedOff()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("desktop_tun_dns"), false);
+        const auto tun = single(inbounds(setup.build(TunnelMode::Tun)), QStringLiteral("protocol"), QStringLiteral("tun"));
+        QVERIFY(!obj(tun[QStringLiteral("settings")]).contains(QStringLiteral("dns")));
+    }
+
+    void excludedRoutesAndIpv6ChangeTheTunRoutes()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("excluded_routes"), QStringLiteral("192.168.0.0/16\n10.0.0.0/8"));
+        setup.settings->set(QStringLiteral("ip_mode"), QStringLiteral("IPV4_IPV6"));
+        const auto config = setup.build(TunnelMode::Tun);
+        const auto tun = single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun"));
+        const QStringList routes = strings(obj(tun[QStringLiteral("settings")])[QStringLiteral("autoSystemRoutingTable")]);
+        QVERIFY(!routes.contains(QStringLiteral("0.0.0.0/0")));
+        for (const auto &r : routes) QVERIFY(!r.startsWith(QLatin1String("192.168.")) && !r.startsWith(QLatin1String("10.")));
+        for (const auto &r : rules(config)) QVERIFY(s(r[QStringLiteral("outboundTag")]) != DesktopConfig::Block6Tag);
+    }
+
+    void systemProxyModeServesSocksAndAnHttpInboundWithoutAuthorization()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("local_http"), false);
+        setup.settings->set(QStringLiteral("http_auth"), QStringLiteral("MANUAL"));
+        setup.settings->set(QStringLiteral("http_user"), QStringLiteral("u"));
+        setup.settings->set(QStringLiteral("http_password"), QStringLiteral("p"));
+        const auto config = setup.build(TunnelMode::SystemProxy);
+        const auto socks = single(inbounds(config), QStringLiteral("tag"), QStringLiteral("tun-in"));
+        QCOMPARE(s(socks[QStringLiteral("protocol")]), QStringLiteral("socks"));
+        QCOMPARE(socks[QStringLiteral("port")].toInt(), 10808);
+        const auto http = single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("http"));
+        QCOMPARE(http[QStringLiteral("port")].toInt(), 10809);
+        // WinINet can't authenticate to the proxy it is pointed at.
+        QVERIFY(!obj(http[QStringLiteral("settings")]).contains(QStringLiteral("accounts")));
+        QVERIFY(single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun")).isEmpty());
+    }
+
+    void localProxyOnlyModeHasNoHttpInboundUnlessEnabled()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("local_http"), false);
+        const auto list = inbounds(setup.build(TunnelMode::ProxyOnly));
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(s(list[0][QStringLiteral("protocol")]), QStringLiteral("socks"));
+        QCOMPARE(s(list[0][QStringLiteral("listen")]), QStringLiteral("127.0.0.1"));
+    }
+
+    void mixedModeRunsTheTunAndTheHttpInboundForTheSystemProxy()
+    {
+        Setup setup;
+        const auto config = setup.build(TunnelMode::Mixed);
+        QVERIFY(!single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun")).isEmpty());
+        const auto http = single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("http"));
+        QVERIFY(!http.isEmpty());
+        QVERIFY(!obj(http[QStringLiteral("settings")]).contains(QStringLiteral("accounts")));
+    }
+
+    void perAppBypassSendsTheChosenProgramsDirectBeforeTheConfigsRules()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("per_app_mode"), QStringLiteral("BYPASS"));
+        setup.settings->set(QStringLiteral("per_app_packages"), QStringList{QStringLiteral("chrome.exe")});
+        for (const auto &r : rules(setup.build(TunnelMode::Tun))) {
+            if (!r.contains(QStringLiteral("process"))) continue;
+            QCOMPARE(strings(r[QStringLiteral("process")]), QStringList{QStringLiteral("chrome.exe")});
+            QCOMPARE(s(r[QStringLiteral("outboundTag")]), DesktopConfig::PerAppDirectTag);
+            return;
+        }
+        QFAIL("no process rule");
+    }
+
+    void perAppOnlyProxiesTheChosenProgramsAndSendsTheRestDirect()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("per_app_mode"), QStringLiteral("ON"));
+        setup.settings->set(QStringLiteral("per_app_packages"), QStringList{QStringLiteral("telegram.exe")});
+        const auto config = setup.build(TunnelMode::Tun);
+        const auto list = rules(config);
+        bool found = false;
+        for (const auto &r : list)
+            if (r.contains(QStringLiteral("process"))) {
+                QCOMPARE(s(r[QStringLiteral("outboundTag")]), QStringLiteral("proxy"));
+                found = true;
+                break;
+            }
+        QVERIFY(found);
+        QCOMPARE(s(list.last()[QStringLiteral("outboundTag")]), DesktopConfig::PerAppDirectTag);
+        QVERIFY(hasOutbound(config, DesktopConfig::PerAppDirectTag));
+    }
+
+    void logsGoToFilesTheLogsScreenReads()
+    {
+        Setup setup;
+        const auto log = obj(setup.build(TunnelMode::ProxyOnly)[QStringLiteral("log")]);
+        QVERIFY(s(log[QStringLiteral("error")]).endsWith(QLatin1String("xray-error.log")));
+        QVERIFY(s(log[QStringLiteral("access")]).endsWith(QLatin1String("xray-access.log")));
+    }
+
+    void settingsSurviveARestart()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("settings.json"));
+        {
+            Settings settings(file);
+            settings.set(QStringLiteral("desktop_tunnel_mode"), QStringLiteral("TUN"));
+            settings.set(QStringLiteral("desktop_proxy_exceptions"), QStringLiteral("*.example.com"));
+            settings.set(QStringLiteral("excluded_routes"), QStringLiteral("10.0.0.0/8"));
+        }
+        Settings reloaded(file);
+        QCOMPARE(reloaded.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("TUN"));
+        QCOMPARE(reloaded.text(QStringLiteral("desktop_proxy_exceptions")), QStringLiteral("*.example.com"));
+        reloaded.set(QStringLiteral("desktop_tunnel_mode"), QStringLiteral("SYSTEM_PROXY"));
+        QCOMPARE(Settings(file).text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("SYSTEM_PROXY"));
+    }
+
+    void systemProxyBypassList()
+    {
+        QCOMPARE(SystemProxy::bypassList(false, QStringLiteral(" a.com; b.com,\na.com")), QStringLiteral("a.com;b.com"));
+        QVERIFY(SystemProxy::bypassList(true, {}).endsWith(QLatin1String("192.168.*;<local>")));
+    }
+
+    void autoCredentialsAreGeneratedOnceAndKept()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("socks_auth"), QStringLiteral("AUTO"));
+        const auto first = setup.options->autoProxyCredentials();
+        QVERIFY(first.first.startsWith(QLatin1String("limcore_")));
+        QCOMPARE(first.second.size(), 20);
+        QCOMPARE(setup.options->autoProxyCredentials(), first);
+        QCOMPARE(setup.options->proxyModeInbound(nullptr).username, first.first);
+    }
+};
+
+QTEST_GUILESS_MAIN(Connection)
+#include "tst_connection.moc"

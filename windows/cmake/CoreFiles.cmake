@@ -1,0 +1,95 @@
+# The files the app runs next to LimCore.exe, in resources/ of the build folder (and of the
+# installed app): limcore-core.exe (native/libcore built for Windows), wintun.dll (Xray's TUN)
+# and the geo data. Wintun and the geo files are downloaded once and checked by SHA-256.
+
+set(LIMCORE_RESOURCES_DIR "${CMAKE_BINARY_DIR}/resources")
+set(LIMCORE_REPO "${CMAKE_CURRENT_SOURCE_DIR}/..")
+set(LIMCORE_DOWNLOADS "${CMAKE_BINARY_DIR}/downloads")
+file(MAKE_DIRECTORY "${LIMCORE_RESOURCES_DIR}" "${LIMCORE_DOWNLOADS}")
+
+# Downloads [url] into [dest] unless a file with [sha256] is already there.
+function(limcore_fetch url dest sha256)
+    if(EXISTS "${dest}")
+        file(SHA256 "${dest}" have)
+        if(have STREQUAL sha256)
+            return()
+        endif()
+    endif()
+    message(STATUS "Downloading ${url}")
+    file(DOWNLOAD "${url}" "${dest}.part" EXPECTED_HASH SHA256=${sha256} TLS_VERIFY ON STATUS status)
+    list(GET status 0 code)
+    if(NOT code EQUAL 0)
+        file(REMOVE "${dest}.part")
+        message(FATAL_ERROR "${url}: ${status}")
+    endif()
+    file(RENAME "${dest}.part" "${dest}")
+endfunction()
+
+# Wintun (wintun.net, signed by WireGuard LLC), checked by the DLL's SHA-256. Taken from
+# LIMCORE_WINTUN_DLL, else from the hev-socks5-tunnel submodule (it ships the same file), else
+# downloaded from wintun.net.
+set(WINTUN_VERSION 0.14.1)
+set(WINTUN_DLL_SHA256 e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce)
+set(wintun_dll "${LIMCORE_RESOURCES_DIR}/wintun.dll")
+set(wintun_ok FALSE)
+if(EXISTS "${wintun_dll}")
+    file(SHA256 "${wintun_dll}" have)
+    if(have STREQUAL WINTUN_DLL_SHA256)
+        set(wintun_ok TRUE)
+    endif()
+endif()
+if(NOT wintun_ok)
+    set(wintun_submodule "${LIMCORE_REPO}/native/hev-socks5-tunnel/third-part/wintun/bin/wintun.dll")
+    if(DEFINED ENV{LIMCORE_WINTUN_DLL})
+        file(COPY_FILE "$ENV{LIMCORE_WINTUN_DLL}" "${wintun_dll}")
+    elseif(EXISTS "${wintun_submodule}")
+        file(COPY_FILE "${wintun_submodule}" "${wintun_dll}")
+    else()
+        message(STATUS "Downloading wintun-${WINTUN_VERSION}.zip")
+        file(DOWNLOAD "https://www.wintun.net/builds/wintun-${WINTUN_VERSION}.zip" "${LIMCORE_DOWNLOADS}/wintun.zip" TLS_VERIFY ON STATUS status)
+        list(GET status 0 code)
+        if(NOT code EQUAL 0)
+            message(FATAL_ERROR "wintun.net: ${status}")
+        endif()
+        file(ARCHIVE_EXTRACT INPUT "${LIMCORE_DOWNLOADS}/wintun.zip" DESTINATION "${LIMCORE_DOWNLOADS}/wintun" PATTERNS "wintun/bin/amd64/wintun.dll")
+        file(COPY_FILE "${LIMCORE_DOWNLOADS}/wintun/wintun/bin/amd64/wintun.dll" "${wintun_dll}")
+    endif()
+    file(SHA256 "${wintun_dll}" have)
+    if(NOT have STREQUAL WINTUN_DLL_SHA256)
+        file(REMOVE "${wintun_dll}")
+        message(FATAL_ERROR "wintun.dll: checksum mismatch (expected ${WINTUN_DLL_SHA256}, got ${have})")
+    endif()
+endif()
+
+# Loyalsoldier geo data; same release and checksums as the Android app (app/build.gradle.kts).
+set(GEO_RELEASE 202609280014)
+limcore_fetch("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_RELEASE}/geoip.dat"
+    "${LIMCORE_RESOURCES_DIR}/geoip.dat" 3cf2236c19063c1c80803368cca5ff589c5033129fdf9ba154230c689b81fc2a)
+limcore_fetch("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_RELEASE}/geosite.dat"
+    "${LIMCORE_RESOURCES_DIR}/geosite.dat" f49b374f424693ea38745aa6175acb6cc303c5ecf7b09980101b21ed8eebfce3)
+
+# go build of native/libcore/cmd/limcore-core; Go >= 1.27 from LIMCORE_GO, PATH or ~/.limcore-tools/go.
+if(DEFINED ENV{LIMCORE_GO})
+    set(LIMCORE_GO_EXE "$ENV{LIMCORE_GO}")
+else()
+    find_program(LIMCORE_GO_EXE go HINTS "$ENV{USERPROFILE}/.limcore-tools/go/bin" REQUIRED)
+endif()
+if(DEFINED ENV{GOTOOLCHAIN})
+    set(go_toolchain "$ENV{GOTOOLCHAIN}")
+else()
+    set(go_toolchain go1.27.1)
+endif()
+file(GLOB_RECURSE core_sources CONFIGURE_DEPENDS
+    "${LIMCORE_REPO}/native/libcore/*.go" "${LIMCORE_REPO}/native/libcore/go.mod" "${LIMCORE_REPO}/native/libcore/go.sum")
+list(FILTER core_sources EXCLUDE REGEX "_test\\.go$")
+set(LIMCORE_CORE_EXE "${LIMCORE_RESOURCES_DIR}/limcore-core.exe")
+add_custom_command(
+    OUTPUT "${LIMCORE_CORE_EXE}"
+    COMMAND ${CMAKE_COMMAND} -E env GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=${go_toolchain}
+        "${LIMCORE_GO_EXE}" build -trimpath "-ldflags=-s -w -buildid= -checklinkname=0" -o "${LIMCORE_CORE_EXE}" ./cmd/limcore-core
+    WORKING_DIRECTORY "${LIMCORE_REPO}/native/libcore"
+    DEPENDS ${core_sources}
+    COMMENT "Building limcore-core.exe (Xray-core via native/libcore)"
+    VERBATIM
+)
+add_custom_target(limcore_core ALL DEPENDS "${LIMCORE_CORE_EXE}")
