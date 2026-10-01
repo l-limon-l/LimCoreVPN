@@ -34,7 +34,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.ui.LucideIcons
@@ -189,11 +189,11 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                     ),
                 )
                 if (searching) {
-                    OutlinedTextField(
+                    LimTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.search_apps)) },
-                        singleLine = true,
+                        placeholder = stringResource(R.string.search_apps),
+                        leading = { Icon(LucideIcons.Search, null, Modifier.padding(horizontal = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, top = 12.dp),

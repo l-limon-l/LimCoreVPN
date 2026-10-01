@@ -24,7 +24,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +43,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ConnectionMode
 import com.limcore.vpn.ui.LucideIcons
@@ -265,11 +266,11 @@ private fun ExcludedRoutesScreen(settings: AppSettings, onBack: () -> Unit, onCh
                 .padding(bottom = 24.dp),
         ) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                LimTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.excluded_ip)) },
-                    singleLine = true,
+                    placeholder = stringResource(R.string.excluded_ip),
+                    keyboardType = KeyboardType.Uri,
                     modifier = Modifier.weight(1f),
                 )
                 ActionIcon(LucideIcons.Plus, R.string.add) {

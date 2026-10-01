@@ -241,11 +241,17 @@ fun NavigationRow(
     subtitle: String? = null,
     danger: Boolean = false,
     monoValue: Boolean = false,
+    /** For a URL or the like as the title: one line, shortened in the middle. */
+    singleLineTitle: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     RowContainer(onClick) {
-        RowTitle(title, subtitle, color, Modifier.weight(1f))
+        if (singleLineTitle) {
+            Text(title, fontSize = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        } else {
+            RowTitle(title, subtitle, color, Modifier.weight(1f))
+        }
         if (value != null) {
             Spacer(Modifier.width(12.dp))
             // Capped so a long value (a custom UUID HWID) wraps instead of squeezing the title
@@ -428,7 +434,14 @@ fun ValueRow(
             it()
             Spacer(Modifier.width(6.dp))
         }
-        Text(value, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            value,
+            fontSize = 14.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
     }
 }
 
