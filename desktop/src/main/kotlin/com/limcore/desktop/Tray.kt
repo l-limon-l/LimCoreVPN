@@ -99,7 +99,8 @@ fun ApplicationScope.LimCoreTray(
         dispose = ComposeWindow::dispose,
         update = { window: ComposeWindow ->
             if (!window.isVisible) {
-                window.setSize(MENU_WIDTH, menuHeight(app))
+                // A first guess; the card reports its real size once laid out (onSize below).
+                window.setSize(MENU_WIDTH, menuHeight(app) + 240)
                 place(window, at)
                 window.isVisible = true
                 window.toFront()
@@ -113,12 +114,20 @@ fun ApplicationScope.LimCoreTray(
         },
     ) {
         LimCoreTheme(theme, language, 1f) {
-            TrayMenu(app, onOpen = onOpen, onQuit = onQuit, onClose = { menuAt = null })
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            TrayMenu(app, onOpen = onOpen, onQuit = onQuit, onClose = { menuAt = null }) { size ->
+                val w = kotlin.math.ceil(size.width / density).toInt()
+                val h = kotlin.math.ceil(size.height / density).toInt()
+                if (w > 0 && h > 0 && (w != window.width || h != window.height)) {
+                    window.setSize(w, h)
+                    place(window, at)
+                }
+            }
         }
     }
 }
 
-private const val MENU_WIDTH = 312
+private const val MENU_WIDTH = 300
 
 /** The popup's height for its content (the card measures the same rows). */
 private fun menuHeight(app: DesktopApp): Int {

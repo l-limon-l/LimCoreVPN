@@ -30,7 +30,10 @@ object Report {
             }
             add("summary.txt", summary(app))
             addFile("app.log", AppLog.file)
-            addFile("xray-error.log", File(CoreClient.logsDir, "xray-error.log"))
+            // At "info" Xray's log names every site that was opened; only its warnings and errors go in.
+            File(CoreClient.logsDir, "xray-error.log").takeIf { it.exists() }?.let { log ->
+                add("xray-warnings.log", log.readLines().filter { "[Warning]" in it || "[Error]" in it }.takeLast(5000).joinToString("\n"))
+            }
             addFile("service.log", File(ServicePipe.logsDir, "service.log"))
             addFile("core-console.log", File(AppPaths.logsDir, "core-console.log"))
         }
@@ -56,7 +59,8 @@ object Report {
             appendLine("Ping: ${s.pingType.value} ${s.pingMode.value}, timeout ${s.pingTimeoutSeconds.value} s")
             appendLine("Subscriptions: ${data.subscriptions.size}, servers: ${data.profiles.size}")
             data.subscriptions.forEach { sub ->
-                appendLine("  - ${sub.title}: ${data.profiles.count { it.subscriptionId == sub.id }} servers, updated ${sub.updatedAt}")
+                val updated = if (sub.updatedAt > 0) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(sub.updatedAt)) else "never"
+                appendLine("  - ${sub.title}: ${data.profiles.count { it.subscriptionId == sub.id }} servers, updated $updated")
             }
         }
     }

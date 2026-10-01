@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,7 +63,14 @@ import com.limcore.desktop.ui.morph.MorphIcon
  * and exit. It grows out of the corner nearest the tray.
  */
 @Composable
-fun TrayMenu(app: DesktopApp, onOpen: () -> Unit, onQuit: () -> Unit, onClose: () -> Unit) {
+fun TrayMenu(
+    app: DesktopApp,
+    onOpen: () -> Unit,
+    onQuit: () -> Unit,
+    onClose: () -> Unit,
+    /** The card's laid-out size in pixels, so the popup window can fit it exactly. */
+    onSize: (androidx.compose.ui.unit.IntSize) -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     val status by app.connection.status.collectAsState()
     val mode by app.desktop.tunnelMode.state.collectAsState()
@@ -82,6 +90,7 @@ fun TrayMenu(app: DesktopApp, onOpen: () -> Unit, onQuit: () -> Unit, onClose: (
     ) {
         Column(
             Modifier
+                .onSizeChanged(onSize)
                 .width(300.dp)
                 .padding(6.dp)
                 .clip(RoundedCornerShape(12.dp))

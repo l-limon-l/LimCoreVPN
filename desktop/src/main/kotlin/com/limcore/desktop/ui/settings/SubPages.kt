@@ -242,6 +242,7 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
     var editExceptions by remember { mutableStateOf(false) }
     var editRoutes by remember { mutableStateOf(false) }
     var autostart by remember { mutableStateOf(WindowsSystem.launchAtLogin) }
+    var confirmRemoveService by remember { mutableStateOf(false) }
 
     Page(tr("Дополнительные настройки", "Advanced settings"), parent = settingsTitle(), onParent = back) {
         SectionLabel(tr("Другие настройки", "Other settings"))
@@ -289,7 +290,7 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
                 tr("Служба LimCore", "LimCore service"),
                 when {
                     busy -> tr("Подождите…", "Please wait…")
-                    service == ServiceManager.State.RUNNING -> tr("Работает — удалить", "Running — remove")
+                    service == ServiceManager.State.RUNNING -> tr("Работает", "Running")
                     service == ServiceManager.State.NEEDS_UPDATE -> tr("Нужно обновить", "Needs an update")
                     service == ServiceManager.State.STOPPED -> tr("Не отвечает — переустановить", "Not responding — reinstall")
                     else -> tr("Не установлена — установить", "Not installed — install")
@@ -300,7 +301,8 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
                 ),
             ) {
                 if (busy) return@NavRow
-                if (service == ServiceManager.State.RUNNING) app.uninstallService() else app.installService()
+                // Removing it stops TUN from working, so that asks first; installing doesn't.
+                if (service == ServiceManager.State.RUNNING) confirmRemoveService = true else app.installService()
             }
             RowDivider()
             TextRow("DNS", s.vpnDns.collect(), subtitle = tr("DNS-сервер адаптера TUN", "DNS server of the TUN adapter")) { s.vpnDns.set(it.trim()) }
@@ -320,6 +322,20 @@ fun AdvancedSettings(app: DesktopApp, back: () -> Unit) {
         )
     }
 
+    if (confirmRemoveService) {
+        com.limcore.desktop.ui.ConfirmDialog(
+            title = tr("Удалить службу LimCore?", "Remove the LimCore service?"),
+            text = tr(
+                "Без службы режим TUN будет работать, только если запускать LimCore от имени администратора. Удаление попросит права администратора.",
+                "Without the service, TUN works only when LimCore runs as administrator. Removing it asks for administrator rights.",
+            ),
+            confirm = tr("Удалить", "Remove"),
+            onDismiss = { confirmRemoveService = false },
+        ) {
+            confirmRemoveService = false
+            app.uninstallService()
+        }
+    }
     if (editExceptions) {
         TextAreaDialog(
             title = tr("Исключения системного прокси", "System proxy exceptions"),
