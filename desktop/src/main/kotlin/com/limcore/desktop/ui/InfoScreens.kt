@@ -113,7 +113,17 @@ fun StatisticsScreen(app: DesktopApp) {
 fun AboutScreen(app: DesktopApp) {
     val clipboard = LocalClipboardManager.current
     val uri = LocalUriHandler.current
-    val device = app.realDevice
+    val st = app.settings
+    // What subscription requests really send: this PC with the user's replacements.
+    val device = app.realDevice.overriddenBy(
+        com.limcore.vpn.data.DeviceIdentity(
+            st.deviceHwid.state.collectAsState().value,
+            st.deviceOs.state.collectAsState().value,
+            st.deviceOsVersion.state.collectAsState().value,
+            st.deviceModel.state.collectAsState().value,
+        ),
+    )
+    var editDevice by remember { mutableStateOf(false) }
     val update by com.limcore.desktop.core.Updater.state.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var licenses by remember { mutableStateOf(false) }
@@ -125,8 +135,8 @@ fun AboutScreen(app: DesktopApp) {
                 tr("Версия Tun", "Tun version"),
                 "Xray TUN (Wintun 0.14.1)" + if (CoreClient.viaService) tr(", служба LimCore", ", LimCore service") else "",
             )
-            AboutRow("HWID", device.hwid) { clipboard.setText(AnnotatedString(device.hwid)) }
-            AboutRow(tr("Об устройстве", "Device"), "${device.os} ${device.osVersion} ${device.model}")
+            AboutRow("HWID", device.hwid) { editDevice = true }
+            AboutRow(tr("Об устройстве", "Device"), "${device.os} ${device.osVersion} ${device.model}") { editDevice = true }
             AboutRow("GitHub", "github.com/l-limon-l/LimCore-Desktop", link = true) { uri.openUri(com.limcore.desktop.core.Updater.PAGE) }
             AboutRow("Third-Party Licenses", tr("Показать", "Show"), link = true, last = true) { licenses = true }
         }
@@ -135,6 +145,7 @@ fun AboutScreen(app: DesktopApp) {
             scope.launch { if (com.limcore.desktop.core.Updater.install(release)) app.requestExit() }
         }
     }
+    if (editDevice) DeviceDialog(app) { editDevice = false }
     if (licenses) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { licenses = false },
@@ -221,4 +232,73 @@ private fun UpdateCard(
             else -> PrimaryButton(tr("Проверить обновления", "Check for updates"), Modifier.width(210.dp), onClick = check)
         }
     }
+}
+
+/**
+ * What subscription panels learn about this PC (x-hwid, x-device-os, x-ver-os,
+ * x-device-model), each replaceable as in the Android app; an empty field sends the real value.
+ */
+@Composable
+private fun DeviceDialog(app: DesktopApp, onDismiss: () -> Unit) {
+    val st = app.settings
+    val real = app.realDevice
+    val clipboard = LocalClipboardManager.current
+    var hwid by remember { mutableStateOf(st.deviceHwid.value) }
+    var os by remember { mutableStateOf(st.deviceOs.value) }
+    var osVersion by remember { mutableStateOf(st.deviceOsVersion.value) }
+    var model by remember { mutableStateOf(st.deviceModel.value) }
+    val valid = listOf(hwid, os, osVersion, model).all(com.limcore.vpn.data.DeviceIdentity::isValidValue)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Данные устройства", "Device data")) },
+        text = {
+            Column(Modifier.width(460.dp)) {
+                Text(
+                    tr(
+                        "Их видят панели подписок. Пустое поле — настоящее значение этого компьютера. Свой HWID панель посчитает другим устройством.",
+                        "Subscription panels see these. An empty field sends this PC's real value; another HWID counts as another device.",
+                    ),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                DeviceField("HWID", hwid, real.hwid) { hwid = it.trim() }
+                Row(Modifier.padding(top = 4.dp)) {
+                    TextAction(tr("Случайный", "Random")) { hwid = com.limcore.vpn.data.DeviceIdentity.randomHwid() }
+                    TextAction(tr("Копировать", "Copy")) { clipboard.setText(AnnotatedString(hwid.ifBlank { real.hwid })) }
+                }
+                DeviceField(tr("ОС", "OS"), os, real.os) { os = it.trim() }
+                DeviceField(tr("Версия ОС", "OS version"), osVersion, real.osVersion) { osVersion = it.trim() }
+                DeviceField(tr("Модель", "Model"), model, real.model) { model = it.trim() }
+                if (!valid) Text(tr("Только латиница, цифры и знаки", "Latin letters, digits and signs only"), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            PrimaryButton(tr("Сохранить", "Save"), enabled = valid) {
+                st.deviceHwid.set(hwid)
+                st.deviceOs.set(os)
+                st.deviceOsVersion.set(osVersion)
+                st.deviceModel.set(model)
+                onDismiss()
+            }
+        },
+        dismissButton = {
+            Row {
+                TextAction(tr("Сбросить", "Reset")) {
+                    hwid = ""
+                    os = ""
+                    osVersion = ""
+                    model = ""
+                }
+                TextAction(tr("Отмена", "Cancel"), onDismiss)
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    )
+}
+
+@Composable
+private fun DeviceField(label: String, value: String, real: String, onChange: (String) -> Unit) {
+    Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+    InlineField(value, Modifier.fillMaxWidth(), placeholder = real, onCommit = onChange)
 }

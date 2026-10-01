@@ -15,6 +15,13 @@ REPO="${3:-$ROOT/../LimCore-Desktop}"
 # A brand-new repository has no main branch yet.
 git -C "$REPO" pull --ff-only origin main 2>/dev/null || true
 
+# On Windows "python3" may be the Microsoft Store stub; take the first one that runs.
+PYTHON=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null && "$candidate" -c "pass" 2>/dev/null; then PYTHON="$candidate"; break; fi
+done
+[ -n "$PYTHON" ] || { echo "Python 3 not found" >&2; exit 1; }
+
 VERSION=$(grep -m1 '^val appVersion = ' "$ROOT/desktop/build.gradle.kts" | grep -o '"[^"]*"' | tr -d '"')
 (cd "$ROOT" && ./gradlew -q :desktop:packageExe)
 EXE="$ROOT/desktop/build/compose/binaries/main/exe/LimCore-$VERSION.exe"
@@ -24,7 +31,7 @@ EXE="$ROOT/desktop/build/compose/binaries/main/exe/LimCore-$VERSION.exe"
 mkdir -p "$REPO/installer"
 cp "$EXE" "$REPO/installer/LimCore-Setup.exe"
 
-python3 - "$REPO" "$VERSION" "$NOTES_RU" "$NOTES_EN" <<'PY'
+"$PYTHON" - "$REPO" "$VERSION" "$NOTES_RU" "$NOTES_EN" <<'PY'
 import datetime, hashlib, json, os, sys
 repo, version, notes_ru, notes_en = sys.argv[1:]
 path = "installer/LimCore-Setup.exe"

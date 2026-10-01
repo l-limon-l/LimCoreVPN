@@ -326,11 +326,14 @@ private fun GroupHeader(
         modifier
             .fillMaxWidth()
             .clip(if (hasRows) GroupTop else CardShape)
-            .background(colors.surfaceContainer)
-            .clickable(onClick = onToggle),
+            .background(colors.surfaceContainer),
     ) {
         Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            // Only the arrow collapses the group, as in Happ; the header itself doesn't react.
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onToggle).pointerHoverIcon(PointerIcon.Hand),
+                contentAlignment = Alignment.Center,
+            ) {
                 MorphIcon(if (collapsed) LucideIcons.ChevronRight else LucideIcons.ChevronDown, null, size = 16.dp, tint = colors.onSurfaceVariant)
             }
             Column(Modifier.weight(1f)) {
