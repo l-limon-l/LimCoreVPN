@@ -48,6 +48,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -427,5 +429,46 @@ fun ValueRow(
             Spacer(Modifier.width(6.dp))
         }
         Text(value, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * A seconds slider: the current value sits in a pill above the track, the range ends
+ * stay small and gray under it, so the value can't be mistaken for a limit.
+ */
+@Composable
+fun SecondsSliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceContainer)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Surface(
+            color = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            AnimatedContent(value, label = "seconds") { seconds ->
+                Text(
+                    stringResource(R.string.seconds_long, seconds),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Slider(
+            value = value.coerceIn(range).toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = range.last - range.first - 1,
+        )
+        Row {
+            Text(stringResource(R.string.seconds_long, range.first), fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.seconds_long, range.last), fontSize = 12.sp, color = colors.onSurfaceVariant)
+        }
     }
 }

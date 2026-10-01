@@ -142,29 +142,7 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
 
         SectionTitle(stringResource(R.string.ping_timeout))
         SettingsGroup {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Slider(
-                    value = timeout.coerceIn(5, 15).toFloat(),
-                    onValueChange = { settings.pingTimeoutSeconds.set(it.roundToInt()) },
-                    valueRange = 5f..15f,
-                    steps = 9,
-                )
-                Row {
-                    Text(stringResource(R.string.seconds_long, 5), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.seconds_long, timeout), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        stringResource(R.string.seconds_long, 15),
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            SecondsSliderRow(timeout, 5..15) { settings.pingTimeoutSeconds.set(it) }
         }
 
         SectionTitle(stringResource(R.string.ping_url))
