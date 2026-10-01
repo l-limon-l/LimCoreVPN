@@ -156,7 +156,7 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
 
 // The app's version: the installer, the About screen and the updater all read it from here.
 // Bump it before tools/publish-desktop-release.sh.
-val appVersion = "1.0.2"
+val appVersion = "1.0.3"
 
 compose.desktop {
     application {
