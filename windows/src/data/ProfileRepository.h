@@ -1,0 +1,93 @@
+#pragma once
+
+#include "data/Models.h"
+#include "data/Settings.h"
+#include "parser/SubscriptionParser.h"
+
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <functional>
+
+namespace limcore {
+
+/** Settings → Subscriptions, for options a subscription leaves to the global ones. */
+struct SubscriptionDefaults {
+    bool sendHwid = true;
+    DeviceIdentity device;
+    int timeoutSeconds = Subscription::DefaultRequestTimeout;
+    ServerSort sort = ServerSort::None;
+    bool rejectDuplicates = true;
+};
+
+/**
+ * Subscriptions, servers and the selection, kept in profiles.json. Subscriptions download
+ * through QNetworkAccessManager the way panels such as Remnawave expect (Happ's User-Agent,
+ * x-hwid and x-device-* headers).
+ */
+class ProfileRepository : public QObject {
+    Q_OBJECT
+
+public:
+    using Done = std::function<void(const QString &error)>;
+
+    ProfileRepository(const QString &file, const DeviceIdentity &realDevice, QObject *parent = nullptr);
+
+    const StoredData &data() const { return m_data; }
+    const DeviceIdentity &realDevice() const { return m_realDevice; }
+    const Profile *selectedProfile() const { return m_data.profile(m_data.selectedProfileId); }
+    const Subscription *subscription(const QString &id) const;
+
+    /** Options for every subscription that doesn't set its own. */
+    std::function<SubscriptionDefaults()> defaults = [] { return SubscriptionDefaults(); };
+    /** After each download, with the provider's headers; the flag is true on the first one. */
+    std::function<void(const Subscription &, const SubscriptionMeta &, bool firstDownload)> onProviderHeaders;
+
+    void select(const QString &profileId);
+    /** Adds a subscription (url and the user's options) and downloads it. */
+    void addSubscription(const QString &url, Subscription options, Done done);
+    /** Re-downloads a subscription; servers keep their ids (matched by name). */
+    void refresh(const QString &subscriptionId, Done done);
+    void updateSubscription(const QString &id, const std::function<void(Subscription &)> &change);
+    void deleteSubscription(const QString &id);
+    void deleteProfile(const QString &id);
+    /** Imports share links or Xray JSON (a URL adds a subscription); done gets the count or an error. */
+    void import(const QString &text, std::function<void(int added, const QString &error)> done);
+    /** Saves a server edited by hand as a JSON profile; returns an error or empty. */
+    QString saveProfile(const QString &profileId, const QString &name, const QString &configJson);
+    /** Ids of subscriptions being downloaded. */
+    const QSet<QString> &refreshing() const { return m_refreshing; }
+
+    static inline const QString HappCompatVersion = QStringLiteral("4.4.1");
+    /** Panels serve full Xray JSON only to clients they know, so we present ourselves as Happ-compatible. */
+    static QString userAgent();
+    /** A stable 16-hex-digit HWID derived from a machine id. */
+    static QString hwidOf(const QString &deviceId);
+
+signals:
+    void dataChanged();
+    void refreshingChanged();
+
+private:
+    struct FetchOptions {
+        bool sendHwid = true;
+        bool hwidInCookie = false;
+        bool allowInsecure = false;
+        int timeoutSeconds = Subscription::DefaultRequestTimeout;
+        QString userAgent;
+        DeviceIdentity device;
+    };
+    using Fetched = std::function<void(const QString &body, const QMap<QString, QString> &headers, const QString &error)>;
+    void fetch(const QString &url, const FetchOptions &options, Fetched done);
+    void applyDownload(const QString &subscriptionId, const QString &body, const QMap<QString, QString> &headers, Done done);
+    Profile toProfile(const ImportedServer &server, const QString &subscriptionId) const;
+    void mutate(const std::function<void(StoredData &)> &change);
+    void save() const;
+
+    QString m_file;
+    DeviceIdentity m_realDevice;
+    StoredData m_data;
+    QSet<QString> m_refreshing;
+    QNetworkAccessManager m_network;
+};
+
+}  // namespace limcore
