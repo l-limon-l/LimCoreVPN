@@ -17,13 +17,16 @@ qt_standard_project_setup(REQUIRES 6.8)
 add_library(limcore_logic STATIC
     src/data/Models.h src/data/Models.cpp
     src/data/RoutingProfile.h src/data/RoutingProfile.cpp
+    src/data/Settings.h src/data/Settings.cpp
+    src/data/ProviderHeaders.h src/data/ProviderHeaders.cpp
+    src/data/ProfileRepository.h src/data/ProfileRepository.cpp
     src/parser/ShareUrl.h src/parser/ShareUrl.cpp
     src/parser/ShareLinkParser.h src/parser/ShareLinkParser.cpp
     src/parser/SubscriptionParser.h src/parser/SubscriptionParser.cpp
     src/xray/XrayConfigBuilder.h src/xray/XrayConfigBuilder.cpp
 )
 target_include_directories(limcore_logic PUBLIC src)
-target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Network)
+target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Network Qt6::Qml)
 target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
 
 qt_add_executable(LimCore WIN32

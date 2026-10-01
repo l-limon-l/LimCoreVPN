@@ -1,0 +1,178 @@
+#include "data/ProviderHeaders.h"
+
+#include "parser/ShareUrl.h"
+
+#include <QSet>
+
+namespace limcore::ProviderHeaders {
+
+Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 nowMs)
+{
+    Subscription r = s;
+    if (meta.title && !meta.title->trimmed().isEmpty()) r.name = *meta.title;
+    r.url = movedUrl(s.url, meta);
+    r.updatedAt = nowMs;
+    r.upload = meta.upload;
+    r.download = meta.download;
+    r.total = meta.total;
+    r.expire = meta.expire;
+    r.updateIntervalHours = meta.updateIntervalHours;
+    r.supportUrl = meta.supportUrl;
+    r.webPageUrl = meta.webPageUrl;
+    r.announce = meta.announce;
+    r.pingOnOpen = meta.pingOnOpen.value_or(s.pingOnOpen);
+    r.pinned = meta.pinned.value_or(s.pinned);
+    if (meta.sort) r.sort = meta.sort;
+    r.updateOnOpen = meta.updateOnOpen.value_or(s.updateOnOpen);
+    r.autoUpdate = meta.autoUpdate.value_or(s.autoUpdate);
+    if (meta.requestTimeoutSeconds) r.requestTimeoutSeconds = meta.requestTimeoutSeconds;
+    r.routingEnabled = meta.routingEnabled.value_or(s.routingEnabled);
+    r.autoConnect = meta.autoConnect.value_or(s.autoConnect);
+    r.autoConnectType = meta.autoConnectType.value_or(s.autoConnectType);
+    r.expireNotify = meta.expireNotify.value_or(s.expireNotify);
+    r.expireBanner = meta.expireBanner.value_or(s.expireBanner);
+    r.renewUrl = meta.renewUrl.value_or(s.renewUrl);
+    r.info = meta.info;
+    r.fallbackUrl = meta.fallbackUrl.value_or(s.fallbackUrl);
+    r.userAgent = meta.userAgent.value_or(s.userAgent);
+    r.hwidRequired = meta.hwidRequired.value_or(s.hwidRequired);
+    if (meta.hwidRequired == true) r.sendHwid = true;
+    return r;
+}
+
+QString movedUrl(const QString &url, const SubscriptionMeta &meta)
+{
+    if (meta.newUrl) return *meta.newUrl;
+    if (!meta.newDomain) return url;
+    const int i = url.indexOf(QLatin1String("://"));
+    if (i <= 0) return url;
+    const QString scheme = url.left(i);
+    const QString rest = url.mid(i + 3);
+    const QString hostPort = before(rest, QStringLiteral("/"));
+    return scheme + QStringLiteral("://") + *meta.newDomain + rest.mid(hostPort.size());
+}
+
+bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
+{
+    auto text = [&](const char *name) -> std::optional<QString> {
+        const auto key = QString::fromLatin1(name);
+        if (!headers.contains(key)) return std::nullopt;
+        const QString v = headers.value(key).trimmed();
+        return v.isEmpty() ? std::nullopt : std::optional<QString>(v);
+    };
+    auto boolean = [&](const char *name) -> std::optional<bool> {
+        const auto key = QString::fromLatin1(name);
+        return headers.contains(key) ? SubscriptionParser::flag(headers.value(key)) : std::nullopt;
+    };
+    bool tunnelChanged = false;
+    auto update = [&](const char *key, const std::optional<QVariant> &value, bool affectsTunnel) {
+        if (!value || settings.get(QString::fromLatin1(key)) == *value) return;
+        settings.set(QString::fromLatin1(key), *value);
+        if (affectsTunnel) tunnelChanged = true;
+    };
+    auto choice = [&](const char *header, std::initializer_list<std::pair<const char *, const char *>> map) -> std::optional<QVariant> {
+        const auto v = text(header);
+        if (!v) return std::nullopt;
+        for (const auto &[from, to] : map)
+            if (*v == QLatin1String(from)) return QVariant(QString::fromLatin1(to));
+        return std::nullopt;
+    };
+    auto asVariant = [](const std::optional<bool> &b) { return b ? std::optional<QVariant>(*b) : std::nullopt; };
+    auto textVariant = [](const std::optional<QString> &t) { return t ? std::optional<QVariant>(*t) : std::nullopt; };
+
+    // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
+    update("ping_result", choice("ping-result", {{"time", "TIME"}, {"icon", "ICON"}}), false);
+    update("ping_type", choice("ping-type", {{"proxy", "PROXY_GET"}, {"proxy-head", "PROXY_HEAD"}, {"tcp", "TCP"}, {"icmp", "ICMP"}}), false);
+    update("ping_mode", choice("proxy-ping-mode", {{"default", "SINGLE"}, {"double", "DOUBLE"}, {"keepalive", "KEEP_ALIVE"}}), false);
+    if (const auto url = text("check-url-via-proxy"); url && url->startsWith(QLatin1String("http"))) update("ping_url", QVariant(*url), false);
+    update("sub_auto_update", asVariant(boolean("subscription-auto-update-enable")), false);
+    update("autostart", asVariant(boolean("app-auto-start")), false);
+    static const QSet<QString> agents{QStringLiteral("chrome-android"), QStringLiteral("chrome-win"), QStringLiteral("safari-mac"),
+                                      QStringLiteral("safari-ios"), QStringLiteral("firefox"), QStringLiteral("limcore")};
+    if (const auto agent = text("user-agent-geo-files"); agent && agents.contains(*agent)) update("geo_user_agent", QVariant(*agent), false);
+    auto auth = [&](const char *header) -> std::optional<QVariant> {
+        const auto v = text(header);
+        if (!v) return std::nullopt;
+        const QString l = v->toLower();
+        if (l == QLatin1String("auto")) return QVariant(QStringLiteral("AUTO"));
+        if (l == QLatin1String("manual")) return QVariant(QStringLiteral("MANUAL"));
+        if (l == QLatin1String("from-json")) return QVariant(QStringLiteral("FROM_JSON"));
+        if (l == QLatin1String("disable")) return QVariant(QStringLiteral("DISABLED"));
+        return std::nullopt;
+    };
+    update("socks_auth", auth("socks-auth-mode"), true);
+    update("local_proxy_user", textVariant(text("socks-auth-user")), true);
+    update("local_proxy_password", textVariant(text("socks-auth-password")), true);
+    update("http_auth", auth("http-auth-mode"), true);
+    update("http_user", textVariant(text("http-auth-user")), true);
+    update("http_password", textVariant(text("http-auth-password")), true);
+    update("local_http", asVariant(boolean("inbound-http-enable")), true);
+    update("dns_from_json", asVariant(boolean("dns-from-json-enable")), true);
+    update("sniffing", asVariant(boolean("sniffing-enable")), true);
+    update("resolve_server", asVariant(boolean("server-address-resolve-enable")), true);
+    if (const auto d = text("server-address-resolve-dns-domain"); d && d->startsWith(QLatin1String("https://"))) update("resolve_dns_domain", QVariant(*d), false);
+    update("resolve_dns_ip", textVariant(text("server-address-resolve-dns-ip")), false);
+
+    auto clampedInt = [&](const char *header, int lo, int hi) -> std::optional<QVariant> {
+        const auto v = text(header);
+        if (!v) return std::nullopt;
+        bool ok = false;
+        const int n = v->toInt(&ok);
+        return ok ? std::optional<QVariant>(qBound(lo, n, hi)) : std::nullopt;
+    };
+    update("mux", asVariant(boolean("mux-enable")), true);
+    update("mux_concurrency", clampedInt("mux-tcp-connections", -1, 1024), true);
+    update("mux_xudp", clampedInt("mux-xudp-connections", -1, 1024), true);
+    if (const auto q = text("mux-quic")) {
+        const QString l = q->toLower();
+        if (l == QLatin1String("reject") || l == QLatin1String("allow") || l == QLatin1String("skip")) update("mux_quic", QVariant(l), true);
+    }
+
+    update("fragment_enabled", asVariant(boolean("fragmentation-enable")), true);
+    update("fragment_packets", textVariant(text("fragmentation-packets")), true);
+    update("fragment_length", textVariant(text("fragmentation-length")), true);
+    update("fragment_interval", textVariant(text("fragmentation-interval")), true);
+    update("fragment_max_split", textVariant(text("fragmentation-maxsplit")), true);
+    update("fragment_noises", asVariant(boolean("noises-enable")), true);
+    if (const auto t = text("noises-packet-type")) {
+        const QString l = t->toLower();
+        if (QStringList{QStringLiteral("rand"), QStringLiteral("str"), QStringLiteral("hex"), QStringLiteral("base64")}.contains(l)) update("noise_type", QVariant(l), true);
+    }
+    update("noise_packet", textVariant(text("noises-packet") ? text("noises-packet") : text("noises-rand")), true);
+    update("noise_delay", textVariant(text("noises-delay")), true);
+
+    update("per_app_mode", choice("per-app-proxy-mode", {{"off", "OFF"}, {"on", "ON"}, {"bypass", "BYPASS"}}), true);
+    auto split = [](const QString &v, const QString &separators) {
+        QStringList r;
+        QString current;
+        for (const QChar c : v) {
+            if (separators.contains(c)) {
+                if (!current.trimmed().isEmpty()) r << current.trimmed();
+                current.clear();
+            } else {
+                current += c;
+            }
+        }
+        if (!current.trimmed().isEmpty()) r << current.trimmed();
+        return r;
+    };
+    if (const auto set = text("per-app-proxy-list-set")) {
+        update("per_app_packages", QVariant(split(*set, QStringLiteral(","))), true);
+    } else if (const auto add = text("per-app-proxy-list")) {
+        QStringList apps = settings.list(QStringLiteral("per_app_packages"));
+        for (const QString &a : split(*add, QStringLiteral(",")))
+            if (!apps.contains(a)) apps << a;
+        update("per_app_packages", QVariant(apps), true);
+    }
+    QStringList current = split(settings.text(QStringLiteral("excluded_routes")), QStringLiteral("\n"));
+    if (const auto set = text("exclude-routes-set")) {
+        update("excluded_routes", QVariant(split(*set, QStringLiteral(", \n")).join(QLatin1Char('\n'))), true);
+    } else if (const auto add = text("exclude-routes")) {
+        for (const QString &r : split(*add, QStringLiteral(", \n")))
+            if (!current.contains(r)) current << r;
+        update("excluded_routes", QVariant(current.join(QLatin1Char('\n'))), true);
+    }
+    return tunnelChanged;
+}
+
+}  // namespace limcore::ProviderHeaders

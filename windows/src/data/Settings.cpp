@@ -1,0 +1,262 @@
+#include "data/Settings.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRandomGenerator>
+#include <QSaveFile>
+
+namespace limcore {
+
+DeviceIdentity DeviceIdentity::overriddenBy(const DeviceIdentity &c) const
+{
+    auto pick = [](const QString &custom, const QString &real) { return custom.trimmed().isEmpty() ? real : custom.trimmed(); };
+    return {pick(c.hwid, hwid), pick(c.os, os), pick(c.osVersion, osVersion), pick(c.model, model)};
+}
+
+QString DeviceIdentity::randomHwid()
+{
+    QString s;
+    for (int i = 0; i < 8; ++i) s += QStringLiteral("%1").arg(QRandomGenerator::system()->bounded(256), 2, 16, QLatin1Char('0'));
+    return s;
+}
+
+bool DeviceIdentity::isValidValue(const QString &value)
+{
+    for (const QChar c : value)
+        if (c.unicode() < 0x20 || c.unicode() > 0x7e) return false;
+    return true;
+}
+
+const QStringList Settings::LogLevels{QStringLiteral("none"), QStringLiteral("error"), QStringLiteral("warning"), QStringLiteral("info"), QStringLiteral("debug")};
+
+namespace {
+
+/** Every key with its default; the same names and values as AppSettings/DesktopSettings. */
+QVariantMap defaults()
+{
+    return {
+        // Interface
+        {QStringLiteral("language"), QStringLiteral("AUTO")},
+        {QStringLiteral("theme"), QStringLiteral("SYSTEM")},
+        {QStringLiteral("desktop_ui_scale"), 100},
+        {QStringLiteral("desktop_render_api"), QStringLiteral("DEFAULT")},
+        {QStringLiteral("desktop_rail_expanded"), false},
+        {QStringLiteral("desktop_onboarded"), false},
+        {QStringLiteral("desktop_close_to_tray"), true},
+        {QStringLiteral("desktop_start_minimized"), true},
+        // Connection
+        {QStringLiteral("desktop_tunnel_mode"), QStringLiteral("TUN")},
+        {QStringLiteral("desktop_bypass_local"), true},
+        {QStringLiteral("desktop_proxy_exceptions"), QString()},
+        {QStringLiteral("desktop_tun_dns"), true},
+        {QStringLiteral("local_dns"), false},
+        {QStringLiteral("local_dns_port"), 10853},
+        {QStringLiteral("dns_from_json"), false},
+        {QStringLiteral("sniffing"), true},
+        {QStringLiteral("resolve_server"), false},
+        {QStringLiteral("resolve_dns_domain"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
+        {QStringLiteral("resolve_dns_ip"), QStringLiteral("1.1.1.1")},
+        {QStringLiteral("core_log_level"), QStringLiteral("info")},
+        {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
+        {QStringLiteral("per_app_packages"), QStringList()},
+        {QStringLiteral("fragment_enabled"), false},
+        {QStringLiteral("fragment_packets"), QStringLiteral("tlshello")},
+        {QStringLiteral("fragment_length"), QStringLiteral("50-100")},
+        {QStringLiteral("fragment_interval"), QStringLiteral("10-20")},
+        {QStringLiteral("fragment_max_split"), QStringLiteral("100-200")},
+        {QStringLiteral("fragment_noises"), false},
+        {QStringLiteral("noise_type"), QStringLiteral("rand")},
+        {QStringLiteral("noise_packet"), QStringLiteral("10-20")},
+        {QStringLiteral("noise_delay"), QStringLiteral("10-16")},
+        {QStringLiteral("mux"), false},
+        {QStringLiteral("mux_concurrency"), 8},
+        {QStringLiteral("mux_xudp"), 16},
+        {QStringLiteral("mux_quic"), QStringLiteral("reject")},
+        {QStringLiteral("ip_mode"), QStringLiteral("IPV4")},
+        {QStringLiteral("vpn_mtu"), 0},
+        {QStringLiteral("vpn_dns"), QStringLiteral("1.1.1.1")},
+        {QStringLiteral("excluded_routes"), QString()},
+        {QStringLiteral("routing"), QString()},
+        {QStringLiteral("geo_user_agent"), QStringLiteral("chrome-win")},
+        // Local inbounds
+        {QStringLiteral("local_proxy"), false},
+        {QStringLiteral("local_socks_port"), 10808},
+        {QStringLiteral("socks_auth"), QStringLiteral("DISABLED")},
+        {QStringLiteral("local_proxy_user"), QString()},
+        {QStringLiteral("local_proxy_password"), QString()},
+        {QStringLiteral("local_http"), false},
+        {QStringLiteral("local_http_port"), 10809},
+        {QStringLiteral("http_auth"), QStringLiteral("DISABLED")},
+        {QStringLiteral("http_user"), QString()},
+        {QStringLiteral("http_password"), QString()},
+        {QStringLiteral("auto_proxy_user"), QString()},
+        {QStringLiteral("auto_proxy_password"), QString()},
+        {QStringLiteral("allow_lan"), false},
+        // Ping
+        {QStringLiteral("ping_type"), QStringLiteral("PROXY_GET")},
+        {QStringLiteral("ping_mode"), QStringLiteral("DOUBLE")},
+        {QStringLiteral("ping_result"), QStringLiteral("TIME")},
+        {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
+        {QStringLiteral("ping_timeout"), 10},
+        {QStringLiteral("ping_on_open"), false},
+        // Subscriptions
+        {QStringLiteral("sub_auto_update"), true},
+        {QStringLiteral("sub_interval_hours"), 0},
+        {QStringLiteral("sub_update_on_start"), true},
+        {QStringLiteral("sub_update_notifications"), false},
+        {QStringLiteral("sub_send_hwid"), true},
+        {QStringLiteral("sub_timeout"), Subscription::DefaultRequestTimeout},
+        {QStringLiteral("sub_sort"), QStringLiteral("NONE")},
+        {QStringLiteral("reject_duplicates"), true},
+        {QStringLiteral("subscriptions_collapse"), true},
+        {QStringLiteral("connect_on_open"), false},
+        {QStringLiteral("connect_to"), QStringLiteral("LAST_USED")},
+        // Device data sent with subscription requests instead of the real ones; empty = real.
+        {QStringLiteral("device_hwid"), QString()},
+        {QStringLiteral("device_os"), QString()},
+        {QStringLiteral("device_os_version"), QString()},
+        {QStringLiteral("device_model"), QString()},
+        // App
+        {QStringLiteral("autostart"), false},
+        {QStringLiteral("update_check"), true},
+    };
+}
+
+QVariant fromJson(const QJsonValue &v, const QVariant &fallback)
+{
+    if (v.isUndefined() || v.isNull()) return fallback;
+    if (fallback.typeId() == QMetaType::QStringList) {
+        QStringList list;
+        for (const auto &e : v.toArray()) list << e.toString();
+        return list;
+    }
+    if (fallback.typeId() == QMetaType::Bool) return v.isBool() ? QVariant(v.toBool()) : fallback;
+    if (fallback.typeId() == QMetaType::Int) return v.isDouble() ? QVariant(v.toInt()) : fallback;
+    return v.isString() ? QVariant(v.toString()) : fallback;
+}
+
+}  // namespace
+
+Settings::Settings(const QString &file, QObject *parent)
+    : QQmlPropertyMap(this, parent), m_file(file), m_defaults(defaults())
+{
+    QJsonObject stored;
+    QFile f(file);
+    if (f.open(QIODevice::ReadOnly)) stored = QJsonDocument::fromJson(f.readAll()).object();
+    for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) insert(it.key(), fromJson(stored.value(it.key()), it.value()));
+}
+
+void Settings::set(const QString &key, const QVariant &v)
+{
+    if (value(key) == v) return;
+    insert(key, v);
+    save();
+    emit changed(key);
+}
+
+QVariant Settings::updateValue(const QString &key, const QVariant &input)
+{
+    // From QML: keep the stored type (QML hands numbers over as doubles).
+    const QVariant fallback = m_defaults.value(key);
+    QVariant converted = input;
+    if (fallback.isValid() && fallback.typeId() != input.typeId() && input.canConvert(fallback.metaType())) converted.convert(fallback.metaType());
+    // Saved and announced once the map holds the new value.
+    QMetaObject::invokeMethod(this, [this, key] {
+        save();
+        emit changed(key);
+    }, Qt::QueuedConnection);
+    return converted;
+}
+
+void Settings::reset(bool keepRouting)
+{
+    const QVariant routing = value(QStringLiteral("routing"));
+    for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) {
+        if (keepRouting && it.key() == QLatin1String("routing")) continue;
+        if (value(it.key()) != it.value()) {
+            insert(it.key(), it.value());
+            emit changed(it.key());
+        }
+    }
+    if (keepRouting) insert(QStringLiteral("routing"), routing);
+    save();
+}
+
+void Settings::save() const
+{
+    QJsonObject o;
+    for (const QString &key : keys()) {
+        const QVariant v = value(key);
+        if (v.typeId() == QMetaType::QStringList) o.insert(key, QJsonArray::fromStringList(v.toStringList()));
+        else o.insert(key, QJsonValue::fromVariant(v));
+    }
+    QSaveFile f(m_file);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    f.commit();
+}
+
+FragmentSettings Settings::fragment() const
+{
+    FragmentSettings f;
+    f.enabled = flag(QStringLiteral("fragment_enabled"));
+    f.packets = text(QStringLiteral("fragment_packets"));
+    f.length = text(QStringLiteral("fragment_length"));
+    f.interval = text(QStringLiteral("fragment_interval"));
+    f.maxSplit = text(QStringLiteral("fragment_max_split"));
+    f.noises = flag(QStringLiteral("fragment_noises"));
+    f.noiseType = text(QStringLiteral("noise_type"));
+    f.noisePacket = text(QStringLiteral("noise_packet"));
+    f.noiseDelay = text(QStringLiteral("noise_delay"));
+    return f;
+}
+
+void Settings::setFragment(const FragmentSettings &f)
+{
+    set(QStringLiteral("fragment_enabled"), f.enabled);
+    set(QStringLiteral("fragment_packets"), f.packets);
+    set(QStringLiteral("fragment_length"), f.length);
+    set(QStringLiteral("fragment_interval"), f.interval);
+    set(QStringLiteral("fragment_max_split"), f.maxSplit);
+    set(QStringLiteral("fragment_noises"), f.noises);
+    set(QStringLiteral("noise_type"), f.noiseType);
+    set(QStringLiteral("noise_packet"), f.noisePacket);
+    set(QStringLiteral("noise_delay"), f.noiseDelay);
+}
+
+MuxSettings Settings::mux() const
+{
+    MuxSettings m;
+    m.enabled = flag(QStringLiteral("mux"));
+    m.concurrency = number(QStringLiteral("mux_concurrency"));
+    m.xudpConcurrency = number(QStringLiteral("mux_xudp"));
+    m.xudpProxyUDP443 = text(QStringLiteral("mux_quic"));
+    return m;
+}
+
+void Settings::setMux(const MuxSettings &m)
+{
+    set(QStringLiteral("mux"), m.enabled);
+    set(QStringLiteral("mux_concurrency"), m.concurrency);
+    set(QStringLiteral("mux_xudp"), m.xudpConcurrency);
+    set(QStringLiteral("mux_quic"), m.xudpProxyUDP443);
+}
+
+RoutingState Settings::routing() const
+{
+    return RoutingState::fromJson(QJsonDocument::fromJson(text(QStringLiteral("routing")).toUtf8()).object());
+}
+
+void Settings::setRouting(const RoutingState &state)
+{
+    set(QStringLiteral("routing"), QString::fromUtf8(QJsonDocument(state.toJson()).toJson(QJsonDocument::Compact)));
+}
+
+DeviceIdentity Settings::customDevice() const
+{
+    return {text(QStringLiteral("device_hwid")), text(QStringLiteral("device_os")), text(QStringLiteral("device_os_version")), text(QStringLiteral("device_model"))};
+}
+
+}  // namespace limcore
