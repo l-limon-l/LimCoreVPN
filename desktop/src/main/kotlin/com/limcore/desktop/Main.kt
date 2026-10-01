@@ -42,6 +42,9 @@ fun main(args: Array<String>) {
     // Frames are painted through Swing, in step with the window: with its own DirectX surface
     // the content lags behind a resize and black strips show at the new edges.
     System.setProperty(SWING_RENDERING, "true")
+    // While the window grows, Windows would first paint the new strip white; it is left alone
+    // instead, and the window's own background is the theme's (below).
+    System.setProperty("sun.awt.noerasebackground", "true")
     SingleInstance.listen { forwarded ->
         forwarded.firstOrNull { "://" in it }?.let(app::handleDeepLink)
         app.showRequests.value++
@@ -122,6 +125,14 @@ fun main(args: Array<String>) {
             val dark = com.limcore.desktop.ui.isDarkTheme(theme)
             LaunchedEffect(dark, visible) { WindowsSystem.setDarkTitleBar(window, dark) }
             LimCoreTheme(theme, language, scale / 100f) {
+              // Whatever shows at the edges before a resized frame is drawn has the page's colour.
+              val background = androidx.compose.material3.MaterialTheme.colorScheme.background
+              LaunchedEffect(background) {
+                  val awt = java.awt.Color(background.red, background.green, background.blue)
+                  window.contentPane.background = awt
+                  window.rootPane.background = awt
+                  window.layeredPane.background = awt
+              }
               // Ctrl+mouse wheel steps through the interface scales.
               androidx.compose.foundation.layout.Box(
                   androidx.compose.ui.Modifier.onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { event ->
