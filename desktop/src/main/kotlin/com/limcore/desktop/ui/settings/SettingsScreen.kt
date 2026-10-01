@@ -143,7 +143,8 @@ private fun MainSettings(app: DesktopApp, navigate: (SettingsRoute) -> Unit, lea
             DropdownRow(tr("Предпочитаемый тип IP", "Preferred IP"), IpMode.entries, s.ipMode.collect(), {
                 when (it) {
                     IpMode.IPV4 -> "IPv4"
-                    IpMode.IPV4_IPV6 -> "IPv4 + IPv6"
+                    IpMode.IPV6 -> "IPv6"
+                    IpMode.IPV4_IPV6 -> "Auto"
                 }
             }) {
                 s.ipMode.set(it)

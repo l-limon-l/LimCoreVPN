@@ -141,7 +141,8 @@
     <string name="excluded_routes">Excluded routes</string>
     <string name="ip_mode">Preferred IP type</string>
     <string name="ip_mode_v4">IPv4</string>
-    <string name="ip_mode_dual">IPv4 + IPv6</string>
+    <string name="ip_mode_v6">IPv6</string>
+    <string name="ip_mode_dual">Auto</string>
     <string name="inbounds">Inbounds</string>
     <string name="local_proxy">Enable SOCKS inbound</string>
     <string name="local_proxy_hint">Works while the VPN is connected</string>

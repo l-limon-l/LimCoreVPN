@@ -145,7 +145,8 @@
     <string name="excluded_routes">Исключённые маршруты</string>
     <string name="ip_mode">Предпочтительный тип IP</string>
     <string name="ip_mode_v4">IPv4</string>
-    <string name="ip_mode_dual">IPv4 + IPv6</string>
+    <string name="ip_mode_v6">IPv6</string>
+    <string name="ip_mode_dual">Авто</string>
     <string name="inbounds">Inbounds</string>
     <string name="local_proxy">Включить SOCKS inbound</string>
     <string name="local_proxy_hint">Работает, пока VPN подключён</string>

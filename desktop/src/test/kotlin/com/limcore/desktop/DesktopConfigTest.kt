@@ -87,6 +87,19 @@ class DesktopConfigTest {
     }
 
     @Test
+    fun `ipv6 mode prefers ipv6 for direct connections`() {
+        val s = setup()
+        s.settings.ipMode.set(IpMode.IPV6)
+        val config = build(s, TunnelMode.TUN)
+        val freedom = config["outbounds"]!!.jsonArray.map { it.jsonObject }.filter { it.string("protocol") == "freedom" }
+        assertTrue(freedom.isNotEmpty())
+        freedom.forEach { assertEquals("UseIPv6v4", it["settings"]!!.jsonObject.string("domainStrategy")) }
+        // IPv6 goes into the tunnel instead of being dropped.
+        assertTrue(config["routing"]!!.jsonObject["rules"]!!.jsonArray.none { it.jsonObject.string("outboundTag") == "limcore-block6" })
+        java.io.File(System.getProperty("java.io.tmpdir"), "limcore-ipv6-check.json").writeText(config.toString())
+    }
+
+    @Test
     fun `tun dns can be turned off`() {
         val s = setup()
         s.desktop.tunDns.set(false)

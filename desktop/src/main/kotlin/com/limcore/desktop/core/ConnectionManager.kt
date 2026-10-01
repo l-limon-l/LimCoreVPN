@@ -218,6 +218,7 @@ class ConnectionManager(
         }
         var config = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
         if (mode.usesTun) config = withWindowsTun(config)
+        if (settings.ipMode.value == IpMode.IPV6) config = XrayConfigBuilder.preferIpv6(config)
         config = withPerApp(config)
         return XrayConfigBuilder.withLogs(
             config,

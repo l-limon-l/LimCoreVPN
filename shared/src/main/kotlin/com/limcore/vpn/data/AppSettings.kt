@@ -42,6 +42,11 @@ enum class PingMode(val libcoreMode: Int) { SINGLE(0), DOUBLE(1), KEEP_ALIVE(2) 
 enum class IpMode {
     /** IPv6 is blocked so apps fall back to IPv4 at once (servers often lack IPv6). */
     IPV4,
+
+    /** Happ's "IPv6": IPv6 goes through the tunnel and is preferred for direct connections. */
+    IPV6,
+
+    /** Happ's "Auto": both, as the network gives them. */
     IPV4_IPV6,
 }
 
