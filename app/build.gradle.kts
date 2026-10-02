@@ -113,7 +113,14 @@ val buildLibcore by tasks.registering(Exec::class) {
     inputs.file(nativeDir.file("build.sh")).withPropertyName("script")
     outputs.file(libcoreAar)
     outputs.cacheIf { true }
-    commandLine(nativeDir.file("build.sh").asFile.absolutePath)
+    val script = nativeDir.file("build.sh").asFile.absolutePath
+    // Windows can't run a .sh directly; Git for Windows' bash can (not WSL's bash in System32).
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        val gitBash = File(System.getenv("ProgramFiles") ?: "C:\\Program Files", "Git\\bin\\bash.exe")
+        commandLine(if (gitBash.exists()) gitBash.path else "bash", script)
+    } else {
+        commandLine(script)
+    }
 }
 
 tasks.named("preBuild") { dependsOn(buildLibcore) }

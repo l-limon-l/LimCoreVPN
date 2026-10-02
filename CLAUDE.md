@@ -91,6 +91,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
 Env: `ANDROID_HOME=/opt/android-sdk`, `GOTOOLCHAIN=go1.27.1` (Xray needs Go ≥ 1.27; the go
 command downloads it). Cloud sessions get both from `.claude/hooks/session-start.sh`.
 No emulator in the cloud container (no KVM): device testing is done by the user.
+Local Windows PC: everything lives on E:\Dev (jdk-21 via `org.gradle.java.home` in
+`GRADLE_USER_HOME=E:\Dev\gradle`, android-sdk with the NDK, go, gopath/gocache); the system JDK 26
+breaks the Kotlin compiler. `build.sh` runs through Git bash. hev's submodules contain symlinks,
+which Git for Windows checks out as text files: they are replaced by copies of their targets
+(`git update-index --assume-unchanged`), redo that after re-cloning submodules.
 
 ## Conventions and gotchas
 
