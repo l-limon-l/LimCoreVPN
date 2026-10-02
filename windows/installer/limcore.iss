@@ -59,6 +59,8 @@ russian.AfterInstall=Параметры после установки:
 english.AfterInstall=After installing:
 russian.ResetSettings=Сбросить кэш и настройки после установки (подписки и серверы останутся)
 english.ResetSettings=Reset the cache and settings after installing (subscriptions and servers stay)
+russian.RemoveData=Удалить также подписки, серверы и настройки LimCore?%n%nЕсли вы собираетесь установить LimCore снова, нажмите «Нет» — всё останется на месте.
+english.RemoveData=Also remove LimCore's subscriptions, servers and settings?%n%nIf you are going to install LimCore again, choose No to keep them.
 
 [Tasks]
 ; As on Happ's page: shortcuts, then what happens after installing.
@@ -123,4 +125,17 @@ var
 begin
   if LaunchAfterFinish then
     ExecAsOriginalUser(ExpandConstant('{app}\LimCore.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
+// Uninstalling asks whether to remove the user's data as well (subscriptions, servers, settings,
+// logs, traffic in %APPDATA%\LimCore; the service's logs and geo files in %ProgramData%\LimCore).
+// No by default, and kept in silent uninstalls.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+    if MsgBox(CustomMessage('RemoveData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      DelTree(ExpandConstant('{userappdata}\LimCore'), True, True, True);
+      DelTree(ExpandConstant('{commonappdata}\LimCore'), True, True, True);
+    end;
 end;
