@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.0.1 LANGUAGES CXX)
+project(LimCore VERSION 2.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -141,6 +141,7 @@ qt_add_qml_module(LimCore
         qml/screens/DeviceDialog.qml
         qml/screens/AddScreen.qml
         qml/screens/AddConfigDialog.qml
+        qml/screens/UpdateDialog.qml
         qml/screens/ServerEditorDialog.qml
         qml/screens/TrayMenu.qml
     RESOURCES

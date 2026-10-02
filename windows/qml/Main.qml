@@ -154,6 +154,9 @@ ApplicationWindow {
         onSkipped: window.onboarding = false
     }
 
+    // A new version found on start: its changelog and Update / Later / Skip.
+    UpdateDialog {}
+
     AddConfigDialog {
         id: addDialog
         onAddSubscription: (url, name, hide, insecure) => {
