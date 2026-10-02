@@ -259,6 +259,27 @@ Item {
                     onClicked: App.openUrl(header.entry.supportUrl)
                 }
             }
+            // The expiry warning (Happ: "Your subscription expires in N days" + "Renew"), shown in the
+            // last 4 days when the provider asks for it.
+            Notice {
+                readonly property real remaining: header.entry.expire * 1000 - Date.now()
+                visible: header.isSubscription && header.entry.expireAlert && remaining < 4 * 86400000
+                tone: Theme.pingBad
+                text: remaining <= 0 ? Theme.tr("Срок действия подписки истёк.", "Your subscription has expired.")
+                      : remaining < 3600000 ? Theme.tr("Подписка истекает через " + Math.max(1, Math.floor(remaining / 60000)) + " мин.", "Your subscription expires in " + Math.max(1, Math.floor(remaining / 60000)) + " minutes.")
+                      : remaining < 86400000 ? Theme.tr("Подписка истекает через " + Math.floor(remaining / 3600000) + " ч.", "Your subscription expires in " + Math.floor(remaining / 3600000) + " hours.")
+                      : Theme.tr("Подписка истекает через " + Math.floor(remaining / 86400000) + " дн.", "Your subscription expires in " + Math.floor(remaining / 86400000) + " days.")
+                button: header.entry.renewUrl.length ? Theme.tr("Продлить", "Renew") : ""
+                url: header.entry.renewUrl
+            }
+            // The provider's info block, in its colour.
+            Notice {
+                visible: header.isSubscription && header.entry.infoText.length > 0
+                tone: header.entry.infoColor === "red" ? Theme.pingBad : header.entry.infoColor === "green" ? Theme.pingGood : Theme.primary
+                text: header.entry.infoText
+                button: header.entry.infoButtonUrl.length ? header.entry.infoButtonText : ""
+                url: header.entry.infoButtonUrl
+            }
             // The provider's note: its own darker band under the traffic one, as in Happ.
             Rectangle {
                 visible: header.isSubscription && header.entry.announce.length > 0
@@ -285,6 +306,46 @@ Item {
         width: parent.width
         height: 1
         color: Theme.alpha(Theme.outlineVariant, 0.6)
+    }
+
+    component Notice: Item {
+        id: notice
+        property color tone
+        property string text
+        property string button
+        property string url
+        width: parent ? parent.width : 0
+        height: visible ? Math.max(34, noticeText.implicitHeight + 14) : 0
+        Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            anchors.topMargin: 3
+            anchors.bottomMargin: 3
+            radius: 8
+            color: Theme.alpha(notice.tone, 0.14)
+            LText {
+                id: noticeText
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.right: noticeButton.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                font.pixelSize: 12
+                text: notice.text
+            }
+            TextAction {
+                id: noticeButton
+                visible: notice.button.length > 0
+                width: visible ? implicitWidth : 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: notice.button
+                onClicked: App.openUrl(notice.url)
+            }
+        }
     }
 
     ConfirmDialog {

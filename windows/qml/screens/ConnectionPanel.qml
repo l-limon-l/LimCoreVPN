@@ -133,8 +133,9 @@ Rectangle {
         width: parent.width - 48
         spacing: 10
         readonly property string selected: App.selectedId
-        readonly property bool measured: App.pings[selected] !== undefined
-        readonly property int ping: measured ? App.pings[selected] : -1
+        readonly property var pingValue: (App.pingRevision, App.pingOf(selected))
+        readonly property bool measured: pingValue !== undefined
+        readonly property int ping: measured ? pingValue : -1
 
         FlagBadge {
             visible: parent.selected.length > 0

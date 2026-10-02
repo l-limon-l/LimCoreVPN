@@ -47,4 +47,9 @@ QRect Tray::workArea(QPoint at) const
     return screen->availableGeometry();
 }
 
+void Tray::setGeometry(QWindow *window, const QRect &rect) const
+{
+    if (window && window->geometry() != rect) window->setGeometry(rect);
+}
+
 }  // namespace limcore

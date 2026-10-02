@@ -1,14 +1,18 @@
 import QtQuick
 import LimCore
 
-// An inbound's authorization mode, with its username and password when set by hand or generated.
+// An inbound's authorization, as Happ lays it out: the mode, then the username and password
+// (generated ones shown read-only, typed ones editable), each with a copy button.
 Column {
     id: rows
+    property string protocol: "socks"
     property string modeKey
     property string userKey
     property string passwordKey
     property bool enabled: true
     readonly property string mode: App.settings[modeKey]
+    readonly property var generated: protocol === "http" ? App.autoHttpCredentials : App.autoCredentials
+    readonly property bool shown: mode === "AUTO" || mode === "MANUAL"
     width: parent ? parent.width : 0
 
     function set(key, value) {
@@ -17,26 +21,54 @@ Column {
     }
 
     DropdownRow {
-        title: Theme.tr("Режим авторизации", "Authorization")
+        title: Theme.tr("Режим авторизации", "Authorization mode")
         enabled: rows.enabled
         options: ["DISABLED", "AUTO", "MANUAL", "FROM_JSON"]
         current: rows.mode
-        labelOf: (v) => v === "DISABLED" ? Theme.tr("Отключено", "Off") : v === "AUTO" ? Theme.tr("Авто", "Auto")
+        labelOf: (v) => v === "DISABLED" ? Theme.tr("Отключено", "Disabled") : v === "AUTO" ? Theme.tr("Авто", "Auto")
                       : v === "MANUAL" ? Theme.tr("Вручную", "Manual") : Theme.tr("Из JSON", "From JSON")
         onPicked: (v) => rows.set(rows.modeKey, v)
     }
     Unfold {
-        shown: rows.mode === "MANUAL"
+        shown: rows.shown && rows.enabled
         RowDivider {}
-        TextRow { title: Theme.tr("Логин", "Username"); enabled: rows.enabled; value: App.settings[rows.userKey]; onEdited: (v) => rows.set(rows.userKey, v) }
+        Credential {
+            title: Theme.tr("Пользователь", "User")
+            value: rows.mode === "AUTO" ? rows.generated[0] : App.settings[rows.userKey]
+            editable: rows.mode === "MANUAL"
+            onEdited: (v) => rows.set(rows.userKey, v)
+        }
         RowDivider {}
-        TextRow { title: Theme.tr("Пароль", "Password"); enabled: rows.enabled; value: App.settings[rows.passwordKey]; onEdited: (v) => rows.set(rows.passwordKey, v) }
+        Credential {
+            title: Theme.tr("Пароль", "Password")
+            value: rows.mode === "AUTO" ? rows.generated[1] : App.settings[rows.passwordKey]
+            editable: rows.mode === "MANUAL"
+            onEdited: (v) => rows.set(rows.passwordKey, v)
+        }
     }
-    Unfold {
-        shown: rows.mode === "AUTO"
-        RowDivider {}
-        NavRow { title: Theme.tr("Логин", "Username"); clickable: false; value: rows.mode === "AUTO" ? App.autoCredentials[0] : "" }
-        RowDivider {}
-        NavRow { title: Theme.tr("Пароль", "Password"); clickable: false; value: rows.mode === "AUTO" ? App.autoCredentials[1] : "" }
+
+    component Credential: SettingRow {
+        id: credential
+        property string value
+        property bool editable: false
+        signal edited(string value)
+        InlineField {
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            width: 190
+            text: credential.value
+            enabled: credential.editable
+            onEdited: (v) => credential.edited(v)
+        }
+        IconButton {
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            icon: copied.running ? "Check" : "Copy"
+            iconSize: 16
+            tooltip: Theme.tr("Копировать", "Copy")
+            onClicked: {
+                App.copyText(credential.value)
+                copied.restart()
+            }
+            Timer { id: copied; interval: 1500 }
+        }
     }
 }

@@ -54,16 +54,21 @@ public:
     /** The SOCKS/HTTP inbounds from Settings → Inbounds with their authorization resolved. */
     std::optional<LocalProxy> localProxy(const Profile *profile);
     /** Credentials of the "auto" authorization mode, generated on first use and kept. */
-    QPair<QString, QString> autoProxyCredentials();
+    QPair<QString, QString> autoProxyCredentials(const QString &protocol = QStringLiteral("socks"));
+    /** The account an inbound ("socks" or "http") gets for [profile] from its authorization mode; empty = none. */
+    QPair<QString, QString> inboundAccount(const QString &protocol, const Profile *profile);
 
     /** Imports a routing profile (Happ's payload); one with the same name is replaced. */
     std::optional<RoutingProfile> addRoutingProfile(const QString &payload, bool activate);
     /** App-wide settings and the routing profile a provider sends; true if a connection should restart. */
     bool applyProviderHeaders(const Subscription &subscription, const SubscriptionMeta &meta, bool firstDownload);
     SubscriptionDefaults subscriptionDefaults() const;
+    /** The routing profile that applies to [profile]'s connection (its subscription's or the active one). */
+    std::optional<RoutingProfile> routingFor(const Profile *profile) const;
+    /** User-Agents for geo file downloads (Happ's names), by setting key. */
+    static QString geoUserAgent(const QString &key);
 
 private:
-    std::optional<RoutingProfile> routingFor(const Profile *profile) const;
 
     Settings &m_settings;
     ProfileRepository &m_repository;

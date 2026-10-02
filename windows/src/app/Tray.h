@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QPoint>
 #include <QSystemTrayIcon>
+#include <QWindow>
 
 namespace limcore {
 
@@ -24,6 +25,8 @@ public:
     Q_INVOKABLE QPoint cursor() const;
     /** The work area (the screen without the taskbar) of the screen under [at]. */
     Q_INVOKABLE QRect workArea(QPoint at) const;
+    /** Moves and resizes a window in one step (separate x/y/height changes make it jump). */
+    Q_INVOKABLE void setGeometry(QWindow *window, const QRect &rect) const;
 
 signals:
     void tooltipChanged();

@@ -9,6 +9,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -258,6 +259,17 @@ void ConnectionManager::connectStep(std::function<void()> finished)
     restoreSystemProxy();
     setStatus(State::Connecting, profile.name, mode);
     const QString config = buildConfig(profile, mode);
+    prepareAssets(profile, [this, config, profile, mode, finished](const QString &geoError) {
+        if (!geoError.isEmpty()) {
+            // Happ runs without the profile's files in that case; so do we, and say why.
+            AppLog::e(QStringLiteral("geo files of the routing profile: ") + geoError, AppLog::Tag::Core);
+        }
+        startResolved(config, profile, mode, finished);
+    });
+}
+
+void ConnectionManager::startResolved(const QString &config, const Profile &profile, TunnelMode mode, std::function<void()> finished)
+{
     if (!m_settings.flag(QStringLiteral("resolve_server"))) return startCore(config, profile.name, mode, finished);
     // Happ's "Включить резолвинг сервера": server domains are replaced by IPs looked up over DoH.
     ServerResolver::resolve(&m_network, ServerResolver::serverDomains(config), m_settings.text(QStringLiteral("resolve_dns_domain")).trimmed(),
@@ -269,6 +281,28 @@ void ConnectionManager::connectStep(std::function<void()> finished)
                                           AppLog::Tag::Core);
                                 startCore(ServerResolver::apply(config, ips), name, mode, finished);
                             });
+}
+
+void ConnectionManager::prepareAssets(const Profile &profile, std::function<void(const QString &)> then)
+{
+    const auto routing = m_options.routingFor(&profile);
+    const bool service = m_core.viaService();
+    if (!routing || !routing->hasGeoFiles()) {
+        // The bundled data (the service keeps its own and ignores this folder).
+        return m_core.setup(AppPaths::coreDir(), [then](const QString &) { then({}); });
+    }
+    const QString dir = AppPaths::geoDir(routing->id, service);
+    auto use = [this, then](const QString &folder) { m_core.setup(folder, [then](const QString &e) { then(e); }); };
+    if (QFile::exists(dir + QStringLiteral("/geoip.dat")) && QFile::exists(dir + QStringLiteral("/geosite.dat"))) return use(dir);
+    AppLog::i(QStringLiteral("downloading the geo files of ") + routing->name, AppLog::Tag::Core);
+    m_core.geo(routing->id, routing->geoipUrl, routing->geositeUrl, ConnectionOptions::geoUserAgent(m_settings.text(QStringLiteral("geo_user_agent"))),
+               dir, AppPaths::coreDir(), [this, use, then](const QString &folder, const QString &error) {
+                   if (!error.isEmpty()) {
+                       m_core.setup(AppPaths::coreDir(), [then, error](const QString &) { then(error); });
+                       return;
+                   }
+                   use(folder);
+               });
 }
 
 void ConnectionManager::startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished)

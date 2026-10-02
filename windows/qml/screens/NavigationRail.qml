@@ -22,17 +22,56 @@ Rectangle {
         const item = { servers: serversItem, settings: settingsItem, statistics: statisticsItem, logs: logsItem, about: aboutItem }[section]
         return item ? item.mapToItem(rail, 0, 0).y : -100
     }
-    property real targetTop: itemTop(current)
-    onCurrentChanged: targetTop = itemTop(current)
-    onHeightChanged: targetTop = itemTop(current)
-    Component.onCompleted: {
-        targetTop = itemTop(current)
-        tile.y = targetTop + 3
-        barTop.value = targetTop + itemHeight / 2 - 9
-        barBottom.value = targetTop + itemHeight / 2 + 9
+    // The highlight moves only when the section changes; a click on the open section or a resize
+    // of the window (the About item sits at the bottom) puts it in place without replaying.
+    property real targetTop: -100
+    function place(animated) {
+        const top = itemTop(current)
+        if (Math.abs(top - targetTop) < 0.5) return
+        targetTop = top
+        const center = top + itemHeight / 2
+        if (!animated) {
+            move.stop()
+            progress = 1
+            tileFrom = tileTo = top + 3
+            topFrom = topTo = center - 9
+            bottomFrom = bottomTo = center + 9
+            return
+        }
+        // Start from wherever the highlight is now, even halfway through a move.
+        tileFrom = tile.y
+        topFrom = barTop
+        bottomFrom = barBottom
+        tileTo = top + 3
+        topTo = center - 9
+        bottomTo = center + 9
+        down = center > (barTop + barBottom) / 2
+        progress = 0
+        move.restart()
     }
+    onCurrentChanged: place(true)
+    onHeightChanged: place(false)
+    // The column lays its items out after this, so place once more when it has.
+    Component.onCompleted: { place(false); Qt.callLater(place, false) }
 
-    // The selection: a dark tile gliding to the chosen item on a spring.
+    // One clock for the whole move, so the tile and both ends of the bar always agree.
+    property real progress: 1
+    property bool down: true
+    property real tileFrom: 0
+    property real tileTo: 0
+    property real topFrom: 0
+    property real topTo: 0
+    property real bottomFrom: 0
+    property real bottomTo: 0
+    NumberAnimation { id: move; target: rail; property: "progress"; from: 0; to: 1; duration: 380 }
+    function ease(t) { return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3) }
+    // The leading end gets there in half the time, the trailing one catches up.
+    readonly property real leadEase: ease(progress / 0.5)
+    readonly property real trailEase: ease(progress)
+    readonly property real barTop: topFrom + (topTo - topFrom) * (down ? trailEase : leadEase)
+    readonly property real barBottom: bottomFrom + (bottomTo - bottomFrom) * (down ? leadEase : trailEase)
+
+    // The selection: a dark tile gliding to the chosen item.
     Rectangle {
         id: tile
         x: 8
@@ -40,31 +79,14 @@ Rectangle {
         height: rail.itemHeight - 6
         radius: 8
         color: Theme.surfaceContainerLowest
-        y: rail.targetTop + 3
-        Behavior on y { SpringAnimation { spring: 4.2; damping: 0.42; epsilon: 0.2 } }
+        y: rail.tileFrom + (rail.tileTo - rail.tileFrom) * rail.ease(rail.progress / 0.85)
     }
-    // The accent bar: its leading end runs ahead and its trailing end catches up.
-    QtObject {
-        id: barTop
-        property real value: 0
-        property real target: rail.targetTop + rail.itemHeight / 2 - 9
-        readonly property bool down: target > value
-        Behavior on value { SpringAnimation { spring: barTop.down ? 2.4 : 7; damping: barTop.down ? 0.55 : 0.4; epsilon: 0.2 } }
-        onTargetChanged: value = target
-    }
-    QtObject {
-        id: barBottom
-        property real value: 0
-        property real target: rail.targetTop + rail.itemHeight / 2 + 9
-        readonly property bool down: target > value
-        Behavior on value { SpringAnimation { spring: barBottom.down ? 7 : 2.4; damping: barBottom.down ? 0.4 : 0.55; epsilon: 0.2 } }
-        onTargetChanged: value = target
-    }
+    // The accent bar: stretches toward the new item and pulls its tail after it.
     Rectangle {
         x: 8
-        y: barTop.value
+        y: rail.barTop
         width: 3
-        height: Math.max(0, barBottom.value - barTop.value)
+        height: Math.max(0, rail.barBottom - rail.barTop)
         radius: 2
         color: Theme.primary
     }

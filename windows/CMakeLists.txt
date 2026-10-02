@@ -75,6 +75,7 @@ qt_add_qml_module(LimCore
     URI LimCore
     SOURCES
         src/ui/MorphIcon.h src/ui/MorphIcon.cpp
+        src/ui/FlagIcon.h src/ui/FlagIcon.cpp
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
@@ -133,7 +134,6 @@ qt_add_qml_module(LimCore
         qml/screens/settings/UrlSchemesSettings.qml
         qml/screens/settings/RoutingEditor.qml
         qml/screens/settings/ExcludedRoutes.qml
-        qml/screens/SubscriptionEditDialog.qml
         qml/screens/SubscriptionOptionsDialog.qml
         qml/screens/StatisticsScreen.qml
         qml/screens/LogsScreen.qml

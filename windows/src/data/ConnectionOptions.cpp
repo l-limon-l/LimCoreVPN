@@ -61,7 +61,12 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     t.sniffing = forDelayTest || m_settings.flag(QStringLiteral("sniffing"));
     if (!forDelayTest && m_settings.flag(QStringLiteral("local_dns"))) t.localDnsPort = m_settings.number(QStringLiteral("local_dns_port"));
     if (forDelayTest) return t;
-    if (auto routing = routingFor(profile)) t.routing = forServer(*routing, profile);
+    // As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own);
+    // only the profile's geo files are used for it (ConnectionManager::prepareAssets).
+    if (profile && profile->isJson()) {
+    } else if (auto routing = routingFor(profile)) {
+        t.routing = forServer(*routing, profile);
+    }
     if (auto proxy = localProxy(profile)) {
         // In proxy-only mode the SOCKS inbound is the core's main inbound (see proxyModeInbound).
         if (proxyMode()) {
@@ -74,53 +79,63 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     return t;
 }
 
+QPair<QString, QString> ConnectionOptions::inboundAccount(const QString &protocol, const Profile *profile)
+{
+    const bool socks = protocol == QLatin1String("socks");
+    // As in Happ: while connections are shared with the LAN, the inbounds take no authorization.
+    if (m_settings.flag(QStringLiteral("allow_lan"))) return {};
+    const QString auth = m_settings.text(socks ? QStringLiteral("socks_auth") : QStringLiteral("http_auth"));
+    if (auth == QLatin1String("MANUAL")) {
+        return socks ? QPair<QString, QString>{m_settings.text(QStringLiteral("local_proxy_user")), m_settings.text(QStringLiteral("local_proxy_password"))}
+                     : QPair<QString, QString>{m_settings.text(QStringLiteral("http_user")), m_settings.text(QStringLiteral("http_password"))};
+    }
+    if (auth == QLatin1String("FROM_JSON")) {
+        // A JSON config's own account if its inbound has one; links get generated ones (Happ).
+        if (profile && profile->isJson()) {
+            if (auto account = XrayConfigBuilder::jsonInboundAccount(profile->xrayJson, protocol)) return *account;
+            return {};
+        }
+        return autoProxyCredentials(protocol);
+    }
+    if (auth == QLatin1String("AUTO")) return autoProxyCredentials(protocol);
+    return {};
+}
+
 LocalInbound ConnectionOptions::proxyModeInbound(const Profile *profile)
 {
-    const QString auth = m_settings.text(QStringLiteral("socks_auth"));
-    QPair<QString, QString> account;
-    if (auth == QLatin1String("MANUAL")) {
-        account = {m_settings.text(QStringLiteral("local_proxy_user")), m_settings.text(QStringLiteral("local_proxy_password"))};
-    } else if (auth == QLatin1String("AUTO")) {
-        account = autoProxyCredentials();
-    } else if (auth == QLatin1String("FROM_JSON") && profile && profile->isJson()) {
-        account = XrayConfigBuilder::jsonInboundAccount(profile->xrayJson, QStringLiteral("socks")).value_or(QPair<QString, QString>());
-    }
+    const auto account = inboundAccount(QStringLiteral("socks"), profile);
     return LocalInbound::proxy(m_settings.number(QStringLiteral("local_socks_port")), m_settings.flag(QStringLiteral("allow_lan")), account.first,
                                account.second);
 }
 
 std::optional<LocalProxy> ConnectionOptions::localProxy(const Profile *profile)
 {
-    auto inbound = [&](bool enabled, int port, const QString &auth, const QString &user, const QString &password,
-                       const QString &protocol) -> std::optional<ProxyInbound> {
+    auto inbound = [&](bool enabled, int port, const QString &protocol) -> std::optional<ProxyInbound> {
         if (!enabled) return std::nullopt;
-        if (auth == QLatin1String("MANUAL")) return ProxyInbound{port, user, password};
-        if (auth == QLatin1String("AUTO")) {
-            const auto [u, p] = autoProxyCredentials();
-            return ProxyInbound{port, u, p};
-        }
-        if (auth == QLatin1String("FROM_JSON") && profile && profile->isJson())
-            if (auto account = XrayConfigBuilder::jsonInboundAccount(profile->xrayJson, protocol)) return ProxyInbound{port, account->first, account->second};
-        return ProxyInbound{port, {}, {}};
+        const auto [user, password] = inboundAccount(protocol, profile);
+        return ProxyInbound{port, user, password};
     };
     const auto &s = m_settings;
     LocalProxy proxy;
-    proxy.socks = inbound(s.flag(QStringLiteral("local_proxy")), s.number(QStringLiteral("local_socks_port")), s.text(QStringLiteral("socks_auth")),
-                          s.text(QStringLiteral("local_proxy_user")), s.text(QStringLiteral("local_proxy_password")), QStringLiteral("socks"));
-    proxy.http = inbound(s.flag(QStringLiteral("local_http")), s.number(QStringLiteral("local_http_port")), s.text(QStringLiteral("http_auth")),
-                         s.text(QStringLiteral("http_user")), s.text(QStringLiteral("http_password")), QStringLiteral("http"));
+    // As in Happ, the SOCKS5 inbound is always there; HTTP has its switch.
+    proxy.socks = inbound(true, s.number(QStringLiteral("local_socks_port")), QStringLiteral("socks"));
+    proxy.http = inbound(s.flag(QStringLiteral("local_http")), s.number(QStringLiteral("local_http_port")), QStringLiteral("http"));
     if (!proxy.socks && !proxy.http) return std::nullopt;
     proxy.allowLan = s.flag(QStringLiteral("allow_lan"));
     return proxy;
 }
 
-QPair<QString, QString> ConnectionOptions::autoProxyCredentials()
+QPair<QString, QString> ConnectionOptions::autoProxyCredentials(const QString &protocol)
 {
-    if (m_settings.text(QStringLiteral("auto_proxy_user")).isEmpty()) {
-        m_settings.set(QStringLiteral("auto_proxy_user"), QStringLiteral("limcore_") + token(6));
-        m_settings.set(QStringLiteral("auto_proxy_password"), token(20));
+    // Each inbound has its own generated account (Happ: happ-socks / happ-http).
+    const bool socks = protocol != QLatin1String("http");
+    const QString userKey = socks ? QStringLiteral("auto_proxy_user") : QStringLiteral("auto_http_user");
+    const QString passwordKey = socks ? QStringLiteral("auto_proxy_password") : QStringLiteral("auto_http_password");
+    if (m_settings.text(userKey).isEmpty()) {
+        m_settings.set(userKey, QStringLiteral("limcore_") + token(6));
+        m_settings.set(passwordKey, token(20));
     }
-    return {m_settings.text(QStringLiteral("auto_proxy_user")), m_settings.text(QStringLiteral("auto_proxy_password"))};
+    return {m_settings.text(userKey), m_settings.text(passwordKey)};
 }
 
 std::optional<RoutingProfile> ConnectionOptions::routingFor(const Profile *profile) const
@@ -178,6 +193,19 @@ bool ConnectionOptions::applyProviderHeaders(const Subscription &subscription, c
         tunnelChanged = true;
     }
     return tunnelChanged;
+}
+
+QString ConnectionOptions::geoUserAgent(const QString &key)
+{
+    static const QHash<QString, QString> agents{
+        {QStringLiteral("chrome-android"), QStringLiteral("Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36")},
+        {QStringLiteral("chrome-win"), QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36")},
+        {QStringLiteral("safari-mac"), QStringLiteral("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15")},
+        {QStringLiteral("safari-ios"), QStringLiteral("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1")},
+        {QStringLiteral("firefox"), QStringLiteral("Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0")},
+        {QStringLiteral("limcore"), QStringLiteral("LimCore/") + QStringLiteral(LIMCORE_VERSION)},
+    };
+    return agents.value(key, agents.value(QStringLiteral("chrome-win")));
 }
 
 SubscriptionDefaults ConnectionOptions::subscriptionDefaults() const

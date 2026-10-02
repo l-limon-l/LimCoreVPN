@@ -12,6 +12,8 @@ QString coreDir();
 QString coreExe();
 /** %ProgramData%\LimCore\logs, where the service's core writes Xray's logs. */
 QString serviceLogsDir();
+/** A routing profile's geo files: %APPDATA%\LimCore\geo\<id>, or the service's %ProgramData%\LimCore\geo\<id>. */
+QString geoDir(const QString &profileId, bool service);
 /** %ProgramFiles%\LimCore\core, the service's own copy of the core. */
 QString serviceInstallDir();
 

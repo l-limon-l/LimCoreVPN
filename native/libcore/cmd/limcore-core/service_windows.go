@@ -77,7 +77,10 @@ var lastRequest atomic.Int64
 func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	exe, _ := os.Executable()
-	libcore.Setup(filepath.Dir(exe))
+	baseAssetDir = filepath.Dir(exe)
+	libcore.Setup(baseAssetDir)
+	geoRoot = filepath.Join(dataDir(), "geo")
+	_ = os.MkdirAll(geoRoot, 0o755)
 	serviceMode = true
 	serviceLogDir = filepath.Join(dataDir(), "logs")
 	_ = os.MkdirAll(serviceLogDir, 0o755)

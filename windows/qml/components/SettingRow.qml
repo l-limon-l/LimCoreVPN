@@ -12,6 +12,8 @@ Rectangle {
     property bool clickable: false
     default property alias controls: controlsRow.data
     signal clicked()
+    /** A click on a row that's locked (to say why, as Happ does). */
+    signal disabledClicked()
 
     width: parent ? parent.width : 0
     implicitHeight: Math.max(Theme.rowHeight, texts.implicitHeight + 12)
@@ -22,9 +24,9 @@ Rectangle {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        enabled: row.clickable && row.enabled
+        enabled: row.clickable
         cursorShape: row.clickable && row.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: row.clicked()
+        onClicked: row.enabled ? row.clicked() : row.disabledClicked()
     }
     Column {
         id: texts

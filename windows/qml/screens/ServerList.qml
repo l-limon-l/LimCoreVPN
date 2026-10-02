@@ -69,16 +69,19 @@ Page {
             AppMenu {
                 id: moreMenu
                 x: more.width - width
+                // Happ's set: add a URL, ping everything, collapse all.
                 MenuEntry {
-                    text: Theme.tr("Вставить из буфера", "Paste from clipboard")
-                    icon: "Clipboard"
-                    onTriggered: { moreMenu.close(); App.importText(App.clipboardText()) }
+                    text: Theme.tr("Добавить URL", "Add URL")
+                    icon: "SquarePlus"
+                    onTriggered: { moreMenu.close(); page.addClicked() }
                 }
                 MenuEntry {
-                    text: Theme.tr("Обновить все подписки", "Update all subscriptions")
-                    icon: "Refresh"
-                    onTriggered: { moreMenu.close(); App.refreshAll() }
+                    text: Theme.tr("Пинг всех", "Ping all")
+                    icon: "Gauge"
+                    enabled: !page.anyPinging
+                    onTriggered: { moreMenu.close(); App.pingAll() }
                 }
+                MenuDivider {}
                 MenuEntry {
                     text: App.servers.allCollapsed ? Theme.tr("Развернуть все", "Expand all") : Theme.tr("Свернуть все", "Collapse all")
                     icon: "ChevronsDownUp"
@@ -100,6 +103,13 @@ Page {
             visible: !App.servers.empty
             model: App.servers
             clip: true
+            // A rebuilt list (new data, a new order by delay) stays where the user scrolled it.
+            property real keptY: 0
+            Connections {
+                target: App.servers
+                function onModelAboutToBeReset() { listView.keptY = listView.contentY }
+                function onModelReset() { Qt.callLater(() => listView.contentY = Math.min(listView.keptY, Math.max(0, listView.contentHeight - listView.height))) }
+            }
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: 600
             ScrollBar.vertical: ScrollBar {

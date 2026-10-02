@@ -40,6 +40,8 @@ class AppController : public QObject {
     Q_PROPERTY(bool isPackaged READ isPackaged CONSTANT)
     /** Delay per profile id: absent = not measured, -2 = measuring, -1 = failed, else ms. */
     Q_PROPERTY(QVariantMap pings READ pings NOTIFY pingsChanged)
+    /** Bumps with every delay result; rows read theirs with pingOf (App.pings copies the whole map). */
+    Q_PROPERTY(int pingRevision READ pingRevision NOTIFY pingsChanged)
     /** Ids of subscriptions being downloaded. */
     Q_PROPERTY(QStringList refreshing READ refreshing NOTIFY refreshingChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
@@ -58,6 +60,7 @@ class AppController : public QObject {
     Q_PROPERTY(QString activeRoutingName READ activeRoutingName NOTIFY routingChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin WRITE setLaunchAtLogin NOTIFY launchAtLoginChanged)
     Q_PROPERTY(QStringList autoCredentials READ autoCredentials NOTIFY autoCredentialsChanged)
+    Q_PROPERTY(QStringList autoHttpCredentials READ autoHttpCredentials NOTIFY autoCredentialsChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY hasDataChanged)
 
 public:
@@ -75,6 +78,9 @@ public:
     bool isAdmin() const;
     bool isPackaged() const;
     QVariantMap pings() const { return m_pings; }
+    int pingRevision() const { return m_pingRevision; }
+    /** One server's delay: undefined = not measured, -2 = measuring, < 0 = failed. */
+    Q_INVOKABLE QVariant pingOf(const QString &profileId) const { return m_pings.value(profileId); }
     QStringList refreshing() const;
     QString message() const { return m_message; }
     QString selectedId() const;
@@ -90,6 +96,7 @@ public:
     bool launchAtLogin() const;
     void setLaunchAtLogin(bool enabled);
     QStringList autoCredentials();
+    QStringList autoHttpCredentials();
     bool hasData() const;
 
     /**
@@ -131,8 +138,10 @@ public:
     Q_INVOKABLE QString shareText(const QString &profileId) const;
     Q_INVOKABLE QString editableJson(const QString &profileId) const;
     Q_INVOKABLE QString profileName(const QString &profileId) const;
-    /** Every server as {id, name, flag}, in the stored order (the tray's quick list). */
-    Q_INVOKABLE QVariantList serverEntries() const;
+    /** Servers as {id, name, flag} in the stored order: all, or one group's ("manual" = added by hand). */
+    Q_INVOKABLE QVariantList serverEntries(const QString &groupId = QString()) const;
+    /** The tray's first level: subscriptions (pinned first) and "My servers", as {id, title, count}. */
+    Q_INVOKABLE QVariantList serverGroups() const;
     /** Saves an edited server once Xray accepts its config; profileSaved(error) answers. */
     /** Opens the server editor (Happ's "Редактирование конфигурации сервера"). */
     Q_INVOKABLE void editProfile(const QString &profileId) { emit editRequested(profileId); }
@@ -160,6 +169,10 @@ public:
     /** Happ's JSON of a profile, or its limcore://routing/add link. */
     Q_INVOKABLE QString exportRouting(const QString &id, bool asLink) const;
     Q_INVOKABLE QStringList domainStrategies() const;
+    /** A profile's own geo files: "none" (it has none), "missing", "downloading" or "ready". */
+    Q_INVOKABLE QString geoState(const QString &profileId) const;
+    /** Downloads a profile's geo files (through the core, so the service gets them where it reads). */
+    Q_INVOKABLE void downloadGeo(const QString &profileId);
     /** Whether the text is an IPv4 network (10.0.0.0/8) or address. */
     Q_INVOKABLE bool validCidr(const QString &text) const;
     /** This PC's IPv4 addresses on its networks, for "Current IP" when LAN connections are allowed. */
@@ -184,10 +197,15 @@ public:
     Q_INVOKABLE void clearLogs();
     /** Logs and a summary in a zip in Downloads, shown in Explorer. */
     Q_INVOKABLE void createReport();
-    /** Executables of the running processes, for the per-app list. */
-    Q_INVOKABLE QStringList runningProcesses() const;
+    /**
+     * Running programs for the per-app list, as Happ's picker shows them: {name, path, app} where
+     * path uses forward slashes (as Xray's process rules match it) and app means it has a window.
+     */
+    Q_INVOKABLE QVariantList runningProcesses() const;
     /** The file name of a local file URL (from a file dialog). */
     Q_INVOKABLE QString fileName(const QUrl &url) const;
+    /** The full path of a local file URL, with forward slashes (Xray's process rules match those). */
+    Q_INVOKABLE QString filePath(const QUrl &url) const;
     /** Asks the window to show itself (a second launch, a tray click). */
     Q_INVOKABLE void requestShow() { emit showRequested(); }
     Q_INVOKABLE void quit();
@@ -207,6 +225,7 @@ signals:
     void serviceBusyChanged();
     void trafficSummaryChanged();
     void routingChanged();
+    void geoChanged();
     void launchAtLoginChanged();
     void autoCredentialsChanged();
     void hasDataChanged();
@@ -227,6 +246,7 @@ private:
     bool m_autostarted;
     bool m_testMode = false;
     QString m_testClipboard;
+    QSet<QString> m_geoDownloads;
     std::unique_ptr<Settings> m_settings;
     std::unique_ptr<TrafficStats> m_traffic;
     std::unique_ptr<ProfileRepository> m_repository;
@@ -240,6 +260,7 @@ private:
     DeviceIdentity m_realDevice;
 
     QVariantMap m_pings;
+    int m_pingRevision = 0;
     QString m_message;
     QTimer m_messageTimer;
     QTimer m_updateTimer;

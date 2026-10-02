@@ -5,7 +5,8 @@
 //	← {"id":1,"result":{}}            or  {"id":1,"error":"..."}
 //
 // Methods: version, setup(assetDir), start(config), stop, stats(tags), delay(config, url,
-// timeoutMs, httpMethod, mode), check(config). Requests are served concurrently, so delay
+// timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
+// assetDir) — a routing profile's own geo files, see geo.go. Requests are served concurrently, so delay
 // tests don't wait for each other. The core exits when stdin closes (the app is gone).
 //
 // Xray's own console output goes to stderr; stdout carries only responses.
@@ -36,6 +37,11 @@ type request struct {
 	TimeoutMs  int32    `json:"timeoutMs,omitempty"`
 	HTTPMethod string   `json:"httpMethod,omitempty"`
 	Mode       int32    `json:"mode,omitempty"`
+	ProfileID  string   `json:"profileId,omitempty"`
+	GeoipURL   string   `json:"geoipUrl,omitempty"`
+	GeositeURL string   `json:"geositeUrl,omitempty"`
+	UserAgent  string   `json:"userAgent,omitempty"`
+	Dir        string   `json:"dir,omitempty"`
 }
 
 type response struct {
@@ -120,10 +126,10 @@ func dispatch(req request) (any, error) {
 	case "version":
 		return map[string]string{"xray": libcore.XrayVersion()}, nil
 	case "setup":
-		if !serviceMode {
-			libcore.Setup(req.AssetDir)
-		}
+		setupAssets(req.AssetDir)
 		return map[string]bool{"service": serviceMode}, nil
+	case "geo":
+		return downloadGeo(req)
 	case "start":
 		config, err := serviceConfig(req.Config)
 		if err != nil {

@@ -42,6 +42,12 @@ public:
         IsSubscriptionRole,
         UrlHiddenRole,
         HasRowsRole,
+        ExpireAlertRole,
+        RenewUrlRole,
+        InfoTextRole,
+        InfoColorRole,
+        InfoButtonTextRole,
+        InfoButtonUrlRole,
         // Server rows
         ProfileIdRole,
         NameRole,

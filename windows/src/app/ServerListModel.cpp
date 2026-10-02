@@ -65,7 +65,7 @@ QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
 
 void ServerListModel::rebuild()
 {
-    beginResetModel();
+    QList<Row> previous = m_rows;
     m_rows.clear();
     const StoredData &data = m_repository.data();
     const QString filter = m_filter.trimmed().toLower();
@@ -125,7 +125,23 @@ void ServerListModel::rebuild()
     for (const auto &p : data.profiles)
         if (p.subscriptionId.isEmpty()) manual << &p;
     if (!manual.isEmpty()) group(ManualGroup, nullptr, manual);
-    endResetModel();
+    // The same rows in the same order (a ping came in, a subscription was refreshed): their data
+    // changes in place, so the list keeps its scroll position. Anything else resets it.
+    auto same = [](const Row &a, const Row &b) {
+        return a.header == b.header && a.groupId == b.groupId && a.subscription == b.subscription && a.profile == b.profile
+            && a.collapsed == b.collapsed && a.hasRows == b.hasRows && a.last == b.last && a.count == b.count;
+    };
+    bool unchanged = previous.size() == m_rows.size();
+    for (qsizetype i = 0; unchanged && i < m_rows.size(); ++i) unchanged = same(previous[i], m_rows[i]);
+    if (unchanged) {
+        if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1));
+    } else {
+        const QList<Row> rows = m_rows;
+        m_rows = previous;
+        beginResetModel();
+        m_rows = rows;
+        endResetModel();
+    }
     emit emptyChanged();
 }
 
@@ -158,6 +174,14 @@ QVariant ServerListModel::data(const QModelIndex &index, int role) const
     case IsSubscriptionRole: return s != nullptr;
     case UrlHiddenRole: return s && s->encrypted;
     case HasRowsRole: return row.hasRows;
+    // The provider's expiry warning (sub-expire / notification-subs-expire) and its link.
+    case ExpireAlertRole: return s && s->expire > 0 && (s->expireNotify || s->expireBanner);
+    case RenewUrlRole: return !s ? QString() : !s->renewUrl.isEmpty() ? s->renewUrl : !s->webPageUrl.isEmpty() ? s->webPageUrl : s->supportUrl;
+    // The provider's info block (sub-info-*).
+    case InfoTextRole: return s && s->info ? s->info->text : QString();
+    case InfoColorRole: return s && s->info ? s->info->color : QString();
+    case InfoButtonTextRole: return s && s->info ? s->info->buttonText : QString();
+    case InfoButtonUrlRole: return s && s->info ? s->info->buttonUrl : QString();
     case ProfileIdRole: return row.profile ? row.profile->id : QString();
     case NameRole: return row.profile ? splitFlag(row.profile->name).second : QString();
     case FlagRole: return row.profile ? splitFlag(row.profile->name).first : QString();
@@ -191,6 +215,12 @@ QHash<int, QByteArray> ServerListModel::roleNames() const
         {IsSubscriptionRole, "isSubscription"},
         {UrlHiddenRole, "urlHidden"},
         {HasRowsRole, "hasRows"},
+        {ExpireAlertRole, "expireAlert"},
+        {RenewUrlRole, "renewUrl"},
+        {InfoTextRole, "infoText"},
+        {InfoColorRole, "infoColor"},
+        {InfoButtonTextRole, "infoButtonText"},
+        {InfoButtonUrlRole, "infoButtonUrl"},
         {ProfileIdRole, "profileId"},
         {NameRole, "name"},
         {FlagRole, "flag"},
