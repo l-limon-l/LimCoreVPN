@@ -6,14 +6,23 @@
 #include "core/CoreClient.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
+#include "system/SystemProxy.h"
+#include "system/WindowsSystem.h"
 #include "parser/ShareLinkParser.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QNetworkAccessManager>
+#include <QHostInfo>
+#include <QNetworkInterface>
+#include <QNetworkProxy>
+#include <QNetworkReply>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <memory>
 
 using namespace limcore;
@@ -55,6 +64,10 @@ private slots:
     void initTestCase()
     {
         qputenv("APPDATA", QFile::encodeName(m_appData.path()));
+        if (qEnvironmentVariableIsSet("LIMCORE_TEST_KEEP")) {
+            m_appData.setAutoRemove(false);
+            qInfo().noquote() << "data kept in" << m_appData.path();
+        }
         QVERIFY2(QFile::exists(AppPaths::coreExe()), qPrintable(AppPaths::coreExe() + QStringLiteral(" not built")));
     }
 
@@ -203,6 +216,153 @@ private slots:
         QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
         qInfo() << answered << "of" << data.profiles.size() << "servers answered";
         QVERIFY(answered > 0);
+    }
+
+    /**
+     * A real connection through the fastest server (LIMCORE_TEST_CONNECT=1): system proxy mode
+     * with a child process, then TUN through the installed service. Changes this machine's proxy
+     * settings and routes while it runs, and checks they are back afterwards.
+     */
+    void liveConnection()
+    {
+        const QString url = qEnvironmentVariable("LIMCORE_TEST_SUBSCRIPTION");
+        if (url.isEmpty() || qEnvironmentVariable("LIMCORE_TEST_CONNECT") != QLatin1String("1"))
+            QSKIP("LIMCORE_TEST_SUBSCRIPTION and LIMCORE_TEST_CONNECT=1 are not set");
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        settings.set(QStringLiteral("device_hwid"), qEnvironmentVariable("LIMCORE_TEST_HWID"));
+        settings.set(QStringLiteral("device_os"), qEnvironmentVariable("LIMCORE_TEST_OS"));
+        settings.set(QStringLiteral("device_os_version"), qEnvironmentVariable("LIMCORE_TEST_OS_VERSION"));
+        settings.set(QStringLiteral("device_model"), qEnvironmentVariable("LIMCORE_TEST_MODEL"));
+        ProfileRepository repository(dir.filePath(QStringLiteral("profiles.json")),
+                                     {QStringLiteral("0000000000000000"), QStringLiteral("Windows"), QStringLiteral("11_10.0.26300"), QStringLiteral("PC_x86_64")});
+        ConnectionOptions options(settings, repository);
+        repository.defaults = [&] { return options.subscriptionDefaults(); };
+        QString error = QStringLiteral("pending");
+        repository.addSubscription(url, Subscription(), [&](const QString &e) { error = e; });
+        QTRY_VERIFY_WITH_TIMEOUT(error != QLatin1String("pending"), 60'000);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+
+        CoreClient core;
+        // The fastest server.
+        {
+            Pinger pinger(settings, options, core);
+            QString best;
+            qint64 bestMs = -1;
+            int done = 0;
+            const auto profiles = repository.data().profiles;
+            // A single server rather than a balancer, so its exit IP is known to be its own.
+            for (const Profile &p : profiles)
+                if (!p.isBalancer()) pinger.delay(p, [&, id = p.id](qint64 ms) {
+                    ++done;
+                    if (ms >= 0 && (bestMs < 0 || ms < bestMs)) {
+                        bestMs = ms;
+                        best = id;
+                    }
+                });
+            const auto single = std::count_if(profiles.begin(), profiles.end(), [](const Profile &p) { return !p.isBalancer(); });
+            QTRY_VERIFY_WITH_TIMEOUT(done == single, 120'000);
+            QVERIFY(!best.isEmpty());
+            repository.select(best);
+            qInfo().noquote() << "server:" << repository.selectedProfile()->name << bestMs << "ms";
+        }
+
+        // A new manager each time: a kept-alive connection from before the tunnel would keep its old route.
+        auto fetchIp = [&](const QNetworkProxy &proxy) {
+            QNetworkAccessManager network;
+            network.setProxy(proxy);
+            QNetworkRequest request(QUrl(QStringLiteral("https://ipv4.icanhazip.com")));
+            request.setTransferTimeout(15'000);
+            QNetworkReply *reply = network.get(request);
+            if (!QTest::qWaitFor([reply] { return reply->isFinished(); }, 20'000)) reply->abort();
+            const QString ip = reply->error() == QNetworkReply::NoError ? QString::fromUtf8(reply->readAll()).trimmed() : QStringLiteral("error: ") + reply->errorString();
+            reply->deleteLater();
+            return ip;
+        };
+        const QString directIp = fetchIp(QNetworkProxy::NoProxy);
+        qInfo().noquote() << "direct IP:" << directIp;
+
+        TrafficStats traffic(dir.filePath(QStringLiteral("traffic.json")));
+        ConnectionManager manager(settings, repository, options, traffic, core);
+        auto connectIn = [&](TunnelMode::Value mode) {
+            settings.set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{mode}.name());
+            manager.connectSelected();
+            QTRY_VERIFY_WITH_TIMEOUT(manager.state() != ConnectionManager::State::Disconnected
+                                         && manager.state() != ConnectionManager::State::Connecting
+                                     || !manager.error().isEmpty(),
+                                     60'000);
+            QVERIFY2(manager.error().isEmpty(), qPrintable(manager.error()));
+            QCOMPARE(manager.state(), ConnectionManager::State::Connected);
+        };
+        auto disconnect = [&] {
+            manager.disconnectNow();
+            QTRY_COMPARE_WITH_TIMEOUT(manager.state(), ConnectionManager::State::Disconnected, 30'000);
+        };
+        // Whatever fails below, the tunnel and the system proxy must not stay on.
+        struct Guard {
+            ConnectionManager &manager;
+            ~Guard()
+            {
+                if (manager.state() == ConnectionManager::State::Disconnected) return;
+                manager.disconnectNow();
+                QTest::qWaitFor([this] { return manager.state() == ConnectionManager::State::Disconnected; }, 30'000);
+            }
+        } guard{manager};
+        auto tunUp = [] {
+            for (const auto &i : QNetworkInterface::allInterfaces())
+                if (i.humanReadableName() == DesktopConfig::TunName && i.flags().testFlag(QNetworkInterface::IsUp)) return true;
+            return false;
+        };
+        // Where Xray sent the IP check (icanhazip: subscriptions often send ipify, ifconfig.me… direct on purpose).
+        // In TUN mode the access log names the address, not the domain.
+        QList<QByteArray> checkIps;
+        for (const auto &a : QHostInfo::fromName(QStringLiteral("ipv4.icanhazip.com")).addresses()) checkIps << a.toString().toLatin1() + ':';
+        auto routedTo = [&] {
+            QFile log(core.logsDir() + QStringLiteral("/xray-access.log"));
+            QStringList lines;
+            if (log.open(QIODevice::ReadOnly))
+                for (const QByteArray &line : log.readAll().split('\n'))
+                    if (line.contains("icanhazip") || std::any_of(checkIps.begin(), checkIps.end(), [&](const QByteArray &ip) { return line.contains(ip); }))
+                        lines << QString::fromUtf8(line).section(QStringLiteral("accepted "), 1).trimmed();
+            return lines.isEmpty() ? QStringLiteral("(no access log line)") : lines.last();
+        };
+        auto proxyBytes = [&] {
+            return manager.traffic().value(QStringLiteral("proxyUpTotal")).toLongLong() + manager.traffic().value(QStringLiteral("proxyDownTotal")).toLongLong();
+        };
+
+        // System proxy: WinINet points at the core's HTTP inbound; restored on disconnect.
+        const QString internet = QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
+        const int proxyBefore = WindowsSystem::readInt(false, internet, QStringLiteral("ProxyEnable")).value_or(0);
+        connectIn(TunnelMode::SystemProxy);
+        QCOMPARE(WindowsSystem::readInt(false, internet, QStringLiteral("ProxyEnable")).value_or(0), 1);
+        QCOMPARE(WindowsSystem::readString(false, internet, QStringLiteral("ProxyServer")).value_or(QString()), QStringLiteral("127.0.0.1:10809"));
+        const QString proxiedIp = fetchIp(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 10809));
+        qInfo().noquote() << "system proxy IP:" << proxiedIp << "routed:" << routedTo();
+        QVERIFY2(routedTo().contains(QRegularExpression(QStringLiteral("(->|>>) proxy"))), qPrintable(routedTo()));
+        QVERIFY(!proxiedIp.startsWith(QLatin1String("error")));
+        QTRY_VERIFY_WITH_TIMEOUT(proxyBytes() > 0, 5'000);
+        qInfo() << "system proxy traffic through the server:" << proxyBytes() << "bytes";
+        disconnect();
+        QCOMPARE(WindowsSystem::readInt(false, internet, QStringLiteral("ProxyEnable")).value_or(0), proxyBefore);
+        QVERIFY(!SystemProxy::hasStaleBackup());
+
+        // TUN through the service: every app's traffic, no proxy settings needed.
+        std::optional<bool> reachable;
+        core.pingService(5'000, [&](bool r) { reachable = r; });
+        QTRY_VERIFY_WITH_TIMEOUT(reachable.has_value(), 10'000);
+        if (!*reachable) QSKIP("the LimCore service is not running: TUN not tested");
+        core.useService(true);
+        connectIn(TunnelMode::Tun);
+        QTRY_VERIFY_WITH_TIMEOUT(tunUp(), 10'000);
+        const QString tunIp = fetchIp(QNetworkProxy::NoProxy);
+        qInfo().noquote() << "TUN IP:" << tunIp << "routed:" << routedTo();
+        QVERIFY2(routedTo().contains(QRegularExpression(QStringLiteral("(->|>>) proxy"))), qPrintable(routedTo()));
+        QVERIFY(!tunIp.startsWith(QLatin1String("error")));
+        QTRY_VERIFY_WITH_TIMEOUT(proxyBytes() > 0, 5'000);
+        qInfo() << "TUN traffic through the server:" << proxyBytes() << "bytes";
+        disconnect();
+        QTRY_VERIFY_WITH_TIMEOUT(!tunUp(), 10'000);
+        QCOMPARE(fetchIp(QNetworkProxy::NoProxy), directIp);
     }
 };
 
