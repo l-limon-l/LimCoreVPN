@@ -168,24 +168,27 @@ Window {
                           || Theme.tr("Только локальный прокси", "Local proxy only")
                 }
             }
+            // The server in use; while disconnected, a prompt to pick one in a subscription below.
             Item {
-                visible: App.selectedId.length > 0
+                id: selRow
+                readonly property bool inUse: (menu.connected || menu.busy) && App.selectedId.length > 0
                 width: parent.width
                 height: 32
-                FlagBadge { id: selFlag; x: 6; anchors.verticalCenter: parent.verticalCenter; code: App.selectedFlag; size: 20 }
+                FlagBadge { id: selFlag; x: 6; visible: selRow.inUse; anchors.verticalCenter: parent.verticalCenter; code: App.selectedFlag; size: 20 }
                 LText {
-                    anchors.left: selFlag.right
-                    anchors.leftMargin: 10
+                    anchors.left: selRow.inUse ? selFlag.right : parent.left
+                    anchors.leftMargin: selRow.inUse ? 10 : 6
                     anchors.right: selPing.left
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    text: App.selectedName
+                    text: selRow.inUse ? App.selectedName : Theme.tr("Выберите сервер", "Choose a server")
+                    color: selRow.inUse ? Theme.ink : Theme.inkMuted
                 }
                 PingLabel {
                     id: selPing
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: (App.pingRevision, App.pingOf(App.selectedId)) !== undefined && (App.pingRevision, App.pingOf(App.selectedId)) !== -2
+                    visible: selRow.inUse && (App.pingRevision, App.pingOf(App.selectedId)) !== undefined && (App.pingRevision, App.pingOf(App.selectedId)) !== -2
                     value: visible ? (App.pingRevision, App.pingOf(App.selectedId)) : -1
                 }
             }
