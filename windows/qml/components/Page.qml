@@ -1,0 +1,96 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import LimCore
+
+// A page: its title (with the parent as a breadcrumb, as in Happ) above content that scrolls
+// unless [scroll] is off. The content fades up into place when the page opens.
+Item {
+    id: page
+    property string title
+    property string parentTitle
+    property bool scroll: true
+    default property alias content: column.data
+    property alias actions: actionsRow.data
+    readonly property real contentWidth: width - 56
+    signal parentClicked()
+
+    Row {
+        id: header
+        x: 28
+        y: 22
+        width: parent.width - 56
+        height: 40
+        spacing: 0
+        LText {
+            id: parentLabel
+            visible: page.parentTitle.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: page.parentTitle
+            font.pixelSize: 26
+            font.weight: Font.DemiBold
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: page.parentClicked()
+            }
+        }
+        LText {
+            visible: page.parentTitle.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: "  ›  "
+            font.pixelSize: 24
+            color: Theme.inkMuted
+        }
+        LText {
+            anchors.verticalCenter: parent.verticalCenter
+            width: header.width - (parentLabel.visible ? parentLabel.width + 40 : 0) - actionsRow.width
+            text: page.title
+            font.pixelSize: 26
+            font.weight: Font.DemiBold
+            color: page.parentTitle.length > 0 ? Theme.inkMuted : Theme.ink
+        }
+        Row {
+            id: actionsRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+        }
+    }
+
+    Flickable {
+        id: flick
+        anchors.top: header.bottom
+        anchors.topMargin: 14
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        contentWidth: width
+        contentHeight: page.scroll ? column.implicitHeight + 24 : height
+        interactive: page.scroll
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {
+            policy: page.scroll && flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+            contentItem: Rectangle {
+                implicitWidth: 4
+                radius: 2
+                color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.18)
+            }
+        }
+
+        Column {
+            id: column
+            x: 28
+            width: flick.width - 56
+            height: page.scroll ? implicitHeight : flick.height
+            opacity: 0
+            transform: Translate { id: rise; y: 10 }
+        }
+    }
+
+    // The content rises into place as the page opens.
+    ParallelAnimation {
+        running: true
+        NumberAnimation { target: column; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: rise; property: "y"; from: 10; to: 0; duration: 360; easing.type: Easing.OutQuint }
+    }
+}

@@ -1,6 +1,7 @@
 #include "core/ConnectionManager.h"
 
 #include "core/AppLog.h"
+#include "core/Lang.h"
 #include "core/AppPaths.h"
 #include "system/SystemProxy.h"
 #include "vpn/Ipv4Routes.h"
@@ -235,7 +236,7 @@ void ConnectionManager::connectStep(std::function<void()> finished)
 {
     const Profile *selected = m_repository.selectedProfile();
     if (!selected) {
-        setStatus(State::Disconnected, {}, std::nullopt, 0, tr("No server selected"));
+        setStatus(State::Disconnected, {}, std::nullopt, 0, Lang::t(QStringLiteral("Нет выбранного сервера"), QStringLiteral("No server selected")));
         return finished();
     }
     const Profile profile = *selected;
@@ -284,8 +285,10 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
             m_core.stop([](const QString &) {});
             // Windows' "The object already exists": another VPN's adapter holds the address.
             const QString message = mode.usesTun() && error.contains(QLatin1String("unable to set ips"))
-                ? tr("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
-                     "Turn it off and connect again.")
+                ? Lang::t(QStringLiteral("Не удалось создать адаптер TUN: его адрес занят другим VPN (например, Happ в режиме TUN). "
+                                         "Отключите его и подключитесь снова."),
+                          QStringLiteral("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
+                                         "Turn it off and connect again."))
                 : error;
             setStatus(State::Disconnected, {}, std::nullopt, 0, message);
             return finished();

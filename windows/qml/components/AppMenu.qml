@@ -1,0 +1,35 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import LimCore
+
+// The app's context menus: a compact card with 32 px rows, a hover tint and destructive items
+// in red. Opens under its parent (or at x, y when set before open()).
+Popup {
+    id: menu
+    default property alias entries: column.data
+    property int minWidth: 180
+    padding: 4
+    implicitWidth: Math.max(minWidth, column.implicitWidth + 8)
+    y: parent ? parent.height + 4 : 0
+    modal: false
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    background: Rectangle {
+        radius: 10
+        color: Theme.surfaceContainerHigh
+        border.color: Theme.outlineVariant
+        border.width: 1
+    }
+    contentItem: Column {
+        id: column
+        width: menu.availableWidth
+    }
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 }
+        NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 160; easing.type: Easing.OutCubic }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 100 }
+    }
+}

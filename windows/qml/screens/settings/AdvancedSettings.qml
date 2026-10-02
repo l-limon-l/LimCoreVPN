@@ -1,0 +1,102 @@
+import QtQuick
+import LimCore
+
+// Happ's advanced settings: DNS, sniffing, autostart, the system proxy, the TUN and its provider.
+Page {
+    id: page
+    title: Theme.tr("Дополнительные настройки", "Advanced settings")
+    parentTitle: Theme.tr("Настройки", "Settings")
+    readonly property var s: App.settings
+    readonly property string mode: s.desktop_tunnel_mode
+    readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
+    readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
+    function set(key, value) {
+        s[key] = value
+        App.connection.reconnectIfActive()
+    }
+
+    SectionLabel { text: Theme.tr("Другие настройки", "Other settings") }
+    Group {
+        SwitchRow { title: Theme.tr("Использовать локальный DNS", "Use local DNS"); checked: page.s.local_dns; onToggled: (v) => page.set("local_dns", v) }
+        RowDivider {}
+        SwitchRow { title: Theme.tr("Использовать DNS из JSON", "Use DNS from JSON"); checked: page.s.dns_from_json; onToggled: (v) => page.set("dns_from_json", v) }
+        RowDivider {}
+        SwitchRow { title: Theme.tr("Включить резолвинг сервера", "Resolve server addresses"); checked: page.s.resolve_server; onToggled: (v) => page.set("resolve_server", v) }
+        Unfold {
+            shown: page.s.resolve_server
+            RowDivider {}
+            TextRow { title: Theme.tr("DNS IP для резолвинга сервера", "DNS IP for resolving servers"); fieldWidth: 180; value: page.s.resolve_dns_ip; onEdited: (v) => page.s.resolve_dns_ip = v.trim() }
+            RowDivider {}
+            TextRow { title: Theme.tr("DNS домен для резолвинга сервера", "DNS domain for resolving servers"); fieldWidth: 280; value: page.s.resolve_dns_domain; onEdited: (v) => page.s.resolve_dns_domain = v.trim() }
+        }
+        RowDivider {}
+        SwitchRow { title: Theme.tr("Анализ пакетов", "Packet sniffing"); checked: page.s.sniffing; onToggled: (v) => page.set("sniffing", v) }
+        RowDivider {}
+        SwitchRow {
+            title: Theme.tr("Автозапуск", "Launch at login")
+            subtitle: App.isPackaged ? "" : Theme.tr("Доступно в установленной версии", "Available in the installed app")
+            enabled: App.isPackaged
+            checked: App.launchAtLogin
+            onToggled: (v) => App.launchAtLogin = v
+        }
+        Unfold {
+            shown: App.launchAtLogin
+            RowDivider {}
+            SwitchRow {
+                title: Theme.tr("Запуск в свернутом режиме (только при автозапуске)", "Start minimized (at login only)")
+                checked: page.s.desktop_start_minimized
+                onToggled: (v) => page.s.desktop_start_minimized = v
+            }
+        }
+        RowDivider {}
+        SwitchRow { title: Theme.tr("Системный прокси", "System proxy"); checked: page.setsProxy; onToggled: (v) => App.setTunnelMode(page.usesTun, v) }
+        // Happ shows the proxy's exceptions only while it is set.
+        Unfold {
+            shown: page.setsProxy
+            RowDivider {}
+            SwitchRow {
+                title: Theme.tr("Не использовать системный прокси для локальных адресов", "Bypass the system proxy for local addresses")
+                checked: page.s.desktop_bypass_local
+                onToggled: (v) => page.set("desktop_bypass_local", v)
+            }
+            RowDivider {}
+            NavRow {
+                title: Theme.tr("Исключения системного прокси", "System proxy exceptions")
+                value: page.s.desktop_proxy_exceptions
+                onClicked: exceptions.open()
+            }
+        }
+        RowDivider {}
+        SwitchRow { title: "TUN"; checked: page.usesTun; onToggled: (v) => App.setTunnelMode(v, page.setsProxy) }
+        // The provider and its DNS belong to the TUN, so they unfold under it.
+        Unfold {
+            shown: page.usesTun
+            RowDivider {}
+            DropdownRow { title: Theme.tr("Провайдер TUN", "TUN provider"); options: ["Xray TUN"]; current: "Xray TUN" }
+            RowDivider {}
+            SwitchRow { title: Theme.tr("Включить DNS для TUN", "DNS for the TUN"); checked: page.s.desktop_tun_dns; onToggled: (v) => page.set("desktop_tun_dns", v) }
+        }
+        RowDivider {}
+        NavRow {
+            readonly property int count: page.s.excluded_routes.split("\n").filter((l) => l.trim().length > 0).length
+            title: Theme.tr("Исключённые маршруты", "Excluded routes")
+            value: count > 0 ? String(count) : ""
+            onClicked: routes.open()
+        }
+    }
+
+    TextAreaDialog {
+        id: exceptions
+        title: Theme.tr("Исключения системного прокси", "System proxy exceptions")
+        initial: page.s.desktop_proxy_exceptions
+        hint: Theme.tr("Адреса разделяются точкой с запятой (;)", "Separate addresses with a semicolon (;)")
+        onSaved: (text) => page.set("desktop_proxy_exceptions", text.trim())
+    }
+    TextAreaDialog {
+        id: routes
+        title: Theme.tr("Исключённые маршруты", "Excluded routes")
+        initial: page.s.excluded_routes
+        hint: Theme.tr("Сети IPv4 в обход TUN, по одной на строку (192.168.0.0/16).", "IPv4 networks that bypass the TUN, one per line (192.168.0.0/16).")
+        onSaved: (text) => page.set("excluded_routes", text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0).join("\n"))
+    }
+}

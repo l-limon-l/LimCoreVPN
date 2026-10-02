@@ -1,0 +1,58 @@
+#pragma once
+
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QVariantMap>
+
+namespace limcore {
+
+/**
+ * Updates from github.com/l-limon-l/LimCore-Desktop, the way the Android app does from
+ * LimCore-Android: reads update.json (version, date, notes, file, size, sha256), downloads the
+ * installer, checks its SHA-256 and runs it silently (Inno Setup closes and restarts the app).
+ */
+class Updater : public QObject {
+    Q_OBJECT
+    /** idle, checking, upToDate, available, downloading, failed. */
+    Q_PROPERTY(QString state READ state NOTIFY changed)
+    Q_PROPERTY(QString version READ version NOTIFY changed)
+    /** Release notes in the UI language (ru falls back to en). */
+    Q_PROPERTY(QVariantMap notes READ notes NOTIFY changed)
+    Q_PROPERTY(qreal progress READ progress NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+
+public:
+    static inline const QString Repository = QStringLiteral("l-limon-l/LimCore-Desktop");
+    static inline const QString Page = QStringLiteral("https://github.com/l-limon-l/LimCore-Desktop");
+
+    explicit Updater(QObject *parent = nullptr);
+
+    QString state() const { return m_state; }
+    QString version() const { return m_release.value(QStringLiteral("version")).toString(); }
+    QVariantMap notes() const { return m_release.value(QStringLiteral("notes")).toMap(); }
+    qreal progress() const { return m_progress; }
+    QString error() const { return m_error; }
+
+    Q_INVOKABLE void check();
+    /** Downloads, checks and starts the installer; quitRequested follows when it runs. */
+    Q_INVOKABLE void install();
+
+    /** "1.2.10" > "1.2.9". */
+    static bool newer(const QString &candidate, const QString &current);
+
+signals:
+    void changed();
+    void quitRequested();
+
+private:
+    void fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done);
+    void setState(const QString &state, const QString &error = {});
+
+    QNetworkAccessManager m_network;
+    QString m_state = QStringLiteral("idle");
+    QVariantMap m_release;
+    qreal m_progress = 0;
+    QString m_error;
+};
+
+}  // namespace limcore

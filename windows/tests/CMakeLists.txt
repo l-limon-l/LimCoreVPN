@@ -15,3 +15,6 @@ limcore_test(tst_connection)
 limcore_test(tst_coreclient)
 add_dependencies(tst_coreclient limcore_core)
 set_tests_properties(tst_coreclient PROPERTIES ENVIRONMENT "LIMCORE_CORE_DIR=${LIMCORE_RESOURCES_DIR}")
+
+limcore_test(tst_ui)
+target_link_libraries(tst_ui PRIVATE limcore_icons)
