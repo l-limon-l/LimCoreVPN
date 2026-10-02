@@ -1,10 +1,14 @@
 #include "app/AppController.h"
+#include "app/SelfTest.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
 #include "system/SingleInstance.h"
 #include "system/WindowsSystem.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QStandardPaths>
+#include <QTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,6 +20,26 @@
 using namespace limcore;
 
 namespace {
+
+QtMessageHandler g_previousHandler = nullptr;
+
+void selfTestMessages(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    SelfTest::noteMessage(type, message);
+    if (g_previousHandler) g_previousHandler(type, context, message);
+}
+
+/** The self-test works on a scratch copy of the user's data, so nothing real changes. */
+void useScratchData()
+{
+    const QString real = AppPaths::dataDir();
+    const QString scratch = QDir::tempPath() + QStringLiteral("/limcore-selftest");
+    QDir(scratch).removeRecursively();
+    QDir().mkpath(scratch + QStringLiteral("/LimCore"));
+    for (const char *name : {"profiles.json", "settings.json", "traffic.json"})
+        QFile::copy(real + QLatin1Char('/') + QLatin1String(name), scratch + QStringLiteral("/LimCore/") + QLatin1String(name));
+    qputenv("APPDATA", QFile::encodeName(QDir::toNativeSeparators(scratch)));
+}
 
 /** Settings that apply before the interface exists: its scale and graphics backend. */
 void applyStartupSettings()
@@ -38,9 +62,14 @@ int main(int argc, char *argv[])
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     // A second launch hands its link (or "show the window") to the running app.
+    const QString selfTest = qEnvironmentVariable("LIMCORE_SELFTEST");
     QStringList forwarded = args;
     forwarded.removeAll(WindowsSystem::AutostartArg);
-    if (SingleInstance::forwardToRunning(forwarded)) return 0;
+    if (selfTest.isEmpty() && SingleInstance::forwardToRunning(forwarded)) return 0;
+    if (!selfTest.isEmpty()) {
+        useScratchData();
+        g_previousHandler = qInstallMessageHandler(selfTestMessages);
+    }
 
     applyStartupSettings();
     QApplication app(argc, argv);
@@ -54,8 +83,9 @@ int main(int argc, char *argv[])
     const bool autostarted = args.contains(WindowsSystem::AutostartArg);
     AppController controller(autostarted);
     Tray tray;
+    controller.setTestMode(!selfTest.isEmpty());
     SingleInstance instance;
-    instance.listen();
+    if (selfTest.isEmpty()) instance.listen();
 
     auto handleArgs = [&controller](const QStringList &list) {
         bool handled = false;
@@ -81,7 +111,27 @@ int main(int argc, char *argv[])
     engine.loadFromModule("LimCore", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
 
+    if (!selfTest.isEmpty()) {
+        auto *test = new SelfTest(qobject_cast<QQuickWindow *>(engine.rootObjects().first()), &controller, selfTest, &app);
+        test->start();
+        const int code = app.exec();
+        auto mark = [&](const char *step) {
+            QFile f(selfTest + QStringLiteral(".exit"));
+            if (f.open(QIODevice::Append)) f.write(QByteArray(step) + '\n');
+        };
+        mark("exec returned");
+        delete test;
+        mark("test deleted");
+        engine.clearComponentCache();
+        QObject *root = engine.rootObjects().value(0);
+        delete root;
+        mark("window deleted");
+        return code;
+    }
     controller.start();
+    // LIMCORE_QUIT_AFTER=<ms>: a normal start and a normal quit, to check shutting down.
+    if (const int quitAfter = qEnvironmentVariableIntValue("LIMCORE_QUIT_AFTER"); quitAfter > 0)
+        QTimer::singleShot(quitAfter, &app, &QApplication::quit);
     // A link the app was started with (limcore://…).
     for (const QString &a : args)
         if (a.contains(QLatin1String("://"))) controller.handleDeepLink(a);

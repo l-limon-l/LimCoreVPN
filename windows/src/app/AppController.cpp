@@ -7,6 +7,7 @@
 #include "parser/ShareUrl.h"
 #include "system/SystemProxy.h"
 #include "system/WindowsSystem.h"
+#include "vpn/Ipv4Routes.h"
 #include "xray/XrayConfigBuilder.h"
 
 #include <QClipboard>
@@ -17,10 +18,14 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QNetworkInterface>
+#include <QRandomGenerator>
 #include <QProcess>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QUrl>
+#include <QUuid>
 #include <private/qzipwriter_p.h>
 
 #include <windows.h>
@@ -145,7 +150,8 @@ void AppController::start()
                     updateOnStart();
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
                     const bool reconnect = m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected"));
-                    if (reconnect || m_settings->flag(QStringLiteral("connect_on_open"))) m_connection->connectSelected();
+                    if (reconnect) m_connection->connectSelected();
+                    else if (m_settings->flag(QStringLiteral("connect_on_open"))) autoConnect();
                 });
             };
             // A tunnel left by a previous run of the app (it crashed): start clean.
@@ -170,7 +176,18 @@ void AppController::shutdown()
     m_core->shutdown();
 }
 
-void AppController::quit() { emit quitRequested(); }
+void AppController::quit()
+{
+    if (m_testMode) return AppLog::i(QStringLiteral("self-test: would quit"));
+    emit quitRequested();
+}
+
+void AppController::setTestMode(bool on)
+{
+    m_testMode = on;
+    // No core: a connection attempt fails at once instead of touching the network.
+    if (on) m_core->setExecutable(QStringLiteral("self-test-no-core.exe"), QString());
+}
 
 void AppController::showMessage(const QString &text)
 {
@@ -252,8 +269,13 @@ void AppController::setLaunchAtLogin(bool enabled)
 
 QStringList AppController::autoCredentials()
 {
-    const auto [user, password] = m_options->autoProxyCredentials();
-    return {user, password};
+    const QString user = m_settings->text(QStringLiteral("auto_proxy_user"));
+    if (user.isEmpty()) {
+        // Made outside the binding that asked; autoCredentialsChanged follows.
+        QMetaObject::invokeMethod(this, [this] { m_options->autoProxyCredentials(); }, Qt::QueuedConnection);
+        return {QString(), QString()};
+    }
+    return {user, m_settings->text(QStringLiteral("auto_proxy_password"))};
 }
 
 bool AppController::hasData() const { return !m_servers->empty(); }
@@ -521,6 +543,7 @@ void AppController::setTunnelMode(bool tun, bool systemProxy)
 
 void AppController::installService(bool connectAfter)
 {
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would install the service"));
     if (m_service->busy()) return;
     const bool wasUp = m_connection->isUp();
     if (wasUp) m_connection->disconnectNow();
@@ -551,6 +574,7 @@ void AppController::installService(bool connectAfter)
 
 void AppController::uninstallService()
 {
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would remove the service"));
     if (m_service->busy()) return;
     if (m_connection->isUp()) m_connection->disconnectNow();
     auto connection = std::make_shared<QMetaObject::Connection>();
@@ -562,6 +586,208 @@ void AppController::uninstallService()
         if (m_options->tunnelMode().usesTun() && !isAdmin()) setTunnelMode(false, true);
     });
     m_service->uninstall();
+}
+
+void AppController::autoConnect()
+{
+    const QString mode = m_settings->text(QStringLiteral("connect_to"));
+    const auto &profiles = m_repository->data().profiles;
+    if (profiles.isEmpty() || mode == QLatin1String("LAST_USED")) return m_connection->connectSelected();
+    if (mode == QLatin1String("RANDOM")) {
+        select(profiles[QRandomGenerator::global()->bounded(int(profiles.size()))].id);
+        return m_connection->connectSelected();
+    }
+    // Lowest delay: every server is measured first.
+    QStringList ids;
+    for (const auto &p : profiles) ids << p.id;
+    pingProfiles(ids);
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(this, &AppController::pingsChanged, this, [this, ids, connection] {
+        QString best;
+        qint64 bestMs = -1;
+        for (const QString &id : ids) {
+            const qint64 ms = m_pings.value(id, -2).toLongLong();
+            if (ms == -2) return;  // still measuring
+            if (ms >= 0 && (bestMs < 0 || ms < bestMs)) {
+                bestMs = ms;
+                best = id;
+            }
+        }
+        QObject::disconnect(*connection);
+        if (!best.isEmpty()) select(best);
+        AppLog::i(QStringLiteral("connect on open: lowest delay %1 ms").arg(bestMs), AppLog::Tag::Core);
+        m_connection->connectSelected();
+    });
+}
+
+// ---- One subscription's options ----
+
+QVariantMap AppController::subscriptionInfo(const QString &id) const
+{
+    const Subscription *s = m_repository->subscription(id);
+    if (!s) return {};
+    return {
+        {QStringLiteral("id"), s->id},
+        {QStringLiteral("title"), s->title()},
+        {QStringLiteral("customName"), s->customName},
+        {QStringLiteral("url"), s->encrypted ? QString() : s->url},
+        {QStringLiteral("hideSettings"), s->hideSettings},
+        {QStringLiteral("encrypted"), s->encrypted},
+        {QStringLiteral("allowInsecure"), s->allowInsecure},
+        {QStringLiteral("hwidInCookie"), s->hwidInCookie},
+        {QStringLiteral("autoUpdate"), s->autoUpdate},
+        {QStringLiteral("autoUpdateHours"), s->autoUpdateHours},
+        {QStringLiteral("updateOnOpen"), s->updateOnOpen},
+        {QStringLiteral("pingOnOpen"), s->pingOnOpen},
+        {QStringLiteral("sort"), s->sort ? serverSortName(*s->sort) : QString()},
+        {QStringLiteral("timeout"), s->requestTimeoutSeconds.value_or(0)},
+        {QStringLiteral("sendHwid"), s->hwidRequired || s->sendHwid.value_or(m_settings->flag(QStringLiteral("sub_send_hwid")))},
+        {QStringLiteral("hwidRequired"), s->hwidRequired},
+        {QStringLiteral("routingEnabled"), s->routingEnabled},
+        {QStringLiteral("routingProfileId"), s->routingProfileId},
+    };
+}
+
+void AppController::setSubscriptionOption(const QString &id, const QString &key, const QVariant &value)
+{
+    bool routing = false;
+    m_repository->updateSubscription(id, [&](Subscription &s) {
+        if (key == QLatin1String("autoUpdate")) s.autoUpdate = value.toBool();
+        else if (key == QLatin1String("autoUpdateHours")) s.autoUpdateHours = value.toInt();
+        else if (key == QLatin1String("updateOnOpen")) s.updateOnOpen = value.toBool();
+        else if (key == QLatin1String("pingOnOpen")) s.pingOnOpen = value.toBool();
+        else if (key == QLatin1String("sort")) s.sort = value.toString().isEmpty() ? std::nullopt : serverSortFromName(value.toString());
+        else if (key == QLatin1String("timeout")) s.requestTimeoutSeconds = value.toInt() > 0 ? std::optional<int>(value.toInt()) : std::nullopt;
+        else if (key == QLatin1String("sendHwid")) { if (!s.hwidRequired) s.sendHwid = value.toBool(); }
+        else if (key == QLatin1String("routingEnabled")) { s.routingEnabled = value.toBool(); routing = true; }
+        else if (key == QLatin1String("routingProfileId")) { s.routingProfileId = value.toString(); routing = true; }
+    });
+    // The connection uses the subscription's routing: a running one picks the change up.
+    if (routing && m_repository->selectedProfile() && m_repository->selectedProfile()->subscriptionId == id) m_connection->reconnectIfActive();
+}
+
+void AppController::editSubscription(const QString &id, const QString &title, const QString &url, bool hideSettings, bool encrypted,
+                                     bool allowInsecure, bool hwidInCookie)
+{
+    m_repository->updateSubscription(id, [&](Subscription &s) {
+        const QString name = title.trimmed();
+        s.customName = name == s.name ? QString() : name.left(127);
+        if (!s.encrypted && !url.trimmed().isEmpty()) s.url = url.trimmed();
+        s.hideSettings = hideSettings;
+        s.encrypted = s.encrypted || encrypted;
+        s.allowInsecure = allowInsecure;
+        s.hwidInCookie = hwidInCookie;
+    });
+}
+
+// ---- Routing profiles ----
+
+QVariantMap AppController::routingProfile(const QString &id) const
+{
+    RoutingProfile p;
+    if (const RoutingProfile *found = id.isEmpty() ? nullptr : m_settings->routing().find(id)) p = *found;
+    QStringList hosts;
+    for (auto it = p.dnsHosts.cbegin(); it != p.dnsHosts.cend(); ++it) hosts << it.key() + QLatin1Char(' ') + it.value();
+    auto lines = [](const QStringList &l) { return l.join(QLatin1Char('\n')); };
+    return {
+        {QStringLiteral("id"), p.id},
+        {QStringLiteral("name"), p.name},
+        {QStringLiteral("globalProxy"), p.globalProxy},
+        {QStringLiteral("domainStrategy"), p.domainStrategy},
+        {QStringLiteral("remoteDnsType"), p.remoteDnsType},
+        {QStringLiteral("remoteDnsDomain"), p.remoteDnsDomain},
+        {QStringLiteral("remoteDnsIp"), p.remoteDnsIp},
+        {QStringLiteral("domesticDnsType"), p.domesticDnsType},
+        {QStringLiteral("domesticDnsDomain"), p.domesticDnsDomain},
+        {QStringLiteral("domesticDnsIp"), p.domesticDnsIp},
+        {QStringLiteral("dnsHosts"), hosts.join(QLatin1Char('\n'))},
+        {QStringLiteral("geoipUrl"), p.geoipUrl},
+        {QStringLiteral("geositeUrl"), p.geositeUrl},
+        {QStringLiteral("fakeDns"), p.fakeDns},
+        {QStringLiteral("directDomains"), lines(p.directDomains)},
+        {QStringLiteral("directIps"), lines(p.directIps)},
+        {QStringLiteral("proxyDomains"), lines(p.proxyDomains)},
+        {QStringLiteral("proxyIps"), lines(p.proxyIps)},
+        {QStringLiteral("blockDomains"), lines(p.blockDomains)},
+        {QStringLiteral("blockIps"), lines(p.blockIps)},
+    };
+}
+
+QString AppController::saveRoutingProfile(const QVariantMap &f)
+{
+    RoutingState state = m_settings->routing();
+    const QString id = f.value(QStringLiteral("id")).toString();
+    RoutingProfile p;
+    if (const RoutingProfile *found = id.isEmpty() ? nullptr : state.find(id)) p = *found;
+    else p.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString name = f.value(QStringLiteral("name")).toString().trimmed();
+    p.name = name.isEmpty() ? QStringLiteral("Profile") : name;
+    for (const auto &other : state.profiles)
+        if (other.id != p.id && other.name == p.name) return Lang::t(QStringLiteral("Профиль с таким названием уже есть"), QStringLiteral("A profile with this name already exists"));
+    auto list = [&](const char *key) {
+        QStringList result;
+        for (const QString &line : f.value(QLatin1String(key)).toString().split(QLatin1Char('\n')))
+            if (!line.trimmed().isEmpty()) result << line.trimmed();
+        return result;
+    };
+    auto text = [&](const char *key) { return f.value(QLatin1String(key)).toString().trimmed(); };
+    p.globalProxy = f.value(QStringLiteral("globalProxy")).toBool();
+    p.domainStrategy = text("domainStrategy");
+    p.remoteDnsType = text("remoteDnsType");
+    p.remoteDnsDomain = text("remoteDnsDomain");
+    p.remoteDnsIp = text("remoteDnsIp");
+    p.domesticDnsType = text("domesticDnsType");
+    p.domesticDnsDomain = text("domesticDnsDomain");
+    p.domesticDnsIp = text("domesticDnsIp");
+    p.geoipUrl = text("geoipUrl");
+    p.geositeUrl = text("geositeUrl");
+    p.fakeDns = f.value(QStringLiteral("fakeDns")).toBool();
+    p.dnsHosts.clear();
+    for (const QString &line : list("dnsHosts")) {
+        const QStringList parts = line.split(QRegularExpression(QStringLiteral("\\s+")));
+        if (parts.size() >= 2) p.dnsHosts.insert(parts[0], parts[1]);
+    }
+    p.directDomains = list("directDomains");
+    p.directIps = list("directIps");
+    p.proxyDomains = list("proxyDomains");
+    p.proxyIps = list("proxyIps");
+    p.blockDomains = list("blockDomains");
+    p.blockIps = list("blockIps");
+    bool replaced = false;
+    for (auto &other : state.profiles)
+        if (other.id == p.id) {
+            other = p;
+            replaced = true;
+        }
+    if (!replaced) state.profiles << p;
+    m_settings->setRouting(state);
+    if (state.activeId == p.id) m_connection->reconnectIfActive();
+    return {};
+}
+
+QString AppController::exportRouting(const QString &id, bool asLink) const
+{
+    const RoutingProfile *p = m_settings->routing().find(id);
+    if (!p) return {};
+    return asLink ? RoutingProfile::exportLink(*p) : RoutingProfile::exportJson(*p);
+}
+
+QStringList AppController::domainStrategies() const { return RoutingProfile::DomainStrategies; }
+
+bool AppController::validCidr(const QString &text) const { return Cidr::parse(text).has_value(); }
+
+QStringList AppController::localAddresses() const
+{
+    QStringList result;
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces()) {
+        const auto flags = i.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) || flags.testFlag(QNetworkInterface::IsLoopBack)) continue;
+        // Our own and other VPNs' tunnels aren't the LAN.
+        if (i.type() == QNetworkInterface::Virtual || i.humanReadableName() == DesktopConfig::TunName) continue;
+        for (const QNetworkAddressEntry &e : i.addressEntries())
+            if (e.ip().protocol() == QAbstractSocket::IPv4Protocol) result << e.ip().toString();
+    }
+    return result;
 }
 
 // ---- Routing ----
@@ -638,9 +864,19 @@ bool AppController::validDeviceValue(const QString &value) const { return Device
 
 // ---- Desktop helpers ----
 
-QString AppController::clipboardText() const { return QGuiApplication::clipboard()->text(); }
-void AppController::copyText(const QString &text) { QGuiApplication::clipboard()->setText(text); }
-void AppController::openUrl(const QString &url) { QDesktopServices::openUrl(QUrl(url)); }
+QString AppController::clipboardText() const { return m_testMode ? m_testClipboard : QGuiApplication::clipboard()->text(); }
+
+void AppController::copyText(const QString &text)
+{
+    if (m_testMode) m_testClipboard = text;
+    else QGuiApplication::clipboard()->setText(text);
+}
+
+void AppController::openUrl(const QString &url)
+{
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would open ") + url);
+    QDesktopServices::openUrl(QUrl(url));
+}
 
 QString AppController::readLog(const QString &which) const
 {
@@ -701,6 +937,7 @@ QString AppController::reportSummary() const
 
 void AppController::createReport()
 {
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would create a report"));
     // Server configs, credentials and the connection log (the sites that were visited) stay out of it.
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (dir.isEmpty() || !QFileInfo(dir).isDir()) dir = AppPaths::dataDir();

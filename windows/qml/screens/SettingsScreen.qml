@@ -10,13 +10,23 @@ Item {
     signal leave(string section)
 
     property bool forward: true
-    onRouteChanged: forward = route !== "main"
+    property string lastRoute: "main"
+    // Deeper pages: routing profile editor (routingEdit:<id>) and excluded routes.
+    readonly property string page: route.split(":")[0]
+    readonly property string argument: route.indexOf(":") >= 0 ? route.substring(route.indexOf(":") + 1) : ""
+    readonly property var depth: ({ main: 0, routingEdit: 2, excludedRoutes: 2 })
+    onRouteChanged: {
+        forward = (depth[page] === undefined ? 1 : depth[page]) >= (depth[lastRoute] === undefined ? 1 : depth[lastRoute])
+        lastRoute = page
+    }
 
     Loader {
         id: loader
         anchors.fill: parent
         sourceComponent: {
-            switch (screen.route) {
+            switch (screen.page) {
+            case "routingEdit": return routingEditPage
+            case "excludedRoutes": return excludedRoutesPage
             case "interface": return interfacePage
             case "routing": return routingPage
             case "perApp": return perAppPage
@@ -40,10 +50,12 @@ Item {
 
     Component { id: mainPage; MainSettings { onNavigate: (r) => screen.navigate(r); onLeave: (s) => screen.leave(s) } }
     Component { id: interfacePage; InterfaceSettings { onParentClicked: screen.navigate("main") } }
-    Component { id: routingPage; RoutingSettings { onParentClicked: screen.navigate("main") } }
+    Component { id: routingPage; RoutingSettings { onParentClicked: screen.navigate("main"); onEdit: (id) => screen.navigate("routingEdit:" + id) } }
+    Component { id: routingEditPage; RoutingEditor { profileId: screen.argument; onParentClicked: screen.navigate("routing"); onDone: screen.navigate("routing") } }
+    Component { id: excludedRoutesPage; ExcludedRoutes { onParentClicked: screen.navigate("advanced") } }
     Component { id: perAppPage; PerAppSettings { onParentClicked: screen.navigate("main") } }
     Component { id: inboundsPage; InboundsSettings { onParentClicked: screen.navigate("main") } }
-    Component { id: advancedPage; AdvancedSettings { onParentClicked: screen.navigate("main") } }
+    Component { id: advancedPage; AdvancedSettings { onParentClicked: screen.navigate("main"); onNavigate: (r) => screen.navigate(r) } }
     Component { id: subscriptionsPage; SubscriptionSettings { onParentClicked: screen.navigate("main") } }
     Component { id: pingPage; PingSettings { onParentClicked: screen.navigate("main") } }
     Component { id: resetPage; ResetSettings { onParentClicked: screen.navigate("main") } }

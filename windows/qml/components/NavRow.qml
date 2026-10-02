@@ -15,6 +15,8 @@ SettingRow {
         text: row.value
         readOnly: true
         selectByMouse: true
+        // On a row that opens something the click belongs to the row.
+        enabled: !row.clickable
         color: Theme.inkMuted
         selectionColor: Theme.alpha(Theme.primary, 0.3)
         font.family: Theme.font

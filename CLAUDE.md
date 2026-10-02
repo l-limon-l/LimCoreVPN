@@ -134,6 +134,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   (generated from the Compose app's Icons.kt; morphicons.com is the source for new ones), morphs
   between them and turns into the dot orb while `active`. Flags are `resources/flags` (flag-icons).
   `LIMCORE_GRAB=<folder>` walks every screen and saves PNGs of them (checking the UI unattended).
+  `LIMCORE_SELFTEST=<report>` (ctest `selftest`, `src/app/SelfTest`): the app clicks every switch,
+  radio row, dropdown choice, number arrow, text field, row, menu and menu entry on every screen,
+  runs whole tasks (CIDR, routing profile, per-app, reset, delete) on a scratch copy of the data
+  and fails on any QML warning; actions that leave the app (UAC, browser, quit, clipboard, core)
+  are stubbed by `AppController::setTestMode`. `LIMCORE_QUIT_AFTER=<ms>` checks a clean quit.
   Installer: `windows\package.ps1` (Release build, windeployqt, MSVC runtime, resources\ → Inno
   Setup `windows/installer/limcore.iss`) → `windows/build/installer/LimCore-Setup-<ver>.exe`. Same
   AppId as the Compose installer, so it updates that install in place (its Java image is deleted).

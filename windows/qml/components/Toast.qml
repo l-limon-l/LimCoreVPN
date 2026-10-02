@@ -11,6 +11,7 @@ Item {
 
     width: card.width
     height: card.height
+    visible: card.opacity > 0
 
     Rectangle {
         id: card
@@ -33,8 +34,10 @@ Item {
             elide: Text.ElideNone
             horizontalAlignment: Text.AlignHCenter
         }
+        // Only while it's shown: a notice sinking away mustn't catch clicks meant for the page.
         MouseArea {
             anchors.fill: parent
+            enabled: toast.visibleNow
             onClicked: App.consumeMessage()
         }
     }
