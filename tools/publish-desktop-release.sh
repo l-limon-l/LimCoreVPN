@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the Windows installer to github.com/l-limon-l/LimCore-Desktop, where the app's
-# updater (desktop core/Updater.kt) looks for it. Bump appVersion in desktop/build.gradle.kts
-# first. Needs what `./gradlew :desktop:packageInstaller` needs (JDK 17+, Go, Wintun, Inno Setup; see CLAUDE.md).
+# updaters (the Qt app's and the older Compose app's) look for it. Bump the version in
+# windows/CMakeLists.txt (project(LimCore VERSION ...)) first. Needs what windows\package.ps1
+# needs (MSVC, Qt 6.8, Go, Inno Setup; see CLAUDE.md). Run from Git Bash.
 #
 #   tools/publish-desktop-release.sh <notes-ru.md> <notes-en.md> [path to the LimCore-Desktop clone]
 set -euo pipefail
@@ -22,9 +23,9 @@ for candidate in python3 python py; do
 done
 [ -n "$PYTHON" ] || { echo "Python 3 not found" >&2; exit 1; }
 
-VERSION=$(grep -m1 '^val appVersion = ' "$ROOT/desktop/build.gradle.kts" | grep -o '"[^"]*"' | tr -d '"')
-(cd "$ROOT" && ./gradlew -q :desktop:packageInstaller)
-EXE="$ROOT/desktop/build/installer/LimCore-Setup-$VERSION.exe"
+VERSION=$(grep -m1 -o 'project(LimCore VERSION [0-9.]*' "$ROOT/windows/CMakeLists.txt" | awk '{print $3}')
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/windows/package.ps1")"
+EXE="$ROOT/windows/build/installer/LimCore-Setup-$VERSION.exe"
 [ -f "$EXE" ] || { echo "no installer at $EXE" >&2; exit 1; }
 
 # One installer under a fixed name: update.json points at it, older ones stay in git history.
