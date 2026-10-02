@@ -40,4 +40,11 @@ QPoint Tray::cursor() const
     return QCursor::pos();
 }
 
+QRect Tray::workArea(QPoint at) const
+{
+    QScreen *screen = QGuiApplication::screenAt(at);
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    return screen->availableGeometry();
+}
+
 }  // namespace limcore
