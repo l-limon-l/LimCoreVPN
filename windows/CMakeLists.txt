@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.0.0 LANGUAGES CXX)
+project(LimCore VERSION 2.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
