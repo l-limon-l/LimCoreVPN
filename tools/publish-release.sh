@@ -23,7 +23,7 @@ for abi in arm64-v8a armeabi-v7a x86_64 universal; do
     cp "$OUT/app-$abi-release.apk" "$REPO/apk/LimCore-$abi.apk"
 done
 
-python3 - "$REPO" "$VERSION_CODE" "$VERSION_NAME" "$NOTES_RU" "$NOTES_EN" <<'PY'
+"$(command -v python3 >/dev/null && python3 -c "" 2>/dev/null && echo python3 || echo python)" - "$REPO" "$VERSION_CODE" "$VERSION_NAME" "$NOTES_RU" "$NOTES_EN" <<'PY'
 import datetime, hashlib, json, os, sys
 repo, code, name, notes_ru, notes_en = sys.argv[1:]
 apks = {}
