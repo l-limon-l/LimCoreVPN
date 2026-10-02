@@ -64,6 +64,7 @@ english.ResetSettings=Reset the cache and settings after installing (subscriptio
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:Shortcuts}"
 Name: "startmenuicon"; Description: "{cm:StartMenuShortcut}"; GroupDescription: "{cm:Shortcuts}"
 Name: "resetsettings"; Description: "{cm:ResetSettings}"; GroupDescription: "{cm:AfterInstall}"; Flags: unchecked
+Name: "launch"; Description: "{cm:LaunchLimCore}"; GroupDescription: "{cm:AfterInstall}"
 
 [Files]
 ; The app image from jpackage: LimCore.exe, its Java runtime and app\resources (core, Wintun, geo data).
@@ -83,9 +84,8 @@ Root: HKA; Subkey: "Software\Classes\limcore\shell\open\command"; ValueType: str
 [Run]
 ; The service (as Happ's happd): copies the core into Program Files\LimCore\core and starts it.
 Filename: "{app}\app\resources\limcore-core.exe"; Parameters: "-install ""{app}\app\resources"""; StatusMsg: "{cm:InstallingService}"; Flags: runhidden waituntilterminated
-; As in Happ: a checkbox on the last page, LimCore starts once Finish is pressed; a silent update
-; from inside the app has no last page, so the app starts again right away.
-Filename: "{app}\LimCore.exe"; Description: "{cm:LaunchLimCore}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+; The "launch" task starts LimCore after Finish ([Code] below). A silent update from inside the
+; app has no last page, so the app starts again right away.
 Filename: "{app}\LimCore.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [InstallDelete]
@@ -100,3 +100,23 @@ Filename: "{autopf}\LimCore\core\limcore-core.exe"; Parameters: "-uninstall"; Fl
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\core"
+
+[Code]
+var
+  LaunchAfterFinish: Boolean;
+
+// "Launch LimCore" is chosen with the other tasks, but runs only once Finish is pressed: the
+// choice is noted when the files are in place and acted on as Setup closes.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    LaunchAfterFinish := WizardIsTaskSelected('launch') and not WizardSilent;
+end;
+
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+begin
+  if LaunchAfterFinish then
+    ExecAsOriginalUser(ExpandConstant('{app}\LimCore.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
