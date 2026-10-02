@@ -3,6 +3,7 @@
 #include "core/AppLog.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -43,7 +44,12 @@ void Updater::setState(const QString &state, const QString &error)
 
 void Updater::fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done)
 {
-    QNetworkRequest request(QUrl(Bases[base] + name));
+    // GitHub's raw files are cached for 5 minutes: a fresh query asks past the cache, so a release
+    // shows up as soon as it's pushed.
+    QUrl url(Bases[base] + name);
+    if (name == QLatin1String("update.json")) url.setQuery(QStringLiteral("t=") + QString::number(QDateTime::currentSecsSinceEpoch()));
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("LimCore/") + QStringLiteral(LIMCORE_VERSION));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setTransferTimeout(60'000);
