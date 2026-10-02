@@ -132,7 +132,7 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `ink`/`inkMuted`/`inkOnPrimary`: QML reads `onXxx` names as signal handlers, never use them.
   Icons: `ui/MorphIcon` (QML element, C++ painted) draws the Lucide paths from `ui/IconPaths.cpp`
   (generated from the Compose app's Icons.kt; morphicons.com is the source for new ones), morphs
-  between them and turns into the dot orb while `active`. Flags are `resources/flags` (flag-icons).
+  between them and turns into the dot orb while `active`. Flags are `resources/flags`: circle-flags (MIT, round like Happ's own), a few regional ones from flag-icons; `ui/FlagIcon` clips them to a circle.
   `LIMCORE_GRAB=<folder>` walks every screen and saves PNGs of them (checking the UI unattended).
   `LIMCORE_SELFTEST=<report>` (ctest `selftest`, `src/app/SelfTest`): the app clicks every switch,
   radio row, dropdown choice, number arrow, text field, row, menu and menu entry on every screen,

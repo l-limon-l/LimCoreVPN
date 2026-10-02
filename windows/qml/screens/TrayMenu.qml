@@ -42,7 +42,8 @@ Window {
     // menu jump on every change (opening a subscription, the server list settling).
     function place() {
         const area = Tray.workArea(anchor)
-        const h = Math.round(card.height + 12)
+        // While the card grows the window is already its new size; while it shrinks, the old one.
+        const h = Math.round(Math.max(card.wanted, card.height) + 12)
         const left = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
         const top = Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
         Tray.setGeometry(menu, Qt.rect(left, top, width, h))
@@ -60,10 +61,26 @@ Window {
         requestActivate()
         appear.restart()
     }
-    // The content's height changes (a subscription opens, the list settles): one move, batched.
+    // The content's height changes (a subscription opens, the list settles): the window takes the
+    // larger size at once and the smaller one when the card has finished shrinking, one move each.
     Connections {
         target: card
-        function onHeightChanged() { if (menu.visible) Qt.callLater(menu.place) }
+        function onWantedChanged() { if (menu.visible) Qt.callLater(menu.place) }
+    }
+
+    // Going into a subscription and back: the new page slides in from its side.
+    onGroupIdChanged: {
+        if (!visible) return
+        const page = groupId.length ? groupPage : firstPage
+        pageSlide.target = page
+        pageFade.target = page
+        pageSlide.from = groupId.length ? 28 : -28
+        pageIn.restart()
+    }
+    ParallelAnimation {
+        id: pageIn
+        NumberAnimation { id: pageSlide; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { id: pageFade; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
     }
     onActiveChanged: if (!active) hide()
 
@@ -77,9 +94,21 @@ Window {
     Rectangle {
         id: card
         x: 6
-        y: 6
+        // Sits at the bottom of the window (the menu grows up from the tray) and eases to its new
+        // height; what doesn't fit yet is clipped.
+        y: menu.height - height - 6
         width: parent.width - 12
-        height: column.implicitHeight + 20
+        readonly property real wanted: column.implicitHeight + 20
+        height: wanted
+        clip: true
+        Behavior on height {
+            enabled: menu.visible
+            NumberAnimation {
+                duration: 240
+                easing.type: Easing.OutCubic
+                onRunningChanged: if (!running) menu.place()
+            }
+        }
         radius: 12
         color: Theme.surfaceContainer
         border.color: Theme.outlineVariant
@@ -153,6 +182,7 @@ Window {
             }
             // ---- First level: the subscriptions ----
             Column {
+                id: firstPage
                 width: parent.width
                 visible: menu.groupId.length === 0
                 LText {
@@ -185,6 +215,7 @@ Window {
 
             // ---- A subscription: back, the mode, connect, its servers ----
             Column {
+                id: groupPage
                 width: parent.width
                 visible: menu.groupId.length > 0
                 TrayRow {

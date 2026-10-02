@@ -102,6 +102,10 @@ private:
     QList<Row> m_rows;
     QString m_filter;
     QSet<QString> m_collapsed;
+    /** The next rebuild opens or closes groups: rows are inserted and removed, not reset. */
+    bool m_animate = false;
+
+    bool moveTo(const QList<Row> &rows);
 };
 
 }  // namespace limcore
