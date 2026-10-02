@@ -134,6 +134,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   (generated from the Compose app's Icons.kt; morphicons.com is the source for new ones), morphs
   between them and turns into the dot orb while `active`. Flags are `resources/flags` (flag-icons).
   `LIMCORE_GRAB=<folder>` walks every screen and saves PNGs of them (checking the UI unattended).
+  Installer: `windows\package.ps1` (Release build, windeployqt, MSVC runtime, resources\ → Inno
+  Setup `windows/installer/limcore.iss`) → `windows/build/installer/LimCore-Setup-<ver>.exe`. Same
+  AppId as the Compose installer, so it updates that install in place (its Java image is deleted).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

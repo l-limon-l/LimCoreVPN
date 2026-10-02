@@ -184,7 +184,7 @@ ApplicationWindow {
         property var steps: [
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
             ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
-            ["add", "main"], ["light", "main"]
+            ["add", "main"], ["tray", "main"], ["light", "main"]
         ]
         property int step: -1
         property string theme0: ""
@@ -205,6 +205,14 @@ ApplicationWindow {
             }
             const [section, route] = steps[step]
             if (section === "add") { addDialog.open(); return }
+            if (section === "tray") {
+                addDialog.close()
+                const r = Tray.workArea(Qt.point(0, 0))
+                trayMenu.openAt(Qt.point(r.x + r.width - 60, r.y + r.height + 20))
+                // Where it landed against the work area, once its list has laid out.
+                Qt.callLater(() => console.log("tray menu", trayMenu.x, trayMenu.y, trayMenu.width, trayMenu.height, "work area", r.x, r.y, r.width, r.height))
+                return
+            }
             if (section === "light") { addDialog.close(); theme0 = App.settings.theme; App.settings.theme = Theme.dark ? "LIGHT" : "DARK"; window.go("servers"); return }
             window.go(section)
             window.settingsRoute = route

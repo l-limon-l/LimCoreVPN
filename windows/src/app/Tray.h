@@ -22,6 +22,8 @@ public:
     Q_INVOKABLE void notify(const QString &title, const QString &text);
     /** Where the menu should open: the cursor (or the screen corner for LIMCORE_DEBUG_TRAY_MENU). */
     Q_INVOKABLE QPoint cursor() const;
+    /** The work area (the screen without the taskbar) of the screen under [at]. */
+    Q_INVOKABLE QRect workArea(QPoint at) const;
 
 signals:
     void tooltipChanged();

@@ -24,20 +24,27 @@ Window {
     property var servers: []
     property real now: Date.now()
 
+    property point anchor
+    // Above and to the left of the cursor (the tray is usually at the bottom right), always
+    // inside the work area, so it never hangs over the taskbar or off the screen.
+    function place() {
+        const area = Tray.workArea(anchor)
+        x = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
+        y = Math.max(area.y, Math.min(anchor.y - height - 4, area.y + area.height - height))
+    }
     function openAt(at) {
         servers = App.serverEntries()
-        const screen = Qt.application.screens.find((s) => at.x >= s.virtualX && at.x < s.virtualX + s.width && at.y >= s.virtualY && at.y < s.virtualY + s.height)
-            || Qt.application.screens[0]
-        // Opens above-left of the cursor (the taskbar is usually at the bottom right), kept on the screen.
-        x = Math.max(screen.virtualX, Math.min(at.x - width + 8, screen.virtualX + screen.width - width))
-        y = Math.max(screen.virtualY, at.y - height - 4)
+        anchor = at
         card.opacity = 0
         card.scale = 0.92
+        place()
         show()
         raise()
         requestActivate()
         appear.restart()
     }
+    // The server list lays out after the window shows: keep it in place as its height settles.
+    onHeightChanged: if (visible) place()
     onActiveChanged: if (!active) hide()
 
     ParallelAnimation {
