@@ -59,12 +59,13 @@ qt_add_executable(LimCore WIN32
     src/app/AppController.h src/app/AppController.cpp
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
+    src/app/SelfTest.h src/app/SelfTest.cpp
     resources/limcore.rc
 )
 add_dependencies(LimCore limcore_core)
 target_include_directories(LimCore PRIVATE src src/ui)
 target_link_libraries(LimCore PRIVATE limcore_logic limcore_icons
-    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets dwmapi)
+    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test dwmapi)
 
 file(GLOB flag_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/flags/*.svg)
 
@@ -130,6 +131,10 @@ qt_add_qml_module(LimCore
         qml/screens/settings/PingSettings.qml
         qml/screens/settings/ResetSettings.qml
         qml/screens/settings/UrlSchemesSettings.qml
+        qml/screens/settings/RoutingEditor.qml
+        qml/screens/settings/ExcludedRoutes.qml
+        qml/screens/SubscriptionEditDialog.qml
+        qml/screens/SubscriptionOptionsDialog.qml
         qml/screens/StatisticsScreen.qml
         qml/screens/LogsScreen.qml
         qml/screens/AboutScreen.qml

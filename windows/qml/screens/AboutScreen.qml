@@ -22,10 +22,10 @@ Page {
                 label: Theme.tr("Версия Tun", "Tun version")
                 value: "Xray TUN (Wintun 0.14.1)" + (App.core.viaService ? Theme.tr(", служба LimCore", ", LimCore service") : "")
             }
-            AboutRow { label: "HWID"; value: App.device.hwid; onClicked: device.open() }
-            AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; onClicked: device.open() }
-            AboutRow { label: "GitHub"; value: "github.com/l-limon-l/LimCore-Desktop"; link: true; onClicked: App.openUrl("https://github.com/l-limon-l/LimCore-Desktop") }
-            AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; onClicked: licenses.open() }
+            AboutRow { label: "HWID"; value: App.device.hwid; clickable: true; onClicked: device.open() }
+            AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: true; onClicked: device.open() }
+            AboutRow { label: "GitHub"; value: "github.com/l-limon-l/LimCore-Desktop"; link: true; clickable: true; onClicked: App.openUrl("https://github.com/l-limon-l/LimCore-Desktop") }
+            AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
     }
     Item { width: 1; height: 16 }
@@ -112,17 +112,19 @@ Page {
         property string value
         property bool link: false
         property bool last: false
+        property bool clickable: false
         signal clicked()
         width: parent ? parent.width : 0
         height: 40
         Rectangle {
             anchors.fill: parent
-            color: rowMouse.containsMouse && rowMouse.enabled ? Theme.surfaceContainerHigh : "transparent"
+            color: rowMouse.containsMouse && aboutRow.clickable ? Theme.surfaceContainerHigh : "transparent"
         }
         MouseArea {
             id: rowMouse
             anchors.fill: parent
             hoverEnabled: true
+            enabled: aboutRow.clickable
             cursorShape: Qt.PointingHandCursor
             onClicked: aboutRow.clicked()
         }
@@ -135,6 +137,8 @@ Page {
             readOnly: true
             selectByMouse: true
             clip: true
+            // Rows that open something take the click; the others let their value be selected.
+            enabled: !aboutRow.clickable
             color: aboutRow.link ? Theme.primary : Theme.ink
             selectionColor: Theme.alpha(Theme.primary, 0.35)
             font.family: Theme.font

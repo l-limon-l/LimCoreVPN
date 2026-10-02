@@ -36,6 +36,17 @@ Page {
         SwitchRow { title: Theme.tr("Пинг при открытии", "Ping on start"); checked: page.s.ping_on_open; onToggled: (v) => page.s.ping_on_open = v }
         RowDivider {}
         SwitchRow { title: Theme.tr("Подключаться при открытии", "Connect on start"); checked: page.s.connect_on_open; onToggled: (v) => page.s.connect_on_open = v }
+        Unfold {
+            shown: page.s.connect_on_open
+            RowDivider {}
+            DropdownRow {
+                title: Theme.tr("Подключаться к", "Connect to")
+                options: ["LAST_USED", "LOWEST_DELAY", "RANDOM"]
+                current: page.s.connect_to
+                labelOf: (v) => v === "LAST_USED" ? Theme.tr("Последнему", "Last used") : v === "LOWEST_DELAY" ? Theme.tr("С наименьшим пингом", "Lowest delay") : Theme.tr("Случайному", "Random")
+                onPicked: (v) => page.s.connect_to = v
+            }
+        }
     }
     Hint { text: Theme.tr("Проверки обновления подписки, соединения и/или пинга будут запускаться при каждом запуске программы.", "These run every time the app starts.") }
     Item { width: 1; height: 8 }

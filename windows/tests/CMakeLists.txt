@@ -18,3 +18,9 @@ set_tests_properties(tst_coreclient PROPERTIES ENVIRONMENT "LIMCORE_CORE_DIR=${L
 
 limcore_test(tst_ui)
 target_link_libraries(tst_ui PRIVATE limcore_icons)
+
+# The app clicks through its whole interface on a scratch copy of the data (src/app/SelfTest).
+add_test(NAME selftest COMMAND LimCore)
+set_tests_properties(selftest PROPERTIES
+    ENVIRONMENT "LIMCORE_SELFTEST=${CMAKE_BINARY_DIR}/selftest.txt;LIMCORE_CORE_DIR=${LIMCORE_RESOURCES_DIR}"
+    TIMEOUT 1200)

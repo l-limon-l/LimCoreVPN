@@ -12,6 +12,8 @@ Popup {
     implicitWidth: Math.max(minWidth, column.implicitWidth + 8)
     y: parent ? parent.height + 4 : 0
     modal: false
+    // Kept inside the window: near the bottom edge the menu moves up instead of being cut off.
+    margins: 8
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 

@@ -92,6 +92,13 @@ public:
     QStringList autoCredentials();
     bool hasData() const;
 
+    /**
+     * The self-test (LIMCORE_SELFTEST): actions that leave the app — UAC, the browser, Explorer,
+     * quitting, the clipboard, the core — only log what they would do.
+     */
+    void setTestMode(bool on);
+    bool testMode() const { return m_testMode; }
+
     /** Called once the window is up: service, core, updates on start, autoconnect. */
     void start();
     /** Before the process exits. */
@@ -129,12 +136,34 @@ public:
     /** Saves an edited server once Xray accepts its config; profileSaved(error) answers. */
     /** Opens the server editor (Happ's "Редактирование конфигурации сервера"). */
     Q_INVOKABLE void editProfile(const QString &profileId) { emit editRequested(profileId); }
+    /** Opens a subscription's window: "edit", "settings" or "routing". */
+    Q_INVOKABLE void openSubscription(const QString &id, const QString &what) { emit subscriptionRequested(id, what); }
     Q_INVOKABLE void saveProfileJson(const QString &profileId, const QString &name, const QString &json);
 
     Q_INVOKABLE void setTunnelMode(bool tun, bool systemProxy);
     Q_INVOKABLE void installService(bool connectAfter = false);
     Q_INVOKABLE void uninstallService();
 
+    /** A subscription's own options for its edit, settings and routing pages (empty if gone). */
+    Q_INVOKABLE QVariantMap subscriptionInfo(const QString &id) const;
+    /** One of those options: autoUpdate, autoUpdateHours, updateOnOpen, pingOnOpen, sort ("" = as in
+     *  Settings), timeout (0 = as in Settings), sendHwid, routingEnabled, routingProfileId ("" = the active one). */
+    Q_INVOKABLE void setSubscriptionOption(const QString &id, const QString &key, const QVariant &value);
+    /** The edit dialog: title, URL (kept when hidden) and the download options. */
+    Q_INVOKABLE void editSubscription(const QString &id, const QString &title, const QString &url, bool hideSettings, bool encrypted,
+                                      bool allowInsecure, bool hwidInCookie);
+
+    /** A routing profile as editable fields (lists one item per line, hosts "host ip"); a new one for "". */
+    Q_INVOKABLE QVariantMap routingProfile(const QString &id) const;
+    /** Saves an edited or new profile; returns an error ("name taken") or "". */
+    Q_INVOKABLE QString saveRoutingProfile(const QVariantMap &fields);
+    /** Happ's JSON of a profile, or its limcore://routing/add link. */
+    Q_INVOKABLE QString exportRouting(const QString &id, bool asLink) const;
+    Q_INVOKABLE QStringList domainStrategies() const;
+    /** Whether the text is an IPv4 network (10.0.0.0/8) or address. */
+    Q_INVOKABLE bool validCidr(const QString &text) const;
+    /** This PC's IPv4 addresses on its networks, for "Current IP" when LAN connections are allowed. */
+    Q_INVOKABLE QStringList localAddresses() const;
     Q_INVOKABLE void setActiveRouting(const QString &id);
     Q_INVOKABLE void deleteRouting(const QString &id);
     Q_INVOKABLE void importRouting(const QString &text);
@@ -184,15 +213,20 @@ signals:
     void profileSaved(const QString &profileId, const QString &error);
     void showRequested();
     void editRequested(const QString &profileId);
+    void subscriptionRequested(const QString &id, const QString &what);
     void quitRequested();
 
 private:
     void updateOnStart();
+    /** "Connect on open": the server Settings → Subscriptions → "Connect to" picks, then connect. */
+    void autoConnect();
     void backgroundUpdates();
     void refreshQuietly(const QString &subscriptionId, bool background);
     QString reportSummary() const;
 
     bool m_autostarted;
+    bool m_testMode = false;
+    QString m_testClipboard;
     std::unique_ptr<Settings> m_settings;
     std::unique_ptr<TrafficStats> m_traffic;
     std::unique_ptr<ProfileRepository> m_repository;

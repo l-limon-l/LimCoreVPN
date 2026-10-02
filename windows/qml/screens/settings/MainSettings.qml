@@ -121,11 +121,23 @@ Page {
         NavRow { title: Theme.tr("Пинг", "Ping"); onClicked: page.navigate("ping") }
         RowDivider {}
         SwitchRow { title: Theme.tr("Разрешить подключения из LAN", "Allow LAN connections"); checked: page.s.allow_lan; onToggled: (v) => page.set("allow_lan", v) }
+        // Happ's "Current IP": where LAN devices find the proxies.
+        Unfold {
+            shown: page.s.allow_lan
+            RowDivider {}
+            NavRow { clickable: false; title: Theme.tr("Текущий IP", "Current IP"); value: page.s.allow_lan ? App.localAddresses().join(", ") : "" }
+            RowDivider {}
+            NavRow { clickable: false; title: Theme.tr("SOCKS5 прокси", "SOCKS5 proxy"); value: (App.localAddresses()[0] || "0.0.0.0") + ":" + page.s.local_socks_port }
+            RowDivider {}
+            NavRow { clickable: false; title: Theme.tr("HTTP прокси", "HTTP proxy"); value: (App.localAddresses()[0] || "0.0.0.0") + ":" + page.s.local_http_port }
+        }
     }
 
     SectionLabel { text: Theme.tr("Другие", "Other") }
     Group {
         NavRow { title: Theme.tr("Логи", "Logs"); onClicked: page.leave("logs") }
+        RowDivider {}
+        NavRow { title: Theme.tr("Создать отчёт", "Create a report"); subtitle: Theme.tr("Логи и сводка в zip в папке «Загрузки»", "Logs and a summary in a zip in Downloads"); onClicked: App.createReport() }
         RowDivider {}
         NavRow { title: Theme.tr("Сброс", "Reset"); danger: true; onClicked: page.navigate("reset") }
     }

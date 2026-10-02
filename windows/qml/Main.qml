@@ -167,9 +167,15 @@ ApplicationWindow {
     }
 
     ServerEditorDialog { id: editor }
+    SubscriptionEditDialog { id: subscriptionEdit }
+    SubscriptionOptionsDialog { id: subscriptionOptions }
     Connections {
         target: App
         function onEditRequested(profileId) { editor.openFor(profileId) }
+        function onSubscriptionRequested(id, what) {
+            if (what === "edit") subscriptionEdit.openFor(id)
+            else subscriptionOptions.openFor(id, what)
+        }
     }
 
     Toast {
@@ -221,6 +227,7 @@ ApplicationWindow {
 
     TrayMenu {
         id: trayMenu
+        objectName: "trayMenu"
         onOpenApp: window.showWindow()
     }
 }

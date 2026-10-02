@@ -151,11 +151,35 @@ Item {
                         AppMenu {
                             id: menu
                             x: moreButton.width - width
+                            // Happ's order: update, ping, routing, settings, edit, pin, copy, delete.
                             MenuEntry {
                                 visible: header.isSubscription
                                 text: Theme.tr("Обновить", "Update")
                                 icon: "Refresh"
                                 onTriggered: { menu.close(); App.refresh(header.groupId) }
+                            }
+                            MenuEntry {
+                                text: Theme.tr("Тест пинга", "Ping test")
+                                icon: "Gauge"
+                                onTriggered: { menu.close(); App.pingGroup(header.groupId) }
+                            }
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: Theme.tr("Маршрутизация", "Routing")
+                                icon: "Route"
+                                onTriggered: { menu.close(); App.openSubscription(header.groupId, "routing") }
+                            }
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: Theme.tr("Настройки", "Settings")
+                                icon: "Sliders"
+                                onTriggered: { menu.close(); App.openSubscription(header.groupId, "settings") }
+                            }
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: Theme.tr("Редактировать", "Edit")
+                                icon: "Pencil"
+                                onTriggered: { menu.close(); App.openSubscription(header.groupId, "edit") }
                             }
                             MenuEntry {
                                 visible: header.isSubscription
@@ -168,12 +192,6 @@ Item {
                                 text: Theme.tr("Копировать ссылку", "Copy URL")
                                 icon: "Copy"
                                 onTriggered: { menu.close(); App.copyText(App.subscriptionUrl(header.groupId)) }
-                            }
-                            MenuEntry {
-                                visible: !header.isSubscription
-                                text: Theme.tr("Тест пинга", "Ping test")
-                                icon: "Gauge"
-                                onTriggered: { menu.close(); App.pingGroup(header.groupId) }
                             }
                             MenuDivider { visible: header.isSubscription }
                             MenuEntry {

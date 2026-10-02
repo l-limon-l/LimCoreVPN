@@ -23,7 +23,7 @@ Rectangle {
         anchors.right: chevron.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        text: box.labelOf(box.current)
+        text: String(box.labelOf(box.current) ?? "")
         color: box.enabled ? Theme.ink : Theme.inkMuted
     }
     MorphIcon {
@@ -48,7 +48,7 @@ Rectangle {
             model: box.options
             MenuEntry {
                 required property var modelData
-                text: box.labelOf(modelData)
+                text: String(box.labelOf(modelData) ?? "")
                 selected: modelData === box.current
                 onTriggered: {
                     menu.close()

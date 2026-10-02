@@ -10,6 +10,7 @@ Page {
     readonly property string mode: s.desktop_tunnel_mode
     readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
     readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
+    signal navigate(string route)
     function set(key, value) {
         s[key] = value
         App.connection.reconnectIfActive()
@@ -75,13 +76,24 @@ Page {
             DropdownRow { title: Theme.tr("Провайдер TUN", "TUN provider"); options: ["Xray TUN"]; current: "Xray TUN" }
             RowDivider {}
             SwitchRow { title: Theme.tr("Включить DNS для TUN", "DNS for the TUN"); checked: page.s.desktop_tun_dns; onToggled: (v) => page.set("desktop_tun_dns", v) }
+            Unfold {
+                shown: page.s.desktop_tun_dns
+                RowDivider {}
+                TextRow {
+                    title: Theme.tr("Адрес DNS для TUN", "TUN DNS address")
+                    subtitle: Theme.tr("Если в активном профиле маршрутизации задан удалённый DNS, используется он", "The active routing profile's remote DNS takes precedence")
+                    fieldWidth: 160
+                    value: page.s.vpn_dns
+                    onEdited: (v) => { if (App.validCidr(v.trim())) page.set("vpn_dns", v.trim()) }
+                }
+            }
         }
         RowDivider {}
         NavRow {
             readonly property int count: page.s.excluded_routes.split("\n").filter((l) => l.trim().length > 0).length
             title: Theme.tr("Исключённые маршруты", "Excluded routes")
             value: count > 0 ? String(count) : ""
-            onClicked: routes.open()
+            onClicked: page.navigate("excludedRoutes")
         }
     }
 
@@ -91,12 +103,5 @@ Page {
         initial: page.s.desktop_proxy_exceptions
         hint: Theme.tr("Адреса разделяются точкой с запятой (;)", "Separate addresses with a semicolon (;)")
         onSaved: (text) => page.set("desktop_proxy_exceptions", text.trim())
-    }
-    TextAreaDialog {
-        id: routes
-        title: Theme.tr("Исключённые маршруты", "Excluded routes")
-        initial: page.s.excluded_routes
-        hint: Theme.tr("Сети IPv4 в обход TUN, по одной на строку (192.168.0.0/16).", "IPv4 networks that bypass the TUN, one per line (192.168.0.0/16).")
-        onSaved: (text) => page.set("excluded_routes", text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0).join("\n"))
     }
 }
