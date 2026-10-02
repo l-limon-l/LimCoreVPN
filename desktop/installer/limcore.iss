@@ -64,7 +64,6 @@ english.ResetSettings=Reset the cache and settings after installing (subscriptio
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:Shortcuts}"
 Name: "startmenuicon"; Description: "{cm:StartMenuShortcut}"; GroupDescription: "{cm:Shortcuts}"
 Name: "resetsettings"; Description: "{cm:ResetSettings}"; GroupDescription: "{cm:AfterInstall}"; Flags: unchecked
-Name: "launch"; Description: "{cm:LaunchLimCore}"; GroupDescription: "{cm:AfterInstall}"
 
 [Files]
 ; The app image from jpackage: LimCore.exe, its Java runtime and app\resources (core, Wintun, geo data).
@@ -84,8 +83,10 @@ Root: HKA; Subkey: "Software\Classes\limcore\shell\open\command"; ValueType: str
 [Run]
 ; The service (as Happ's happd): copies the core into Program Files\LimCore\core and starts it.
 Filename: "{app}\app\resources\limcore-core.exe"; Parameters: "-install ""{app}\app\resources"""; StatusMsg: "{cm:InstallingService}"; Flags: runhidden waituntilterminated
-; Also after a silent update from inside the app (tasks keep their previous choice).
-Filename: "{app}\LimCore.exe"; Flags: nowait runasoriginaluser; Tasks: launch
+; As in Happ: a checkbox on the last page, LimCore starts once Finish is pressed; a silent update
+; from inside the app has no last page, so the app starts again right away.
+Filename: "{app}\LimCore.exe"; Description: "{cm:LaunchLimCore}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\LimCore.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [InstallDelete]
 ; "Reset the cache and settings": the app's settings and logs; subscriptions and servers stay.
