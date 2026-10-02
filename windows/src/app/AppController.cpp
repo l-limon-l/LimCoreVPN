@@ -84,7 +84,10 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         if (!known.isEmpty()) AppLog::i(subscription.title() + QStringLiteral(": provider headers ") + known.join(QStringLiteral(", ")), AppLog::Tag::Subscription);
         if (m_options->applyProviderHeaders(subscription, meta, first)) m_connection->reconnectIfActive();
     };
-    m_options->onRoutingProfileChanged = [](const RoutingProfile &p) { AppLog::i(QStringLiteral("routing profile %1 updated").arg(p.name), AppLog::Tag::Subscription); };
+    m_options->onRoutingProfileChanged = [this](const RoutingProfile &p) {
+        AppLog::i(QStringLiteral("routing profile %1 updated").arg(p.name), AppLog::Tag::Subscription);
+        if (p.hasGeoFiles()) QMetaObject::invokeMethod(this, [this, id = p.id] { downloadGeo(id); }, Qt::QueuedConnection);
+    };
     m_connection->serviceOutdated = [this] { return m_service->state() == ServiceManager::State::NeedsUpdate; };
     m_connection->isAdmin = [] { return WindowsSystem::isAdmin(); };
     m_servers->ping = [this](const QString &id) { return m_pings.contains(id) ? m_pings.value(id).toLongLong() : qint64(-1); };
@@ -101,7 +104,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         if (key == QLatin1String("routing")) emit routingChanged();
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
         if (key.startsWith(QLatin1String("device_"))) emit deviceChanged();
-        if (key == QLatin1String("auto_proxy_user")) emit autoCredentialsChanged();
+        if (key == QLatin1String("auto_proxy_user") || key == QLatin1String("auto_http_user")) emit autoCredentialsChanged();
     });
 
     m_messageTimer.setSingleShot(true);
@@ -265,6 +268,16 @@ void AppController::setLaunchAtLogin(bool enabled)
     WindowsSystem::setLaunchAtLogin(enabled);
     m_settings->set(QStringLiteral("autostart"), enabled);
     emit launchAtLoginChanged();
+}
+
+QStringList AppController::autoHttpCredentials()
+{
+    const QString user = m_settings->text(QStringLiteral("auto_http_user"));
+    if (user.isEmpty()) {
+        QMetaObject::invokeMethod(this, [this] { m_options->autoProxyCredentials(QStringLiteral("http")); }, Qt::QueuedConnection);
+        return {QString(), QString()};
+    }
+    return {user, m_settings->text(QStringLiteral("auto_http_password"))};
 }
 
 QStringList AppController::autoCredentials()
@@ -453,10 +466,12 @@ void AppController::pingProfiles(const QStringList &ids)
     }
     if (fresh.isEmpty()) return;
     for (const Profile &p : fresh) m_pings.insert(p.id, -2);
+    ++m_pingRevision;
     emit pingsChanged();
     for (const Profile &p : fresh) {
         m_pinger->delay(p, [this, id = p.id](qint64 ms) {
             m_pings.insert(id, ms);
+            ++m_pingRevision;
             emit pingsChanged();
             m_pingSortTimer.start();
         });
@@ -507,14 +522,36 @@ QString AppController::profileName(const QString &profileId) const
     return p ? p->name : QString();
 }
 
-QVariantList AppController::serverEntries() const
+QVariantList AppController::serverEntries(const QString &groupId) const
 {
     QVariantList list;
     for (const auto &p : m_repository->data().profiles) {
+        if (!groupId.isEmpty() && (p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) != groupId) continue;
         const auto [flag, name] = ServerListModel::splitFlag(p.name);
         list << QVariantMap{{QStringLiteral("id"), p.id}, {QStringLiteral("name"), name}, {QStringLiteral("flag"), flag}};
     }
     return list;
+}
+
+QVariantList AppController::serverGroups() const
+{
+    const StoredData &data = m_repository->data();
+    QVariantList groups;
+    auto countOf = [&](const QString &id) {
+        int n = 0;
+        for (const auto &p : data.profiles) n += (p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) == id;
+        return n;
+    };
+    QList<const Subscription *> subscriptions;
+    for (const auto &s : data.subscriptions) subscriptions << &s;
+    std::stable_sort(subscriptions.begin(), subscriptions.end(), [](const Subscription *a, const Subscription *b) { return a->pinned && !b->pinned; });
+    for (const Subscription *s : subscriptions)
+        groups << QVariantMap{{QStringLiteral("id"), s->id}, {QStringLiteral("title"), s->title()}, {QStringLiteral("count"), countOf(s->id)}};
+    if (const int manual = countOf(ServerListModel::ManualGroup))
+        groups << QVariantMap{{QStringLiteral("id"), ServerListModel::ManualGroup},
+                              {QStringLiteral("title"), Lang::t(QStringLiteral("Мои серверы"), QStringLiteral("My servers"))},
+                              {QStringLiteral("count"), manual}};
+    return groups;
 }
 
 void AppController::saveProfileJson(const QString &profileId, const QString &name, const QString &json)
@@ -645,6 +682,16 @@ QVariantMap AppController::subscriptionInfo(const QString &id) const
         {QStringLiteral("hwidRequired"), s->hwidRequired},
         {QStringLiteral("routingEnabled"), s->routingEnabled},
         {QStringLiteral("routingProfileId"), s->routingProfileId},
+        // JSON subscriptions route on their own: their routing can't be switched (as in Happ).
+        {QStringLiteral("json"), [&] {
+             bool any = false;
+             for (const auto &p : m_repository->data().profiles)
+                 if (p.subscriptionId == id) {
+                     if (!p.isJson()) return false;
+                     any = true;
+                 }
+             return any;
+         }()},
     };
 }
 
@@ -760,8 +807,13 @@ QString AppController::saveRoutingProfile(const QVariantMap &f)
             replaced = true;
         }
     if (!replaced) state.profiles << p;
+    const RoutingProfile *old = nullptr;
+    for (const auto &other : m_settings->routing().profiles)
+        if (other.id == p.id) old = &other;
+    const bool geoChangedUrls = !old || old->geoipUrl != p.geoipUrl || old->geositeUrl != p.geositeUrl;
     m_settings->setRouting(state);
-    if (state.activeId == p.id) m_connection->reconnectIfActive();
+    if (p.hasGeoFiles() && geoChangedUrls) downloadGeo(p.id);
+    else if (state.activeId == p.id) m_connection->reconnectIfActive();
     return {};
 }
 
@@ -773,6 +825,39 @@ QString AppController::exportRouting(const QString &id, bool asLink) const
 }
 
 QStringList AppController::domainStrategies() const { return RoutingProfile::DomainStrategies; }
+
+QString AppController::geoState(const QString &profileId) const
+{
+    const RoutingProfile *p = m_settings->routing().find(profileId);
+    if (!p || !p->hasGeoFiles()) return QStringLiteral("none");
+    if (m_geoDownloads.contains(profileId)) return QStringLiteral("downloading");
+    const QString dir = AppPaths::geoDir(profileId, m_core->viaService());
+    return QFile::exists(dir + QStringLiteral("/geoip.dat")) && QFile::exists(dir + QStringLiteral("/geosite.dat")) ? QStringLiteral("ready")
+                                                                                                                  : QStringLiteral("missing");
+}
+
+void AppController::downloadGeo(const QString &profileId)
+{
+    const RoutingProfile *found = m_settings->routing().find(profileId);
+    if (!found || !found->hasGeoFiles() || m_geoDownloads.contains(profileId)) return;
+    const RoutingProfile p = *found;
+    m_geoDownloads.insert(profileId);
+    emit geoChanged();
+    showMessage(Lang::t(QStringLiteral("Загрузка geo-файлов…"), QStringLiteral("Downloading geo files…")));
+    m_core->geo(p.id, p.geoipUrl, p.geositeUrl, ConnectionOptions::geoUserAgent(m_settings->text(QStringLiteral("geo_user_agent"))),
+                AppPaths::geoDir(p.id, m_core->viaService()), AppPaths::coreDir(), [this, p](const QString &, const QString &error) {
+                    m_geoDownloads.remove(p.id);
+                    emit geoChanged();
+                    if (!error.isEmpty()) {
+                        AppLog::e(QStringLiteral("geo files of %1: %2").arg(p.name, error), AppLog::Tag::Core);
+                        return showMessage(Lang::t(QStringLiteral("Geo-файлы не загружены: "), QStringLiteral("Geo files not downloaded: ")) + error);
+                    }
+                    AppLog::i(QStringLiteral("geo files of %1 downloaded").arg(p.name), AppLog::Tag::Core);
+                    showMessage(Lang::t(QStringLiteral("Geo-файлы загружены"), QStringLiteral("Geo files downloaded")));
+                    // A connection with this profile picks them up.
+                    if (m_settings->routing().activeId == p.id) m_connection->reconnectIfActive();
+                });
+}
 
 bool AppController::validCidr(const QString &text) const { return Cidr::parse(text).has_value(); }
 
@@ -831,6 +916,7 @@ void AppController::resetUserData()
     for (const auto &p : profiles) m_repository->deleteProfile(p.id);
     m_settings->reset();
     m_pings.clear();
+    ++m_pingRevision;
     emit pingsChanged();
 }
 
@@ -959,20 +1045,51 @@ void AppController::createReport()
     QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,"), QDir::toNativeSeparators(path)});
 }
 
-QStringList AppController::runningProcesses() const
+namespace {
+
+BOOL CALLBACK collectWindowOwner(HWND window, LPARAM list)
 {
-    QStringList names;
+    // Visible top-level windows with a title: what a person sees as an app.
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) || GetWindowTextLengthW(window) == 0) return TRUE;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    reinterpret_cast<QSet<DWORD> *>(list)->insert(pid);
+    return TRUE;
+}
+
+}  // namespace
+
+QVariantList AppController::runningProcesses() const
+{
+    QSet<DWORD> withWindows;
+    EnumWindows(collectWindowOwner, reinterpret_cast<LPARAM>(&withWindows));
+    QMap<QString, QVariantMap> byPath;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return names;
+    if (snapshot == INVALID_HANDLE_VALUE) return {};
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
     for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
         const QString name = QString::fromWCharArray(entry.szExeFile);
-        if (name.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive) && !names.contains(name, Qt::CaseInsensitive)) names << name;
+        if (!name.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)) continue;
+        QString path;
+        if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID)) {
+            wchar_t buffer[MAX_PATH * 2];
+            DWORD size = DWORD(std::size(buffer));
+            if (QueryFullProcessImageNameW(process, 0, buffer, &size)) path = QDir::fromNativeSeparators(QString::fromWCharArray(buffer, int(size)));
+            CloseHandle(process);
+        }
+        const QString key = path.isEmpty() ? name.toLower() : path.toLower();
+        QVariantMap &item = byPath[key];
+        const bool app = withWindows.contains(entry.th32ProcessID) || item.value(QStringLiteral("app")).toBool();
+        item = {{QStringLiteral("name"), name}, {QStringLiteral("path"), path}, {QStringLiteral("app"), app}};
     }
     CloseHandle(snapshot);
-    names.sort(Qt::CaseInsensitive);
-    return names;
+    QVariantList list;
+    for (const auto &item : std::as_const(byPath)) list << item;
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("name")).toString().compare(b.toMap().value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
+    });
+    return list;
 }
 
 void AppController::setDarkTitleBar(QWindow *window, bool dark)
@@ -994,5 +1111,7 @@ bool AppController::systemDark() const
 }
 
 QString AppController::fileName(const QUrl &url) const { return QFileInfo(url.toLocalFile()).fileName(); }
+
+QString AppController::filePath(const QUrl &url) const { return QDir::fromNativeSeparators(url.toLocalFile()); }
 
 }  // namespace limcore

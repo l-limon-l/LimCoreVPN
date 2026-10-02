@@ -2,22 +2,39 @@ import QtQuick
 import QtQuick.Controls.Basic
 import LimCore
 
-// Happ's "Добавить конфигурацию" window, opened by the rail's plus: a subscription (name, URL
-// and its options) or share links / Xray JSON. It floats over the dimmed app.
+// Happ's "Добавить конфигурацию" window, opened by the rail's plus and "Добавить URL": a
+// subscription (name, URL and its options), share links one per line, or an Xray JSON config.
+// The same window edits a subscription ("Редактирование подписки"). It floats over the dimmed app.
 Popup {
     id: dialog
     signal addSubscription(string url, string name, bool hideSettings, bool allowInsecure)
     signal addConfig(string text)
 
     property string type: "subscription"
+    /** The subscription being edited; empty when adding. */
+    property string editId
+    property var editInfo: ({})
+    readonly property bool editing: editId.length > 0
     readonly property string url: urlField.input.text.trim()
     readonly property bool urlValid: (url.startsWith("https://") || url.startsWith("http://")) && url.length > 10
-    readonly property bool canAdd: type === "subscription" ? urlValid : configArea.text.trim().length > 0
+    readonly property bool canAdd: type === "subscription" ? (editing && editInfo.encrypted) || urlValid
+                                 : type === "json" ? jsonArea.text.trim().length > 0 : configArea.text.trim().length > 0
 
+    function openAdd() {
+        editId = ""
+        editInfo = ({})
+        open()
+    }
+    function openEdit(id) {
+        editId = id
+        editInfo = App.subscriptionInfo(id)
+        open()
+    }
     function submit() {
         if (!canAdd) return
-        if (type === "subscription") addSubscription(url, nameField.input.text.trim(), hideSwitch.checked, insecureSwitch.checked)
-        else addConfig(configArea.text.trim())
+        if (editing) App.editSubscription(editId, nameField.input.text, urlField.input.text, hideSwitch.checked, editInfo.encrypted === true, insecureSwitch.checked, editInfo.hwidInCookie === true)
+        else if (type === "subscription") addSubscription(url, nameField.input.text.trim(), hideSwitch.checked, insecureSwitch.checked)
+        else addConfig((type === "json" ? jsonArea.text : configArea.text).trim())
         close()
     }
 
@@ -31,11 +48,12 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onAboutToShow: {
         type = "subscription"
-        nameField.input.text = ""
-        urlField.input.text = ""
+        nameField.input.text = editing ? (editInfo.customName.length ? editInfo.customName : editInfo.title) : ""
+        urlField.input.text = editing ? editInfo.url : ""
         configArea.text = ""
-        hideSwitch.checked = false
-        insecureSwitch.checked = false
+        jsonArea.text = ""
+        hideSwitch.checked = editing && editInfo.hideSettings === true
+        insecureSwitch.checked = editing && editInfo.allowInsecure === true
         nameField.input.forceActiveFocus()
     }
 
@@ -68,7 +86,7 @@ Popup {
                 height: 36
                 LText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Theme.tr("Добавить конфигурацию", "Add configuration")
+                    text: dialog.editing ? Theme.tr("Редактирование подписки", "Edit subscription") : Theme.tr("Добавить конфигурацию", "Add configuration")
                     font.pixelSize: 22
                     font.weight: Font.DemiBold
                 }
@@ -82,12 +100,13 @@ Popup {
                 }
             }
             Item { width: 1; height: 8 }
-            FieldLabel { text: Theme.tr("Тип", "Type") }
+            FieldLabel { visible: !dialog.editing; text: Theme.tr("Тип", "Type") }
             Dropdown {
+                visible: !dialog.editing
                 width: parent.width
-                options: ["subscription", "config"]
+                options: ["subscription", "config", "json"]
                 current: dialog.type
-                labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : Theme.tr("Ссылка или JSON", "Link or JSON")
+                labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : v === "config" ? Theme.tr("Конфигурация", "Configuration") : "JSON"
                 onPicked: (v) => dialog.type = v
             }
 
@@ -101,7 +120,15 @@ Popup {
                 Item {
                     width: parent.width
                     height: 38
-                    InlineField { id: urlField; anchors.fill: parent; anchors.rightMargin: 40; onAccepted: dialog.submit() }
+                    InlineField {
+                        id: urlField
+                        anchors.fill: parent
+                        anchors.rightMargin: 40
+                        // An encrypted subscription's address is never shown.
+                        enabled: !(dialog.editing && dialog.editInfo.encrypted)
+                        placeholder: dialog.editing && dialog.editInfo.encrypted ? Theme.tr("Адрес скрыт", "The address is hidden") : ""
+                        onAccepted: dialog.submit()
+                    }
                     IconButton {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
@@ -119,13 +146,13 @@ Popup {
                 OptionSwitch {
                     title: Theme.tr("Зашифрованная подписка", "Encrypted subscription")
                     subtitle: Theme.tr("Ссылка, которую вы добавляете, зашифрована", "The link you're adding is encrypted")
+                    checked: dialog.editing && dialog.editInfo.encrypted === true
                     enabled: false
                 }
                 OptionSwitch {
                     id: insecureSwitch
                     title: Theme.tr("Разрешить небезопасное подключение", "Allow insecure connection")
                     subtitle: Theme.tr("Загружать подписку, даже если сертификат сервера недействителен", "Download even if the server's certificate is invalid")
-                    divider: false
                 }
                 LText {
                     width: parent.width
@@ -133,14 +160,14 @@ Popup {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     color: Theme.inkMuted
-                    text: Theme.tr("Если включить скрытие настроек сервера, их больше нельзя будет просматривать и редактировать.",
-                                   "With hidden server settings, the servers of this subscription can't be viewed or edited any more.")
+                    text: Theme.tr("Если включить скрытие настроек сервера или добавить зашифрованную подписку, редактировать её серверы будет нельзя.",
+                                   "With hidden server settings or an encrypted subscription, its servers can't be edited any more.")
                 }
             }
             Column {
                 width: parent.width
                 visible: dialog.type === "config"
-                FieldLabel { text: Theme.tr("Ссылки vless://, vmess://, trojan://, ss:// или JSON-конфиг Xray", "vless://, vmess://, trojan://, ss:// links or an Xray JSON config") }
+                FieldLabel { text: Theme.tr("Конфигурация", "Configuration") }
                 Rectangle {
                     width: parent.width
                     height: 200
@@ -168,12 +195,62 @@ Popup {
                         onClicked: configArea.text = App.clipboardText().trim()
                     }
                 }
+                LText {
+                    width: parent.width
+                    topPadding: 8
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    color: Theme.inkMuted
+                    text: Theme.tr("Вставьте одну или несколько ссылок vless://, vmess://, trojan://, ss://, по одной на строку. Пустые строки пропускаются.",
+                                   "Paste one or more vless://, vmess://, trojan://, ss:// links, one per line. Empty lines are skipped.")
+                }
+            }
+            Column {
+                width: parent.width
+                visible: dialog.type === "json"
+                FieldLabel { text: "JSON" }
+                Rectangle {
+                    width: parent.width
+                    height: 220
+                    radius: 6
+                    color: Theme.surfaceContainerHighest
+                    ScrollView {
+                        anchors.fill: parent
+                        anchors.rightMargin: 40
+                        TextArea {
+                            id: jsonArea
+                            wrapMode: TextArea.NoWrap
+                            color: Theme.ink
+                            selectionColor: Theme.alpha(Theme.primary, 0.35)
+                            font.family: Theme.mono
+                            font.pixelSize: 13
+                            background: null
+                        }
+                    }
+                    IconButton {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 2
+                        icon: "Clipboard"
+                        tooltip: Theme.tr("Вставить из буфера", "Paste")
+                        onClicked: jsonArea.text = App.clipboardText().trim()
+                    }
+                }
+                LText {
+                    width: parent.width
+                    topPadding: 8
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    color: Theme.inkMuted
+                    text: Theme.tr("Полная конфигурация Xray (объект или массив). Не меняйте параметры, в назначении которых не уверены, особенно маршруты и порты.",
+                                   "A full Xray config (an object or an array). Don't change parameters you aren't sure about, especially routes and ports.")
+                }
             }
             Item { width: 1; height: 20 }
             PrimaryButton {
                 anchors.right: parent.right
                 width: 140
-                text: Theme.tr("Добавить", "Add")
+                text: dialog.editing ? Theme.tr("Сохранить", "Save") : Theme.tr("Добавить", "Add")
                 enabled: dialog.canAdd
                 onClicked: dialog.submit()
             }

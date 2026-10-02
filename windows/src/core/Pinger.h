@@ -21,6 +21,7 @@ public:
     static constexpr qint64 Failed = -1;
 
     Pinger(Settings &settings, ConnectionOptions &options, CoreClient &core, QObject *parent = nullptr);
+    ~Pinger() override;
 
     /** Delay of [profile] in ms, or Failed. */
     void delay(const Profile &profile, std::function<void(qint64 ms)> done);

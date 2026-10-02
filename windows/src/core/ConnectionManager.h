@@ -102,6 +102,9 @@ private:
     void connectStep(std::function<void()> finished);
     void disconnectStep(std::function<void()> finished);
     void startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished);
+    /** Points the core at the geo data the routing profile wants, downloading it if needed. */
+    void prepareAssets(const Profile &profile, std::function<void(const QString &error)> then);
+    void startResolved(const QString &config, const Profile &profile, TunnelMode mode, std::function<void()> finished);
     void setStatus(State state, const QString &name = {}, std::optional<TunnelMode> mode = std::nullopt, qint64 since = 0, const QString &error = {});
     void restoreSystemProxy();
     QString tunDnsServer() const;

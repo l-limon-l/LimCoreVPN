@@ -63,6 +63,14 @@ public:
     void delay(const QString &config, const QString &url, int timeoutMs, const QString &httpMethod, int mode,
                std::function<void(qint64 ms, const QString &error)> done);
 
+    /**
+     * Downloads a routing profile's geo files (a missing URL takes the bundled file). The child
+     * process saves them to [dir]; the service to its own %ProgramData%\LimCore\geo\<id>. The
+     * answer is the folder they're in.
+     */
+    void geo(const QString &profileId, const QString &geoipUrl, const QString &geositeUrl, const QString &userAgent, const QString &dir,
+             const QString &assetDir, std::function<void(const QString &folder, const QString &error)> done);
+
     /** Whether the service answers within [timeoutMs]. */
     void pingService(int timeoutMs, std::function<void(bool)> done);
     /** Ends the core process (on app exit). */

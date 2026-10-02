@@ -9,6 +9,15 @@ Page {
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
     signal edit(string profileId)
+    // Re-reads the geo states when a download starts or ends.
+    QtObject {
+        id: geoTick
+        property int value: 0
+    }
+    Connections {
+        target: App
+        function onGeoChanged() { geoTick.value++ }
+    }
 
     SectionLabel {
         text: Theme.tr("Правила маршрутизации", "Routing rules")
@@ -65,7 +74,12 @@ Page {
                 width: parent ? parent.width : 0
                 RowDivider {}
                 RadioRow {
+                    // What its own geo files are doing, as Happ marks them.
+                    readonly property string geo: { App.routingProfiles; geoTick.value; return App.geoState(profileRow.modelData.id) }
                     title: profileRow.modelData.name
+                    subtitle: geo === "none" ? "" : geo === "ready" ? Theme.tr("Geo-файлы: загружены", "Geo files: downloaded")
+                              : geo === "downloading" ? Theme.tr("Geo-файлы: загрузка…", "Geo files: downloading…")
+                              : Theme.tr("Geo-файлы: не загружены", "Geo files: not downloaded")
                     selected: App.activeRoutingId === profileRow.modelData.id
                     onClicked: App.setActiveRouting(profileRow.modelData.id)
                     IconButton {
@@ -77,6 +91,12 @@ Page {
                             id: rowMenu
                             x: rowMore.width - width
                             MenuEntry { text: Theme.tr("Изменить", "Edit"); icon: "Pencil"; onTriggered: { rowMenu.close(); page.edit(profileRow.modelData.id) } }
+                            MenuEntry {
+                                visible: App.geoState(profileRow.modelData.id) !== "none"
+                                text: Theme.tr("Скачать geo-файлы", "Download geo files")
+                                icon: "Download"
+                                onTriggered: { rowMenu.close(); App.downloadGeo(profileRow.modelData.id) }
+                            }
                             MenuEntry {
                                 text: Theme.tr("Экспорт ссылкой", "Export as a link")
                                 icon: "Link"

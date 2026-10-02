@@ -256,6 +256,22 @@ void CoreClient::delay(const QString &config, const QString &url, int timeoutMs,
     });
 }
 
+void CoreClient::geo(const QString &profileId, const QString &geoipUrl, const QString &geositeUrl, const QString &userAgent, const QString &dir,
+                     const QString &assetDir, std::function<void(const QString &, const QString &)> done)
+{
+    const QJsonObject params{
+        {QStringLiteral("profileId"), profileId},
+        {QStringLiteral("geoipUrl"), geoipUrl},
+        {QStringLiteral("geositeUrl"), geositeUrl},
+        {QStringLiteral("userAgent"), userAgent},
+        {QStringLiteral("dir"), dir},
+        {QStringLiteral("assetDir"), assetDir},
+    };
+    call(QStringLiteral("geo"), params, 200'000, [done](const QJsonObject &result, const QString &error) {
+        done(result.value(QStringLiteral("dir")).toString(), error);
+    });
+}
+
 void CoreClient::pingService(int timeoutMs, std::function<void(bool)> done)
 {
     exchange(QByteArrayLiteral("{\"id\":0,\"method\":\"version\"}\n"), timeoutMs,

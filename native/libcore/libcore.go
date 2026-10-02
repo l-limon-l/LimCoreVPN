@@ -15,7 +15,6 @@ import (
 )
 
 var (
-	envOnce sync.Once
 	mu      sync.Mutex
 	current *connection
 )
@@ -26,15 +25,14 @@ func XrayVersion() string {
 }
 
 // Setup prepares the process environment. assetDir holds geoip.dat/geosite.dat for Xray.
-// Must be called once before starting a core.
+// Must be called before starting a core; called again it switches the geo data (a routing
+// profile's own files), which Xray reads on the next start.
 //
 // Host names (e.g. of the proxy servers) are resolved by Go's cgo resolver, i.e. by
 // Android's own DNS with its cache. The app is excluded from the tunnel, so these
 // lookups use the underlying network's DNS, as they should.
 func Setup(assetDir string) {
-	envOnce.Do(func() {
-		_ = os.Setenv("xray.location.asset", assetDir)
-	})
+	_ = os.Setenv("xray.location.asset", assetDir)
 }
 
 // connection is one running VPN connection.

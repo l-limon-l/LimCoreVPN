@@ -93,6 +93,8 @@ QVariantMap defaults()
         {QStringLiteral("http_password"), QString()},
         {QStringLiteral("auto_proxy_user"), QString()},
         {QStringLiteral("auto_proxy_password"), QString()},
+        {QStringLiteral("auto_http_user"), QString()},
+        {QStringLiteral("auto_http_password"), QString()},
         {QStringLiteral("allow_lan"), false},
         // Ping
         {QStringLiteral("ping_type"), QStringLiteral("PROXY_GET")},

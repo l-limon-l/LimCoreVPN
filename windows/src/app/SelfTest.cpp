@@ -352,10 +352,26 @@ void SelfTest::flows(const QString &route)
         const QStringList after = m_app->settings()->list(QStringLiteral("per_app_packages"));
         if (after.size() == before.size() + 1) pass(where, QStringLiteral("a program is added: ") + after.last());
         else return fail(where, QStringLiteral("picking a program doesn't add it"));
-        for (QQuickItem *row : find("SettingRow"))
-            if (row->property("title").toString() == after.last()) {
-                if (QQuickItem *trash = find("IconButton", row).value(0)) click(trash);
+        // Its details: switching it to "by name", then removing it.
+        const QString added = after.last();
+        for (QQuickItem *row : find("NavRow"))
+            if (row->property("subtitle").toString() == added) { click(row); break; }
+        settle(500);
+        if (openPopups().isEmpty()) return fail(where, QStringLiteral("a program's details don't open"));
+        pass(where, QStringLiteral("a program's details open"));
+        if (added.contains(QLatin1Char('/'))) {
+            if (QQuickItem *box = find("Dropdown", openPopups().last().data()).value(0)) {
+                click(box);
+                settle(300);
+                const auto entries = find("MenuEntry", openPopups().last().data());
+                if (entries.size() > 1) click(entries[1]);  // path, name
+                settle(400);
+                const QString name = added.mid(added.lastIndexOf(QLatin1Char('/')) + 1);
+                if (m_app->settings()->list(QStringLiteral("per_app_packages")).contains(name)) pass(where, QStringLiteral("the match mode switches to the name"));
+                else fail(where, QStringLiteral("the match mode doesn't switch"));
             }
+        }
+        if (QQuickItem *remove = buttonWithText(QStringLiteral("Удалить из списка"))) click(remove);
         settle(400);
         if (m_app->settings()->list(QStringLiteral("per_app_packages")).size() == before.size()) pass(where, QStringLiteral("a program is removed"));
         else fail(where, QStringLiteral("removing a program doesn't work"));
@@ -382,16 +398,29 @@ void SelfTest::finalChecks()
                 else fail(QStringLiteral("Трей"), QStringLiteral("«Тест пинга» does nothing"));
             }
         }
-        pass(QStringLiteral("Трей"), QStringLiteral("%1 rows (servers and actions)").arg(rows));
+        pass(QStringLiteral("Трей"), QStringLiteral("%1 rows (subscriptions and actions)").arg(rows));
+        // A subscription opens its servers, the mode and the connect button.
+        for (QQuickItem *row : find("TrayRow"))
+            if (row->property("opens").toBool()) { click(row); break; }
+        settle(400);
+        if (!tray->property("groupId").toString().isEmpty()) pass(QStringLiteral("Трей"), QStringLiteral("a subscription opens its servers"));
+        else fail(QStringLiteral("Трей"), QStringLiteral("a subscription doesn't open"));
+        // Unattended, another window can take the focus and the menu closes as it should then.
+        if (!trayWindow->isVisible()) {
+            m_report << QStringLiteral("note  Трей — lost the focus, shown again");
+            trayWindow->show();
+            settle(300);
+        }
         // The segmented toggle's label (12 px), not the mode shown at the top.
         for (QQuickItem *t : find("LText"))
-            if (t->property("text").toString() == QStringLiteral("Прокси") && t->property("font").value<QFont>().pixelSize() == 12) {
+            if (t->property("text").toString() == QStringLiteral("Прокси") && t->property("font").value<QFont>().pixelSize() == 12 && t->isVisible()) {
                 click(t);
                 settle(300);
                 break;
             }
         if (m_app->settings()->text(QStringLiteral("desktop_tunnel_mode")) != modeBefore) pass(QStringLiteral("Трей"), QStringLiteral("the Proxy toggle changes the mode"));
-        else fail(QStringLiteral("Трей"), QStringLiteral("the Proxy toggle does nothing"));
+        else fail(QStringLiteral("Трей"), QStringLiteral("the Proxy toggle does nothing (mode %1, window %2, %3 px high)")
+                                              .arg(modeBefore).arg(trayWindow->isVisible() ? QStringLiteral("shown") : QStringLiteral("hidden")).arg(trayWindow->height()));
         m_window = saved;
         trayWindow->hide();
     }
@@ -529,6 +558,11 @@ void SelfTest::checkMenus(const QString &where)
         pass(where, name + QStringLiteral(": menu opens with %1 entries").arg(count));
         closePopups();
         for (int e = 0; e < count; ++e) {
+            // An entry may rebuild the list (a subscription update): take the button anew.
+            if (!button || !button->isVisible() || !button->window()) {
+                const auto again = find("IconButton");
+                button = i < again.size() && label(again[i]) == name ? again[i] : nullptr;
+            }
             if (!button) break;
             click(button);
             settle(300);

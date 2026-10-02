@@ -92,7 +92,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             current: window.section
             onSelected: (s) => window.go(s)
-            onAddClicked: addDialog.open()
+            onAddClicked: addDialog.openAdd()
         }
         Item {
             id: content
@@ -127,7 +127,7 @@ ApplicationWindow {
         }
     }
 
-    Component { id: serversComponent; ServersScreen { onAddClicked: addDialog.open() } }
+    Component { id: serversComponent; ServersScreen { onAddClicked: addDialog.openAdd() } }
     Component {
         id: settingsComponent
         SettingsScreen {
@@ -167,13 +167,12 @@ ApplicationWindow {
     }
 
     ServerEditorDialog { id: editor }
-    SubscriptionEditDialog { id: subscriptionEdit }
     SubscriptionOptionsDialog { id: subscriptionOptions }
     Connections {
         target: App
         function onEditRequested(profileId) { editor.openFor(profileId) }
         function onSubscriptionRequested(id, what) {
-            if (what === "edit") subscriptionEdit.openFor(id)
+            if (what === "edit") addDialog.openEdit(id)
             else subscriptionOptions.openFor(id, what)
         }
     }
@@ -210,7 +209,7 @@ ApplicationWindow {
                 return
             }
             const [section, route] = steps[step]
-            if (section === "add") { addDialog.open(); return }
+            if (section === "add") { addDialog.openAdd(); return }
             if (section === "tray") {
                 addDialog.close()
                 const r = Tray.workArea(Qt.point(0, 0))

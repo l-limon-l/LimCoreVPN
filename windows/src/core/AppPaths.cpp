@@ -39,6 +39,12 @@ QString coreExe() { return coreDir() + QLatin1Char('/') + CoreExeName; }
 
 QString serviceLogsDir() { return envDir("ProgramData", QStringLiteral("C:/ProgramData")) + QStringLiteral("/LimCore/logs"); }
 
+QString geoDir(const QString &profileId, bool service)
+{
+    const QString root = service ? envDir("ProgramData", QStringLiteral("C:/ProgramData")) + QStringLiteral("/LimCore") : dataDir();
+    return root + QStringLiteral("/geo/") + profileId;
+}
+
 QString serviceInstallDir() { return envDir("ProgramFiles", QStringLiteral("C:/Program Files")) + QStringLiteral("/LimCore/core"); }
 
 }  // namespace limcore::AppPaths

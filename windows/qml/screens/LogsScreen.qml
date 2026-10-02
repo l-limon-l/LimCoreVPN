@@ -81,8 +81,8 @@ Page {
                     color: Theme.surfaceContainerLowest
                     x: tabRow.selectedX
                     width: tabRow.selectedWidth
-                    Behavior on x { SpringAnimation { spring: 4; damping: 0.45; epsilon: 0.2 } }
-                    Behavior on width { SpringAnimation { spring: 4; damping: 0.45; epsilon: 0.2 } }
+                    Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 30

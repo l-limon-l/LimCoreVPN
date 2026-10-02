@@ -3,16 +3,17 @@ import QtQuick.Window
 import LimCore
 import "../Format.js" as Format
 
-// The tray menu: LimCore's own popup instead of the plain Windows one. Status and server at the
-// top, the connect button, the mode, a quick server switch with delays, then open and exit. It
-// grows out of the corner nearest the tray and closes when it loses focus.
+// The tray menu: LimCore's own popup instead of the plain Windows one. First the state and the
+// server, the subscriptions, then ping, open and exit; a subscription opens its servers with the
+// mode and the connect button (for people with many subscriptions). It grows out of the corner
+// nearest the tray and closes when it loses focus.
 Window {
     id: menu
     signal openApp()
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     width: 300
-    height: card.height + 12
+    height: 200
 
     readonly property var connection: App.connection
     readonly property int state_: connection.state
@@ -21,19 +22,35 @@ Window {
     readonly property string mode: App.settings.desktop_tunnel_mode
     readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
     readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
+    property var groups: []
     property var servers: []
+    /** The subscription whose servers are shown; empty on the first level. */
+    property string groupId
+    property string groupTitle
     property real now: Date.now()
+
+    function openGroup(id, title) {
+        groupId = id
+        groupTitle = title
+        servers = App.serverEntries(id)
+    }
 
     property point anchor
     // Above and to the left of the cursor (the tray is usually at the bottom right), always
     // inside the work area, so it never hangs over the taskbar or off the screen.
+    // Position and size go to the window in one step: growing first and moving after made the
+    // menu jump on every change (opening a subscription, the server list settling).
     function place() {
         const area = Tray.workArea(anchor)
-        x = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
-        y = Math.max(area.y, Math.min(anchor.y - height - 4, area.y + area.height - height))
+        const h = Math.round(card.height + 12)
+        const left = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
+        const top = Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
+        Tray.setGeometry(menu, Qt.rect(left, top, width, h))
     }
     function openAt(at) {
-        servers = App.serverEntries()
+        groups = App.serverGroups()
+        groupId = ""
+        servers = []
         anchor = at
         card.opacity = 0
         card.scale = 0.92
@@ -43,8 +60,11 @@ Window {
         requestActivate()
         appear.restart()
     }
-    // The server list lays out after the window shows: keep it in place as its height settles.
-    onHeightChanged: if (visible) place()
+    // The content's height changes (a subscription opens, the list settles): one move, batched.
+    Connections {
+        target: card
+        function onHeightChanged() { if (menu.visible) Qt.callLater(menu.place) }
+    }
     onActiveChanged: if (!active) hide()
 
     ParallelAnimation {
@@ -127,116 +147,162 @@ Window {
                     id: selPing
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: App.pings[App.selectedId] !== undefined && App.pings[App.selectedId] !== -2
-                    value: visible ? App.pings[App.selectedId] : -1
+                    visible: (App.pingRevision, App.pingOf(App.selectedId)) !== undefined && (App.pingRevision, App.pingOf(App.selectedId)) !== -2
+                    value: visible ? (App.pingRevision, App.pingOf(App.selectedId)) : -1
                 }
             }
-            Item { width: 1; height: 6 }
-            // The connect button: power ↔ shield, like the big one in the window.
-            Rectangle {
+            // ---- First level: the subscriptions ----
+            Column {
                 width: parent.width
-                height: 40
-                radius: 8
-                color: menu.connected ? Theme.surfaceContainerHighest : Theme.primary
-                Row {
-                    anchors.centerIn: parent
-                    spacing: 8
-                    MorphIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 22; height: 22
-                        icon: menu.connected ? "ShieldCheck" : "Power"
-                        iconFraction: 0.8
-                        active: menu.busy
-                        dots: 60
-                        dotScale: 2.2
-                        color: menu.connected ? Theme.pingGood : Theme.inkOnPrimary
-                    }
-                    LText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: menu.connected || menu.busy ? Theme.tr("Отключить", "Disconnect") : Theme.tr("Подключить", "Connect")
-                        font.pixelSize: 14
-                        color: menu.connected ? Theme.ink : Theme.inkOnPrimary
-                    }
+                visible: menu.groupId.length === 0
+                LText {
+                    visible: menu.groups.length > 0
+                    leftPadding: 6
+                    topPadding: 10
+                    bottomPadding: 4
+                    text: Theme.tr("Подписки", "Subscriptions")
+                    font.pixelSize: 11
+                    color: Theme.inkMuted
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !menu.busy
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: menu.connection.toggle()
+                ListView {
+                    id: groupList
+                    width: parent.width
+                    height: Math.min(menu.groups.length * 34, 238)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: menu.groups
+                    delegate: TrayRow {
+                        required property var modelData
+                        width: groupList.width
+                        icon: "Layers"
+                        text: modelData.title
+                        trailingText: String(modelData.count)
+                        opens: true
+                        onClicked: menu.openGroup(modelData.id, modelData.title)
+                    }
                 }
             }
-            Item { width: 1; height: 8 }
-            // Mode, as Happ's transport menu: the proxy and the TUN are switched independently.
-            Rectangle {
+
+            // ---- A subscription: back, the mode, connect, its servers ----
+            Column {
                 width: parent.width
-                height: 36
-                radius: 8
-                color: Theme.surfaceContainerLow
-                Row {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 3
-                    Repeater {
-                        model: [[Theme.tr("Прокси", "Proxy"), "proxy"], ["Xray TUN", "tun"]]
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool on: modelData[1] === "proxy" ? menu.setsProxy : menu.usesTun
-                            width: (parent.width - 3) / 2
-                            height: 30
-                            radius: 6
-                            color: on ? Theme.surfaceContainerHighest : "transparent"
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                            LText {
-                                anchors.centerIn: parent
-                                text: parent.modelData[0]
-                                font.pixelSize: 12
-                                color: parent.on ? Theme.ink : Theme.inkMuted
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: parent.modelData[1] === "proxy" ? App.setTunnelMode(menu.usesTun, !menu.setsProxy)
-                                                                          : App.setTunnelMode(!menu.usesTun, menu.setsProxy)
+                visible: menu.groupId.length > 0
+                TrayRow {
+                    width: parent.width
+                    icon: "ArrowLeft"
+                    text: menu.groupTitle
+                    bold: true
+                    onClicked: { menu.groupId = ""; menu.servers = [] }
+                }
+                Item { width: 1; height: 6 }
+                // Mode, as Happ's transport menu: the proxy and the TUN are switched independently.
+                Rectangle {
+                    width: parent.width
+                    height: 36
+                    radius: 8
+                    color: Theme.surfaceContainerLow
+                    Row {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 3
+                        Repeater {
+                            model: [[Theme.tr("Прокси", "Proxy"), "proxy"], ["Xray TUN", "tun"]]
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool on: modelData[1] === "proxy" ? menu.setsProxy : menu.usesTun
+                                width: (parent.width - 3) / 2
+                                height: 30
+                                radius: 6
+                                color: on ? Theme.surfaceContainerHighest : "transparent"
+                                Behavior on color { ColorAnimation { duration: 180 } }
+                                LText {
+                                    anchors.centerIn: parent
+                                    text: parent.modelData[0]
+                                    font.pixelSize: 12
+                                    color: parent.on ? Theme.ink : Theme.inkMuted
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: parent.modelData[1] === "proxy" ? App.setTunnelMode(menu.usesTun, !menu.setsProxy)
+                                                                              : App.setTunnelMode(!menu.usesTun, menu.setsProxy)
+                                }
                             }
                         }
                     }
                 }
-            }
-            // Servers: a short list to switch quickly; the window has the full one.
-            LText {
-                visible: menu.servers.length > 0
-                leftPadding: 6
-                topPadding: 12
-                bottomPadding: 4
-                text: Theme.tr("Серверы", "Servers")
-                font.pixelSize: 11
-                color: Theme.inkMuted
-            }
-            ListView {
-                id: serverList
-                visible: menu.servers.length > 0
-                width: parent.width
-                height: Math.min(menu.servers.length * 34, 216)
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                model: menu.servers
-                onModelChanged: {
-                    const index = menu.servers.findIndex((s) => s.id === App.selectedId)
-                    if (index > 2) positionViewAtIndex(index - 2, ListView.Beginning)
+                Item { width: 1; height: 8 }
+                // The connect button: power ↔ shield, like the big one in the window.
+                Rectangle {
+                    width: parent.width
+                    height: 40
+                    radius: 8
+                    color: menu.connected ? Theme.surfaceContainerHighest : Theme.primary
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        MorphIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22
+                            icon: menu.connected ? "ShieldCheck" : "Power"
+                            iconFraction: 0.8
+                            active: menu.busy
+                            dots: 60
+                            dotScale: 2.2
+                            color: menu.connected ? Theme.pingGood : Theme.inkOnPrimary
+                        }
+                        LText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: menu.connected || menu.busy ? Theme.tr("Отключить", "Disconnect") : Theme.tr("Подключить", "Connect")
+                            font.pixelSize: 14
+                            color: menu.connected ? Theme.ink : Theme.inkOnPrimary
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !menu.busy
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: menu.connection.toggle()
+                    }
                 }
-                delegate: TrayRow {
-                    required property var modelData
-                    width: serverList.width
-                    text: modelData.name
-                    flag: modelData.flag
-                    showFlag: true
-                    chosen: modelData.id === App.selectedId
-                    pingId: modelData.id
-                    onClicked: App.select(modelData.id)
+                LText {
+                    leftPadding: 6
+                    topPadding: 10
+                    bottomPadding: 4
+                    text: Theme.tr("Серверы", "Servers")
+                    font.pixelSize: 11
+                    color: Theme.inkMuted
+                }
+                ListView {
+                    id: serverList
+                    width: parent.width
+                    height: Math.min(menu.servers.length * 34, 238)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: menu.servers
+                    onModelChanged: {
+                        const index = menu.servers.findIndex((s) => s.id === App.selectedId)
+                        if (index > 2) positionViewAtIndex(index - 2, ListView.Beginning)
+                    }
+                    delegate: TrayRow {
+                        required property var modelData
+                        width: serverList.width
+                        text: modelData.name
+                        flag: modelData.flag
+                        showFlag: true
+                        chosen: modelData.id === App.selectedId
+                        pingId: modelData.id
+                        onClicked: App.select(modelData.id)
+                    }
                 }
             }
             Rectangle { width: parent.width; height: 17; color: "transparent"; Rectangle { anchors.centerIn: parent; width: parent.width; height: 1; color: Theme.outlineVariant } }
-            TrayRow { width: parent.width; icon: "Gauge"; text: Theme.tr("Тест пинга", "Ping test"); onClicked: App.pingAll() }
+            TrayRow {
+                width: parent.width
+                icon: "Gauge"
+                text: Theme.tr("Тест пинга", "Ping test")
+                onClicked: menu.groupId.length ? App.pingGroup(menu.groupId) : App.pingAll()
+            }
             TrayRow {
                 width: parent.width
                 icon: "Monitor"
@@ -255,6 +321,9 @@ Window {
         property bool showFlag: false
         property bool chosen: false
         property bool danger: false
+        property bool bold: false
+        property bool opens: false
+        property string trailingText
         property string pingId
         signal clicked()
         height: 34
@@ -274,18 +343,29 @@ Window {
         LText {
             anchors.left: parent.left
             anchors.leftMargin: 36
-            anchors.right: rowPing.left
+            anchors.right: trailing.left
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             text: trayRow.text
+            font.weight: trayRow.bold ? Font.DemiBold : Font.Normal
             color: trayRow.danger ? Theme.error : Theme.ink
+        }
+        // A subscription's server count and the arrow into it.
+        Row {
+            id: trailing
+            anchors.right: rowPing.left
+            anchors.rightMargin: trayRow.opens ? 4 : 0
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            LText { visible: trayRow.trailingText.length > 0; anchors.verticalCenter: parent.verticalCenter; text: trayRow.trailingText; font.pixelSize: 11; color: Theme.inkMuted }
+            MorphIcon { visible: trayRow.opens; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; icon: "ChevronRight"; color: Theme.inkMuted }
         }
         Item {
             id: rowPing
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            readonly property bool measured: trayRow.pingId.length > 0 && App.pings[trayRow.pingId] !== undefined
+            readonly property bool measured: trayRow.pingId.length > 0 && (App.pingRevision, App.pingOf(trayRow.pingId)) !== undefined
             width: measured ? Math.max(18, pingPill.width) : 0
             height: 18
             MorphIcon {
@@ -293,14 +373,14 @@ Window {
                 width: 18; height: 18
                 dots: 48
                 dotScale: 2.4
-                active: rowPing.measured && App.pings[trayRow.pingId] === -2
+                active: rowPing.measured && (App.pingRevision, App.pingOf(trayRow.pingId)) === -2
                 color: Theme.ink
             }
             PingLabel {
                 id: pingPill
                 anchors.centerIn: parent
-                visible: rowPing.measured && App.pings[trayRow.pingId] !== -2
-                value: visible ? App.pings[trayRow.pingId] : -1
+                visible: rowPing.measured && (App.pingRevision, App.pingOf(trayRow.pingId)) !== -2
+                value: visible ? (App.pingRevision, App.pingOf(trayRow.pingId)) : -1
             }
         }
         MouseArea {

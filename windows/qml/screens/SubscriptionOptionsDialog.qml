@@ -98,13 +98,21 @@ Dialog {
                 Group {
                     SwitchRow {
                         title: Theme.tr("Включить маршрутизацию", "Enable routing")
-                        subtitle: Theme.tr("Профиль маршрутизации применяется к серверам этой подписки", "A routing profile applies to this subscription's servers")
-                        checked: dialog.info.routingEnabled === true
+                        subtitle: dialog.info.json ? "" : Theme.tr("Профиль маршрутизации применяется к серверам этой подписки", "A routing profile applies to this subscription's servers")
+                        enabled: !dialog.info.json
+                        checked: !dialog.info.json && dialog.info.routingEnabled === true
                         onToggled: (v) => dialog.set("routingEnabled", v)
+                        onDisabledClicked: App.showMessage(Theme.tr("Для JSON-подписок маршрутизацию нельзя включать или выключать вручную",
+                                                                    "Routing can't be switched by hand for JSON subscriptions"))
                     }
                 }
+                Hint {
+                    visible: dialog.info.json === true
+                    text: Theme.tr("Маршрутизация LimCore не применяется к JSON-конфигурациям: у них своя. Из профиля берутся только geo-файлы, поэтому настройки здесь заблокированы.",
+                                   "LimCore's routing doesn't apply to JSON configs: they route on their own. Only the profile's geo files are used, so these options are locked.")
+                }
                 Unfold {
-                    shown: dialog.info.routingEnabled === true
+                    shown: !dialog.info.json && dialog.info.routingEnabled === true
                     SectionLabel { text: Theme.tr("Профиль", "Profile") }
                     Group {
                         RadioRow {

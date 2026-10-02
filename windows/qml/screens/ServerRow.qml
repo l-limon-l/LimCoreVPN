@@ -8,8 +8,9 @@ Item {
     required property var entry
     readonly property string profileId: entry.profileId
     readonly property bool selected: App.selectedId === profileId
-    readonly property bool measured: App.pings[profileId] !== undefined
-    readonly property int ping: measured ? App.pings[profileId] : -1
+    readonly property var pingValue: (App.pingRevision, App.pingOf(profileId))
+    readonly property bool measured: pingValue !== undefined
+    readonly property int ping: measured ? pingValue : -1
 
     width: parent ? parent.width : 0
     height: 52 + (entry.last ? 12 : 1)
@@ -78,8 +79,9 @@ Item {
         // The orb grows from a point while measuring, shrinks back, then the result pops in.
         Item {
             id: pingBox
-            anchors.right: edit.left
-            anchors.rightMargin: 4
+            // Without the arrow (hidden server settings) the delay moves to the edge.
+            anchors.right: edit.visible ? edit.left : parent.right
+            anchors.rightMargin: edit.visible ? 4 : 14
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(28, label.width)
             height: 24

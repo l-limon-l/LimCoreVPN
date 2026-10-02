@@ -17,6 +17,21 @@ Pinger::Pinger(Settings &settings, ConnectionOptions &options, CoreClient &core,
 {
 }
 
+Pinger::~Pinger()
+{
+    // Tests still running when the app quits: killing ping.exe or aborting a socket reports a
+    // result, and nobody is left to take it.
+    for (QProcess *process : findChildren<QProcess *>(Qt::FindDirectChildrenOnly)) {
+        process->disconnect();
+        process->kill();
+        process->waitForFinished(1000);
+    }
+    for (QTcpSocket *socket : findChildren<QTcpSocket *>(Qt::FindDirectChildrenOnly)) {
+        socket->disconnect();
+        socket->abort();
+    }
+}
+
 void Pinger::delay(const Profile &profile, std::function<void(qint64)> done)
 {
     QStringList members = XrayConfigBuilder::balancerMembers(profile);
