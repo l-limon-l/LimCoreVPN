@@ -114,10 +114,12 @@ Window {
         border.color: Theme.outlineVariant
         transformOrigin: Item.BottomRight
 
+        // Pinned to the bottom of the card: while the card eases to a new height the top edge moves
+        // and what is near the tray stays put (no empty band under the last row).
         Column {
             id: column
             x: 10
-            y: 10
+            y: card.height - implicitHeight - 10
             width: parent.width - 20
             spacing: 0
 
@@ -359,8 +361,8 @@ Window {
         signal clicked()
         height: 34
         radius: 6
+        // Hover follows the pointer at once: a fading trail lit up two or three rows at a time.
         color: chosen ? Theme.surfaceContainerHighest : rowMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
-        Behavior on color { ColorAnimation { duration: 140 } }
         FlagBadge { id: rowFlag; visible: trayRow.showFlag; x: 8; anchors.verticalCenter: parent.verticalCenter; code: trayRow.flag; size: 18 }
         MorphIcon {
             id: rowIcon

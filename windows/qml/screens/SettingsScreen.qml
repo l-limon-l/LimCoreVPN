@@ -15,10 +15,7 @@ Item {
     readonly property string page: route.split(":")[0]
     readonly property string argument: route.indexOf(":") >= 0 ? route.substring(route.indexOf(":") + 1) : ""
     readonly property var depth: ({ main: 0, routingEdit: 2, excludedRoutes: 2 })
-    onRouteChanged: {
-        forward = (depth[page] === undefined ? 1 : depth[page]) >= (depth[lastRoute] === undefined ? 1 : depth[lastRoute])
-        lastRoute = page
-    }
+    function depthOf(p) { return depth[p] === undefined ? 1 : depth[p] }
 
     Loader {
         id: loader
@@ -40,7 +37,13 @@ Item {
             }
         }
         transform: Translate { id: slide }
-        onLoaded: drill.restart()
+        // The direction is decided here, when the new page is in: a handler on route could run after
+        // the loader had already switched and slid the way back in as if going deeper.
+        onLoaded: {
+            screen.forward = screen.depthOf(screen.page) >= screen.depthOf(screen.lastRoute)
+            screen.lastRoute = screen.page
+            drill.restart()
+        }
         ParallelAnimation {
             id: drill
             NumberAnimation { target: loader; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
