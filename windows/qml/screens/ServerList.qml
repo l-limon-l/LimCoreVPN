@@ -112,6 +112,25 @@ Page {
             }
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: 600
+            // Opening and closing a subscription: its servers fade and slide out from under the
+            // header, the cards below glide up or down to make room.
+            add: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                }
+            }
+            remove: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; to: 0.97; duration: 160; easing.type: Easing.OutCubic }
+                }
+            }
+            displaced: Transition {
+                NumberAnimation { property: "y"; duration: 280; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; to: 1; duration: 120 }
+                NumberAnimation { property: "scale"; to: 1; duration: 120 }
+            }
             ScrollBar.vertical: ScrollBar {
                 parent: listView.parent
                 anchors.right: parent.right

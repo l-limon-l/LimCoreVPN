@@ -1,6 +1,7 @@
 #include "app/ServerListModel.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace limcore {
 
@@ -29,6 +30,7 @@ void ServerListModel::toggleGroup(const QString &groupId)
     if (!m_settings.flag(QStringLiteral("subscriptions_collapse"))) return;
     if (!m_collapsed.remove(groupId)) m_collapsed.insert(groupId);
     emit collapsedChanged();
+    m_animate = true;
     rebuild();
 }
 
@@ -41,6 +43,7 @@ void ServerListModel::toggleAll()
         m_collapsed.insert(ManualGroup);
     }
     emit collapsedChanged();
+    m_animate = true;
     rebuild();
 }
 
@@ -66,6 +69,7 @@ QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
 void ServerListModel::rebuild()
 {
     QList<Row> previous = m_rows;
+    const bool animate = std::exchange(m_animate, false);
     m_rows.clear();
     const StoredData &data = m_repository.data();
     const QString filter = m_filter.trimmed().toLower();
@@ -138,11 +142,60 @@ void ServerListModel::rebuild()
     } else {
         const QList<Row> rows = m_rows;
         m_rows = previous;
-        beginResetModel();
-        m_rows = rows;
-        endResetModel();
+        if (!animate || !moveTo(rows)) {
+            beginResetModel();
+            m_rows = rows;
+            endResetModel();
+        }
     }
     emit emptyChanged();
+}
+
+bool ServerListModel::moveTo(const QList<Row> &rows)
+{
+    // Opening or closing groups only adds or drops server rows, everything else keeps its order:
+    // those rows are inserted and removed one run at a time, so the list can animate them.
+    using Key = QString;
+    auto key = [](const Row &r) { return (r.header ? QStringLiteral("h|") : QStringLiteral("s|")) + r.groupId + QLatin1Char('|') + QString::number(quintptr(r.profile)); };
+    QSet<Key> before, after;
+    for (const Row &r : m_rows) before.insert(key(r));
+    for (const Row &r : rows) after.insert(key(r));
+    QList<Key> keptBefore, keptAfter;
+    for (const Row &r : m_rows) if (after.contains(key(r))) keptBefore << key(r);
+    for (const Row &r : rows) if (before.contains(key(r))) keptAfter << key(r);
+    if (keptBefore != keptAfter) return false;
+
+    int i = 0;
+    qsizetype j = 0;
+    while (j < rows.size()) {
+        if (i < m_rows.size() && key(m_rows[i]) == key(rows[j])) {
+            m_rows[i++] = rows[j++];
+            continue;
+        }
+        if (i < m_rows.size() && !after.contains(key(m_rows[i]))) {
+            int end = i;
+            while (end + 1 < m_rows.size() && !after.contains(key(m_rows[end + 1]))) ++end;
+            beginRemoveRows({}, i, end);
+            m_rows.remove(i, end - i + 1);
+            endRemoveRows();
+            continue;
+        }
+        qsizetype end = j;
+        while (end + 1 < rows.size() && !before.contains(key(rows[end + 1]))) ++end;
+        beginInsertRows({}, i, i + int(end - j));
+        for (qsizetype k = j; k <= end; ++k) m_rows.insert(i + int(k - j), rows[k]);
+        endInsertRows();
+        i += int(end - j + 1);
+        j = end + 1;
+    }
+    if (i < m_rows.size()) {
+        beginRemoveRows({}, i, int(m_rows.size()) - 1);
+        m_rows.remove(i, m_rows.size() - i);
+        endRemoveRows();
+    }
+    // Headers changed their arrow, rows their "last" corner.
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1));
+    return true;
 }
 
 int ServerListModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
