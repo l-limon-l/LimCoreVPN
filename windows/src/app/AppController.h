@@ -1,0 +1,215 @@
+#pragma once
+
+#include "app/ServerListModel.h"
+#include "core/AppLog.h"
+#include "core/ConnectionManager.h"
+#include "core/CoreClient.h"
+#include "core/Pinger.h"
+#include "core/ServiceManager.h"
+#include "core/Updater.h"
+#include "data/ConnectionOptions.h"
+#include "data/ProfileRepository.h"
+#include "data/Settings.h"
+#include "data/TrafficStats.h"
+
+#include <QObject>
+#include <QSet>
+#include <QTimer>
+#include <QVariantMap>
+#include <QWindow>
+#include <memory>
+
+namespace limcore {
+
+/**
+ * Everything the Windows app is made of, as one object QML talks to (`App`): settings,
+ * servers, the connection, the service, pings, toasts and the app's actions. The Compose
+ * app's DesktopApp, ported.
+ */
+class AppController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(Settings *settings READ settings CONSTANT)
+    Q_PROPERTY(ServerListModel *servers READ servers CONSTANT)
+    Q_PROPERTY(ConnectionManager *connection READ connection CONSTANT)
+    Q_PROPERTY(ServiceManager *service READ service CONSTANT)
+    Q_PROPERTY(CoreClient *core READ core CONSTANT)
+    Q_PROPERTY(Updater *updater READ updater CONSTANT)
+    Q_PROPERTY(AppLog *log READ log CONSTANT)
+    Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(bool isAdmin READ isAdmin CONSTANT)
+    Q_PROPERTY(bool isPackaged READ isPackaged CONSTANT)
+    /** Delay per profile id: absent = not measured, -2 = measuring, -1 = failed, else ms. */
+    Q_PROPERTY(QVariantMap pings READ pings NOTIFY pingsChanged)
+    /** Ids of subscriptions being downloaded. */
+    Q_PROPERTY(QStringList refreshing READ refreshing NOTIFY refreshingChanged)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedName READ selectedName NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedFlag READ selectedFlag NOTIFY selectionChanged)
+    /** This PC's hwid/os/osVersion/model, and what subscription requests really send. */
+    Q_PROPERTY(QVariantMap realDevice READ realDevice CONSTANT)
+    Q_PROPERTY(QVariantMap device READ device NOTIFY deviceChanged)
+    Q_PROPERTY(bool serviceBusy READ serviceBusy NOTIFY serviceBusyChanged)
+    /** Today / month / total traffic and the first day counted. */
+    Q_PROPERTY(QVariantMap trafficSummary READ trafficSummary NOTIFY trafficSummaryChanged)
+    /** Routing profiles {id, name} and the active one's id. */
+    Q_PROPERTY(QVariantList routingProfiles READ routingProfiles NOTIFY routingChanged)
+    Q_PROPERTY(QString activeRoutingId READ activeRoutingId NOTIFY routingChanged)
+    Q_PROPERTY(QString activeRoutingName READ activeRoutingName NOTIFY routingChanged)
+    Q_PROPERTY(bool launchAtLogin READ launchAtLogin WRITE setLaunchAtLogin NOTIFY launchAtLoginChanged)
+    Q_PROPERTY(QStringList autoCredentials READ autoCredentials NOTIFY autoCredentialsChanged)
+    Q_PROPERTY(bool hasData READ hasData NOTIFY hasDataChanged)
+
+public:
+    explicit AppController(bool autostarted, QObject *parent = nullptr);
+    ~AppController() override;
+
+    Settings *settings() const { return m_settings.get(); }
+    ServerListModel *servers() const { return m_servers.get(); }
+    ConnectionManager *connection() const { return m_connection.get(); }
+    ServiceManager *service() const { return m_service.get(); }
+    CoreClient *core() const { return m_core.get(); }
+    Updater *updater() const { return m_updater.get(); }
+    AppLog *log() const { return &AppLog::instance(); }
+    QString version() const { return QStringLiteral(LIMCORE_VERSION); }
+    bool isAdmin() const;
+    bool isPackaged() const;
+    QVariantMap pings() const { return m_pings; }
+    QStringList refreshing() const;
+    QString message() const { return m_message; }
+    QString selectedId() const;
+    QString selectedName() const;
+    QString selectedFlag() const;
+    QVariantMap realDevice() const;
+    QVariantMap device() const;
+    bool serviceBusy() const { return m_service->busy(); }
+    QVariantMap trafficSummary() const;
+    QVariantList routingProfiles() const;
+    QString activeRoutingId() const;
+    QString activeRoutingName() const;
+    bool launchAtLogin() const;
+    void setLaunchAtLogin(bool enabled);
+    QStringList autoCredentials();
+    bool hasData() const;
+
+    /** Called once the window is up: service, core, updates on start, autoconnect. */
+    void start();
+    /** Before the process exits. */
+    void shutdown();
+
+    Q_INVOKABLE void showMessage(const QString &text);
+    Q_INVOKABLE void consumeMessage();
+
+    /** Pasted text: a subscription URL, share links, Xray JSON or a limcore:// / happ:// link. */
+    Q_INVOKABLE void importText(const QString &text);
+    /** limcore://, happ:// links (from the clipboard or a second launch); true if it was one. */
+    Q_INVOKABLE bool handleDeepLink(const QString &text);
+    Q_INVOKABLE void addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
+    Q_INVOKABLE void refresh(const QString &subscriptionId);
+    Q_INVOKABLE void refreshAll();
+    Q_INVOKABLE void deleteSubscription(const QString &id);
+    Q_INVOKABLE void deleteProfile(const QString &id);
+    Q_INVOKABLE void togglePin(const QString &subscriptionId);
+    Q_INVOKABLE QString subscriptionUrl(const QString &subscriptionId) const;
+    Q_INVOKABLE void select(const QString &profileId);
+    /** Selects and connects (the server's own entry in its context menu). */
+    Q_INVOKABLE void connectTo(const QString &profileId);
+
+    Q_INVOKABLE void pingProfiles(const QStringList &ids);
+    Q_INVOKABLE void pingGroup(const QString &groupId);
+    Q_INVOKABLE void pingAll();
+    Q_INVOKABLE bool groupPinging(const QString &groupId) const;
+
+    /** The server's share link, or its config as JSON. */
+    Q_INVOKABLE QString shareText(const QString &profileId) const;
+    Q_INVOKABLE QString editableJson(const QString &profileId) const;
+    Q_INVOKABLE QString profileName(const QString &profileId) const;
+    /** Every server as {id, name, flag}, in the stored order (the tray's quick list). */
+    Q_INVOKABLE QVariantList serverEntries() const;
+    /** Saves an edited server once Xray accepts its config; profileSaved(error) answers. */
+    /** Opens the server editor (Happ's "Редактирование конфигурации сервера"). */
+    Q_INVOKABLE void editProfile(const QString &profileId) { emit editRequested(profileId); }
+    Q_INVOKABLE void saveProfileJson(const QString &profileId, const QString &name, const QString &json);
+
+    Q_INVOKABLE void setTunnelMode(bool tun, bool systemProxy);
+    Q_INVOKABLE void installService(bool connectAfter = false);
+    Q_INVOKABLE void uninstallService();
+
+    Q_INVOKABLE void setActiveRouting(const QString &id);
+    Q_INVOKABLE void deleteRouting(const QString &id);
+    Q_INVOKABLE void importRouting(const QString &text);
+
+    Q_INVOKABLE void resetUserData();
+    Q_INVOKABLE void resetSettings();
+    Q_INVOKABLE void resetTunnel();
+    Q_INVOKABLE void resetTraffic();
+    Q_INVOKABLE void setDevice(const QString &hwid, const QString &os, const QString &osVersion, const QString &model);
+    Q_INVOKABLE QString randomHwid() const;
+    Q_INVOKABLE bool validDeviceValue(const QString &value) const;
+
+    Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE void copyText(const QString &text);
+    Q_INVOKABLE void openUrl(const QString &url);
+    /** The last part of a log: "app", "core", "access", "service", "console". */
+    Q_INVOKABLE QString readLog(const QString &which) const;
+    Q_INVOKABLE void clearLogs();
+    /** Logs and a summary in a zip in Downloads, shown in Explorer. */
+    Q_INVOKABLE void createReport();
+    /** Executables of the running processes, for the per-app list. */
+    Q_INVOKABLE QStringList runningProcesses() const;
+    /** The file name of a local file URL (from a file dialog). */
+    Q_INVOKABLE QString fileName(const QUrl &url) const;
+    /** Asks the window to show itself (a second launch, a tray click). */
+    Q_INVOKABLE void requestShow() { emit showRequested(); }
+    Q_INVOKABLE void quit();
+    /** Dark or light native title bar (DWMWA_USE_IMMERSIVE_DARK_MODE) to match the app theme. */
+    Q_INVOKABLE void setDarkTitleBar(QWindow *window, bool dark);
+    /** Whether Windows apps use the dark theme (for the "system" theme). */
+    Q_INVOKABLE bool systemDark() const;
+    /** Saves a picture of the window (LIMCORE_GRAB checks). */
+    Q_INVOKABLE void grabWindow(QWindow *window, const QString &path);
+
+signals:
+    void pingsChanged();
+    void refreshingChanged();
+    void messageChanged();
+    void selectionChanged();
+    void deviceChanged();
+    void serviceBusyChanged();
+    void trafficSummaryChanged();
+    void routingChanged();
+    void launchAtLoginChanged();
+    void autoCredentialsChanged();
+    void hasDataChanged();
+    void profileSaved(const QString &profileId, const QString &error);
+    void showRequested();
+    void editRequested(const QString &profileId);
+    void quitRequested();
+
+private:
+    void updateOnStart();
+    void backgroundUpdates();
+    void refreshQuietly(const QString &subscriptionId, bool background);
+    QString reportSummary() const;
+
+    bool m_autostarted;
+    std::unique_ptr<Settings> m_settings;
+    std::unique_ptr<TrafficStats> m_traffic;
+    std::unique_ptr<ProfileRepository> m_repository;
+    std::unique_ptr<ConnectionOptions> m_options;
+    std::unique_ptr<CoreClient> m_core;
+    std::unique_ptr<ServiceManager> m_service;
+    std::unique_ptr<ConnectionManager> m_connection;
+    std::unique_ptr<Pinger> m_pinger;
+    std::unique_ptr<Updater> m_updater;
+    std::unique_ptr<ServerListModel> m_servers;
+    DeviceIdentity m_realDevice;
+
+    QVariantMap m_pings;
+    QString m_message;
+    QTimer m_messageTimer;
+    QTimer m_updateTimer;
+    QTimer m_pingSortTimer;
+};
+
+}  // namespace limcore

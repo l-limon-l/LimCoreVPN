@@ -1,0 +1,35 @@
+#pragma once
+
+#include <QObject>
+#include <QPoint>
+#include <QSystemTrayIcon>
+
+namespace limcore {
+
+/**
+ * LimCore in the notification area: left click opens the window, right click asks QML for
+ * its own menu (TrayMenu) next to the cursor instead of the plain Windows one.
+ */
+class Tray : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString tooltip READ tooltip WRITE setTooltip NOTIFY tooltipChanged)
+
+public:
+    explicit Tray(QObject *parent = nullptr);
+
+    QString tooltip() const { return m_icon.toolTip(); }
+    void setTooltip(const QString &tooltip);
+    Q_INVOKABLE void notify(const QString &title, const QString &text);
+    /** Where the menu should open: the cursor (or the screen corner for LIMCORE_DEBUG_TRAY_MENU). */
+    Q_INVOKABLE QPoint cursor() const;
+
+signals:
+    void tooltipChanged();
+    void openRequested();
+    void menuRequested(QPoint at);
+
+private:
+    QSystemTrayIcon m_icon;
+};
+
+}  // namespace limcore

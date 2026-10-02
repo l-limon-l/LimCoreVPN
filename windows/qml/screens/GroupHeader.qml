@@ -1,0 +1,278 @@
+import QtQuick
+import LimCore
+import "../Format.js" as Format
+
+// A subscription card's header, as in Happ: the arrow that collapses it, the title, when it was
+// updated, update / ping / menu buttons, then the traffic band and the provider's note.
+Item {
+    id: header
+    required property var entry
+    readonly property bool isSubscription: entry.isSubscription
+    readonly property string groupId: entry.groupId
+    readonly property bool refreshing: App.refreshing.indexOf(groupId) >= 0
+    readonly property bool pinging: { App.pings; return App.groupPinging(groupId) }
+    readonly property bool hasBand: isSubscription && (entry.used > 0 || entry.total > 0 || entry.expire > 0 || entry.supportUrl.length > 0)
+
+    width: parent ? parent.width : 0
+    height: card.height + (entry.hasRows ? 0 : 12)
+
+    // "Just updated": the refresh arrows become a tick for a moment.
+    property bool wasRefreshing: false
+    onRefreshingChanged: {
+        if (wasRefreshing && !refreshing) updatedTick.restart()
+        wasRefreshing = refreshing
+    }
+    Timer { id: updatedTick; interval: 1500 }
+
+    Rectangle {
+        id: card
+        width: parent.width
+        height: column.implicitHeight
+        color: Theme.surfaceContainer
+        topLeftRadius: Theme.cardRadius
+        topRightRadius: Theme.cardRadius
+        bottomLeftRadius: header.entry.hasRows ? 0 : Theme.cardRadius
+        bottomRightRadius: header.entry.hasRows ? 0 : Theme.cardRadius
+        clip: true
+
+        Column {
+            id: column
+            width: parent.width
+
+            Item {
+                width: parent.width
+                height: Math.max(52, titles.implicitHeight + 12)
+
+                // Only the arrow collapses the group, as in Happ.
+                IconButton {
+                    id: chevron
+                    x: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconSize: 16
+                    icon: header.entry.collapsed ? "ChevronRight" : "ChevronDown"
+                    tooltip: Theme.tr("Свернуть", "Collapse")
+                    onClicked: App.servers.toggleGroup(header.groupId)
+                }
+                Column {
+                    id: titles
+                    anchors.left: chevron.right
+                    anchors.leftMargin: 4
+                    anchors.right: buttons.left
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Row {
+                        width: parent.width
+                        spacing: 4
+                        MorphIcon {
+                            visible: header.entry.pinned
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 12; height: 12
+                            icon: "Pin"
+                            color: Theme.inkMuted
+                        }
+                        LText {
+                            width: Math.min(implicitWidth, parent.width - 40)
+                            text: header.isSubscription ? header.entry.title : Theme.tr("Мои серверы", "My servers")
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                        }
+                        LText {
+                            visible: !header.isSubscription
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "  " + header.entry.count
+                            font.pixelSize: 12
+                            color: Theme.inkMuted
+                        }
+                    }
+                    LText {
+                        width: parent.width
+                        visible: header.isSubscription && header.entry.updatedAt > 0
+                        text: Format.dateTime(header.entry.updatedAt)
+                              + (header.entry.autoUpdateHours > 0
+                                 ? " | " + Theme.tr("Автообновление - " + header.entry.autoUpdateHours + "ч.", "Auto update - " + header.entry.autoUpdateHours + "h")
+                                 : "")
+                        font.pixelSize: 11
+                        color: Theme.inkMuted
+                    }
+                }
+                Row {
+                    id: buttons
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    // Refresh arrows that turn into a spinning ring while downloading, then a tick.
+                    IconButton {
+                        visible: header.isSubscription
+                        enabled: !header.refreshing
+                        tooltip: Theme.tr("Обновить", "Update")
+                        onClicked: App.refresh(header.groupId)
+                        MorphIcon {
+                            id: refreshIcon
+                            anchors.centerIn: parent
+                            width: 17; height: 17
+                            icon: header.refreshing ? "LoaderCircle" : updatedTick.running ? "Check" : "Refresh"
+                            color: Theme.inkMuted
+                            RotationAnimation on rotation {
+                                running: header.refreshing
+                                loops: Animation.Infinite
+                                from: 0; to: 360
+                                duration: 900
+                            }
+                            Behavior on rotation {
+                                enabled: !header.refreshing
+                                RotationAnimation { duration: 350; direction: RotationAnimation.Clockwise; easing.type: Easing.OutCubic }
+                            }
+                        }
+                        Connections {
+                            target: header
+                            function onRefreshingChanged() { if (!header.refreshing) refreshIcon.rotation = 0 }
+                        }
+                    }
+                    IconButton {
+                        enabled: !header.pinging
+                        tooltip: Theme.tr("Тест пинга", "Ping test")
+                        onClicked: App.pingGroup(header.groupId)
+                        MorphIcon {
+                            anchors.centerIn: parent
+                            width: 20; height: 20
+                            icon: "Gauge"
+                            iconFraction: 0.85
+                            active: header.pinging
+                            color: Theme.inkMuted
+                        }
+                    }
+                    IconButton {
+                        id: moreButton
+                        icon: "MoreHorizontal"
+                        tooltip: Theme.tr("Ещё", "More")
+                        onClicked: menu.open()
+                        AppMenu {
+                            id: menu
+                            x: moreButton.width - width
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: Theme.tr("Обновить", "Update")
+                                icon: "Refresh"
+                                onTriggered: { menu.close(); App.refresh(header.groupId) }
+                            }
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: header.entry.pinned ? Theme.tr("Открепить", "Unpin") : Theme.tr("Закрепить", "Pin")
+                                icon: header.entry.pinned ? "PinOff" : "Pin"
+                                onTriggered: { menu.close(); App.togglePin(header.groupId) }
+                            }
+                            MenuEntry {
+                                visible: header.isSubscription && !header.entry.urlHidden
+                                text: Theme.tr("Копировать ссылку", "Copy URL")
+                                icon: "Copy"
+                                onTriggered: { menu.close(); App.copyText(App.subscriptionUrl(header.groupId)) }
+                            }
+                            MenuEntry {
+                                visible: !header.isSubscription
+                                text: Theme.tr("Тест пинга", "Ping test")
+                                icon: "Gauge"
+                                onTriggered: { menu.close(); App.pingGroup(header.groupId) }
+                            }
+                            MenuDivider { visible: header.isSubscription }
+                            MenuEntry {
+                                visible: header.isSubscription
+                                text: Theme.tr("Удалить", "Delete")
+                                icon: "Trash"
+                                danger: true
+                                onTriggered: { menu.close(); confirmDelete.open() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Happ's band: used / total in an outlined bar, the expiry date and the support link.
+            Rectangle {
+                visible: header.hasBand
+                width: parent.width
+                height: 26
+                color: Theme.surfaceContainerLow
+
+                Rectangle {
+                    id: bar
+                    x: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: (parent.width - 44) * 0.53
+                    height: 18
+                    radius: 9
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.alpha(Theme.ink, 0.55)
+                    clip: true
+                    Rectangle {
+                        x: 1; y: 1
+                        height: parent.height - 2
+                        radius: 8
+                        width: header.entry.total > 0 ? Math.min(1, header.entry.used / header.entry.total) * (parent.width - 2) : 0
+                        color: Theme.alpha(Theme.ink, 0.2)
+                    }
+                    LText {
+                        anchors.centerIn: parent
+                        text: Format.gb(header.entry.used) + " / " + (header.entry.total > 0 ? Format.gb(header.entry.total) : "∞")
+                        font.pixelSize: 11
+                    }
+                }
+                LText {
+                    anchors.left: bar.right
+                    anchors.right: support.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: header.entry.expire > 0 ? Theme.tr("Истекает: ", "Expires: ") + Format.date(header.entry.expire) : ""
+                    font.pixelSize: 11
+                }
+                IconButton {
+                    id: support
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 24; height: 24
+                    iconSize: 14
+                    visible: header.entry.supportUrl.length > 0
+                    icon: "Send"
+                    iconColor: Theme.ink
+                    tooltip: Theme.tr("Поддержка", "Support")
+                    onClicked: App.openUrl(header.entry.supportUrl)
+                }
+            }
+            // The provider's note: its own darker band under the traffic one, as in Happ.
+            Rectangle {
+                visible: header.isSubscription && header.entry.announce.length > 0
+                width: parent.width
+                height: visible ? announce.implicitHeight + 8 : 0
+                color: Theme.surfaceContainerLow
+                Rectangle { width: parent.width; height: 1; color: Theme.alpha(Theme.outlineVariant, 0.8) }
+                LText {
+                    id: announce
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    text: header.entry.announce
+                    font.pixelSize: 11
+                }
+            }
+        }
+    }
+    Rectangle {
+        visible: header.entry.hasRows
+        anchors.bottom: card.bottom
+        width: parent.width
+        height: 1
+        color: Theme.alpha(Theme.outlineVariant, 0.6)
+    }
+
+    ConfirmDialog {
+        id: confirmDelete
+        title: Theme.tr("Удалить подписку?", "Delete subscription?")
+        text: header.entry.title
+        onConfirmed: App.deleteSubscription(header.groupId)
+    }
+}

@@ -123,7 +123,17 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `ConnectionManager` + `DesktopConfig` for TUN/system proxy/per-app; `Pinger`; `AppLog`),
   `system/` (`SystemProxy`, `WindowsSystem`). Tests in `tests/` (Qt Test); `tst_coreclient` runs
   the real core and, if installed, the service; with `LIMCORE_TEST_SUBSCRIPTION` (+
-  `LIMCORE_TEST_HWID/_OS/_OS_VERSION/_MODEL`) it downloads and delay-tests a real subscription.
+  `LIMCORE_TEST_HWID/_OS/_OS_VERSION/_MODEL`) it downloads and delay-tests a real subscription;
+  `LIMCORE_TEST_CONNECT=1` also connects for real (system proxy, then TUN via the service).
+  Interface: QML in `qml/` (`Main.qml`, `Theme.qml` singleton with the Android palettes and
+  `Theme.tr("ru", "en")`, `components/`, `screens/`, `screens/settings/`), talking to
+  `app/AppController` (context property `App`: settings as a QQmlPropertyMap, `ServerListModel`,
+  connection, service, pings, actions) and `app/Tray` (`Tray`). Theme colours for text are
+  `ink`/`inkMuted`/`inkOnPrimary`: QML reads `onXxx` names as signal handlers, never use them.
+  Icons: `ui/MorphIcon` (QML element, C++ painted) draws the Lucide paths from `ui/IconPaths.cpp`
+  (generated from the Compose app's Icons.kt; morphicons.com is the source for new ones), morphs
+  between them and turns into the dot orb while `active`. Flags are `resources/flags` (flag-icons).
+  `LIMCORE_GRAB=<folder>` walks every screen and saves PNGs of them (checking the UI unattended).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

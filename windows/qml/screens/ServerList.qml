@@ -1,0 +1,197 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import LimCore
+
+// The server list in Happ's layout: one card per subscription, rows with flags; a search box,
+// "ping all" and a menu above it.
+Page {
+    id: page
+    title: Theme.tr("Серверы", "Servers")
+    scroll: false
+    signal addClicked()
+
+    readonly property bool anyPinging: {
+        const pings = App.pings
+        for (const id in pings) if (pings[id] === -2) return true
+        return false
+    }
+
+    Row {
+        id: tools
+        width: parent.width
+        height: Theme.controlHeight
+        spacing: 6
+
+        Item {
+            width: parent.width - pingAll.width - more.width - 12
+            height: parent.height
+            InlineField {
+                id: search
+                anchors.fill: parent
+                placeholder: Theme.tr("Введите текст для поиска", "Search")
+                text: App.servers.filter
+                onEdited: (v) => App.servers.filter = v
+            }
+            // The magnifier turns into a cross once something is typed.
+            IconButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                width: 24; height: 24
+                iconSize: 16
+                icon: search.input.text.length === 0 ? "Search" : "X"
+                enabled: search.input.text.length > 0
+                onClicked: {
+                    search.input.text = ""
+                    App.servers.filter = ""
+                }
+            }
+        }
+        IconButton {
+            id: pingAll
+            tooltip: Theme.tr("Тест пинга всех серверов", "Test all servers")
+            enabled: !page.anyPinging
+            onClicked: App.pingAll()
+            MorphIcon {
+                anchors.centerIn: parent
+                width: 22; height: 22
+                icon: "Gauge"
+                iconFraction: 0.82
+                active: page.anyPinging
+                color: Theme.inkMuted
+            }
+        }
+        IconButton {
+            id: more
+            icon: "MoreHorizontal"
+            tooltip: Theme.tr("Ещё", "More")
+            onClicked: moreMenu.open()
+            AppMenu {
+                id: moreMenu
+                x: more.width - width
+                MenuEntry {
+                    text: Theme.tr("Вставить из буфера", "Paste from clipboard")
+                    icon: "Clipboard"
+                    onTriggered: { moreMenu.close(); App.importText(App.clipboardText()) }
+                }
+                MenuEntry {
+                    text: Theme.tr("Обновить все подписки", "Update all subscriptions")
+                    icon: "Refresh"
+                    onTriggered: { moreMenu.close(); App.refreshAll() }
+                }
+                MenuEntry {
+                    text: App.servers.allCollapsed ? Theme.tr("Развернуть все", "Expand all") : Theme.tr("Свернуть все", "Collapse all")
+                    icon: "ChevronsDownUp"
+                    onTriggered: { moreMenu.close(); App.servers.toggleAll() }
+                }
+            }
+        }
+    }
+    Item { width: 1; height: 12 }
+
+    Item {
+        width: parent.width
+        height: parent.height - tools.height - 12
+
+        ListView {
+            id: listView
+            anchors.fill: parent
+            anchors.rightMargin: 10
+            visible: !App.servers.empty
+            model: App.servers
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: 600
+            ScrollBar.vertical: ScrollBar {
+                parent: listView.parent
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 12
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: 2
+                    color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.18)
+                }
+            }
+            delegate: Loader {
+                id: rowLoader
+                required property var model
+                required property int index
+                width: listView.width
+                sourceComponent: model.kind === "header" ? headerComponent : serverComponent
+
+                Component {
+                    id: headerComponent
+                    GroupHeader { entry: rowLoader.model }
+                }
+                Component {
+                    id: serverComponent
+                    ServerRow { entry: rowLoader.model }
+                }
+            }
+        }
+
+        // No servers yet: the HWID and the two ways to add some.
+        Column {
+            visible: App.servers.empty
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24
+            width: parent.width
+            spacing: 10
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 2
+                LText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "HWID: " + App.device.hwid
+                    color: Theme.inkMuted
+                }
+                CopyButton { text: App.device.hwid }
+            }
+            LText {
+                width: parent.width - 48
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                text: Theme.tr("Чтобы использовать программу, необходимо добавить прокси-сервер и/или подписку на список серверов.",
+                               "To use the app, add a proxy server and/or a subscription to a server list.")
+                color: Theme.inkMuted
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
+                SecondaryButton {
+                    width: 180
+                    text: Theme.tr("Из буфера", "From clipboard")
+                    icon: "Clipboard"
+                    onClicked: {
+                        const text = App.clipboardText().trim()
+                        if (text.length) App.importText(text)
+                        else App.showMessage(Theme.tr("Буфер обмена пуст", "The clipboard is empty"))
+                    }
+                }
+                SecondaryButton {
+                    width: 180
+                    text: Theme.tr("Добавить", "Add")
+                    icon: "Plus"
+                    onClicked: page.addClicked()
+                }
+            }
+        }
+    }
+
+    // A copy button whose icon turns into a tick for a moment after copying.
+    component CopyButton: IconButton {
+        property string text
+        iconSize: 16
+        tooltip: Theme.tr("Копировать", "Copy")
+        icon: copied.running ? "Check" : "Copy"
+        onClicked: {
+            App.copyText(text)
+            copied.restart()
+        }
+        Timer { id: copied; interval: 1500 }
+    }
+}

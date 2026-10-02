@@ -1,10 +1,218 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
+import QtQuick.Window
+import LimCore
 
+// The main window, laid out as Happ's: the rail on the left, the chosen section beside it;
+// the add window, the server editor and toasts float above.
 ApplicationWindow {
+    id: window
     width: 1120
     height: 740
-    visible: true
-    title: "LimCore " + Qt.application.version
-    color: "#121212"
+    minimumWidth: 900
+    minimumHeight: 600
+    visible: !startHidden
+    title: "LimCore"
+    color: Theme.background
+    font.family: Theme.font
+
+    readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
+    property string section: "servers"
+    property string settingsRoute: "main"
+    property int direction: 1
+    // The full-window paste card greets only the very first launch.
+    property bool onboarding: !App.settings.desktop_onboarded && !App.hasData
+
+    function go(next) {
+        if (next === section) {
+            if (next === "settings") settingsRoute = "main"
+            return
+        }
+        direction = sections.indexOf(next) > sections.indexOf(section) ? 1 : -1
+        section = next
+    }
+    function showWindow() {
+        window.show()
+        window.raise()
+        window.requestActivate()
+    }
+
+    Component.onCompleted: {
+        if (onboarding) App.settings.desktop_onboarded = true
+        App.setDarkTitleBar(window, Theme.dark)
+    }
+    Connections {
+        target: Theme
+        function onDarkChanged() { App.setDarkTitleBar(window, Theme.dark) }
+    }
+    // The system theme can change while the app runs.
+    onActiveChanged: if (active) Theme.systemDark = App.systemDark()
+
+    Connections {
+        target: App
+        function onShowRequested() { window.showWindow() }
+    }
+    Connections {
+        target: Tray
+        function onMenuRequested(at) { trayMenu.openAt(at) }
+    }
+    Binding {
+        target: Tray
+        property: "tooltip"
+        value: App.connection.state === 2 /* Connected */ ? "LimCore — " + App.connection.profileName : "LimCore"
+    }
+
+    onClosing: (close) => {
+        // Closing hides the window to the tray unless that's turned off.
+        if (App.settings.desktop_close_to_tray) {
+            close.accepted = false
+            window.hide()
+        } else {
+            App.quit()
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+R"
+        onActivated: App.createReport()
+    }
+
+    Item {
+        id: appLayer
+        anchors.fill: parent
+        opacity: window.onboarding ? 0 : 1
+        scale: window.onboarding ? 0.97 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 520; easing.type: Easing.OutQuint } }
+
+        NavigationRail {
+            id: rail
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            current: window.section
+            onSelected: (s) => window.go(s)
+            onAddClicked: addDialog.open()
+        }
+        Item {
+            id: content
+            anchors.left: rail.right
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            clip: true
+
+            Loader {
+                id: sectionLoader
+                anchors.fill: parent
+                sourceComponent: {
+                    switch (window.section) {
+                    case "settings": return settingsComponent
+                    case "statistics": return statisticsComponent
+                    case "logs": return logsComponent
+                    case "about": return aboutComponent
+                    default: return serversComponent
+                    }
+                }
+                // Switching sections: the new page rises into place from the side of the rail it came from.
+                onLoaded: enter.restart()
+                transform: Translate { id: slide }
+                ParallelAnimation {
+                    id: enter
+                    NumberAnimation { target: sectionLoader; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: slide; property: "y"; from: 30 * window.direction; to: 0; duration: Theme.pageIn; easing.type: Easing.OutQuint }
+                    NumberAnimation { target: sectionLoader; property: "scale"; from: 0.985; to: 1; duration: Theme.pageIn; easing.type: Easing.OutQuint }
+                }
+            }
+        }
+    }
+
+    Component { id: serversComponent; ServersScreen { onAddClicked: addDialog.open() } }
+    Component {
+        id: settingsComponent
+        SettingsScreen {
+            route: window.settingsRoute
+            onNavigate: (r) => window.settingsRoute = r
+            onLeave: (s) => window.go(s)
+        }
+    }
+    Component { id: statisticsComponent; StatisticsScreen {} }
+    Component { id: logsComponent; LogsScreen {} }
+    Component { id: aboutComponent; AboutScreen {} }
+
+    AddScreen {
+        anchors.fill: parent
+        visible: opacity > 0
+        opacity: window.onboarding ? 1 : 0
+        scale: window.onboarding ? 1 : 0.92
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.InCubic } }
+        onSubmitted: (text) => {
+            App.importText(text)
+            window.onboarding = false
+        }
+        onSkipped: window.onboarding = false
+    }
+
+    AddConfigDialog {
+        id: addDialog
+        onAddSubscription: (url, name, hide, insecure) => {
+            window.go("servers")
+            App.addSubscription(url, name, hide, insecure)
+        }
+        onAddConfig: (text) => {
+            window.go("servers")
+            App.importText(text)
+        }
+    }
+
+    ServerEditorDialog { id: editor }
+    Connections {
+        target: App
+        function onEditRequested(profileId) { editor.openFor(profileId) }
+    }
+
+    Toast {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+    }
+
+    // LIMCORE_GRAB: a picture of every screen, one after another.
+    Timer {
+        id: grabTour
+        property var steps: [
+            ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
+            ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
+            ["add", "main"], ["light", "main"]
+        ]
+        property int step: -1
+        property string theme0: ""
+        running: grabDir.length > 0
+        interval: 2500
+        repeat: true
+        onTriggered: {
+            if (step >= 0) {
+                const name = String(step).padStart(2, "0") + "-" + steps[step][0] + "-" + steps[step][1]
+                App.grabWindow(window, grabDir + "/" + name + ".png")
+            }
+            step++
+            if (step >= steps.length) {
+                stop()
+                if (theme0.length) App.settings.theme = theme0
+                Qt.callLater(App.quit)
+                return
+            }
+            const [section, route] = steps[step]
+            if (section === "add") { addDialog.open(); return }
+            if (section === "light") { addDialog.close(); theme0 = App.settings.theme; App.settings.theme = Theme.dark ? "LIGHT" : "DARK"; window.go("servers"); return }
+            window.go(section)
+            window.settingsRoute = route
+        }
+    }
+
+    TrayMenu {
+        id: trayMenu
+        onOpenApp: window.showWindow()
+    }
 }

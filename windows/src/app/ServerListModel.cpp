@@ -1,0 +1,203 @@
+#include "app/ServerListModel.h"
+
+#include <algorithm>
+
+namespace limcore {
+
+ServerListModel::ServerListModel(ProfileRepository &repository, Settings &settings, QObject *parent)
+    : QAbstractListModel(parent), m_repository(repository), m_settings(settings)
+{
+    connect(&repository, &ProfileRepository::dataChanged, this, &ServerListModel::rebuild);
+    connect(&settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == QLatin1String("sub_sort") || key == QLatin1String("subscriptions_collapse")) rebuild();
+    });
+    rebuild();
+}
+
+bool ServerListModel::empty() const { return m_repository.data().profiles.isEmpty() && m_repository.data().subscriptions.isEmpty(); }
+
+void ServerListModel::setFilter(const QString &filter)
+{
+    if (filter == m_filter) return;
+    m_filter = filter;
+    emit filterChanged();
+    rebuild();
+}
+
+void ServerListModel::toggleGroup(const QString &groupId)
+{
+    if (!m_settings.flag(QStringLiteral("subscriptions_collapse"))) return;
+    if (!m_collapsed.remove(groupId)) m_collapsed.insert(groupId);
+    emit collapsedChanged();
+    rebuild();
+}
+
+void ServerListModel::toggleAll()
+{
+    if (!m_collapsed.isEmpty()) {
+        m_collapsed.clear();
+    } else {
+        for (const auto &s : m_repository.data().subscriptions) m_collapsed.insert(s.id);
+        m_collapsed.insert(ManualGroup);
+    }
+    emit collapsedChanged();
+    rebuild();
+}
+
+QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    const QList<uint> codes = trimmed.toUcs4();
+    // Two regional indicators make a country flag (🇫🇮 → "fi").
+    if (codes.size() > 2 && codes[0] >= 0x1F1E6 && codes[0] <= 0x1F1FF && codes[1] >= 0x1F1E6 && codes[1] <= 0x1F1FF) {
+        const QString code = QString(QChar(u'a' + (codes[0] - 0x1F1E6))) + QChar(u'a' + (codes[1] - 0x1F1E6));
+        return {code, QString::fromUcs4(reinterpret_cast<const char32_t *>(codes.constData() + 2), codes.size() - 2).trimmed()};
+    }
+    // Other flags (🏳️, 🏴…) are dropped with their variation selectors and shown as a globe.
+    if (!codes.isEmpty() && (codes[0] == 0x1F3F3 || codes[0] == 0x1F3F4)) {
+        qsizetype i = 1;
+        while (i < codes.size() && (codes[i] == 0xFE0F || codes[i] == 0x200D || (codes[i] >= 0xE0000 && codes[i] <= 0xE007F) || codes[i] == 0x1F308 || codes[i] == 0x26A7))
+            ++i;
+        if (i < codes.size()) return {QString(), QString::fromUcs4(reinterpret_cast<const char32_t *>(codes.constData() + i), codes.size() - i).trimmed()};
+    }
+    return {QString(), trimmed};
+}
+
+void ServerListModel::rebuild()
+{
+    beginResetModel();
+    m_rows.clear();
+    const StoredData &data = m_repository.data();
+    const QString filter = m_filter.trimmed().toLower();
+    const bool canCollapse = m_settings.flag(QStringLiteral("subscriptions_collapse"));
+    const ServerSort defaultSort = serverSortFromName(m_settings.text(QStringLiteral("sub_sort"))).value_or(ServerSort::None);
+
+    auto group = [&](const QString &id, const Subscription *subscription, QList<const Profile *> profiles) {
+        QList<const Profile *> visible;
+        for (const Profile *p : profiles)
+            if (filter.isEmpty() || p->name.toLower().contains(filter)) visible << p;
+        if (!filter.isEmpty() && visible.isEmpty()) return;
+        // "Сворачивание подписок" off: every group stays open.
+        const bool open = !canCollapse || !m_collapsed.contains(id) || !filter.isEmpty();
+        if (!open) visible.clear();
+        switch (subscription && subscription->sort ? *subscription->sort : defaultSort) {
+        case ServerSort::Name:
+            std::stable_sort(visible.begin(), visible.end(), [](const Profile *a, const Profile *b) { return a->name.compare(b->name, Qt::CaseInsensitive) < 0; });
+            break;
+        case ServerSort::Ping: {
+            auto key = [this](const Profile *p) {
+                const qint64 ms = ping(p->id);
+                return ms >= 0 ? ms : std::numeric_limits<qint64>::max();
+            };
+            std::stable_sort(visible.begin(), visible.end(), [&](const Profile *a, const Profile *b) { return key(a) < key(b); });
+            break;
+        }
+        case ServerSort::None: break;
+        }
+        Row header;
+        header.header = true;
+        header.groupId = id;
+        header.subscription = subscription;
+        header.count = int(profiles.size());
+        header.collapsed = !open;
+        header.hasRows = !visible.isEmpty();
+        m_rows << header;
+        for (qsizetype i = 0; i < visible.size(); ++i) {
+            Row row;
+            row.groupId = id;
+            row.subscription = subscription;
+            row.profile = visible[i];
+            row.last = i == visible.size() - 1;
+            m_rows << row;
+        }
+    };
+
+    QList<const Subscription *> subscriptions;
+    for (const auto &s : data.subscriptions) subscriptions << &s;
+    std::stable_sort(subscriptions.begin(), subscriptions.end(), [](const Subscription *a, const Subscription *b) { return a->pinned && !b->pinned; });
+    for (const Subscription *s : subscriptions) {
+        QList<const Profile *> profiles;
+        for (const auto &p : data.profiles)
+            if (p.subscriptionId == s->id) profiles << &p;
+        group(s->id, s, profiles);
+    }
+    QList<const Profile *> manual;
+    for (const auto &p : data.profiles)
+        if (p.subscriptionId.isEmpty()) manual << &p;
+    if (!manual.isEmpty()) group(ManualGroup, nullptr, manual);
+    endResetModel();
+    emit emptyChanged();
+}
+
+int ServerListModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
+
+QVariant ServerListModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_rows.size()) return {};
+    const Row &row = m_rows[index.row()];
+    const Subscription *s = row.subscription;
+    switch (role) {
+    case KindRole: return row.header ? QStringLiteral("header") : QStringLiteral("server");
+    case GroupIdRole: return row.groupId;
+    case TitleRole: return s ? s->title() : QString();
+    case PinnedRole: return s && s->pinned;
+    case UpdatedAtRole: return s ? s->updatedAt : 0;
+    case AutoUpdateHoursRole: {
+        if (!s || !s->autoUpdate) return 0;
+        if (s->autoUpdateHours > 0) return s->autoUpdateHours;
+        const int global = m_settings.number(QStringLiteral("sub_interval_hours"));
+        return global > 0 ? global : s->updateIntervalHours;
+    }
+    case UsedRole: return s ? s->upload + s->download : 0;
+    case TotalRole: return s ? s->total : 0;
+    case ExpireRole: return s ? s->expire : 0;
+    case SupportUrlRole: return s ? s->supportUrl : QString();
+    case AnnounceRole: return s ? s->announce : QString();
+    case CountRole: return row.count;
+    case CollapsedRole: return row.collapsed;
+    case IsSubscriptionRole: return s != nullptr;
+    case UrlHiddenRole: return s && s->encrypted;
+    case HasRowsRole: return row.hasRows;
+    case ProfileIdRole: return row.profile ? row.profile->id : QString();
+    case NameRole: return row.profile ? splitFlag(row.profile->name).second : QString();
+    case FlagRole: return row.profile ? splitFlag(row.profile->name).first : QString();
+    case SummaryRole: {
+        if (!row.profile) return QString();
+        const QString summary = row.profile->summary();
+        return summary.isEmpty() ? row.profile->description : summary;
+    }
+    case LastRole: return row.last;
+    case EditableRole: return !s || !s->hideSettings;
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> ServerListModel::roleNames() const
+{
+    return {
+        {KindRole, "kind"},
+        {GroupIdRole, "groupId"},
+        {TitleRole, "title"},
+        {PinnedRole, "pinned"},
+        {UpdatedAtRole, "updatedAt"},
+        {AutoUpdateHoursRole, "autoUpdateHours"},
+        {UsedRole, "used"},
+        {TotalRole, "total"},
+        {ExpireRole, "expire"},
+        {SupportUrlRole, "supportUrl"},
+        {AnnounceRole, "announce"},
+        {CountRole, "count"},
+        {CollapsedRole, "collapsed"},
+        {IsSubscriptionRole, "isSubscription"},
+        {UrlHiddenRole, "urlHidden"},
+        {HasRowsRole, "hasRows"},
+        {ProfileIdRole, "profileId"},
+        {NameRole, "name"},
+        {FlagRole, "flag"},
+        {SummaryRole, "summary"},
+        {LastRole, "last"},
+        {EditableRole, "editable"},
+    };
+}
+
+}  // namespace limcore
