@@ -787,19 +787,7 @@ private fun ServerRow(
                 .background(barColor),
         )
         Spacer(Modifier.width(13.dp))
-        Box(
-            modifier = Modifier
-                .size(width = 30.dp, height = 22.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(colors.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                flag != null -> Text(flag, fontSize = 16.sp)
-                profile.isBalancer -> Icon(LucideIcons.Zap, null, Modifier.size(14.dp))
-                else -> Text(name.take(1).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        FlagBadge(flag, fallback = if (profile.isBalancer) LucideIcons.Zap else LucideIcons.Globe)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
