@@ -47,6 +47,7 @@ open(changelog, "w").write("# Изменения\n\n" + entry + old)
 PY
 
 git -C "$REPO" add -A
-git -C "$REPO" commit -m "LimCore $VERSION_NAME" ${PUBLISH_TRAILERS:+-m "$PUBLISH_TRAILERS"}
+# Commits in the public repo are the owner's, not the assistant's; no releases/tags, files live in apk/.
+git -C "$REPO" commit -m "LimCore $VERSION_NAME"
 git -C "$REPO" push origin HEAD:main
 echo "Published $VERSION_NAME ($VERSION_CODE)"
