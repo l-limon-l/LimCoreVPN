@@ -38,21 +38,31 @@ Window {
     property point anchor
     // Above and to the left of the cursor (the tray is usually at the bottom right), always
     // inside the work area, so it never hangs over the taskbar or off the screen.
-    // Position and size go to the window in one step: growing first and moving after made the
-    // menu jump on every change (opening a subscription, the server list settling).
+    // The window keeps one size while it's open and only the card inside changes: resizing a
+    // translucent window shows a stale frame for a moment (the flicker on opening a subscription).
+    // The card sits at its bottom; a click on the empty part above closes the menu.
     function place() {
         const area = Tray.workArea(anchor)
-        // While the card grows the window is already its new size; while it shrinks, the old one.
-        const h = Math.round(Math.max(card.wanted, card.height) + 12)
+        const h = Math.min(640, area.height)
         const left = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
         const top = Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
         Tray.setGeometry(menu, Qt.rect(left, top, width, h))
     }
+    // Closing: the card is cleared first and the window hides a frame later, so the next opening
+    // doesn't flash what was on screen when it closed.
+    function dismiss() {
+        if (!visible || hideLater.running) return
+        appear.stop()
+        card.opacity = 0
+        hideLater.restart()
+    }
+    Timer { id: hideLater; interval: 40; onTriggered: menu.hide() }
     function openAt(at) {
         groups = App.serverGroups()
         groupId = ""
         servers = []
         anchor = at
+        hideLater.stop()
         card.opacity = 0
         card.scale = 0.92
         place()
@@ -61,13 +71,6 @@ Window {
         requestActivate()
         appear.restart()
     }
-    // The content's height changes (a subscription opens, the list settles): the window takes the
-    // larger size at once and the smaller one when the card has finished shrinking, one move each.
-    Connections {
-        target: card
-        function onWantedChanged() { if (menu.visible) Qt.callLater(menu.place) }
-    }
-
     // Going into a subscription and back: the new page slides in from its side.
     onGroupIdChanged: {
         if (!visible) return
@@ -75,6 +78,9 @@ Window {
         pageSlide.target = page
         pageFade.target = page
         pageSlide.from = groupId.length ? 28 : -28
+        // Hidden before the first frame, or it shows for a moment in place and then jumps.
+        page.opacity = 0
+        page.x = pageSlide.from
         pageIn.restart()
     }
     ParallelAnimation {
@@ -82,7 +88,7 @@ Window {
         NumberAnimation { id: pageSlide; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
         NumberAnimation { id: pageFade; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
     }
-    onActiveChanged: if (!active) hide()
+    onActiveChanged: if (!active) dismiss()
 
     ParallelAnimation {
         id: appear
@@ -90,6 +96,11 @@ Window {
         NumberAnimation { target: card; property: "scale"; to: 1; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.05 }
     }
     Timer { running: menu.visible && menu.connected; repeat: true; interval: 1000; triggeredOnStart: true; onTriggered: menu.now = Date.now() }
+
+    MouseArea {
+        anchors.fill: parent
+        onClicked: menu.dismiss()
+    }
 
     Rectangle {
         id: card
@@ -103,11 +114,7 @@ Window {
         clip: true
         Behavior on height {
             enabled: menu.visible
-            NumberAnimation {
-                duration: 240
-                easing.type: Easing.OutCubic
-                onRunningChanged: if (!running) menu.place()
-            }
+            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
         }
         radius: 12
         color: Theme.surfaceContainer
@@ -180,6 +187,45 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: (App.pingRevision, App.pingOf(App.selectedId)) !== undefined && (App.pingRevision, App.pingOf(App.selectedId)) !== -2
                     value: visible ? (App.pingRevision, App.pingOf(App.selectedId)) : -1
+                }
+            }
+            // Connected: "Disconnect" right under the server, without going into its subscription.
+            Rectangle {
+                visible: menu.connected || menu.state_ === 3
+                width: parent.width
+                height: visible ? 40 : 0
+                color: "transparent"
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.topMargin: 4
+                    radius: 8
+                    color: disconnectMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        MorphIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 18; height: 18
+                            icon: "Power"
+                            active: menu.busy
+                            dots: 48
+                            dotScale: 2.2
+                            color: Theme.ink
+                        }
+                        LText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Theme.tr("Отключить", "Disconnect")
+                            font.pixelSize: 13
+                        }
+                    }
+                    MouseArea {
+                        id: disconnectMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !menu.busy
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: menu.connection.toggle()
+                    }
                 }
             }
             // ---- First level: the subscriptions ----
@@ -340,7 +386,7 @@ Window {
                 width: parent.width
                 icon: "Monitor"
                 text: Theme.tr("Открыть LimCore", "Open LimCore")
-                onClicked: { menu.hide(); menu.openApp() }
+                onClicked: { menu.dismiss(); menu.openApp() }
             }
             TrayRow { width: parent.width; icon: "X"; text: Theme.tr("Выход", "Exit"); danger: true; onClicked: App.quit() }
         }
