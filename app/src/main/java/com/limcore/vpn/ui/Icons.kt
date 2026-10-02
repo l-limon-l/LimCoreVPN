@@ -21,6 +21,7 @@ object LucideIcons {
         "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 " +
             ".78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z",
     )
+    val Globe = icon(circle(12f, 12f, 10f), "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20")
     val ChevronUp = icon("m18 15-6-6-6 6")
     val ChevronDown = icon("m6 9 6 6 6-6")
     val ChevronRight = icon("m9 18 6-6-6-6")

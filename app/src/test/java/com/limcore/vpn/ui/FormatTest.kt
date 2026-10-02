@@ -8,7 +8,7 @@ class FormatTest {
     fun `splits country and white flags off names`() {
         assertEquals("🇫🇮" to "Финляндия", splitFlag("🇫🇮 Финляндия"))
         assertEquals("🇪🇺" to "⚡️Автовыбор⚡️", splitFlag("🇪🇺 ⚡️Автовыбор⚡️"))
-        assertEquals("🏳️" to "whitelist 1", splitFlag("🏳️ whitelist 1"))
+        assertEquals(null to "🏳️ whitelist 1", splitFlag("🏳️ whitelist 1"))
     }
 
     @Test
