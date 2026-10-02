@@ -189,39 +189,38 @@ Window {
                     value: visible ? (App.pingRevision, App.pingOf(App.selectedId)) : -1
                 }
             }
-            // Connected: "Disconnect" right under the server, without going into its subscription.
-            Rectangle {
-                visible: menu.connected || menu.state_ === 3
+            // Connected: the same button as inside a subscription, right under the server, on the
+            // first page only (inside a subscription that button is already there).
+            Item {
+                visible: menu.groupId.length === 0 && (menu.connected || menu.state_ === 3)
                 width: parent.width
-                height: visible ? 40 : 0
-                color: "transparent"
+                height: visible ? 44 : 0
                 Rectangle {
                     anchors.fill: parent
                     anchors.topMargin: 4
                     radius: 8
-                    color: disconnectMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                    color: Theme.surfaceContainerHighest
                     Row {
                         anchors.centerIn: parent
                         spacing: 8
                         MorphIcon {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 18; height: 18
-                            icon: "Power"
+                            width: 22; height: 22
+                            icon: "ShieldCheck"
+                            iconFraction: 0.8
                             active: menu.busy
-                            dots: 48
+                            dots: 60
                             dotScale: 2.2
-                            color: Theme.ink
+                            color: Theme.pingGood
                         }
                         LText {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Theme.tr("Отключить", "Disconnect")
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                         }
                     }
                     MouseArea {
-                        id: disconnectMouse
                         anchors.fill: parent
-                        hoverEnabled: true
                         enabled: !menu.busy
                         cursorShape: Qt.PointingHandCursor
                         onClicked: menu.connection.toggle()
