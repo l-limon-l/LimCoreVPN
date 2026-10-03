@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.vpn.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +68,8 @@ class RussianApps(private val context: Context, private val settings: AppSetting
             val list = json.decodeFromString(RussianAppList.serializer(), file.readText())
             file.copyTo(cache, overwrite = true)
             _remote.value = list
-        }
+            AppLog.i("russian apps list: ${list.prefixes.size} prefixes, ${list.packages.size} packages")
+        }.onFailure { AppLog.e("russian apps list not updated", it) }
     }
 
     /**
