@@ -456,7 +456,7 @@
     <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="send">Send</string>
     <string name="no_thanks">No, thanks</string>
-    <string name="russian_apps_bypass">Russian apps bypass the VPN</string>
+    <string name="russian_apps_bypass">Select Russian apps</string>
     <plurals name="russian_apps_bypass_hint">
         <item quantity="one">%1$d app found: banks, Gosuslugi, Yandex, VK, MAX… They won\'t see the server\'s IP.</item>
         <item quantity="other">%1$d apps found: banks, Gosuslugi, Yandex, VK, MAX… They won\'t see the server\'s IP.</item>
