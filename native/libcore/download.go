@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,26 +26,12 @@ var downloaded atomic.Int64
 // without this its own requests (app updates) would bypass the VPN and fail where only
 // whitelisted sites are reachable directly. timeoutMs bounds the whole download.
 func Download(url string, path string, timeoutMs int32) (int64, error) {
-	mu.Lock()
-	running := current
-	mu.Unlock()
-	if running == nil {
-		return 0, errors.New("the core is not running")
+	client, err := coreClient(timeoutMs)
+	if err != nil {
+		return 0, err
 	}
+	defer client.CloseIdleConnections()
 	downloaded.Store(0)
-
-	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
-	transport := &http.Transport{
-		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
-			dest, err := xnet.ParseDestination(network + ":" + addr)
-			if err != nil {
-				return nil, err
-			}
-			return core.Dial(dispatchCtx, running.xray, dest)
-		},
-	}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}
 
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -72,6 +59,45 @@ func Download(url string, path string, timeoutMs int32) (int64, error) {
 		return 0, err
 	}
 	return n, nil
+}
+
+// PostForm sends body (application/x-www-form-urlencoded) to url through the running core,
+// the way Download fetches files, and returns the response status code.
+func PostForm(url string, body string, timeoutMs int32) (int32, error) {
+	client, err := coreClient(timeoutMs)
+	if err != nil {
+		return 0, err
+	}
+	defer client.CloseIdleConnections()
+	resp, err := client.Post(url, "application/x-www-form-urlencoded", strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return int32(resp.StatusCode), nil
+}
+
+// coreClient is an HTTP client whose connections are dialled through the running core,
+// routed as if they came from the tun inbound.
+func coreClient(timeoutMs int32) (*http.Client, error) {
+	mu.Lock()
+	running := current
+	mu.Unlock()
+	if running == nil {
+		return nil, errors.New("the core is not running")
+	}
+	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
+	transport := &http.Transport{
+		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+			dest, err := xnet.ParseDestination(network + ":" + addr)
+			if err != nil {
+				return nil, err
+			}
+			return core.Dial(dispatchCtx, running.xray, dest)
+		},
+	}
+	return &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}, nil
 }
 
 // DownloadedBytes reports how much the running Download has received so far.

@@ -173,9 +173,10 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
      * through the core first: the app itself is excluded from the tunnel, and where only
      * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
      * Each way is tried on both hosts (raw.githubusercontent.com is blocked by some
-     * providers; github.com/…/raw redirects to it).
+     * providers; github.com/…/raw redirects to it). Also used for the repo's other files
+     * ([RussianApps] list).
      */
-    private suspend fun fetch(path: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) {
+    suspend fun fetch(path: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) {
         val ways = buildList<suspend () -> Unit> {
             if (Libcore.isRunning()) BASES.forEach { base -> add { viaCore(base + path, file, timeoutMs, onBytes) } }
             BASES.forEach { base -> add { runInterruptible { direct(base + path, file, onBytes) } } }

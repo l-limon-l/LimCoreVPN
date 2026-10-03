@@ -81,7 +81,7 @@
     <string name="export_to_clipboard">Export to clipboard</string>
     <string name="no_packages_found">No package names found</string>
     <string name="select_google_apps">Select Google apps</string>
-    <string name="select_tracking_apps">Select tracking apps</string>
+    <string name="select_tracking_apps">Select Russian apps</string>
     <string name="import_from_file">Import from file</string>
     <plurals name="apps_imported">
         <item quantity="one">Added %1$d app</item>
@@ -454,4 +454,28 @@
     <string name="update_skip">Skip</string>
     <string name="update_later">Later</string>
     <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="send">Send</string>
+    <string name="no_thanks">No, thanks</string>
+    <string name="russian_apps_bypass">Russian apps bypass the VPN</string>
+    <plurals name="russian_apps_bypass_hint">
+        <item quantity="one">%1$d app found: banks, Gosuslugi, Yandex, VK, MAX… They won\'t see the server\'s IP.</item>
+        <item quantity="other">%1$d apps found: banks, Gosuslugi, Yandex, VK, MAX… They won\'t see the server\'s IP.</item>
+    </plurals>
+    <plurals name="russian_apps_bypass_done">
+        <item quantity="one">%1$d Russian app goes direct and doesn\'t see the server\'s IP.</item>
+        <item quantity="other">%1$d Russian apps go direct and don\'t see the server\'s IP.</item>
+    </plurals>
+    <plurals name="russian_apps_bypassed">
+        <item quantity="one">%1$d app now bypasses the VPN</item>
+        <item quantity="other">%1$d apps now bypass the VPN</item>
+    </plurals>
+    <string name="suggest_russian_apps">Suggest Russian apps</string>
+    <string name="no_russian_app_suggestions">No new apps that look Russian</string>
+    <string name="suggest_russian_apps_title">Help grow the list?</string>
+    <plurals name="suggest_russian_apps_text">
+        <item quantity="one">%1$d app looks Russian but isn\'t on the list. Send its name and package so it\'s bypassed for everyone? Nothing else is sent: no device data, no other apps.</item>
+        <item quantity="other">%1$d apps look Russian but aren\'t on the list. Send their names and packages so they\'re bypassed for everyone? Nothing else is sent: no device data, no other apps.</item>
+    </plurals>
+    <string name="russian_apps_sent">Thanks! Sent</string>
+    <string name="russian_apps_send_failed">Couldn\'t send, try again later</string>
 </resources>

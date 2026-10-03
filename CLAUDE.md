@@ -63,6 +63,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     settings screens and shared row components. Navigation is a simple route state in
     `MainActivity` (no navigation library). Also `vpn/VpnTileService` (Quick Settings tile),
     `vpn/BootReceiver` (autostart), deep links `limcore://add|connect|disconnect|toggle`.
+  - Russian apps (`data/RussianApps`): built-in package list + `presets/ru-apps.json` from the
+    releases repo, for the per-app "Russian apps bypass" card (bypassed apps see the home IP, not
+    the server's). Apps that look Russian (RuStore, Cyrillic name, ru.*) are offered to the user
+    and, only with consent, their package/name/installer go to a Google Form
+    (`Libcore.postForm`, through the core) — nothing else is collected.
   - Server flags (`ui/Flags.kt`): a leading 🇫🇮 in a name is drawn as a rounded square from
     `assets/flags/<code>.webp` (flag-icons 1x1, pre-rendered at 96px), not with the emoji font.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
