@@ -150,7 +150,7 @@ class RussianApps(private val context: Context, private val settings: AppSetting
     companion object {
         private const val REMOTE_PATH = "presets/ru-apps.json"
         private const val TIMEOUT_MS = 20_000
-        private const val MAX_SUGGESTIONS = 50
+        private const val MAX_SUGGESTIONS = 200
         private const val FORM_URL =
             "https://docs.google.com/forms/d/e/1FAIpQLSc6Dx0NRcfeKlE1cAlwSu_a00YJcyMjtYdKYrQS_mWg6L9G6Q/formResponse"
         private const val FIELD_PACKAGE = "entry.1238776278"

@@ -460,7 +460,7 @@
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
     <string name="send">Отправить</string>
     <string name="no_thanks">Не надо</string>
-    <string name="russian_apps_bypass">Российские приложения в обход</string>
+    <string name="russian_apps_bypass">Выбрать российские приложения</string>
     <plurals name="russian_apps_bypass_hint">
         <item quantity="one">Найдено %1$d приложение: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
         <item quantity="few">Найдено %1$d приложения: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
