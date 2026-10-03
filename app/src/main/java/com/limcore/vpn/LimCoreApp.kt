@@ -80,7 +80,7 @@ class LimCoreApp : Application() {
             settings.subscriptionsCollapse.set(true)
             settings.collapseReset.set(true)
         }
-        // Earlier builds applied a provider's ping-result on every update; "Time" is the default.
+        // Earlier builds applied a provider's ping-result; it's ignored now and "Time" is the default.
         if (!settings.pingResultReset.value) {
             settings.pingResult.set(com.limcore.vpn.data.PingResult.TIME)
             settings.pingResultReset.set(true)
