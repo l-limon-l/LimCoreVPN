@@ -52,8 +52,12 @@ class RussianApps(private val context: Context, private val settings: AppSetting
     }
 
     fun isRussian(packageName: String, list: RussianAppList = _remote.value) =
-        BUILT_IN_PREFIXES.any { packageName.startsWith(it) } || packageName in BUILT_IN_PACKAGES ||
-            list.prefixes.any { packageName.startsWith(it) } || packageName in list.packages
+        BUILT_IN_PREFIXES.any { matches(packageName, it) } || packageName in BUILT_IN_PACKAGES ||
+            list.prefixes.any { matches(packageName, it) } || packageName in list.packages
+
+    /** "ru.burgerking." covers ru.burgerking.app and ru.burgerking itself. */
+    private fun matches(packageName: String, prefix: String) =
+        packageName.startsWith(prefix) || packageName == prefix.removeSuffix(".")
 
     /** Fetches the current list from the releases repository; keeps the cached one on failure. */
     suspend fun refresh() {
