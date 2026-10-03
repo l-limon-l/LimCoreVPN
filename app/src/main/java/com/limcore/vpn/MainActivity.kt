@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
         when (route) {
             SettingsRoute.LANGUAGE -> LanguageScreen(settings, onBack) { recreate() }
             SettingsRoute.INTERFACE -> InterfaceSettingsScreen(settings, onBack)
-            SettingsRoute.PER_APP -> PerAppScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.PER_APP -> PerAppScreen(settings, app.russianApps, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }

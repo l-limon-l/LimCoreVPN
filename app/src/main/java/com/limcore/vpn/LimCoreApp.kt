@@ -3,6 +3,7 @@ package com.limcore.vpn
 import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppUpdater
+import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.data.DeviceIdentity
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
@@ -44,6 +45,8 @@ class LimCoreApp : Application() {
 
     lateinit var updater: AppUpdater
         private set
+    lateinit var russianApps: RussianApps
+        private set
 
     /** Work that outlives screens (geo file downloads). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,6 +57,8 @@ class LimCoreApp : Application() {
         settings = AppSettings(this)
         stats = TrafficStats(File(filesDir, "traffic.json"))
         updater = AppUpdater(this, settings)
+        russianApps = RussianApps(this, settings, updater)
+        scope.launch { russianApps.refresh() }
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
         repository.onProviderHeaders = ::applyProviderHeaders
         repository.defaults = {

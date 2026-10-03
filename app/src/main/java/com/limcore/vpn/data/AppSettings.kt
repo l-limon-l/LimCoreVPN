@@ -147,6 +147,12 @@ class AppSettings(context: Context) {
         write = { putStringSet("per_app_packages", it) },
     )
 
+    /** Packages already sent (or declined) as Russian app suggestions, not offered again. */
+    val ruAppsSuggested = Pref(
+        read = { prefs.getStringSet("ru_apps_suggested", null).orEmpty().toSet() },
+        write = { putStringSet("ru_apps_suggested", it) },
+    )
+
     val fragment = Pref(
         read = {
             val d = FragmentSettings()

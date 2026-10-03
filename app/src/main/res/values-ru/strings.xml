@@ -83,7 +83,7 @@
     <string name="export_to_clipboard">Экспорт в буфер обмена</string>
     <string name="no_packages_found">Имена пакетов не найдены</string>
     <string name="select_google_apps">Выбрать приложения Google</string>
-    <string name="select_tracking_apps">Выбрать шпионские приложения</string>
+    <string name="select_tracking_apps">Выбрать российские приложения</string>
     <string name="import_from_file">Импорт из файла</string>
     <plurals name="apps_imported">
         <item quantity="one">Добавлено %1$d приложение</item>
@@ -458,4 +458,36 @@
     <string name="update_skip">Пропустить</string>
     <string name="update_later">Позже</string>
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
+    <string name="send">Отправить</string>
+    <string name="no_thanks">Не надо</string>
+    <string name="russian_apps_bypass">Российские приложения в обход</string>
+    <plurals name="russian_apps_bypass_hint">
+        <item quantity="one">Найдено %1$d приложение: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
+        <item quantity="few">Найдено %1$d приложения: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
+        <item quantity="many">Найдено %1$d приложений: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
+        <item quantity="other">Найдено %1$d приложения: банки, Госуслуги, Яндекс, VK, MAX… Они не увидят IP сервера.</item>
+    </plurals>
+    <plurals name="russian_apps_bypass_done">
+        <item quantity="one">%1$d российское приложение идёт напрямую и не видит IP сервера.</item>
+        <item quantity="few">%1$d российских приложения идут напрямую и не видят IP сервера.</item>
+        <item quantity="many">%1$d российских приложений идут напрямую и не видят IP сервера.</item>
+        <item quantity="other">%1$d российского приложения идут напрямую и не видят IP сервера.</item>
+    </plurals>
+    <plurals name="russian_apps_bypassed">
+        <item quantity="one">%1$d приложение теперь в обход VPN</item>
+        <item quantity="few">%1$d приложения теперь в обход VPN</item>
+        <item quantity="many">%1$d приложений теперь в обход VPN</item>
+        <item quantity="other">%1$d приложения теперь в обход VPN</item>
+    </plurals>
+    <string name="suggest_russian_apps">Предложить российские приложения</string>
+    <string name="no_russian_app_suggestions">Новых похожих на российские приложений нет</string>
+    <string name="suggest_russian_apps_title">Помочь пополнить список?</string>
+    <plurals name="suggest_russian_apps_text">
+        <item quantity="one">%1$d приложение похоже на российское, но его нет в списке. Отправить название и пакет, чтобы оно шло в обход у всех? Больше ничего не уходит: ни данных об устройстве, ни других приложений.</item>
+        <item quantity="few">%1$d приложения похожи на российские, но их нет в списке. Отправить названия и пакеты, чтобы они шли в обход у всех? Больше ничего не уходит: ни данных об устройстве, ни других приложений.</item>
+        <item quantity="many">%1$d приложений похожи на российские, но их нет в списке. Отправить названия и пакеты, чтобы они шли в обход у всех? Больше ничего не уходит: ни данных об устройстве, ни других приложений.</item>
+        <item quantity="other">%1$d приложения похожи на российские, но их нет в списке. Отправить названия и пакеты, чтобы они шли в обход у всех? Больше ничего не уходит: ни данных об устройстве, ни других приложений.</item>
+    </plurals>
+    <string name="russian_apps_sent">Спасибо! Отправлено</string>
+    <string name="russian_apps_send_failed">Не удалось отправить, попробуйте позже</string>
 </resources>
