@@ -60,8 +60,11 @@ class RussianApps(private val context: Context, private val settings: AppSetting
     private fun matches(packageName: String, prefix: String) =
         packageName.startsWith(prefix) || packageName == prefix.removeSuffix(".")
 
-    /** Fetches the current list from the releases repository; keeps the cached one on failure. */
-    suspend fun refresh() {
+    /**
+     * Fetches the current list from the releases repository; keeps the cached one on failure.
+     * Off the main thread: callers are screens, and Android forbids network I/O there.
+     */
+    suspend fun refresh() = withContext(Dispatchers.IO) {
         val file = File(context.cacheDir, "ru-apps.json")
         runCatching {
             updater.fetch(REMOTE_PATH, file, TIMEOUT_MS) {}
