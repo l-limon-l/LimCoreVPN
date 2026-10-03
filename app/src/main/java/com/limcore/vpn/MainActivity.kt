@@ -190,6 +190,8 @@ class MainActivity : ComponentActivity() {
         // Once per start: apps that look Russian but aren't on the list, sent only if the user agrees.
         var ruSuggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
         LaunchedEffect(Unit) {
+            // The current list first, so apps already added to it aren't offered.
+            app.russianApps.refresh()
             ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
         val dialogScope = rememberCoroutineScope()
