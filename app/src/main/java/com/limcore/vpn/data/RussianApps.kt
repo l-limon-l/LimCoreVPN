@@ -3,6 +3,7 @@ package com.limcore.vpn.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.util.Locale
 
 /** presets/ru-apps.json in the releases repository: extends the built-in list without a release. */
 @Serializable
@@ -55,7 +57,11 @@ class RussianApps(private val context: Context, private val settings: AppSetting
         }
     }
 
-    /** Installed user apps that look Russian, aren't on the list and weren't suggested before. */
+    /**
+     * Installed user apps that look Russian, aren't on the list and weren't suggested before.
+     * The name is read in English: a phone set to Russian shows "Календарь" for Google's
+     * calendar too, while an app with no English name is most likely Russian.
+     */
     suspend fun suggestions(): List<AppSuggestion> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val done = settings.ruAppsSuggested.value
@@ -63,7 +69,8 @@ class RussianApps(private val context: Context, private val settings: AppSetting
             .asSequence()
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName != context.packageName }
             .filter { it.packageName !in done && !isRussian(it.packageName) }
-            .map { AppSuggestion(it.packageName, it.loadLabel(pm).toString(), installerOf(pm, it.packageName)) }
+            .filter { info -> VENDOR_PREFIXES.none { info.packageName.startsWith(it) } }
+            .map { AppSuggestion(it.packageName, englishLabel(pm, it), installerOf(pm, it.packageName)) }
             .filter { it.installer in RU_STORES || CYRILLIC.containsMatchIn(it.label) || it.packageName.startsWith("ru.") }
             .sortedBy { it.label.lowercase() }
             .take(MAX_SUGGESTIONS)
@@ -115,6 +122,13 @@ class RussianApps(private val context: Context, private val settings: AppSetting
     private fun load(): RussianAppList =
         runCatching { json.decodeFromString(RussianAppList.serializer(), cache.readText()) }.getOrDefault(RussianAppList())
 
+    private fun englishLabel(pm: PackageManager, info: ApplicationInfo): String = runCatching {
+        if (info.labelRes == 0) return@runCatching null
+        val config = Configuration().apply { setLocale(Locale.ENGLISH) }
+        context.createPackageContext(info.packageName, 0).createConfigurationContext(config)
+            .resources.getText(info.labelRes).toString()
+    }.getOrNull() ?: info.loadLabel(pm).toString()
+
     private fun installerOf(pm: PackageManager, packageName: String): String = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             pm.getInstallSourceInfo(packageName).installingPackageName
@@ -134,6 +148,14 @@ class RussianApps(private val context: Context, private val settings: AppSetting
         private const val FIELD_LABEL = "entry.677429354"
         private const val FIELD_INSTALLER = "entry.1531734849"
         private val CYRILLIC = Regex("\\p{IsCyrillic}")
+
+        /** Phone makers' and Google's own apps: never Russian, whatever the name. */
+        private val VENDOR_PREFIXES = listOf(
+            "com.google.", "com.android.", "android.", "com.samsung.", "com.sec.", "com.miui.", "com.xiaomi.",
+            "com.mi.", "com.huawei.", "com.hihonor.", "com.honor.", "com.oneplus.", "com.oppo.", "com.coloros.",
+            "com.heytap.", "com.realme.", "com.vivo.", "com.motorola.", "com.sonymobile.", "com.asus.",
+            "com.nothing.", "com.microsoft.", "com.facebook.", "com.whatsapp", "com.instagram.",
+        )
 
         /** RuStore. */
         private val RU_STORES = setOf("ru.vk.store")

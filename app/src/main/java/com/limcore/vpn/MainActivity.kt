@@ -53,7 +53,9 @@ import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ManualServerScreen
 import com.limcore.vpn.ui.UpdateDialog
+import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -185,6 +187,16 @@ class MainActivity : ComponentActivity() {
             onLater = app.updater::dismiss,
             onSkip = app.updater::skip,
         )
+        // Once per start: apps that look Russian but aren't on the list, sent only if the user agrees.
+        var ruSuggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
+        LaunchedEffect(Unit) {
+            ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
+        }
+        val dialogScope = rememberCoroutineScope()
+        val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
+        ruSuggestions?.takeIf { idle }?.let { found ->
+            RussianAppsDialog(found, app.russianApps, dialogScope, { toast(it) }, forced = true) { ruSuggestions = null }
+        }
         val updateFailed = stringResource(R.string.update_check_failed)
         LaunchedEffect(updateState) {
             val state = updateState

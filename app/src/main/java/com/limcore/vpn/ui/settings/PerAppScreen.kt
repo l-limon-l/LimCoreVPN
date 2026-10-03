@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.ui.LimTextField
+import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.PerAppMode
@@ -279,21 +280,7 @@ fun PerAppScreen(
     }
 
     suggestions?.let { found ->
-        SuggestionDialog(
-            found,
-            onSend = {
-                suggestions = null
-                scope.launch {
-                    val sent = russianApps.send(found)
-                    onMessage(context.getString(if (sent > 0) R.string.russian_apps_sent else R.string.russian_apps_send_failed))
-                }
-            },
-            onDecline = {
-                russianApps.markSuggested(found)
-                suggestions = null
-            },
-            onDismiss = { suggestions = null },
-        )
+        RussianAppsDialog(found, russianApps, scope, onMessage, forced = false) { suggestions = null }
     }
 }
 
@@ -331,45 +318,6 @@ private fun RussianAppsCard(count: Int, done: Boolean, onClick: () -> Unit) {
             )
         }
     }
-}
-
-/** Asks before sending anything: shows exactly which apps go to the form. */
-@Composable
-private fun SuggestionDialog(apps: List<AppSuggestion>, onSend: () -> Unit, onDecline: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.suggest_russian_apps_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(pluralStringResource(R.plurals.suggest_russian_apps_text, apps.size, apps.size))
-                LazyColumn(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 240.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(apps, key = { it.packageName }) { app ->
-                        Column {
-                            Text(app.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                app.packageName,
-                                fontFamily = MonoFamily,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onSend) { Text(stringResource(R.string.send)) } },
-        dismissButton = { TextButton(onClick = onDecline) { Text(stringResource(R.string.no_thanks)) } },
-    )
 }
 
 @Composable
