@@ -70,13 +70,7 @@ object ProviderHeaders {
         }
 
         // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
-        settings.pingResult.update(
-            when (text("ping-result")) {
-                "time" -> PingResult.TIME
-                "icon" -> PingResult.ICON
-                else -> null
-            },
-        )
+        // ping-result too: the delay is shown as time unless the user picks the icon.
         settings.pingType.update(
             when (text("ping-type")) {
                 "proxy" -> PingType.PROXY_GET

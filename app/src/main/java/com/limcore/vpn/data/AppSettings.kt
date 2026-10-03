@@ -208,7 +208,7 @@ class AppSettings(context: Context) {
     val pingResult = enumPref("ping_result", PingResult.TIME)
 
     /** One-time migration marker (see LimCoreApp). */
-    val pingResultReset = boolPref("ping_result_reset_v1", false)
+    val pingResultReset = boolPref("ping_result_reset_v2", false)
     val collapseReset = boolPref("collapse_reset_v1", false)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
     val pingTimeoutSeconds = intPref("ping_timeout", 10)
