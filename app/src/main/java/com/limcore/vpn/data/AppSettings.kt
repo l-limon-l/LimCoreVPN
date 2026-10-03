@@ -153,6 +153,9 @@ class AppSettings(context: Context) {
         write = { putStringSet("ru_apps_suggested", it) },
     )
 
+    /** App version that [ruAppsSuggested] belongs to: after an update the app asks again. */
+    val ruAppsSuggestedVersion = intPref("ru_apps_suggested_version", 0)
+
     val fragment = Pref(
         read = {
             val d = FragmentSettings()

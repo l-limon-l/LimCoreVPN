@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import com.limcore.vpn.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,14 @@ class RussianApps(private val context: Context, private val settings: AppSetting
     private val cache = File(context.filesDir, "ru-apps.json")
     private val _remote = MutableStateFlow(load())
     val remote: StateFlow<RussianAppList> = _remote.asStateFlow()
+
+    init {
+        // After an update (new list, better matching) apps that weren't sent are offered again.
+        if (settings.ruAppsSuggestedVersion.value != BuildConfig.VERSION_CODE) {
+            settings.ruAppsSuggested.set(emptySet())
+            settings.ruAppsSuggestedVersion.set(BuildConfig.VERSION_CODE)
+        }
+    }
 
     fun isRussian(packageName: String, list: RussianAppList = _remote.value) =
         BUILT_IN_PREFIXES.any { packageName.startsWith(it) } || packageName in BUILT_IN_PACKAGES ||

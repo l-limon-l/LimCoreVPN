@@ -58,7 +58,6 @@ class LimCoreApp : Application() {
         stats = TrafficStats(File(filesDir, "traffic.json"))
         updater = AppUpdater(this, settings)
         russianApps = RussianApps(this, settings, updater)
-        scope.launch { russianApps.refresh() }
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
         repository.onProviderHeaders = ::applyProviderHeaders
         repository.defaults = {
