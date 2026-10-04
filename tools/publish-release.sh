@@ -3,6 +3,8 @@
 # updater looks for them. Bump versionCode/versionName in app/build.gradle.kts first.
 #
 #   tools/publish-release.sh <notes-ru.md> <notes-en.md> [path to the LimCore-Android clone]
+#
+# APK_DIR=<dir> takes already built release APKs (app-<abi>-release.apk) from there.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,8 +15,12 @@ REPO="${3:-$ROOT/../LimCore-Android}"
 [ -d "$REPO/.git" ] || git clone https://github.com/l-limon-l/LimCore-Android "$REPO"
 git -C "$REPO" pull --ff-only
 
-(cd "$ROOT" && ./gradlew -q assembleRelease)
-OUT="$ROOT/app/build/outputs/apk/release"
+if [ -n "${APK_DIR:-}" ]; then
+    OUT="$APK_DIR"
+else
+    (cd "$ROOT" && ./gradlew -q assembleRelease)
+    OUT="$ROOT/app/build/outputs/apk/release"
+fi
 VERSION_CODE=$(grep -m1 'versionCode = ' "$ROOT/app/build.gradle.kts" | grep -o '[0-9]\+')
 VERSION_NAME=$(grep -m1 'versionName = ' "$ROOT/app/build.gradle.kts" | grep -o '"[^"]*"' | tr -d '"')
 
