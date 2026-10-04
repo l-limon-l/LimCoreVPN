@@ -1,5 +1,6 @@
 #include "app/AppController.h"
 #include "app/AppIconProvider.h"
+#include "app/WindowChrome.h"
 #include "app/SelfTest.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
@@ -103,6 +104,8 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &controller);
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
+    WindowChrome chrome;
+    engine.rootContext()->setContextProperty(QStringLiteral("Chrome"), &chrome);
     engine.rootContext()->setContextProperty(QStringLiteral("Tray"), &tray);
     // LIMCORE_GRAB=<folder>: the window walks through its screens and saves a picture of each
     // (checking the interface without a person at the screen).
@@ -112,6 +115,11 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("LimCore", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
+    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().first())) {
+        // The filter first: attach() makes Windows recompute the frame, which it answers.
+        app.installNativeEventFilter(&chrome);
+        chrome.attach(window);
+    }
 
     if (!selfTest.isEmpty()) {
         auto *test = new SelfTest(qobject_cast<QQuickWindow *>(engine.rootObjects().first()), &controller, selfTest, &app);
