@@ -340,11 +340,14 @@ void SelfTest::flows(const QString &route)
     if (route == QLatin1String("perApp")) {
         go(QStringLiteral("settings"), route);
         const QStringList before = m_app->settings()->list(QStringLiteral("per_app_packages"));
-        for (QQuickItem *row : find("NavRow"))
-            if (row->property("title").toString().startsWith(QStringLiteral("Добавить"))) click(row);
+        for (QQuickItem *row : find("AppRow"))
+            if (row->property("name").toString().startsWith(QStringLiteral("Добавить"))) click(row);
+        settle(300);
+        if (openPopups().isEmpty()) return fail(where, QStringLiteral("the Add menu doesn't open"));
+        click(find("MenuEntry", openPopups().last().data()).value(0));  // from the running processes
         settle(800);
         if (openPopups().isEmpty()) return fail(where, QStringLiteral("the process list doesn't open"));
-        const auto processes = find("NavRow", openPopups().last().data());
+        const auto processes = find("AppRow", openPopups().last().data());
         if (processes.isEmpty()) return fail(where, QStringLiteral("the process list is empty"));
         pass(where, QStringLiteral("the process list shows %1 programs").arg(processes.size()));
         click(processes.first());
@@ -354,8 +357,8 @@ void SelfTest::flows(const QString &route)
         else return fail(where, QStringLiteral("picking a program doesn't add it"));
         // Its details: switching it to "by name", then removing it.
         const QString added = after.last();
-        for (QQuickItem *row : find("NavRow"))
-            if (row->property("subtitle").toString() == added) { click(row); break; }
+        for (QQuickItem *row : find("AppRow"))
+            if (row->property("path").toString() == added || row->property("name").toString() == added) { click(row); break; }
         settle(500);
         if (openPopups().isEmpty()) return fail(where, QStringLiteral("a program's details don't open"));
         pass(where, QStringLiteral("a program's details open"));

@@ -17,7 +17,6 @@ Column {
 
     function set(key, value) {
         App.settings[key] = value
-        App.connection.reconnectIfActive()
     }
 
     DropdownRow {

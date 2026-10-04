@@ -130,7 +130,7 @@ Page {
             anchors.verticalCenter: parent.verticalCenter
             icon: "MoreHorizontal"
             tooltip: Theme.tr("Ещё", "More")
-            onClicked: menu.open()
+            onClicked: menu.toggle()
             AppMenu {
                 id: menu
                 x: more.width - width
@@ -153,10 +153,7 @@ Page {
                         selected: App.settings.core_log_level === modelData
                         onTriggered: {
                             menu.close()
-                            if (App.settings.core_log_level !== modelData) {
-                                App.settings.core_log_level = modelData
-                                App.connection.reconnectIfActive()
-                            }
+                            App.settings.core_log_level = modelData
                         }
                     }
                 }

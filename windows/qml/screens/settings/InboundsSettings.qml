@@ -12,7 +12,6 @@ Page {
     readonly property bool httpOn: s.local_http || systemProxy
     function set(key, value) {
         s[key] = value
-        App.connection.reconnectIfActive()
     }
     function authHint(mode, name, port) {
         switch (mode) {

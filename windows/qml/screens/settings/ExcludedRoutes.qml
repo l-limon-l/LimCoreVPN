@@ -12,7 +12,6 @@ Page {
 
     function store(list) {
         App.settings.excluded_routes = list.join("\n")
-        App.connection.reconnectIfActive()
     }
     function add() {
         const value = field.input.text.trim()
