@@ -17,8 +17,9 @@ Item {
     width: parent ? parent.width : 0
     // Its servers show under it: false as soon as they start folding away.
     readonly property bool open: entry.hasRows && !entry.folded
-    height: card.height + (open ? 1 : 16)
-    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
+    // The gap after the card is the last server's while it has servers (folded ones keep it),
+    // so nothing opens up between the header and its servers as they unfold or fold.
+    height: card.height + (entry.hasRows ? 1 : 16)
 
     // "Just updated": the refresh arrows become a tick for a moment.
     property bool wasRefreshing: false

@@ -14,7 +14,8 @@ Item {
 
     width: parent ? parent.width : 0
     // Opening and closing the subscription: the rows unfold from and fold into its header.
-    height: entry.folded ? 0 : 54 + (entry.last ? 16 : 1)
+    // Folded, the last row keeps the gap after the card (the header has it once the rows leave).
+    height: entry.folded ? (entry.last ? 15 : 0) : 54 + (entry.last ? 16 : 1)
     Behavior on height {
         NumberAnimation {
             duration: 300
