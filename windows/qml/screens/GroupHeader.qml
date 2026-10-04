@@ -32,7 +32,8 @@ Item {
     Rectangle {
         id: card
         width: parent.width
-        height: column.implicitHeight
+        // Whole pixels, so the line under it stays crisp.
+        height: Math.round(column.implicitHeight)
         color: Theme.tile
         topLeftRadius: Theme.cardRadius
         topRightRadius: Theme.cardRadius
@@ -306,12 +307,22 @@ Item {
         }
     }
 
-    // The line under the header comes and goes with the card's square bottom, so it never
-    // shows under rounded corners while the servers unfold or fold.
-    RowDivider {
-        visible: opacity > 0
-        opacity: 1 - card.bottomLeftRadius / Theme.cardRadius
+    // The line between the header and its servers, edge to edge: it appears once they have
+    // fully unfolded and goes as soon as they start folding.
+    property bool lineShown: open
+    onOpenChanged: {
+        lineDelay.stop()
+        if (open) lineDelay.start()
+        else lineShown = false
+    }
+    Timer { id: lineDelay; interval: 320; onTriggered: header.lineShown = true }
+    Rectangle {
         anchors.top: card.bottom
+        width: parent.width
+        height: 1
+        color: Qt.tint(Theme.tile, Theme.alpha(Theme.outlineVariant, 0.6))
+        opacity: header.lineShown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 160 } }
     }
 
     component Notice: Item {
