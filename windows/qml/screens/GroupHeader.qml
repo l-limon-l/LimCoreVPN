@@ -305,8 +305,11 @@ Item {
         }
     }
 
+    // The line under the header comes and goes with the card's square bottom, so it never
+    // shows under rounded corners while the servers unfold or fold.
     RowDivider {
-        visible: header.open
+        visible: opacity > 0
+        opacity: 1 - card.bottomLeftRadius / Theme.cardRadius
         anchors.top: card.bottom
     }
 
