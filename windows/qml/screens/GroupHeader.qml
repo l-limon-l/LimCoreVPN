@@ -255,7 +255,8 @@ Item {
                 IconButton {
                     id: support
                     anchors.right: parent.right
-                    anchors.rightMargin: 8
+                    // Centred under the header's buttons.
+                    anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     width: 24; height: 24
                     iconSize: 14

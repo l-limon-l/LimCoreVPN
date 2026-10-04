@@ -27,10 +27,10 @@ ToolTip {
         color: Theme.inverseSurface
     }
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
-        NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: 200; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "scale"; from: 0.88; to: 1; duration: 340; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: 100 }
+        NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.InCubic }
     }
 }
