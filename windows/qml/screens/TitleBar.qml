@@ -1,0 +1,90 @@
+import QtQuick
+import QtQuick.Window
+import LimCore
+
+// The window's own title strip (the system caption is off, WindowChrome): the window colour,
+// no title, and minimize / maximize / close at the right. The rest of the strip drags the
+// window and maximizes it on a double click (Windows does that, Chrome.titleHeight high).
+Item {
+    id: bar
+    readonly property var win: Window.window
+    readonly property bool maximized: win && win.visibility === Window.Maximized
+    height: Chrome.titleHeight
+
+    Row {
+        anchors.right: parent.right
+        height: parent.height
+        WindowButton { glyph: "minimize"; onClicked: bar.win.showMinimized() }
+        WindowButton { glyph: bar.maximized ? "restore" : "maximize"; onClicked: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized() }
+        WindowButton { glyph: "close"; onClicked: bar.win.close() }
+    }
+
+    component WindowButton: Rectangle {
+        id: button
+        property string glyph
+        signal clicked()
+        width: Chrome.buttonWidth
+        height: parent.height
+        // Close turns red under the pointer, as everywhere on Windows.
+        readonly property bool danger: glyph === "close"
+        color: mouse.pressed ? (danger ? "#A52A1D" : Theme.alpha(Theme.ink, 0.14))
+             : mouse.containsMouse ? (danger ? "#C42B1C" : Theme.alpha(Theme.ink, 0.08)) : "transparent"
+        Behavior on color { ColorAnimation { duration: 120 } }
+        readonly property color ink: danger && mouse.containsMouse ? "#FFFFFF" : Theme.ink
+
+        // 10 px glyphs drawn with 1 px lines, like the system's.
+        Item {
+            anchors.centerIn: parent
+            width: 10; height: 10
+            Rectangle {
+                visible: button.glyph === "minimize"
+                anchors.verticalCenter: parent.verticalCenter
+                width: 10; height: 1
+                color: button.ink
+            }
+            Rectangle {
+                visible: button.glyph === "maximize"
+                anchors.fill: parent
+                color: "transparent"
+                border.width: 1
+                border.color: button.ink
+                radius: 1.5
+            }
+            Item {
+                visible: button.glyph === "restore"
+                anchors.fill: parent
+                Rectangle {
+                    x: 2; y: 0; width: 8; height: 8
+                    color: "transparent"
+                    border.width: 1
+                    border.color: button.ink
+                    radius: 1.5
+                }
+                Rectangle {
+                    x: 0; y: 2; width: 8; height: 8
+                    color: button.color.a > 0 ? Qt.tint(Theme.window, button.color) : Theme.window
+                    border.width: 1
+                    border.color: button.ink
+                    radius: 1.5
+                }
+            }
+            Repeater {
+                model: button.glyph === "close" ? [45, -45] : []
+                Rectangle {
+                    required property int modelData
+                    anchors.centerIn: parent
+                    width: 13; height: 1
+                    antialiasing: true
+                    rotation: modelData
+                    color: button.ink
+                }
+            }
+        }
+        MouseArea {
+            id: mouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: button.clicked()
+        }
+    }
+}

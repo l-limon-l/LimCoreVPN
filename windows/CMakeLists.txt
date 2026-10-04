@@ -58,6 +58,7 @@ qt_add_executable(LimCore WIN32
     src/main.cpp
     src/app/AppController.h src/app/AppController.cpp
     src/app/AppIconProvider.h src/app/AppIconProvider.cpp
+    src/app/WindowChrome.h src/app/WindowChrome.cpp
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
     src/app/SelfTest.h src/app/SelfTest.cpp
@@ -123,6 +124,7 @@ qt_add_qml_module(LimCore
         qml/screens/ConnectionPanel.qml
         qml/screens/PowerButton.qml
         qml/screens/TransportDropdown.qml
+        qml/screens/TitleBar.qml
         qml/screens/SettingsScreen.qml
         qml/screens/settings/MainSettings.qml
         qml/screens/settings/InterfaceSettings.qml

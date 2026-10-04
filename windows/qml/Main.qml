@@ -13,6 +13,8 @@ ApplicationWindow {
     minimumHeight: 600
     visible: !startHidden
     title: "LimCore"
+    // The title bar is the app's own (TitleBar, WindowChrome).
+    flags: Qt.Window | Qt.FramelessWindowHint
     color: Theme.window
     font.family: Theme.font
 
@@ -91,8 +93,9 @@ ApplicationWindow {
             id: rail
             x: Theme.panelGap
             anchors.top: parent.top
+            anchors.topMargin: Chrome.titleHeight
             anchors.bottom: parent.bottom
-            anchors.margins: Theme.panelGap
+            anchors.bottomMargin: Theme.panelGap
             current: window.section
             onSelected: (s) => window.go(s)
             onAddClicked: addDialog.openAdd()
@@ -104,7 +107,7 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.rightMargin: Theme.panelGap
             anchors.top: parent.top
-            anchors.topMargin: Theme.panelGap
+            anchors.topMargin: Chrome.titleHeight
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.panelGap
             clip: true
@@ -288,6 +291,13 @@ ApplicationWindow {
             window.go(section)
             window.settingsRoute = route
         }
+    }
+
+    // Above everything in the window, the onboarding card included.
+    TitleBar {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        z: 100
     }
 
     TrayMenu {
