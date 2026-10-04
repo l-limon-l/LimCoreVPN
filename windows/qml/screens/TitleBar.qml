@@ -1,15 +1,35 @@
-import QtQuick
+﻿import QtQuick
 import QtQuick.Window
 import LimCore
 
 // The window's own title strip (the system caption is off, WindowChrome): the window colour,
-// no title, and minimize / maximize / close at the right. The rest of the strip drags the
+// the logo over the rail's column at the left, minimize / maximize / close at the right. The rest of the strip drags the
 // window and maximizes it on a double click (Windows does that, Chrome.titleHeight high).
 Item {
     id: bar
     readonly property var win: Window.window
     readonly property bool maximized: win && win.visibility === Window.Maximized
     height: Chrome.titleHeight
+
+    // The shield from the app icon, in the theme's ink, centred over the rail's icons.
+    Row {
+        x: Theme.panelGap + 24
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+        MorphIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16; height: 16
+            icon: "ShieldCheck"
+            color: Theme.ink
+        }
+        LText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "LimCore"
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: Theme.inkMuted
+        }
+    }
 
     Row {
         anchors.right: parent.right
