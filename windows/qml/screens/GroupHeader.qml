@@ -33,7 +33,13 @@ Item {
     // rows only draw their content on it while they move). Opening and closing, it stretches
     // and shrinks with them at their pace, its round bottom travelling along.
     property real unfold: open ? 1 : 0
-    Behavior on unfold { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
+    Behavior on unfold {
+        SequentialAnimation {
+            // Closing waits for the chosen server's highlight to fade (ServerRow).
+            PauseAnimation { duration: header.open ? 0 : 160 }
+            NumberAnimation { target: header; property: "unfold"; duration: 300; easing.type: Easing.InOutCubic }
+        }
+    }
     Rectangle {
         width: parent.width
         height: card.height + header.unfold * header.entry.shown * 55
