@@ -124,8 +124,8 @@ QVariantMap defaults()
         {QStringLiteral("autostart"), false},
         {QStringLiteral("was_connected"), false},
         {QStringLiteral("update_check"), true},
-        // A version the user chose to skip in the update window.
-        {QStringLiteral("update_skipped_version"), QString()},
+        // An update closed the app while connected: connect again when it's back.
+        {QStringLiteral("resume_after_update"), false},
     };
 }
 
