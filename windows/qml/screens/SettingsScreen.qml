@@ -10,6 +10,7 @@ Item {
     signal leave(string section)
 
     property bool forward: true
+    property bool firstLoad: true
     property string lastRoute: "main"
     // Deeper pages: routing profile editor (routingEdit:<id>) and excluded routes.
     readonly property string page: route.split(":")[0]
@@ -40,6 +41,12 @@ Item {
         // The direction is decided here, when the new page is in: a handler on route could run after
         // the loader had already switched and slid the way back in as if going deeper.
         onLoaded: {
+            // The first page comes in with the section itself (Main.qml), not from the side.
+            if (screen.firstLoad) {
+                screen.firstLoad = false
+                screen.lastRoute = screen.page
+                return
+            }
             screen.forward = screen.depthOf(screen.page) >= screen.depthOf(screen.lastRoute)
             screen.lastRoute = screen.page
             drill.restart()
