@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import LimCore
 
 // Happ's side panel, a rounded panel: icons only, or icons with labels once the arrow at the top
@@ -162,8 +161,10 @@ Rectangle {
             cursorShape: Qt.PointingHandCursor
             onClicked: item.clicked()
         }
-        ToolTip.visible: (!rail.expanded || !item.showLabel) && mouse.containsMouse
-        ToolTip.text: item.label
-        ToolTip.delay: 500
+        Tip {
+            side: "right"
+            text: item.label
+            visible: (!rail.expanded || !item.showLabel) && mouse.containsMouse
+        }
     }
 }

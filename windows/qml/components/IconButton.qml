@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import LimCore
 
 // The square, hover-tinted frame every icon-only button uses; [icon] draws a morphing icon,
@@ -43,7 +42,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onClicked: button.clicked()
     }
-    ToolTip.visible: tooltip.length > 0 && mouse.containsMouse
-    ToolTip.text: tooltip
-    ToolTip.delay: 600
+    Tip {
+        text: button.tooltip
+        visible: button.tooltip.length > 0 && mouse.containsMouse
+    }
 }
