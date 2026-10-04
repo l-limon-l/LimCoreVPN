@@ -137,6 +137,8 @@ Page {
                 required property var model
                 required property int index
                 width: listView.width
+                // A header's card reaches down under its servers.
+                z: model.kind === "header" ? 0 : 1
                 sourceComponent: model.kind === "header" ? headerComponent : serverComponent
 
                 Component {

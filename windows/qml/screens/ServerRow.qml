@@ -18,13 +18,20 @@ Item {
     height: entry.folded ? (entry.last ? 15 : 0) : 54 + (entry.last ? 16 : 1)
     Behavior on height {
         NumberAnimation {
+            id: fold
             duration: 300
             easing.type: Easing.InOutCubic
             onRunningChanged: if (!running && row.entry.folded) Qt.callLater(App.servers.foldFinished, row.entry.groupId)
         }
     }
     opacity: entry.folded ? 0 : 1
-    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
+    // The content shows once the card has mostly stretched, and goes first when it shrinks.
+    Behavior on opacity {
+        SequentialAnimation {
+            PauseAnimation { duration: row.entry.folded ? 0 : 150 }
+            NumberAnimation { duration: row.entry.folded ? 110 : 180; easing.type: Easing.InOutQuad }
+        }
+    }
     clip: true
 
     // A row of the subscription's card under its header: the last one rounds it off, a line between rows.
@@ -32,7 +39,8 @@ Item {
         id: body
         width: parent.width
         height: 54
-        color: row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover : Theme.tile
+        color: row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover
+             : fold.running || row.entry.folded ? "transparent" : Theme.tile
         bottomLeftRadius: row.entry.last ? Theme.cardRadius : 0
         bottomRightRadius: bottomLeftRadius
         Behavior on color { ColorAnimation { duration: row.selected ? 260 : 140 } }
