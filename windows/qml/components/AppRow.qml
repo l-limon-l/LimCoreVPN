@@ -14,7 +14,7 @@ Rectangle {
 
     width: parent ? parent.width : 0
     implicitHeight: 52
-    color: mouse.containsMouse ? Theme.surfaceContainerHigh : Theme.surfaceContainer
+    color: mouse.containsMouse ? Theme.tileHover : Theme.tile
     Behavior on color { ColorAnimation { duration: 160 } }
 
     MouseArea {

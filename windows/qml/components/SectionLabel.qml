@@ -2,16 +2,17 @@ import QtQuick
 import QtQuick.Layouts
 import LimCore
 
-// A group's title above it; [trailing] sits at its right end.
+// A category's title above its card; [trailing] sits at its right end.
 Item {
     id: root
     property string text
     default property alias trailing: trailingRow.data
     width: parent ? parent.width : 0
-    implicitHeight: 44
+    implicitHeight: 50
 
     LText {
         anchors.left: parent.left
+        anchors.leftMargin: 4
         anchors.right: trailingRow.left
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 8

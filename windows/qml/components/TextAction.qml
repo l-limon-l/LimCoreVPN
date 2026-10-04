@@ -8,7 +8,7 @@ Rectangle {
     signal clicked()
     implicitWidth: label.implicitWidth + 24
     implicitHeight: 34
-    radius: 6
+    radius: height / 2
     color: mouse.containsMouse ? Theme.alpha(Theme.ink, 0.06) : "transparent"
     LText {
         id: label

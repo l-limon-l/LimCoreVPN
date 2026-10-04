@@ -65,8 +65,7 @@ Page {
             anchors.rightMargin: 6
             height: parent.height
             radius: Theme.cardRadius
-            color: Theme.surfaceContainer
-            border.color: Theme.alpha(Theme.outlineVariant, 0.6)
+            color: Theme.tile
             clip: true
             Flickable {
                 anchors.fill: parent
@@ -165,8 +164,7 @@ Page {
         width: parent.width
         height: parent.height - 28 - 8 - 42 - 10 - 20
         radius: Theme.cardRadius
-        color: Theme.surfaceContainerLowest
-        border.color: Theme.outlineVariant
+        color: Theme.tile
         clip: true
 
         LText {

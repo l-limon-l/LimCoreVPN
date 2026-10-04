@@ -28,23 +28,64 @@ void ServerListModel::setFilter(const QString &filter)
 void ServerListModel::toggleGroup(const QString &groupId)
 {
     if (!m_settings.flag(QStringLiteral("subscriptions_collapse"))) return;
-    if (!m_collapsed.remove(groupId)) m_collapsed.insert(groupId);
+    setOpen(groupId, isClosed(groupId));
+}
+
+void ServerListModel::toggleAll()
+{
+    QStringList groups;
+    for (const auto &s : m_repository.data().subscriptions) groups << s.id;
+    groups << ManualGroup;
+    bool anyClosed = false;
+    for (const QString &id : groups) anyClosed = anyClosed || isClosed(id);
+    for (const QString &id : groups)
+        if (isClosed(id) == anyClosed) setOpen(id, anyClosed);
+}
+
+// The rows report when they've folded; this is for rows the list hasn't made (scrolled away).
+static constexpr int FoldFallbackMs = 1500;
+
+void ServerListModel::setOpen(const QString &groupId, bool open)
+{
+    if (!open) {
+        // Fold the rows away, then drop them (they have no height by then, nothing moves).
+        m_closing.insert(groupId);
+        m_folded.insert(groupId);
+        foldedChanged();
+        QTimer::singleShot(FoldFallbackMs, this, [this, groupId] { foldFinished(groupId); });
+        return;
+    }
+    if (m_closing.remove(groupId)) {
+        // Still folding: unfold the same rows.
+        m_folded.remove(groupId);
+        foldedChanged();
+        return;
+    }
+    // Insert the rows folded, and unfold them once the list has made them.
+    m_collapsed.remove(groupId);
+    emit collapsedChanged();
+    m_folded.insert(groupId);
+    m_animate = true;
+    rebuild();
+    QTimer::singleShot(30, this, [this, groupId] {
+        if (m_closing.contains(groupId) || !m_folded.remove(groupId)) return;
+        foldedChanged();
+    });
+}
+
+void ServerListModel::foldFinished(const QString &groupId)
+{
+    if (!m_closing.remove(groupId)) return;  // done already, or opened again meanwhile
+    m_folded.remove(groupId);
+    m_collapsed.insert(groupId);
     emit collapsedChanged();
     m_animate = true;
     rebuild();
 }
 
-void ServerListModel::toggleAll()
+void ServerListModel::foldedChanged()
 {
-    if (!m_collapsed.isEmpty()) {
-        m_collapsed.clear();
-    } else {
-        for (const auto &s : m_repository.data().subscriptions) m_collapsed.insert(s.id);
-        m_collapsed.insert(ManualGroup);
-    }
-    emit collapsedChanged();
-    m_animate = true;
-    rebuild();
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {FoldedRole, CollapsedRole});
 }
 
 QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
@@ -224,6 +265,8 @@ QVariant ServerListModel::data(const QModelIndex &index, int role) const
     case AnnounceRole: return s ? s->announce : QString();
     case CountRole: return row.count;
     case CollapsedRole: return row.collapsed;
+    // Headers: closed or closing; rows: folded to no height.
+    case FoldedRole: return row.header ? row.collapsed || m_closing.contains(row.groupId) : m_folded.contains(row.groupId);
     case IsSubscriptionRole: return s != nullptr;
     case UrlHiddenRole: return s && s->encrypted;
     case HasRowsRole: return row.hasRows;
@@ -265,6 +308,7 @@ QHash<int, QByteArray> ServerListModel::roleNames() const
         {AnnounceRole, "announce"},
         {CountRole, "count"},
         {CollapsedRole, "collapsed"},
+        {FoldedRole, "folded"},
         {IsSubscriptionRole, "isSubscription"},
         {UrlHiddenRole, "urlHidden"},
         {HasRowsRole, "hasRows"},

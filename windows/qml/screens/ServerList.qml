@@ -94,12 +94,12 @@ Page {
 
     Item {
         width: parent.width
-        height: parent.height - tools.height - 12
+        // Ends short of the panel's edge, so the cards scroll out above its rounded bottom.
+        height: parent.height - tools.height - 12 - 14
 
         ListView {
             id: listView
             anchors.fill: parent
-            anchors.rightMargin: 10
             visible: !App.servers.empty
             model: App.servers
             clip: true
@@ -112,35 +112,24 @@ Page {
             }
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: 600
-            // Opening and closing a subscription: its servers fade and slide out from under the
-            // header, the cards below glide up or down to make room.
-            add: Transition {
-                ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
-                    NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 260; easing.type: Easing.OutCubic }
-                }
-            }
-            remove: Transition {
-                ParallelAnimation {
-                    NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.OutCubic }
-                    NumberAnimation { property: "scale"; to: 0.97; duration: 160; easing.type: Easing.OutCubic }
-                }
-            }
+            // Opening and closing a subscription is its rows' height (ServerRow): they arrive and
+            // leave folded, so the list itself only moves what other changes displace.
             displaced: Transition {
-                NumberAnimation { property: "y"; duration: 280; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "opacity"; to: 1; duration: 120 }
-                NumberAnimation { property: "scale"; to: 1; duration: 120 }
+                NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic }
             }
+            // At the panel's edge, beside the cards; shown while scrolling or pointed at.
             ScrollBar.vertical: ScrollBar {
                 parent: listView.parent
                 anchors.right: parent.right
+                anchors.rightMargin: -22
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
                 contentItem: Rectangle {
                     implicitWidth: 4
                     radius: 2
-                    color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.18)
+                    color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
+                    opacity: parent.active || parent.hovered ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 250 } }
                 }
             }
             delegate: Loader {

@@ -11,7 +11,7 @@ Rectangle {
 
     implicitWidth: Math.max(120, label.implicitWidth + (icon.length ? 24 : 0) + 44)
     implicitHeight: Theme.buttonHeight
-    radius: 8
+    radius: height / 2
     color: !enabled ? Theme.alpha(Theme.ink, 0.12) : mouse.pressed ? Qt.darker(Theme.primary, 1.15) : mouse.containsMouse ? Qt.darker(Theme.primary, 1.07) : Theme.primary
     Behavior on color { ColorAnimation { duration: 120 } }
     scale: mouse.pressed ? 0.97 : 1

@@ -61,10 +61,12 @@ Item {
         anchors.top: header.bottom
         anchors.topMargin: 14
         anchors.bottom: parent.bottom
+        // Content scrolls out short of the panel's rounded edge.
+        anchors.bottomMargin: page.scroll ? 14 : 0
         anchors.left: parent.left
         anchors.right: parent.right
         contentWidth: width
-        contentHeight: page.scroll ? column.implicitHeight + 24 : height
+        contentHeight: page.scroll ? column.implicitHeight + 10 : height
         interactive: page.scroll
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -73,7 +75,10 @@ Item {
             contentItem: Rectangle {
                 implicitWidth: 4
                 radius: 2
-                color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.18)
+                color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
+                // Shown while scrolling or pointed at.
+                opacity: parent.active || parent.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 250 } }
             }
         }
 

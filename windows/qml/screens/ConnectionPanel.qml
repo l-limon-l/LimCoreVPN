@@ -12,11 +12,8 @@ Rectangle {
     readonly property string error: connection.error
     readonly property bool needsService: error === "needs-service" || error === "service-outdated"
 
-    gradient: Gradient {
-        orientation: Gradient.Vertical
-        GradientStop { position: 0; color: Theme.surfaceContainerLow }
-        GradientStop { position: 1; color: Theme.surfaceContainerLowest }
-    }
+    radius: Theme.panelRadius
+    color: Theme.panel
 
     TransportDropdown {
         anchors.top: parent.top
@@ -124,13 +121,19 @@ Rectangle {
         }
     }
 
-    // Happ: the selected server's flag and name above the ping button.
+    // Happ: the selected server's flag and name above the ping button, on a tile.
+    Rectangle {
+        anchors.fill: selectedBox
+        anchors.margins: -16
+        radius: Theme.tileRadius
+        color: Theme.tile
+    }
     Column {
         id: selectedBox
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
+        anchors.bottomMargin: 28
         anchors.horizontalCenter: parent.horizontalCenter
-        width: parent.width - 48
+        width: parent.width - 60
         spacing: 10
         readonly property string selected: App.selectedId
         readonly property var pingValue: (App.pingRevision, App.pingOf(selected))

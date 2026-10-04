@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumHeight: 600
     visible: !startHidden
     title: "LimCore"
-    color: Theme.background
+    color: Theme.window
     font.family: Theme.font
 
     readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
@@ -86,20 +86,33 @@ ApplicationWindow {
         Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 520; easing.type: Easing.OutQuint } }
 
+        // Panels on the window: the rail, then the section (the servers screen brings two).
         NavigationRail {
             id: rail
+            x: Theme.panelGap
             anchors.top: parent.top
             anchors.bottom: parent.bottom
+            anchors.margins: Theme.panelGap
             current: window.section
             onSelected: (s) => window.go(s)
             onAddClicked: addDialog.openAdd()
         }
+        Rectangle {
+            anchors.fill: content
+            visible: window.section !== "servers"
+            radius: Theme.panelRadius
+            color: Theme.panel
+        }
         Item {
             id: content
             anchors.left: rail.right
+            anchors.leftMargin: Theme.panelGap
             anchors.right: parent.right
+            anchors.rightMargin: Theme.panelGap
             anchors.top: parent.top
+            anchors.topMargin: Theme.panelGap
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.panelGap
             clip: true
 
             Loader {

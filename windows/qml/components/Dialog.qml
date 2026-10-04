@@ -20,8 +20,8 @@ Popup {
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
     background: Rectangle {
-        radius: 12
-        color: Theme.surfaceContainer
+        radius: 28
+        color: Theme.panel
         border.color: Theme.outlineVariant
         border.width: 1
     }

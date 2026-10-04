@@ -2,8 +2,9 @@ import QtQuick
 import LimCore
 import "../Format.js" as Format
 
-// A subscription card's header, as in Happ: the arrow that collapses it, the title, when it was
-// updated, update / ping / menu buttons, then the traffic band and the provider's note.
+// The top of a subscription's card, its servers following below, as in Happ: the arrow that
+// collapses it, the title, when it was updated, update / ping / menu buttons, the traffic band
+// and the provider's note.
 Item {
     id: header
     required property var entry
@@ -14,7 +15,10 @@ Item {
     readonly property bool hasBand: isSubscription && (entry.used > 0 || entry.total > 0 || entry.expire > 0 || entry.supportUrl.length > 0)
 
     width: parent ? parent.width : 0
-    height: card.height + (entry.hasRows ? 0 : 12)
+    // Its servers show under it: false as soon as they start folding away.
+    readonly property bool open: entry.hasRows && !entry.folded
+    height: card.height + (open ? 1 : 16)
+    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
 
     // "Just updated": the refresh arrows become a tick for a moment.
     property bool wasRefreshing: false
@@ -28,11 +32,13 @@ Item {
         id: card
         width: parent.width
         height: column.implicitHeight
-        color: Theme.surfaceContainer
+        color: Theme.tile
         topLeftRadius: Theme.cardRadius
         topRightRadius: Theme.cardRadius
-        bottomLeftRadius: header.entry.hasRows ? 0 : Theme.cardRadius
-        bottomRightRadius: header.entry.hasRows ? 0 : Theme.cardRadius
+        // The card's bottom rounds off as its servers fold away (and squares as they unfold).
+        bottomLeftRadius: header.open ? 0 : Theme.cardRadius
+        bottomRightRadius: bottomLeftRadius
+        Behavior on bottomLeftRadius { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
         clip: true
 
         Column {
@@ -49,7 +55,7 @@ Item {
                     x: 8
                     anchors.verticalCenter: parent.verticalCenter
                     iconSize: 16
-                    icon: header.entry.collapsed ? "ChevronRight" : "ChevronDown"
+                    icon: header.entry.folded ? "ChevronRight" : "ChevronDown"
                     tooltip: Theme.tr("Свернуть", "Collapse")
                     onClicked: App.servers.toggleGroup(header.groupId)
                 }
@@ -210,8 +216,8 @@ Item {
             Rectangle {
                 visible: header.hasBand
                 width: parent.width
-                height: 26
-                color: Theme.surfaceContainerLow
+                height: 30
+                color: "transparent"
 
                 Rectangle {
                     id: bar
@@ -220,9 +226,7 @@ Item {
                     width: (parent.width - 44) * 0.53
                     height: 18
                     radius: 9
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Theme.alpha(Theme.ink, 0.55)
+                    color: Theme.alpha(Theme.ink, 0.07)
                     clip: true
                     Rectangle {
                         x: 1; y: 1
@@ -285,8 +289,7 @@ Item {
                 visible: header.isSubscription && header.entry.announce.length > 0
                 width: parent.width
                 height: visible ? announce.implicitHeight + 8 : 0
-                color: Theme.surfaceContainerLow
-                Rectangle { width: parent.width; height: 1; color: Theme.alpha(Theme.outlineVariant, 0.8) }
+                color: "transparent"
                 LText {
                     id: announce
                     anchors.centerIn: parent
@@ -298,14 +301,13 @@ Item {
                     font.pixelSize: 11
                 }
             }
+            Item { width: 1; height: header.hasBand ? 6 : 0 }
         }
     }
-    Rectangle {
-        visible: header.entry.hasRows
-        anchors.bottom: card.bottom
-        width: parent.width
-        height: 1
-        color: Theme.alpha(Theme.outlineVariant, 0.6)
+
+    RowDivider {
+        visible: header.open
+        anchors.top: card.bottom
     }
 
     component Notice: Item {

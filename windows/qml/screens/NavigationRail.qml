@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import LimCore
 
-// Happ's side panel: icons only, or icons with labels once the arrow at the top unfolds it
-// (the arrow then turns to point back). One highlight glides between the items; its edge bar
-// stretches toward where it's going and pulls its tail after it.
+// Happ's side panel, a rounded panel: icons only, or icons with labels once the arrow at the top
+// unfolds it (the arrow then turns to point back). One highlight tile glides between the items:
+// it stretches toward where it's going and pulls its tail after it.
 Rectangle {
     id: rail
     property string current
@@ -14,7 +14,8 @@ Rectangle {
     signal addClicked()
 
     width: expanded ? 190 : 64
-    color: Theme.surfaceContainerLow
+    radius: Theme.panelRadius
+    color: Theme.panel
     Behavior on width { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.3 } }
 
     // Where each section's item sits inside the rail.
@@ -29,23 +30,19 @@ Rectangle {
         const top = itemTop(current)
         if (Math.abs(top - targetTop) < 0.5) return
         targetTop = top
-        const center = top + itemHeight / 2
         if (!animated) {
             move.stop()
             progress = 1
-            tileFrom = tileTo = top + 3
-            topFrom = topTo = center - 9
-            bottomFrom = bottomTo = center + 9
+            topFrom = topTo = top + 3
+            bottomFrom = bottomTo = top + itemHeight - 3
             return
         }
         // Start from wherever the highlight is now, even halfway through a move.
-        tileFrom = tile.y
         topFrom = barTop
         bottomFrom = barBottom
-        tileTo = top + 3
-        topTo = center - 9
-        bottomTo = center + 9
-        down = center > (barTop + barBottom) / 2
+        topTo = top + 3
+        bottomTo = top + itemHeight - 3
+        down = topTo > topFrom
         progress = 0
         move.restart()
     }
@@ -57,8 +54,6 @@ Rectangle {
     // One clock for the whole move, so the tile and both ends of the bar always agree.
     property real progress: 1
     property bool down: true
-    property real tileFrom: 0
-    property real tileTo: 0
     property real topFrom: 0
     property real topTo: 0
     property real bottomFrom: 0
@@ -71,24 +66,14 @@ Rectangle {
     readonly property real barTop: topFrom + (topTo - topFrom) * (down ? trailEase : leadEase)
     readonly property real barBottom: bottomFrom + (bottomTo - bottomFrom) * (down ? leadEase : trailEase)
 
-    // The selection: a dark tile gliding to the chosen item.
-    Rectangle {
-        id: tile
-        x: 8
-        width: rail.width - 16
-        height: rail.itemHeight - 6
-        radius: 8
-        color: Theme.surfaceContainerLowest
-        y: rail.tileFrom + (rail.tileTo - rail.tileFrom) * rail.ease(rail.progress / 0.85)
-    }
-    // The accent bar: stretches toward the new item and pulls its tail after it.
+    // The selection: a filled tile that stretches toward the chosen item.
     Rectangle {
         x: 8
         y: rail.barTop
-        width: 3
+        width: rail.width - 16
         height: Math.max(0, rail.barBottom - rail.barTop)
-        radius: 2
-        color: Theme.primary
+        radius: 14
+        color: Theme.tileSelected
     }
 
     Column {
@@ -142,7 +127,7 @@ Rectangle {
             anchors.fill: parent
             anchors.topMargin: 3
             anchors.bottomMargin: 3
-            radius: 8
+            radius: 14
             color: mouse.containsMouse && !item.active ? Theme.alpha(Theme.ink, 0.06) : "transparent"
             Behavior on color { ColorAnimation { duration: 160 } }
         }

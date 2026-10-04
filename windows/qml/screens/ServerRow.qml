@@ -13,15 +13,27 @@ Item {
     readonly property int ping: measured ? pingValue : -1
 
     width: parent ? parent.width : 0
-    height: 52 + (entry.last ? 12 : 1)
+    // Opening and closing the subscription: the rows unfold from and fold into its header.
+    height: entry.folded ? 0 : 54 + (entry.last ? 16 : 1)
+    Behavior on height {
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.InOutCubic
+            onRunningChanged: if (!running && row.entry.folded) Qt.callLater(App.servers.foldFinished, row.entry.groupId)
+        }
+    }
+    opacity: entry.folded ? 0 : 1
+    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
+    clip: true
 
+    // A row of the subscription's card under its header: the last one rounds it off, a line between rows.
     Rectangle {
         id: body
         width: parent.width
-        height: 52
-        color: row.selected ? Theme.surfaceContainerHighest : mouse.containsMouse ? Theme.surfaceContainerHigh : Theme.surfaceContainer
+        height: 54
+        color: row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover : Theme.tile
         bottomLeftRadius: row.entry.last ? Theme.cardRadius : 0
-        bottomRightRadius: row.entry.last ? Theme.cardRadius : 0
+        bottomRightRadius: bottomLeftRadius
         Behavior on color { ColorAnimation { duration: row.selected ? 260 : 140 } }
 
         MouseArea {
@@ -40,19 +52,9 @@ Item {
                 }
             }
         }
-        // Happ marks the chosen server with a bar along its left edge; it grows from the middle.
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 3
-            height: 44
-            color: Theme.primary
-            transform: Scale { origin.y: 22; yScale: row.selected ? 1 : 0; Behavior on yScale { SpringAnimation { spring: 5; damping: 0.3; epsilon: 0.01 } } }
-            opacity: row.selected ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
-        }
         FlagBadge {
             id: flag
-            x: 12
+            x: 16
             anchors.verticalCenter: parent.verticalCenter
             code: row.entry.flag
             size: 22
@@ -173,11 +175,8 @@ Item {
             }
         }
     }
-    Rectangle {
+    RowDivider {
         visible: !row.entry.last
         anchors.top: body.bottom
-        width: parent.width
-        height: 1
-        color: Qt.tint(Theme.surfaceContainer, Theme.alpha(Theme.outlineVariant, 0.6))
     }
 }

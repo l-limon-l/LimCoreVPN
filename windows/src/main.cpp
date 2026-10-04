@@ -30,7 +30,7 @@ void selfTestMessages(QtMsgType type, const QMessageLogContext &context, const Q
     if (g_previousHandler) g_previousHandler(type, context, message);
 }
 
-/** The self-test works on a scratch copy of the user's data, so nothing real changes. */
+/** The self-test and the grab work on a scratch copy of the user's data, so nothing real changes. */
 void useScratchData()
 {
     const QString real = AppPaths::dataDir();
@@ -66,11 +66,11 @@ int main(int argc, char *argv[])
     const QString selfTest = qEnvironmentVariable("LIMCORE_SELFTEST");
     QStringList forwarded = args;
     forwarded.removeAll(WindowsSystem::AutostartArg);
-    if (selfTest.isEmpty() && SingleInstance::forwardToRunning(forwarded)) return 0;
-    if (!selfTest.isEmpty()) {
-        useScratchData();
-        g_previousHandler = qInstallMessageHandler(selfTestMessages);
-    }
+    // The self-test and the screen grab run beside an open LimCore, on a copy of its data.
+    const bool checking = !selfTest.isEmpty() || !qEnvironmentVariableIsEmpty("LIMCORE_GRAB");
+    if (!checking && SingleInstance::forwardToRunning(forwarded)) return 0;
+    if (checking) useScratchData();
+    if (!selfTest.isEmpty()) g_previousHandler = qInstallMessageHandler(selfTestMessages);
 
     applyStartupSettings();
     QApplication app(argc, argv);
@@ -86,7 +86,7 @@ int main(int argc, char *argv[])
     Tray tray;
     controller.setTestMode(!selfTest.isEmpty());
     SingleInstance instance;
-    if (selfTest.isEmpty()) instance.listen();
+    if (!checking) instance.listen();
 
     auto handleArgs = [&controller](const QStringList &list) {
         bool handled = false;
