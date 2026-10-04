@@ -18,9 +18,7 @@ import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionDefaults
 import com.limcore.vpn.parser.SubscriptionMeta
 import com.limcore.vpn.vpn.Ipv4Routes
-import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
-import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.data.SubscriptionFetcher
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.TrafficStats
@@ -113,6 +111,7 @@ fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
     if (!profile.hasGeoFiles) return
     scope.launch {
         runCatching { GeoFiles.download(this@fetchGeoFiles, profile, settings.geoUserAgent.value) }
+            .onSuccess { if (routingFor(repository.selectedProfile)?.id == profile.id) VpnController.reconnect() }
             .onFailure { AppLog.e("geo files of ${profile.name}", it) }
     }
 }
@@ -129,7 +128,8 @@ private fun LimCoreApp.migrateBypassLan() {
 private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta, firstDownload: Boolean) {
     // Like Happ, app-wide settings from a provider are taken when the subscription is added;
     // later updates don't override what the user changed since.
-    var tunnelChanged = firstDownload && ProviderHeaders.applyAppSettings(settings, meta.headers)
+    // Changed settings restart a running connection on their own (AppSettings.connectionOptions).
+    if (firstDownload) ProviderHeaders.applyAppSettings(settings, meta.headers)
     val routing = meta.routing?.let { RoutingProfile.import(it.substringAfter("routing/onadd/", it)) }
     if (routing != null) {
         val state = settings.routing.value
@@ -138,17 +138,11 @@ private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: Su
         if (same != profile) {
             settings.routing.set(state.copy(profiles = state.profiles.filterNot { it.id == profile.id } + profile))
             fetchGeoFiles(profile)
-            tunnelChanged = true
         }
         if (subscription.routingProfileId != profile.id) {
             repository.updateSubscription(subscription.id) { it.copy(routingProfileId = profile.id) }
-            tunnelChanged = true
+            if (repository.selectedProfile?.subscriptionId == subscription.id) VpnController.reconnect()
         }
-    }
-    if (tunnelChanged && VpnController.statusFlow.value.state == VpnState.CONNECTED) {
-        AppLog.i("provider settings changed, reconnecting")
-        // Can be refused while the app is in the background; the change then applies on the next connect.
-        runCatching { LimVpnService.start(this) }.onFailure { AppLog.e("reconnect", it) }
     }
 }
 

@@ -57,16 +57,13 @@ object ProviderHeaders {
     /**
      * App-wide settings a provider may set (ping display and type, fragmentation, noise,
      * mux, tunnel, autostart, per-app proxy, excluded routes, auto update, inbound authorization).
-     * Returns true if something changed that a running tunnel should pick up.
      */
-    fun applyAppSettings(settings: AppSettings, headers: Map<String, String>): Boolean {
+    fun applyAppSettings(settings: AppSettings, headers: Map<String, String>) {
         fun text(name: String) = headers[name]?.trim()?.takeIf { it.isNotEmpty() }
         fun bool(name: String) = headers[name]?.let(SubscriptionParser::flag)
-        var tunnelChanged = false
-        fun <T> AppSettings.Pref<T>.update(value: T?, affectsTunnel: Boolean = false) {
+        fun <T> AppSettings.Pref<T>.update(value: T?) {
             if (value == null || value == this.value) return
             set(value)
-            if (affectsTunnel) tunnelChanged = true
         }
 
         // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
@@ -91,7 +88,7 @@ object ProviderHeaders {
         settings.pingUrl.update(text("check-url-via-proxy")?.takeIf { it.startsWith("http") })
         settings.subscriptionAutoUpdate.update(bool("subscription-auto-update-enable"))
         settings.autostart.update(bool("app-auto-start"))
-        settings.xrayTun.update(bool("xray-tun-enable"), affectsTunnel = true)
+        settings.xrayTun.update(bool("xray-tun-enable"))
         settings.geoUserAgent.update(text("user-agent-geo-files")?.takeIf { it in GeoFiles.USER_AGENTS })
         fun auth(name: String) = when (text(name)?.lowercase()) {
             "auto" -> InboundAuth.AUTO
@@ -100,16 +97,16 @@ object ProviderHeaders {
             "disable" -> InboundAuth.DISABLED
             else -> null
         }
-        settings.socksAuth.update(auth("socks-auth-mode"), affectsTunnel = true)
-        settings.socksUser.update(text("socks-auth-user"), affectsTunnel = true)
-        settings.socksPassword.update(text("socks-auth-password"), affectsTunnel = true)
-        settings.httpAuth.update(auth("http-auth-mode"), affectsTunnel = true)
-        settings.httpUser.update(text("http-auth-user"), affectsTunnel = true)
-        settings.httpPassword.update(text("http-auth-password"), affectsTunnel = true)
-        settings.localHttp.update(bool("inbound-http-enable"), affectsTunnel = true)
-        settings.dnsFromJson.update(bool("dns-from-json-enable"), affectsTunnel = true)
-        settings.sniffing.update(bool("sniffing-enable"), affectsTunnel = true)
-        settings.resolveServer.update(bool("server-address-resolve-enable"), affectsTunnel = true)
+        settings.socksAuth.update(auth("socks-auth-mode"))
+        settings.socksUser.update(text("socks-auth-user"))
+        settings.socksPassword.update(text("socks-auth-password"))
+        settings.httpAuth.update(auth("http-auth-mode"))
+        settings.httpUser.update(text("http-auth-user"))
+        settings.httpPassword.update(text("http-auth-password"))
+        settings.localHttp.update(bool("inbound-http-enable"))
+        settings.dnsFromJson.update(bool("dns-from-json-enable"))
+        settings.sniffing.update(bool("sniffing-enable"))
+        settings.resolveServer.update(bool("server-address-resolve-enable"))
         settings.resolveDnsDomain.update(text("server-address-resolve-dns-domain")?.takeIf { it.startsWith("https://") })
         settings.resolveDnsIp.update(text("server-address-resolve-dns-ip"))
         val mux = settings.mux.value
@@ -120,7 +117,6 @@ object ProviderHeaders {
                 xudpConcurrency = text("mux-xudp-connections")?.toIntOrNull()?.coerceIn(-1, 1024) ?: mux.xudpConcurrency,
                 xudpProxyUDP443 = text("mux-quic")?.lowercase()?.takeIf { it in MuxSettings.QUIC_MODES } ?: mux.xudpProxyUDP443,
             ),
-            affectsTunnel = true,
         )
 
         val fragment = settings.fragment.value
@@ -135,7 +131,7 @@ object ProviderHeaders {
             noisePacket = text("noises-packet") ?: text("noises-rand") ?: fragment.noisePacket,
             noiseDelay = text("noises-delay") ?: fragment.noiseDelay,
         )
-        settings.fragment.update(newFragment, affectsTunnel = true)
+        settings.fragment.update(newFragment)
 
         settings.perAppMode.update(
             when (text("per-app-proxy-mode")) {
@@ -144,16 +140,14 @@ object ProviderHeaders {
                 "bypass" -> PerAppMode.BYPASS
                 else -> null
             },
-            affectsTunnel = true,
         )
         fun packages(name: String) = text(name)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         val packages = packages("per-app-proxy-list-set") ?: packages("per-app-proxy-list")?.let { settings.perAppPackages.value + it }
-        settings.perAppPackages.update(packages, affectsTunnel = true)
+        settings.perAppPackages.update(packages)
 
         fun routes(name: String) = text(name)?.split(',', ' ', '\n')?.map { it.trim() }?.filter { it.isNotEmpty() }
         val current = settings.excludedRoutes.value.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val excluded = routes("exclude-routes-set") ?: routes("exclude-routes")?.let { (current + it).distinct() }
-        settings.excludedRoutes.update(excluded?.joinToString("\n"), affectsTunnel = true)
-        return tunnelChanged
+        settings.excludedRoutes.update(excluded?.joinToString("\n"))
     }
 }
