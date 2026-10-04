@@ -13,7 +13,7 @@ Rectangle {
 
     width: parent ? parent.width : 0
     implicitHeight: Math.max(Theme.rowHeight, texts.implicitHeight + 12)
-    color: mouse.containsMouse && enabled ? Theme.surfaceContainerHigh : Theme.surfaceContainer
+    color: mouse.containsMouse && enabled ? Theme.tileHover : Theme.tile
     Behavior on color { ColorAnimation { duration: 160 } }
 
     MouseArea {

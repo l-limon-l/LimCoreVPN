@@ -26,7 +26,7 @@ Popup {
     }
 
     background: Rectangle {
-        radius: 10
+        radius: 14
         color: Theme.surfaceContainerHigh
         border.color: Theme.outlineVariant
         border.width: 1

@@ -37,6 +37,17 @@ QtObject {
     readonly property color inverseSurface: dark ? "#E6E6E6" : "#303030"
     readonly property color inverseInk: dark ? "#303030" : "#F2F2F2"
 
+    // Material 3 surfaces: the window, rounded panels on it and cards (tiles) inside the panels;
+    // a category is a title above one card of its rows.
+    readonly property color window: dark ? "#0A0A0A" : "#E7E7E7"
+    readonly property color panel: dark ? "#161616" : "#F4F4F4"
+    readonly property color tile: dark ? "#222222" : "#FFFFFF"
+    readonly property color tileHover: dark ? "#2A2A2A" : "#F9F9F9"
+    readonly property color tileSelected: primaryContainer
+    readonly property int panelRadius: 22
+    readonly property int tileRadius: 16
+    readonly property int panelGap: 10
+
     // Delay quality colours: semantic, so they stay readable in a gray theme.
     readonly property color pingGood: dark ? "#81C784" : "#2E7D32"
     readonly property color pingMedium: dark ? "#FFD54F" : "#C77800"
@@ -47,11 +58,11 @@ QtObject {
     // One set of sizes for every screen, so rows, fields and buttons line up.
     readonly property int rowHeight: 48
     readonly property int controlHeight: 32
-    readonly property int controlRadius: 6
+    readonly property int controlRadius: 10
     readonly property int iconButton: 32
     readonly property int iconSize: 18
     readonly property int buttonHeight: 36
-    readonly property int cardRadius: 8
+    readonly property int cardRadius: 20
 
     readonly property string font: "Segoe UI"
     readonly property string mono: "Cascadia Mono, Consolas"

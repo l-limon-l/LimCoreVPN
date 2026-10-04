@@ -10,8 +10,8 @@ Rectangle {
 
     implicitWidth: label.implicitWidth + (icon.length ? 26 : 0) + 36
     implicitHeight: Theme.buttonHeight
-    radius: 8
-    color: mouse.containsMouse ? Theme.surfaceContainerHigh : Theme.surfaceContainer
+    radius: height / 2
+    color: mouse.containsMouse ? Theme.tileHover : Theme.tile
     border.color: Theme.outlineVariant
     border.width: 1
     opacity: enabled ? 1 : 0.5

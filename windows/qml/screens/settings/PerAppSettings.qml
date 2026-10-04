@@ -203,7 +203,7 @@ Page {
             width: parent.width
             height: 380
             radius: Theme.controlRadius
-            color: Theme.surfaceContainer
+            color: "transparent"
             clip: true
             ListView {
                 id: processList

@@ -41,7 +41,7 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(720, parent.width * 0.82)
-    height: Math.min(560, content.implicitHeight + 48)
+    height: Math.min(parent.height - 40, content.implicitHeight + 48)
     modal: true
     focus: true
     padding: 0
@@ -59,9 +59,8 @@ Popup {
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
     background: Rectangle {
-        radius: 12
-        color: Theme.surfaceContainer
-        border.color: Theme.outlineVariant
+        radius: 28
+        color: Theme.panel
     }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 }

@@ -7,12 +7,7 @@ Page {
     title: Theme.tr("О программе", "About")
     readonly property var updater: App.updater
 
-    Rectangle {
-        width: parent.width
-        height: table.implicitHeight
-        radius: Theme.cardRadius
-        color: Theme.surfaceContainer
-        clip: true
+    Group {
         Column {
             id: table
             width: parent.width
@@ -34,7 +29,7 @@ Page {
         width: parent.width
         height: card.implicitHeight + 52
         radius: Theme.cardRadius
-        color: Theme.surfaceContainer
+        color: Theme.tile
         Column {
             id: card
             anchors.centerIn: parent
@@ -118,7 +113,7 @@ Page {
         height: 40
         Rectangle {
             anchors.fill: parent
-            color: rowMouse.containsMouse && aboutRow.clickable ? Theme.surfaceContainerHigh : "transparent"
+            color: rowMouse.containsMouse && aboutRow.clickable ? Theme.tileHover : Theme.tile
         }
         MouseArea {
             id: rowMouse
