@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import LimCore
 
@@ -13,14 +14,9 @@ Page {
     readonly property var apps: (s.per_app_packages || []).slice()
 
     function nameOf(entry) { return entry.indexOf("/") >= 0 ? entry.substring(entry.lastIndexOf("/") + 1) : entry }
-    function store(list) {
-        s.per_app_packages = list
-        App.connection.reconnectIfActive()
-    }
-    function setMode(mode) {
-        s.per_app_mode = mode
-        App.connection.reconnectIfActive()
-    }
+    function nativePath(path) { return path.replace(/\//g, "\\") }
+    function store(list) { s.per_app_packages = list }
+    function setMode(mode) { s.per_app_mode = mode }
     function add(entry) {
         if (!entry || apps.some((a) => a.toLowerCase() === entry.toLowerCase())) return
         store(apps.concat([entry]))
@@ -57,13 +53,21 @@ Page {
         IconButton {
             id: more
             icon: "MoreHorizontal"
-            tooltip: Theme.tr("Добавить", "Add")
-            onClicked: addMenu.open()
+            tooltip: Theme.tr("Ещё", "More")
+            onClicked: moreMenu.toggle()
             AppMenu {
-                id: addMenu
+                id: moreMenu
                 x: more.width - width
-                MenuEntry { text: Theme.tr("Добавить запущенное приложение", "Add a running app"); icon: "Activity"; onTriggered: { addMenu.close(); picker.open() } }
-                MenuEntry { text: Theme.tr("Обзор…", "Browse…"); icon: "FileText"; onTriggered: { addMenu.close(); fileDialog.open() } }
+                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); icon: "Activity"; onTriggered: { moreMenu.close(); picker.open() } }
+                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); icon: "FileText"; onTriggered: { moreMenu.close(); fileDialog.open() } }
+                MenuDivider {}
+                MenuEntry {
+                    text: Theme.tr("Очистить список", "Clear the list")
+                    icon: "Trash"
+                    danger: true
+                    enabled: page.apps.length > 0
+                    onTriggered: { moreMenu.close(); clearConfirm.open() }
+                }
             }
         }
     }
@@ -73,25 +77,52 @@ Page {
             Column {
                 required property string modelData
                 width: parent ? parent.width : 0
-                NavRow {
-                    title: page.nameOf(modelData)
-                    subtitle: modelData.indexOf("/") >= 0 ? modelData : Theme.tr("По имени", "By name")
+                AppRow {
+                    name: page.nameOf(modelData)
+                    path: modelData.indexOf("/") >= 0 ? modelData : ""
+                    subtitle: modelData.indexOf("/") >= 0 ? page.nativePath(modelData) : Theme.tr("По имени", "By name")
                     onClicked: details.openFor(modelData)
                 }
                 RowDivider {}
             }
         }
-        NavRow { title: Theme.tr("Добавить…", "Add…"); onClicked: picker.open() }
+        // Happ's "Добавить…": a menu at the click with the process list and a file dialog.
+        AppRow {
+            id: addRow
+            name: Theme.tr("Добавить…", "Add…")
+            glyph: "SquarePlus"
+            muted: true
+            onClicked: (x) => {
+                addMenu.x = Math.min(x, addRow.width - addMenu.width)
+                addMenu.toggle()
+            }
+            AppMenu {
+                id: addMenu
+                y: addRow.height - 8
+                minWidth: 220
+                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); onTriggered: { addMenu.close(); picker.open() } }
+                MenuDivider {}
+                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); onTriggered: { addMenu.close(); fileDialog.open() } }
+            }
+        }
     }
     Hint {
         text: Theme.tr("«По пути» совпадает с полным путём программы, «По имени» — только с именем файла, где бы он ни лежал. Работает во всех режимах; в режиме системного прокси — только для приложений, которые им пользуются.",
                        "'By path' matches the full path of the program, 'By name' only its file name wherever it is. Works in every mode; with the system proxy only for apps that use it.")
     }
 
+    ConfirmDialog {
+        id: clearConfirm
+        title: Theme.tr("Очистить список?", "Clear the list?")
+        text: Theme.tr("Все выбранные приложения будут удалены из списка.", "Every selected app is removed from the list.")
+        confirmText: Theme.tr("Очистить", "Clear")
+        onConfirmed: page.store([])
+    }
+
     FileDialog {
         id: fileDialog
-        title: Theme.tr("Выберите программу", "Select executable")
-        nameFilters: [Theme.tr("Программы (*.exe)", "Executable files (*.exe)"), Theme.tr("Все файлы (*)", "All files (*)")]
+        title: Theme.tr("Выберите исполняемый файл", "Select an executable")
+        nameFilters: [Theme.tr("Исполняемые файлы (*.exe)", "Executable files (*.exe)"), Theme.tr("Все файлы (*)", "All files (*)")]
         onAccepted: page.add(App.filePath(selectedFile))
     }
 
@@ -145,11 +176,11 @@ Page {
         ]
     }
 
-    // Happ's "Select App": running programs, apps with windows first, then background ones.
+    // Happ's "Select App": every running program by name, with its icon and path.
     Dialog {
         id: picker
-        title: Theme.tr("Выберите приложение", "Select app")
-        cardWidth: 560
+        title: Theme.tr("Выберите приложение", "Select an app")
+        cardWidth: 640
         property var processes: []
         property bool loading: true
         onAboutToShow: {
@@ -157,6 +188,7 @@ Page {
             filter.input.text = ""
             Qt.callLater(() => { processes = App.runningProcesses(); loading = false })
         }
+        onOpened: filter.input.forceActiveFocus()
         readonly property var shown: processes.filter((p) => {
             const q = filter.input.text.trim().toLowerCase()
             return q.length === 0 || p.name.toLowerCase().indexOf(q) >= 0 || p.path.toLowerCase().indexOf(q) >= 0
@@ -164,45 +196,53 @@ Page {
         InlineField {
             id: filter
             width: parent.width
+            implicitHeight: 40
             placeholder: Theme.tr("Поиск по имени или пути…", "Search by name or path…")
         }
-        ListView {
+        Rectangle {
             width: parent.width
-            height: 340
+            height: 380
+            radius: Theme.controlRadius
+            color: Theme.surfaceContainer
             clip: true
-            model: picker.shown.filter((p) => p.app).concat(picker.shown.filter((p) => !p.app))
-            delegate: Column {
-                id: processRow
-                required property var modelData
-                required property int index
-                width: ListView.view.width
-                // Happ's two groups: apps with a window, then background processes.
-                readonly property var previous: index > 0 ? ListView.view.model[index - 1] : null
-                LText {
-                    visible: processRow.index === 0 || (processRow.previous && processRow.previous.app !== processRow.modelData.app)
-                    height: visible ? 30 : 0
-                    verticalAlignment: Text.AlignVCenter
-                    text: processRow.modelData.app ? Theme.tr("Приложения", "Apps") : Theme.tr("Фоновые процессы", "Background processes")
-                    font.weight: Font.DemiBold
-                    color: Theme.inkMuted
-                }
-                NavRow {
-                    title: processRow.modelData.name
-                    subtitle: processRow.modelData.path
-                    onClicked: {
-                        picker.close()
-                        page.add(processRow.modelData.path.length ? processRow.modelData.path : processRow.modelData.name)
+            ListView {
+                id: processList
+                anchors.fill: parent
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: picker.shown
+                ScrollBar.vertical: ScrollBar {
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: 2
+                        color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.18)
                     }
                 }
-            }
-            header: LText {
-                visible: picker.loading || picker.shown.length === 0
-                height: visible ? 40 : 0
-                text: picker.loading ? Theme.tr("Загрузка процессов…", "Loading processes…") : Theme.tr("Подходящих процессов нет", "No matching processes found")
-                color: Theme.inkMuted
-                verticalAlignment: Text.AlignVCenter
+                delegate: Column {
+                    id: processRow
+                    required property var modelData
+                    width: ListView.view.width - 12
+                    AppRow {
+                        name: processRow.modelData.name
+                        path: processRow.modelData.path
+                        subtitle: page.nativePath(processRow.modelData.path)
+                        onClicked: {
+                            picker.close()
+                            page.add(processRow.modelData.path.length ? processRow.modelData.path : processRow.modelData.name)
+                        }
+                    }
+                    RowDivider {}
+                }
+                header: LText {
+                    visible: picker.loading || picker.shown.length === 0
+                    height: visible ? 40 : 0
+                    leftPadding: 16
+                    text: picker.loading ? Theme.tr("Загрузка процессов…", "Loading processes…") : Theme.tr("Подходящих процессов нет", "No matching processes found")
+                    color: Theme.inkMuted
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
-        buttons: [ TextAction { text: Theme.tr("Отмена", "Cancel"); onClicked: picker.close() } ]
+        buttons: [ SecondaryButton { text: Theme.tr("Отмена", "Cancel"); onClicked: picker.close() } ]
     }
 }

@@ -39,7 +39,7 @@ Rectangle {
         anchors.fill: parent
         enabled: box.enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: menu.open()
+        onClicked: menu.toggle()
     }
     AppMenu {
         id: menu

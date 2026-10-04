@@ -13,7 +13,6 @@ Page {
     signal navigate(string route)
     function set(key, value) {
         s[key] = value
-        App.connection.reconnectIfActive()
     }
 
     SectionLabel { text: Theme.tr("Другие настройки", "Other settings") }

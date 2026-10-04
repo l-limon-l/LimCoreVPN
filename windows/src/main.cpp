@@ -1,4 +1,5 @@
 #include "app/AppController.h"
+#include "app/AppIconProvider.h"
 #include "app/SelfTest.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
@@ -101,6 +102,7 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &controller);
+    engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("Tray"), &tray);
     // LIMCORE_GRAB=<folder>: the window walks through its screens and saves a picture of each
     // (checking the interface without a person at the screen).

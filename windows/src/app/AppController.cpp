@@ -24,6 +24,7 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUrl>
 #include <QUuid>
 #include <private/qzipwriter_p.h>
@@ -90,6 +91,11 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     };
     m_connection->serviceOutdated = [this] { return m_service->state() == ServiceManager::State::NeedsUpdate; };
     m_connection->isAdmin = [] { return WindowsSystem::isAdmin(); };
+    // A port, DNS or password being typed is applied once the field loses focus.
+    m_connection->holdReconnect = [] {
+        const QObject *focus = QGuiApplication::focusObject();
+        return focus && (focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit"));
+    };
     m_servers->ping = [this](const QString &id) { return m_pings.contains(id) ? m_pings.value(id).toLongLong() : qint64(-1); };
 
     connect(m_repository.get(), &ProfileRepository::dataChanged, this, [this] {
@@ -105,6 +111,21 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
         if (key.startsWith(QLatin1String("device_"))) emit deviceChanged();
         if (key == QLatin1String("auto_proxy_user") || key == QLatin1String("auto_http_user")) emit autoCredentialsChanged();
+        // Settings that go into the running config: a connection that's up restarts with them.
+        // Routing profiles reconnect on their own, only when the active one changes.
+        static const QSet<QString> restartKeys{
+            QStringLiteral("desktop_tunnel_mode"), QStringLiteral("desktop_bypass_local"), QStringLiteral("desktop_proxy_exceptions"),
+            QStringLiteral("desktop_tun_dns"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
+            QStringLiteral("sniffing"), QStringLiteral("resolve_server"), QStringLiteral("resolve_dns_domain"), QStringLiteral("resolve_dns_ip"),
+            QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("ip_mode"),
+            QStringLiteral("vpn_mtu"), QStringLiteral("vpn_dns"), QStringLiteral("excluded_routes"), QStringLiteral("local_proxy"),
+            QStringLiteral("local_socks_port"), QStringLiteral("socks_auth"), QStringLiteral("local_proxy_user"), QStringLiteral("local_proxy_password"),
+            QStringLiteral("local_http"), QStringLiteral("local_http_port"), QStringLiteral("http_auth"), QStringLiteral("http_user"),
+            QStringLiteral("http_password"), QStringLiteral("allow_lan"),
+        };
+        if (restartKeys.contains(key) || key.startsWith(QLatin1String("fragment_")) || key.startsWith(QLatin1String("noise_"))
+            || key.startsWith(QLatin1String("mux")))
+            m_connection->reconnectIfActive();
     });
 
     m_messageTimer.setSingleShot(true);

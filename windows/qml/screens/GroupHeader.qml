@@ -147,7 +147,7 @@ Item {
                         id: moreButton
                         icon: "MoreHorizontal"
                         tooltip: Theme.tr("Ещё", "More")
-                        onClicked: menu.open()
+                        onClicked: menu.toggle()
                         AppMenu {
                             id: menu
                             x: moreButton.width - width

@@ -77,12 +77,15 @@ public:
     std::function<bool()> serviceOutdated = [] { return false; };
     /** Whether this process may run a TUN itself (it is elevated). */
     std::function<bool()> isAdmin = [] { return false; };
+    /** While true a pending reconnect waits (a setting is being typed in). */
+    std::function<bool()> holdReconnect = [] { return false; };
 
     Q_INVOKABLE void toggle();
     /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
     Q_INVOKABLE void connectSelected();
     Q_INVOKABLE void disconnectNow();
-    /** Applies changed settings or another server if a connection is up. */
+    /** Applies changed settings or another server if a connection is up; a burst of calls
+     *  (several settings changed at once) reconnects once. */
     Q_INVOKABLE void reconnectIfActive();
     Q_INVOKABLE void clearError();
     /** On app exit: the system proxy must not keep pointing at a core that is gone. */
@@ -130,6 +133,7 @@ private:
     std::deque<Step> m_queue;
     bool m_running = false;
 
+    QTimer m_reconnectTimer;
     QTimer m_statsTimer;
     bool m_statsPending = false;
     QStringList m_proxyTags, m_directTags;

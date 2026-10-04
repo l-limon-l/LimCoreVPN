@@ -11,7 +11,6 @@ Page {
     readonly property var s: App.settings
     function set(key, value) {
         App.settings[key] = value
-        App.connection.reconnectIfActive()
     }
 
     SectionLabel { text: Theme.tr("Настройки интерфейса", "Interface") }

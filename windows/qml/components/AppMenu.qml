@@ -16,6 +16,14 @@ Popup {
     margins: 8
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // A press on the button that opened it closes the menu before the button's click arrives;
+    // toggle() then mustn't open it again.
+    property real closedAt: 0
+    onAboutToHide: closedAt = Date.now()
+    function toggle() {
+        if (opened) close()
+        else if (Date.now() - closedAt > 300) open()
+    }
 
     background: Rectangle {
         radius: 10

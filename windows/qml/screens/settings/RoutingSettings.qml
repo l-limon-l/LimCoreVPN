@@ -25,7 +25,7 @@ Page {
             id: more
             icon: "MoreHorizontal"
             tooltip: Theme.tr("Ещё", "More")
-            onClicked: menu.open()
+            onClicked: menu.toggle()
             AppMenu {
                 id: menu
                 x: more.width - width
@@ -86,7 +86,7 @@ Page {
                         id: rowMore
                         icon: "MoreHorizontal"
                         tooltip: Theme.tr("Ещё", "More")
-                        onClicked: rowMenu.open()
+                        onClicked: rowMenu.toggle()
                         AppMenu {
                             id: rowMenu
                             x: rowMore.width - width

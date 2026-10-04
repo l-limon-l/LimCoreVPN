@@ -2,8 +2,8 @@ import QtQuick
 import LimCore
 
 // Happ's transport mode picker: "Прокси" and the TUN provider are switched on and off
-// independently (both on is "Смешанный"), plus "Использовать локальный DNS". The menu stays open
-// while items are toggled.
+// independently (both on is "Смешанный"), plus "Использовать локальный DNS". Picking an item
+// closes the menu; a click on the box opens and closes it.
 Rectangle {
     id: box
     readonly property string mode: App.settings.desktop_tunnel_mode
@@ -51,7 +51,7 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: menu.open()
+        onClicked: menu.toggle()
     }
 
     AppMenu {
@@ -60,7 +60,10 @@ Rectangle {
         MenuEntry {
             text: Theme.tr("Прокси", "Proxy")
             selected: box.setsProxy
-            onTriggered: App.setTunnelMode(box.usesTun, !box.setsProxy)
+            onTriggered: {
+                menu.close()
+                App.setTunnelMode(box.usesTun, !box.setsProxy)
+            }
         }
         LText {
             leftPadding: 23
@@ -72,14 +75,17 @@ Rectangle {
         MenuEntry {
             text: "Xray TUN"
             selected: box.usesTun
-            onTriggered: App.setTunnelMode(!box.usesTun, box.setsProxy)
+            onTriggered: {
+                menu.close()
+                App.setTunnelMode(!box.usesTun, box.setsProxy)
+            }
         }
         MenuEntry {
             text: Theme.tr("Использовать локальный DNS", "Use local DNS")
             selected: App.settings.local_dns
             onTriggered: {
+                menu.close()
                 App.settings.local_dns = !App.settings.local_dns
-                App.connection.reconnectIfActive()
             }
         }
     }

@@ -168,6 +168,12 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
 {
     m_statsTimer.setInterval(1000);
     connect(&m_statsTimer, &QTimer::timeout, this, &ConnectionManager::pollStats);
+    m_reconnectTimer.setSingleShot(true);
+    m_reconnectTimer.setInterval(500);
+    connect(&m_reconnectTimer, &QTimer::timeout, this, [this] {
+        if (holdReconnect()) return m_reconnectTimer.start();
+        if (isUp()) connectSelected();
+    });
 }
 
 void ConnectionManager::setStatus(State state, const QString &name, std::optional<TunnelMode> mode, qint64 since, const QString &error)
@@ -193,12 +199,13 @@ void ConnectionManager::connectSelected()
 
 void ConnectionManager::disconnectNow()
 {
+    m_reconnectTimer.stop();
     enqueue([this](auto finished) { disconnectStep(finished); });
 }
 
 void ConnectionManager::reconnectIfActive()
 {
-    if (isUp()) connectSelected();
+    if (isUp()) m_reconnectTimer.start();
 }
 
 void ConnectionManager::clearError()

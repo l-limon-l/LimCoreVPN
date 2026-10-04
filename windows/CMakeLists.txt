@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.1.0 LANGUAGES CXX)
+project(LimCore VERSION 2.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,6 +57,7 @@ include(cmake/CoreFiles.cmake)
 qt_add_executable(LimCore WIN32
     src/main.cpp
     src/app/AppController.h src/app/AppController.cpp
+    src/app/AppIconProvider.h src/app/AppIconProvider.cpp
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
     src/app/SelfTest.h src/app/SelfTest.cpp
@@ -87,6 +88,7 @@ qt_add_qml_module(LimCore
         qml/components/Hint.qml
         qml/components/SettingRow.qml
         qml/components/NavRow.qml
+        qml/components/AppRow.qml
         qml/components/SwitchRow.qml
         qml/components/LSwitch.qml
         qml/components/DropdownRow.qml
