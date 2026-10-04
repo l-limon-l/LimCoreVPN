@@ -16,20 +16,24 @@ Item {
     // Opening and closing the subscription: the rows unfold from and fold into its header.
     // Folded, the last row keeps the gap after the card (the header has it once the rows leave).
     height: entry.folded ? (entry.last ? 15 : 0) : 54 + (entry.last ? 16 : 1)
+    // Closing waits for the chosen server's highlight to fade first.
     Behavior on height {
-        NumberAnimation {
+        SequentialAnimation {
             id: fold
-            duration: 300
-            easing.type: Easing.InOutCubic
+            PauseAnimation { duration: row.entry.folded ? 160 : 0 }
+            NumberAnimation { target: row; property: "height"; duration: 300; easing.type: Easing.InOutCubic }
             onRunningChanged: if (!running && row.entry.folded) Qt.callLater(App.servers.foldFinished, row.entry.groupId)
         }
     }
+    // Unfolded and done moving: only then the row shows its own tile and highlight.
+    readonly property bool settled: !entry.folded && !fold.running
     opacity: entry.folded ? 0 : 1
-    // The content shows once the card has mostly stretched, and goes first when it shrinks.
+    // Opening, the content shows as the card stretches; closing, it stays while the chosen
+    // server's highlight fades and goes with the shrinking card.
     Behavior on opacity {
         SequentialAnimation {
-            PauseAnimation { duration: row.entry.folded ? 0 : 150 }
-            NumberAnimation { duration: row.entry.folded ? 110 : 180; easing.type: Easing.InOutQuad }
+            PauseAnimation { duration: row.entry.folded ? 160 : 150 }
+            NumberAnimation { target: row; property: "opacity"; duration: row.entry.folded ? 300 : 180; easing.type: Easing.InOutQuad }
         }
     }
     clip: true
@@ -39,11 +43,10 @@ Item {
         id: body
         width: parent.width
         height: 54
-        color: row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover
-             : fold.running || row.entry.folded ? "transparent" : Theme.tile
+        color: !row.settled ? Theme.alpha(Theme.tile, 0) : row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover : Theme.tile
         bottomLeftRadius: row.entry.last ? Theme.cardRadius : 0
         bottomRightRadius: bottomLeftRadius
-        Behavior on color { ColorAnimation { duration: row.selected ? 260 : 140 } }
+        Behavior on color { ColorAnimation { duration: row.settled && row.selected ? 260 : 160 } }
 
         MouseArea {
             id: mouse
