@@ -89,6 +89,7 @@ qt_add_qml_module(LimCore
         qml/components/SettingRow.qml
         qml/components/NavRow.qml
         qml/components/AppRow.qml
+        qml/components/Tip.qml
         qml/components/SwitchRow.qml
         qml/components/LSwitch.qml
         qml/components/DropdownRow.qml
