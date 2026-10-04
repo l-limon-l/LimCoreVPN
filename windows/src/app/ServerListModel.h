@@ -6,6 +6,7 @@
 #include <QAbstractListModel>
 #include <QSet>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <functional>
 
 namespace limcore {
@@ -42,6 +43,8 @@ public:
         ShownRole,
         CollapsedRole,
         FoldedRole,
+        ProgressRole,
+        SettledRole,
         IsSubscriptionRole,
         UrlHiddenRole,
         HasRowsRole,
@@ -73,8 +76,6 @@ public:
     Q_INVOKABLE void toggleGroup(const QString &groupId);
     /** Collapses every group, or opens them all if any is collapsed. */
     Q_INVOKABLE void toggleAll();
-    /** A closing group's rows have folded away (QML): they leave the list. */
-    Q_INVOKABLE void foldFinished(const QString &groupId);
     /** Rebuilds the rows (data, settings or pings changed). */
     Q_INVOKABLE void rebuild();
 
@@ -111,17 +112,25 @@ private:
     QSet<QString> m_collapsed;
     /** The next rebuild opens or closes groups: rows are inserted and removed, not reset. */
     bool m_animate = false;
-    /** Groups whose rows are in the list but folded to no height: closing (until they're
-     *  dropped) or just inserted for opening (until they unfold). */
-    QSet<QString> m_folded;
-    /** Groups folding away, collapsed once their rows have. */
+    /** Groups closing: their rows are still listed, folding away. */
     QSet<QString> m_closing;
+    /** How far a moving group is open (0..1); absent = at rest (open, or collapsed). The header's
+     *  card and its rows all take their size from this one value, so they can't drift apart. */
+    QHash<QString, double> m_progress;
+    QHash<QString, QVariantAnimation *> m_animations;
+    /** Closing waits for the chosen server's highlight to fade. */
+    QHash<QString, QTimer *> m_pauses;
 
     bool moveTo(const QList<Row> &rows);
     bool isClosed(const QString &groupId) const { return m_collapsed.contains(groupId) || m_closing.contains(groupId); }
-    /** Opens or closes a group: its rows fold to no height (then leave) or arrive folded and unfold. */
+    double progress(const Row &row) const { return m_progress.value(row.groupId, row.collapsed ? 0.0 : 1.0); }
+    bool moving(const QString &groupId) const;
+    /** Opens or closes a group: its rows arrive at no height and unfold, or fold away and leave. */
     void setOpen(const QString &groupId, bool open);
-    void foldedChanged();
+    void animate(const QString &groupId, double to);
+    void foldDone(const QString &groupId);
+    /** The group's header and rows changed their fold. */
+    void groupChanged(const QString &groupId);
 };
 
 }  // namespace limcore

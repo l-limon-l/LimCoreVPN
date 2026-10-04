@@ -13,29 +13,15 @@ Item {
     readonly property int ping: measured ? pingValue : -1
 
     width: parent ? parent.width : 0
-    // Opening and closing the subscription: the rows unfold from and fold into its header.
-    // Folded, the last row keeps the gap after the card (the header has it once the rows leave).
-    height: entry.folded ? (entry.last ? 15 : 0) : 54 + (entry.last ? 16 : 1)
-    // Closing waits for the chosen server's highlight to fade first.
-    Behavior on height {
-        SequentialAnimation {
-            id: fold
-            PauseAnimation { duration: row.entry.folded ? 160 : 0 }
-            NumberAnimation { target: row; property: "height"; duration: 300; easing.type: Easing.InOutCubic }
-            onRunningChanged: if (!running && row.entry.folded) Qt.callLater(App.servers.foldFinished, row.entry.groupId)
-        }
-    }
-    // Unfolded and done moving: only then the row shows its own tile and highlight.
-    readonly property bool settled: !entry.folded && !fold.running
-    opacity: entry.folded ? 0 : 1
-    // Opening, the content shows as the card stretches; closing, it stays while the chosen
-    // server's highlight fades and goes with the shrinking card.
-    Behavior on opacity {
-        SequentialAnimation {
-            PauseAnimation { duration: row.entry.folded ? 160 : 150 }
-            NumberAnimation { target: row; property: "opacity"; duration: row.entry.folded ? 300 : 180; easing.type: Easing.InOutQuad }
-        }
-    }
+    // Opening and closing the subscription: the rows unfold from and fold into its header, all
+    // from the group's one progress value. Folded, the last row keeps the gap after the card
+    // (the header has it once the rows leave).
+    readonly property real progress: entry.progress
+    height: progress * 55 + (entry.last ? 15 : 0)
+    // The content shows over the second half of the stretch and goes in the first half of the shrink.
+    opacity: Math.max(0, Math.min(1, progress * 2 - 1))
+    // Open and still: only then the row shows its own tile and the chosen server's highlight.
+    readonly property bool settled: entry.settled
     clip: true
 
     // A row of the subscription's card under its header: the last one rounds it off, a line between rows.

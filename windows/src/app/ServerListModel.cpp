@@ -42,50 +42,105 @@ void ServerListModel::toggleAll()
         if (isClosed(id) == anyClosed) setOpen(id, anyClosed);
 }
 
-// The rows report when they've folded; this is for rows the list hasn't made (scrolled away).
-static constexpr int FoldFallbackMs = 1500;
+// How long a whole fold takes, and how long closing waits for the highlight to fade.
+static constexpr int FoldMs = 300;
+static constexpr int HighlightMs = 160;
+
+bool ServerListModel::moving(const QString &groupId) const
+{
+    const QVariantAnimation *a = m_animations.value(groupId);
+    const QTimer *pause = m_pauses.value(groupId);
+    return (a && a->state() == QAbstractAnimation::Running) || (pause && pause->isActive());
+}
 
 void ServerListModel::setOpen(const QString &groupId, bool open)
 {
+    if (open != isClosed(groupId)) return;
+    QTimer *&pause = m_pauses[groupId];
+    if (!pause) {
+        pause = new QTimer(this);
+        pause->setSingleShot(true);
+        pause->setInterval(HighlightMs);
+        connect(pause, &QTimer::timeout, this, [this, groupId] { animate(groupId, 0); });
+    }
     if (!open) {
-        // Fold the rows away, then drop them (they have no height by then, nothing moves).
+        // At rest the chosen server's highlight fades first; halfway through a move it's already gone.
+        const bool atRest = !moving(groupId);
         m_closing.insert(groupId);
-        m_folded.insert(groupId);
-        foldedChanged();
-        QTimer::singleShot(FoldFallbackMs, this, [this, groupId] { foldFinished(groupId); });
+        if (atRest) {
+            m_progress[groupId] = 1;
+            groupChanged(groupId);
+            pause->start();
+        } else {
+            groupChanged(groupId);
+            animate(groupId, 0);
+        }
         return;
     }
+    pause->stop();
     if (m_closing.remove(groupId)) {
-        // Still folding: unfold the same rows.
-        m_folded.remove(groupId);
-        foldedChanged();
+        // Its rows are still there: unfold them from wherever they are.
+        groupChanged(groupId);
+        animate(groupId, 1);
         return;
     }
-    // Insert the rows folded, and unfold them once the list has made them.
+    // Insert the rows at no height, then unfold them.
     m_collapsed.remove(groupId);
     emit collapsedChanged();
-    m_folded.insert(groupId);
+    m_progress[groupId] = 0;
     m_animate = true;
     rebuild();
-    QTimer::singleShot(30, this, [this, groupId] {
-        if (m_closing.contains(groupId) || !m_folded.remove(groupId)) return;
-        foldedChanged();
-    });
+    animate(groupId, 1);
 }
 
-void ServerListModel::foldFinished(const QString &groupId)
+void ServerListModel::animate(const QString &groupId, double to)
 {
-    if (!m_closing.remove(groupId)) return;  // done already, or opened again meanwhile
-    m_folded.remove(groupId);
-    m_collapsed.insert(groupId);
-    emit collapsedChanged();
-    m_animate = true;
-    rebuild();
+    QVariantAnimation *&a = m_animations[groupId];
+    if (!a) {
+        a = new QVariantAnimation(this);
+        connect(a, &QVariantAnimation::valueChanged, this, [this, groupId](const QVariant &v) {
+            m_progress[groupId] = v.toDouble();
+            groupChanged(groupId);
+        });
+        connect(a, &QVariantAnimation::finished, this, [this, groupId] { foldDone(groupId); });
+    }
+    const double from = m_progress.value(groupId, to > 0.5 ? 0.0 : 1.0);
+    a->stop();
+    a->setStartValue(from);
+    a->setEndValue(to);
+    // A turn halfway carries on from there: shorter, and without easing in again.
+    const bool fromRest = from <= 0.0 || from >= 1.0;
+    a->setEasingCurve(fromRest ? QEasingCurve::InOutCubic : QEasingCurve::OutCubic);
+    a->setDuration(std::max(1, int(FoldMs * std::abs(to - from))));
+    a->start();
 }
 
-void ServerListModel::foldedChanged()
+void ServerListModel::foldDone(const QString &groupId)
 {
-    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {FoldedRole, CollapsedRole});
+    const double to = m_animations.value(groupId)->endValue().toDouble();
+    if (to <= 0.0) {
+        if (!m_closing.remove(groupId)) return;
+        m_progress.remove(groupId);
+        m_collapsed.insert(groupId);
+        emit collapsedChanged();
+        // The rows have no height by now: dropping them moves nothing.
+        m_animate = true;
+        rebuild();
+        return;
+    }
+    m_progress.remove(groupId);
+    groupChanged(groupId);
+}
+
+void ServerListModel::groupChanged(const QString &groupId)
+{
+    int first = -1, last = -1;
+    for (int i = 0; i < m_rows.size(); ++i)
+        if (m_rows[i].groupId == groupId) {
+            if (first < 0) first = i;
+            last = i;
+        }
+    if (first >= 0) emit dataChanged(index(first), index(last), {FoldedRole, CollapsedRole, ProgressRole, SettledRole});
 }
 
 QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
@@ -268,8 +323,11 @@ QVariant ServerListModel::data(const QModelIndex &index, int role) const
     case CountRole: return row.count;
     case ShownRole: return row.shown;
     case CollapsedRole: return row.collapsed;
-    // Headers: closed or closing; rows: folded to no height.
-    case FoldedRole: return row.header ? row.collapsed || m_closing.contains(row.groupId) : m_folded.contains(row.groupId);
+    // Closed or closing (the header's arrow).
+    case FoldedRole: return row.collapsed || m_closing.contains(row.groupId);
+    case ProgressRole: return progress(row);
+    // Open and still: the rows show their own tile and the chosen server's highlight.
+    case SettledRole: return !row.collapsed && !m_closing.contains(row.groupId) && !m_progress.contains(row.groupId);
     case IsSubscriptionRole: return s != nullptr;
     case UrlHiddenRole: return s && s->encrypted;
     case HasRowsRole: return row.hasRows;
@@ -313,6 +371,8 @@ QHash<int, QByteArray> ServerListModel::roleNames() const
         {ShownRole, "shown"},
         {CollapsedRole, "collapsed"},
         {FoldedRole, "folded"},
+        {ProgressRole, "progress"},
+        {SettledRole, "settled"},
         {IsSubscriptionRole, "isSubscription"},
         {UrlHiddenRole, "urlHidden"},
         {HasRowsRole, "hasRows"},

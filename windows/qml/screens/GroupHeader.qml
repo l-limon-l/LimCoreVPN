@@ -15,8 +15,6 @@ Item {
     readonly property bool hasBand: isSubscription && (entry.used > 0 || entry.total > 0 || entry.expire > 0 || entry.supportUrl.length > 0)
 
     width: parent ? parent.width : 0
-    // Its servers show under it: false as soon as they start folding away.
-    readonly property bool open: entry.hasRows && !entry.folded
     // The gap after the card is the last server's while it has servers (folded ones keep it),
     // so nothing opens up between the header and its servers as they unfold or fold.
     height: card.height + (entry.hasRows ? 1 : 16)
@@ -31,18 +29,11 @@ Item {
 
     // The subscription's card: one rounded block from the header down past its servers (the
     // rows only draw their content on it while they move). Opening and closing, it stretches
-    // and shrinks with them at their pace, its round bottom travelling along.
-    property real unfold: open ? 1 : 0
-    Behavior on unfold {
-        SequentialAnimation {
-            // Closing waits for the chosen server's highlight to fade (ServerRow).
-            PauseAnimation { duration: header.open ? 0 : 160 }
-            NumberAnimation { target: header; property: "unfold"; duration: 300; easing.type: Easing.InOutCubic }
-        }
-    }
+    // and shrinks with them, its round bottom travelling along: the header and its rows all
+    // size themselves from the group's one progress value (ServerListModel).
     Rectangle {
         width: parent.width
-        height: card.height + header.unfold * header.entry.shown * 55
+        height: card.height + header.entry.progress * header.entry.shown * 55
         radius: Theme.cardRadius
         color: Theme.tile
     }
@@ -319,20 +310,13 @@ Item {
 
     // The line between the header and its servers: it appears once they have fully unfolded
     // and goes as soon as they start folding.
-    property bool lineShown: open
-    onOpenChanged: {
-        lineDelay.stop()
-        if (open) lineDelay.start()
-        else lineShown = false
-    }
-    Timer { id: lineDelay; interval: 320; onTriggered: header.lineShown = true }
     Rectangle {
         anchors.top: card.bottom
         x: 16
         width: parent.width - 32
         height: 1
         color: Qt.tint(Theme.tile, Theme.alpha(Theme.outlineVariant, 0.6))
-        opacity: header.lineShown ? 1 : 0
+        opacity: header.entry.hasRows && header.entry.settled ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
     }
 
