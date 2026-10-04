@@ -53,7 +53,7 @@ Page {
         LText { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr("Нажмите Ctrl+R, чтобы создать отчёт", "Press Ctrl+R to create a report"); color: Theme.inkMuted }
     }
     Item { width: 1; height: 8 }
-    // Tabs in a strip; the tile under the chosen one slides over to the next choice.
+    // Tabs in a pill strip; the pill under the chosen one slides over to the next choice.
     Item {
         id: strip
         width: parent.width
@@ -64,7 +64,7 @@ Page {
             anchors.right: more.left
             anchors.rightMargin: 6
             height: parent.height
-            radius: Theme.cardRadius
+            radius: height / 2
             color: Theme.tile
             clip: true
             Flickable {
@@ -73,21 +73,16 @@ Page {
                 contentWidth: tabRow.width
                 flickableDirection: Flickable.HorizontalFlick
                 boundsBehavior: Flickable.StopAtBounds
+                // The chosen tab's pill, a shade off the strip (as the phone app's ping picker).
                 Rectangle {
                     id: marker
                     height: 34
-                    radius: 6
-                    color: Theme.surfaceContainerLowest
+                    radius: height / 2
+                    color: Theme.tileSelected
                     x: tabRow.selectedX
                     width: tabRow.selectedWidth
                     Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 30
-                        width: 18; height: 3; radius: 2
-                        color: Theme.primary
-                    }
                 }
                 Row {
                     id: tabRow

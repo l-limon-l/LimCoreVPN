@@ -97,12 +97,6 @@ ApplicationWindow {
             onSelected: (s) => window.go(s)
             onAddClicked: addDialog.openAdd()
         }
-        Rectangle {
-            anchors.fill: content
-            visible: window.section !== "servers"
-            radius: Theme.panelRadius
-            color: Theme.panel
-        }
         Item {
             id: content
             anchors.left: rail.right
@@ -115,28 +109,84 @@ ApplicationWindow {
             anchors.bottomMargin: Theme.panelGap
             clip: true
 
-            Loader {
-                id: sectionLoader
-                anchors.fill: parent
-                sourceComponent: {
-                    switch (window.section) {
-                    case "settings": return settingsComponent
-                    case "statistics": return statisticsComponent
-                    case "logs": return logsComponent
-                    case "about": return aboutComponent
-                    default: return serversComponent
-                    }
-                }
-                // Switching sections: the new page rises into place from the side of the rail it came from.
-                onLoaded: enter.restart()
-                transform: Translate { id: slide }
-                ParallelAnimation {
-                    id: enter
-                    NumberAnimation { target: sectionLoader; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: slide; property: "y"; from: 30 * window.direction; to: 0; duration: Theme.pageIn; easing.type: Easing.OutQuint }
-                    NumberAnimation { target: sectionLoader; property: "scale"; from: 0.985; to: 1; duration: Theme.pageIn; easing.type: Easing.OutQuint }
+            // Switching sections follows the rail: going down it, the old page drifts up and fades
+            // while the new one rises from below; going up, the other way round. Two slots take
+            // turns, so the old page is still there to leave.
+            readonly property var slots: [slotA, slotB]
+            property int current: 0
+            function componentFor(section) {
+                switch (section) {
+                case "settings": return settingsComponent
+                case "statistics": return statisticsComponent
+                case "logs": return logsComponent
+                case "about": return aboutComponent
+                default: return serversComponent
                 }
             }
+            function show(section) {
+                const leaving = slots[current]
+                current = 1 - current
+                const coming = slots[current]
+                leaving.leave(window.direction)
+                coming.enter(componentFor(section), section, window.direction)
+            }
+            Component.onCompleted: slotA.enter(componentFor(window.section), window.section, 0)
+            Connections {
+                target: window
+                function onSectionChanged() { content.show(window.section) }
+            }
+            SectionSlot { id: slotA }
+            SectionSlot { id: slotB }
+        }
+    }
+
+    // One section page with its panel (the servers screen brings its own two).
+    component SectionSlot: Item {
+        id: slot
+        property string section
+        anchors.fill: parent
+        visible: loader.status === Loader.Ready && opacity > 0
+        transform: Translate { id: shift }
+
+        function enter(page, next, direction) {
+            leaving.stop()
+            section = next
+            loader.sourceComponent = page
+            z = 1
+            shift.y = 28 * direction
+            opacity = direction === 0 ? 1 : 0
+            if (direction !== 0) entering.restart()
+        }
+        function leave(direction) {
+            entering.stop()
+            z = 0
+            leaveDirection = direction
+            leaving.restart()
+        }
+        property int leaveDirection: 1
+
+        Rectangle {
+            anchors.fill: parent
+            visible: slot.section !== "servers"
+            radius: Theme.panelRadius
+            color: Theme.panel
+        }
+        Loader {
+            id: loader
+            anchors.fill: parent
+        }
+        ParallelAnimation {
+            id: entering
+            NumberAnimation { target: slot; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+            NumberAnimation { target: shift; property: "y"; to: 0; duration: Theme.pageIn; easing.type: Easing.OutQuint }
+        }
+        SequentialAnimation {
+            id: leaving
+            ParallelAnimation {
+                NumberAnimation { target: slot; property: "opacity"; to: 0; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { target: shift; property: "y"; to: -20 * slot.leaveDirection; duration: 240; easing.type: Easing.OutCubic }
+            }
+            ScriptAction { script: loader.sourceComponent = undefined }
         }
     }
 

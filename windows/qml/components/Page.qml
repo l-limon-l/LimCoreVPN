@@ -3,7 +3,8 @@ import QtQuick.Controls.Basic
 import LimCore
 
 // A page: its title (with the parent as a breadcrumb, as in Happ) above content that scrolls
-// unless [scroll] is off. The content fades up into place when the page opens.
+// unless [scroll] is off. The content fades in when the page opens (where from is the
+// section's or the settings page's own move).
 Item {
     id: page
     property string title
@@ -88,14 +89,8 @@ Item {
             width: flick.width - 56
             height: page.scroll ? implicitHeight : flick.height
             opacity: 0
-            transform: Translate { id: rise; y: 10 }
         }
     }
 
-    // The content rises into place as the page opens.
-    ParallelAnimation {
-        running: true
-        NumberAnimation { target: column; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { target: rise; property: "y"; from: 10; to: 0; duration: 360; easing.type: Easing.OutQuint }
-    }
+    NumberAnimation { running: true; target: column; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
 }
