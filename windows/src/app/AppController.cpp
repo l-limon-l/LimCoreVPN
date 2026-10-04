@@ -105,7 +105,15 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
-    connect(m_updater.get(), &Updater::quitRequested, this, &AppController::quit);
+    // Updates are not optional: a new version found (on start, every hour or by hand) is
+    // downloaded and installed right away. A connection that was up comes back after it.
+    connect(m_updater.get(), &Updater::changed, this, [this] {
+        if (m_updater->state() == QLatin1String("available") && !m_testMode) m_updater->install();
+    });
+    connect(m_updater.get(), &Updater::quitRequested, this, [this] {
+        m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());
+        quit();
+    });
     connect(m_settings.get(), &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("routing")) emit routingChanged();
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
@@ -173,7 +181,9 @@ void AppController::start()
                     else AppLog::i(QStringLiteral("Xray %1, assets %2").arg(m_core->xrayVersion(), QDir::toNativeSeparators(AppPaths::coreDir())), AppLog::Tag::Core);
                     updateOnStart();
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
-                    const bool reconnect = m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected"));
+                    const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
+                    m_settings->set(QStringLiteral("resume_after_update"), false);
+                    const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
                     if (reconnect) m_connection->connectSelected();
                     else if (m_settings->flag(QStringLiteral("connect_on_open"))) autoConnect();
                 });
@@ -437,6 +447,7 @@ void AppController::updateOnStart()
 
 void AppController::backgroundUpdates()
 {
+    if (m_settings->flag(QStringLiteral("update_check"))) m_updater->check();
     if (!m_settings->flag(QStringLiteral("sub_auto_update"))) return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const auto &s : m_repository->data().subscriptions) {
