@@ -39,6 +39,7 @@ public:
         SupportUrlRole,
         AnnounceRole,
         CountRole,
+        ShownRole,
         CollapsedRole,
         FoldedRole,
         IsSubscriptionRole,
@@ -95,6 +96,8 @@ private:
         QString groupId;
         const Subscription *subscription = nullptr;
         int count = 0;
+        /** Headers: the servers listed when the group is open. */
+        int shown = 0;
         bool collapsed = false;
         bool hasRows = false;
         const Profile *profile = nullptr;

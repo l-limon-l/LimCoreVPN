@@ -29,18 +29,22 @@ Item {
     }
     Timer { id: updatedTick; interval: 1500 }
 
+    // The subscription's card: one rounded block from the header down past its servers (the
+    // rows only draw their content on it while they move). Opening and closing, it stretches
+    // and shrinks with them at their pace, its round bottom travelling along.
+    property real unfold: open ? 1 : 0
+    Behavior on unfold { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
     Rectangle {
+        width: parent.width
+        height: card.height + header.unfold * header.entry.shown * 55
+        radius: Theme.cardRadius
+        color: Theme.tile
+    }
+    Item {
         id: card
         width: parent.width
         // Whole pixels, so the line under it stays crisp.
         height: Math.round(column.implicitHeight)
-        color: Theme.tile
-        topLeftRadius: Theme.cardRadius
-        topRightRadius: Theme.cardRadius
-        // The card's bottom rounds off as its servers fold away (and squares as they unfold).
-        bottomLeftRadius: header.open ? 0 : Theme.cardRadius
-        bottomRightRadius: bottomLeftRadius
-        Behavior on bottomLeftRadius { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
         clip: true
 
         Column {
@@ -307,8 +311,8 @@ Item {
         }
     }
 
-    // The line between the header and its servers, edge to edge: it appears once they have
-    // fully unfolded and goes as soon as they start folding.
+    // The line between the header and its servers: it appears once they have fully unfolded
+    // and goes as soon as they start folding.
     property bool lineShown: open
     onOpenChanged: {
         lineDelay.stop()
@@ -318,7 +322,8 @@ Item {
     Timer { id: lineDelay; interval: 320; onTriggered: header.lineShown = true }
     Rectangle {
         anchors.top: card.bottom
-        width: parent.width
+        x: 16
+        width: parent.width - 32
         height: 1
         color: Qt.tint(Theme.tile, Theme.alpha(Theme.outlineVariant, 0.6))
         opacity: header.lineShown ? 1 : 0

@@ -124,6 +124,7 @@ void ServerListModel::rebuild()
         if (!filter.isEmpty() && visible.isEmpty()) return;
         // "Сворачивание подписок" off: every group stays open.
         const bool open = !canCollapse || !m_collapsed.contains(id) || !filter.isEmpty();
+        const int shown = int(visible.size());
         if (!open) visible.clear();
         switch (subscription && subscription->sort ? *subscription->sort : defaultSort) {
         case ServerSort::Name:
@@ -144,6 +145,7 @@ void ServerListModel::rebuild()
         header.groupId = id;
         header.subscription = subscription;
         header.count = int(profiles.size());
+        header.shown = shown;
         header.collapsed = !open;
         header.hasRows = !visible.isEmpty();
         m_rows << header;
@@ -174,7 +176,7 @@ void ServerListModel::rebuild()
     // changes in place, so the list keeps its scroll position. Anything else resets it.
     auto same = [](const Row &a, const Row &b) {
         return a.header == b.header && a.groupId == b.groupId && a.subscription == b.subscription && a.profile == b.profile
-            && a.collapsed == b.collapsed && a.hasRows == b.hasRows && a.last == b.last && a.count == b.count;
+            && a.collapsed == b.collapsed && a.hasRows == b.hasRows && a.last == b.last && a.count == b.count && a.shown == b.shown;
     };
     bool unchanged = previous.size() == m_rows.size();
     for (qsizetype i = 0; unchanged && i < m_rows.size(); ++i) unchanged = same(previous[i], m_rows[i]);
@@ -264,6 +266,7 @@ QVariant ServerListModel::data(const QModelIndex &index, int role) const
     case SupportUrlRole: return s ? s->supportUrl : QString();
     case AnnounceRole: return s ? s->announce : QString();
     case CountRole: return row.count;
+    case ShownRole: return row.shown;
     case CollapsedRole: return row.collapsed;
     // Headers: closed or closing; rows: folded to no height.
     case FoldedRole: return row.header ? row.collapsed || m_closing.contains(row.groupId) : m_folded.contains(row.groupId);
@@ -307,6 +310,7 @@ QHash<int, QByteArray> ServerListModel::roleNames() const
         {SupportUrlRole, "supportUrl"},
         {AnnounceRole, "announce"},
         {CountRole, "count"},
+        {ShownRole, "shown"},
         {CollapsedRole, "collapsed"},
         {FoldedRole, "folded"},
         {IsSubscriptionRole, "isSubscription"},
