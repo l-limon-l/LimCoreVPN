@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import LimCore
 
 // The server list in Happ's layout: one card per subscription, rows with flags; a search box,
@@ -18,7 +19,8 @@ Page {
 
     Row {
         id: tools
-        width: parent.width
+        // Its last button lines up with the buttons inside the cards.
+        width: parent.width - 8
         height: Theme.controlHeight
         spacing: 6
 
@@ -97,57 +99,80 @@ Page {
         // Ends short of the panel's edge, so the cards scroll out above its rounded bottom.
         height: parent.height - tools.height - 12 - 14
 
-        ListView {
-            id: listView
+        // The list's edges are rounded like the cards, so a card scrolling out of view is
+        // cut along a curve, not a straight line.
+        Item {
+            id: listClip
             anchors.fill: parent
             visible: !App.servers.empty
-            model: App.servers
-            clip: true
-            // A rebuilt list (new data, a new order by delay) stays where the user scrolled it.
-            property real keptY: 0
-            Connections {
-                target: App.servers
-                function onModelAboutToBeReset() { listView.keptY = listView.contentY }
-                function onModelReset() { Qt.callLater(() => listView.contentY = Math.min(listView.keptY, Math.max(0, listView.contentHeight - listView.height))) }
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: listShape
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
             }
-            boundsBehavior: Flickable.StopAtBounds
-            cacheBuffer: 600
-            // Opening and closing a subscription is its rows' height (ServerRow): they arrive and
-            // leave folded, so the list itself only moves what other changes displace.
-            displaced: Transition {
-                NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic }
+            Rectangle {
+                id: listShape
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                radius: Theme.cardRadius
+                color: "black"
             }
-            // At the panel's edge, beside the cards; shown while scrolling or pointed at.
-            ScrollBar.vertical: ScrollBar {
-                parent: listView.parent
-                anchors.right: parent.right
-                anchors.rightMargin: -22
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                contentItem: Rectangle {
-                    implicitWidth: 4
-                    radius: 2
-                    color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
-                    opacity: parent.active || parent.hovered ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
-                }
-            }
-            delegate: Loader {
-                id: rowLoader
-                required property var model
-                required property int index
-                width: listView.width
-                // A header's card reaches down under its servers.
-                z: model.kind === "header" ? 0 : 1
-                sourceComponent: model.kind === "header" ? headerComponent : serverComponent
 
-                Component {
-                    id: headerComponent
-                    GroupHeader { entry: rowLoader.model }
+            ListView {
+                id: listView
+                anchors.fill: parent
+                visible: !App.servers.empty
+                model: App.servers
+                clip: true
+                // A rebuilt list (new data, a new order by delay) stays where the user scrolled it.
+                property real keptY: 0
+                Connections {
+                    target: App.servers
+                    function onModelAboutToBeReset() { listView.keptY = listView.contentY }
+                    function onModelReset() { Qt.callLater(() => listView.contentY = Math.min(listView.keptY, Math.max(0, listView.contentHeight - listView.height))) }
                 }
-                Component {
-                    id: serverComponent
-                    ServerRow { entry: rowLoader.model }
+                boundsBehavior: Flickable.StopAtBounds
+                cacheBuffer: 600
+                // Opening and closing a subscription is its rows' height (ServerRow): they arrive and
+                // leave folded, so the list itself only moves what other changes displace.
+                displaced: Transition {
+                    NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic }
+                }
+                // At the panel's edge, beside the cards; shown while scrolling or pointed at.
+                ScrollBar.vertical: ScrollBar {
+                    parent: listView.parent
+                    anchors.right: parent.right
+                    anchors.rightMargin: -22
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: 2
+                        color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
+                        opacity: parent.active || parent.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 250 } }
+                    }
+                }
+                delegate: Loader {
+                    id: rowLoader
+                    required property var model
+                    required property int index
+                    width: listView.width
+                    // A header's card reaches down under its servers.
+                    z: model.kind === "header" ? 0 : 1
+                    sourceComponent: model.kind === "header" ? headerComponent : serverComponent
+
+                    Component {
+                        id: headerComponent
+                        GroupHeader { entry: rowLoader.model }
+                    }
+                    Component {
+                        id: serverComponent
+                        ServerRow { entry: rowLoader.model }
+                    }
                 }
             }
         }
