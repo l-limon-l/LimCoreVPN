@@ -12,9 +12,9 @@ Item {
     height: Chrome.titleHeight
 
     // The app's own icon (its dark tile and shield, as on the desktop shortcut) and its name,
-    // the icon centred over the rail's icons.
+    // in the window's corner where Windows puts an app's icon.
     Row {
-        x: Theme.panelGap + 22
+        x: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 9
         Image {
@@ -28,9 +28,11 @@ Item {
         LText {
             anchors.verticalCenter: parent.verticalCenter
             text: "LimCore"
+            // Windows 11's display face for the name (Segoe UI where it's missing).
+            font.family: Qt.fontFamilies().indexOf("Segoe UI Variable Display") >= 0 ? "Segoe UI Variable Display" : Theme.font
             font.pixelSize: 13
             font.weight: Font.DemiBold
-            font.letterSpacing: 0.2
+            font.letterSpacing: 0.4
         }
     }
 
