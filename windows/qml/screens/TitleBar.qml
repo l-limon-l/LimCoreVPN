@@ -1,4 +1,4 @@
-﻿import QtQuick
+import QtQuick
 import QtQuick.Window
 import LimCore
 
@@ -11,23 +11,26 @@ Item {
     readonly property bool maximized: win && win.visibility === Window.Maximized
     height: Chrome.titleHeight
 
-    // The shield from the app icon, in the theme's ink, centred over the rail's icons.
+    // The app's own icon (its dark tile and shield, as on the desktop shortcut) and its name,
+    // the icon centred over the rail's icons.
     Row {
-        x: Theme.panelGap + 24
+        x: Theme.panelGap + 22
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
-        MorphIcon {
+        spacing: 9
+        Image {
             anchors.verticalCenter: parent.verticalCenter
-            width: 16; height: 16
-            icon: "ShieldCheck"
-            color: Theme.ink
+            width: 20; height: 20
+            source: "qrc:/qt/qml/LimCore/resources/limcore.png"
+            sourceSize: Qt.size(64, 64)
+            mipmap: true
+            smooth: true
         }
         LText {
             anchors.verticalCenter: parent.verticalCenter
             text: "LimCore"
-            font.pixelSize: 12
+            font.pixelSize: 13
             font.weight: Font.DemiBold
-            color: Theme.inkMuted
+            font.letterSpacing: 0.2
         }
     }
 
