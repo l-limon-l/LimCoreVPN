@@ -323,6 +323,16 @@ class AppSettings(context: Context) {
     /** versionCode the user chose to skip; 0 = none. */
     val updateSkipped = intPref("update_skipped", 0)
 
+    /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
+    val connectionOptions: List<Pref<*>> = listOf(
+        xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing,
+        resolveServer, resolveDnsDomain, resolveDnsIp, liveUpdates, coreLogLevel,
+        perAppMode, perAppPackages, fragment, mux, ipMode,
+        localSocks, localSocksPort, socksAuth, socksUser, socksPassword,
+        localHttp, localHttpPort, httpAuth, httpUser, httpPassword, allowLan,
+        vpnMtu, vpnDns, excludedRoutes, routing,
+    )
+
     fun reset() {
         prefs.edit { clear() }
         all.forEach { it.reload() }

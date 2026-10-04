@@ -37,10 +37,15 @@ import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import libcore.Libcore
@@ -52,9 +57,8 @@ class LimVpnService : VpnService() {
     private var trafficJob: Job? = null
     private var tun: ParcelFileDescriptor? = null
 
-    /** Whether [tun] was set up for Xray's tun (true) or hev-socks5-tunnel (false). */
-    private var tunMode = false
-    private var tunDns = ""
+    /** Everything [tun] was set up with (mode, MTU, DNS, routes, apps): a change needs a new interface. */
+    private var tunKey = ""
 
     /** Freedom outbounds of the running config, counted as direct traffic in the statistics. */
     private var directTags: List<String> = emptyList()
@@ -113,18 +117,18 @@ class LimVpnService : VpnService() {
                 // "Use DNS from JSON": the interface announces the config's own DNS server.
                 val dns = profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
                     ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
-                // Reconnects (server switch) keep the interface only if the mode and DNS are unchanged.
-                if (tun != null && (tunMode != xrayTun || tunDns != dns)) closeTunnel()
                 // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
                 val mtu = if (xrayTun) {
                     app.settings.vpnMtu.value.takeIf { it in 68..65535 } ?: XrayConfigBuilder.TUN_MTU
                 } else {
                     XrayConfigBuilder.HEV_MTU
                 }
+                // Reconnects (server switch) keep the interface only if nothing it was built from changed.
+                val key = tunKey(xrayTun, mtu, dns)
+                if (tun != null && tunKey != key) closeTunnel()
                 val fd = tun ?: establishTun(mtu, dns).also {
                     tun = it
-                    tunMode = xrayTun
-                    tunDns = dns
+                    tunKey = key
                 }
                 runCatching { HevTunnel.stop() }
                 Libcore.start(config, fd.fd)
@@ -176,6 +180,12 @@ class LimVpnService : VpnService() {
         }.toMap()
         AppLog.i("resolved servers: ${ips.entries.joinToString { "${it.key} → ${it.value}" }.ifEmpty { "none" }}")
         return ServerResolver.apply(config, ips)
+    }
+
+    private fun tunKey(xrayTun: Boolean, mtu: Int, dns: String): String {
+        val s = app.settings
+        return listOf(xrayTun, mtu, dns, s.ipMode.value, s.excludedRoutes.value, s.perAppMode.value, s.perAppPackages.value.sorted())
+            .joinToString("|")
     }
 
     private fun establishTun(mtu: Int, dns: String): ParcelFileDescriptor {
@@ -307,6 +317,7 @@ class LimVpnService : VpnService() {
 
     override fun onRevoke() = disconnect()
 
+    @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         scope.launch(Dispatchers.Main) {
@@ -315,6 +326,19 @@ class LimVpnService : VpnService() {
                 ToggleWidget.refresh(this@LimVpnService)
             }
         }
+        // Changed connection options restart the running connection; several changes in a row
+        // (or an option plus an explicit request) give one reconnect.
+        val optionChanges = combine(app.settings.connectionOptions.map { it.state }) { }.drop(1)
+        scope.launch(Dispatchers.Main) {
+            merge(optionChanges, VpnController.reconnects).debounce(RECONNECT_DELAY_MS).collect { reconnect() }
+        }
+    }
+
+    private fun reconnect() {
+        if (VpnController.status.value.state == VpnState.DISCONNECTED) return
+        val profile = app.repository.selectedProfile ?: return
+        AppLog.i("options changed, reconnecting")
+        connect(profile)
     }
 
     override fun onDestroy() {
@@ -374,6 +398,7 @@ class LimVpnService : VpnService() {
         private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private const val CHANNEL_ID = "vpn"
         private const val NOTIFICATION_ID = 1
+        private const val RECONNECT_DELAY_MS = 500L
 
         /** Connects to the selected profile, or switches to it if already connected. */
         fun start(context: Context) {

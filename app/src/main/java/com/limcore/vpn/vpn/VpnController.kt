@@ -1,6 +1,8 @@
 package com.limcore.vpn.vpn
 
 import com.limcore.vpn.data.TrafficAmount
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +39,14 @@ object VpnController {
     /** Bytes through the tunnel since the current connection started. */
     internal val session = MutableStateFlow(TrafficAmount())
     val sessionFlow: StateFlow<TrafficAmount> = session.asStateFlow()
+
+    /** Reconnect requests, handled (debounced) by the running service. */
+    internal val reconnects = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Restarts a running connection so that changed options apply; no-op when disconnected. */
+    fun reconnect() {
+        if (status.value.state != VpnState.DISCONNECTED) reconnects.tryEmit(Unit)
+    }
 
     fun clearError() {
         status.value = status.value.copy(error = null)
