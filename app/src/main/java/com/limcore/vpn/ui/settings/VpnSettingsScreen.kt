@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -212,7 +213,7 @@ private fun ExcludedRoutesScreen(settings: AppSettings, onBack: () -> Unit, onCh
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(R.string.excluded_routes), onBack) {
             Box {

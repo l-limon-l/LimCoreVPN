@@ -1,6 +1,11 @@
 package com.limcore.vpn.ui.theme
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -9,10 +14,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.ColorUtils
+import com.limcore.vpn.data.ColorRole
+import com.limcore.vpn.data.PaletteBase
+import com.limcore.vpn.data.ThemeColors
 import com.limcore.vpn.data.ThemeMode
+import com.limcore.vpn.data.ThemePalette
 
 /** Neutral dark theme: plain grays, near-white accent. */
 private val LimCoreDark = darkColorScheme(
@@ -87,17 +105,243 @@ fun isDarkTheme(mode: ThemeMode) = when (mode) {
 }
 
 @Composable
-fun LimCoreTheme(mode: ThemeMode = ThemeMode.DARK, fontScale: Float = 1f, content: @Composable () -> Unit) {
+fun LimCoreTheme(
+    mode: ThemeMode = ThemeMode.DARK,
+    fontScale: Float = 1f,
+    colors: ThemeColors = ThemeColors(),
+    content: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
     val dark = isDarkTheme(mode)
-    val scheme = if (dark) LimCoreDark else LimCoreLight
+    val palette = colors.palette(dark)
+    val scheme = colorScheme(palette, dark)
+    val windowHeight = LocalWindowInfo.current.containerSize.height.toFloat()
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             // Text and icons outside a Surface/Scaffold would otherwise default to black.
             LocalContentColor provides scheme.onBackground,
             LocalDensity provides Density(density.density, density.fontScale * fontScale),
-            LocalPingColors provides if (dark) PingDark else PingLight,
+            LocalPingColors provides pingColors(palette, dark),
+            LocalGradients provides gradients(palette, scheme, dark, windowHeight),
             content = content,
+        )
+    }
+}
+
+/** Optional gradients of the palette; null where the user keeps plain colors. */
+@Immutable
+class Gradients(val accent: Brush?, val background: Brush?)
+
+val LocalGradients = staticCompositionLocalOf { Gradients(null, null) }
+
+/**
+ * The accent runs from primary to tertiary. The background is tinted by the accent at the
+ * top and the tertiary color at the bottom; it spans [height] px from y = 0, so every
+ * screen root and its top bar draw the same continuous gradient.
+ */
+fun gradients(palette: ThemePalette, scheme: ColorScheme, dark: Boolean, height: Float): Gradients {
+    val accent = if (palette.gradientAccent) Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)) else null
+    val background = if (palette.gradientBackground && height > 0f) {
+        val amount = if (dark) 0.16f else 0.12f
+        Brush.verticalGradient(
+            0f to lerp(scheme.background, scheme.primary, amount),
+            0.45f to scheme.background,
+            1f to lerp(scheme.background, scheme.tertiary, amount),
+            startY = 0f,
+            endY = height,
+        )
+    } else {
+        null
+    }
+    return Gradients(accent, background)
+}
+
+/** A screen's background: the palette's gradient when it has one. */
+fun Modifier.appBackground(): Modifier = composed {
+    val brush = LocalGradients.current.background
+    if (brush != null) background(brush) else background(MaterialTheme.colorScheme.background)
+}
+
+/** The colors [palette] gives in the dark or light theme, the user's single colors applied. */
+@Composable
+fun colorScheme(palette: ThemePalette, dark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    return palette.overrides.entries.fold(baseScheme(context, palette, dark)) { scheme, (role, argb) ->
+        scheme.with(role, Color(argb))
+    }
+}
+
+fun pingColors(palette: ThemePalette, dark: Boolean): PingColors {
+    val base = if (dark) PingDark else PingLight
+    val overrides = palette.overrides
+    return PingColors(
+        good = overrides[ColorRole.PING_GOOD]?.let { Color(it) } ?: base.good,
+        medium = overrides[ColorRole.PING_MEDIUM]?.let { Color(it) } ?: base.medium,
+        bad = overrides[ColorRole.PING_BAD]?.let { Color(it) } ?: base.bad,
+    )
+}
+
+/** The color [role] has in this scheme and [ping] (what the editor shows). */
+fun ColorScheme.colorOf(role: ColorRole, ping: PingColors): Color = when (role) {
+    ColorRole.PRIMARY -> primary
+    ColorRole.ON_PRIMARY -> onPrimary
+    ColorRole.PRIMARY_CONTAINER -> primaryContainer
+    ColorRole.ON_PRIMARY_CONTAINER -> onPrimaryContainer
+    ColorRole.INVERSE_PRIMARY -> inversePrimary
+    ColorRole.SECONDARY -> secondary
+    ColorRole.ON_SECONDARY -> onSecondary
+    ColorRole.SECONDARY_CONTAINER -> secondaryContainer
+    ColorRole.ON_SECONDARY_CONTAINER -> onSecondaryContainer
+    ColorRole.TERTIARY -> tertiary
+    ColorRole.ON_TERTIARY -> onTertiary
+    ColorRole.TERTIARY_CONTAINER -> tertiaryContainer
+    ColorRole.ON_TERTIARY_CONTAINER -> onTertiaryContainer
+    ColorRole.BACKGROUND -> background
+    ColorRole.SURFACE -> surface
+    ColorRole.SURFACE_VARIANT -> surfaceVariant
+    ColorRole.SURFACE_CONTAINER_LOWEST -> surfaceContainerLowest
+    ColorRole.SURFACE_CONTAINER_LOW -> surfaceContainerLow
+    ColorRole.SURFACE_CONTAINER -> surfaceContainer
+    ColorRole.SURFACE_CONTAINER_HIGH -> surfaceContainerHigh
+    ColorRole.SURFACE_CONTAINER_HIGHEST -> surfaceContainerHighest
+    ColorRole.INVERSE_SURFACE -> inverseSurface
+    ColorRole.ON_BACKGROUND -> onBackground
+    ColorRole.ON_SURFACE -> onSurface
+    ColorRole.ON_SURFACE_VARIANT -> onSurfaceVariant
+    ColorRole.INVERSE_ON_SURFACE -> inverseOnSurface
+    ColorRole.OUTLINE -> outline
+    ColorRole.OUTLINE_VARIANT -> outlineVariant
+    ColorRole.ERROR -> error
+    ColorRole.ON_ERROR -> onError
+    ColorRole.ERROR_CONTAINER -> errorContainer
+    ColorRole.ON_ERROR_CONTAINER -> onErrorContainer
+    ColorRole.PING_GOOD -> ping.good
+    ColorRole.PING_MEDIUM -> ping.medium
+    ColorRole.PING_BAD -> ping.bad
+}
+
+private fun ColorScheme.with(role: ColorRole, c: Color): ColorScheme = when (role) {
+    ColorRole.PRIMARY -> copy(primary = c)
+    ColorRole.ON_PRIMARY -> copy(onPrimary = c)
+    ColorRole.PRIMARY_CONTAINER -> copy(primaryContainer = c)
+    ColorRole.ON_PRIMARY_CONTAINER -> copy(onPrimaryContainer = c)
+    ColorRole.INVERSE_PRIMARY -> copy(inversePrimary = c)
+    ColorRole.SECONDARY -> copy(secondary = c)
+    ColorRole.ON_SECONDARY -> copy(onSecondary = c)
+    ColorRole.SECONDARY_CONTAINER -> copy(secondaryContainer = c)
+    ColorRole.ON_SECONDARY_CONTAINER -> copy(onSecondaryContainer = c)
+    ColorRole.TERTIARY -> copy(tertiary = c)
+    ColorRole.ON_TERTIARY -> copy(onTertiary = c)
+    ColorRole.TERTIARY_CONTAINER -> copy(tertiaryContainer = c)
+    ColorRole.ON_TERTIARY_CONTAINER -> copy(onTertiaryContainer = c)
+    ColorRole.BACKGROUND -> copy(background = c)
+    ColorRole.SURFACE -> copy(surface = c)
+    ColorRole.SURFACE_VARIANT -> copy(surfaceVariant = c)
+    ColorRole.SURFACE_CONTAINER_LOWEST -> copy(surfaceContainerLowest = c)
+    ColorRole.SURFACE_CONTAINER_LOW -> copy(surfaceContainerLow = c)
+    ColorRole.SURFACE_CONTAINER -> copy(surfaceContainer = c)
+    ColorRole.SURFACE_CONTAINER_HIGH -> copy(surfaceContainerHigh = c)
+    ColorRole.SURFACE_CONTAINER_HIGHEST -> copy(surfaceContainerHighest = c)
+    ColorRole.INVERSE_SURFACE -> copy(inverseSurface = c)
+    ColorRole.ON_BACKGROUND -> copy(onBackground = c)
+    ColorRole.ON_SURFACE -> copy(onSurface = c)
+    ColorRole.ON_SURFACE_VARIANT -> copy(onSurfaceVariant = c)
+    ColorRole.INVERSE_ON_SURFACE -> copy(inverseOnSurface = c)
+    ColorRole.OUTLINE -> copy(outline = c)
+    ColorRole.OUTLINE_VARIANT -> copy(outlineVariant = c)
+    ColorRole.ERROR -> copy(error = c)
+    ColorRole.ON_ERROR -> copy(onError = c)
+    ColorRole.ERROR_CONTAINER -> copy(errorContainer = c)
+    ColorRole.ON_ERROR_CONTAINER -> copy(onErrorContainer = c)
+    ColorRole.PING_GOOD, ColorRole.PING_MEDIUM, ColorRole.PING_BAD -> this
+}
+
+private fun baseScheme(context: Context, palette: ThemePalette, dark: Boolean): ColorScheme = when (palette.base) {
+    PaletteBase.NEUTRAL -> if (dark) LimCoreDark else LimCoreLight
+    PaletteBase.TINTED -> tintedScheme(palette.seed, palette.seed2, dark)
+    PaletteBase.DYNAMIC -> when {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> if (dark) LimCoreDark else LimCoreLight
+        dark -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
+    }
+}
+
+/**
+ * A palette around one accent: the accent at a readable lightness, surfaces of its hue
+ * with little saturation, a tertiary color from [seed2] or a bit further round the hue circle.
+ */
+private fun tintedScheme(seed: Int, seed2: Int?, dark: Boolean): ColorScheme {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(seed, hsl)
+    val h = hsl[0]
+    val s = hsl[1].coerceIn(0f, 0.9f)
+    val hsl2 = FloatArray(3).also { if (seed2 != null) ColorUtils.colorToHSL(seed2, it) }
+    val t = if (seed2 != null) hsl2[0] else (h + 40f) % 360f
+    val ts = if (seed2 != null) hsl2[1].coerceIn(0f, 0.9f) else s * 0.5f
+    fun c(hue: Float, sat: Float, light: Float) = Color.hsl(hue, sat.coerceIn(0f, 1f), light)
+    return if (dark) {
+        darkColorScheme(
+            primary = c(h, s, 0.72f),
+            onPrimary = c(h, s, 0.14f),
+            primaryContainer = c(h, s * 0.5f, 0.27f),
+            onPrimaryContainer = c(h, s * 0.8f, 0.9f),
+            inversePrimary = c(h, s, 0.4f),
+            secondary = c(h, s * 0.25f, 0.74f),
+            onSecondary = c(h, s * 0.25f, 0.15f),
+            secondaryContainer = c(h, s * 0.2f, 0.25f),
+            onSecondaryContainer = c(h, s * 0.25f, 0.9f),
+            tertiary = c(t, ts, 0.74f),
+            onTertiary = c(t, ts, 0.15f),
+            tertiaryContainer = c(t, ts * 0.7f, 0.26f),
+            onTertiaryContainer = c(t, ts, 0.9f),
+            background = c(h, s * 0.15f, 0.07f),
+            onBackground = c(h, s * 0.1f, 0.91f),
+            surface = c(h, s * 0.15f, 0.07f),
+            onSurface = c(h, s * 0.1f, 0.91f),
+            surfaceVariant = c(h, s * 0.12f, 0.18f),
+            onSurfaceVariant = c(h, s * 0.1f, 0.74f),
+            surfaceContainerLowest = c(h, s * 0.15f, 0.05f),
+            surfaceContainerLow = c(h, s * 0.13f, 0.1f),
+            surfaceContainer = c(h, s * 0.13f, 0.12f),
+            surfaceContainerHigh = c(h, s * 0.12f, 0.165f),
+            surfaceContainerHighest = c(h, s * 0.1f, 0.21f),
+            inverseSurface = c(h, s * 0.1f, 0.9f),
+            inverseOnSurface = c(h, s * 0.12f, 0.15f),
+            outline = c(h, s * 0.08f, 0.56f),
+            outlineVariant = c(h, s * 0.1f, 0.27f),
+            error = Color(0xFFFFB4AB),
+        )
+    } else {
+        lightColorScheme(
+            primary = c(h, s, 0.4f),
+            onPrimary = Color.White,
+            primaryContainer = c(h, s * 0.7f, 0.88f),
+            onPrimaryContainer = c(h, s, 0.15f),
+            inversePrimary = c(h, s, 0.78f),
+            secondary = c(h, s * 0.2f, 0.4f),
+            onSecondary = Color.White,
+            secondaryContainer = c(h, s * 0.3f, 0.89f),
+            onSecondaryContainer = c(h, s * 0.25f, 0.13f),
+            tertiary = c(t, ts * 0.9f, 0.4f),
+            onTertiary = Color.White,
+            tertiaryContainer = c(t, ts, 0.89f),
+            onTertiaryContainer = c(t, ts * 0.9f, 0.14f),
+            background = c(h, s * 0.25f, 0.98f),
+            onBackground = c(h, s * 0.12f, 0.11f),
+            surface = c(h, s * 0.25f, 0.98f),
+            onSurface = c(h, s * 0.12f, 0.11f),
+            surfaceVariant = c(h, s * 0.18f, 0.91f),
+            onSurfaceVariant = c(h, s * 0.08f, 0.34f),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = c(h, s * 0.25f, 0.965f),
+            surfaceContainer = c(h, s * 0.22f, 0.945f),
+            surfaceContainerHigh = c(h, s * 0.2f, 0.925f),
+            surfaceContainerHighest = c(h, s * 0.18f, 0.9f),
+            inverseSurface = c(h, s * 0.1f, 0.18f),
+            inverseOnSurface = c(h, s * 0.2f, 0.95f),
+            outline = c(h, s * 0.06f, 0.48f),
+            outlineVariant = c(h, s * 0.12f, 0.8f),
+            error = Color(0xFFBA1A1A),
         )
     }
 }

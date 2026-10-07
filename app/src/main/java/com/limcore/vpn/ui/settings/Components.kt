@@ -1,5 +1,8 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
+import com.limcore.vpn.ui.theme.LocalGradients
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -77,7 +80,7 @@ fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> U
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .appBackground()
             .statusBarsPadding()
             .height(64.dp)
             .padding(start = 4.dp, end = 4.dp),
@@ -102,7 +105,7 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(title, onBack)
         Column(
@@ -116,14 +119,16 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     }
 }
 
-/** Section title above its card, in the accent color. */
+/** Section title above its card, in the accent color (or the accent gradient). */
 @Composable
 fun SectionTitle(text: String) {
+    val gradient = LocalGradients.current.accent
     Text(
         text,
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
+        style = if (gradient != null) LocalTextStyle.current.copy(brush = gradient) else LocalTextStyle.current,
         modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 10.dp),
     )
 }
