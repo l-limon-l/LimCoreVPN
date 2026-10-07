@@ -19,8 +19,11 @@ Item {
         width: Math.min(implicitWidth, root.width)
         color: root.gradient ? "black" : root.color
         visible: !root.gradient
-        // The gradient's mask.
+        // The gradient's mask, drawn at twice the size so the letters' edges stay smooth.
         layer.enabled: root.gradient
+        layer.smooth: true
+        layer.mipmap: true
+        layer.textureSize: Qt.size(Math.ceil(width * 2 * Screen.devicePixelRatio), Math.ceil(height * 2 * Screen.devicePixelRatio))
     }
     Rectangle {
         visible: root.gradient
@@ -35,6 +38,9 @@ Item {
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: label
+            // Smoothstep over the whole 0..1 alpha: the letters keep their antialiased edges.
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1
         }
     }
 }
