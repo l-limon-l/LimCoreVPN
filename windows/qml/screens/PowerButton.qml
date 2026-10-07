@@ -9,7 +9,10 @@ Item {
     property int state_: 0
     readonly property bool connected: state_ === 2
     readonly property bool busy: state_ === 1 || state_ === 3
-    readonly property color ring: connected ? Theme.alpha(Theme.pingGood, 0.6) : Theme.outlineVariant
+    // With the palette's accent gradient the connected button is filled with it, as on Android.
+    readonly property bool accent: Theme.accentGradient
+    readonly property color glow: accent ? Theme.primary : Theme.pingGood
+    readonly property color ring: connected ? Theme.alpha(glow, 0.6) : Theme.outlineVariant
     signal clicked()
 
     width: 260
@@ -37,7 +40,7 @@ Item {
             radius: width / 2
             color: "transparent"
             border.width: 1.5
-            border.color: Theme.alpha(Theme.pingGood, (1 - t) * 0.35 * button.waves)
+            border.color: Theme.alpha(button.glow, (1 - t) * 0.35 * button.waves)
         }
     }
 
@@ -82,9 +85,23 @@ Item {
         gradient: Gradient {
             orientation: Gradient.Vertical
             GradientStop { position: 0; color: Theme.surfaceContainerHigh }
-            GradientStop { position: 1; color: Theme.surfaceContainer }
+            GradientStop { position: 1; color: Qt.tint(Theme.surfaceContainerHigh, Theme.alpha(Theme.surfaceContainerLow, 0.5)) }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            // Diagonal, from the top left.
+            rotation: 45
+            visible: opacity > 0
+            opacity: button.accent && button.connected ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 400 } }
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Theme.primary }
+                GradientStop { position: 1; color: Theme.tertiary }
+            }
+        }
         MorphIcon {
             anchors.centerIn: parent
             width: 76; height: 76
@@ -93,7 +110,7 @@ Item {
             active: button.busy
             dots: 144
             dotScale: 1.4
-            color: button.connected ? Theme.pingGood : Theme.inkMuted
+            color: button.connected ? (button.accent ? Theme.inkOnPrimary : Theme.pingGood) : Theme.inkMuted
             Behavior on color { ColorAnimation { duration: 400 } }
         }
         MouseArea {

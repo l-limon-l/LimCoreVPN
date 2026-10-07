@@ -15,6 +15,7 @@ Rectangle {
     width: expanded ? 190 : 64
     radius: Theme.panelRadius
     color: Theme.panel
+    gradient: Theme.panelGradient
     Behavior on width { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.3 } }
 
     // Where each section's item sits inside the rail.

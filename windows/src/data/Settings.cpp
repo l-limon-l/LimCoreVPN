@@ -40,6 +40,8 @@ QVariantMap defaults()
         // Interface
         {QStringLiteral("language"), QStringLiteral("AUTO")},
         {QStringLiteral("theme"), QStringLiteral("SYSTEM")},
+        // Palettes of both themes as the Android app's JSON (Palette.js); empty = neutral.
+        {QStringLiteral("theme_colors"), QString()},
         {QStringLiteral("desktop_ui_scale"), 100},
         {QStringLiteral("desktop_render_api"), QStringLiteral("DEFAULT")},
         {QStringLiteral("desktop_rail_expanded"), false},

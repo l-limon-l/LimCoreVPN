@@ -130,6 +130,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `app/AppController` (context property `App`: settings as a QQmlPropertyMap, `ServerListModel`,
   connection, service, pings, actions) and `app/Tray` (`Tray`). Theme colours for text are
   `ink`/`inkMuted`/`inkOnPrimary`: QML reads `onXxx` names as signal handlers, never use them.
+  User colours (Settings → Colors, `screens/settings/ColorsSettings`): `qml/Palette.js` ports
+  Android's `ThemeColors`/`colorScheme()` (bases neutral/tinted/DYNAMIC = Windows accent, mixes,
+  gradients, role overrides) and stores the Android JSON in `theme_colors`, so exports move
+  between phone and PC; on Windows BACKGROUND/SURFACE/SURFACE_CONTAINER are the window, panels
+  and cards (`Theme.window/panel/tile`), panels take `Theme.panelGradient`.
   Icons: `ui/MorphIcon` (QML element, C++ painted) draws the Lucide paths from `ui/IconPaths.cpp`
   (generated from the Compose app's Icons.kt; morphicons.com is the source for new ones), morphs
   between them and turns into the dot orb while `active`. Flags are `resources/flags`: circle-flags (MIT, round like Happ's own), a few regional ones from flag-icons; `ui/FlagIcon` clips them to a circle.

@@ -26,6 +26,7 @@ Item {
             case "routingEdit": return routingEditPage
             case "excludedRoutes": return excludedRoutesPage
             case "interface": return interfacePage
+            case "colors": return colorsPage
             case "routing": return routingPage
             case "perApp": return perAppPage
             case "inbounds": return inboundsPage
@@ -59,6 +60,7 @@ Item {
     }
 
     Component { id: mainPage; MainSettings { onNavigate: (r) => screen.navigate(r); onLeave: (s) => screen.leave(s) } }
+    Component { id: colorsPage; ColorsSettings { onParentClicked: screen.navigate("main") } }
     Component { id: interfacePage; InterfaceSettings { onParentClicked: screen.navigate("main") } }
     Component { id: routingPage; RoutingSettings { onParentClicked: screen.navigate("main"); onEdit: (id) => screen.navigate("routingEdit:" + id) } }
     Component { id: routingEditPage; RoutingEditor { profileId: screen.argument; onParentClicked: screen.navigate("routing"); onDone: screen.navigate("routing") } }

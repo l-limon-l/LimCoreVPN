@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import LimCore
 
-// A category's title above its card; [trailing] sits at its right end.
+// A category's title above its card (in the accent gradient when the palette has one); [trailing] sits at its right end.
 Item {
     id: root
     property string text
@@ -10,7 +10,7 @@ Item {
     width: parent ? parent.width : 0
     implicitHeight: 50
 
-    LText {
+    AccentText {
         anchors.left: parent.left
         anchors.leftMargin: 4
         anchors.right: trailingRow.left

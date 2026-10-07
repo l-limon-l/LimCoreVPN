@@ -1,8 +1,9 @@
 pragma Singleton
 import QtQuick
+import "Palette.js" as Palette
 
-// The Android app's palettes, unchanged (app/.../ui/theme/Theme.kt): keep both in sync. Every
-// string exists in Russian and English: Theme.tr("…", "…").
+// The Android app's palettes and the user's colours (Palette.js, as app/.../ui/theme/Theme.kt):
+// keep both in sync. Every string exists in Russian and English: Theme.tr("…", "…").
 QtObject {
     id: theme
 
@@ -15,43 +16,72 @@ QtObject {
         || (languageSetting === "AUTO" && ["ru", "be", "uk", "kk"].indexOf(Qt.locale().name.substring(0, 2)) >= 0)
     function tr(ruText, enText) { return ru ? ruText : enText }
 
+    // The Windows accent colour, for the palette that follows it; refreshed with systemDark.
+    property string systemAccent: App.systemAccent()
+
+    // The user's palettes (Palette.js); the dark and the light theme each have their own.
+    readonly property var colors: Palette.read(App.settings.theme_colors) || Palette.defaultColors()
+    readonly property var palette: dark ? colors.dark : colors.light
+    readonly property var scheme: Palette.scheme(palette, dark, systemAccent)
+
     // Material colour roles ("on…" names would read as signal handlers in QML, so text colours are "ink").
-    readonly property color primary: dark ? "#E6E6E6" : "#1F1F1F"
-    readonly property color inkOnPrimary: dark ? "#1A1A1A" : "#FFFFFF"
-    readonly property color primaryContainer: dark ? "#3A3A3A" : "#DDDDDD"
-    readonly property color secondary: dark ? "#BDBDBD" : "#5C5C5C"
-    readonly property color background: dark ? "#121212" : "#FAFAFA"
-    
-    readonly property color surface: background
-    readonly property color ink: dark ? "#E6E6E6" : "#1B1B1B"
-    readonly property color surfaceVariant: dark ? "#2A2A2A" : "#E8E8E8"
-    readonly property color inkMuted: dark ? "#B8B8B8" : "#555555"
-    readonly property color surfaceContainerLowest: dark ? "#0D0D0D" : "#FFFFFF"
-    readonly property color surfaceContainerLow: dark ? "#1B1B1B" : "#F3F3F3"
-    readonly property color surfaceContainer: dark ? "#1F1F1F" : "#EEEEEE"
-    readonly property color surfaceContainerHigh: dark ? "#2A2A2A" : "#E8E8E8"
-    readonly property color surfaceContainerHighest: dark ? "#353535" : "#E2E2E2"
-    readonly property color outline: dark ? "#8A8A8A" : "#7A7A7A"
-    readonly property color outlineVariant: dark ? "#3F3F3F" : "#CACACA"
-    readonly property color error: dark ? "#FFB4AB" : "#BA1A1A"
-    readonly property color inverseSurface: dark ? "#E6E6E6" : "#303030"
-    readonly property color inverseInk: dark ? "#303030" : "#F2F2F2"
+    readonly property color primary: scheme.PRIMARY
+    readonly property color inkOnPrimary: scheme.ON_PRIMARY
+    readonly property color primaryContainer: scheme.PRIMARY_CONTAINER
+    readonly property color inkOnPrimaryContainer: scheme.ON_PRIMARY_CONTAINER
+    readonly property color secondary: scheme.SECONDARY
+    readonly property color tertiary: scheme.TERTIARY
+    readonly property color background: scheme.BACKGROUND
+    readonly property color surface: scheme.SURFACE
+    readonly property color ink: scheme.ON_SURFACE
+    readonly property color surfaceVariant: scheme.SURFACE_VARIANT
+    readonly property color inkMuted: scheme.ON_SURFACE_VARIANT
+    readonly property color surfaceContainerLowest: scheme.SURFACE_CONTAINER_LOWEST
+    readonly property color surfaceContainerLow: scheme.SURFACE_CONTAINER_LOW
+    readonly property color surfaceContainer: scheme.SURFACE_CONTAINER
+    readonly property color surfaceContainerHigh: scheme.SURFACE_CONTAINER_HIGH
+    readonly property color surfaceContainerHighest: scheme.SURFACE_CONTAINER_HIGHEST
+    readonly property color outline: scheme.OUTLINE
+    readonly property color outlineVariant: scheme.OUTLINE_VARIANT
+    readonly property color error: scheme.ERROR
+    readonly property color inverseSurface: scheme.INVERSE_SURFACE
+    readonly property color inverseInk: scheme.INVERSE_ON_SURFACE
 
     // Material 3 surfaces: the window, rounded panels on it and cards (tiles) inside the panels;
-    // a category is a title above one card of its rows.
-    readonly property color window: dark ? "#0A0A0A" : "#E7E7E7"
-    readonly property color panel: dark ? "#161616" : "#F4F4F4"
-    readonly property color tile: dark ? "#222222" : "#FFFFFF"
-    readonly property color tileHover: dark ? "#2A2A2A" : "#F9F9F9"
+    // a category is a title above one card of its rows. In a palette they are the background,
+    // surface and surface container roles.
+    readonly property color window: background
+    readonly property color panel: surface
+    readonly property color tile: surfaceContainer
+    readonly property color tileHover: Palette.lerp(String(tile), String(ink), dark ? 0.04 : 0.025)
     readonly property color tileSelected: primaryContainer
     readonly property int panelRadius: 22
     readonly property int tileRadius: 16
     readonly property int panelGap: 10
 
     // Delay quality colours: semantic, so they stay readable in a gray theme.
-    readonly property color pingGood: dark ? "#81C784" : "#2E7D32"
-    readonly property color pingMedium: dark ? "#FFD54F" : "#C77800"
-    readonly property color pingBad: dark ? "#E57373" : "#C62828"
+    readonly property color pingGood: scheme.PING_GOOD
+    readonly property color pingMedium: scheme.PING_MEDIUM
+    readonly property color pingBad: scheme.PING_BAD
+
+    // The palette's gradients: the accent runs from primary to tertiary (power button, section
+    // titles); the background is tinted by the accent at the top and the tertiary colour below.
+    readonly property bool accentGradient: palette.gradientAccent
+    readonly property bool backgroundGradient: palette.gradientBackground
+    readonly property real backgroundTint: dark ? 0.16 : 0.12
+    // Rectangle.gradient of the window and of the panels: null keeps their plain colour.
+    readonly property var windowGradient: backgroundGradient ? windowFill : null
+    readonly property var panelGradient: backgroundGradient ? panelFill : null
+    readonly property Gradient windowFill: Gradient {
+        GradientStop { position: 0; color: Palette.lerp(String(theme.window), String(theme.primary), theme.backgroundTint) }
+        GradientStop { position: 0.45; color: theme.window }
+        GradientStop { position: 1; color: Palette.lerp(String(theme.window), String(theme.tertiary), theme.backgroundTint) }
+    }
+    readonly property Gradient panelFill: Gradient {
+        GradientStop { position: 0; color: Palette.lerp(String(theme.panel), String(theme.primary), theme.backgroundTint) }
+        GradientStop { position: 0.45; color: theme.panel }
+        GradientStop { position: 1; color: Palette.lerp(String(theme.panel), String(theme.tertiary), theme.backgroundTint) }
+    }
 
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, c.a * a) }
 

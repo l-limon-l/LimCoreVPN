@@ -16,6 +16,10 @@ ApplicationWindow {
     // The title bar is the app's own (TitleBar, WindowChrome).
     flags: Qt.Window | Qt.FramelessWindowHint
     color: Theme.window
+    background: Rectangle {
+        color: Theme.window
+        gradient: Theme.windowGradient
+    }
     font.family: Theme.font
 
     readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
@@ -48,7 +52,10 @@ ApplicationWindow {
         function onDarkChanged() { App.setDarkTitleBar(window, Theme.dark) }
     }
     // The system theme can change while the app runs.
-    onActiveChanged: if (active) Theme.systemDark = App.systemDark()
+    onActiveChanged: if (active) {
+        Theme.systemDark = App.systemDark()
+        Theme.systemAccent = App.systemAccent()
+    }
 
     Connections {
         target: App
@@ -173,6 +180,7 @@ ApplicationWindow {
             visible: slot.section !== "servers"
             radius: Theme.panelRadius
             color: Theme.panel
+            gradient: Theme.panelGradient
         }
         Loader {
             id: loader
@@ -258,6 +266,7 @@ ApplicationWindow {
         property var steps: [
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
             ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
+            ["settings", "colors"], ["mix", "main"], ["mix", "colors"],
             ["add", "main"], ["tray", "main"], ["light", "main"]
         ]
         property int step: -1
@@ -285,6 +294,13 @@ ApplicationWindow {
                 trayMenu.openAt(Qt.point(r.x + r.width - 60, r.y + r.height + 20))
                 // Where it landed against the work area, once its list has laid out.
                 Qt.callLater(() => console.log("tray menu", trayMenu.x, trayMenu.y, trayMenu.width, trayMenu.height, "work area", r.x, r.y, r.width, r.height))
+                return
+            }
+            // A two-colour mix with both gradients (the grab runs on a copy of the data).
+            if (section === "mix") {
+                App.settings.theme_colors = '{"dark":{"base":"TINTED","seed":-488170,"seed2":-1291108,"gradientAccent":true,"gradientBackground":true},"light":{"base":"TINTED","seed":-488170,"seed2":-1291108,"gradientAccent":true,"gradientBackground":true}}'
+                window.go(route === "main" ? "servers" : "settings")
+                window.settingsRoute = route
                 return
             }
             if (section === "light") { addDialog.close(); theme0 = App.settings.theme; App.settings.theme = Theme.dark ? "LIGHT" : "DARK"; window.go("servers"); return }
