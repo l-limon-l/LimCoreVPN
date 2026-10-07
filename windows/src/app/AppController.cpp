@@ -11,6 +11,7 @@
 #include "xray/XrayConfigBuilder.h"
 
 #include <QClipboard>
+#include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -1140,6 +1141,15 @@ bool AppController::systemDark() const
 {
     return WindowsSystem::readInt(false, QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), QStringLiteral("AppsUseLightTheme"))
                .value_or(1) == 0;
+}
+
+QString AppController::systemAccent() const
+{
+    // DWM keeps it as 0xAABBGGRR.
+    const auto value = WindowsSystem::readInt(false, QStringLiteral("Software\\Microsoft\\Windows\\DWM"), QStringLiteral("AccentColor"));
+    if (!value) return {};
+    const quint32 abgr = static_cast<quint32>(*value);
+    return QColor(abgr & 0xff, (abgr >> 8) & 0xff, (abgr >> 16) & 0xff).name(QColor::HexRgb).toUpper();
 }
 
 QString AppController::fileName(const QUrl &url) const { return QFileInfo(url.toLocalFile()).fileName(); }

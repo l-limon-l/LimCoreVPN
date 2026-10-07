@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.2.0 LANGUAGES CXX)
+project(LimCore VERSION 2.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -82,6 +82,7 @@ qt_add_qml_module(LimCore
         qml/Main.qml
         qml/Theme.qml
         qml/Format.js
+        qml/Palette.js
         qml/components/Page.qml
         qml/components/SectionLabel.qml
         qml/components/Group.qml
@@ -116,6 +117,9 @@ qt_add_qml_module(LimCore
         qml/components/TextAreaDialog.qml
         qml/components/Toast.qml
         qml/components/LText.qml
+        qml/components/AccentText.qml
+        qml/components/ColorChip.qml
+        qml/components/ColorPickerDialog.qml
         qml/screens/NavigationRail.qml
         qml/screens/ServersScreen.qml
         qml/screens/ServerList.qml
@@ -128,6 +132,7 @@ qt_add_qml_module(LimCore
         qml/screens/SettingsScreen.qml
         qml/screens/settings/MainSettings.qml
         qml/screens/settings/InterfaceSettings.qml
+        qml/screens/settings/ColorsSettings.qml
         qml/screens/settings/RoutingSettings.qml
         qml/screens/settings/PerAppSettings.qml
         qml/screens/settings/InboundsSettings.qml

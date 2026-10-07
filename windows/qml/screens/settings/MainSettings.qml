@@ -31,6 +31,8 @@ Page {
             onPicked: (v) => page.s.theme = v
         }
         RowDivider {}
+        NavRow { title: Theme.tr("Цвета", "Colors"); onClicked: page.navigate("colors") }
+        RowDivider {}
         NavRow { title: Theme.tr("Настройки интерфейса", "Interface settings"); onClicked: page.navigate("interface") }
     }
 

@@ -213,6 +213,8 @@ public:
     Q_INVOKABLE void setDarkTitleBar(QWindow *window, bool dark);
     /** Whether Windows apps use the dark theme (for the "system" theme). */
     Q_INVOKABLE bool systemDark() const;
+    /** The Windows accent colour (#RRGGBB), empty if it can't be read. */
+    Q_INVOKABLE QString systemAccent() const;
     /** Saves a picture of the window (LIMCORE_GRAB checks). */
     Q_INVOKABLE void grabWindow(QWindow *window, const QString &path);
 

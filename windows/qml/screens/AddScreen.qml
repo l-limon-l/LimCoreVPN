@@ -11,7 +11,7 @@ Rectangle {
 
     gradient: Gradient {
         orientation: Gradient.Vertical
-        GradientStop { position: 0; color: Theme.background }
+        GradientStop { position: 0; color: Theme.panel }
         GradientStop { position: 1; color: Theme.surfaceContainerLowest }
     }
     MouseArea { anchors.fill: parent }

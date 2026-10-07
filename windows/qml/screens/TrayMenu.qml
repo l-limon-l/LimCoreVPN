@@ -117,7 +117,7 @@ Window {
             NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
         }
         radius: 12
-        color: Theme.surfaceContainer
+        color: Qt.tint(Theme.surfaceContainerHigh, Theme.alpha(Theme.surfaceContainerLow, 0.5))
         border.color: Theme.outlineVariant
         transformOrigin: Item.BottomRight
 
