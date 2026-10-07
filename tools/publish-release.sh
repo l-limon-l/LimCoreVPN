@@ -6,6 +6,8 @@
 #
 # APK_DIR=<dir> takes already built release APKs (app-<abi>-release.apk) from there.
 set -euo pipefail
+# Windows Python reads files in the ANSI code page otherwise; the notes are UTF-8.
+export PYTHONUTF8=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NOTES_RU="$1"
