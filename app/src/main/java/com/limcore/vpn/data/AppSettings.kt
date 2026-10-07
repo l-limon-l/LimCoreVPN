@@ -109,6 +109,15 @@ class AppSettings(context: Context) {
     val theme = enumPref("theme", ThemeMode.SYSTEM)
     val fontSize = enumPref("font_size", FontSize.NORMAL)
 
+    /** Palette base and the user's colors for both themes. */
+    val themeColors = Pref(
+        read = {
+            prefs.getString("theme_colors", null)
+                ?.let { runCatching { json.decodeFromString<ThemeColors>(it) }.getOrNull() } ?: ThemeColors()
+        },
+        write = { putString("theme_colors", json.encodeToString(ThemeColors.serializer(), it)) },
+    )
+
     /** Show current speed in the VPN notification. */
     val speedInNotification = boolPref("speed_in_notification", false)
 

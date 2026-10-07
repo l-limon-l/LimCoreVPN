@@ -68,6 +68,10 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     the server's). Apps that look Russian (RuStore, Cyrillic name, ru.*) are offered to the user
     and, only with consent, their package/name/installer go to a Google Form
     (`Libcore.postForm`, through the core) — nothing else is collected.
+  - Promo card (`data/Promo`, `ui/PromoBadge`): a link above the servers on the home screen that
+    users can't hide, switched by `promo.txt` in the releases repo (`ad_show: 1|0`, optional
+    `ad_url:`, `ad_title:`); the badge follows the host (Telegram, Instagram, WhatsApp, VK,
+    YouTube, else a globe).
   - Server flags (`ui/Flags.kt`): a leading 🇫🇮 in a name is drawn as a rounded square from
     `assets/flags/<code>.webp` (flag-icons 1x1, pre-rendered at 96px), not with the emoji font.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
@@ -120,4 +124,8 @@ which Git for Windows checks out as text files: they are replaced by copies of t
   never copy its code.
 - Colors: neutral gray palettes (dark + light) in `ui/theme/Theme.kt`; the design PDF's green
   was dropped at the user's request. Delay colors are semantic (`LocalPingColors`), not
-  theme-derived. 5 selectable themes + system dynamic colors are planned.
+  theme-derived. User colors (Settings → Colors, `ui/settings/ColorsScreen`): `data/ThemeColors`
+  holds an independent `ThemePalette` per theme: base (neutral, `TINTED` from an accent seed and
+  optional second mix color, Android 12+ dynamic), gradients (`LocalGradients`, `appBackground()`)
+  and overrides of any `ColorRole` (ColorScheme slots + delay colors), applied
+  by `ui/theme/colorScheme()`; exported/imported as JSON through the clipboard.

@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
@@ -120,7 +121,7 @@ fun RoutingScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Un
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(R.string.routing), onBack) {
             Box {
@@ -328,7 +329,7 @@ private fun RoutingEditScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(if (initial.name.isEmpty()) R.string.routing_add else R.string.edit), onBack) {
             ActionIcon(LucideIcons.Check, R.string.save) {

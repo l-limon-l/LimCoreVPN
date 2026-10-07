@@ -104,9 +104,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.PromoLink
 import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.ui.theme.LocalGradients
 import com.limcore.vpn.ui.theme.LocalPingColors
+import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnState
@@ -151,6 +154,8 @@ private val LocalPingAsIcon = staticCompositionLocalOf { false }
 @Composable
 fun HomeScreen(
     status: VpnStatus,
+    /** The friend's link promoted above the servers; null while switched off remotely. */
+    promo: PromoLink?,
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
@@ -166,7 +171,8 @@ fun HomeScreen(
 ) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        modifier = Modifier.appBackground(),
     ) { padding ->
         Column(
             Modifier
@@ -195,6 +201,12 @@ fun HomeScreen(
                 }
             }
             val listState = rememberLazyListState()
+            // The card arrives after the list is shown; the list keeps its first item in place,
+            // which would leave the card above the top edge.
+            val promoCard = promo != null
+            LaunchedEffect(promoCard) {
+                if (promoCard && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+            }
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
                 LazyColumn(
                     state = listState,
@@ -205,6 +217,9 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (promo != null) {
+                        item(key = "promo") { PromoCard(promo, Modifier.animateItem()) }
+                    }
                     if (groups.isEmpty()) {
                         item { EmptyState(actions) }
                     }
@@ -289,6 +304,45 @@ private fun MenuItem(icon: ImageVector, text: Int, onClick: () -> Unit) {
     )
 }
 
+/** The friend's link above the servers with the badge of its service, opened on tap. */
+@Composable
+private fun PromoCard(promo: PromoLink, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+    val kind = remember(promo.url) { PromoKind.of(promo.url) }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainer)
+            .clickable { runCatching { uriHandler.openUri(promo.url) } }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PromoBadge(kind)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                promo.title ?: stringResource(kind.title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                promo.url.removePrefix("https://").removeSuffix("/"),
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(LucideIcons.ChevronRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
 /** The big power button; its fill, ring and glow alone tell the connection state. */
 @Composable
 private fun PowerButton(state: VpnState, onClick: () -> Unit) {
@@ -306,14 +360,17 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "press")
+    // The palette's accent gradient fills the button once connected, over the plain fill.
+    val gradient = LocalGradients.current.accent
 
     Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
         // Soft glow behind the button while connected.
         if (glow > 0f) {
             val glowColor = colors.primary.copy(alpha = 0.18f * glow)
+            val glowEnd = (if (gradient != null) colors.tertiary else colors.primary).copy(alpha = 0.18f * glow)
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(
-                    Brush.radialGradient(listOf(glowColor, glowColor.copy(alpha = 0f)), center, size.minDimension / 2),
+                    Brush.radialGradient(listOf(glowColor, glowEnd.copy(alpha = glowEnd.alpha * 0.5f), Color.Transparent), center, size.minDimension / 2),
                 )
             }
         }
@@ -350,7 +407,10 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 .size(172.dp)
                 .scale(scale),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                if (gradient != null) Modifier.fillMaxSize().background(gradient, alpha = glow) else Modifier,
+                contentAlignment = Alignment.Center,
+            ) {
                 // Power turns into a shield with a tick once the tunnel is up.
                 MorphIcon(
                     if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,

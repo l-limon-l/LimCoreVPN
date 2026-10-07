@@ -86,7 +86,10 @@ import com.limcore.vpn.ui.settings.SubscriptionSettingsScreen
 import com.limcore.vpn.ui.settings.UrlSchemesScreen
 import com.limcore.vpn.ui.settings.VpnSettingsScreen
 import com.limcore.vpn.ui.theme.LimCoreTheme
+import com.limcore.vpn.ui.theme.colorScheme
 import com.limcore.vpn.ui.theme.isDarkTheme
+import androidx.compose.ui.graphics.luminance
+import com.limcore.vpn.ui.settings.ColorsScreen
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
@@ -141,7 +144,9 @@ class MainActivity : ComponentActivity() {
             val settings = app.settings
             val themeMode by settings.theme.state.collectAsStateWithLifecycle()
             val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
-            val dark = isDarkTheme(themeMode)
+            val themeColors by settings.themeColors.state.collectAsStateWithLifecycle()
+            // System bar icons follow the actual background, which the user may have recolored.
+            val dark = colorScheme(themeColors.palette(isDarkTheme(themeMode)), isDarkTheme(themeMode)).background.luminance() < 0.5f
             SideEffect {
                 val style = if (dark) {
                     SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -150,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 }
                 enableEdgeToEdge(style, style)
             }
-            LimCoreTheme(themeMode, fontSize.scale) { AppContent() }
+            LimCoreTheme(themeMode, fontSize.scale, themeColors) { AppContent() }
         }
     }
 
@@ -194,6 +199,8 @@ class MainActivity : ComponentActivity() {
             app.russianApps.refresh()
             ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
+        // Whether the channel promo is switched on (promo.txt in the releases repository).
+        LaunchedEffect(Unit) { app.promo.refresh() }
         val dialogScope = rememberCoroutineScope()
         val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
         ruSuggestions?.takeIf { idle }?.let { found ->
@@ -295,6 +302,7 @@ class MainActivity : ComponentActivity() {
         when (route) {
             SettingsRoute.LANGUAGE -> LanguageScreen(settings, onBack) { recreate() }
             SettingsRoute.INTERFACE -> InterfaceSettingsScreen(settings, onBack)
+            SettingsRoute.COLORS -> ColorsScreen(settings, onBack) { toast(it) }
             SettingsRoute.PER_APP -> PerAppScreen(settings, app.russianApps, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
@@ -442,8 +450,10 @@ class MainActivity : ComponentActivity() {
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
         }
 
+        val promo by app.promo.state.collectAsStateWithLifecycle()
         HomeScreen(
             status = status,
+            promo = promo,
             groups = groups,
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,

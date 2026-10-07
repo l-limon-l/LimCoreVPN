@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -141,7 +142,7 @@ fun PerAppScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(R.string.per_app_proxy), onBack) {
             IconButton(onClick = {

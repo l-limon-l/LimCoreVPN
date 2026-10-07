@@ -86,7 +86,7 @@ class RussianApps(private val context: Context, private val settings: AppSetting
         pm.getInstalledApplications(0)
             .asSequence()
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName != context.packageName }
-            .filter { it.packageName !in done && !isRussian(it.packageName) }
+            .filter { it.packageName !in done && it.packageName !in NEVER_SUGGESTED && !isRussian(it.packageName) }
             .filter { info -> VENDOR_PREFIXES.none { info.packageName.startsWith(it) } }
             .map { AppSuggestion(it.packageName, englishLabel(pm, it), installerOf(pm, it.packageName)) }
             .filter { it.installer in RU_STORES || CYRILLIC.containsMatchIn(it.label) || it.packageName.startsWith("ru.") }
@@ -174,6 +174,12 @@ class RussianApps(private val context: Context, private val settings: AppSetting
             "com.heytap.", "com.realme.", "com.vivo.", "com.motorola.", "com.sonymobile.", "com.asus.",
             "com.nothing.", "com.microsoft.", "com.facebook.", "com.whatsapp", "com.instagram.",
         )
+
+        /**
+         * Russian-looking apps that must stay in the tunnel: they don't leak the IP, and
+         * bypassed they break under mobile whitelists.
+         */
+        private val NEVER_SUGGESTED = setOf("com.tsybulskiy.sinarai.domofon")
 
         /** RuStore. */
         private val RU_STORES = setOf("ru.vk.store")
