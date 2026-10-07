@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LimCore Film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Manrope:wght@500;600;700&family=Roboto:wght@400;500;600&family=Noto+Sans+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;overflow:hidden}
+#stage{position:relative;overflow:hidden;perspective:2600px;-webkit-font-smoothing:antialiased;font-family:Manrope,sans-serif}
+.a{position:absolute;left:0;top:0}
+svg{display:block}
+.ico{display:inline-block;line-height:0}
+/* ---------- film typography ---------- */
+.cap{position:absolute}
+.cap .lbl{font-family:Manrope,sans-serif;font-weight:600;font-size:13px;letter-spacing:.34em;text-transform:uppercase;margin-bottom:26px}
+.cap .ln{overflow:hidden;padding-bottom:.08em}
+.cap .ln>span{display:inline-block;font-family:"Cormorant Garamond",serif;font-weight:500;font-size:var(--cs,66px);line-height:1.04;letter-spacing:-.01em}
+.cap .ln>span.it{font-style:italic}
+.mark{position:absolute;font-family:Manrope,sans-serif;font-weight:600;font-size:12px;letter-spacing:.32em;text-transform:uppercase}
+/* ---------- Windows app (windows/qml/Theme.qml) ---------- */
+.win{width:1120px;height:740px;border-radius:9px;overflow:hidden;background:var(--win);font-family:"Segoe UI",sans-serif;color:var(--ink)}
+.wl{--win:#E7E7E7;--panel:#F4F4F4;--tile:#FFFFFF;--sel:#DDDDDD;--ink:#1B1B1B;--muted:#555555;--ov:#CACACA;--high:#E8E8E8;--highest:#E2E2E2;
+    --low:#F3F3F3;--c:#EEEEEE;--primary:#1F1F1F;--onp:#FFFFFF;--good:46,125,50;--field:#FFFFFF;--outline:#7A7A7A;--div:#E6E6E6}
+.wd{--win:#0A0A0A;--panel:#161616;--tile:#222222;--sel:#3A3A3A;--ink:#E6E6E6;--muted:#B8B8B8;--ov:#3F3F3F;--high:#2A2A2A;--highest:#353535;
+    --low:#1B1B1B;--c:#1F1F1F;--primary:#E6E6E6;--onp:#1A1A1A;--good:129,199,132;--field:#0D0D0D;--outline:#8A8A8A;--div:#2E2E2E}
+.pnl{position:absolute;background:var(--panel);border-radius:22px;overflow:hidden}
+.ttl{position:absolute;left:28px;top:23px;font-size:26px;font-weight:600;line-height:40px}
+.wrow{position:absolute;left:0;width:478px;height:55px;display:flex;align-items:center}
+.wflag{width:22px;height:22px;border-radius:50%;overflow:hidden;flex:none;background:var(--highest);display:flex;align-items:center;justify-content:center}
+.wflag img{width:100%;height:100%;object-fit:cover;display:block}
+.dd{position:absolute;height:32px;border-radius:10px;background:var(--high);font-size:13px;line-height:32px;padding-left:12px}
+.grp{position:absolute;left:32px;font-size:13px;font-weight:600}
+.card{position:absolute;left:28px;width:956px;border-radius:20px;background:var(--tile)}
+.srow{position:absolute;left:16px;right:16px;height:48px;font-size:14px;line-height:48px}
+.sdiv{position:absolute;left:16px;right:16px;height:1px;background:var(--div)}
+.mono{font-family:"Cascadia Mono",Consolas,monospace}
+/* ---------- Android (dark theme) ---------- */
+.phone{width:414px;height:868px;border-radius:56px;background:linear-gradient(150deg,#4a4a4d,#1a1a1c 30%,#0d0d0e 65%,#3a3a3d);padding:3px}
+.phone .body{position:absolute;inset:3px;border-radius:53px;background:#030303;padding:9px}
+.phone .screen{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;background:#121212;font-family:Roboto,sans-serif;color:#E6E6E6}
+.arow{position:absolute;left:0;width:366px;height:54px;display:flex;align-items:center}
+.aflag{width:28px;height:28px;border-radius:6.2px;overflow:hidden;flex:none;background:#353535;display:flex;align-items:center;justify-content:center}
+.aflag img{width:100%;height:100%;object-fit:cover;display:block}
+.mi{height:48px;display:flex;align-items:center;padding:0 12px;gap:12px;font-size:14px;font-weight:500}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bgL" class="a"></canvas>
+  <canvas id="bgD" class="a"></canvas>
+  <div id="world" class="a"></div>
+  <div id="scrimL" class="a"></div><div id="scrimD" class="a"></div>
+  <div id="caps" class="a"></div>
+  <canvas id="grain" class="a" style="opacity:.045;mix-blend-mode:overlay"></canvas>
+  <div id="fade" class="a" style="background:#000"></div>
+</div>
+<script>
+// ================================================================ setup
+const Q=new URLSearchParams(location.search), V=Q.get('v')==='1';
+const W=V?1080:1920, H=V?1920:1080, DUR=30;
+const $=id=>document.getElementById(id);
+const stage=$('stage'); stage.style.width=W+'px'; stage.style.height=H+'px';
+for(const id of ['bgL','bgD','grain']){ $(id).width=W; $(id).height=H; }
+for(const id of ['world','scrimL','scrimD','caps','fade']){ $(id).style.width=W+'px'; $(id).style.height=H+'px'; }
+
+// ================================================================ motion
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,t)=>a+(b-a)*t, prog=(t,a,b)=>clamp((t-a)/(b-a));
+function bezier(x1,y1,x2,y2){ const bx=u=>3*x1*u*(1-u)**2+3*x2*u*u*(1-u)+u**3, by=u=>3*y1*u*(1-u)**2+3*y2*u*u*(1-u)+u**3;
+  const dbx=u=>3*x1*(1-u)**2+6*(x2-x1)*u*(1-u)+3*(1-x2)*u*u;
+  return x=>{ if(x<=0)return 0; if(x>=1)return 1; let u=x; for(let i=0;i<10;i++){ const e=bx(u)-x; if(Math.abs(e)<1e-6)break; u=clamp(u-e/Math.max(dbx(u),1e-4)); } return by(u); }; }
+const ARR=bezier(.16,1,.3,1);          // the app's own "arrive" curve (Theme.qml)
+const GLIDE=bezier(.65,0,.35,1);       // slow in, slow out for camera moves
+const LEAVE=bezier(.4,0,1,1);
+const sine=x=>.5-.5*Math.cos(Math.PI*clamp(x));
+function kf(t,keys){ if(t<=keys[0][0])return keys[0][1];
+  for(let i=1;i<keys.length;i++) if(t<=keys[i][0]) return lerp(keys[i-1][1],keys[i][1],(keys[i][2]||GLIDE)(prog(t,keys[i-1][0],keys[i][0])));
+  return keys[keys.length-1][1]; }
+function kfo(t,keys){ const o={}; for(const k of Object.keys(keys[0][1])) o[k]=kf(t,keys.map(e=>[e[0],e[1][k],e[2]])); return o; }
+function spring(t,k=180,c=18){ if(t<=0)return 0; const w=Math.sqrt(k),z=c/(2*w); if(z>=1)return 1-Math.exp(-w*t)*(1+w*t);
+  const wd=w*Math.sqrt(1-z*z); return 1-Math.exp(-z*w*t)*(Math.cos(wd*t)+z*w/wd*Math.sin(wd*t)); }
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const n1=(x,s=0)=>{ const i=Math.floor(x),f=x-i,h=n=>{const r=Math.sin(n*127.1+s*311.7)*43758.5453;return r-Math.floor(r);}; return lerp(h(i),h(i+1),f*f*(3-2*f)); };
+function place(el,P,w,h){ const {x,y,s=1,rx=0,ry=0,o=1,blur=0}=P;
+  el.style.transform=`translate3d(${x-w/2}px,${y-h/2}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${s})`;
+  el.style.opacity=o; el.style.filter=blur>.05?`blur(${blur}px)`:'none'; el.style.visibility=o<=.001?'hidden':'visible'; }
+
+// ================================================================ icons (Lucide, as the apps draw them)
+const C=(cx,cy,r)=>`M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+const LU={
+  Plus:['M5 12h14','M12 5v14'], X:['M18 6 6 18','m6 6 12 12'],
+  Power:['M12 2v10','M18.4 6.6a9 9 0 1 1-12.77.04'],
+  ShieldCheck:['M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z','m9 12 2 2 4-4'],
+  Zap:['M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'],
+  Globe:[C(12,12,10),'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20','M2 12h20'],
+  ChevronDown:['m6 9 6 6 6-6'], ChevronRight:['m9 18 6-6-6-6'],
+  Refresh:['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8','M21 3v5h-5','M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16','M8 16H3v5'],
+  Gauge:['m12 14 4-4','M3.34 19a10 10 0 1 1 17.32 0'],
+  MoreVertical:[C(12,5,1),C(12,12,1),C(12,19,1)], MoreHorizontal:[C(5,12,1),C(12,12,1),C(19,12,1)],
+  Info:[C(12,12,10),'M12 16v-4','M12 8h.01'],
+  Send:['M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z','m21.854 2.147-10.94 10.939'],
+  ArrowDown:['M12 5v14','m19 12-7 7-7-7'], ArrowUp:['m5 12 7-7 7 7','M12 19V5'], ArrowRight:['M5 12h14','m12 5 7 7-7 7'],
+  Settings:['M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',C(12,12,3)],
+  Search:[C(11,11,8),'m21 21-4.3-4.3'],
+  SquarePlus:['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M8 12h8','M12 8v8'],
+  Activity:['M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'],
+  SquareTerminal:['m7 11 2-2-2-2','M11 13h4','M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'],
+  Layers:['M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z','m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65','m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65'],
+  Clipboard:['M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z','M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'],
+  QrCode:['M17 12v4a1 1 0 0 1-1 1h-4','M17 3h2a2 2 0 0 1 2 2v2','M17 8V7','M21 17v2a2 2 0 0 1-2 2h-2','M3 7V5a2 2 0 0 1 2-2h2','M7 17h.01','M7 21H5a2 2 0 0 1-2-2v-2','M8 7h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z'],
+  Pencil:['M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z','m15 5 4 4'],
+  Braces:['M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1','M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1'],
+  FileText:['M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z','M14 2v4a2 2 0 0 0 2 2h4','M10 9H8','M16 13H8','M16 17H8'],
+};
+const ico=(n,s,col,sw=2)=>`<span class="ico" style="width:${s}px;height:${s}px;color:${col}"><svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${LU[n].map(d=>`<path d="${d}"/>`).join('')}</svg></span>`;
+const at=(x,y,html,extra='')=>`<div class="a" style="left:${x}px;top:${y}px;${extra}">${html}</div>`;
+const SHIELD_TILE=s=>`<div style="width:${s}px;height:${s}px;border-radius:${s*.22}px;background:linear-gradient(#3a3a3a,#141414);display:flex;align-items:center;justify-content:center">
+  <svg width="${s*.66}" height="${s*.66}" viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" fill="#E6E6E6"/><path d="M8.3 12.2 11 14.9l4.8-5.3" fill="none" stroke="#1E1E1E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+
+// The connecting orb (MorphIcon "active"): dots on a turning sphere that gather into a ring and spread back.
+function orb(size,t,dots,grow,col,dot){ if(grow<=.01)return '';
+  const r=size/2*.8*grow, rot=t*1.5, ph=(t%2.4)/2.4, conv=Math.sin(Math.PI*clamp((ph-.1)/.7))**2;
+  let s=`<svg width="${size}" height="${size}">`;
+  for(let i=0;i<dots;i++){ const lat=Math.asin(1-2*(i+.5)/dots)*(1-conv), lon=i*2.39996+rot;
+    const x=Math.cos(lat)*Math.sin(lon), z=Math.cos(lat)*Math.cos(lon), y=Math.sin(lat);
+    const ty=y*Math.cos(.4)-z*Math.sin(.4), tz=y*Math.sin(.4)+z*Math.cos(.4), d=(tz+1)/2;
+    s+=`<circle cx="${(size/2+x*r).toFixed(1)}" cy="${(size/2+ty*r).toFixed(1)}" r="${(dot*(.45+.55*d)*grow).toFixed(2)}" fill="${col}" opacity="${(.25+.75*d).toFixed(2)}"/>`; }
+  return s+'</svg>'; }
+
+// ================================================================ data (neutral sample subscription)
+const SUB={title:'Моя подписка',upd:'05.10.2026 09:56',hours:12,traffic:'42GB / 200GB',expire:'31.12.2026'};
+const SERVERS=[['','Автовыбор'],['fi','Финляндия'],['de','Германия'],['at','Австрия'],['ch','Швейцария'],['nl','Нидерланды'],['ee','Эстония'],['us','США'],['se','Швеция']];
+const SUMMARY='VLESS / TCP / REALITY | JSON';
+
+// ================================================================ Windows window (two copies: light, and dark for the theme change)
+const world=$('world');
+function buildWin(theme){
+  const el=document.createElement('div'); el.className='win a '+theme;
+  const railY={servers:147,settings:193};
+  el.innerHTML=`
+  <!-- own title bar -->
+  ${at(12,7,SHIELD_TILE(20))}
+  ${at(42,8,'LimCore','font-size:13px;font-weight:600;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;line-height:18px')}
+  <svg class="a" style="left:978px;top:0" width="142" height="34" viewBox="0 0 142 34"><g stroke="var(--ink)" stroke-width="1" fill="none"><path d="M20 17.5h10"/><rect x="67.5" y="12.5" width="10" height="10" rx="1.5"/><path d="M113 12.5l10 10M123 12.5l-10 10"/></g></svg>
+  <!-- rail -->
+  <div class="pnl" style="left:10px;top:34px;width:64px;height:696px">
+    <div class="rtile a" style="left:8px;top:${railY.servers-34}px;width:48px;height:40px;border-radius:12px;background:var(--high)"></div>
+    ${[['ArrowRight',69],['SquarePlus',121],['Globe',167],['Settings',213],['Activity',259],['SquareTerminal',305],['Info',695]].map(([n,y])=>at(22,y-34-10,ico(n,20,'var(--ink)',1.8))).join('')}
+  </div>
+  <!-- servers page: list + connection panel -->
+  <div class="pg pgS a" style="width:1120px;height:740px">
+    <div class="pnl" style="left:84px;top:34px;width:534px;height:696px">
+      <div class="ttl">Серверы</div>
+      <div class="a" style="left:28px;top:76px;width:394px;height:32px;border-radius:10px;background:var(--field);box-shadow:inset 0 0 0 1px var(--ov);font-size:13px;line-height:32px;padding-left:10px;color:var(--muted)">Введите текст для поиска
+        ${at(368,8,ico('Search',16,'var(--muted)'))}</div>
+      ${at(434,81,ico('Gauge',22,'var(--muted)',1.8))}${at(473,83,ico('MoreHorizontal',18,'var(--muted)'))}
+      <div class="lv a" style="left:28px;top:120px;width:478px;height:561px;overflow:hidden;border-radius:20px">
+        <div class="cardbg a" style="width:478px;border-radius:20px;background:var(--tile)"></div>
+        <div class="chev a" style="left:15px;top:18px">${ico('ChevronDown',16,'var(--muted)')}</div>
+        ${at(46,8,`<div style="font-size:15px;font-weight:600;line-height:20px">${SUB.title}</div><div style="font-size:11px;line-height:15px;color:var(--muted)">${SUB.upd} | Автообновление - ${SUB.hours}ч.</div>`)}
+        ${at(381,17,ico('Refresh',17,'var(--muted)',1.8))}${at(413,16,ico('Gauge',20,'var(--muted)',1.8))}${at(445,17,ico('MoreHorizontal',18,'var(--muted)'))}
+        <div class="a" style="left:12px;top:58px;width:230px;height:18px;border-radius:9px;background:var(--high);font-size:11px;line-height:18px;text-align:center">${SUB.traffic}</div>
+        ${at(250,58,'Истекает: '+SUB.expire,'width:186px;text-align:center;font-size:11px;line-height:18px')}
+        ${at(447,60,ico('Send',14,'var(--ink)',1.8))}
+        <div class="hline a" style="top:111px;width:478px;height:1px;background:var(--div)"></div>
+        <div class="rows a" style="top:112px;width:478px">
+          ${SERVERS.map(([c,n],i)=>`<div class="wrow" style="top:${i*55}px;${i===0?'background:var(--sel)':''}">
+             <div style="width:16px"></div><div class="wflag">${c?`<img src="flags/${c}.svg">`:ico('Globe',14,'var(--muted)')}</div>
+             <div style="flex:1;margin-left:12px"><div style="font-size:13px;line-height:17px">${n}</div><div style="font-size:10px;line-height:13px;color:var(--muted)">${SUMMARY}</div></div>
+             <div style="width:32px;margin-right:16px;display:flex;justify-content:center">${ico('ChevronRight',16,'var(--muted)')}</div></div>
+             ${i>0?`<div class="a" style="left:16px;top:${i*55}px;width:446px;height:1px;background:var(--div)"></div>`:''}`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="pnl" style="left:628px;top:34px;width:468px;height:696px">
+      <div class="dd" style="left:198px;top:22px;width:260px"><b style="font-weight:600">TUN</b><span style="color:var(--muted)"> - Xray TUN</span>${at(232,9,ico('ChevronDown',14,'var(--muted)'))}</div>
+      <div class="pbtn a" style="left:104px;top:156px;width:260px;height:260px">
+        <div class="waves a" style="width:260px;height:260px"></div>
+        <div class="ring a" style="left:15px;top:15px;width:230px;height:230px;border-radius:50%"></div>
+        <div class="a" style="left:37px;top:37px;width:186px;height:186px;border-radius:50%;background:linear-gradient(var(--highest),var(--low));box-shadow:inset 0 0 0 1px var(--ov)"></div>
+        <div class="disc a" style="left:60px;top:60px;width:140px;height:140px;border-radius:50%;background:linear-gradient(var(--high),var(--c))">
+          <div class="i1 a" style="left:32px;top:32px">${ico('Power',76,'var(--muted)',1.7)}</div>
+          <div class="i2 a" style="left:32px;top:32px;opacity:0">${ico('ShieldCheck',76,'rgb(var(--good))',1.7)}</div>
+          <div class="orb a" style="left:32px;top:32px"></div>
+        </div>
+      </div>
+      <div class="status a" style="top:432px;width:468px;text-align:center;font-size:16px;line-height:22px;color:var(--muted)"></div>
+      <div class="speed a mono" style="top:466px;width:468px;text-align:center;font-size:13px;color:var(--muted)"></div>
+      <div class="a" style="left:15px;top:531px;width:438px;height:152px;border-radius:16px;background:var(--tile)">
+        <div class="a" style="left:202px;top:16px;width:34px;height:34px;border-radius:50%;background:var(--highest);display:flex;align-items:center;justify-content:center">${ico('Globe',21,'var(--muted)')}</div>
+        ${at(0,60,SERVERS[0][1],'width:438px;text-align:center;font-size:14px;line-height:20px')}
+        <div class="a" style="left:119px;top:101px;width:200px;height:36px;border-radius:18px;background:var(--primary);color:var(--onp);font-size:14px;line-height:36px;text-align:center">Тест пинга</div>
+      </div>
+    </div>
+  </div>
+  <!-- settings page -->
+  <div class="pg pgT a" style="width:1120px;height:740px">
+    <div class="pnl" style="left:84px;top:34px;width:1012px;height:696px">
+      <div class="ttl">Настройки</div>
+      <div class="grp" style="top:100px">Настройки интерфейса</div>
+      <div class="card" style="top:126px;height:146px">
+        <div class="srow" style="top:0">Язык</div><div class="dd" style="left:744px;top:8px;width:210px">Системный${at(184,9,ico('ChevronDown',14,'var(--muted)'))}</div>
+        <div class="sdiv" style="top:48px"></div>
+        <div class="srow" style="top:49px">Тема</div><div class="dd themedd" style="left:744px;top:57px;width:210px"><span class="thv">Светлая</span>${at(184,9,ico('ChevronDown',14,'var(--muted)'))}</div>
+        <div class="sdiv" style="top:97px"></div>
+        <div class="srow" style="top:98px">Настройки интерфейса</div>${at(924,114,ico('ChevronRight',16,'var(--muted)'))}
+      </div>
+      <div class="grp" style="top:296px">Настройки туннеля</div>
+      <div class="card" style="top:322px;height:293px">
+        ${['Правила маршрутизации','Настройки прокси для приложений','Включить фрагментацию','Включить мультиплексор','Предпочитаемый тип IP','Inbounds'].map((l,i)=>
+          `${i?`<div class="sdiv" style="top:${i*49-1}px"></div>`:''}<div class="srow" style="top:${i*49}px">${l}</div>`).join('')}
+        ${at(924,16,ico('ChevronRight',16,'var(--muted)'))}${at(924,65,ico('ChevronRight',16,'var(--muted)'))}
+        ${[2,3].map(i=>`${at(870,i*49+16,'Выкл.','font-size:12px;line-height:16px;color:var(--muted)')}
+          <div class="a" style="left:910px;top:${i*49+12}px;width:44px;height:24px;border-radius:12px;background:var(--highest);box-shadow:inset 0 0 0 2px var(--outline)">
+            <div class="a" style="left:5px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--outline);display:flex;align-items:center;justify-content:center">${ico('X',10,'var(--highest)',3)}</div></div>`).join('')}
+        <div class="dd" style="left:744px;top:253px;width:210px">IPv4${at(184,9,ico('ChevronDown',14,'var(--muted)'))}</div>
+        ${at(842,261,'Отключено','font-size:13px;line-height:16px;color:var(--muted)')}${at(924,261,ico('ChevronRight',16,'var(--muted)'))}
+      </div>
+      <div class="grp" style="top:639px">Дополнительные настройки</div>
+      <div class="card" style="top:665px;height:80px"></div>
+      <!-- theme menu (AppMenu) -->
+      <div class="menu a" style="left:772px;top:223px;width:210px;height:112px;border-radius:14px;background:var(--high);box-shadow:inset 0 0 0 1px var(--ov),0 12px 30px rgba(0,0,0,.18);padding:4px;transform-origin:50% 0">
+        ${['Системная','Светлая','Тёмная'].map((l,i)=>`<div class="me a" style="left:4px;top:${4+i*34}px;width:202px;height:32px;border-radius:10px">
+           <div class="mbar a" style="left:10px;top:9px;width:3px;height:14px;border-radius:2px;background:${i===1?'var(--primary)':'transparent'}"></div>
+           <div class="a" style="left:36px;top:0;font-size:13px;line-height:32px">${l}</div></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+  world.appendChild(el);
+  const q=s=>el.querySelector(s);
+  return {el, rtile:q('.rtile'), pgS:q('.pgS'), pgT:q('.pgT'), lv:q('.lv'), cardbg:q('.cardbg'), chev:q('.chev'), rows:q('.rows'), hline:q('.hline'),
+    ring:q('.ring'), waves:q('.waves'), disc:q('.disc'), i1:q('.i1'), i2:q('.i2'), orb:q('.orb'), status:q('.status'), speed:q('.speed'),
+    menu:q('.menu'), me:[...el.querySelectorAll('.me')], thv:q('.thv'), dark:theme==='wd'};
+}
+const WL=buildWin('wl'), WD=buildWin('wd');
+// wireframe that draws the window's panels before they fill in (opening)
+const wire=document.createElement('div'); wire.className='a'; wire.style.cssText='width:1120px;height:740px;pointer-events:none';
+const WIRE=[[0,0,1120,740,9],[10,34,64,696,22],[84,34,534,696,22],[628,34,468,696,22],[112,154,478,561,20],[643,565,438,152,16]];
+wire.innerHTML=`<svg width="1120" height="740" style="overflow:visible">${WIRE.map(([x,y,w,h,r])=>`<rect x="${x+.5}" y="${y+.5}" width="${w-1}" height="${h-1}" rx="${r}" fill="none" stroke="#9d9b97" stroke-width="1.2" pathLength="1" stroke-dasharray="1 1"/>`).join('')}
+  <circle cx="862" cy="320" r="115" fill="none" stroke="#9d9b97" stroke-width="1.2" pathLength="1" stroke-dasharray="1 1" transform="rotate(-90 862 320)"/></svg>`;
+world.appendChild(wire);
+const wireEls=[...wire.querySelectorAll('rect,circle')];
+
+// ================================================================ Android phone (dark theme, HomeScreen.kt)
+const phone=document.createElement('div'); phone.className='phone a';
+const AH0=36+56;
+phone.innerHTML=`<div class="body"><div class="screen">
+  <div class="a" style="left:189px;top:13px;width:12px;height:12px;border-radius:50%;background:#000;z-index:6"></div>
+  ${at(26,10,'12:41','font-size:14px;font-weight:500')}
+  <div class="a" style="left:300px;top:11px;width:66px;display:flex;gap:7px;align-items:center;justify-content:flex-end">
+    <span class="pvpn" style="display:flex;opacity:0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E6E6E6" stroke-width="2.4" stroke-linecap="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12 20 3M17 6l3 3M14 9l2 2"/></svg></span>
+    <svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 13 .5 4.2a11 11 0 0 1 15 0Z" fill="#E6E6E6"/></svg>
+    <svg width="14" height="14" viewBox="0 0 14 14"><path d="M13 1v12H1Z" fill="#E6E6E6"/></svg>
+    <svg width="9" height="15" viewBox="0 0 9 15"><rect x="2.5" width="4" height="2" rx=".6" fill="#E6E6E6"/><rect x=".5" y="1.5" width="8" height="13" rx="1.6" fill="none" stroke="#E6E6E6"/><rect x="1.8" y="4.5" width="5.4" height="8.8" rx=".8" fill="#E6E6E6"/></svg></div>
+  ${at(16,52,ico('Settings',24,'#E6E6E6'))}
+  <div class="aplus a" style="left:350px;top:52px">${ico('Plus',24,'#E6E6E6')}</div>
+  <div class="ax a" style="left:350px;top:52px;opacity:0">${ico('X',24,'#E6E6E6')}</div>
+  <div class="abtn a" style="left:85px;top:${AH0+8}px;width:220px;height:220px">
+    <div class="aglow a" style="width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(230,230,230,.18),rgba(230,230,230,0) 70%);opacity:0"></div>
+    <div class="aring a" style="left:7px;top:7px;width:206px;height:206px;border-radius:50%;border:1px solid #3F3F3F"></div>
+    <svg class="a" style="left:7px;top:7px" width="206" height="206"><path class="aarc" fill="none" stroke="#E6E6E6" stroke-width="3" stroke-linecap="round"/></svg>
+    <div class="adisc a" style="left:24px;top:24px;width:172px;height:172px;border-radius:50%;background:#2A2A2A;box-shadow:inset 0 0 0 1px #3F3F3F">
+      <div class="ai1 a" style="left:56px;top:56px">${ico('Power',60,'#E6E6E6')}</div>
+      <div class="ai2 a" style="left:56px;top:56px;opacity:0">${ico('ShieldCheck',60,'#1A1A1A')}</div></div>
+    <div class="atap a"></div>
+  </div>
+  ${at(300,AH0+247,'Скрыть все','width:72px;text-align:right;font-size:13px;color:#B8B8B8;font-weight:500')}
+  <div class="a" style="left:12px;top:${AH0+276}px;width:366px;height:${844-AH0-276}px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 0,#000 calc(100% - 40px),transparent)">
+    <div class="a" style="width:366px;height:600px;border-radius:20px;background:#1B1B1B">
+      ${at(16,20,ico('ChevronDown',20,'#E6E6E6'))}
+      ${at(52,13,`<div style="font-size:18px;font-weight:600;line-height:24px">${SUB.title}</div><div style="font-size:11px;line-height:14px;color:#B8B8B8;white-space:nowrap">${SUB.upd}<br>Автообновление - ${SUB.hours} ч.</div>`)}
+      ${at(228,17,ico('Refresh',21,'#E6E6E6'))}${at(268,13,ico('Gauge',28,'#E6E6E6'))}${at(316,17,ico('MoreVertical',21,'#E6E6E6'))}
+      <div class="a" style="left:12px;top:74px;width:342px;height:26px;display:flex;align-items:center;gap:6px">
+        <span style="padding:4px;line-height:0">${ico('Info',18,'#B8B8B8')}</span>
+        <div style="flex:1;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1px #8A8A8A;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center">
+          <i style="position:absolute;left:0;top:0;bottom:0;width:21%;background:rgba(230,230,230,.25)"></i>
+          <span style="position:relative;font-family:'Noto Sans Mono',monospace;font-size:11px;line-height:11px">42,7ГБ/200ГБ</span></div>
+        <span style="font-size:11px;white-space:nowrap">Истекает: ${SUB.expire}</span>
+        <span style="padding:4px;line-height:0">${ico('Send',18,'#E6E6E6')}</span></div>
+      ${SERVERS.map(([c,n],i)=>`${i?`<div class="a" style="top:${106+i*54.5-.5}px;width:366px;height:.5px;background:rgba(63,63,63,.5)"></div>`:''}
+        <div class="arow" style="top:${106+i*54.5}px;background:${i===0?'#353535':'#1B1B1B'}">
+        <div style="width:3px;height:100%;background:${i===0?'#E6E6E6':'transparent'}"></div><div style="width:13px"></div>
+        <div class="aflag">${c?`<img src="flags/${c}.svg">`:ico('Zap',17,'#B8B8B8')}</div><div style="width:12px"></div>
+        <div style="flex:1"><div style="font-size:15px;font-weight:600;line-height:20px">${n}</div><div style="font-size:10px;line-height:14px;color:#B8B8B8">${SUMMARY}</div></div>
+        <div style="width:40px;margin-right:2px;display:flex;justify-content:center">${ico('ChevronRight',18,'#B8B8B8')}</div></div>`).join('')}
+    </div></div>
+  <!-- the + menu (DropdownMenu in TopBar) -->
+  <div class="amenu a" style="left:110px;top:92px;width:272px;border-radius:4px;background:#1F1F1F;padding:8px 0;box-shadow:0 8px 24px rgba(0,0,0,.5);transform-origin:100% 0">
+    ${[['Layers','Добавить подписку'],null,['Clipboard','Вставить из буфера обмена'],['QrCode','QR-код'],['Pencil','Ручной ввод'],['Braces','Вставить JSON'],['FileText','Выбрать файл']]
+      .map(e=>e?`<div class="mi">${ico(e[0],24,'#B8B8B8')}<span>${e[1]}</span></div>`:'<div style="height:1px;background:#3F3F3F;margin:0"></div>').join('')}
+  </div>
+  <div class="a" style="left:141px;top:830px;width:108px;height:4px;border-radius:2px;background:rgba(230,230,230,.55)"></div>
+</div></div>`;
+world.appendChild(phone);
+const P$=s=>phone.querySelector(s);
+const PW=414, PH=868;
+
+// ================================================================ captions & marks
+const caps=$('caps');
+function mkCap(label,lines,style){ const d=document.createElement('div'); d.className='cap'; d.style.cssText=style;
+  d.innerHTML=(label?`<div class="lbl">${label}</div>`:'')+lines.map(l=>`<div class="ln"><span${l.startsWith('_')?' class="it"':''}>${l.replace(/^_/,'')}</span></div>`).join('');
+  caps.appendChild(d); d._l=d.querySelector('.lbl'); d._s=[...d.querySelectorAll('.ln>span')]; return d; }
+const LEFT=V?'left:0;width:1080px;text-align:center;top:330px;--cs:76px':'left:150px;top:400px';
+const CAP={
+  a: mkCap('LimCore для Windows',['Ничего лишнего.','_Только то, что нужно.'],LEFT),
+  b: mkCap('Подключение',['Нажмите —','_остальное сделает LimCore.'],LEFT),
+  c: mkCap('Оформление',['Светлая или тёмная —','_как вам приятнее.'],LEFT),
+  d: mkCap('LimCore для Android',['Тот же LimCore —','_в кармане.'],LEFT),
+  e: mkCap('Подписки',['Ссылка, QR-код или JSON —','_добавляйте как удобно.'],LEFT),
+};
+function animCap(d,t,tin,tout,ink){ const vis=t>tin-.01&&t<tout+.9; d.style.visibility=vis?'visible':'hidden'; if(!vis)return;
+  d.style.color=ink;
+  const out=prog(t,tout,tout+.8);
+  if(d._l){ const p=ARR(prog(t,tin,tin+1.2)); d._l.style.opacity=p*(1-out); d._l.style.letterSpacing=lerp(.6,.34,p)+'em'; d._l.style.color=ink==='#1B1B1B'?'#7a7874':'#8c8c8c'; }
+  d._s.forEach((s,i)=>{ const p=ARR(prog(t,tin+.18+i*.22,tin+1.6+i*.22));
+    s.style.transform=`translateY(${(1-p)*105}%)`; s.style.opacity=(.2+.8*p)*(1-out);
+    const b=out*7; s.style.filter=b>.1?`blur(${b}px)`:'none'; }); }
+const marks=document.createElement('div'); marks.className='a'; caps.appendChild(marks);
+marks.innerHTML=`<div class="mark mk0" style="left:${V?60:72}px;top:${V?70:58}px">LimCore</div><div class="mark mk1" style="right:${V?60:72}px;top:${V?70:58}px;text-align:right;width:300px"></div>`;
+const mk0=marks.querySelector('.mk0'), mk1=marks.querySelector('.mk1');
+// outro
+const outro=document.createElement('div'); outro.className='a'; outro.style.cssText=`width:${W}px;height:${H}px`;
+outro.innerHTML=`<div class="owm a" style="top:${H/2-(V?150:130)}px;width:${W}px;text-align:center;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:${V?170:190}px;line-height:1;color:#ECECEC;letter-spacing:-.01em">${'LimCore'.split('').map(c=>`<span style="display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.06em"><span style="display:inline-block">${c}</span></span>`).join('')}</div>
+  <div class="oline a" style="left:${W/2}px;top:${H/2+(V?70:90)}px;height:1px;background:#6a6a6a"></div>
+  <div class="osub a" style="top:${H/2+(V?100:120)}px;width:${W}px;text-align:center;font-family:Manrope,sans-serif;font-weight:600;font-size:14px;letter-spacing:.36em;color:#9a9a9a">VPN-КЛИЕНТ НА XRAY-CORE</div>
+  <div class="oplat a" style="top:${H/2+(V?150:168)}px;width:${W}px;text-align:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:${V?44:40}px;color:#CFCFCF">Android и Windows</div>`;
+caps.appendChild(outro);
+const owm=[...outro.querySelectorAll('.owm>span>span')];
+
+// ================================================================ backgrounds
+const bgL=$('bgL').getContext('2d'), bgD=$('bgD').getContext('2d');
+function paintBg(ctx,dark,t,lx,ly){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  if(dark){ g.addColorStop(0,'#141414'); g.addColorStop(1,'#080808'); } else { g.addColorStop(0,'#F1F0EC'); g.addColorStop(1,'#E2E0DB'); }
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  const r=ctx.createRadialGradient(lx,ly,0,lx,ly,Math.max(W,H)*.7);
+  if(dark){ r.addColorStop(0,'rgba(255,255,255,.07)'); r.addColorStop(1,'rgba(255,255,255,0)'); } else { r.addColorStop(0,'rgba(255,255,255,.75)'); r.addColorStop(1,'rgba(255,255,255,0)'); }
+  ctx.fillStyle=r; ctx.fillRect(0,0,W,H);
+  // a soft horizon where the reflection fades
+  const f=ctx.createLinearGradient(0,H*.78,0,H);
+  f.addColorStop(0,dark?'rgba(0,0,0,0)':'rgba(0,0,0,0)'); f.addColorStop(1,dark?'rgba(0,0,0,.35)':'rgba(120,115,105,.10)');
+  ctx.fillStyle=f; ctx.fillRect(0,H*.78,W,H*.22);
+}
+const grain=$('grain').getContext('2d'), GF=[];
+{ const R=rng(5),gw=W/2|0,gh=H/2|0; for(let k=0;k<6;k++){ const c=document.createElement('canvas'); c.width=gw; c.height=gh; const x=c.getContext('2d'), d=x.createImageData(gw,gh);
+  for(let i=0;i<d.data.length;i+=4){ const v=R()*255; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; } x.putImageData(d,0,0); GF.push(c); } }
+
+// ================================================================ timeline (72 BPM: beat .8333 s, bar 3.333 s)
+const B=60/72;
+const FOLD=5.5*B, UNFOLD=6.5*B, PRESS=8*B, CONN=10*B;          // 4.58, 5.42, 6.67, 8.33
+const TO_SET=12.5*B, MENU=15*B, HOVER=15.6*B, PICK=16*B;        // 10.42, 12.5, 13.0, 13.33
+const A_IN=20*B, PLUS=22.2*B, A_CLOSE=24.5*B, A_PRESS=25*B, A_CONN=26.5*B, OUTRO=28*B; // 16.67 …
+const fmt=s=>{ s=Math.max(0,Math.floor(s)); const p=n=>String(n).padStart(2,'0'); return `${p(s/3600|0)}:${p((s/60|0)%60)}:${p(s%60)}`; };
+const spd=b=>{ let v=b,u=0; const U=['Б','КБ','МБ','ГБ']; while(v>=1024&&u<3){v/=1024;u++;} return ((u===0||v>=100)?Math.round(v)+'':v.toFixed(1).replace('.',','))+' '+U[u]+'/с'; };
+
+// window camera: [time, {x,y,s,ry,rx}] in stage space, where (x,y) is where window point (fx,fy) lands
+function winCam(t){
+  const K=V?[
+    [0,{x:540,y:1060,s:.9,fx:560,fy:370,ry:0,rx:0}],[4.0,{x:540,y:1050,s:.92,fx:560,fy:370,ry:-2,rx:2}],
+    [5.9,{x:540,y:1120,s:1.55,fx:862,fy:360,ry:-3,rx:2}],[9.9,{x:540,y:1120,s:1.6,fx:862,fy:360,ry:-1,rx:1}],
+    [11.2,{x:540,y:1080,s:.96,fx:560,fy:370,ry:0,rx:0}],[16.0,{x:540,y:1080,s:.98,fx:560,fy:370,ry:0,rx:0}]]
+   :[
+    [0,{x:1290,y:575,s:.88,fx:560,fy:370,ry:-3,rx:1}],[4.0,{x:1270,y:570,s:.9,fx:560,fy:370,ry:-5,rx:2}],
+    [5.9,{x:1450,y:560,s:1.22,fx:862,fy:370,ry:-4,rx:2}],[9.9,{x:1460,y:560,s:1.26,fx:862,fy:370,ry:-2,rx:1}],
+    [11.2,{x:1335,y:545,s:1.0,fx:560,fy:370,ry:0,rx:0}],[16.0,{x:1335,y:545,s:1.02,fx:560,fy:370,ry:0,rx:0}]];
+  const c=kfo(t,K);
+  const out=LEAVE(prog(t,16.3,17.4));
+  return {x:c.x+(c.fx-560)*-c.s - out*(V?0:520), y:c.y+(c.fy-370)*-c.s - out*(V?260:0), s:c.s*(1-.08*out), ry:c.ry+out*(V?0:10), rx:c.rx, o:clamp(1-out*1.15), blur:out*16, fs:c};
+}
+function phoneCam(t){
+  const base=V?{x:540,y:1180,s:1.05}:{x:1290,y:560,s:.98};
+  const inp=ARR(prog(t,A_IN-.2,A_IN+1.5)), out=LEAVE(prog(t,OUTRO-.4,OUTRO+.7));
+  return {x:base.x, y:base.y+(1-inp)*(V?900:760)+Math.sin(t*1.1)*4-out*40, s:base.s*(1-.07*out),
+          ry:lerp(-16,-7,prog(t,A_IN,OUTRO))*(V?.6:1)+(1-inp)*-10, rx:lerp(8,3,inp), o:clamp(inp*1.5)*(1-out), blur:out*14};
+}
+
+// ================================================================ render
+function render(t){
+  // ---- backgrounds and the theme change (a circle of dark spreading from the picked item)
+  const wc=winCam(t);
+  const pick=WIN_PT(wc,961,342);           // where "Тёмная" sits on screen
+  const rev=ARR(prog(t,PICK,PICK+1.5)), R=rev*Math.hypot(W,H)*1.05;
+  paintBg(bgL,false,t,W*.5,-H*.15);
+  paintBg(bgD,true,t,W*.5,-H*.1);
+  $('bgD').style.clipPath=t<PICK?'circle(0px at 0 0)':`circle(${R}px at ${pick.x}px ${pick.y}px)`;
+  const dark=t>=PICK+1.5;
+
+  // ---- window(s)
+  for(const w of [WL,WD]){
+    place(w.el,wc,1120,740);
+    w.el.style.webkitBoxReflect=`below 26px linear-gradient(transparent 78%, rgba(255,255,255,${w.dark?0:.22}))`;
+    w.el.style.boxShadow=w.dark?'0 0 0 1px rgba(255,255,255,.08),0 60px 120px rgba(0,0,0,.6)':'0 0 0 1px rgba(0,0,0,.06),0 50px 110px rgba(40,35,25,.20),0 16px 34px rgba(40,35,25,.10)';
+    updWin(w,t);
+  }
+  // the dark copy only exists inside the circle; afterwards it is the window
+  const lr=R/ Math.max(wc.s,.01);
+  WD.el.style.clipPath=t<PICK?'circle(0px at 0 0)':(dark?'none':`circle(${lr}px at 961px 342px)`);
+  WL.el.style.visibility=dark||wc.o<=.001?'hidden':'visible';
+  WD.el.style.visibility=t<PICK||wc.o<=.001?'hidden':'visible';
+
+  // ---- opening: the wireframe draws, then the window fills in
+  place(wire,{...wc,o:1-prog(t,2.5,3.3)},1120,740);
+  wireEls.forEach((e,i)=>e.setAttribute('stroke-dashoffset',1-ARR(prog(t,.25+i*.2,1.75+i*.2))));
+  const fill=ARR(prog(t,1.7,3.4));
+  WL.el.style.opacity=wc.o*fill; WL.el.style.filter=`blur(${(1-fill)*10+(wc.blur||0)}px)`;
+
+  // ---- phone
+  place(phone,phoneCam(t),PW,PH);
+  phone.style.webkitBoxReflect='below 22px linear-gradient(transparent 80%, rgba(255,255,255,.08))';
+  phone.style.boxShadow='0 60px 120px rgba(0,0,0,.6)';
+  updPhone(t);
+
+  // ---- a soft page-coloured veil behind the captions, so the UI fades into the page (horizontal only)
+  { const a=V?0:prog(t,4.4,5.6)*(1-prog(t,OUTRO-.6,OUTRO));
+    $('scrimL').style.background='linear-gradient(90deg, rgba(238,237,233,.97) 0%, rgba(238,237,233,.92) 33%, rgba(238,237,233,0) 50%)';
+    $('scrimD').style.background='linear-gradient(90deg, rgba(14,14,14,.97) 0%, rgba(14,14,14,.9) 33%, rgba(14,14,14,0) 50%)';
+    $('scrimL').style.opacity=a*(t<PICK?1:1-ARR(prog(t,PICK,PICK+1.2))); $('scrimD').style.opacity=a;
+    $('scrimD').style.clipPath=$('bgD').style.clipPath; }
+  // ---- captions: ink follows the background under them
+  const capPt=V?{x:540,y:330}:{x:420,y:480};
+  const capDark=t>=PICK&&Math.hypot(capPt.x-pick.x,capPt.y-pick.y)<R;
+  const inkL='#1B1B1B', inkD='#ECECEC';
+  animCap(CAP.a,t,.9,4.15,inkL);
+  animCap(CAP.b,t,5.0,9.7,inkL);
+  animCap(CAP.c,t,10.9,15.5,capDark?inkD:inkL);
+  animCap(CAP.d,t,17.4,PLUS-.15,inkD);
+  animCap(CAP.e,t,PLUS+.35,OUTRO-.6,inkD);
+  const mkInk=t<PICK?'#8a8781':(capDark?'#7c7c7c':'#8a8781');
+  mk0.style.color=mkInk; mk1.style.color=mkInk;
+  const chap=t<16.6?'Windows':'Android', cf=t<16.6?1-prog(t,16.2,16.6):prog(t,16.8,17.4);
+  mk1.textContent=chap; mk1.style.opacity=clamp(cf)*(1-prog(t,OUTRO-.4,OUTRO))*prog(t,.6,1.6);
+  mk0.style.opacity=prog(t,.6,1.6)*(1-prog(t,OUTRO-.4,OUTRO));
+
+  // ---- outro
+  { const o=t>=OUTRO; outro.style.visibility=o?'visible':'hidden';
+    if(o){ owm.forEach((s,i)=>{ const p=ARR(prog(t,OUTRO+.35+i*.07,OUTRO+1.9+i*.07)); s.style.transform=`translateY(${(1-p)*104}%)`; });
+      const ln=ARR(prog(t,OUTRO+1.3,OUTRO+2.6)); const L=(V?260:340)*ln; const ol=outro.querySelector('.oline'); ol.style.left=(W/2-L/2)+'px'; ol.style.width=L+'px';
+      const sb=outro.querySelector('.osub'), pl=outro.querySelector('.oplat');
+      const ps=ARR(prog(t,OUTRO+1.7,OUTRO+3.0)); sb.style.opacity=ps; sb.style.letterSpacing=lerp(.6,.36,ps)+'em';
+      const pp=ARR(prog(t,OUTRO+2.2,OUTRO+3.6)); pl.style.opacity=pp; pl.style.transform=`translateY(${(1-pp)*12}px)`; pl.style.filter=`blur(${(1-pp)*6}px)`; } }
+
+  grain.globalCompositeOperation='copy'; grain.drawImage(GF[Math.floor(t*24)%6],0,0,W,H);
+  $('fade').style.opacity=Math.max(1-ARR(prog(t,0,1.2)), sine(prog(t,28.7,30)));
+}
+// a point of the window (window coords) on the stage, ignoring the small tilt
+function WIN_PT(c,px,py){ return {x:c.x+(px-560)*c.s, y:c.y+(py-370)*c.s}; }
+
+function updWin(w,t){
+  // rail + page change: going down, the old page drifts up and fades, the new one rises
+  const sw=ARR(prog(t,TO_SET,TO_SET+.6));
+  w.rtile.style.transform=`translateY(${46*sw}px)`;
+  const oldO=1-prog(t,TO_SET,TO_SET+.22), newP=ARR(prog(t,TO_SET+.1,TO_SET+.75));
+  w.pgS.style.opacity=oldO; w.pgS.style.transform=`translateY(${-30*ARR(prog(t,TO_SET,TO_SET+.4))}px)`; w.pgS.style.visibility=oldO<=0?'hidden':'visible';
+  w.pgT.style.opacity=newP; w.pgT.style.transform=`translateY(${40*(1-newP)}px)`; w.pgT.style.visibility=newP<=0?'hidden':'visible';
+  // subscription fold: the card shrinks to its header, the servers fade with it
+  const f=t<UNFOLD?ARR(prog(t,FOLD,FOLD+.55)):1-ARR(prog(t,UNFOLD,UNFOLD+.6));
+  const rowsH=9*55; w.cardbg.style.height=(112+rowsH*(1-f))+'px';
+  w.rows.style.opacity=1-clamp(f*1.6); w.rows.style.transform=`translateY(${-24*f}px)`;
+  w.hline.style.opacity=1-clamp(f*3);
+  w.chev.style.transform=`rotate(${-90*f}deg)`;
+  // power button
+  const busy=t>=PRESS+.05&&t<CONN, on=ARR(prog(t,CONN,CONN+.5));
+  const press=t>=PRESS&&t<PRESS+.16?.94:1-.06*(1-spring(t-PRESS-.16,200,8))*(t>=PRESS+.16&&t<PRESS+1?1:0);
+  w.disc.style.transform=`scale(${press})`;
+  const breathe=busy?1+.04*Math.sin((t-PRESS)*Math.PI*2/2.8):1;
+  w.ring.style.transform=`scale(${breathe})`;
+  w.ring.style.boxShadow=on>0?`inset 0 0 0 1px rgba(var(--good),${.6*on})`:'inset 0 0 0 1px var(--ov)';
+  w.disc.style.boxShadow=on>0?`inset 0 0 0 1.5px rgba(var(--good),${.6*on})`:`inset 0 0 0 1.5px rgba(138,138,138,.35)`;
+  const og=busy?ARR(prog(t,PRESS+.05,PRESS+.45)):(t>=CONN&&t<CONN+.3?1-prog(t,CONN,CONN+.3):0);
+  w.orb.innerHTML=orb(76,t,144,og,w.dark?'#B8B8B8':'#555555',1.4);
+  w.i1.style.opacity=t<PRESS+.05?1:(t<CONN?0:0); w.i2.style.opacity=on; w.i2.style.transform=`scale(${.8+.2*on})`;
+  let wv=''; if(on>0) for(let k=0;k<2;k++){ const u=((t-CONN)/2.6+k*.5)%1, r=70+60*u;
+    wv+=`<div style="position:absolute;left:${130-r}px;top:${130-r}px;width:${2*r}px;height:${2*r}px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(var(--good),${(1-u)*.35*on})"></div>`; }
+  w.waves.innerHTML=wv;
+  w.status.style.fontFamily=t>=CONN?'"Cascadia Mono",Consolas,monospace':'"Segoe UI",sans-serif';
+  w.status.textContent=t<PRESS+.05?'Не подключено':t<CONN?'Подключение…':fmt(t-CONN+1);
+  const sp=ARR(prog(t,CONN+.1,CONN+.6));
+  w.speed.style.opacity=sp; w.speed.style.transform=`translateY(${(1-sp)*-8}px)`;
+  w.speed.innerHTML=`${ico('ArrowDown',14,'var(--muted)')} ${spd(4.1e6+2.2e6*n1(t*1.6,3))} &nbsp;&nbsp;&nbsp;&nbsp; ${ico('ArrowUp',14,'var(--muted)')} ${spd(2.5e5+1.2e5*n1(t*1.6,6))}`;
+  // theme menu
+  const mo=t<MENU?0:t<PICK?ARR(prog(t,MENU,MENU+.3)):1-prog(t,PICK+.05,PICK+.25);
+  w.menu.style.opacity=mo; w.menu.style.transform=`scale(${.96+.04*mo}) translateY(${(1-mo)*-4}px)`; w.menu.style.visibility=mo<=0?'hidden':'visible';
+  w.me.forEach((e,i)=>{ const h=i===2?(t>=HOVER?prog(t,HOVER,HOVER+.15):0):0; e.style.background=`rgba(${w.dark?'230,230,230':'27,27,27'},${.08*h})`; });
+  w.thv.textContent=t>=PICK+.05?'Тёмная':'Светлая';
+}
+
+function arcPath(r,a0,sw){ const p=a=>[103+r*Math.cos(a*Math.PI/180),103+r*Math.sin(a*Math.PI/180)]; const [x0,y0]=p(a0),[x1,y1]=p(a0+sw);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; }
+function tap(el,cx,cy,t0,t,R){ const p=prog(t,t0,t0+.7), r=R*ARR(p);
+  el.style.cssText=`position:absolute;left:${cx-r}px;top:${cy-r}px;width:${2*r}px;height:${2*r}px;border-radius:50%;background:rgba(230,230,230,${p>0&&p<1?.2*(1-p):0})`; }
+function updPhone(t){
+  // + opens the add menu, which closes again
+  const mo=t<PLUS?0:t<A_CLOSE?ARR(prog(t,PLUS,PLUS+.35)):1-prog(t,A_CLOSE,A_CLOSE+.2);
+  const m=P$('.amenu'); m.style.opacity=mo; m.style.transform=`scale(${.85+.15*mo})`; m.style.visibility=mo<=0?'hidden':'visible';
+  P$('.aplus').style.opacity=1-mo; P$('.aplus').style.transform=`rotate(${90*mo}deg)`;
+  P$('.ax').style.opacity=mo; P$('.ax').style.transform=`rotate(${-90*(1-mo)}deg)`;
+  // power: arc while connecting, light fill and a shield once connected
+  const busy=t>=A_PRESS+.08&&t<A_CONN, on=ARR(prog(t,A_CONN,A_CONN+.45));
+  const pr=t>=A_PRESS&&t<A_PRESS+.15?.95:1;
+  const d=P$('.adisc'); d.style.transform=`scale(${pr})`;
+  const c=Math.round(lerp(0x2A,0xE6,on)); d.style.background=`rgb(${c},${c},${c})`; d.style.boxShadow=`inset 0 0 0 1px rgba(63,63,63,${1-on})`;
+  P$('.ai1').style.opacity=1-on; P$('.ai1').style.transform=`scale(${1-.3*on})`;
+  P$('.ai2').style.opacity=on; P$('.ai2').style.transform=`scale(${.7+.3*on})`;
+  P$('.aglow').style.opacity=ARR(prog(t,A_CONN,A_CONN+.7));
+  P$('.aring').style.opacity=busy?0:1;
+  P$('.aring').style.borderColor=on>0?`rgba(230,230,230,${lerp(.25,.45,on)})`:'#3F3F3F';
+  P$('.aarc').setAttribute('d',busy?arcPath(101.5,((t-A_PRESS)*360/1.1)%360-90,70):'');
+  P$('.pvpn').style.opacity=on;
+  tap(P$('.atap'),110,110,A_PRESS,t,86);
+}
+
+window.render=render; window.DUR=DUR;
+window.ready=document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;})))).then(()=>{render(Number(Q.get('t')||0));return true;});
+</script>
+</body>
+</html>
