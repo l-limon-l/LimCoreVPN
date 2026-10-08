@@ -1,4 +1,4 @@
-﻿; LimCore's Windows installer (Inno Setup 6/7) for the Qt app, built by windows\package.ps1.
+﻿; LimCore's Windows installer (Inno Setup 6.7 or newer) for the Qt app, built by windows\package.ps1.
 ; Like Happ's: installed for the whole machine into Program Files with one UAC prompt,
 ; which also sets up the LimCore service, so TUN works later without asking again.
 ;
@@ -7,6 +7,11 @@
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
+#endif
+
+; The dark theme (6.6) and the page colour (6.7) below.
+#if Ver < EncodeVer(6, 7, 0)
+  #error LimCore's installer needs Inno Setup 6.7 or newer
 #endif
 
 [Setup]
@@ -32,7 +37,15 @@ UninstallDisplayIcon={app}\LimCore.exe
 UninstallDisplayName=LimCore {#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
+; In the app's look: Windows 11 controls, light or dark as Windows is, on the app's panel
+; colour, with its logo; pictures drawn by installer\make_images.py.
+WizardStyle=modern dynamic windows11 hidebevels includetitlebar
+WizardBackColor=#F4F4F4
+WizardBackColorDynamicDark=#161616
+WizardImageFile=images\side-light-*.png
+WizardImageFileDynamicDark=images\side-dark-*.png
+WizardSmallImageFile=images\small-*.png
+WizardSmallImageFileDynamicDark=images\small-*.png
 ; A running LimCore is closed (and started again afterwards) so its files can be replaced.
 CloseApplications=yes
 RestartApplications=no
