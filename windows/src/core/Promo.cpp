@@ -126,7 +126,10 @@ void Promo::load()
                 {QStringLiteral("subtitle"), card.subtitle},
                 {QStringLiteral("mark"), card.mark},
                 // A picture that couldn't be downloaded leaves the badge of the link's host.
-                {QStringLiteral("image"), !icon.isEmpty() && QFile::exists(icon) ? QUrl::fromLocalFile(icon).toString() : QString()},
+                // The file's time in the URL: QML caches images by URL, and a refresh can replace it.
+                {QStringLiteral("image"), !icon.isEmpty() && QFile::exists(icon)
+                                              ? QUrl::fromLocalFile(icon).toString() + QStringLiteral("?v=") + QString::number(QFileInfo(icon).lastModified().toMSecsSinceEpoch())
+                                              : QString()},
                 {QStringLiteral("colors"), card.colors},
             };
         }
@@ -173,7 +176,8 @@ void Promo::refresh()
             if (card.iconSource.isEmpty()) continue;
             const QString icon = iconPath(m_dir, card.iconSource);
             keep << QFileInfo(icon).fileName();
-            if (!QFile::exists(icon) && !missing.contains(card.iconSource)) missing << card.iconSource;
+            // Fetched again on every refresh, so a picture changed in the repo shows without renaming it.
+            if (!missing.contains(card.iconSource)) missing << card.iconSource;
         }
         // Pictures first, so the cards don't show up without them.
         auto pending = std::make_shared<int>(int(missing.size()));
@@ -193,8 +197,13 @@ void Promo::refresh()
         for (const QString &source : missing) {
             fetch(source, 0, [this, source, pending, finish](const QByteArray &bytes, const QString &error) {
                 if (error.isEmpty() && !bytes.isEmpty()) {
-                    QSaveFile out(iconPath(m_dir, source));
-                    if (out.open(QIODevice::WriteOnly)) {
+                    const QString path = iconPath(m_dir, source);
+                    QFile old(path);
+                    // The same picture again: the file (and its time, in the image's URL) stays.
+                    const bool same = old.open(QIODevice::ReadOnly) && old.readAll() == bytes;
+                    old.close();
+                    QSaveFile out(path);
+                    if (!same && out.open(QIODevice::WriteOnly)) {
                         out.write(bytes);
                         out.commit();
                     }
