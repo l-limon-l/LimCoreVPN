@@ -65,7 +65,12 @@ QRect Tray::workArea(QPoint at) const
 
 void Tray::setGeometry(QWindow *window, const QRect &rect) const
 {
+#ifdef Q_OS_LINUX
+    // The window manager may have moved it without Qt knowing yet: always asked again.
+    if (window) window->setGeometry(rect);
+#else
     if (window && window->geometry() != rect) window->setGeometry(rect);
+#endif
 }
 
 }  // namespace limcore

@@ -70,7 +70,11 @@ Window {
         raise()
         requestActivate()
         appear.restart()
+        // KWin places a new window where it likes (the screen's middle) whatever was asked:
+        // once it's shown, it's moved back over the tray.
+        if (Qt.platform.os !== "windows") placeAgain.restart()
     }
+    Timer { id: placeAgain; interval: 30; onTriggered: { menu.place(); if (++count < 4) restart(); else count = 0 } property int count: 0 }
     // Going into a subscription and back: the new page slides in from its side.
     onGroupIdChanged: {
         if (!visible) return
