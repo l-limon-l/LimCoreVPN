@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import LimCore
 
 // A page: its title (with the parent as a breadcrumb, as in Happ) above content that scrolls
 // unless [scroll] is off. The content fades in when the page opens (where from is the
-// section's or the settings page's own move).
+// section's or the settings page's own move). Scrolling content is cut along the cards' rounded
+// corners at the top and the bottom, as the server list is, not along a straight line.
 Item {
     id: page
     property string title
@@ -57,8 +59,8 @@ Item {
         }
     }
 
-    Flickable {
-        id: flick
+    Item {
+        id: viewport
         anchors.top: header.bottom
         anchors.topMargin: 14
         anchors.bottom: parent.bottom
@@ -66,12 +68,42 @@ Item {
         anchors.bottomMargin: page.scroll ? 14 : 0
         anchors.left: parent.left
         anchors.right: parent.right
+        layer.enabled: page.scroll
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: viewportShape
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+        // The content's column with the cards' corners; the mask's texture spans the whole viewport.
+        Item {
+            id: viewportShape
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+            Rectangle {
+                x: 28
+                width: parent.width - 56
+                height: parent.height
+                radius: Theme.cardRadius
+                color: "black"
+            }
+        }
+
+    Flickable {
+        id: flick
+        anchors.fill: parent
         contentWidth: width
         contentHeight: page.scroll ? column.implicitHeight + 10 : height
         interactive: page.scroll
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        // Beside the content at the panel's edge, outside the rounded cut.
         ScrollBar.vertical: ScrollBar {
+            parent: page
+            x: page.width - width - 4
+            y: viewport.y
+            height: viewport.height
             policy: page.scroll && flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
             contentItem: Rectangle {
                 implicitWidth: 4
@@ -90,6 +122,7 @@ Item {
             height: page.scroll ? implicitHeight : flick.height
             opacity: 0
         }
+    }
     }
 
     NumberAnimation { running: true; target: column; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
