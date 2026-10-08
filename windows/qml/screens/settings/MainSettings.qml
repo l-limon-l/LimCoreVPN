@@ -113,43 +113,6 @@ Page {
         }
     }
 
-    // Linux: the service holds the tunnel without the app (a Steam Deck's Game Mode closes the
-    // desktop's apps), and LimCore can be a game in Steam's library.
-    SectionLabel { visible: Qt.platform.os === "linux"; text: Theme.tr("Работа в фоне", "In the background") }
-    Group {
-        visible: Qt.platform.os === "linux"
-        SwitchRow {
-            title: Theme.tr("Не отключать VPN при закрытии", "Stay connected when closed")
-            subtitle: Theme.tr("Туннель держит служба LimCore, в том числе в игровом режиме Steam Deck", "The LimCore service keeps the tunnel, in a Steam Deck's Game Mode too")
-            checked: page.s.linux_keep_connected
-            onToggled: (v) => page.set("linux_keep_connected", v)
-        }
-        Unfold {
-            shown: page.s.linux_keep_connected
-            RowDivider {}
-            SwitchRow {
-                title: Theme.tr("Подключаться после перезагрузки", "Reconnect after a restart")
-                subtitle: Theme.tr("Если VPN был включён, когда компьютер выключили", "If the VPN was on when the computer was turned off")
-                checked: page.s.linux_connect_at_boot
-                onToggled: (v) => page.set("linux_connect_at_boot", v)
-            }
-        }
-        RowDivider { visible: !App.gameMode }
-        NavRow {
-            id: steamRow
-            visible: !App.gameMode
-            property bool added: App.inSteam()
-            title: Theme.tr("Добавить в Steam", "Add to Steam")
-            subtitle: Theme.tr("LimCore в библиотеке игр, для игрового режима", "LimCore in your game library, for Game Mode")
-            value: added ? Theme.tr("Добавлен", "Added") : ""
-            onClicked: App.addToSteam()
-            Connections {
-                target: App
-                function onMessageChanged() { steamRow.added = App.inSteam() }
-            }
-        }
-    }
-
     SectionLabel { text: Theme.tr("Дополнительные настройки", "More") }
     Group {
         NavRow { title: Theme.tr("Дополнительные настройки", "Advanced settings"); onClicked: page.navigate("advanced") }

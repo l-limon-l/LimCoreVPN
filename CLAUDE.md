@@ -169,10 +169,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   ~/.local/share/applications, Steam Deck / Game Mode detection, Steam's keyboard), `SystemProxy.cpp`
   (KDE kioslaverc via kwriteconfig, GNOME gsettings, backup as on Windows), `ServiceManager.cpp`
   (pkexec), `WindowChrome.cpp` (QML moves/resizes the frameless window with startSystemMove/
-  startSystemResize), `Setup.cpp`, `AppControllerLinux.cpp`, `AppIconProvider.cpp`, `SteamShortcut`
-  (non-Steam game in each user's config/shortcuts.vdf, binary KeyValues, plus library artwork from
-  `linux/resources/steam`, drawn by `linux/steam/make_artwork.py`; a running Steam is closed and
-  started again, never in Game Mode). Shared files have `#ifdef Q_OS_WIN` where they differ; QML
+  startSystemResize), `Setup.cpp`, `AppControllerLinux.cpp`, `AppIconProvider.cpp`
+  (no Steam library shortcut: Game Mode runs one game at a time, so the VPN there belongs to a
+  Decky Loader plugin, not the app). Shared files have `#ifdef Q_OS_WIN` where they differ; QML
   checks `Qt.platform.os` and `App.gameMode`. Typeface: Inter (OFL, `linux/resources/fonts`); colour
   emoji from `NotoColorEmoji.ttf` there, renamed "LimCore Emoji" (the system's Noto Color Emoji would
   win by name) and without ASCII/digits in its cmap (else digits in mono text came out as emoji
@@ -185,19 +184,19 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   (`native/libcore/cmd/limcore-core/service_linux.go`), unix socket `/run/limcore/core.sock` (only
   root and the uids in `/var/lib/limcore/users`, checked with SO_PEERCRED), core copied by
   `-install <dir> <uid>` into `/var/lib/limcore/bin` on SteamOS (its updates replace /usr and /opt,
-  keep /var and /etc), else /usr/local/lib/limcore or /opt/limcore; logs, geo files and the saved
-  connection in /var/lib/limcore. Xray's tun inbound sets the address and routes itself; DNS goes to
+  keep /var and /etc), else /usr/local/lib/limcore or /opt/limcore; logs and geo files in
+  /var/lib/limcore. Xray's tun inbound sets the address and routes itself; DNS goes to
   systemd-resolved per link (`resolvectl dns/default-route`), added to the network's own servers
-  as Windows does. Unlike Windows the tunnel outlives the app: start carries `persist` (no
-  watchdog) and `boot` (saved, started again with the service) from the settings
-  `linux_keep_connected`/`linux_connect_at_boot`, and `meta`; a later run asks `status` and
-  `ConnectionManager::adopt`s it — a Steam Deck's switch to Game Mode ends the desktop session.
+  as Windows does. The tunnel never outlives the app: `CoreClient` keeps a `hold` connection to the
+  service open from the first start, and when it closes (quit, crash, kill -9, the session ending
+  on a Steam Deck's switch to Game Mode) the service stops the tunnel at once; the 20 s watchdog
+  stays for apps that don't hold. A tunnel left from an earlier run is stopped when the app starts.
   An outdated service doesn't block connecting on Linux (updating it needs a password, which Game
   Mode can't ask for). Packaging: `linux/build.sh [--tests]`, `linux/package.sh` → AppImage
   (linuxdeploy + its Qt plugin, own `AppRun` so no Qt variables leak into programs the app starts;
   the core in usr/share/limcore, out of linuxdeploy's reach). The AppImage is the installer: run
   from anywhere but ~/.local/share/LimCore/LimCore.AppImage it opens SetupWindow (menu entry,
-  desktop shortcut, Steam, service via pkexec — on a Steam Deck the deck user needs a password,
+  desktop shortcut, service via pkexec — on a Steam Deck the deck user needs a password,
   `passwd`); `--uninstall` (the menu entry's action) removes it; `--portable` just runs. CI builds
   it (`.github/workflows/linux.yml`, Ubuntu 22.04, artifacts LimCore-AppImage and LimCore-packages);
   the PC also boots Ubuntu (GNOME and Plasma sessions), where `linux/build.sh` works with Qt in

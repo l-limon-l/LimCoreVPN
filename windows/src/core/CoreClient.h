@@ -8,6 +8,8 @@
 #include <QStringList>
 #include <functional>
 
+class QLocalSocket;
+
 namespace limcore {
 
 /** Traffic counters of the running core, in bytes since it started. */
@@ -57,10 +59,6 @@ public:
 
     void setup(const QString &assetDir, Done done);
     void start(const QString &config, Done done);
-    /** start with more fields for the service (Linux: persist, boot, meta). */
-    void start(const QString &config, const QJsonObject &extra, Done done);
-    /** What the core runs now: running, and for a connection the app started, its meta and since. */
-    void status(Reply reply);
     void stop(Done done);
     void check(const QString &config, Done done);
     void stats(const QStringList &tags, std::function<void(const CoreStats &, const QString &error)> done);
@@ -95,6 +93,16 @@ private:
     void processEnded();
     void finish(qint64 id, const QJsonObject &result, const QString &error);
     void exchange(const QByteArray &request, int timeoutMs, std::function<void(const QByteArray &line, const QString &error)> done);
+#ifndef Q_OS_WIN
+    /**
+     * Linux: a connection to the service kept open while the app runs. The service stops the
+     * tunnel as soon as it closes, so the VPN never outlives the app (closed, crashed, killed,
+     * or a Steam Deck switching to Game Mode and ending the desktop session).
+     */
+    void hold();
+    void releaseHold();
+    QLocalSocket *m_hold = nullptr;
+#endif
 
     QProcess *m_process = nullptr;
     QByteArray m_buffer;

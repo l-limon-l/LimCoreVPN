@@ -1,7 +1,6 @@
 // AppController's Linux parts (the Windows ones are at the end of src/app/AppController.cpp).
 #include "app/AppController.h"
 
-#include "SteamShortcut.h"
 #include "core/AppPaths.h"
 #include "core/Lang.h"
 #include "system/WindowsSystem.h"
@@ -13,7 +12,6 @@
 #include <QMap>
 #include <QProcess>
 #include <QQuickWindow>
-#include <QThread>
 #include <QUrl>
 
 #include <algorithm>
@@ -73,31 +71,6 @@ bool AppController::gameMode() const { return WindowsSystem::gameMode(); }
 bool AppController::steamDeck() const { return WindowsSystem::steamDeck(); }
 
 void AppController::showKeyboard() { WindowsSystem::showSteamKeyboard(); }
-
-bool AppController::inSteam() const
-{
-    if (WindowsSystem::gameMode()) return true;
-    return SteamShortcut::added(WindowsSystem::launcher());
-}
-
-void AppController::addToSteam()
-{
-    if (m_testMode) return showMessage(QStringLiteral("self-test: would add LimCore to Steam"));
-    if (!WindowsSystem::isPackaged())
-        return showMessage(Lang::t(QStringLiteral("Сначала установите LimCore"), QStringLiteral("Install LimCore first")));
-    if (!SteamShortcut::available()) return showMessage(Lang::t(QStringLiteral("Steam не найден"), QStringLiteral("Steam not found")));
-    showMessage(Lang::t(QStringLiteral("Добавляем LimCore в Steam…"), QStringLiteral("Adding LimCore to Steam…")));
-    // Steam may have to close first, which takes a few seconds.
-    QThread *thread = QThread::create([this] {
-        const QString error = SteamShortcut::add(WindowsSystem::launcher());
-        QMetaObject::invokeMethod(this, [this, error] {
-            showMessage(error.isEmpty() ? Lang::t(QStringLiteral("LimCore добавлен в библиотеку Steam"), QStringLiteral("LimCore is in your Steam library"))
-                                        : error);
-        }, Qt::QueuedConnection);
-    });
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
-}
 
 void AppController::revealFile(const QString &path) const
 {

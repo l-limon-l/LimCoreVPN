@@ -362,18 +362,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         last.write(config.toUtf8());
         last.commit();
     }
-    QJsonObject extra;
-#ifdef Q_OS_LINUX
-    // The service keeps the tunnel when the app is gone (and saves it for the next boot); meta
-    // lets a later run of the app show it as its own.
-    if (m_core.viaService()) {
-        const bool keep = m_settings.flag(QStringLiteral("linux_keep_connected"));
-        extra.insert(QStringLiteral("persist"), keep);
-        extra.insert(QStringLiteral("boot"), keep && m_settings.flag(QStringLiteral("linux_connect_at_boot")));
-        extra.insert(QStringLiteral("meta"), compact(QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("mode"), mode.name()}}));
-    }
-#endif
-    m_core.start(config, extra, [this, config, name, mode, finished](const QString &error) {
+    m_core.start(config, [this, config, name, mode, finished](const QString &error) {
         const AppLog::Tag tag = mode.usesTun() ? AppLog::Tag::Tun : AppLog::Tag::Core;
         if (!error.isEmpty()) {
             AppLog::e(QStringLiteral("connect %1 (%2): %3").arg(name, mode.name(), error), tag);
@@ -413,25 +402,6 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         startStats(config);
         finished();
     });
-}
-
-void ConnectionManager::adopt(const QJsonObject &status)
-{
-    if (isUp() || !status.value(QStringLiteral("running")).toBool()) return;
-    const QJsonObject meta = parse(status.value(QStringLiteral("meta")).toString());
-    const QString name = str(meta, "name");
-    if (name.isEmpty()) return;
-    const TunnelMode mode = TunnelMode::fromName(str(meta, "mode"));
-    QFile last(AppPaths::logsDir() + QStringLiteral("/last-config.json"));
-    const QString config = last.open(QIODevice::ReadOnly) ? QString::fromUtf8(last.readAll()) : QString();
-    if (mode.setsSystemProxy()) {
-        SystemProxy::enable(m_settings.number(QStringLiteral("local_http_port")), m_settings.flag(QStringLiteral("desktop_bypass_local")),
-                            m_settings.text(QStringLiteral("desktop_proxy_exceptions")));
-        m_systemProxySet = true;
-    }
-    setStatus(State::Connected, name, mode, status.value(QStringLiteral("since")).toInteger());
-    AppLog::i(QStringLiteral("the service still runs %1 (%2): shown as connected").arg(name, mode.name()), AppLog::Tag::Core);
-    startStats(config);
 }
 
 void ConnectionManager::disconnectStep(std::function<void()> finished)

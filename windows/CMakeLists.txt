@@ -57,8 +57,7 @@ else()
     target_sources(limcore_logic PRIVATE
         ${LIMCORE_LINUX_DIR}/src/LinuxSystem.cpp
         ${LIMCORE_LINUX_DIR}/src/SystemProxy.cpp
-        ${LIMCORE_LINUX_DIR}/src/ServiceManager.cpp
-        ${LIMCORE_LINUX_DIR}/src/SteamShortcut.h ${LIMCORE_LINUX_DIR}/src/SteamShortcut.cpp)
+        ${LIMCORE_LINUX_DIR}/src/ServiceManager.cpp)
     target_include_directories(limcore_logic PUBLIC ${LIMCORE_LINUX_DIR}/src)
     target_link_libraries(limcore_logic PUBLIC Qt6::Gui)
 endif()
@@ -226,18 +225,12 @@ qt_add_qml_module(LimCore
 )
 
 if(NOT WIN32)
-    # Linux's own files: the Inter typeface (no Segoe UI there), Steam's library artwork, the
-    # generic program icon.
+    # Linux's own files: the Inter typeface (no Segoe UI there), the generic program icon.
     qt_add_resources(LimCore linux_resources
         PREFIX /linux
         BASE ${LIMCORE_LINUX_DIR}/resources
         FILES
             ${LIMCORE_LINUX_DIR}/resources/fonts/InterVariable.ttf
-            ${LIMCORE_LINUX_DIR}/resources/steam/capsule.png
-            ${LIMCORE_LINUX_DIR}/resources/steam/wide.png
-            ${LIMCORE_LINUX_DIR}/resources/steam/hero.png
-            ${LIMCORE_LINUX_DIR}/resources/steam/logo.png
-            ${LIMCORE_LINUX_DIR}/resources/steam/icon.png
             ${LIMCORE_LINUX_DIR}/resources/program.svg
     )
     # Colour emoji for names like "⚡Auto⚡" (Noto Color Emoji, OFL): Linux systems may have no

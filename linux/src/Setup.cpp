@@ -1,12 +1,11 @@
 // The installer on Linux, in the same window as on Windows (qml/setup/SetupWindow.qml). The
 // AppImage is the installer: started from anywhere but ~/.local/share/LimCore, it opens this.
 // Installing copies the AppImage there, writes the menu entry (limcore:// links too), the
-// desktop shortcut and, if asked, the Steam shortcut with its artwork, then sets up the service
+// desktop shortcut, then sets up the service
 // (pkexec asks for the password once). Nothing outside the user's home but the service.
 // LimCore.AppImage --uninstall (the menu entry's action) removes it all again.
 #include "app/Setup.h"
 
-#include "SteamShortcut.h"
 #include "core/AppPaths.h"
 #include "core/Lang.h"
 #include "core/ServiceManager.h"
@@ -146,10 +145,6 @@ Setup::Setup(const QStringList &args, QObject *parent)
         m_desktopShortcut = QFile::exists(desktopShortcutPath());
         m_startMenuShortcut = QFile::exists(WindowsSystem::desktopEntryPath());
     }
-    m_steamAvailable = SteamShortcut::available() && !WindowsSystem::gameMode();
-    // A Steam Deck wants LimCore in Game Mode; elsewhere it's the user's call.
-    m_steamShortcut = m_steamAvailable
-        && (m_installedVersion.isEmpty() ? WindowsSystem::steamDeck() : SteamShortcut::added(WindowsSystem::installedAppImage()));
 }
 
 Setup::~Setup() = default;
@@ -275,15 +270,6 @@ QString Setup::work()
     } else {
         QFile::remove(desktopShortcutPath());
     }
-    if (m_steamAvailable) {
-        if (m_steamShortcut) {
-            setProgress(0.74, t(QStringLiteral("Добавляем LimCore в Steam…"), QStringLiteral("Adding LimCore to Steam…")));
-            const QString error = SteamShortcut::add(target);
-            if (!error.isEmpty()) m_notice = error;
-        } else {
-            SteamShortcut::remove(target);
-        }
-    }
 
     // The service (as on Windows): copies the core into a root-owned folder and starts the unit.
     if (!ServiceManager::isInstalled() || ServiceManager::isOutdated()) {
@@ -324,7 +310,6 @@ QString Setup::removal()
         if (!pkexec.isEmpty() && QFile::exists(core)) run(pkexec, {core, QStringLiteral("-uninstall")});
     }
     setProgress(0.45, t(QStringLiteral("Удаляем ярлыки…"), QStringLiteral("Removing shortcuts…")));
-    SteamShortcut::remove(image);
     QFile::remove(WindowsSystem::desktopEntryPath());
     QFile::remove(desktopShortcutPath());
     WindowsSystem::setLaunchAtLogin(false);

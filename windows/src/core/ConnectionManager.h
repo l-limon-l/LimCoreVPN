@@ -92,11 +92,6 @@ public:
     Q_INVOKABLE void clearError();
     /** On app exit: the system proxy must not keep pointing at a core that is gone. */
     void shutdown();
-    /**
-     * Linux: the service still runs the tunnel this app (or an earlier run of it) started, kept
-     * after the app was closed; [status] is the service's answer. Shown as connected again.
-     */
-    void adopt(const QJsonObject &status);
 
     /** The config the core runs for [profile] in [mode]. */
     QString buildConfig(const Profile &profile, TunnelMode mode);

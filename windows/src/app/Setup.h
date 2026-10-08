@@ -35,9 +35,6 @@ class Setup : public QObject
     Q_PROPERTY(bool uninstalling READ uninstalling CONSTANT)
     /** Uninstalling: also remove the subscriptions, servers and settings. */
     Q_PROPERTY(bool removeData MEMBER m_removeData NOTIFY optionsChanged)
-    /** Linux: LimCore as a game in Steam's library (for a Steam Deck's Game Mode), and whether there is a Steam. */
-    Q_PROPERTY(bool steamShortcut MEMBER m_steamShortcut NOTIFY optionsChanged)
-    Q_PROPERTY(bool steamAvailable READ steamAvailable CONSTANT)
     /** Done, but something to know (Linux: the service wasn't installed). */
     Q_PROPERTY(QString notice READ notice NOTIFY stateChanged)
     /** welcome, installing, done or failed. */
@@ -63,7 +60,6 @@ public:
     double progress() const { return m_progress; }
     QString status() const { return m_status; }
     QString error() const { return m_error; }
-    bool steamAvailable() const { return m_steamAvailable; }
     QString notice() const { return m_notice; }
 
     Q_INVOKABLE bool systemDark() const;
@@ -107,8 +103,6 @@ private:
     bool m_verySilent = false;
     bool m_uninstalling = false;
     bool m_removeData = false;
-    bool m_steamShortcut = false;
-    bool m_steamAvailable = false;
     QString m_notice;
     QString m_state = QStringLiteral("welcome");
     double m_progress = 0;

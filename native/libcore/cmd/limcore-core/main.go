@@ -43,12 +43,6 @@ type request struct {
 	GeositeURL string   `json:"geositeUrl,omitempty"`
 	UserAgent  string   `json:"userAgent,omitempty"`
 	Dir        string   `json:"dir,omitempty"`
-	// start on Linux: Persist keeps the tunnel up after the app is gone (Steam Deck's Game
-	// Mode ends the desktop session), Boot brings it back when the service starts; Meta is
-	// the app's own note about the connection (server name, mode), given back by status.
-	Persist bool   `json:"persist,omitempty"`
-	Boot    bool   `json:"boot,omitempty"`
-	Meta    string `json:"meta,omitempty"`
 }
 
 type response struct {
@@ -145,13 +139,11 @@ func dispatch(req request) (any, error) {
 		if err := libcore.Start(config, 0); err != nil {
 			return nil, err
 		}
-		started(req, config)
+		started(config)
 		return nil, nil
 	case "stop":
 		stopped()
 		return nil, libcore.Stop()
-	case "status":
-		return status(), nil
 	case "check":
 		config, err := serviceConfig(req.Config)
 		if err != nil {

@@ -29,16 +29,17 @@ import (
 // CAP_NET_ADMIN) without root itself. It answers the same requests as the Windows service,
 // one per connection on a unix socket that only root and the users who installed it may use.
 //
-// Unlike on Windows the tunnel may outlive the app: on a Steam Deck switching to Game Mode
-// ends the desktop session and the app with it. A connection started with persist isn't
-// taken down by the watchdog, and with boot it is saved and started again with the service.
+// The tunnel lives only as long as the app: while connected the app keeps a "hold"
+// connection open, and when it closes (the app quit, crashed or was killed, a Steam Deck
+// switched to Game Mode and ended the desktop session) the tunnel stops at once. The
+// watchdog covers an app that never held (an older version).
 
 const (
 	unitName   = "limcore.service"
 	unitPath   = "/etc/systemd/system/" + unitName
 	socketDir  = "/run/limcore"
 	socketPath = socketDir + "/core.sock"
-	// Everything the service keeps: logs, geo files, the saved connection, the allowed users.
+	// Everything the service keeps: logs, geo files, the allowed users.
 	stateRoot = "/var/lib/limcore"
 
 	watchdogTimeout = 20 * time.Second
@@ -91,12 +92,14 @@ func runService() error {
 	onStopped = linuxStopped
 	restoreDNS()
 
+	// Older versions saved a connection to start again with the service; nothing comes back now.
+	_ = os.Remove(filepath.Join(dataDir(), "connection.json"))
+
 	listener, err := listen()
 	if err != nil {
 		logf("socket %s: %v", socketPath, err)
 		return err
 	}
-	resumeSaved()
 	go watchdog()
 
 	signals := make(chan os.Signal, 1)
@@ -105,7 +108,6 @@ func runService() error {
 		sig := <-signals
 		logf("service stopping (%v)", sig)
 		_ = listener.Close()
-		// A saved connection stays saved: the next start of the service brings it back.
 		if libcore.IsRunning() {
 			_ = libcore.Stop()
 			restoreDNS()
@@ -146,11 +148,29 @@ func listen() (*net.UnixListener, error) {
 func watchdog() {
 	for range time.Tick(5 * time.Second) {
 		idle := time.Since(time.Unix(0, lastRequest.Load()))
-		if libcore.IsRunning() && !persistent() && idle > watchdogTimeout {
+		if libcore.IsRunning() && holders.Load() == 0 && idle > watchdogTimeout {
 			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
 			stopped()
 			_ = libcore.Stop()
 		}
+	}
+}
+
+// holders counts the apps holding the tunnel (open hold connections).
+var holders atomic.Int32
+
+// hold keeps the connection open until the app on the other end closes it or dies (the kernel
+// closes its socket even after SIGKILL); when the last holder is gone the tunnel stops.
+func hold(conn *net.UnixConn, id int64) {
+	holders.Add(1)
+	_ = conn.SetDeadline(time.Time{})
+	out, _ := json.Marshal(response{ID: id, Result: struct{}{}})
+	_, _ = conn.Write(append(out, '\n'))
+	_, _ = io.Copy(io.Discard, conn)
+	if holders.Add(-1) == 0 && libcore.IsRunning() {
+		logf("the app is gone; stopping the tunnel")
+		stopped()
+		_ = libcore.Stop()
 	}
 }
 
@@ -206,6 +226,10 @@ func serveConnection(conn *net.UnixConn) {
 		resp = response{ID: -1, Error: "bad request: " + err.Error()}
 		logf("bad request: %v", err)
 	} else {
+		if req.Method == "hold" {
+			hold(conn, req.ID)
+			return
+		}
 		if req.Method == "start" {
 			requestUID.Store(int64(uid))
 			prepareLogs(int(uid))
@@ -240,53 +264,9 @@ func prepareLogs(uid int) {
 	}
 }
 
-// The saved connection (start with boot): started again when the service starts.
-type savedConnection struct {
-	Config   string `json:"config"`
-	AssetDir string `json:"assetDir"`
-	Meta     string `json:"meta"`
-	UID      int64  `json:"uid"`
-}
+func linuxStarted(config string) { applyDNS(config) }
 
-func savedPath() string { return filepath.Join(dataDir(), "connection.json") }
-
-func linuxStarted(req request, config string) {
-	if req.Boot {
-		data, _ := json.Marshal(savedConnection{Config: config, AssetDir: currentAssetDir, Meta: req.Meta, UID: requestUID.Load()})
-		if err := writeFile(savedPath(), data, 0o600); err != nil {
-			logf("save the connection: %v", err)
-		}
-	} else {
-		_ = os.Remove(savedPath())
-	}
-	applyDNS(config)
-}
-
-func linuxStopped() {
-	_ = os.Remove(savedPath())
-	restoreDNS()
-}
-
-func resumeSaved() {
-	data, err := os.ReadFile(savedPath())
-	if err != nil {
-		return
-	}
-	var saved savedConnection
-	if err := json.Unmarshal(data, &saved); err != nil || saved.Config == "" {
-		_ = os.Remove(savedPath())
-		return
-	}
-	// The network may come up after the service; Xray follows the default route as it changes.
-	setupAssets(saved.AssetDir)
-	if err := libcore.Start(saved.Config, 0); err != nil {
-		logf("resume the saved connection: %v", err)
-		return
-	}
-	requestUID.Store(saved.UID)
-	started(request{Meta: saved.Meta, Persist: true, Boot: true}, saved.Config)
-	logf("resumed the saved connection")
-}
+func linuxStopped() { restoreDNS() }
 
 // System DNS. Xray's tun inbound sets addresses and routes on Linux but no DNS; like on
 // Windows the tunnel's DNS server is added to the system's (systemd-resolved, per link): name
@@ -541,7 +521,7 @@ func uninstall() error {
 	if dir != "" && dir != "/" {
 		_ = os.RemoveAll(dir)
 	}
-	// Logs, geo files, the saved connection and the users.
+	// Logs, geo files and the users.
 	return os.RemoveAll(stateRoot)
 }
 

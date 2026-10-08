@@ -195,29 +195,9 @@ void AppController::start()
                     else if (m_settings->flag(QStringLiteral("connect_on_open"))) autoConnect();
                 });
             };
-#ifdef Q_OS_LINUX
-            // The service may still run the tunnel an earlier run of the app left it (closed in
-            // Desktop Mode, the Deck switched to Game Mode, a reboot): that connection carries on.
-            if (m_core->viaService()) {
-                m_core->status([this, afterStop](const QJsonObject &status, const QString &) {
-                    if (status.value(QStringLiteral("running")).toBool() && status.value(QStringLiteral("persist")).toBool()) {
-                        m_core->setup(AppPaths::coreDir(), [this, status](const QString &) {
-                            m_settings->set(QStringLiteral("resume_after_update"), false);
-                            m_connection->adopt(status);
-                            updateOnStart();
-                        });
-                        return;
-                    }
-                    m_core->stop([afterStop](const QString &) { afterStop(); });
-                });
-                return;
-            }
-            afterStop();
-#else
             // A tunnel left by a previous run of the app (it crashed): start clean.
             if (m_core->viaService()) m_core->stop([afterStop](const QString &) { afterStop(); });
             else afterStop();
-#endif
         };
         if (m_service->state() != ServiceManager::State::Unknown) return setupCore();
         auto connection = std::make_shared<QMetaObject::Connection>();
@@ -1199,8 +1179,6 @@ QString AppController::systemAccent() const
 bool AppController::gameMode() const { return false; }
 bool AppController::steamDeck() const { return false; }
 void AppController::showKeyboard() {}
-void AppController::addToSteam() {}
-bool AppController::inSteam() const { return false; }
 
 #endif  // Q_OS_WIN (Linux: ../linux/src/AppControllerLinux.cpp)
 

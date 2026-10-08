@@ -462,15 +462,6 @@ ApplicationWindow {
                     onToggled: (v) => Setup.startMenuShortcut = v
                 }
                 RowDivider {}
-                // Linux: a game in Steam's library, so a Steam Deck's Game Mode can start LimCore.
-                SwitchRow {
-                    visible: Setup.steamAvailable
-                    title: Theme.tr("Добавить в Steam", "Add to Steam")
-                    subtitle: Theme.tr("Для игрового режима, с обложками в библиотеке", "For Game Mode, with library artwork")
-                    checked: Setup.steamShortcut
-                    onToggled: (v) => Setup.steamShortcut = v
-                }
-                RowDivider { visible: Setup.steamAvailable }
                 SwitchRow {
                     title: Theme.tr("Сбросить настройки", "Reset settings")
                     subtitle: Theme.tr("Подписки и серверы останутся", "Subscriptions and servers stay")
