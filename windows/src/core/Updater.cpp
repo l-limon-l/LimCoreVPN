@@ -101,7 +101,7 @@ void Updater::install()
         if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
             return setState(QStringLiteral("failed"), QStringLiteral("can't save ") + path);
         AppLog::i(QStringLiteral("update %1 downloaded, starting the installer").arg(version()), AppLog::Tag::Init);
-        // Inno Setup asks for administrator rights once, closes this app, updates the service and starts LimCore again.
+        // The installer asks for administrator rights once, closes this app, updates the service and starts LimCore again.
         if (!QProcess::startDetached(path, {QStringLiteral("/SILENT"), QStringLiteral("/SUPPRESSMSGBOXES"), QStringLiteral("/NORESTART"),
                                             QStringLiteral("/CLOSEAPPLICATIONS")}))
             return setState(QStringLiteral("failed"), QStringLiteral("the installer didn't start"));

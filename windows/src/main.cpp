@@ -2,6 +2,7 @@
 #include "app/AppIconProvider.h"
 #include "app/WindowChrome.h"
 #include "app/SelfTest.h"
+#include "app/Setup.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
 #include "system/SingleInstance.h"
@@ -17,6 +18,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSGRendererInterface>
 
 using namespace limcore;
@@ -57,12 +59,46 @@ void applyStartupSettings()
     else if (api == QLatin1String("SOFTWARE")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 
+/** LimCore.exe --setup: the installer's window, run by the setup stub from its temporary folder. */
+int runSetup(int argc, char *argv[], const QStringList &args)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("LimCore"));
+    QApplication::setOrganizationName(QStringLiteral("LimCore"));
+    QApplication::setApplicationVersion(QStringLiteral(LIMCORE_VERSION));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png")));
+    Setup setup(args);
+    if (setup.verySilent()) return setup.runQuietly();
+
+    QQmlApplicationEngine engine;
+    // Theme reads the palette and the language through App.
+    engine.rootContext()->setContextProperty(QStringLiteral("App"), &setup);
+    engine.rootContext()->setContextProperty(QStringLiteral("Setup"), &setup);
+    WindowChrome chrome;
+    engine.rootContext()->setContextProperty(QStringLiteral("Chrome"), &chrome);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("LimCore", "SetupWindow");
+    if (engine.rootObjects().isEmpty()) return 1;
+    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().first())) {
+        // Centred in the work area, as the stand-in window was.
+        const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+        window->setPosition(area.x() + (area.width() - window->width()) / 2, area.y() + (area.height() - window->height()) / 2);
+        app.installNativeEventFilter(&chrome);
+        chrome.attach(window, false);
+        window->show();
+    }
+    // An update from inside the app goes straight to the progress.
+    if (setup.silent()) setup.install();
+    return app.exec();
+}
+
 }  // namespace
 
 int main(int argc, char *argv[])
 {
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
+    if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);
     // A second launch hands its link (or "show the window") to the running app.
     const QString selfTest = qEnvironmentVariable("LIMCORE_SELFTEST");
     QStringList forwarded = args;
