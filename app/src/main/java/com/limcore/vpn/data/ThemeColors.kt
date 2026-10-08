@@ -69,6 +69,8 @@ data class ThemePalette(
     val gradientAccent: Boolean = false,
     /** The screens' background shades from the accent at the top to the tertiary color below. */
     val gradientBackground: Boolean = false,
+    /** Direction of the background gradient in CSS degrees: 180 runs top to bottom, 90 left to right. */
+    val backgroundAngle: Int = DEFAULT_ANGLE,
     val overrides: Map<ColorRole, Int> = emptyMap(),
 ) {
     fun withColor(role: ColorRole, color: Int?) =
@@ -76,6 +78,10 @@ data class ThemePalette(
 
     companion object {
         const val DEFAULT_SEED = 0xFF3B82F6.toInt()
+        const val DEFAULT_ANGLE = 180
+
+        /** Background gradient directions offered in the editor. */
+        val ANGLES = listOf(180, 225, 270, 315, 0, 45, 90, 135)
 
         /** Accents offered as ready palettes. */
         val SEEDS = listOf(

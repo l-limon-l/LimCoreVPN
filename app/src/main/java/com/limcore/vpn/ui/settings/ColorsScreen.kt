@@ -1,5 +1,7 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.gradientLine
+import androidx.compose.ui.draw.rotate
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -147,6 +149,10 @@ fun ColorsScreen(settings: AppSettings, onBack: () -> Unit, onMessage: (String) 
                 setPalette(palette.copy(gradientBackground = it))
             }
         }
+        ExpandableBlock(palette.gradientBackground) {
+            Spacer(Modifier.height(12.dp))
+            AngleChooser(palette, scheme, onSelect = setPalette)
+        }
 
         ColorGroup.entries.forEach { group ->
             SectionTitle(stringResource(groupLabel(group)))
@@ -211,7 +217,7 @@ fun ColorsScreen(settings: AppSettings, onBack: () -> Unit, onMessage: (String) 
             title = stringResource(R.string.palette_accent),
             initial = Color(palette.seed),
             onPick = {
-                setPalette(palette.copy(base = PaletteBase.TINTED, seed = it.copy(alpha = 1f).toArgb(), seed2 = null))
+                setPalette(palette.plain(PaletteBase.TINTED, seed = it.copy(alpha = 1f).toArgb()))
                 picking = null
             },
             onReset = null,
@@ -252,6 +258,17 @@ fun ColorsScreen(settings: AppSettings, onBack: () -> Unit, onMessage: (String) 
     }
 }
 
+/**
+ * A one-color palette. Coming from a mix it also turns the accent gradient off, the way picking a
+ * mix turned it on: on one color it would run into a tertiary the user never chose.
+ */
+private fun ThemePalette.plain(base: PaletteBase, seed: Int = this.seed) = copy(
+    base = base,
+    seed = seed,
+    seed2 = null,
+    gradientAccent = gradientAccent && (seed2 == null || this.base != PaletteBase.TINTED),
+)
+
 /** A two-color mix; turning one on from a plain palette also turns its gradients on. */
 private fun ThemePalette.withMix(start: Int, end: Int) = copy(
     base = PaletteBase.TINTED,
@@ -265,15 +282,15 @@ private fun ThemePalette.withMix(start: Int, end: Int) = copy(
 @Composable
 private fun PalettePreview(palette: ThemePalette, scheme: ColorScheme, ping: PingColors, dark: Boolean) {
     val shape = RoundedCornerShape(24.dp)
-    var height by remember { mutableFloatStateOf(0f) }
-    val gradients = gradients(palette, scheme, dark, height)
+    var box by remember { mutableStateOf(Size.Zero) }
+    val gradients = gradients(palette, scheme, dark, box)
     MaterialTheme(colorScheme = scheme) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .clip(shape)
-                .onSizeChanged { height = it.height.toFloat() }
+                .onSizeChanged { box = Size(it.width.toFloat(), it.height.toFloat()) }
                 .then(if (gradients.background != null) Modifier.background(gradients.background) else Modifier.background(scheme.background))
                 .border(1.dp, scheme.outlineVariant, shape)
                 .padding(14.dp),
@@ -347,7 +364,7 @@ private fun PaletteChooser(palette: ThemePalette, dark: Boolean, onSelect: (Them
         Swatch(
             selected = palette.base == PaletteBase.NEUTRAL,
             fill = { drawHalves(Color(0xFF1F1F1F), Color(0xFFE6E6E6)) },
-        ) { onSelect(palette.copy(base = PaletteBase.NEUTRAL)) }
+        ) { onSelect(palette.plain(PaletteBase.NEUTRAL)) }
         if (dynamicAvailable) {
             val wallpaper = remember(dark) {
                 if (dark) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
@@ -357,13 +374,13 @@ private fun PaletteChooser(palette: ThemePalette, dark: Boolean, onSelect: (Them
                 fill = { drawRect(wallpaper) },
                 icon = LucideIcons.Image,
                 iconTint = if (wallpaper.luminance() > 0.5f) Color.Black else Color.White,
-            ) { onSelect(palette.copy(base = PaletteBase.DYNAMIC)) }
+            ) { onSelect(palette.plain(PaletteBase.DYNAMIC)) }
         }
         ThemePalette.SEEDS.forEach { seed ->
             Swatch(
                 selected = solid && palette.seed == seed,
                 fill = { drawRect(Color(seed)) },
-            ) { onSelect(palette.copy(base = PaletteBase.TINTED, seed = seed, seed2 = null)) }
+            ) { onSelect(palette.plain(PaletteBase.TINTED, seed = seed)) }
         }
         val customColor = if (customSeed) Color(palette.seed) else MaterialTheme.colorScheme.surfaceContainerHighest
         Swatch(
@@ -408,6 +425,26 @@ private fun MixChooser(palette: ThemePalette, onSelect: (ThemePalette) -> Unit, 
     }
 }
 
+/** Directions of the background gradient, each swatch shaded the way the screens would be. */
+@Composable
+private fun AngleChooser(palette: ThemePalette, scheme: ColorScheme, onSelect: (ThemePalette) -> Unit) {
+    val ends = listOf(scheme.primary, scheme.tertiary)
+    SwatchCard(stringResource(R.string.gradient_angle, palette.backgroundAngle)) {
+        ThemePalette.ANGLES.forEach { angle ->
+            Swatch(
+                selected = palette.backgroundAngle == angle,
+                fill = {
+                    val (start, end) = gradientLine(angle, size)
+                    drawRect(Brush.linearGradient(ends, start, end))
+                },
+                icon = LucideIcons.ArrowUp,
+                iconTint = scheme.onPrimary,
+                iconRotation = angle.toFloat(),
+            ) { onSelect(palette.copy(backgroundAngle = angle)) }
+        }
+    }
+}
+
 /** A card with a scrolling row of swatches and the chosen one's name under it. */
 @Composable
 private fun SwatchCard(caption: String, swatches: @Composable () -> Unit) {
@@ -441,6 +478,8 @@ private fun Swatch(
     fill: DrawScope.() -> Unit,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     iconTint: Color = Color.White,
+    /** Turns [icon] by this many degrees and keeps it when selected (the ring shows the choice). */
+    iconRotation: Float? = null,
     onClick: () -> Unit,
 ) {
     val ring = MaterialTheme.colorScheme.primary
@@ -458,6 +497,7 @@ private fun Swatch(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            icon != null && iconRotation != null -> Icon(icon, null, Modifier.size(18.dp).rotate(iconRotation), tint = iconTint)
             selected -> Icon(LucideIcons.Check, null, Modifier.size(18.dp), tint = iconTint.takeIf { icon != null } ?: Color.White)
             icon != null -> Icon(icon, null, Modifier.size(18.dp), tint = iconTint)
         }
