@@ -43,19 +43,17 @@ Page {
         height: previewPanel.height + 28
         radius: Theme.cardRadius
         color: page.scheme.BACKGROUND
-        gradient: page.edited.gradientBackground ? previewWindowFill : null
         border.color: page.scheme.OUTLINE_VARIANT
-        Gradient {
-            id: previewWindowFill
-            GradientStop { position: 0; color: Palette.lerp(page.scheme.BACKGROUND, page.scheme.PRIMARY, page.editDark ? 0.16 : 0.12) }
-            GradientStop { position: 0.45; color: page.scheme.BACKGROUND }
-            GradientStop { position: 1; color: Palette.lerp(page.scheme.BACKGROUND, page.scheme.TERTIARY, page.editDark ? 0.16 : 0.12) }
+        component PreviewFill: BackgroundFill {
+            visible: page.edited.gradientBackground
+            angle: page.edited.backgroundAngle
+            start: page.scheme.PRIMARY
+            end: page.scheme.TERTIARY
+            tint: page.editDark ? 0.16 : 0.12
         }
-        Gradient {
-            id: previewPanelFill
-            GradientStop { position: 0; color: Palette.lerp(page.scheme.SURFACE, page.scheme.PRIMARY, page.editDark ? 0.16 : 0.12) }
-            GradientStop { position: 0.45; color: page.scheme.SURFACE }
-            GradientStop { position: 1; color: Palette.lerp(page.scheme.SURFACE, page.scheme.TERTIARY, page.editDark ? 0.16 : 0.12) }
+        PreviewFill {
+            base: page.scheme.BACKGROUND
+            radius: Theme.cardRadius
         }
 
         Rectangle {
@@ -65,7 +63,10 @@ Page {
             height: previewColumn.implicitHeight + 32
             radius: 18
             color: page.scheme.SURFACE
-            gradient: page.edited.gradientBackground ? previewPanelFill : null
+            PreviewFill {
+                base: page.scheme.SURFACE
+                radius: 18
+            }
 
             Column {
                 id: previewColumn
@@ -254,7 +255,7 @@ Page {
             selected: page.edited.base === "NEUTRAL"
             halves: ["#1F1F1F", "#E6E6E6"]
             tooltip: Theme.tr("Нейтральная", "Neutral")
-            onClicked: page.changed({ base: "NEUTRAL" })
+            onClicked: page.setPalette(Palette.plain(page.edited, { base: "NEUTRAL" }))
         }
         Swatch {
             visible: page.accent.length > 0
@@ -262,7 +263,7 @@ Page {
             fill: page.accent || "#808080"
             icon: "Monitor"
             tooltip: Theme.tr("Цвет акцента Windows", "Windows accent color")
-            onClicked: page.changed({ base: "DYNAMIC" })
+            onClicked: page.setPalette(Palette.plain(page.edited, { base: "DYNAMIC" }))
         }
         Repeater {
             model: Palette.SEEDS
@@ -270,7 +271,7 @@ Page {
                 required property string modelData
                 selected: paletteCard.solid && Palette.normalize(page.edited.seed) === modelData
                 fill: modelData
-                onClicked: page.changed({ base: "TINTED", seed: modelData, seed2: "" })
+                onClicked: page.setPalette(Palette.plain(page.edited, { base: "TINTED", seed: modelData }))
             }
         }
         Swatch {
@@ -279,7 +280,7 @@ Page {
             icon: "Pencil"
             tooltip: Theme.tr("Свой акцент", "Own accent")
             onClicked: picker.openFor(Theme.tr("Цвет акцента", "Accent color"), page.edited.seed, false, "",
-                                      (c) => page.changed({ base: "TINTED", seed: c, seed2: "" }))
+                                      (c) => page.setPalette(Palette.plain(page.edited, { base: "TINTED", seed: c })))
         }
     }
 
@@ -325,6 +326,27 @@ Page {
             title: Theme.tr("Градиентный фон", "Gradient background")
             checked: page.edited.gradientBackground
             onToggled: (v) => page.changed({ gradientBackground: v })
+        }
+    }
+    // The background gradient's direction, each swatch shaded that way with an arrow along it.
+    Unfold {
+        width: parent.width
+        shown: page.edited.gradientBackground
+        Item { width: 1; height: 10 }
+        SwatchCard {
+            caption: Theme.tr("Направление: ", "Direction: ") + page.edited.backgroundAngle + "°"
+            Repeater {
+                model: Palette.ANGLES
+                Swatch {
+                    required property int modelData
+                    selected: page.edited.backgroundAngle === modelData
+                    mixOf: [page.scheme.PRIMARY, page.scheme.TERTIARY]
+                    mixAngle: modelData
+                    icon: "ArrowUp"
+                    iconRotation: modelData
+                    onClicked: page.changed({ backgroundAngle: modelData })
+                }
+            }
         }
     }
 
@@ -462,6 +484,10 @@ Page {
         property string fill: "#808080"
         property var halves: []
         property var mixOf: []
+        // Direction of the mix (CSS degrees: the default 135 runs from the top left corner).
+        property int mixAngle: 135
+        // Turns the icon and keeps it when selected (the ring shows the choice); -1 = a tick when selected.
+        property int iconRotation: -1
         property string icon
         property string tooltip
         signal clicked()
@@ -504,7 +530,7 @@ Page {
                 visible: swatch.mixOf.length === 2
                 anchors.fill: parent
                 radius: width / 2
-                rotation: 45
+                rotation: swatch.mixAngle - 90
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: swatch.mixOf[0] || "black" }
@@ -515,7 +541,8 @@ Page {
                 anchors.centerIn: parent
                 width: 18; height: 18
                 visible: swatch.selected || swatch.icon.length > 0
-                icon: swatch.selected ? "Check" : swatch.icon
+                icon: swatch.selected && swatch.iconRotation < 0 ? "Check" : swatch.icon
+                rotation: Math.max(0, swatch.iconRotation)
                 readonly property string under: swatch.mixOf.length === 2 ? swatch.mixOf[0] : swatch.halves.length === 2 ? swatch.halves[1] : swatch.fill
                 color: Palette.luminance(under) > 0.45 ? "#1B1B1B" : "#FFFFFF"
             }

@@ -118,6 +118,7 @@ qt_add_qml_module(LimCore
         qml/components/Toast.qml
         qml/components/LText.qml
         qml/components/AccentText.qml
+        qml/components/BackgroundFill.qml
         qml/components/ColorChip.qml
         qml/components/ColorPickerDialog.qml
         qml/screens/NavigationRail.qml

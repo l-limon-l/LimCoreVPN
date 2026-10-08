@@ -63,6 +63,10 @@ function rolesOf(group) { return ROLES.filter(r => r[1] === group) }
 
 const DEFAULT_SEED = "#3B82F6"
 
+// Direction of the background gradient in CSS degrees (180 = top to bottom), and the ones offered.
+const DEFAULT_ANGLE = 180
+const ANGLES = [180, 225, 270, 315, 0, 45, 90, 135]
+
 // Accents offered as ready palettes, and ready two-color mixes.
 const SEEDS = ["#3B82F6", "#06B6D4", "#14B8A6", "#22C55E", "#84CC16", "#EAB308", "#F97316", "#EF4444", "#EC4899", "#8B5CF6"]
 const MIXES = [
@@ -173,14 +177,15 @@ function luminance(text) {
 // ---- Palettes ----
 
 function defaultPalette() {
-    return { base: "NEUTRAL", seed: DEFAULT_SEED, seed2: "", gradientAccent: false, gradientBackground: false, overrides: {} }
+    return { base: "NEUTRAL", seed: DEFAULT_SEED, seed2: "", gradientAccent: false, gradientBackground: false,
+             backgroundAngle: DEFAULT_ANGLE, overrides: {} }
 }
 
 function defaultColors() { return { dark: defaultPalette(), light: defaultPalette() } }
 
 function copyPalette(p) {
     return { base: p.base, seed: p.seed, seed2: p.seed2, gradientAccent: p.gradientAccent, gradientBackground: p.gradientBackground,
-             overrides: Object.assign({}, p.overrides) }
+             backgroundAngle: p.backgroundAngle, overrides: Object.assign({}, p.overrides) }
 }
 
 function readPalette(o) {
@@ -191,6 +196,7 @@ function readPalette(o) {
     if (typeof o.seed2 === "number") p.seed2 = fromArgb(o.seed2)
     p.gradientAccent = o.gradientAccent === true
     p.gradientBackground = o.gradientBackground === true
+    if (typeof o.backgroundAngle === "number") p.backgroundAngle = ((Math.round(o.backgroundAngle) % 360) + 360) % 360
     if (o.overrides && typeof o.overrides === "object")
         for (const role in o.overrides)
             if (ROLE_NAMES.indexOf(role) >= 0 && typeof o.overrides[role] === "number") p.overrides[role] = fromArgb(o.overrides[role])
@@ -205,6 +211,7 @@ function writePalette(p) {
     if (p.seed2) o.seed2 = toArgb(p.seed2)
     if (p.gradientAccent) o.gradientAccent = true
     if (p.gradientBackground) o.gradientBackground = true
+    if (p.backgroundAngle !== DEFAULT_ANGLE) o.backgroundAngle = p.backgroundAngle
     const roles = Object.keys(p.overrides)
     if (roles.length) {
         o.overrides = {}
@@ -321,6 +328,25 @@ function scheme(p, dark, accent) {
     const s = baseScheme(p, dark, accent)
     for (const role in p.overrides) s[role] = p.overrides[role]
     return s
+}
+
+/**
+ * A one-color palette. Coming from a mix it also turns the accent gradient off, the way picking a
+ * mix turned it on: on one color it would run into a tertiary the user never chose.
+ */
+function plain(p, fields) {
+    const n = Object.assign(copyPalette(p), fields)
+    n.seed2 = ""
+    n.gradientAccent = p.gradientAccent && !(p.base === "TINTED" && p.seed2)
+    return n
+}
+
+/** Start and end of a CSS linear-gradient at [degrees] over a w × h box (corners get the end colors). */
+function gradientLine(degrees, w, h) {
+    const rad = degrees * Math.PI / 180
+    const dx = Math.sin(rad), dy = -Math.cos(rad)
+    const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2
+    return { x1: w / 2 - dx * half, y1: h / 2 - dy * half, x2: w / 2 + dx * half, y2: h / 2 + dy * half }
 }
 
 /** A two-color mix; turning one on from a plain palette also turns its gradients on. */
