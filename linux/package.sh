@@ -45,6 +45,22 @@ rm -f "$LDAI_OUTPUT"
     --desktop-file "$here/limcore.desktop" \
     --icon-file "$build/icon/limcore.png" \
     --custom-apprun "$here/AppRun" \
-    --plugin qt --output appimage
+    --plugin qt
+# The Qt plugin brings the Wayland platform plugin but not what it loads to draw (wayland-egl),
+# to sit in a window (xdg-shell) and to decorate it: without them Plasma 6 / GNOME on Wayland
+# can't show the window. Copied in with their own dependencies, then packed.
+extra=()
+for dir in wayland-graphics-integration-client wayland-shell-integration wayland-decoration-client; do
+    if [[ -d "$qt/plugins/$dir" ]]; then
+        mkdir -p "$appdir/usr/plugins/$dir"
+        cp -a "$qt/plugins/$dir/." "$appdir/usr/plugins/$dir/"
+        for so in "$appdir/usr/plugins/$dir"/*.so; do
+            patchelf --set-rpath '$ORIGIN/../../lib' "$so"
+            extra+=(--deploy-deps-only "$so")
+        done
+    fi
+done
+"$tools/linuxdeploy-x86_64.AppImage" --appdir "$appdir" "${extra[@]}" \
+    --custom-apprun "$here/AppRun" --output appimage
 mv -f "$build/$LDAI_OUTPUT" "$here/build/$LDAI_OUTPUT"
 sha256sum "$here/build/$LDAI_OUTPUT"
