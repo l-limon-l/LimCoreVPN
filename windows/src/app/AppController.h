@@ -227,9 +227,6 @@ public:
     bool steamDeck() const;
     /** Game Mode: Steam's on-screen keyboard for a text field that took the focus. */
     Q_INVOKABLE void showKeyboard();
-    /** Linux: LimCore as a game in Steam's library (with its artwork), for Game Mode. */
-    Q_INVOKABLE void addToSteam();
-    Q_INVOKABLE bool inSteam() const;
 
 signals:
     void pingsChanged();

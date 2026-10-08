@@ -3,8 +3,12 @@
 package main
 
 import (
+	"bufio"
+	"net"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTunDNS(t *testing.T) {
@@ -30,5 +34,43 @@ func TestUnit(t *testing.T) {
 		if !strings.Contains(text, line) {
 			t.Fatalf("unit has no %q in %s", line, text)
 		}
+	}
+}
+
+func TestHoldEndsWithTheApp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	done := make(chan struct{})
+	go func() {
+		conn, err := listener.AcceptUnix()
+		if err == nil {
+			hold(conn, 7)
+			conn.Close()
+		}
+		close(done)
+	}()
+	app, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(app).ReadString('\n')
+	if err != nil || !strings.Contains(line, `"id":7`) {
+		t.Fatalf("hold answered %q, %v", line, err)
+	}
+	if n := holders.Load(); n != 1 {
+		t.Fatalf("holders = %d while the app holds", n)
+	}
+	app.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("hold didn't end when the app went away")
+	}
+	if n := holders.Load(); n != 0 {
+		t.Fatalf("holders = %d after the app left", n)
 	}
 }

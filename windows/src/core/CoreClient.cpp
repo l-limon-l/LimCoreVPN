@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <memory>
+#include <utility>
 
 namespace limcore {
 
@@ -51,6 +52,9 @@ void CoreClient::useService(bool enabled)
 {
     if (enabled == m_viaService) return;
     if (enabled) shutdown();
+#ifndef Q_OS_WIN
+    else releaseHold();
+#endif
     m_viaService = enabled;
     AppLog::i(enabled ? QStringLiteral("using the LimCore service") : QStringLiteral("using a child process"), AppLog::Tag::Core);
     emit viaServiceChanged();
@@ -208,16 +212,43 @@ void CoreClient::setup(const QString &assetDir, Done done)
     });
 }
 
-void CoreClient::start(const QString &config, Done done) { start(config, {}, std::move(done)); }
-
-void CoreClient::start(const QString &config, const QJsonObject &extra, Done done)
+void CoreClient::start(const QString &config, Done done)
 {
-    QJsonObject params = extra;
-    params.insert(QStringLiteral("config"), config);
-    call(QStringLiteral("start"), params, 60'000, [done](const QJsonObject &, const QString &error) { done(error); });
+#ifndef Q_OS_WIN
+    if (m_viaService) hold();
+#endif
+    call(QStringLiteral("start"), {{QStringLiteral("config"), config}}, 60'000, [done](const QJsonObject &, const QString &error) { done(error); });
 }
 
-void CoreClient::status(Reply reply) { call(QStringLiteral("status"), {}, 5'000, std::move(reply)); }
+#ifndef Q_OS_WIN
+void CoreClient::hold()
+{
+    if (m_hold) return;
+    auto *socket = new QLocalSocket(this);
+    m_hold = socket;
+    QObject::connect(socket, &QLocalSocket::connected, socket, [socket] { socket->write("{\"id\":0,\"method\":\"hold\"}\n"); });
+    // The service restarted (or is older and doesn't hold): the next start opens a new one.
+    // Until then its watchdog stops a tunnel nobody asks about.
+    auto drop = [this, socket] {
+        if (m_hold != socket) return;
+        m_hold = nullptr;
+        socket->deleteLater();
+    };
+    QObject::connect(socket, &QLocalSocket::disconnected, socket, drop);
+    QObject::connect(socket, &QLocalSocket::errorOccurred, socket, drop);
+    QObject::connect(socket, &QLocalSocket::readyRead, socket, [socket] { socket->readAll(); });
+    socket->connectToServer(m_pipeName);
+}
+
+void CoreClient::releaseHold()
+{
+    if (!m_hold) return;
+    QLocalSocket *socket = std::exchange(m_hold, nullptr);
+    socket->disconnect();
+    socket->abort();
+    socket->deleteLater();
+}
+#endif
 
 void CoreClient::stop(Done done)
 {
@@ -286,6 +317,10 @@ void CoreClient::pingService(int timeoutMs, std::function<void(bool)> done)
 
 void CoreClient::shutdown()
 {
+#ifndef Q_OS_WIN
+    // Closing it stops the tunnel the service runs for this app.
+    releaseHold();
+#endif
     if (!m_process) return;
     disconnect(m_process, nullptr, this, nullptr);
     if (m_process->state() != QProcess::NotRunning) {
