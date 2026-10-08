@@ -29,8 +29,13 @@ func startXray(configJSON string, tunFd int32) (*core.Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Read by Xray's Android tun inbound when it starts.
-	_ = os.Setenv("xray.tun.fd", strconv.Itoa(int(tunFd)))
+	// Read by Xray's Android tun inbound when it starts. Without a descriptor (the desktop core)
+	// it must be unset: Linux's tun inbound takes any value as the TUN to use instead of making one.
+	if tunFd > 0 {
+		_ = os.Setenv("xray.tun.fd", strconv.Itoa(int(tunFd)))
+	} else {
+		_ = os.Unsetenv("xray.tun.fd")
+	}
 	inst, err := core.New(cfg)
 	if err != nil {
 		return nil, err
