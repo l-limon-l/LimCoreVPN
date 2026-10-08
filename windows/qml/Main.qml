@@ -18,7 +18,10 @@ ApplicationWindow {
     color: Theme.window
     background: Rectangle {
         color: Theme.window
-        gradient: Theme.windowGradient
+        BackgroundFill {
+            visible: Theme.backgroundGradient
+            base: Theme.window
+        }
     }
     font.family: Theme.font
 
@@ -180,7 +183,10 @@ ApplicationWindow {
             visible: slot.section !== "servers"
             radius: Theme.panelRadius
             color: Theme.panel
-            gradient: Theme.panelGradient
+            BackgroundFill {
+                visible: Theme.backgroundGradient
+                radius: Theme.panelRadius
+            }
         }
         Loader {
             id: loader

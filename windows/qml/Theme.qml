@@ -65,23 +65,12 @@ QtObject {
     readonly property color pingBad: scheme.PING_BAD
 
     // The palette's gradients: the accent runs from primary to tertiary (power button, section
-    // titles); the background is tinted by the accent at the top and the tertiary colour below.
+    // titles); the background (window and panels, BackgroundFill) is tinted by the accent where it
+    // starts and the tertiary colour where it ends, in its direction (CSS degrees, 180 = downward).
     readonly property bool accentGradient: palette.gradientAccent
     readonly property bool backgroundGradient: palette.gradientBackground
+    readonly property int backgroundAngle: palette.backgroundAngle
     readonly property real backgroundTint: dark ? 0.16 : 0.12
-    // Rectangle.gradient of the window and of the panels: null keeps their plain colour.
-    readonly property var windowGradient: backgroundGradient ? windowFill : null
-    readonly property var panelGradient: backgroundGradient ? panelFill : null
-    readonly property Gradient windowFill: Gradient {
-        GradientStop { position: 0; color: Palette.lerp(String(theme.window), String(theme.primary), theme.backgroundTint) }
-        GradientStop { position: 0.45; color: theme.window }
-        GradientStop { position: 1; color: Palette.lerp(String(theme.window), String(theme.tertiary), theme.backgroundTint) }
-    }
-    readonly property Gradient panelFill: Gradient {
-        GradientStop { position: 0; color: Palette.lerp(String(theme.panel), String(theme.primary), theme.backgroundTint) }
-        GradientStop { position: 0.45; color: theme.panel }
-        GradientStop { position: 1; color: Palette.lerp(String(theme.panel), String(theme.tertiary), theme.backgroundTint) }
-    }
 
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, c.a * a) }
 

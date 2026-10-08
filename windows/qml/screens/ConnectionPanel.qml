@@ -14,7 +14,10 @@ Rectangle {
 
     radius: Theme.panelRadius
     color: Theme.panel
-    gradient: Theme.panelGradient
+    BackgroundFill {
+        visible: Theme.backgroundGradient
+        radius: Theme.panelRadius
+    }
 
     TransportDropdown {
         anchors.top: parent.top

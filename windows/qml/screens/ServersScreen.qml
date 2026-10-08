@@ -10,7 +10,10 @@ Item {
         anchors.fill: list
         radius: Theme.panelRadius
         color: Theme.panel
-        gradient: Theme.panelGradient
+        BackgroundFill {
+            visible: Theme.backgroundGradient
+            radius: Theme.panelRadius
+        }
     }
     ServerList {
         id: list
