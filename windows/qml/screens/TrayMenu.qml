@@ -390,7 +390,7 @@ Window {
                 text: Theme.tr("Открыть LimCore", "Open LimCore")
                 onClicked: { menu.dismiss(); menu.openApp() }
             }
-            TrayRow { width: parent.width; icon: "X"; text: Theme.tr("Выход", "Exit"); danger: true; onClicked: App.exitApp() }
+            TrayRow { width: parent.width; icon: "X"; text: Theme.tr("Выход", "Exit"); danger: true; onClicked: App.quit() }
         }
     }
 

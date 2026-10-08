@@ -88,7 +88,7 @@ ApplicationWindow {
             close.accepted = false
             window.hide()
         } else {
-            App.exitApp()
+            App.quit()
         }
     }
 
