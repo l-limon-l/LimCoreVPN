@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
+#include <QTimer>
 #include <QStringList>
 #include <functional>
 
@@ -87,7 +88,7 @@ signals:
 private:
     struct Pending {
         Reply reply;
-        class QTimer *timer = nullptr;
+        QTimer *timer = nullptr;
     };
     bool ensureStarted(QString &error);
     void readOutput();

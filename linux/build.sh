@@ -18,7 +18,8 @@ done
 qt="${LIMCORE_QT:-$HOME/.limcore-tools/qt/6.8.3/gcc_64}"
 build="$here/build/$config"
 cmake -S "$here/../windows" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE="$config" -DCMAKE_PREFIX_PATH="$qt"
-cmake --build "$build"
+# -k 0: every error at once, not just the first.
+cmake --build "$build" -- -k 0
 if [[ $tests == 1 ]]; then
     # The self-test clicks through the real window; it wants a desktop, not CI.
     QT_QPA_PLATFORM=offscreen ctest --test-dir "$build" --output-on-failure -E selftest
