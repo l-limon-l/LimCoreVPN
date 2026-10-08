@@ -120,11 +120,12 @@ int runSetup(int argc, char *argv[], const QStringList &args)
     Setup setup(args);
     if (setup.verySilent()) return setup.runQuietly();
 
+    // Before the engine: the window's bindings read it until the engine is gone.
+    WindowChrome chrome;
     QQmlApplicationEngine engine;
     // Theme reads the palette and the language through App.
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &setup);
     engine.rootContext()->setContextProperty(QStringLiteral("Setup"), &setup);
-    WindowChrome chrome;
     engine.rootContext()->setContextProperty(QStringLiteral("Chrome"), &chrome);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("LimCore", "SetupWindow");
@@ -209,10 +210,10 @@ int main(int argc, char *argv[])
     QObject::connect(&app, &QApplication::aboutToQuit, &controller, &AppController::shutdown);
     WindowsSystem::registerUrlScheme();
 
+    WindowChrome chrome;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &controller);
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
-    WindowChrome chrome;
     engine.rootContext()->setContextProperty(QStringLiteral("Chrome"), &chrome);
     engine.rootContext()->setContextProperty(QStringLiteral("Tray"), &tray);
     // LIMCORE_GRAB=<folder>: the window walks through its screens and saves a picture of each
