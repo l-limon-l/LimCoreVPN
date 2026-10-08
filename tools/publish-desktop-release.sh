@@ -64,4 +64,7 @@ PY
 git -C "$REPO" add -A
 git -C "$REPO" commit -m "LimCore $VERSION"
 git -C "$REPO" push origin HEAD:main
+# The download page (github.com/l-limon-l/LimCore) shows the versions: refresh its README now
+# instead of waiting for its schedule.
+gh workflow run update-readme.yml -R l-limon-l/LimCore >/dev/null 2>&1 || echo "l-limon-l/LimCore README not refreshed (run its workflow by hand)" >&2
 echo "Published $VERSION"
