@@ -208,8 +208,16 @@ class MainActivity : ComponentActivity() {
             app.russianApps.refresh()
             ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
-        // The promo cards (promo.json in the LimCore-Promo repository).
-        LaunchedEffect(Unit) { app.promo.refresh() }
+        // The promo cards (promo.json in the LimCore-Promo repository): on every return to the app
+        // and every 15 minutes while it's open, so a changed card shows without restarting LimCore.
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    app.promo.refreshIfStale(PROMO_REFRESH_INTERVAL_MS)
+                    delay(PROMO_REFRESH_INTERVAL_MS)
+                }
+            }
+        }
         val dialogScope = rememberCoroutineScope()
         val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
         ruSuggestions?.takeIf { idle }?.let { found ->
@@ -740,3 +748,4 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
 
 /** How often an open app looks for a new version, as the Windows app does. */
 private const val UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000L
+private const val PROMO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
