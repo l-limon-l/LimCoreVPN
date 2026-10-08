@@ -88,7 +88,7 @@ QString entry(const QString &appImage, const QString &extraArgs, bool withAction
                        "Comment=Xray VPN client\n"
                        "Comment[ru]=VPN-клиент на Xray\n"
                        "Exec=%1 %2\n"
-                       "Icon=limcore\n"
+                       "Icon=%3\n"
                        "Terminal=false\n"
                        "Categories=Network;\n"
                        "Keywords=vpn;proxy;xray;vless;\n"
