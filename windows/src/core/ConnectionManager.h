@@ -37,6 +37,8 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
  * BYPASS sends the programs direct, ON proxies only them. Placed after the config's DNS rules.
  */
 QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps);
+/** The tun inbound without its IPv6 address and route, for a Linux system with IPv6 turned off. */
+QString withoutTunIpv6(const QString &configJson);
 
 }  // namespace DesktopConfig
 
@@ -90,6 +92,11 @@ public:
     Q_INVOKABLE void clearError();
     /** On app exit: the system proxy must not keep pointing at a core that is gone. */
     void shutdown();
+    /**
+     * Linux: the service still runs the tunnel this app (or an earlier run of it) started, kept
+     * after the app was closed; [status] is the service's answer. Shown as connected again.
+     */
+    void adopt(const QJsonObject &status);
 
     /** The config the core runs for [profile] in [mode]. */
     QString buildConfig(const Profile &profile, TunnelMode mode);

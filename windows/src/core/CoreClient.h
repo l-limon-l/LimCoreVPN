@@ -56,6 +56,10 @@ public:
 
     void setup(const QString &assetDir, Done done);
     void start(const QString &config, Done done);
+    /** start with more fields for the service (Linux: persist, boot, meta). */
+    void start(const QString &config, const QJsonObject &extra, Done done);
+    /** What the core runs now: running, and for a connection the app started, its meta and since. */
+    void status(Reply reply);
     void stop(Done done);
     void check(const QString &config, Done done);
     void stats(const QStringList &tags, std::function<void(const CoreStats &, const QString &error)> done);
@@ -99,7 +103,12 @@ private:
     QString m_xrayVersion;
     QString m_exe;
     QString m_workDir;
+#ifdef Q_OS_WIN
     QString m_pipeName = QStringLiteral("limcore");
+#else
+    // The systemd unit's socket (service_linux.go).
+    QString m_pipeName = QStringLiteral("/run/limcore/core.sock");
+#endif
 };
 
 }  // namespace limcore

@@ -385,13 +385,16 @@ ApplicationWindow {
                 FadeText {
                     width: Math.min(implicitWidth, window.width - 120)
                     horizontalAlignment: Text.AlignHCenter
+                    // A notice (Linux: the service wasn't installed) can take a few lines.
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
                     color: window.failed ? Theme.error : Theme.inkMuted
                     font.pixelSize: 13
                     target: window.failed ? Setup.error
                         : window.installing ? Setup.status
                         : window.removing ? (window.done ? Theme.tr("До встречи", "See you")
                                              : Theme.tr("Версия ", "Version ") + (Setup.installedVersion || Setup.version))
-                        : window.done ? Theme.tr("Версия ", "Version ") + Setup.version
+                        : window.done ? (Setup.notice.length > 0 ? Setup.notice : Theme.tr("Версия ", "Version ") + Setup.version)
                         : window.update ? Theme.tr("Обновление ", "Update ") + Setup.installedVersion + "  →  " + Setup.version
                         : Theme.tr("Версия ", "Version ") + Setup.version
                 }
@@ -433,7 +436,9 @@ ApplicationWindow {
                 scale: 1 - 0.03 * away
                 transform: Translate { y: 18 * (1 - options.enter) + 14 * options.away }
 
+                // Linux installs into the user's ~/.local/share/LimCore: nothing to choose.
                 SettingRow {
+                    visible: Qt.platform.os === "windows"
                     title: Theme.tr("Папка", "Folder")
                     subtitle: Setup.installDir
                     clickable: true
@@ -444,7 +449,7 @@ ApplicationWindow {
                         color: Theme.primary
                     }
                 }
-                RowDivider {}
+                RowDivider { visible: Qt.platform.os === "windows" }
                 SwitchRow {
                     title: Theme.tr("Ярлык на рабочем столе", "Desktop shortcut")
                     checked: Setup.desktopShortcut
@@ -452,11 +457,20 @@ ApplicationWindow {
                 }
                 RowDivider {}
                 SwitchRow {
-                    title: Theme.tr("Ярлык в меню «Пуск»", "Start menu shortcut")
+                    title: Qt.platform.os === "windows" ? Theme.tr("Ярлык в меню «Пуск»", "Start menu shortcut") : Theme.tr("Ярлык в меню приложений", "Application menu entry")
                     checked: Setup.startMenuShortcut
                     onToggled: (v) => Setup.startMenuShortcut = v
                 }
                 RowDivider {}
+                // Linux: a game in Steam's library, so a Steam Deck's Game Mode can start LimCore.
+                SwitchRow {
+                    visible: Setup.steamAvailable
+                    title: Theme.tr("Добавить в Steam", "Add to Steam")
+                    subtitle: Theme.tr("Для игрового режима, с обложками в библиотеке", "For Game Mode, with library artwork")
+                    checked: Setup.steamShortcut
+                    onToggled: (v) => Setup.steamShortcut = v
+                }
+                RowDivider { visible: Setup.steamAvailable }
                 SwitchRow {
                     title: Theme.tr("Сбросить настройки", "Reset settings")
                     subtitle: Theme.tr("Подписки и серверы останутся", "Subscriptions and servers stay")
@@ -535,6 +549,12 @@ ApplicationWindow {
             text: window.title
             font.pixelSize: 12
             color: Theme.inkMuted
+        }
+        // Linux: moved through the window manager.
+        DragHandler {
+            enabled: Qt.platform.os !== "windows"
+            target: null
+            onActiveChanged: if (active) window.startSystemMove()
         }
         Rectangle {
             id: closeButton

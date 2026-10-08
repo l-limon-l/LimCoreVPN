@@ -31,7 +31,7 @@ SingleInstance::SingleInstance(QObject *parent) : QObject(parent)
     });
 }
 
-QString SingleInstance::name() { return QStringLiteral("limcore-app-") + qEnvironmentVariable("USERNAME"); }
+QString SingleInstance::name() { return QStringLiteral("limcore-app-") + qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")); }
 
 bool SingleInstance::forwardToRunning(const QStringList &args)
 {

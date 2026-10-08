@@ -21,8 +21,11 @@
 #include <QScreen>
 
 #include <memory>
-#include <windows.h>
+#include <QFontDatabase>
 #include <QSGRendererInterface>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 using namespace limcore;
 
@@ -57,19 +60,40 @@ void applyStartupSettings()
     const int scale = s.value(QStringLiteral("desktop_ui_scale")).toInt(100);
     if (scale != 100 && scale >= 50 && scale <= 300) qputenv("QT_SCALE_FACTOR", QByteArray::number(scale / 100.0));
     const QString api = s.value(QStringLiteral("desktop_render_api")).toString();
+#ifdef Q_OS_WIN
     if (api == QLatin1String("DIRECT3D")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-    else if (api == QLatin1String("OPENGL")) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    else
+#endif
+    if (api == QLatin1String("OPENGL")) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     else if (api == QLatin1String("SOFTWARE")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 
-/** LimCore.exe --setup: the installer's window, run by the setup stub from its temporary folder. */
-int runSetup(int argc, char *argv[], const QStringList &args)
+/** What both windows need from the application object. */
+void describeApp()
 {
-    QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("LimCore"));
     QApplication::setOrganizationName(QStringLiteral("LimCore"));
     QApplication::setApplicationVersion(QStringLiteral(LIMCORE_VERSION));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png")));
+#ifndef Q_OS_WIN
+    // The menu entry's name (Wayland's app id, the taskbar's icon) and the app's typeface:
+    // Linux has no Segoe UI, Inter is the closest.
+    QGuiApplication::setDesktopFileName(QStringLiteral("limcore"));
+    const int inter = QFontDatabase::addApplicationFont(QStringLiteral(":/linux/fonts/InterVariable.ttf"));
+    if (const QStringList families = QFontDatabase::applicationFontFamilies(inter); !families.isEmpty()) {
+        QFont font = QGuiApplication::font();
+        font.setFamily(families.first());
+        QGuiApplication::setFont(font);
+    }
+#endif
+}
+
+/** LimCore.exe --setup: the installer's window, run by the setup stub from its temporary folder.
+ *  On Linux the AppImage started from outside its installed place, or with --uninstall. */
+int runSetup(int argc, char *argv[], const QStringList &args)
+{
+    QApplication app(argc, argv);
+    describeApp();
     Setup setup(args);
     if (setup.verySilent()) return setup.runQuietly();
 
@@ -99,10 +123,12 @@ int runSetup(int argc, char *argv[], const QStringList &args)
             QObject::disconnect(*first);
             window->setOpacity(1);
             if (ready.isEmpty()) return;
+#ifdef Q_OS_WIN
             if (HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, reinterpret_cast<const wchar_t *>(ready.utf16()))) {
                 SetEvent(event);
                 CloseHandle(event);
             }
+#endif
         }, Qt::QueuedConnection);
     }
     return app.exec();
@@ -115,6 +141,14 @@ int main(int argc, char *argv[])
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);
+#ifndef Q_OS_WIN
+    // The AppImage is its own installer: run from a download (anywhere but its installed
+    // place) it offers to install; the menu entry's "Uninstall" passes --uninstall.
+    if (args.contains(QStringLiteral("--uninstall"))) return runSetup(argc, argv, args);
+    if (!WindowsSystem::appImage().isEmpty() && !WindowsSystem::isPackaged() && !args.contains(QStringLiteral("--portable"))
+        && qEnvironmentVariableIsEmpty("LIMCORE_SELFTEST") && qEnvironmentVariableIsEmpty("LIMCORE_GRAB"))
+        return runSetup(argc, argv, args);
+#endif
     // A second launch hands its link (or "show the window") to the running app.
     const QString selfTest = qEnvironmentVariable("LIMCORE_SELFTEST");
     QStringList forwarded = args;
@@ -127,10 +161,7 @@ int main(int argc, char *argv[])
 
     applyStartupSettings();
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("LimCore"));
-    QApplication::setOrganizationName(QStringLiteral("LimCore"));
-    QApplication::setApplicationVersion(QStringLiteral(LIMCORE_VERSION));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png")));
+    describeApp();
     // The window hides to the tray; the app quits from the tray menu.
     QApplication::setQuitOnLastWindowClosed(false);
 
@@ -142,6 +173,8 @@ int main(int argc, char *argv[])
     if (!checking) instance.listen();
 
     auto handleArgs = [&controller](const QStringList &list) {
+        // The installer closes a running LimCore before it replaces it.
+        if (list.contains(QStringLiteral("--quit"))) return controller.quit();
         bool handled = false;
         for (const QString &a : list)
             if (a.contains(QLatin1String("://"))) handled = controller.handleDeepLink(a) || handled;

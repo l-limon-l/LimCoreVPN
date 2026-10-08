@@ -30,9 +30,11 @@
 #include <QUuid>
 #include <private/qzipwriter_p.h>
 
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <dwmapi.h>
 #include <tlhelp32.h>
+#endif
 
 namespace limcore {
 
@@ -61,7 +63,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_settings = std::make_unique<Settings>(data + QStringLiteral("/settings.json"));
     Lang::setRussian(Lang::russianFor(m_settings->text(QStringLiteral("language"))));
     m_traffic = std::make_unique<TrafficStats>(data + QStringLiteral("/traffic.json"));
-    m_realDevice = {ProfileRepository::hwidOf(WindowsSystem::machineId()), QStringLiteral("Windows"), WindowsSystem::osVersion(), WindowsSystem::model()};
+    m_realDevice = {ProfileRepository::hwidOf(WindowsSystem::machineId()), WindowsSystem::osName(), WindowsSystem::osVersion(), WindowsSystem::model()};
     m_repository = std::make_unique<ProfileRepository>(data + QStringLiteral("/profiles.json"), m_realDevice);
     m_options = std::make_unique<ConnectionOptions>(*m_settings, *m_repository);
     m_core = std::make_unique<CoreClient>();
@@ -193,9 +195,29 @@ void AppController::start()
                     else if (m_settings->flag(QStringLiteral("connect_on_open"))) autoConnect();
                 });
             };
+#ifdef Q_OS_LINUX
+            // The service may still run the tunnel an earlier run of the app left it (closed in
+            // Desktop Mode, the Deck switched to Game Mode, a reboot): that connection carries on.
+            if (m_core->viaService()) {
+                m_core->status([this, afterStop](const QJsonObject &status, const QString &) {
+                    if (status.value(QStringLiteral("running")).toBool() && status.value(QStringLiteral("persist")).toBool()) {
+                        m_core->setup(AppPaths::coreDir(), [this, status](const QString &) {
+                            m_settings->set(QStringLiteral("resume_after_update"), false);
+                            m_connection->adopt(status);
+                            updateOnStart();
+                        });
+                        return;
+                    }
+                    m_core->stop([afterStop](const QString &) { afterStop(); });
+                });
+                return;
+            }
+            afterStop();
+#else
             // A tunnel left by a previous run of the app (it crashed): start clean.
             if (m_core->viaService()) m_core->stop([afterStop](const QString &) { afterStop(); });
             else afterStop();
+#endif
         };
         if (m_service->state() != ServiceManager::State::Unknown) return setupCore();
         auto connection = std::make_shared<QMetaObject::Connection>();
@@ -628,7 +650,10 @@ void AppController::installService(bool connectAfter)
     auto connection = std::make_shared<QMetaObject::Connection>();
     *connection = connect(m_service.get(), &ServiceManager::finished, this, [this, connection, connectAfter, wasUp](bool ok) {
         QObject::disconnect(*connection);
-        if (!ok) return showMessage(Lang::t(QStringLiteral("Служба не установлена"), QStringLiteral("The service wasn't installed")));
+        if (!ok) {
+            const QString reason = m_service->lastError();
+            return showMessage(reason.isEmpty() ? Lang::t(QStringLiteral("Служба не установлена"), QStringLiteral("The service wasn't installed")) : reason);
+        }
         // The service needs a moment to open its pipe.
         auto attempts = std::make_shared<int>(0);
         auto poll = std::make_shared<std::function<void()>>();
@@ -1028,7 +1053,13 @@ QString AppController::reportSummary() const
     const StoredData &data = m_repository->data();
     QStringList lines;
     lines << QStringLiteral("LimCore %1, Xray %2, Qt %3").arg(version(), m_core->xrayVersion(), QString::fromLatin1(qVersion()));
+#ifdef Q_OS_WIN
     lines << QStringLiteral("Windows %1, %2").arg(WindowsSystem::osVersion(), QSysInfo::currentCpuArchitecture());
+#else
+    lines << QStringLiteral("%1, %2, %3%4").arg(WindowsSystem::prettyOsName(), WindowsSystem::osVersion(), QSysInfo::currentCpuArchitecture(),
+                                               WindowsSystem::steamDeck() ? QStringLiteral(", Steam Deck") : QString())
+                 + (WindowsSystem::gameMode() ? QStringLiteral(", Game Mode") : QString());
+#endif
     lines << QStringLiteral("Administrator: %1, installed build: %2").arg(isAdmin()).arg(isPackaged());
     lines << QStringLiteral("Service: %1, core via service: %2").arg(int(m_service->state())).arg(m_core->viaService());
     lines << QStringLiteral("Connection: %1 %2 %3").arg(int(m_connection->state())).arg(m_connection->modeName(), m_connection->error());
@@ -1083,9 +1114,14 @@ void AppController::createReport()
     zip.close();
     AppLog::i(QStringLiteral("report saved: ") + QDir::toNativeSeparators(path));
     showMessage(Lang::t(QStringLiteral("Отчёт сохранён: %1"), QStringLiteral("Report saved: %1")).arg(QFileInfo(path).fileName()));
+#ifdef Q_OS_WIN
     QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,"), QDir::toNativeSeparators(path)});
+#else
+    revealFile(path);
+#endif
 }
 
+#ifdef Q_OS_WIN
 namespace {
 
 BOOL CALLBACK collectWindowOwner(HWND window, LPARAM list)
@@ -1159,6 +1195,14 @@ QString AppController::systemAccent() const
     const quint32 abgr = static_cast<quint32>(*value);
     return QColor(abgr & 0xff, (abgr >> 8) & 0xff, (abgr >> 16) & 0xff).name(QColor::HexRgb).toUpper();
 }
+
+bool AppController::gameMode() const { return false; }
+bool AppController::steamDeck() const { return false; }
+void AppController::showKeyboard() {}
+void AppController::addToSteam() {}
+bool AppController::inSteam() const { return false; }
+
+#endif  // Q_OS_WIN (Linux: ../linux/src/AppControllerLinux.cpp)
 
 QString AppController::fileName(const QUrl &url) const { return QFileInfo(url.toLocalFile()).fileName(); }
 

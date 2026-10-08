@@ -10,7 +10,8 @@ class CoreClient;
 /**
  * The LimCore service (limcore-core.exe -service, LimCoreService): whether it is installed,
  * running and as new as the core this app ships; installing, updating and removing it (each
- * asks for administrator rights once, through UAC).
+ * asks for administrator rights once, through UAC). On Linux it is the systemd unit
+ * limcore.service, set up through pkexec (../linux/src/ServiceManager.cpp).
  */
 class ServiceManager : public QObject {
     Q_OBJECT
@@ -25,6 +26,8 @@ public:
 
     State state() const { return m_state; }
     bool busy() const { return m_busy; }
+    /** Why the last install/uninstall failed, for the user (empty: no reason known). */
+    QString lastError() const { return m_lastError; }
 
     static bool isInstalled();
     /** The installed core differs from the one this app ships (the app was updated). */
@@ -51,6 +54,7 @@ private:
     CoreClient *m_core;
     State m_state = State::Unknown;
     bool m_busy = false;
+    QString m_lastError;
 };
 
 }  // namespace limcore

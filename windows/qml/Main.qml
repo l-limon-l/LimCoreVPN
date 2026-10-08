@@ -49,6 +49,13 @@ ApplicationWindow {
     Component.onCompleted: {
         if (onboarding) App.settings.desktop_onboarded = true
         App.setDarkTitleBar(window, Theme.dark)
+        // Steam's Game Mode shows one window on the whole screen.
+        if (App.gameMode) window.showFullScreen()
+    }
+    // Game Mode has no keyboard but Steam's: it comes up for a field that takes the focus.
+    onActiveFocusItemChanged: {
+        const item = activeFocusItem
+        if (App.gameMode && item && item.cursorPosition !== undefined && !item.readOnly) App.showKeyboard()
     }
     Connections {
         target: Theme
@@ -75,8 +82,9 @@ ApplicationWindow {
     }
 
     onClosing: (close) => {
-        // Closing hides the window to the tray unless that's turned off.
-        if (App.settings.desktop_close_to_tray) {
+        // Closing hides the window to the tray unless that's turned off. Game Mode has no
+        // tray: LimCore quits there (the service keeps the tunnel).
+        if (App.settings.desktop_close_to_tray && !App.gameMode) {
             close.accepted = false
             window.hide()
         } else {
@@ -322,5 +330,32 @@ ApplicationWindow {
         id: trayMenu
         objectName: "trayMenu"
         onOpenApp: window.showWindow()
+    }
+
+    // Linux: the window has no frame of its own to resize by (Windows keeps it, WindowChrome);
+    // its edges hand resizing to the window manager.
+    Repeater {
+        model: Qt.platform.os !== "windows" && !App.gameMode ? [
+            { edges: Qt.LeftEdge, x: 0, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
+            { edges: Qt.RightEdge, x: -6, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
+            { edges: Qt.BottomEdge, x: 8, y: -6, w: -16, h: 6, cursor: Qt.SizeVerCursor },
+            { edges: Qt.TopEdge, x: 8, y: 0, w: -16, h: 4, cursor: Qt.SizeVerCursor },
+            { edges: Qt.LeftEdge | Qt.TopEdge, x: 0, y: 0, w: 8, h: 8, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.RightEdge | Qt.TopEdge, x: -8, y: 0, w: 8, h: 8, cursor: Qt.SizeBDiagCursor },
+            { edges: Qt.LeftEdge | Qt.BottomEdge, x: 0, y: -8, w: 8, h: 8, cursor: Qt.SizeBDiagCursor },
+            { edges: Qt.RightEdge | Qt.BottomEdge, x: -8, y: -8, w: 8, h: 8, cursor: Qt.SizeFDiagCursor }
+        ] : []
+        MouseArea {
+            required property var modelData
+            z: 200
+            visible: window.visibility === Window.Windowed
+            x: modelData.x < 0 ? window.width + modelData.x : modelData.x
+            y: modelData.y < 0 ? window.height + modelData.y : modelData.y
+            width: modelData.w <= 0 ? window.width + modelData.w : modelData.w
+            height: modelData.h <= 0 ? window.height + modelData.h : modelData.h
+            cursorShape: modelData.cursor
+            acceptedButtons: Qt.LeftButton
+            onPressed: window.startSystemResize(modelData.edges)
+        }
     }
 }

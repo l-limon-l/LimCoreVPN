@@ -23,7 +23,7 @@ Page {
     Group {
         DropdownRow {
             title: Theme.tr("Графический бэкенд", "Graphics backend")
-            options: ["DEFAULT", "DIRECT3D", "OPENGL", "SOFTWARE"]
+            options: Qt.platform.os === "windows" ? ["DEFAULT", "DIRECT3D", "OPENGL", "SOFTWARE"] : ["DEFAULT", "OPENGL", "SOFTWARE"]
             current: page.s.desktop_render_api
             labelOf: (v) => v === "DIRECT3D" ? "Direct3D" : v === "OPENGL" ? "OpenGL" : v === "SOFTWARE" ? Theme.tr("Без ускорения (ЦП)", "Software (CPU)") : Theme.tr("По умолчанию", "Default")
             onPicked: (v) => page.s.desktop_render_api = v

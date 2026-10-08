@@ -4,7 +4,7 @@
 //	→ {"id":1,"method":"start","config":"{...}"}
 //	← {"id":1,"result":{}}            or  {"id":1,"error":"..."}
 //
-// Methods: version, setup(assetDir), start(config), stop, stats(tags), delay(config, url,
+// Methods: version, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
 // timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
 // assetDir) — a routing profile's own geo files, see geo.go. Requests are served concurrently, so delay
 // tests don't wait for each other. The core exits when stdin closes (the app is gone).
@@ -13,7 +13,8 @@
 //
 // On Windows the same requests are also served by a system service (-service), one per
 // named-pipe connection, so the app can run a TUN without administrator rights (see
-// service_windows.go); -install and -uninstall set that service up.
+// service_windows.go); -install and -uninstall set that service up. On Linux the service is
+// a systemd unit answering on a unix socket (service_linux.go).
 package main
 
 import (
@@ -42,6 +43,12 @@ type request struct {
 	GeositeURL string   `json:"geositeUrl,omitempty"`
 	UserAgent  string   `json:"userAgent,omitempty"`
 	Dir        string   `json:"dir,omitempty"`
+	// start on Linux: Persist keeps the tunnel up after the app is gone (Steam Deck's Game
+	// Mode ends the desktop session), Boot brings it back when the service starts; Meta is
+	// the app's own note about the connection (server name, mode), given back by status.
+	Persist bool   `json:"persist,omitempty"`
+	Boot    bool   `json:"boot,omitempty"`
+	Meta    string `json:"meta,omitempty"`
 }
 
 type response struct {
@@ -135,9 +142,16 @@ func dispatch(req request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, libcore.Start(config, 0)
+		if err := libcore.Start(config, 0); err != nil {
+			return nil, err
+		}
+		started(req, config)
+		return nil, nil
 	case "stop":
+		stopped()
 		return nil, libcore.Stop()
+	case "status":
+		return status(), nil
 	case "check":
 		config, err := serviceConfig(req.Config)
 		if err != nil {

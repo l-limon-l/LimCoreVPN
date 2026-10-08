@@ -122,7 +122,8 @@ Page {
     FileDialog {
         id: fileDialog
         title: Theme.tr("Выберите исполняемый файл", "Select an executable")
-        nameFilters: [Theme.tr("Исполняемые файлы (*.exe)", "Executable files (*.exe)"), Theme.tr("Все файлы (*)", "All files (*)")]
+        nameFilters: Qt.platform.os === "windows" ? [Theme.tr("Исполняемые файлы (*.exe)", "Executable files (*.exe)"), Theme.tr("Все файлы (*)", "All files (*)")]
+                                                  : [Theme.tr("Все файлы (*)", "All files (*)")]
         onAccepted: page.add(App.filePath(selectedFile))
     }
 

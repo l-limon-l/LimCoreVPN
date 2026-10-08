@@ -208,10 +208,16 @@ void CoreClient::setup(const QString &assetDir, Done done)
     });
 }
 
-void CoreClient::start(const QString &config, Done done)
+void CoreClient::start(const QString &config, Done done) { start(config, {}, std::move(done)); }
+
+void CoreClient::start(const QString &config, const QJsonObject &extra, Done done)
 {
-    call(QStringLiteral("start"), {{QStringLiteral("config"), config}}, 60'000, [done](const QJsonObject &, const QString &error) { done(error); });
+    QJsonObject params = extra;
+    params.insert(QStringLiteral("config"), config);
+    call(QStringLiteral("start"), params, 60'000, [done](const QJsonObject &, const QString &error) { done(error); });
 }
+
+void CoreClient::status(Reply reply) { call(QStringLiteral("status"), {}, 5'000, std::move(reply)); }
 
 void CoreClient::stop(Done done)
 {

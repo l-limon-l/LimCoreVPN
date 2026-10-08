@@ -28,6 +28,9 @@ const maxGeoSize = 64 << 20
 
 var profileID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+// currentAssetDir is the folder of the last setup, kept with a saved connection.
+var currentAssetDir string
+
 // setupAssets points Xray at dir for geoip/geosite. In the service only its own folders are
 // accepted; anything else means the bundled data.
 func setupAssets(dir string) {
@@ -35,14 +38,19 @@ func setupAssets(dir string) {
 		if baseAssetDir == "" {
 			baseAssetDir = dir
 		}
-		libcore.Setup(dir)
+		useAssets(dir)
 		return
 	}
 	if dir != "" && insideGeoRoot(dir) && complete(dir) {
-		libcore.Setup(dir)
+		useAssets(dir)
 		return
 	}
-	libcore.Setup(baseAssetDir)
+	useAssets(baseAssetDir)
+}
+
+func useAssets(dir string) {
+	currentAssetDir = dir
+	libcore.Setup(dir)
 }
 
 func insideGeoRoot(dir string) bool {

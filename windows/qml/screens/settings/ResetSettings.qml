@@ -27,7 +27,9 @@ Page {
         RowDivider {}
         NavRow {
             title: Theme.tr("Сбросить конфигурацию туннеля", "Reset the tunnel")
-            subtitle: Theme.tr("Отключает туннель, возвращает системный прокси Windows и убирает адаптер LimCore.", "Disconnects, restores the Windows system proxy and removes the LimCore adapter.")
+            subtitle: Qt.platform.os === "windows"
+                      ? Theme.tr("Отключает туннель, возвращает системный прокси Windows и убирает адаптер LimCore.", "Disconnects, restores the Windows system proxy and removes the LimCore adapter.")
+                      : Theme.tr("Отключает туннель, возвращает системный прокси и убирает интерфейс LimCore.", "Disconnects, restores the system proxy and removes the LimCore interface.")
             onClicked: page.ask("tunnel")
         }
         RowDivider {}
@@ -48,7 +50,7 @@ Page {
         title: ({ userData: Theme.tr("Удалить все данные?", "Delete all data?"), settings: Theme.tr("Сбросить настройки?", "Reset settings?"),
                   tunnel: Theme.tr("Сбросить туннель?", "Reset the tunnel?"), service: Theme.tr("Перезапустить службу?", "Restart the service?"),
                   traffic: Theme.tr("Сбросить статистику?", "Reset statistics?") })[page.kind] || ""
-        text: page.kind === "service" ? Theme.tr("Windows попросит права администратора.", "Windows asks for administrator rights.") : Theme.tr("Это нельзя отменить.", "This can't be undone.")
+        text: page.kind === "service" ? Theme.adminPrompt : Theme.tr("Это нельзя отменить.", "This can't be undone.")
         confirmText: Theme.tr("Сбросить", "Reset")
         onConfirmed: {
             switch (page.kind) {

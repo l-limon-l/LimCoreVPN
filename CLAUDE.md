@@ -162,6 +162,40 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `docs/promo-repo/README.md`), cached in `%APPDATA%\LimCore\promo`, shown above the server list.
   Background gradients are `components/BackgroundFill` (a Shape along the palette's
   `backgroundAngle`); `components/Page` masks scrolling content with the cards' rounded corners.
+- `linux/` — the Linux version (branch `linux`, made from `windows`; merge `windows` into it to
+  bring Windows work over). It is the same Qt project (`windows/CMakeLists.txt` picks per system);
+  what only Linux has is in `linux/src`, which implements the Windows headers: `LinuxSystem.cpp`
+  (`WindowsSystem.h`: machine-id, os-release, autostart and menu entries in ~/.config/autostart and
+  ~/.local/share/applications, Steam Deck / Game Mode detection, Steam's keyboard), `SystemProxy.cpp`
+  (KDE kioslaverc via kwriteconfig, GNOME gsettings, backup as on Windows), `ServiceManager.cpp`
+  (pkexec), `WindowChrome.cpp` (QML moves/resizes the frameless window with startSystemMove/
+  startSystemResize), `Setup.cpp`, `AppControllerLinux.cpp`, `AppIconProvider.cpp`, `SteamShortcut`
+  (non-Steam game in each user's config/shortcuts.vdf, binary KeyValues, plus library artwork from
+  `linux/resources/steam`, drawn by `linux/steam/make_artwork.py`; a running Steam is closed and
+  started again, never in Game Mode). Shared files have `#ifdef Q_OS_WIN` where they differ; QML
+  checks `Qt.platform.os` and `App.gameMode`. Typeface: Inter (OFL, `linux/resources/fonts`).
+  Service: `limcore-core -service` as root in the systemd unit `/etc/systemd/system/limcore.service`
+  (`native/libcore/cmd/limcore-core/service_linux.go`), unix socket `/run/limcore/core.sock` (only
+  root and the uids in `/var/lib/limcore/users`, checked with SO_PEERCRED), core copied by
+  `-install <dir> <uid>` into `/var/lib/limcore/bin` on SteamOS (its updates replace /usr and /opt,
+  keep /var and /etc), else /usr/local/lib/limcore or /opt/limcore; logs, geo files and the saved
+  connection in /var/lib/limcore. Xray's tun inbound sets the address and routes itself; DNS goes to
+  systemd-resolved per link (`resolvectl dns/default-route`), added to the network's own servers
+  as Windows does. Unlike Windows the tunnel outlives the app: start carries `persist` (no
+  watchdog) and `boot` (saved, started again with the service) from the settings
+  `linux_keep_connected`/`linux_connect_at_boot`, and `meta`; a later run asks `status` and
+  `ConnectionManager::adopt`s it — a Steam Deck's switch to Game Mode ends the desktop session.
+  An outdated service doesn't block connecting on Linux (updating it needs a password, which Game
+  Mode can't ask for). Packaging: `linux/build.sh [--tests]`, `linux/package.sh` → AppImage
+  (linuxdeploy + its Qt plugin, own `AppRun` so no Qt variables leak into programs the app starts;
+  the core in usr/share/limcore, out of linuxdeploy's reach). The AppImage is the installer: run
+  from anywhere but ~/.local/share/LimCore/LimCore.AppImage it opens SetupWindow (menu entry,
+  desktop shortcut, Steam, service via pkexec — on a Steam Deck the deck user needs a password,
+  `passwd`); `--uninstall` (the menu entry's action) removes it; `--portable` just runs. No Linux
+  machine here: CI builds it (`.github/workflows/linux.yml`, Ubuntu 22.04, artifact
+  LimCore-AppImage), the user tests on the Deck. Releases: `tools/publish-linux-release.sh` → public
+  repo github.com/l-limon-l/LimCore-Linux (`update.json`, `appimage/LimCore-x86_64.AppImage`); the
+  updater swaps the installed AppImage and restarts it.
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via
