@@ -93,9 +93,10 @@ Page {
         }
     }
     Item { width: 1; height: 12 }
+    // As wide as the subscription cards below it.
     PromoRow {
         id: promo
-        width: parent.width - 8
+        width: parent.width
     }
     Item { width: 1; height: promo.visible ? 12 : 0 }
 
