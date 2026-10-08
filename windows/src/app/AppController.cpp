@@ -144,6 +144,9 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     // Hourly check; a subscription is updated when its interval (own, global or provider's) has passed.
     m_updateTimer.setInterval(60 * 60 * 1000);
     connect(&m_updateTimer, &QTimer::timeout, this, &AppController::backgroundUpdates);
+    // The promo cards every 15 minutes too, so a changed card shows without restarting LimCore.
+    m_promoTimer.setInterval(15 * 60 * 1000);
+    connect(&m_promoTimer, &QTimer::timeout, this, [this] { m_promo->refresh(); });
     // "Sort by delay" re-sorts once a burst of results has come in.
     m_pingSortTimer.setSingleShot(true);
     m_pingSortTimer.setInterval(400);
@@ -203,7 +206,10 @@ void AppController::start()
     });
     m_updateTimer.start();
     if (m_settings->flag(QStringLiteral("update_check"))) m_updater->check();
-    if (!m_testMode) m_promo->refresh();
+    if (!m_testMode) {
+        m_promo->refresh();
+        m_promoTimer.start();
+    }
 }
 
 void AppController::shutdown()
