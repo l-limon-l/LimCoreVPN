@@ -74,6 +74,9 @@ QString execQuoted(const QString &path)
     return QLatin1Char('"') + escaped + QLatin1Char('"');
 }
 
+/** The icon as a file: Plasma's desktop doesn't find a theme name in the user's own icons. */
+QString iconPath() { return dataHome() + QStringLiteral("/icons/hicolor/256x256/apps/limcore.png"); }
+
 QString entry(const QString &appImage, const QString &extraArgs, bool withActions)
 {
     QString text = QStringLiteral(
@@ -90,7 +93,7 @@ QString entry(const QString &appImage, const QString &extraArgs, bool withAction
                        "Categories=Network;\n"
                        "Keywords=vpn;proxy;xray;vless;\n"
                        "StartupWMClass=limcore\n")
-                       .arg(execQuoted(appImage), extraArgs);
+                       .arg(execQuoted(appImage), extraArgs, iconPath());
     if (withActions) {
         text += QStringLiteral("MimeType=x-scheme-handler/limcore;\n"
                                "Actions=Uninstall;\n\n"
@@ -114,7 +117,7 @@ QString desktopEntryPath() { return dataHome() + QStringLiteral("/applications/l
 bool writeDesktopEntry(const QString &image)
 {
     // The icon the entry names, in the user's hicolor theme.
-    const QString icon = dataHome() + QStringLiteral("/icons/hicolor/256x256/apps/limcore.png");
+    const QString icon = iconPath();
     QDir().mkpath(QFileInfo(icon).absolutePath());
     QFile::remove(icon);
     QFile::copy(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png"), icon);
