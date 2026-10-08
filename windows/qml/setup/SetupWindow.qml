@@ -16,13 +16,15 @@ ApplicationWindow {
     id: window
     // /SILENT (an update from inside the app) only shows the progress: a compact window.
     readonly property bool compact: Setup.silent
+    // Uninstall.exe opens the same window to remove LimCore (shorter: one option).
+    readonly property bool removing: Setup.uninstalling
     width: 600
-    height: compact ? 300 : 560
+    height: compact ? 300 : removing ? 410 : 560
     minimumWidth: width; maximumWidth: width
     minimumHeight: height; maximumHeight: height
     // Shown by main.cpp once it is centred where the stand-in window was.
     visible: false
-    title: Theme.tr("Установка LimCore", "LimCore Setup")
+    title: removing ? Theme.tr("Удаление LimCore", "Uninstall LimCore") : Theme.tr("Установка LimCore", "LimCore Setup")
     flags: Qt.Window | Qt.FramelessWindowHint
     color: Theme.window
     background: Rectangle {
@@ -363,7 +365,12 @@ ApplicationWindow {
 
             FadeText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                target: window.done ? (window.update ? Theme.tr("LimCore обновлён", "LimCore is updated") : Theme.tr("LimCore установлен", "LimCore is installed"))
+                target: window.removing
+                    ? (window.done ? Theme.tr("LimCore удалён", "LimCore is removed")
+                       : window.failed ? Theme.tr("Не получилось", "Something went wrong")
+                       : window.installing ? Theme.tr("Удаляем LimCore", "Removing LimCore")
+                       : Theme.tr("Удалить LimCore?", "Remove LimCore?"))
+                    : window.done ? (window.update ? Theme.tr("LimCore обновлён", "LimCore is updated") : Theme.tr("LimCore установлен", "LimCore is installed"))
                     : window.failed ? Theme.tr("Не получилось", "Something went wrong")
                     : window.installing ? (window.update ? Theme.tr("Обновляем LimCore", "Updating LimCore") : Theme.tr("Устанавливаем LimCore", "Installing LimCore"))
                     : "LimCore"
@@ -382,6 +389,8 @@ ApplicationWindow {
                     font.pixelSize: 13
                     target: window.failed ? Setup.error
                         : window.installing ? Setup.status
+                        : window.removing ? (window.done ? Theme.tr("До встречи", "See you")
+                                             : Theme.tr("Версия ", "Version ") + (Setup.installedVersion || Setup.version))
                         : window.done ? Theme.tr("Версия ", "Version ") + Setup.version
                         : window.update ? Theme.tr("Обновление ", "Update ") + Setup.installedVersion + "  →  " + Setup.version
                         : Theme.tr("Версия ", "Version ") + Setup.version
@@ -414,13 +423,13 @@ ApplicationWindow {
             // One card of the app's rows: arrives with the window, leaves when installing starts.
             Group {
                 id: options
+                visible: opacity > 0 && !window.removing
                 anchors.top: parent.top
                 width: parent.width
                 property real enter: 0
                 property real away: window.welcome ? 0 : 1
                 Behavior on away { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.leave } }
                 opacity: enter * (1 - away)
-                visible: opacity > 0
                 scale: 1 - 0.03 * away
                 transform: Translate { y: 18 * (1 - options.enter) + 14 * options.away }
 
@@ -456,6 +465,22 @@ ApplicationWindow {
                 }
             }
 
+            // Uninstalling: whether the user's data goes too (it stays unless they say so).
+            Group {
+                anchors.top: parent.top
+                width: parent.width
+                visible: window.removing && opacity > 0
+                opacity: options.enter * (1 - options.away)
+                scale: 1 - 0.03 * options.away
+                transform: Translate { y: 18 * (1 - options.enter) + 14 * options.away }
+                SwitchRow {
+                    title: Theme.tr("Удалить также подписки, серверы и настройки", "Also remove subscriptions, servers and settings")
+                    subtitle: Theme.tr("Оставьте выключенным, если установите LimCore снова", "Leave it off if you'll install LimCore again")
+                    checked: Setup.removeData
+                    onToggled: (v) => Setup.removeData = v
+                }
+            }
+
             // Install; launch and close; retry and close. They fade between states, never pop.
             Item {
                 id: buttons
@@ -478,15 +503,21 @@ ApplicationWindow {
                     spacing: 10
 
                     SecondaryButton {
+                        // Once LimCore is removed there's only "Done".
+                        visible: !(window.removing && window.done)
                         text: window.welcome ? Theme.tr("Отмена", "Cancel") : Theme.tr("Закрыть", "Close")
                         onClicked: window.leave(false)
                     }
                     PrimaryButton {
-                        text: window.welcome ? (window.update ? Theme.tr("Обновить", "Update") : Theme.tr("Установить", "Install"))
+                        text: window.removing
+                            ? (window.welcome ? Theme.tr("Удалить", "Remove") : window.done ? Theme.tr("Готово", "Done") : Theme.tr("Повторить", "Try again"))
+                            : window.welcome ? (window.update ? Theme.tr("Обновить", "Update") : Theme.tr("Установить", "Install"))
                             : window.done ? Theme.tr("Запустить LimCore", "Launch LimCore")
                             : Theme.tr("Повторить", "Try again")
-                        icon: window.welcome ? "Download" : window.done ? "Power" : "Refresh"
-                        onClicked: window.done ? window.leave(true) : Setup.install()
+                        icon: window.removing
+                            ? (window.welcome ? "Trash" : window.done ? "Check" : "Refresh")
+                            : window.welcome ? "Download" : window.done ? "Power" : "Refresh"
+                        onClicked: window.done ? window.leave(!window.removing) : Setup.install()
                     }
                 }
             }

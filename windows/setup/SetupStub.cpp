@@ -39,7 +39,7 @@ namespace {
 
 // The installer window's size (compact for /SILENT updates), its logo and the stand-in's bar
 // (qml/setup/SetupWindow.qml draws them in the same places), in logical pixels.
-constexpr int kWidth = 600, kHeight = 560, kHeightCompact = 300, kLogo = 96, kLogoTop = 76;
+constexpr int kWidth = 600, kHeight = 560, kHeightCompact = 300, kHeightUninstall = 410, kLogo = 96, kLogoTop = 76;
 constexpr int kBarTop = kLogoTop + kLogo + 44, kBarWidth = 160, kBarHeight = 4;
 constexpr wchar_t kUninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F3E2A41-8C7B-4D55-9A0E-3B1F7C2D9E84}_is1";
 
@@ -187,6 +187,7 @@ struct Splash {
 };
 Splash g_splash;
 std::atomic<bool> g_finished{false};
+double g_base = 0.3;
 
 /** How far the unpacking is: decompressing (unmeasured) creeps toward a third, writing does the rest. */
 double workDone()
@@ -195,9 +196,9 @@ double workDone()
     const uint64_t total = g_total.load();
     if (!total) {
         const double t = (GetTickCount64() - g_splash.shownAt) / 1000.0;
-        return 0.3 * (1 - std::exp(-t * 1.5));
+        return g_base * (1 - std::exp(-t * 1.5));
     }
-    return 0.3 + 0.7 * double(g_written.load()) / double(total);
+    return g_base + (1 - g_base) * double(g_written.load()) / double(total);
 }
 
 bool systemDark()
@@ -425,7 +426,98 @@ void stopApp(const fs::path &dir)
     CloseHandle(snap);
 }
 
-int uninstall(int argc, wchar_t **argv)
+/** The app, without its core and data files, copied from [dir] into [to] for the uninstall window. */
+bool copyApp(const fs::path &dir, const fs::path &to)
+{
+    std::vector<std::pair<fs::path, uint64_t>> files;
+    uint64_t total = 0;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::path rel = fs::relative(it->path(), dir, ec);
+        const std::wstring top = rel.begin()->wstring();
+        if (_wcsicmp(top.c_str(), L"resources") == 0 || _wcsicmp(top.c_str(), L"core") == 0 || _wcsicmp(top.c_str(), L"Uninstall.exe") == 0) {
+            if (it->is_directory()) it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file()) continue;
+        const uint64_t size = it->file_size(ec);
+        files.emplace_back(rel, size);
+        total += size;
+    }
+    g_total = total ? total : 1;
+    uint64_t done = 0;
+    for (const auto &[rel, size] : files) {
+        const fs::path target = to / rel;
+        fs::create_directories(target.parent_path(), ec);
+        if (!CopyFileW((dir / rel).c_str(), target.c_str(), FALSE)) return false;
+        done += size;
+        g_written = done;
+    }
+    return fs::exists(to / L"LimCore.exe");
+}
+
+void closeSplash()
+{
+    if (g_splash.hwnd) DestroyWindow(g_splash.hwnd);
+    g_splash.hwnd = nullptr;
+}
+
+/**
+ * Uninstalling with the installer's window (LimCore.exe --setup --uninstall): the app is copied
+ * into %TEMP% behind the stand-in, as the folder it runs from is being removed. Its exit code,
+ * or -1 when the window couldn't start (then the plain dialogs do the job).
+ */
+int uninstallWithWindow(HINSTANCE instance, const fs::path &dir)
+{
+    const fs::path app = fs::temp_directory_path() / (L"LimCore-Uninstall-" + std::to_wstring(GetTickCount64()));
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    ULONG_PTR gdiplus = 0;
+    Gdiplus::GdiplusStartup(&gdiplus, &gdiplusInput, nullptr);
+    g_base = 0;
+    showSplash(instance, kHeightUninstall);
+    std::atomic<bool> copied{false}, ok{false};
+    std::thread worker([&] {
+        ok = copyApp(dir, app);
+        copied = true;
+    });
+    pump(nullptr, [&] {
+        if (copied && ok) g_finished = true;
+        return !(copied && (!ok || g_splash.bar >= 1));
+    });
+    worker.join();
+    int code = -1;
+    if (ok) {
+        const std::wstring readyName = L"Local\\LimCoreSetupReady-" + std::to_wstring(GetCurrentProcessId());
+        HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, readyName.c_str());
+        DWORD pid = 0;
+        HANDLE process = nullptr;
+        const std::wstring args = L"--setup --uninstall \"" + dir.wstring() + L"\" --ready " + readyName;
+        if (run((app / L"LimCore.exe").wstring(), args, false, &pid, &process) != static_cast<DWORD>(-1)) {
+            const ULONGLONG until = GetTickCount64() + 20000;
+            pump(process, [&] { return WaitForSingleObject(ready, 0) != WAIT_OBJECT_0 && GetTickCount64() < until; });
+            closeSplash();
+            WaitForSingleObject(process, INFINITE);
+            DWORD exit = 0;
+            GetExitCodeProcess(process, &exit);
+            CloseHandle(process);
+            code = static_cast<int>(exit);
+        }
+        CloseHandle(ready);
+    }
+    closeSplash();
+    Gdiplus::GdiplusShutdown(gdiplus);
+    removeTree(app);
+    return code;
+}
+
+/** This copy in %TEMP% goes once it has exited. */
+void deleteSelfLater(const std::wstring &self)
+{
+    const std::wstring cmd = knownFolder(FOLDERID_System) + L"\\cmd.exe";
+    run(cmd, L"/c ping 127.0.0.1 -n 3 > nul & del /f /q \"" + self + L"\"", false);
+}
+
+int uninstall(HINSTANCE instance, int argc, wchar_t **argv)
 {
     const bool silent = hasArg(argc, argv, L"/SILENT") || hasArg(argc, argv, L"/VERYSILENT");
     std::wstring from = argAfter(argc, argv, L"/from");
@@ -440,6 +532,14 @@ int uninstall(int argc, wchar_t **argv)
         return run(copy.wstring(), args, false) == static_cast<DWORD>(-1) ? 1 : 0;
     }
     const fs::path dir = from;
+
+    if (!silent) {
+        const int code = uninstallWithWindow(instance, dir);
+        if (code >= 0) {
+            deleteSelfLater(self);
+            return code;
+        }
+    }
 
     if (!silent && MessageBoxW(nullptr, tr(L"Удалить LimCore с компьютера?", L"Remove LimCore from this computer?"), L"LimCore",
                                MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) != IDYES)
@@ -487,7 +587,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         in.read(reinterpret_cast<char *>(&trailer), sizeof trailer);
     }
     const bool installer = std::memcmp(trailer.magic, payload::kMagic, sizeof trailer.magic) == 0;
-    const int code = installer ? install(instance, argc, argv) : uninstall(argc, argv);
+    const int code = installer ? install(instance, argc, argv) : uninstall(instance, argc, argv);
     LocalFree(argv);
     return code;
 }

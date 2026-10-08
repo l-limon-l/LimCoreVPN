@@ -31,6 +31,10 @@ class Setup : public QObject
     Q_PROPERTY(bool startMenuShortcut MEMBER m_startMenuShortcut NOTIFY optionsChanged)
     Q_PROPERTY(bool resetSettings MEMBER m_resetSettings NOTIFY optionsChanged)
     Q_PROPERTY(bool silent READ silent CONSTANT)
+    /** --uninstall <folder>: the same window removes LimCore (run by Uninstall.exe from a copy in %TEMP%). */
+    Q_PROPERTY(bool uninstalling READ uninstalling CONSTANT)
+    /** Uninstalling: also remove the subscriptions, servers and settings. */
+    Q_PROPERTY(bool removeData MEMBER m_removeData NOTIFY optionsChanged)
     /** welcome, installing, done or failed. */
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
@@ -48,6 +52,7 @@ public:
     QString installedVersion() const { return m_installedVersion; }
     QString installDir() const { return m_installDir; }
     bool silent() const { return m_silent; }
+    bool uninstalling() const { return m_uninstalling; }
     bool verySilent() const { return m_verySilent; }
     QString state() const { return m_state; }
     double progress() const { return m_progress; }
@@ -82,6 +87,8 @@ private:
     void finish(const QString &error);
     /** The whole install, off the interface thread; an error message or empty. */
     QString work();
+    /** The whole removal, off the interface thread; an error message or empty. */
+    QString removal();
 
     std::unique_ptr<Settings> m_settings;
     QString m_installedVersion;
@@ -91,6 +98,8 @@ private:
     bool m_resetSettings = false;
     bool m_silent = false;
     bool m_verySilent = false;
+    bool m_uninstalling = false;
+    bool m_removeData = false;
     QString m_state = QStringLiteral("welcome");
     double m_progress = 0;
     QString m_status;
