@@ -69,10 +69,11 @@ class Promo(private val context: Context, private val updater: AppUpdater) {
             val fetched = File(context.cacheDir, "promo.json")
             updater.fetch(REMOTE_PATH, fetched, TIMEOUT_MS, BASES) {}
             val cards = parse(fetched.readText())
-            // Pictures first, so the cards don't show up without them; one that fails leaves its
-            // card with the mark of the link's host.
-            cards.forEach { card ->
-                val file = card.iconFile?.takeUnless { it.exists() } ?: return@forEach
+            // Pictures first, so the cards don't show up without them. Each refresh fetches them
+            // again, so a picture changed in the repo shows without renaming it; one that fails
+            // keeps the copy there is (or leaves its card with the mark of the link's host).
+            cards.distinctBy { it.iconSource }.forEach { card ->
+                val file = card.iconFile ?: return@forEach
                 runCatching { download(card.iconSource!!, file) }.onFailure { AppLog.e("promo icon ${card.iconSource}", it) }
             }
             fetched.copyTo(stored, overwrite = true)
@@ -89,6 +90,11 @@ class Promo(private val context: Context, private val updater: AppUpdater) {
             updater.fetch(source, part, TIMEOUT_MS, listOf("")) {}
         } else {
             updater.fetch(source.removePrefix("/"), part, TIMEOUT_MS, BASES) {}
+        }
+        // The same picture again: the file (and its time, which the card keys on) stays.
+        if (file.exists() && file.readBytes().contentEquals(part.readBytes())) {
+            part.delete()
+            return
         }
         check(part.renameTo(file)) { "promo icon not saved" }
     }
