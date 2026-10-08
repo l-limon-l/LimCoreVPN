@@ -86,6 +86,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via
   the `xray.tun.fd` env). Traffic stats come from the `tun-in` inbound counters. Host names
   are resolved by Android's resolver (Go's cgo resolver) — don't override net.DefaultResolver.
+  `failover.go`: while traffic flows, a watchdog checks the server each balancer uses every 15 s and,
+  after two failed checks (or when the balancer has no live choice and sits on its fallback), probes
+  all members and pins the fastest live one with the balancer override; Xray's own observatories
+  notice dead servers far too slowly (and leastLoad with a low tolerance drops every server on a
+  network blip, leaving the default outbound).
 - `native/hev-socks5-tunnel/` — git submodule (pinned release tag), built by AGP's ndkBuild
   with `PKGNAME/CLSNAME` pointing at `com.limcore.vpn.tunnel.HevTunnel`. Clone with
   `--recurse-submodules` (or `git submodule update --init --recursive`).
