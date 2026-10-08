@@ -196,6 +196,19 @@ fun HomeScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 PowerButton(status.state, actions.onToggleVpn)
+                // Fold or unfold every subscription: an icon right under the "+" above it.
+                if (groups.isNotEmpty() && collapsible) {
+                    val allCollapsed = groups.all { it.id in collapsed }
+                    IconButton(
+                        onClick = { actions.onSetAllCollapsed(!allCollapsed) },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp),
+                    ) {
+                        MorphIcon(
+                            if (allCollapsed) LucideIcons.ChevronsUpDown else LucideIcons.ChevronsDownUp,
+                            contentDescription = stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
+                        )
+                    }
+                }
             }
             // The promo cards stay above the list, as on Windows: subscriptions scroll under them.
             // They arrive after the list is shown, so they unfold into place.
@@ -204,19 +217,8 @@ fun HomeScreen(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
+                // The same 12 dp step as between the subscription cards below.
                 PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-            }
-            if (groups.isNotEmpty() && collapsible) {
-                val allCollapsed = groups.all { it.id in collapsed }
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
-                        Text(
-                            stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
             val listState = rememberLazyListState()
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
