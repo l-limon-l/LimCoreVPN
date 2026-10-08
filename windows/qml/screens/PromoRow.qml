@@ -44,7 +44,8 @@ ListView {
         readonly property string mark: modelData.mark || badge.markOf(modelData.url)
         width: row.cardWidth
         height: row.height
-        radius: Theme.tileRadius
+        // Rounded like the subscription cards.
+        radius: Theme.cardRadius
         color: mouse.containsMouse ? Theme.tileHover : Theme.tile
         Behavior on color { ColorAnimation { duration: 120 } }
 
