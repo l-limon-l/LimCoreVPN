@@ -153,7 +153,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   into Program Files, makes shortcuts, registers limcore:// and the Apps entry under Inno's old AppId
   (`{6F3E2A41-…}_is1`, so it replaces the Compose/Inno installs), runs `limcore-core.exe -install`
   and starts LimCore as the user. `/SILENT` (progress only) and `/VERYSILENT` still work for the
-  updaters of older versions. The stub without a payload is `Uninstall.exe`. Keep the window size
+  updaters of older versions. The stub without a payload is `Uninstall.exe`: it copies the app (minus
+  resources\ and core\) into %TEMP% and opens the same window with `--uninstall <folder>` (`Setup::removal`);
+  /SILENT uninstalls without a window. Keep the window size
   and logo spot in SetupWindow.qml and SetupStub.cpp (kWidth/kHeight/kLogoTop) equal.
   Promo cards (`core/Promo`, `screens/PromoRow`, `components/PromoBadge`): promo.json from the public
   repo github.com/l-limon-l/LimCore-Promo, shared with Android (format: the android branch's

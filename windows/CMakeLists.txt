@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.4.4 LANGUAGES CXX)
+project(LimCore VERSION 2.4.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -82,6 +82,8 @@ target_compile_definitions(limcore_setup_stub PRIVATE UNICODE _UNICODE NOMINMAX
 target_link_libraries(limcore_setup_stub PRIVATE cabinet dwmapi shell32 ole32 advapi32 user32 gdi32 gdiplus)
 # The UAC level comes from setup.manifest alone.
 target_link_options(limcore_setup_stub PRIVATE /MANIFESTUAC:NO)
+# Its Russian strings are UTF-8, not the system code page.
+target_compile_options(limcore_setup_stub PRIVATE /utf-8)
 add_executable(limcore_pack setup/Pack.cpp)
 set_target_properties(limcore_pack PROPERTIES OUTPUT_NAME limcore-pack)
 target_compile_definitions(limcore_pack PRIVATE UNICODE _UNICODE NOMINMAX)

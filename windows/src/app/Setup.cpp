@@ -188,6 +188,11 @@ Setup::Setup(const QStringList &args, QObject *parent)
     m_installDir = readString(HKEY_LOCAL_MACHINE, kUninstallKey, L"InstallLocation");
     if (m_installDir.isEmpty()) m_installDir = readString(HKEY_LOCAL_MACHINE, kUninstallKey, L"Inno Setup: App Path");
     if (m_installDir.isEmpty()) m_installDir = qEnvironmentVariable("ProgramFiles", QStringLiteral("C:\\Program Files")) + QStringLiteral("\\LimCore");
+    // Uninstall.exe names the folder it was in.
+    if (const int at = args.indexOf(QStringLiteral("--uninstall")); at >= 0 && at + 1 < args.size()) {
+        m_uninstalling = true;
+        m_installDir = args.at(at + 1);
+    }
     m_installDir = QDir::toNativeSeparators(QDir::cleanPath(m_installDir));
     if (const auto v = readDword(HKEY_LOCAL_MACHINE, kUninstallKey, L"LimCore: Desktop Shortcut")) m_desktopShortcut = *v;
     if (const auto v = readDword(HKEY_LOCAL_MACHINE, kUninstallKey, L"LimCore: Start Menu Shortcut")) m_startMenuShortcut = *v;
@@ -246,7 +251,7 @@ void Setup::install()
     setProgress(0, Lang::t(QStringLiteral("Подготовка…"), QStringLiteral("Getting ready…")));
     QThread *thread = QThread::create([this] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        const QString error = work();
+        const QString error = m_uninstalling ? removal() : work();
         CoUninitialize();
         QMetaObject::invokeMethod(this, [this, error] { finish(error); }, Qt::QueuedConnection);
     });
@@ -314,6 +319,50 @@ void Setup::prepareWindow(QWindow *window)
 }
 
 void Setup::quit() { QCoreApplication::exit(m_state == QLatin1String("failed") ? 1 : 0); }
+
+QString Setup::removal()
+{
+    using Lang::t;
+    const QString dir = m_installDir;
+    // Taken before anything is removed (dataDir() makes the folder when it's missing).
+    const QString data = AppPaths::dataDir();
+    const QString serviceData = knownFolder(FOLDERID_ProgramData) + QStringLiteral("\\LimCore");
+
+    setProgress(0.04, t(QStringLiteral("Закрываем LimCore…"), QStringLiteral("Closing LimCore…")));
+    stopApp(dir);
+    setProgress(0.1, t(QStringLiteral("Удаляем службу LimCore…"), QStringLiteral("Removing the LimCore service…")));
+    const QString service = dir + QStringLiteral("\\core\\limcore-core.exe");
+    if (QFile::exists(service)) runHidden(service, QStringLiteral("-uninstall"));
+
+    QFile::remove(knownFolder(FOLDERID_CommonPrograms) + QStringLiteral("\\LimCore.lnk"));
+    QFile::remove(knownFolder(FOLDERID_PublicDesktop) + QStringLiteral("\\LimCore.lnk"));
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
+
+    // The files one by one, for the ring; whatever is left goes with the folder.
+    QStringList files;
+    for (QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories); it.hasNext();) files << it.next();
+    const QString removing = t(QStringLiteral("Удаляем файлы…"), QStringLiteral("Removing files…"));
+    for (int i = 0; i < files.size(); ++i) {
+        QFile::setPermissions(files[i], QFile::WriteOwner | QFile::ReadOwner);
+        QFile::remove(files[i]);
+        if (i % 8 == 0) setProgress(0.16 + 0.7 * i / qMax<qsizetype>(files.size(), 1), removing);
+    }
+    for (int attempt = 0; attempt < 20 && QDir(dir).exists(); ++attempt) {
+        QDir(dir).removeRecursively();
+        if (QDir(dir).exists()) QThread::msleep(250);
+    }
+
+    if (m_removeData) {
+        setProgress(0.9, t(QStringLiteral("Удаляем подписки и настройки…"), QStringLiteral("Removing subscriptions and settings…")));
+        QDir(data).removeRecursively();
+        QDir(serviceData).removeRecursively();
+    }
+    setProgress(0.99, QString());
+    if (QDir(dir).exists())
+        return t(QStringLiteral("Не все файлы удалось удалить: %1"), QStringLiteral("Some files couldn't be removed: %1")).arg(dir);
+    return {};
+}
 
 QString Setup::work()
 {
