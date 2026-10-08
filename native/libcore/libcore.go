@@ -39,11 +39,13 @@ func Setup(assetDir string) {
 
 // connection is one running VPN connection.
 type connection struct {
-	xray  *core.Instance
-	stats trafficStats
+	xray     *core.Instance
+	stats    trafficStats
+	failover *failover
 }
 
 func (s *connection) close() error {
+	s.failover.stop()
 	return s.xray.Close()
 }
 
@@ -60,7 +62,7 @@ func Start(configJSON string, tunFd int32) error {
 	if err != nil {
 		return err
 	}
-	s := &connection{xray: inst}
+	s := &connection{xray: inst, failover: startFailover(inst, configJSON)}
 	s.stats.bind(inst)
 	current = s
 	return nil
