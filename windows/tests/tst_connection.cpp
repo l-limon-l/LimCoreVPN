@@ -311,6 +311,21 @@ private slots:
         QVERIFY(hasOutbound(config, DesktopConfig::PerAppDirectTag));
     }
 
+    void perAppKeepsTheConfigsDnsRulesFirstWhereverTheyWere()
+    {
+        // A chosen app's lookups go to the dns outbound, not through the proxy to the local
+        // network's resolver, also when the config's DNS rule isn't its first.
+        const QString config = QStringLiteral(
+            R"({"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"},{"tag":"dns-out","protocol":"dns"}],)"
+            R"("routing":{"rules":[{"ip":["geoip:private"],"outboundTag":"direct"},{"port":"53","outboundTag":"dns-out"},{"network":"tcp,udp","outboundTag":"proxy"}]}})");
+        for (const char *mode : {"ON", "BYPASS"}) {
+            const auto doc = QJsonDocument::fromJson(DesktopConfig::withPerApp(config, QLatin1String(mode), {QStringLiteral("curl")}).toUtf8()).object();
+            const auto list = doc[QStringLiteral("routing")].toObject()[QStringLiteral("rules")].toArray();
+            QCOMPARE(list.at(0).toObject()[QStringLiteral("outboundTag")].toString(), QStringLiteral("dns-out"));
+            QVERIFY(list.at(1).toObject().contains(QStringLiteral("process")));
+        }
+    }
+
     void logsGoToFilesTheLogsScreenReads()
     {
         Setup setup;

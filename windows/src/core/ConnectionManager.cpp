@@ -51,11 +51,14 @@ QJsonObject withDirectRules(QJsonObject config, const QList<QJsonObject> &added,
     QSet<QString> dnsTags;
     for (const auto &o : outbounds)
         if (str(o, "protocol") == QLatin1String("dns") && !str(o, "tag").isEmpty()) dnsTags.insert(str(o, "tag"));
-    qsizetype leading = 0;
-    while (leading < rules.size() && rules[leading].contains(QStringLiteral("outboundTag")) && dnsTags.contains(str(rules[leading], "outboundTag")))
-        ++leading;
-    QList<QJsonObject> newRules = rules.mid(0, leading) + added;
-    if (!replaceRest) newRules += rules.mid(leading);
+    // The config's DNS rules (to its dns outbound) come first wherever they were: a chosen
+    // app's own lookups must reach the DNS outbound, not follow the app through the proxy to
+    // a resolver only the local network has (and with "only these apps" they'd be dropped).
+    QList<QJsonObject> dnsRules, otherRules;
+    for (const auto &r : rules)
+        (r.contains(QStringLiteral("outboundTag")) && dnsTags.contains(str(r, "outboundTag")) ? dnsRules : otherRules) << r;
+    QList<QJsonObject> newRules = dnsRules + added;
+    if (!replaceRest) newRules += otherRules;
     bool hasDirect = false;
     for (const auto &o : outbounds) hasDirect = hasDirect || str(o, "tag") == DesktopConfig::PerAppDirectTag;
     if (!hasDirect) outbounds << QJsonObject{{QStringLiteral("tag"), DesktopConfig::PerAppDirectTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")}};
