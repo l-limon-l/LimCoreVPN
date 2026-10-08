@@ -197,6 +197,15 @@ fun HomeScreen(
             ) {
                 PowerButton(status.state, actions.onToggleVpn)
             }
+            // The promo cards stay above the list, as on Windows: subscriptions scroll under them.
+            // They arrive after the list is shown, so they unfold into place.
+            AnimatedVisibility(
+                visible = promo.isNotEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+            }
             if (groups.isNotEmpty() && collapsible) {
                 val allCollapsed = groups.all { it.id in collapsed }
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -210,12 +219,6 @@ fun HomeScreen(
                 }
             }
             val listState = rememberLazyListState()
-            // The card arrives after the list is shown; the list keeps its first item in place,
-            // which would leave the card above the top edge.
-            val promoCard = promo.isNotEmpty()
-            LaunchedEffect(promoCard) {
-                if (promoCard && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
-            }
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
                 LazyColumn(
                     state = listState,
@@ -226,9 +229,6 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (promo.isNotEmpty()) {
-                        item(key = "promo") { PromoRow(promo, Modifier.animateItem()) }
-                    }
                     if (groups.isEmpty()) {
                         item { EmptyState(actions) }
                     }
