@@ -215,6 +215,13 @@ public:
     /** Asks the window to show itself (a second launch, a tray click). */
     Q_INVOKABLE void requestShow() { emit showRequested(); }
     Q_INVOKABLE void quit();
+    /**
+     * The user quits (the tray's Exit, closing the window without the tray): on Linux the
+     * connection goes down first, as on Windows. A tunnel stays only when the app ends any other
+     * way: the desktop session ends (a Steam Deck switching to Game Mode), the system shuts down,
+     * an update, or LimCore is closed in Game Mode, where Steam runs one game at a time.
+     */
+    Q_INVOKABLE void exitApp();
     /** Dark or light native title bar (DWMWA_USE_IMMERSIVE_DARK_MODE) to match the app theme. */
     Q_INVOKABLE void setDarkTitleBar(QWindow *window, bool dark);
     /** Whether Windows apps use the dark theme (for the "system" theme). */
