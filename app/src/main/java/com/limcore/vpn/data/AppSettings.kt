@@ -330,7 +330,8 @@ class AppSettings(context: Context) {
     // App updates from github.com/l-limon-l/LimCore-Android.
     val updateCheck = boolPref("update_check", true)
     /** versionCode the user chose to skip; 0 = none. */
-    val updateSkipped = intPref("update_skipped", 0)
+    /** An update is being installed over a running connection: reconnect once it's in. */
+    val reconnectAfterUpdate = boolPref("update_reconnect", false)
 
     /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
     val connectionOptions: List<Pref<*>> = listOf(

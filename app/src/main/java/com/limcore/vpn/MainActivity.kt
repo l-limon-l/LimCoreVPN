@@ -1,5 +1,9 @@
 package com.limcore.vpn
 
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -184,14 +188,19 @@ class MainActivity : ComponentActivity() {
                 pageValue = null
             }
         }
-        // App updates (checked in onStart); the dialog shows over any screen.
+        // App updates (checked in onStart and hourly while on screen); the dialog shows over any screen.
         val updateState by app.updater.state.collectAsStateWithLifecycle()
-        UpdateDialog(
-            state = updateState,
-            onUpdate = app.updater::install,
-            onLater = app.updater::dismiss,
-            onSkip = app.updater::skip,
-        )
+        UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss)
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) {
+            // Only while started: the system's install confirmation can't open from the background.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(UPDATE_CHECK_INTERVAL_MS)
+                    app.updater.checkOnOpen()
+                }
+            }
+        }
         // Once per start: apps that look Russian but aren't on the list, sent only if the user agrees.
         var ruSuggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
         LaunchedEffect(Unit) {
@@ -728,3 +737,6 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     }
     return out.toByteArray()
 }
+
+/** How often an open app looks for a new version, as the Windows app does. */
+private const val UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000L
