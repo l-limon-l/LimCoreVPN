@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.3.0 LANGUAGES CXX)
+project(LimCore VERSION 2.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -71,6 +71,7 @@ target_link_libraries(LimCore PRIVATE limcore_logic limcore_icons
     Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test dwmapi)
 
 file(GLOB flag_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/flags/*.svg)
+file(GLOB promo_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/promo/*.svg)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
@@ -160,6 +161,7 @@ qt_add_qml_module(LimCore
         qml/screens/TrayMenu.qml
     RESOURCES
         ${flag_files}
+        ${promo_files}
         resources/limcore.png
 )
 
