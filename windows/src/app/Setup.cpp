@@ -275,14 +275,38 @@ void Setup::finish(const QString &error)
     m_state = error.isEmpty() ? QStringLiteral("done") : QStringLiteral("failed");
     if (error.isEmpty()) setProgress(1, Lang::t(QStringLiteral("Готово"), QStringLiteral("Done")));
     emit stateChanged();
-    // An update from inside the app: the tick shows for a moment, then LimCore is back.
-    if (m_silent && error.isEmpty()) QTimer::singleShot(1400, this, &Setup::launchAndQuit);
 }
 
-void Setup::launchAndQuit()
+void Setup::launch() { launchAsUser(m_installDir + QStringLiteral("\\LimCore.exe")); }
+
+bool Setup::appWindowShown() const
 {
-    launchAsUser(m_installDir + QStringLiteral("\\LimCore.exe"));
-    quit();
+    struct Search {
+        QString exe;
+        bool found = false;
+    } search{QDir::toNativeSeparators(m_installDir + QStringLiteral("\\LimCore.exe"))};
+    EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+        auto *s = reinterpret_cast<Search *>(lp);
+        if (!IsWindowVisible(hwnd) || GetWindowTextLengthW(hwnd) == 0) return TRUE;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid == GetCurrentProcessId()) return TRUE;
+        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!p) return TRUE;
+        wchar_t path[MAX_PATH * 2];
+        DWORD n = static_cast<DWORD>(std::size(path));
+        if (QueryFullProcessImageNameW(p, 0, path, &n) && QString::fromWCharArray(path, n).compare(s->exe, Qt::CaseInsensitive) == 0)
+            s->found = true;
+        CloseHandle(p);
+        return s->found ? FALSE : TRUE;
+    }, reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+
+void Setup::prepareWindow(QWindow *window)
+{
+    const BOOL off = TRUE;
+    DwmSetWindowAttribute(reinterpret_cast<HWND>(window->winId()), 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &off, sizeof off);
 }
 
 void Setup::quit() { QCoreApplication::exit(m_state == QLatin1String("failed") ? 1 : 0); }

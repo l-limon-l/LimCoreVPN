@@ -9,11 +9,7 @@ Item {
     Rectangle {
         anchors.fill: list
         radius: Theme.panelRadius
-        color: Theme.panel
-        BackgroundFill {
-            visible: Theme.backgroundGradient
-            radius: Theme.panelRadius
-        }
+        color: Theme.panelOnWindow
     }
     ServerList {
         id: list

@@ -15,8 +15,15 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <algorithm>
+// GDI+ wants min and max, which NOMINMAX takes away.
+namespace Gdiplus { using std::min; using std::max; }
+#include <gdiplus.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <memory>
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
@@ -30,8 +37,10 @@ using namespace limcore;
 
 namespace {
 
-// The installer window's size and its logo (qml/setup/SetupWindow.qml), in logical pixels.
-constexpr int kWidth = 600, kHeight = 560, kLogo = 96, kLogoTop = 76;
+// The installer window's size (compact for /SILENT updates), its logo and the stand-in's bar
+// (qml/setup/SetupWindow.qml draws them in the same places), in logical pixels.
+constexpr int kWidth = 600, kHeight = 560, kHeightCompact = 300, kLogo = 96, kLogoTop = 76;
+constexpr int kBarTop = kLogoTop + kLogo + 44, kBarWidth = 160, kBarHeight = 4;
 constexpr wchar_t kUninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F3E2A41-8C7B-4D55-9A0E-3B1F7C2D9E84}_is1";
 
 bool russian()
@@ -106,6 +115,8 @@ DWORD run(const std::wstring &exe, const std::wstring &args, bool wait, DWORD *p
     return code;
 }
 
+std::atomic<uint64_t> g_written{0}, g_total{0};
+
 // ---- Unpacking ---------------------------------------------------------------------------
 
 /** The payload's files written into [dir]; false if there's none or it's broken. */
@@ -134,6 +145,7 @@ bool unpack(const std::wstring &exe, const fs::path &dir)
     if (!ok) return false;
     packed.clear();
     packed.shrink_to_fit();
+    g_total = raw.size();
 
     size_t at = 0;
     auto take = [&](void *to, size_t n) {
@@ -156,18 +168,37 @@ bool unpack(const std::wstring &exe, const fs::path &dir)
         out.write(raw.data() + at, static_cast<std::streamsize>(bytes));
         if (!out) return false;
         at += bytes;
+        g_written = at;
     }
     return true;
 }
 
 // ---- The stand-in window -----------------------------------------------------------------
 
+// It fades in and fills a thin bar under the logo as the files unpack, the way a Mac boots;
+// the installer's first frame draws the same bar, full, and lets it fade (SetupWindow.qml).
 struct Splash {
     HWND hwnd = nullptr;
     HICON logo = nullptr;
     bool dark = true;
+    ULONGLONG shownAt = 0;
+    double bar = 0;  // as drawn, easing toward the work done
+    bool fading = true;
 };
 Splash g_splash;
+std::atomic<bool> g_finished{false};
+
+/** How far the unpacking is: decompressing (unmeasured) creeps toward a third, writing does the rest. */
+double workDone()
+{
+    if (g_finished) return 1;
+    const uint64_t total = g_total.load();
+    if (!total) {
+        const double t = (GetTickCount64() - g_splash.shownAt) / 1000.0;
+        return 0.3 * (1 - std::exp(-t * 1.5));
+    }
+    return 0.3 + 0.7 * double(g_written.load()) / double(total);
+}
 
 bool systemDark()
 {
@@ -177,27 +208,70 @@ bool systemDark()
     return value == 0;
 }
 
+/** A rounded bar from (x, y), [w] × [h], its ends half circles. */
+std::unique_ptr<Gdiplus::GraphicsPath> pill(float x, float y, float w, float h)
+{
+    auto path = std::make_unique<Gdiplus::GraphicsPath>();
+    if (w < h) w = h;
+    path->AddArc(x, y, h, h, 90, 180);
+    path->AddArc(x + w - h, y, h, h, 270, 180);
+    path->CloseFigure();
+    return path;
+}
+
+void paintSplash(HWND hwnd, HDC target)
+{
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    const int w = rc.right, h = rc.bottom;
+    const double k = GetDpiForWindow(hwnd) / 96.0;
+    // Drawn off screen, then copied in one go: no flicker while the bar moves.
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bitmap = CreateCompatibleBitmap(target, w, h);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    // The neutral palette's window colour and ink (Palette.js), as the installer starts with them.
+    const bool dark = g_splash.dark;
+    {
+        Gdiplus::Graphics g(dc);
+        g.Clear(dark ? Gdiplus::Color(255, 0x0A, 0x0A, 0x0A) : Gdiplus::Color(255, 0xE7, 0xE7, 0xE7));
+    }
+    const int size = static_cast<int>(kLogo * k + 0.5);
+    DrawIconEx(dc, (w - size) / 2, static_cast<int>(kLogoTop * k + 0.5), g_splash.logo, size, size, 0, nullptr, DI_NORMAL);
+    {
+        Gdiplus::Graphics g(dc);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        const float bw = float(kBarWidth * k), bh = float(kBarHeight * k);
+        const float bx = (w - bw) / 2, by = float(kBarTop * k);
+        Gdiplus::SolidBrush track(dark ? Gdiplus::Color(255, 0x2B, 0x2B, 0x2B) : Gdiplus::Color(255, 0xC7, 0xC7, 0xC7));
+        Gdiplus::SolidBrush fill(dark ? Gdiplus::Color(255, 0xE6, 0xE6, 0xE6) : Gdiplus::Color(255, 0x1B, 0x1B, 0x1B));
+        g.FillPath(&track, pill(bx, by, bw, bh).get());
+        if (g_splash.bar > 0.002) g.FillPath(&fill, pill(bx, by, float(bw * g_splash.bar), bh).get());
+    }
+    BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+}
+
 LRESULT CALLBACK splashProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    if (msg == WM_PAINT) {
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hwnd, &ps);
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        // The neutral palette's window colour (Palette.js), as the installer starts with it.
-        HBRUSH brush = CreateSolidBrush(g_splash.dark ? RGB(0x0A, 0x0A, 0x0A) : RGB(0xE7, 0xE7, 0xE7));
-        FillRect(dc, &rc, brush);
-        DeleteObject(brush);
-        const int dpi = static_cast<int>(GetDpiForWindow(hwnd));
-        const int size = MulDiv(kLogo, dpi, 96);
-        DrawIconEx(dc, (rc.right - size) / 2, MulDiv(kLogoTop, dpi, 96), g_splash.logo, size, size, 0, nullptr, DI_NORMAL);
+        paintSplash(hwnd, dc);
         EndPaint(hwnd, &ps);
         return 0;
     }
-    return DefWindowProcW(hwnd, msg, wp, lp);
+    default:
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
 }
 
-void showSplash(HINSTANCE instance)
+void showSplash(HINSTANCE instance, int height)
 {
     g_splash.dark = systemDark();
     WNDCLASSW wc{};
@@ -210,52 +284,58 @@ void showSplash(HINSTANCE instance)
     RECT work;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     const int dpi = static_cast<int>(GetDpiForSystem());
-    const int w = MulDiv(kWidth, dpi, 96), h = MulDiv(kHeight, dpi, 96);
+    const int w = MulDiv(kWidth, dpi, 96), h = MulDiv(height, dpi, 96);
     g_splash.logo = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, MulDiv(kLogo, dpi, 96), MulDiv(kLogo, dpi, 96), 0));
-    g_splash.hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"LimCore", WS_POPUP,
+    // Layered while it fades in; a plain window afterwards, for DWM's shadow.
+    g_splash.hwnd = CreateWindowExW(WS_EX_APPWINDOW | WS_EX_LAYERED, wc.lpszClassName, L"LimCore", WS_POPUP,
                                     work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2, w, h,
                                     nullptr, nullptr, instance, nullptr);
-    // Round corners and the shadow, as the installer's own window has them.
+    SetLayeredWindowAttributes(g_splash.hwnd, 0, 0, LWA_ALPHA);
+    // Our own fade instead of Windows' zoom; round corners, as the installer's window has.
+    const BOOL noTransitions = TRUE;
+    DwmSetWindowAttribute(g_splash.hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &noTransitions, sizeof noTransitions);
     const DWORD round = 2;  // DWMWCP_ROUND
     DwmSetWindowAttribute(g_splash.hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);
     const BOOL dark = g_splash.dark;
     DwmSetWindowAttribute(g_splash.hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
     const MARGINS margins{0, 0, 1, 0};
     DwmExtendFrameIntoClientArea(g_splash.hwnd, &margins);
+    g_splash.shownAt = GetTickCount64();
     ShowWindow(g_splash.hwnd, SW_SHOWNORMAL);
     UpdateWindow(g_splash.hwnd);
 }
 
-/** Whether [pid] shows a window yet. */
-bool hasWindow(DWORD pid)
+/** One frame of the stand-in: the fade-in, the bar easing toward the work done. */
+void animateSplash()
 {
-    struct Search { DWORD pid; bool found; } search{pid, false};
-    EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
-        auto *s = reinterpret_cast<Search *>(lp);
-        DWORD owner = 0;
-        GetWindowThreadProcessId(hwnd, &owner);
-        if (owner == s->pid && IsWindowVisible(hwnd)) {
-            s->found = true;
-            return FALSE;
+    if (!g_splash.hwnd) return;
+    if (g_splash.fading) {
+        const double t = std::min(1.0, (GetTickCount64() - g_splash.shownAt) / 260.0);
+        const double eased = 1 - std::pow(1 - t, 3);
+        SetLayeredWindowAttributes(g_splash.hwnd, 0, static_cast<BYTE>(eased * 255), LWA_ALPHA);
+        if (t >= 1) {
+            g_splash.fading = false;
+            SetWindowLongPtrW(g_splash.hwnd, GWL_EXSTYLE, GetWindowLongPtrW(g_splash.hwnd, GWL_EXSTYLE) & ~WS_EX_LAYERED);
         }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&search));
-    return search.found;
+    }
+    const double target = workDone();
+    g_splash.bar += (target - g_splash.bar) * 0.16;
+    if (target - g_splash.bar < 0.002) g_splash.bar = target;
+    InvalidateRect(g_splash.hwnd, nullptr, FALSE);
 }
 
-/** Runs the message loop until [done] or [process] exits, [onTick] every 30 ms. */
-template <typename Tick> void pump(const std::atomic<bool> *done, HANDLE process, Tick onTick)
+/** Runs the message loop until [process] exits or [onTick] (every frame) says to stop. */
+template <typename Tick> void pump(HANDLE process, Tick onTick)
 {
     for (;;) {
-        const DWORD count = process ? 1 : 0;
-        const DWORD r = MsgWaitForMultipleObjects(count, process ? &process : nullptr, FALSE, 30, QS_ALLINPUT);
+        const DWORD r = MsgWaitForMultipleObjects(process ? 1 : 0, process ? &process : nullptr, FALSE, 16, QS_ALLINPUT);
         if (process && r == WAIT_OBJECT_0) return;
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        if (done && done->load()) return;
+        animateSplash();
         if (!onTick()) return;
     }
 }
@@ -266,43 +346,58 @@ int install(HINSTANCE instance, int argc, wchar_t **argv)
     const bool silent = verySilent || hasArg(argc, argv, L"/SILENT");
     const fs::path dir = fs::temp_directory_path() / (L"LimCore-Setup-" + std::to_wstring(GetTickCount64()));
 
-    if (!verySilent) showSplash(instance);
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    ULONG_PTR gdiplus = 0;
+    Gdiplus::GdiplusStartup(&gdiplus, &gdiplusInput, nullptr);
+    if (!verySilent) showSplash(instance, silent ? kHeightCompact : kHeight);
     std::atomic<bool> unpacked{false}, ok{false};
     std::thread worker([&] {
         ok = unpack(selfPath(), dir);
         unpacked = true;
     });
-    pump(&unpacked, nullptr, [] { return true; });
+    // Until the files are out and the bar has visibly reached its end.
+    pump(nullptr, [&] {
+        if (unpacked && ok) g_finished = true;
+        return !(unpacked && (!ok || !g_splash.hwnd || g_splash.bar >= 1));
+    });
     worker.join();
-    if (!ok) {
+    auto closeSplash = [] {
         if (g_splash.hwnd) DestroyWindow(g_splash.hwnd);
+        g_splash.hwnd = nullptr;
+    };
+    if (!ok) {
+        closeSplash();
         if (!silent) MessageBoxW(nullptr, tr(L"Установщик повреждён. Скачайте его заново.", L"The installer is damaged. Download it again."),
                                  L"LimCore", MB_ICONERROR);
         removeTree(dir);
         return 1;
     }
 
-    std::wstring args = L"--setup";
+    // The installer says when its first frame is drawn (behind the stand-in, in the same place):
+    // only then does the stand-in go, so nothing flickers in between.
+    const std::wstring readyName = L"Local\\LimCoreSetupReady-" + std::to_wstring(GetCurrentProcessId());
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, readyName.c_str());
+    std::wstring args = L"--setup --ready " + readyName;
     if (verySilent) args += L" --verysilent";
     else if (silent) args += L" --silent";
     DWORD pid = 0;
     HANDLE process = nullptr;
     if (run((dir / L"LimCore.exe").wstring(), args, false, &pid, &process) == static_cast<DWORD>(-1)) {
-        if (g_splash.hwnd) DestroyWindow(g_splash.hwnd);
+        closeSplash();
         removeTree(dir);
         return 1;
     }
-    // The stand-in goes once the installer's window is up (or it has quit).
     if (g_splash.hwnd) {
         const ULONGLONG until = GetTickCount64() + 20000;
-        pump(nullptr, process, [&] { return !hasWindow(pid) && GetTickCount64() < until; });
-        DestroyWindow(g_splash.hwnd);
-        g_splash.hwnd = nullptr;
+        pump(process, [&] { return WaitForSingleObject(ready, 0) != WAIT_OBJECT_0 && GetTickCount64() < until; });
+        closeSplash();
     }
     WaitForSingleObject(process, INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(process, &code);
     CloseHandle(process);
+    CloseHandle(ready);
+    Gdiplus::GdiplusShutdown(gdiplus);
     removeTree(dir);
     return static_cast<int>(code);
 }

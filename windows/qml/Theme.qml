@@ -55,6 +55,9 @@ QtObject {
     readonly property color tile: surfaceContainer
     readonly property color tileHover: Palette.lerp(String(tile), String(ink), dark ? 0.04 : 0.025)
     readonly property color tileSelected: primaryContainer
+    // The rail and the main panels: see-through over the background gradient, so the window shows
+    // one gradient behind them all instead of each panel drawing its own.
+    readonly property color panelOnWindow: backgroundGradient ? alpha(panel, 0.78) : panel
     readonly property int panelRadius: 22
     readonly property int tileRadius: 16
     readonly property int panelGap: 10
@@ -67,7 +70,9 @@ QtObject {
     // The palette's gradients: the accent runs from primary to tertiary (power button, section
     // titles); the background (window and panels, BackgroundFill) is tinted by the accent where it
     // starts and the tertiary colour where it ends, in its direction (CSS degrees, 180 = downward).
-    readonly property bool accentGradient: palette.gradientAccent
+    // Only a two-color mix has a tertiary the user chose: one color keeps a flat accent even if the
+    // switch was left on.
+    readonly property bool accentGradient: palette.gradientAccent && palette.base === "TINTED" && palette.seed2.length > 0
     readonly property bool backgroundGradient: palette.gradientBackground
     readonly property int backgroundAngle: palette.backgroundAngle
     readonly property real backgroundTint: dark ? 0.16 : 0.12
