@@ -348,7 +348,8 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
     val uriHandler = LocalUriHandler.current
     val language = LocalConfiguration.current.locales[0].language
     val kind = remember(card.url, card.icon) { card.icon?.let(PromoKind::named) ?: PromoKind.of(card.url) }
-    val picture = remember(card.iconFile) {
+    // Keyed on the file's time too: a refresh can replace the picture under the same name.
+    val picture = remember(card.iconFile, card.iconFile?.lastModified()) {
         card.iconFile?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() }
     }
     Row(
