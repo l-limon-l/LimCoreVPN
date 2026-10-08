@@ -22,6 +22,8 @@
 
 #include <memory>
 #include <QFontDatabase>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
 #include <QSGRendererInterface>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -68,6 +70,26 @@ void applyStartupSettings()
     else if (api == QLatin1String("SOFTWARE")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 
+#ifndef Q_OS_WIN
+/**
+ * Linux without working OpenGL (a virtual machine, a broken driver): Qt Quick would abort, so
+ * the window is drawn by the CPU instead. Asked once the application exists, before any window.
+ */
+void fallBackToSoftware()
+{
+    if (QQuickWindow::graphicsApi() != QSGRendererInterface::OpenGL) return;
+    QOpenGLContext context;
+    QOffscreenSurface surface;
+    surface.create();
+    if (context.create() && context.makeCurrent(&surface)) {
+        context.doneCurrent();
+        return;
+    }
+    qWarning("OpenGL isn't available: drawing without acceleration");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+}
+#endif
+
 /** What both windows need from the application object. */
 void describeApp()
 {
@@ -85,6 +107,7 @@ void describeApp()
         font.setFamily(families.first());
         QGuiApplication::setFont(font);
     }
+    fallBackToSoftware();
 #endif
 }
 
