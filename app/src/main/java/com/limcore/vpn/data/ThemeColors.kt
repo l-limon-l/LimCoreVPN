@@ -73,6 +73,12 @@ data class ThemePalette(
     val backgroundAngle: Int = DEFAULT_ANGLE,
     val overrides: Map<ColorRole, Int> = emptyMap(),
 ) {
+    /** A two-color mix, whose second color the accent gradient runs to. */
+    val isMix: Boolean get() = base == PaletteBase.TINTED && seed2 != null
+
+    /** The accent gradient as drawn: on, and only on a mix. */
+    val hasAccentGradient: Boolean get() = gradientAccent && isMix
+
     fun withColor(role: ColorRole, color: Int?) =
         copy(overrides = if (color == null) overrides - role else overrides + (role to color))
 

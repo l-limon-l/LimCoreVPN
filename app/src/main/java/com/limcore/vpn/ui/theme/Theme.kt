@@ -146,7 +146,9 @@ val LocalGradients = staticCompositionLocalOf { Gradients(null, null) }
  * continuous gradient.
  */
 fun gradients(palette: ThemePalette, scheme: ColorScheme, dark: Boolean, window: Size): Gradients {
-    val accent = if (palette.gradientAccent) Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)) else null
+    // Only a two-color mix has a tertiary the user chose: a one-color palette keeps a flat accent
+    // even if the switch was left on.
+    val accent = if (palette.hasAccentGradient) Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)) else null
     val background = if (palette.gradientBackground && window.height > 0f) {
         val amount = if (dark) 0.16f else 0.12f
         val (start, end) = gradientLine(palette.backgroundAngle, window)

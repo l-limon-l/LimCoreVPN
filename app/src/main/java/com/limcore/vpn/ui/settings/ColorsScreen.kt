@@ -1,5 +1,7 @@
 package com.limcore.vpn.ui.settings
 
+import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
 import com.limcore.vpn.ui.theme.gradientLine
 import androidx.compose.ui.draw.rotate
 import android.content.ClipData
@@ -142,8 +144,11 @@ fun ColorsScreen(settings: AppSettings, onBack: () -> Unit, onMessage: (String) 
         MixChooser(palette, onSelect = setPalette, onCustom = { picking = Picking.MixStart })
         Spacer(Modifier.height(12.dp))
         SettingsGroup {
-            SwitchRow(stringResource(R.string.gradient_accent), palette.gradientAccent, stringResource(R.string.gradient_accent_hint)) {
-                setPalette(palette.copy(gradientAccent = it))
+            // The accent gradient runs to a mix's second color: with one color there's nothing to run to.
+            if (palette.isMix) {
+                SwitchRow(stringResource(R.string.gradient_accent), palette.gradientAccent, stringResource(R.string.gradient_accent_hint)) {
+                    setPalette(palette.copy(gradientAccent = it))
+                }
             }
             SwitchRow(stringResource(R.string.gradient_background), palette.gradientBackground) {
                 setPalette(palette.copy(gradientBackground = it))
@@ -425,22 +430,47 @@ private fun MixChooser(palette: ThemePalette, onSelect: (ThemePalette) -> Unit, 
     }
 }
 
-/** Directions of the background gradient, each swatch shaded the way the screens would be. */
+/**
+ * The background gradient's direction on a slider, any angle: a swatch shaded that way with an
+ * arrow along it, and the screens behind follow as it moves.
+ */
 @Composable
 private fun AngleChooser(palette: ThemePalette, scheme: ColorScheme, onSelect: (ThemePalette) -> Unit) {
     val ends = listOf(scheme.primary, scheme.tertiary)
-    SwatchCard(stringResource(R.string.gradient_angle, palette.backgroundAngle)) {
-        ThemePalette.ANGLES.forEach { angle ->
-            Swatch(
-                selected = palette.backgroundAngle == angle,
-                fill = {
-                    val (start, end) = gradientLine(angle, size)
+    val colors = MaterialTheme.colorScheme
+    var angle by remember(palette.backgroundAngle) { mutableFloatStateOf(palette.backgroundAngle.toFloat()) }
+    Row(
+        Modifier
+            .padding(horizontal = 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainer)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .drawBehind {
+                    val (start, end) = gradientLine(angle.roundToInt(), size)
                     drawRect(Brush.linearGradient(ends, start, end))
                 },
-                icon = LucideIcons.ArrowUp,
-                iconTint = scheme.onPrimary,
-                iconRotation = angle.toFloat(),
-            ) { onSelect(palette.copy(backgroundAngle = angle)) }
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LucideIcons.ArrowUp, null, Modifier.size(20.dp).rotate(angle), tint = scheme.onPrimary)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.gradient_angle, angle.roundToInt()), fontSize = 13.sp, color = colors.onSurfaceVariant)
+            Slider(
+                value = angle,
+                onValueChange = {
+                    angle = it
+                    onSelect(palette.copy(backgroundAngle = it.roundToInt() % 360))
+                },
+                valueRange = 0f..359f,
+            )
         }
     }
 }

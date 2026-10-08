@@ -502,7 +502,7 @@
     <string name="gradient_accent">Градиент акцента</string>
     <string name="gradient_accent_hint">Кнопка подключения и заголовки разделов</string>
     <string name="gradient_background">Градиентный фон</string>
-    <string name="gradient_angle">Направление: %1$d°</string>
+    <string name="gradient_angle">Угол: %1$d°</string>
     <string name="colors_copy_to_light">Скопировать в светлую тему</string>
     <string name="colors_copy_to_dark">Скопировать в тёмную тему</string>
     <string name="palette_neutral">Нейтральная</string>
