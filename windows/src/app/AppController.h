@@ -6,6 +6,7 @@
 #include "core/CoreClient.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
+#include "core/Promo.h"
 #include "core/Updater.h"
 #include "data/ConnectionOptions.h"
 #include "data/ProfileRepository.h"
@@ -34,6 +35,7 @@ class AppController : public QObject {
     Q_PROPERTY(ServiceManager *service READ service CONSTANT)
     Q_PROPERTY(CoreClient *core READ core CONSTANT)
     Q_PROPERTY(Updater *updater READ updater CONSTANT)
+    Q_PROPERTY(Promo *promo READ promo CONSTANT)
     Q_PROPERTY(AppLog *log READ log CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(bool isAdmin READ isAdmin CONSTANT)
@@ -73,6 +75,7 @@ public:
     ServiceManager *service() const { return m_service.get(); }
     CoreClient *core() const { return m_core.get(); }
     Updater *updater() const { return m_updater.get(); }
+    Promo *promo() const { return m_promo.get(); }
     AppLog *log() const { return &AppLog::instance(); }
     QString version() const { return QStringLiteral(LIMCORE_VERSION); }
     bool isAdmin() const;
@@ -258,6 +261,7 @@ private:
     std::unique_ptr<ConnectionManager> m_connection;
     std::unique_ptr<Pinger> m_pinger;
     std::unique_ptr<Updater> m_updater;
+    std::unique_ptr<Promo> m_promo;
     std::unique_ptr<ServerListModel> m_servers;
     DeviceIdentity m_realDevice;
 

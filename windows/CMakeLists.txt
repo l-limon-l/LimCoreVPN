@@ -37,6 +37,7 @@ add_library(limcore_logic STATIC
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
+    src/core/Promo.h src/core/Promo.cpp
     src/system/WindowsSystem.h src/system/WindowsSystem.cpp
     src/system/SystemProxy.h src/system/SystemProxy.cpp
     src/system/SingleInstance.h src/system/SingleInstance.cpp
@@ -119,11 +120,13 @@ qt_add_qml_module(LimCore
         qml/components/LText.qml
         qml/components/AccentText.qml
         qml/components/BackgroundFill.qml
+        qml/components/PromoBadge.qml
         qml/components/ColorChip.qml
         qml/components/ColorPickerDialog.qml
         qml/screens/NavigationRail.qml
         qml/screens/ServersScreen.qml
         qml/screens/ServerList.qml
+        qml/screens/PromoRow.qml
         qml/screens/GroupHeader.qml
         qml/screens/ServerRow.qml
         qml/screens/ConnectionPanel.qml

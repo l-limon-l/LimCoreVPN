@@ -10,6 +10,7 @@ limcore_test(tst_subscriptions)
 limcore_test(tst_configbuilder)
 limcore_test(tst_routing)
 limcore_test(tst_connection)
+limcore_test(tst_promo)
 
 # The core client against the real limcore-core.exe (built by the limcore_core target).
 limcore_test(tst_coreclient)

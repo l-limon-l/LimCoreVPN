@@ -93,11 +93,16 @@ Page {
         }
     }
     Item { width: 1; height: 12 }
+    PromoRow {
+        id: promo
+        width: parent.width - 8
+    }
+    Item { width: 1; height: promo.visible ? 12 : 0 }
 
     Item {
         width: parent.width
         // Ends short of the panel's edge, so the cards scroll out above its rounded bottom.
-        height: parent.height - tools.height - 12 - 14
+        height: parent.height - tools.height - 12 - 14 - (promo.visible ? promo.height + 12 : 0)
 
         // The list's edges are rounded like the cards, so a card scrolling out of view is
         // cut along a curve, not a straight line.
