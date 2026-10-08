@@ -73,8 +73,7 @@ QString serviceInstallDir()
 {
     QFile unit(QStringLiteral("/etc/systemd/system/limcore.service"));
     if (!unit.open(QIODevice::ReadOnly)) return {};
-    for (const QByteArray &line : unit.readAll().split('
-')) {
+    for (const QByteArray &line : unit.readAll().split('\n')) {
         const QByteArray trimmed = line.trimmed();
         if (trimmed.startsWith("ExecStart=")) return QFileInfo(QString::fromUtf8(trimmed.mid(10)).section(QLatin1Char(' '), 0, 0)).absolutePath();
     }

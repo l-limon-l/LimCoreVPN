@@ -112,8 +112,8 @@ void Updater::install()
         if (!QFile::rename(target, target + QStringLiteral(".old")) || !part.rename(target))
             return setState(QStringLiteral("failed"), QStringLiteral("can't replace ") + target);
         QFile::remove(target + QStringLiteral(".old"));
-        QFile version(QFileInfo(target).absolutePath() + QStringLiteral("/version"));
-        if (version.open(QIODevice::WriteOnly | QIODevice::Truncate)) version.write(this->version().toUtf8());
+        QFile versionFile(QFileInfo(target).absolutePath() + QStringLiteral("/version"));
+        if (versionFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) versionFile.write(version().toUtf8());
         AppLog::i(QStringLiteral("update %1 installed, restarting").arg(this->version()), AppLog::Tag::Init);
         // Started once this one has quit (it holds the single-instance socket), without the
         // AppImage's variables of this run.
