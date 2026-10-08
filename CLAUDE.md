@@ -68,10 +68,13 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     the server's). Apps that look Russian (RuStore, Cyrillic name, ru.*) are offered to the user
     and, only with consent, their package/name/installer go to a Google Form
     (`Libcore.postForm`, through the core) — nothing else is collected.
-  - Promo card (`data/Promo`, `ui/PromoBadge`): a link above the servers on the home screen that
-    users can't hide, switched by `promo.txt` in the releases repo (`ad_show: 1|0`, optional
-    `ad_url:`, `ad_title:`); the badge follows the host (Telegram, Instagram, WhatsApp, VK,
-    YouTube, else a globe).
+  - Promo cards (`data/Promo`, `ui/PromoBadge`): links above the servers on the home screen that
+    users can't hide, from `promo.json` in the public repo github.com/l-limon-l/LimCore-Promo,
+    shared with the Windows app (format in `docs/promo-repo/README.md`, the repo's README):
+    cards with per-language title/subtitle, an icon (repo file, https URL or a built-in mark),
+    badge colors, platforms. One card spans the list, several scroll sideways. Icons are cached
+    in filesDir/promo; without one the badge follows the host (Telegram, Instagram, WhatsApp,
+    VK, YouTube, else a globe).
   - Server flags (`ui/Flags.kt`): a leading 🇫🇮 in a name is drawn as a rounded square from
     `assets/flags/<code>.webp` (flag-icons 1x1, pre-rendered at 96px), not with the emoji font.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app

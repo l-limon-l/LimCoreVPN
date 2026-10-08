@@ -43,6 +43,17 @@ enum class PromoKind(val title: Int) {
     ;
 
     companion object {
+        /** A built-in mark named in promo.json ([com.limcore.vpn.data.PromoMark]). */
+        fun named(name: String): PromoKind? = when (name) {
+            "telegram" -> TELEGRAM
+            "instagram" -> INSTAGRAM
+            "whatsapp" -> WHATSAPP
+            "vk" -> VK
+            "youtube" -> YOUTUBE
+            "globe" -> WEBSITE
+            else -> null
+        }
+
         fun of(url: String): PromoKind {
             val host = runCatching { URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.").orEmpty()
             fun on(vararg domains: String) = domains.any { host == it || host.endsWith(".$it") }
@@ -58,13 +69,16 @@ enum class PromoKind(val title: Int) {
     }
 }
 
-/** A round badge in the service's own colors with its white mark; a globe for other sites. */
+/**
+ * A round badge in the service's own colors with its white mark; a globe for other sites.
+ * [fill] replaces the service's colors.
+ */
 @Composable
-fun PromoBadge(kind: PromoKind, size: Dp = 40.dp) {
+fun PromoBadge(kind: PromoKind, size: Dp = 40.dp, fill: Brush? = null) {
     val accent = LocalGradients.current.accent
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val background = when (kind) {
+    val background = fill ?: when (kind) {
         PromoKind.TELEGRAM -> Brush.verticalGradient(listOf(Color(0xFF2AABEE), Color(0xFF229ED9)))
         PromoKind.INSTAGRAM -> Brush.linearGradient(
             listOf(Color(0xFFFEDA77), Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF), Color(0xFF515BD4)),
@@ -86,7 +100,7 @@ fun PromoBadge(kind: PromoKind, size: Dp = 40.dp) {
         if (kind == PromoKind.VK) {
             Text("VK", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.36f).sp, letterSpacing = 0.sp)
         } else {
-            val mark = if (kind == PromoKind.WEBSITE) onPrimary else Color.White
+            val mark = if (kind == PromoKind.WEBSITE && fill == null) onPrimary else Color.White
             Canvas(Modifier.fillMaxSize()) {
                 // Marks are drawn in a 24×24 box, like the icons.
                 withTransform({ scale(this.size.width / 24f, this.size.height / 24f, pivot = Offset.Zero) }) {
