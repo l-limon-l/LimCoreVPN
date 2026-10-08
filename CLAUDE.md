@@ -76,7 +76,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     cards with per-language title/subtitle, an icon (repo file, https URL or a built-in mark),
     badge colors, platforms. One card spans the list, several scroll sideways. Icons are cached
     in filesDir/promo; without one the badge follows the host (Telegram, Instagram, WhatsApp,
-    VK, YouTube, else a globe).
+    VK, YouTube, else a globe). Those logos are files, not drawings: `res/drawable/promo_<name>.xml`
+    (badge) and `promo_<name>_mark.xml` (white logo for a promo.json background), the same as
+    `windows/resources/promo/*.svg`, made from Telegram's logo kit and Simple Icons (CC0).
   - Server flags (`ui/Flags.kt`): a leading 🇫🇮 in a name is drawn as a rounded square from
     `assets/flags/<code>.webp` (flag-icons 1x1, pre-rendered at 96px), not with the emoji font.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
