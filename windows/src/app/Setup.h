@@ -17,7 +17,8 @@ namespace limcore {
  * Inno Setup script did: closes a running LimCore, removes what the old installers left, makes
  * the shortcuts, registers limcore:// and the "Apps" entry (under Inno's AppId, so it replaces
  * it), installs the service and starts LimCore as the user (not as administrator).
- * QML sees it as App (Theme reads the user's palette and language through it) and as Setup.
+ * QML sees it as App (Theme reads the language through it; the colours stay the plain dark or
+ * light theme) and as Setup.
  */
 class Setup : public QObject
 {
