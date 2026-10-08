@@ -53,7 +53,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     github.com/l-limon-l/LimCore-Android (APKs are plain files there), picks the APK for the
     device's ABI (through the running core first, `Libcore.download`, since the app bypasses
     the tunnel and GitHub may be reachable only via the VPN), checks SHA-256 and installs through `PackageInstaller` (`UpdateInstallReceiver`
-    shows the system confirmation). Publish with `tools/publish-release.sh` after bumping
+    shows the system confirmation). Like Windows, a new version installs by itself (on start, hourly
+    while the app is on screen, or by hand); a connection that was up comes back after the update
+    (`reconnectAfterUpdate` → `BootReceiver` on MY_PACKAGE_REPLACED). Publish with `tools/publish-release.sh` after bumping
     versionCode/versionName. Releases are signed with `signing/limcore.keystore` (committed here,
     this repo is private; never copy it to the public repo): a different key breaks updates.
   - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`
