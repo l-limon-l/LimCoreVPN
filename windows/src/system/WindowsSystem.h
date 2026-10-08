@@ -43,6 +43,14 @@ void deleteValue(const QString &key, const QString &name);
 QString appImage();
 /** Where the installer puts the AppImage: ~/.local/share/LimCore/LimCore.AppImage. */
 QString installedAppImage();
+/**
+ * "deb" or "rpm" when the system's package manager installed LimCore (/usr/lib/limcore, the
+ * file share/limcore/package names the kind), else empty. Such a LimCore has no installer
+ * window and is updated with a new package, not by swapping the AppImage.
+ */
+QString systemPackage();
+/** What menu entries, autostart and Steam start: the installed AppImage or /usr/bin/limcore. */
+QString launcher();
 /** The menu entry it writes: ~/.local/share/applications/limcore.desktop. */
 QString desktopEntryPath();
 /** Writes the menu entry (and limcore:// links) for [appImage]; the icon goes next to it. */

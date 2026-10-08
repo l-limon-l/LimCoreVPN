@@ -10,7 +10,12 @@ import "../Format.js" as Format
 Window {
     id: menu
     signal openApp()
+    // On X11 (and XWayland) the window manager leaves it alone: KWin placed a new window where it
+    // liked (over the main window, its transient parent) whatever position was asked.
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+        | (Qt.platform.pluginName === "xcb" ? Qt.X11BypassWindowManagerHint : 0)
+    // Its own window, not a dialog of the main one (window managers put those over their parent).
+    transientParent: null
     color: "transparent"
     width: 300
     height: 200
@@ -36,6 +41,8 @@ Window {
     }
 
     property point anchor
+    /** The tray is in a panel at the top of the screen (GNOME, a top panel): the menu opens downwards. */
+    property bool downwards: false
     // Above and to the left of the cursor (the tray is usually at the bottom right), always
     // inside the work area, so it never hangs over the taskbar or off the screen.
     // The window keeps one size while it's open and only the card inside changes: resizing a
@@ -44,8 +51,10 @@ Window {
     function place() {
         const area = Tray.workArea(anchor)
         const h = Math.min(640, area.height)
+        downwards = anchor.y < area.y + area.height / 3
         const left = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
-        const top = Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
+        const top = downwards ? Math.max(area.y, Math.min(anchor.y + 4, area.y + area.height - h))
+                              : Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
         Tray.setGeometry(menu, Qt.rect(left, top, width, h))
     }
     // Closing: the card is cleared first and the window hides a frame later, so the next opening
@@ -111,7 +120,7 @@ Window {
         x: 6
         // Sits at the bottom of the window (the menu grows up from the tray) and eases to its new
         // height; what doesn't fit yet is clipped.
-        y: menu.height - height - 6
+        y: menu.downwards ? 6 : menu.height - height - 6
         width: parent.width - 12
         readonly property real wanted: column.implicitHeight + 20
         height: wanted
@@ -123,14 +132,14 @@ Window {
         radius: 12
         color: Qt.tint(Theme.surfaceContainerHigh, Theme.alpha(Theme.surfaceContainerLow, 0.5))
         border.color: Theme.outlineVariant
-        transformOrigin: Item.BottomRight
+        transformOrigin: menu.downwards ? Item.TopRight : Item.BottomRight
 
         // Pinned to the bottom of the card: while the card eases to a new height the top edge moves
         // and what is near the tray stays put (no empty band under the last row).
         Column {
             id: column
             x: 10
-            y: card.height - implicitHeight - 10
+            y: menu.downwards ? 10 : card.height - implicitHeight - 10
             width: parent.width - 20
             spacing: 0
 

@@ -11,7 +11,8 @@ namespace limcore {
  * LimCore-Android: reads update.json (version, date, notes, file, size, sha256), downloads the
  * installer, checks its SHA-256 and runs it silently (Inno Setup closes and restarts the app).
  * On Linux (github.com/l-limon-l/LimCore-Linux) the new AppImage takes the installed one's place
- * and is started once this app has quit.
+ * and is started once this app has quit; a LimCore installed as a .deb or .rpm downloads its
+ * package (update.json's "packages") and installs it through pkexec.
  */
 class Updater : public QObject {
     Q_OBJECT
@@ -44,6 +45,10 @@ public:
     /** Downloads, checks and starts the installer; quitRequested follows when it runs. */
     Q_INVOKABLE void install();
 
+    /** Whether a found version may be installed without a click (not when it would ask for a
+     *  password nobody can type, or one the user already refused for this version). */
+    bool installsByItself() const;
+
     /** "1.2.10" > "1.2.9". */
     static bool newer(const QString &candidate, const QString &current);
 
@@ -54,6 +59,12 @@ signals:
 private:
     void fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done);
     void setState(const QString &state, const QString &error = {});
+    /** What to download: file, size, sha256 (the AppImage or installer, or this system's package). */
+    QVariantMap asset() const;
+#ifndef Q_OS_WIN
+    void installPackage(const QString &path);
+    QString m_refused;
+#endif
 
     QNetworkAccessManager m_network;
     QString m_state = QStringLiteral("idle");

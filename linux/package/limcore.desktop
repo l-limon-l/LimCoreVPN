@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=LimCore
+GenericName=VPN
+GenericName[ru]=VPN
+Comment=Xray VPN client
+Comment[ru]=VPN-клиент на Xray
+Exec=/usr/bin/limcore %u
+Icon=limcore
+Terminal=false
+Categories=Network;
+Keywords=vpn;proxy;xray;vless;
+MimeType=x-scheme-handler/limcore;
+StartupWMClass=limcore

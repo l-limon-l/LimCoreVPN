@@ -1,7 +1,7 @@
 name: Linux
 
-# The Linux app (branch linux): unit tests and the AppImage, built on Ubuntu 22.04 so it runs on
-# anything with glibc 2.35 or newer (SteamOS, Arch, Fedora, Ubuntu 22.04+…).
+# The Linux app (branch linux): unit tests, the AppImage and the .deb/.rpm packages, built on
+# Ubuntu 22.04 so they run on anything with glibc 2.35 or newer (SteamOS, Arch, Fedora, Ubuntu 22.04+…).
 on:
   push:
     branches: [linux]
@@ -58,6 +58,18 @@ jobs:
         with:
           name: LimCore-AppImage
           path: linux/build/LimCore-*.AppImage
+          if-no-files-found: error
+
+      # The same AppDir as a .deb and an .rpm (linux/packages.sh, nfpm).
+      - name: Packages
+        run: linux/packages.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LimCore-packages
+          path: |
+            linux/build/LimCore-*.deb
+            linux/build/LimCore-*.rpm
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
