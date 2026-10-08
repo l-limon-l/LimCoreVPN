@@ -1,6 +1,7 @@
 package com.limcore.vpn.data
 
 import android.content.Context
+import android.os.SystemClock
 import com.limcore.vpn.vpn.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +64,15 @@ class Promo(private val context: Context, private val updater: AppUpdater) {
     /** The cards to show; empty while switched off. */
     val cards: StateFlow<List<PromoCard>> = _cards.asStateFlow()
 
+    @Volatile private var lastRefresh = 0L
+
+    /** [refresh] unless one ran less than [maxAgeMs] ago (on every return to the app, so it stays cheap). */
+    suspend fun refreshIfStale(maxAgeMs: Long) {
+        if (lastRefresh == 0L || SystemClock.elapsedRealtime() - lastRefresh >= maxAgeMs) refresh()
+    }
+
     suspend fun refresh() = withContext(Dispatchers.IO) {
+        lastRefresh = SystemClock.elapsedRealtime()
         runCatching {
             dir.mkdirs()
             val fetched = File(context.cacheDir, "promo.json")
