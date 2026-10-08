@@ -1,5 +1,13 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -104,7 +112,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
-import com.limcore.vpn.data.PromoLink
+import com.limcore.vpn.data.PromoCard
+import com.limcore.vpn.data.forLanguage
 import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.LocalGradients
@@ -154,8 +163,8 @@ private val LocalPingAsIcon = staticCompositionLocalOf { false }
 @Composable
 fun HomeScreen(
     status: VpnStatus,
-    /** The friend's link promoted above the servers; null while switched off remotely. */
-    promo: PromoLink?,
+    /** Links promoted above the servers (promo.json); empty while switched off remotely. */
+    promo: List<PromoCard>,
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
@@ -203,7 +212,7 @@ fun HomeScreen(
             val listState = rememberLazyListState()
             // The card arrives after the list is shown; the list keeps its first item in place,
             // which would leave the card above the top edge.
-            val promoCard = promo != null
+            val promoCard = promo.isNotEmpty()
             LaunchedEffect(promoCard) {
                 if (promoCard && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
             }
@@ -217,8 +226,8 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (promo != null) {
-                        item(key = "promo") { PromoCard(promo, Modifier.animateItem()) }
+                    if (promo.isNotEmpty()) {
+                        item(key = "promo") { PromoRow(promo, Modifier.animateItem()) }
                     }
                     if (groups.isEmpty()) {
                         item { EmptyState(actions) }
@@ -304,26 +313,66 @@ private fun MenuItem(icon: ImageVector, text: Int, onClick: () -> Unit) {
     )
 }
 
-/** The friend's link above the servers with the badge of its service, opened on tap. */
+/**
+ * The promoted links above the servers: one card across the list, several in a row that
+ * scrolls sideways (edge to edge, the next card peeking out).
+ */
 @Composable
-private fun PromoCard(promo: PromoLink, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val uriHandler = LocalUriHandler.current
-    val kind = remember(promo.url) { PromoKind.of(promo.url) }
-    Row(
+private fun PromoRow(cards: List<PromoCard>, modifier: Modifier) {
+    if (cards.size == 1) {
+        PromoCardView(cards.single(), modifier.fillMaxWidth())
+        return
+    }
+    LazyRow(
         modifier
             .fillMaxWidth()
+            .layout { measurable, constraints ->
+                // Out over the list's side padding, so cards scroll in from the screen's edges.
+                val extra = 24.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra),
+                )
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            },
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(cards.size) { i -> PromoCardView(cards[i], Modifier.fillParentMaxWidth(0.82f)) }
+    }
+}
+
+/** One promoted link with its picture or the badge of its service, opened on tap. */
+@Composable
+private fun PromoCardView(card: PromoCard, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+    val language = LocalConfiguration.current.locales[0].language
+    val kind = remember(card.url, card.icon) { card.icon?.let(PromoKind::named) ?: PromoKind.of(card.url) }
+    val picture = remember(card.iconFile) {
+        card.iconFile?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() }
+    }
+    Row(
+        modifier
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surfaceContainer)
-            .clickable { runCatching { uriHandler.openUri(promo.url) } }
+            .clickable { runCatching { uriHandler.openUri(card.url) } }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PromoBadge(kind)
+        if (picture != null) {
+            Image(picture, null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        } else {
+            val fill = when (card.colors.size) {
+                0 -> null
+                1 -> SolidColor(Color(card.colors[0]))
+                else -> Brush.verticalGradient(card.colors.map { Color(it) })
+            }
+            PromoBadge(kind, fill = fill)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                promo.title ?: stringResource(kind.title),
+                card.title.forLanguage(language) ?: stringResource(kind.title),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
@@ -331,7 +380,7 @@ private fun PromoCard(promo: PromoLink, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                promo.url.removePrefix("https://").removeSuffix("/"),
+                card.subtitle.forLanguage(language) ?: card.url.removePrefix("https://").removeSuffix("/"),
                 fontSize = 12.sp,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,

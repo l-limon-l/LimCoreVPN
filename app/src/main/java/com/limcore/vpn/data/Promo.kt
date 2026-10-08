@@ -1,75 +1,181 @@
 package com.limcore.vpn.data
 
 import android.content.Context
-import androidx.core.content.edit
 import com.limcore.vpn.vpn.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.io.File
-
-/** The promoted link and its own title (null = the default one for the kind of link). */
-data class PromoLink(val url: String, val title: String?)
+import java.security.MessageDigest
 
 /**
- * A link (a friend's channel) promoted by a card above the servers on the home screen; users can't
- * hide it, it is switched remotely by `promo.txt` in the releases repository, `key: value` lines:
+ * One promoted link. Texts are by language ("ru", "en", "" for any); [icon] is a built-in mark
+ * ([PromoMark] name) or null when [iconFile] holds a downloaded picture, or neither (the mark
+ * follows the link's host).
+ */
+data class PromoCard(
+    val url: String,
+    val title: Map<String, String>,
+    val subtitle: Map<String, String>,
+    val icon: String?,
+    val iconFile: File?,
+    /** Badge background behind a built-in mark: one color or a gradient (ARGB). */
+    val colors: List<Int>,
+)
+
+/** Text in [language], else English, else whatever there is. */
+fun Map<String, String>.forLanguage(language: String): String? =
+    this[language] ?: this[""] ?: this["en"] ?: values.firstOrNull()
+
+/**
+ * Cards above the servers on the home screen, a row users can't hide, set remotely by
+ * `promo.json` in github.com/l-limon-l/LimCore-Promo, which the Windows app reads too:
  *
- *     ad_show: 1                      1 shows it, 0 hides it
- *     ad_url: https://t.me/channel    optional: Telegram, Instagram, WhatsApp, VK, YouTube or a site
- *     ad_title: Our channel           optional, the card's title
+ *     {"show": true, "cards": [{
+ *         "url": "https://t.me/channel",
+ *         "title": {"ru": "Наш канал", "en": "Our channel"},   (or one string; optional)
+ *         "subtitle": "t.me/channel",                           (optional, the link by default)
+ *         "icon": "icons/channel.png",                          (a file of the repo, an https URL,
+ *                                                               or telegram, instagram, whatsapp,
+ *                                                               vk, youtube, globe; optional)
+ *         "color": "#229ED9",                                   (or ["#2AABEE", "#229ED9"]; optional)
+ *         "platforms": ["android", "windows"],                  (optional, all by default)
+ *         "show": true                                          (optional)
+ *     }]}
  *
- * The last fetched values are kept; until the first fetch nothing is shown.
+ * The last fetched file and its pictures are kept; until the first fetch nothing is shown.
  */
 class Promo(private val context: Context, private val updater: AppUpdater) {
-    private val prefs = context.getSharedPreferences("promo", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(read())
-    /** The link while the promo is on, else null. */
-    val state: StateFlow<PromoLink?> = _state.asStateFlow()
+    private val dir = File(context.filesDir, "promo")
+    private val stored = File(dir, "promo.json")
+    private val _cards = MutableStateFlow(load())
+
+    /** The cards to show; empty while switched off. */
+    val cards: StateFlow<List<PromoCard>> = _cards.asStateFlow()
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, REMOTE_PATH)
         runCatching {
-            updater.fetch(REMOTE_PATH, file, TIMEOUT_MS) {}
-            val values = parse(file.readText())
-            val show = values["adshow"]?.trim() == "1"
-            val url = values["adurl"]?.takeIf { it.startsWith("https://") } ?: DEFAULT_URL
-            val title = values["adtitle"]?.takeIf { it.isNotEmpty() }
-            prefs.edit {
-                putBoolean(KEY_SHOW, show)
-                putString(KEY_URL, url)
-                putString(KEY_TITLE, title)
+            dir.mkdirs()
+            val fetched = File(context.cacheDir, "promo.json")
+            updater.fetch(REMOTE_PATH, fetched, TIMEOUT_MS, BASES) {}
+            val cards = parse(fetched.readText())
+            // Pictures first, so the cards don't show up without them; one that fails leaves its
+            // card with the mark of the link's host.
+            cards.forEach { card ->
+                val file = card.iconFile?.takeUnless { it.exists() } ?: return@forEach
+                runCatching { download(card.iconSource!!, file) }.onFailure { AppLog.e("promo icon ${card.iconSource}", it) }
             }
-            _state.value = read()
-            AppLog.i("promo: ${if (show) "shown" else "hidden"}")
-        }.onFailure { AppLog.e("promo flag not updated", it) }
+            fetched.copyTo(stored, overwrite = true)
+            val keep = cards.mapNotNull { it.iconFile?.name }.toSet() + stored.name
+            dir.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
+            _cards.value = load()
+            AppLog.i("promo: ${_cards.value.size} cards")
+        }.onFailure { AppLog.e("promo not updated", it) }
     }
 
-    private fun read(): PromoLink? =
-        if (prefs.getBoolean(KEY_SHOW, false)) {
-            PromoLink(prefs.getString(KEY_URL, null) ?: DEFAULT_URL, prefs.getString(KEY_TITLE, null))
+    private suspend fun download(source: String, file: File) {
+        val part = File(dir, file.name + ".part")
+        if (source.startsWith("https://")) {
+            updater.fetch(source, part, TIMEOUT_MS, listOf("")) {}
         } else {
-            null
+            updater.fetch(source.removePrefix("/"), part, TIMEOUT_MS, BASES) {}
         }
+        check(part.renameTo(file)) { "promo icon not saved" }
+    }
+
+    private fun load(): List<PromoCard> = runCatching {
+        parse(stored.readText()).map { it.card.copy(iconFile = it.card.iconFile?.takeIf(File::exists)) }
+    }.getOrDefault(emptyList())
+
+    /** A card with where its picture comes from. */
+    private class Parsed(val card: PromoCard, val iconSource: String?) {
+        val iconFile get() = card.iconFile
+    }
+
+    private fun parse(text: String): List<Parsed> {
+        val root = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
+        if (root.bool("show") == false) return emptyList()
+        val list = (root["cards"] as? JsonArray).orEmpty()
+        return list.mapNotNull { element ->
+            val card = element as? JsonObject ?: return@mapNotNull null
+            if (card.bool("show") == false) return@mapNotNull null
+            val platforms = (card["platforms"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.lowercase() }
+            if (platforms != null && PLATFORM !in platforms) return@mapNotNull null
+            val url = card.string("url")?.takeIf { it.startsWith("https://") || it.startsWith("tg://") } ?: return@mapNotNull null
+            val icon = card.string("icon")?.trim()?.takeIf { it.isNotEmpty() }
+            val mark = icon?.lowercase()?.takeIf { it in PromoMark.NAMES }
+            val source = icon?.takeIf { mark == null }
+            Parsed(
+                PromoCard(
+                    url = url,
+                    title = texts(card["title"]),
+                    subtitle = texts(card["subtitle"]),
+                    icon = mark,
+                    iconFile = source?.let { File(dir, "icon-" + sha1(it)) },
+                    colors = colors(card["color"]),
+                ),
+                source,
+            )
+        }
+    }
+
+    private fun texts(element: JsonElement?): Map<String, String> = when (element) {
+        is JsonPrimitive -> element.contentOrNull?.takeIf { it.isNotBlank() }?.let { mapOf("" to it) }.orEmpty()
+        is JsonObject -> element.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { k.lowercase() to it } }.toMap()
+        else -> emptyMap()
+    }
+
+    private fun colors(element: JsonElement?): List<Int> {
+        val values = when (element) {
+            is JsonPrimitive -> listOfNotNull(element.contentOrNull)
+            is JsonArray -> element.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            else -> emptyList()
+        }
+        return values.mapNotNull(::parseColor)
+    }
 
     companion object {
-        const val DEFAULT_URL = "https://t.me/ShizaVladikaaa"
-        private const val REMOTE_PATH = "promo.txt"
+        const val REPOSITORY = "l-limon-l/LimCore-Promo"
+        private const val PLATFORM = "android"
+        private const val REMOTE_PATH = "promo.json"
         private const val TIMEOUT_MS = 20_000
-        private const val KEY_SHOW = "show"
-        private const val KEY_URL = "url"
-        private const val KEY_TITLE = "title"
+        private val BASES = listOf(
+            "https://raw.githubusercontent.com/$REPOSITORY/main/",
+            "https://github.com/$REPOSITORY/raw/main/",
+        )
+        private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-        /** `key: value` lines; keys lose case, spaces, '_' and '-' ("ad_show", "Add show" → "adshow"/"addshow"). */
-        fun parse(text: String): Map<String, String> = text.lineSequence()
-            .mapNotNull { line ->
-                val i = line.indexOfAny(charArrayOf(':', '='))
-                if (i <= 0) return@mapNotNull null
-                val key = line.substring(0, i).lowercase().filter { it.isLetterOrDigit() }.replace("addshow", "adshow")
-                key to line.substring(i + 1).trim()
+        private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+        private fun JsonObject.bool(key: String) = (this[key] as? JsonPrimitive)?.let { it.booleanOrNull ?: it.intOrNull?.let { n -> n != 0 } }
+
+        /** #RGB, #RRGGBB or #AARRGGBB. */
+        fun parseColor(text: String): Int? {
+            val hex = text.trim().removePrefix("#")
+            val full = when (hex.length) {
+                3 -> "FF" + hex.map { "$it$it" }.joinToString("")
+                6 -> "FF$hex"
+                8 -> hex
+                else -> return null
             }
-            .toMap()
+            return full.toLongOrNull(16)?.toInt()
+        }
+
+        private fun sha1(text: String) =
+            MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
     }
+}
+
+/** Built-in badge marks a card can name instead of a picture. */
+object PromoMark {
+    val NAMES = setOf("telegram", "instagram", "whatsapp", "vk", "youtube", "globe")
 }

@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
             app.russianApps.refresh()
             ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
-        // Whether the channel promo is switched on (promo.txt in the releases repository).
+        // The promo cards (promo.json in the LimCore-Promo repository).
         LaunchedEffect(Unit) { app.promo.refresh() }
         val dialogScope = rememberCoroutineScope()
         val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
@@ -450,7 +450,7 @@ class MainActivity : ComponentActivity() {
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
         }
 
-        val promo by app.promo.state.collectAsStateWithLifecycle()
+        val promo by app.promo.cards.collectAsStateWithLifecycle()
         HomeScreen(
             status = status,
             promo = promo,
