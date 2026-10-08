@@ -330,6 +330,7 @@ private slots:
             return manager.traffic().value(QStringLiteral("proxyUpTotal")).toLongLong() + manager.traffic().value(QStringLiteral("proxyDownTotal")).toLongLong();
         };
 
+#ifdef Q_OS_WIN
         // System proxy: WinINet points at the core's HTTP inbound; restored on disconnect.
         const QString internet = QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
         const int proxyBefore = WindowsSystem::readInt(false, internet, QStringLiteral("ProxyEnable")).value_or(0);
@@ -345,6 +346,7 @@ private slots:
         disconnect();
         QCOMPARE(WindowsSystem::readInt(false, internet, QStringLiteral("ProxyEnable")).value_or(0), proxyBefore);
         QVERIFY(!SystemProxy::hasStaleBackup());
+#endif
 
         // TUN through the service: every app's traffic, no proxy settings needed.
         std::optional<bool> reachable;
