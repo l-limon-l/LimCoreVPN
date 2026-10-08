@@ -178,6 +178,10 @@ Setup::Setup(const QStringList &args, QObject *parent)
     m_verySilent = args.contains(QStringLiteral("--verysilent"));
     m_silent = m_verySilent || args.contains(QStringLiteral("--silent"));
     Lang::setRussian(Lang::russianFor(m_settings->text(QStringLiteral("language"))));
+    // The installer keeps to the plain dark or light theme, as Windows has it: none of the user's
+    // palette or gradients. Only in memory; settings.json stays as it is (it's never saved here).
+    m_settings->insert(QStringLiteral("theme"), QStringLiteral("SYSTEM"));
+    m_settings->insert(QStringLiteral("theme_colors"), QString());
 
     // Where LimCore is already (Inno kept it as "Inno Setup: App Path") and what was chosen then.
     m_installedVersion = readString(HKEY_LOCAL_MACHINE, kUninstallKey, L"DisplayVersion");

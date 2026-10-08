@@ -4,9 +4,9 @@ import QtQuick.Shapes
 import QtQuick.Window
 import LimCore
 
-// The installer (LimCore.exe --setup, src/app/Setup.cpp) in the app's look: the user's palette,
-// its rows, switches and buttons. Motion in the manner of Apple's: soft springs and long
-// ease-outs, text that cross-fades instead of jumping, nothing appearing or vanishing at once.
+// The installer (LimCore.exe --setup, src/app/Setup.cpp) in the app's look, plain dark or light
+// as Windows is (no palette, no gradients): its rows, switches and buttons. Motion in the manner
+// of Apple's: soft springs and long ease-outs, text that cross-fades instead of jumping, nothing appearing or vanishing at once.
 // It takes over from the setup stub's stand-in window, which drew the logo and a filled bar at
 // the same spots (kLogoTop, kBarTop… in setup/SetupStub.cpp): the bar fades, the rest arrives.
 // Installing, the logo becomes the power button's disc with the orb inside and a ring that
