@@ -147,11 +147,23 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   Installer: `windows\package.ps1` (Release build, windeployqt, MSVC runtime, resources\ → Inno
   Setup `windows/installer/limcore.iss`) → `windows/build/installer/LimCore-Setup-<ver>.exe`. Same
   AppId as the Compose installer, so it updates that install in place (its Java image is deleted).
+  Needs Inno Setup 6.7+: the wizard follows the Windows theme (`WizardStyle=modern dynamic windows11`)
+  on the app's panel colours, with pictures from `windows/installer/make_images.py` (Pillow).
+  Promo cards (`core/Promo`, `screens/PromoRow`, `components/PromoBadge`): promo.json from the public
+  repo github.com/l-limon-l/LimCore-Promo, shared with Android (format: the android branch's
+  `docs/promo-repo/README.md`), cached in `%APPDATA%\LimCore\promo`, shown above the server list.
+  Background gradients are `components/BackgroundFill` (a Shape along the palette's
+  `backgroundAngle`); `components/Page` masks scrolling content with the cards' rounded corners.
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via
   the `xray.tun.fd` env). Traffic stats come from the `tun-in` inbound counters. Host names
   are resolved by Android's resolver (Go's cgo resolver) — don't override net.DefaultResolver.
+  `failover.go`: while traffic flows, a watchdog checks the server each balancer uses every 15 s and,
+  after two failed checks (or when the balancer has no live choice and sits on its fallback), probes
+  all members and pins the fastest live one with the balancer override; Xray's own observatories
+  notice dead servers far too slowly (and leastLoad with a low tolerance drops every server on a
+  network blip, leaving the default outbound).
 - `native/hev-socks5-tunnel/` — git submodule (pinned release tag), built by AGP's ndkBuild
   with `PKGNAME/CLSNAME` pointing at `com.limcore.vpn.tunnel.HevTunnel`. Clone with
   `--recurse-submodules` (or `git submodule update --init --recursive`).
