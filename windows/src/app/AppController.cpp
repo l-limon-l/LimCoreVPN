@@ -247,6 +247,25 @@ void AppController::quit()
     emit quitRequested();
 }
 
+void AppController::exitApp()
+{
+#ifdef Q_OS_LINUX
+    if (!m_testMode && !gameMode() && m_connection->isUp()) {
+        m_connection->disconnectNow();
+        auto connection = std::make_shared<QMetaObject::Connection>();
+        *connection = connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this, connection] {
+            if (m_connection->state() != ConnectionManager::State::Disconnected) return;
+            QObject::disconnect(*connection);
+            quit();
+        });
+        // Whatever the core does, the app doesn't stay.
+        QTimer::singleShot(8'000, this, &AppController::quit);
+        return;
+    }
+#endif
+    quit();
+}
+
 void AppController::setTestMode(bool on)
 {
     m_testMode = on;

@@ -119,8 +119,9 @@ Page {
     Group {
         visible: Qt.platform.os === "linux"
         SwitchRow {
-            title: Theme.tr("Не отключать VPN при закрытии", "Stay connected when closed")
-            subtitle: Theme.tr("Туннель держит служба LimCore, в том числе в игровом режиме Steam Deck", "The LimCore service keeps the tunnel, in a Steam Deck's Game Mode too")
+            title: Theme.tr("Не отключать VPN без приложения", "Stay connected without the app")
+            subtitle: Theme.tr("При переходе в игровой режим Steam Deck и выходе из сеанса туннель держит служба LimCore. «Выход» отключает VPN",
+                               "Switching a Steam Deck to Game Mode or logging out, the LimCore service keeps the tunnel. Exit disconnects")
             checked: page.s.linux_keep_connected
             onToggled: (v) => page.set("linux_keep_connected", v)
         }

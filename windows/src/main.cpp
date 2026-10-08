@@ -162,6 +162,13 @@ int runSetup(int argc, char *argv[], const QStringList &args)
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_LINUX
+    // A Wayland desktop: windows go through XWayland, where they can be placed (the tray menu
+    // over the panel's corner, the installer in the middle); plain Wayland lets only the
+    // compositor do that. QT_QPA_PLATFORM set by hand wins.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
+        qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);

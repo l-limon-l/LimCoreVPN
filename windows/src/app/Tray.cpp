@@ -33,6 +33,18 @@ void Tray::notify(const QString &title, const QString &text) { m_icon.showMessag
 
 QPoint Tray::cursor() const
 {
+#ifdef Q_OS_LINUX
+    // A tray icon is a D-Bus item there: the panel never says where it was clicked, and under
+    // Wayland the cursor is unknown outside the app's own windows. The tray sits in the panel's
+    // right end, so the menu opens over that corner.
+    {
+        QScreen *screen = QGuiApplication::primaryScreen();
+        const QRect area = workArea(screen->geometry().center());
+        const QRect full = screen->geometry();
+        const bool panelOnTop = area.top() > full.top();
+        return {area.right() - 8, panelOnTop ? area.top() + 8 : area.bottom()};
+    }
+#endif
     if (qEnvironmentVariable("LIMCORE_DEBUG_TRAY_MENU") == QLatin1String("1")) {
         const QRect r = QGuiApplication::primaryScreen()->geometry();
         return {r.right() - 120, r.bottom() - 10};
@@ -44,6 +56,10 @@ QRect Tray::workArea(QPoint at) const
 {
     QScreen *screen = QGuiApplication::screenAt(at);
     if (!screen) screen = QGuiApplication::primaryScreen();
+#ifdef Q_OS_LINUX
+    // Wayland panels reserve no space Qt can see: the bottom panel's height is kept free.
+    if (screen->availableGeometry() == screen->geometry()) return screen->geometry().adjusted(0, 0, 0, -48);
+#endif
     return screen->availableGeometry();
 }
 
