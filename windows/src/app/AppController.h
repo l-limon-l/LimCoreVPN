@@ -270,6 +270,7 @@ private:
     QString m_message;
     QTimer m_messageTimer;
     QTimer m_updateTimer;
+    QTimer m_promoTimer;
     QTimer m_pingSortTimer;
 };
 
