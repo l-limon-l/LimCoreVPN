@@ -63,12 +63,29 @@ qt_add_executable(LimCore WIN32
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
     src/app/SelfTest.h src/app/SelfTest.cpp
+    src/app/Setup.h src/app/Setup.cpp
     resources/limcore.rc
 )
 add_dependencies(LimCore limcore_core)
 target_include_directories(LimCore PRIVATE src src/ui)
 target_link_libraries(LimCore PRIVATE limcore_logic limcore_icons
-    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test dwmapi)
+    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test dwmapi ole32 oleaut32 uuid)
+
+# The installer: the stub that unpacks the app and runs its LimCore.exe --setup (setup/SetupStub.cpp,
+# also Uninstall.exe), and limcore-pack, which appends the app to it (package.ps1). The stub
+# carries its own C runtime: it runs before anything is installed.
+add_executable(limcore_setup_stub WIN32 setup/SetupStub.cpp setup/setup.rc setup/setup.manifest)
+set_target_properties(limcore_setup_stub PROPERTIES OUTPUT_NAME LimCore-Setup-stub MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_compile_definitions(limcore_setup_stub PRIVATE UNICODE _UNICODE NOMINMAX
+    LIMCORE_VERSION_COMMAS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
+    LIMCORE_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(limcore_setup_stub PRIVATE cabinet dwmapi shell32 ole32 advapi32 user32 gdi32)
+# The UAC level comes from setup.manifest alone.
+target_link_options(limcore_setup_stub PRIVATE /MANIFESTUAC:NO)
+add_executable(limcore_pack setup/Pack.cpp)
+set_target_properties(limcore_pack PROPERTIES OUTPUT_NAME limcore-pack)
+target_compile_definitions(limcore_pack PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(limcore_pack PRIVATE cabinet)
 
 file(GLOB flag_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/flags/*.svg)
 file(GLOB promo_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/promo/*.svg)
@@ -159,6 +176,7 @@ qt_add_qml_module(LimCore
         qml/screens/UpdateDialog.qml
         qml/screens/ServerEditorDialog.qml
         qml/screens/TrayMenu.qml
+        qml/setup/SetupWindow.qml
     RESOURCES
         ${flag_files}
         ${promo_files}

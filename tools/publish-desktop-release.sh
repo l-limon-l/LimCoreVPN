@@ -2,7 +2,7 @@
 # Publishes the Windows installer to github.com/l-limon-l/LimCore-Desktop, where the app's
 # updaters (the Qt app's and the older Compose app's) look for it. Bump the version in
 # windows/CMakeLists.txt (project(LimCore VERSION ...)) first. Needs what windows\package.ps1
-# needs (MSVC, Qt 6.8, Go, Inno Setup; see CLAUDE.md). Run from Git Bash.
+# needs (MSVC, Qt 6.8, Go; see CLAUDE.md). Run from Git Bash.
 #
 #   tools/publish-desktop-release.sh <notes-ru.md> <notes-en.md> [path to the LimCore-Desktop clone]
 set -euo pipefail

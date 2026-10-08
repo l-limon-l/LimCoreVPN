@@ -1,0 +1,27 @@
+// The setup stub's icon (id 1, also drawn by its stand-in window) and version.
+#include <winver.h>
+
+1 ICON "../resources/limcore.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION LIMCORE_VERSION_COMMAS
+PRODUCTVERSION LIMCORE_VERSION_COMMAS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "LimCore"
+            VALUE "FileDescription", "LimCore Setup"
+            VALUE "FileVersion", LIMCORE_VERSION_STRING
+            VALUE "ProductName", "LimCore"
+            VALUE "ProductVersion", LIMCORE_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -144,11 +144,17 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   runs whole tasks (CIDR, routing profile, per-app, reset, delete) on a scratch copy of the data
   and fails on any QML warning; actions that leave the app (UAC, browser, quit, clipboard, core)
   are stubbed by `AppController::setTestMode`. `LIMCORE_QUIT_AFTER=<ms>` checks a clean quit.
-  Installer: `windows\package.ps1` (Release build, windeployqt, MSVC runtime, resources\ → Inno
-  Setup `windows/installer/limcore.iss`) → `windows/build/installer/LimCore-Setup-<ver>.exe`. Same
-  AppId as the Compose installer, so it updates that install in place (its Java image is deleted).
-  Needs Inno Setup 6.7+: the wizard follows the Windows theme (`WizardStyle=modern dynamic windows11`)
-  on the app's panel colours, with pictures from `windows/installer/make_images.py` (Pillow).
+  Installer (no Inno Setup): `windows\package.ps1` stages LimCore.exe, Qt (windeployqt), the MSVC
+  runtime, resources\ and `Uninstall.exe`, then `limcore-pack` appends them (LZMS, Windows'
+  Compression API) to the setup stub → `windows/build/installer/LimCore-Setup-<ver>.exe`. The stub
+  (`windows/setup/SetupStub.cpp`, own CRT, requireAdministrator) unpacks into %TEMP% behind a
+  stand-in window and runs `LimCore.exe --setup`: `app/Setup` + `qml/setup/SetupWindow.qml`, the
+  installer in the app's look (user palette, rows, MorphIcon orb → tick). It closes LimCore, copies
+  into Program Files, makes shortcuts, registers limcore:// and the Apps entry under Inno's old AppId
+  (`{6F3E2A41-…}_is1`, so it replaces the Compose/Inno installs), runs `limcore-core.exe -install`
+  and starts LimCore as the user. `/SILENT` (progress only) and `/VERYSILENT` still work for the
+  updaters of older versions. The stub without a payload is `Uninstall.exe`. Keep the window size
+  and logo spot in SetupWindow.qml and SetupStub.cpp (kWidth/kHeight/kLogoTop) equal.
   Promo cards (`core/Promo`, `screens/PromoRow`, `components/PromoBadge`): promo.json from the public
   repo github.com/l-limon-l/LimCore-Promo, shared with Android (format: the android branch's
   `docs/promo-repo/README.md`), cached in `%APPDATA%\LimCore\promo`, shown above the server list.

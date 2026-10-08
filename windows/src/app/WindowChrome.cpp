@@ -17,15 +17,16 @@ int frameThickness(HWND hwnd)
 
 }  // namespace
 
-void WindowChrome::attach(QWindow *window)
+void WindowChrome::attach(QWindow *window, bool resizable)
 {
     m_window = window;
+    m_resizable = resizable;
     HWND hwnd = reinterpret_cast<HWND>(window->winId());
     m_hwnd = hwnd;
     // A frameless Qt window is a popup; the overlapped styles give back resizing, snapping,
     // the min/max animations and the system menu.
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+    SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_POPUP) | (resizable ? WS_OVERLAPPEDWINDOW : WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX));
     // A sliver of DWM frame keeps the shadow (and Windows 11's round corners).
     const MARGINS margins{0, 0, 1, 0};
     DwmExtendFrameIntoClientArea(hwnd, &margins);
@@ -62,7 +63,7 @@ bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message,
         GetClientRect(hwnd, &rc);
         const double dpr = m_window->devicePixelRatio();
         const int frame = frameThickness(hwnd);
-        if (!IsZoomed(hwnd)) {
+        if (m_resizable && !IsZoomed(hwnd)) {
             const bool left = pt.x < frame, right = pt.x >= rc.right - frame;
             const bool top = pt.y < frame, bottom = pt.y >= rc.bottom - frame;
             if (top && left) return *result = HTTOPLEFT, true;
