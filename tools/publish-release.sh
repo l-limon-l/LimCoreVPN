@@ -58,4 +58,7 @@ git -C "$REPO" add -A
 # Commits in the public repo are the owner's, not the assistant's; no releases/tags, files live in apk/.
 git -C "$REPO" commit -m "LimCore $VERSION_NAME"
 git -C "$REPO" push origin HEAD:main
+# The download page (github.com/l-limon-l/LimCore) shows the versions: refresh its README now
+# instead of waiting for its schedule.
+gh workflow run update-readme.yml -R l-limon-l/LimCore >/dev/null 2>&1 || echo "l-limon-l/LimCore README not refreshed (run its workflow by hand)" >&2
 echo "Published $VERSION_NAME ($VERSION_CODE)"
