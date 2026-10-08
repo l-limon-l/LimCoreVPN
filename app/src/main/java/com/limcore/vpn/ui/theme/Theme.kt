@@ -1,5 +1,10 @@
 package com.limcore.vpn.ui.theme
 
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -115,14 +120,14 @@ fun LimCoreTheme(
     val dark = isDarkTheme(mode)
     val palette = colors.palette(dark)
     val scheme = colorScheme(palette, dark)
-    val windowHeight = LocalWindowInfo.current.containerSize.height.toFloat()
+    val window = LocalWindowInfo.current.containerSize
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             // Text and icons outside a Surface/Scaffold would otherwise default to black.
             LocalContentColor provides scheme.onBackground,
             LocalDensity provides Density(density.density, density.fontScale * fontScale),
             LocalPingColors provides pingColors(palette, dark),
-            LocalGradients provides gradients(palette, scheme, dark, windowHeight),
+            LocalGradients provides gradients(palette, scheme, dark, Size(window.width.toFloat(), window.height.toFloat())),
             content = content,
         )
     }
@@ -135,25 +140,37 @@ class Gradients(val accent: Brush?, val background: Brush?)
 val LocalGradients = staticCompositionLocalOf { Gradients(null, null) }
 
 /**
- * The accent runs from primary to tertiary. The background is tinted by the accent at the
- * top and the tertiary color at the bottom; it spans [height] px from y = 0, so every
- * screen root and its top bar draw the same continuous gradient.
+ * The accent runs from primary to tertiary. The background is tinted by the accent where it
+ * starts and the tertiary color where it ends, in the palette's direction; it spans the whole
+ * [window] from its top left corner, so every screen root and its top bar draw the same
+ * continuous gradient.
  */
-fun gradients(palette: ThemePalette, scheme: ColorScheme, dark: Boolean, height: Float): Gradients {
+fun gradients(palette: ThemePalette, scheme: ColorScheme, dark: Boolean, window: Size): Gradients {
     val accent = if (palette.gradientAccent) Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)) else null
-    val background = if (palette.gradientBackground && height > 0f) {
+    val background = if (palette.gradientBackground && window.height > 0f) {
         val amount = if (dark) 0.16f else 0.12f
-        Brush.verticalGradient(
+        val (start, end) = gradientLine(palette.backgroundAngle, window)
+        Brush.linearGradient(
             0f to lerp(scheme.background, scheme.primary, amount),
             0.45f to scheme.background,
             1f to lerp(scheme.background, scheme.tertiary, amount),
-            startY = 0f,
-            endY = height,
+            start = start,
+            end = end,
         )
     } else {
         null
     }
     return Gradients(accent, background)
+}
+
+/** Start and end of a CSS linear-gradient at [degrees] over [box]: corners reach the end colors. */
+fun gradientLine(degrees: Int, box: Size): Pair<Offset, Offset> {
+    val rad = Math.toRadians(degrees.toDouble())
+    val dx = sin(rad).toFloat()
+    val dy = -cos(rad).toFloat()
+    val half = (abs(box.width * dx) + abs(box.height * dy)) / 2f
+    val center = Offset(box.width / 2f, box.height / 2f)
+    return Offset(center.x - dx * half, center.y - dy * half) to Offset(center.x + dx * half, center.y + dy * half)
 }
 
 /** A screen's background: the palette's gradient when it has one. */
