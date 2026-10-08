@@ -182,11 +182,7 @@ ApplicationWindow {
             anchors.fill: parent
             visible: slot.section !== "servers"
             radius: Theme.panelRadius
-            color: Theme.panel
-            BackgroundFill {
-                visible: Theme.backgroundGradient
-                radius: Theme.panelRadius
-            }
+            color: Theme.panelOnWindow
         }
         Loader {
             id: loader

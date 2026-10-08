@@ -13,11 +13,7 @@ Rectangle {
     readonly property bool needsService: error === "needs-service" || error === "service-outdated"
 
     radius: Theme.panelRadius
-    color: Theme.panel
-    BackgroundFill {
-        visible: Theme.backgroundGradient
-        radius: Theme.panelRadius
-    }
+    color: Theme.panelOnWindow
 
     TransportDropdown {
         anchors.top: parent.top

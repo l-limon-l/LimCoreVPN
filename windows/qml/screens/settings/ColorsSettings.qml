@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import LimCore
 import "../../Palette.js" as Palette
 
@@ -80,7 +81,7 @@ Page {
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
                     color: page.scheme.ON_SURFACE
-                    gradient: page.edited.gradientAccent
+                    gradient: page.edited.gradientAccent && mixCard.mix
                     from: page.scheme.PRIMARY
                     to: page.scheme.TERTIARY
                 }
@@ -133,7 +134,7 @@ Page {
                             anchors.fill: parent
                             radius: width / 2
                             rotation: 45
-                            visible: page.edited.gradientAccent
+                            visible: page.edited.gradientAccent && mixCard.mix
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
                                 GradientStop { position: 0; color: page.scheme.PRIMARY }
@@ -315,36 +316,62 @@ Page {
     }
     Item { width: 1; height: 10 }
     Group {
+        // The accent gradient runs to a mix's second color: with one color there's nothing to run to.
         SwitchRow {
+            visible: mixCard.mix
             title: Theme.tr("Градиент акцента", "Accent gradient")
             subtitle: Theme.tr("Кнопка подключения и заголовки разделов", "The connect button and section titles")
             checked: page.edited.gradientAccent
             onToggled: (v) => page.changed({ gradientAccent: v })
         }
-        RowDivider {}
+        RowDivider { visible: mixCard.mix }
         SwitchRow {
             title: Theme.tr("Градиентный фон", "Gradient background")
             checked: page.edited.gradientBackground
             onToggled: (v) => page.changed({ gradientBackground: v })
         }
     }
-    // The background gradient's direction, each swatch shaded that way with an arrow along it.
+    // The background gradient's direction, any angle, on a slider; the window behind follows it.
     Unfold {
         width: parent.width
         shown: page.edited.gradientBackground
         Item { width: 1; height: 10 }
-        SwatchCard {
-            caption: Theme.tr("Направление: ", "Direction: ") + page.edited.backgroundAngle + "°"
-            Repeater {
-                model: Palette.ANGLES
-                Swatch {
-                    required property int modelData
-                    selected: page.edited.backgroundAngle === modelData
-                    mixOf: [page.scheme.PRIMARY, page.scheme.TERTIARY]
-                    mixAngle: modelData
-                    icon: "ArrowUp"
-                    iconRotation: modelData
-                    onClicked: page.changed({ backgroundAngle: modelData })
+        Group {
+            SliderRow {
+                title: Theme.tr("Угол градиента", "Gradient angle")
+                subtitle: Theme.tr("0° — снизу вверх, 90° — слева направо, 180° — сверху вниз", "0° bottom to top, 90° left to right, 180° top to bottom")
+                from: 0
+                to: 359
+                suffix: "°"
+                value: page.edited.backgroundAngle
+                onChanged: (v) => page.changed({ backgroundAngle: v })
+                // A disc shaded that way with an arrow along it, after the number.
+                Rectangle {
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    width: 32; height: 32
+                    radius: 16
+                    clip: true
+                    Shape {
+                        id: angleShape
+                        anchors.fill: parent
+                        readonly property var line: Palette.gradientLine(page.edited.backgroundAngle, 32, 32)
+                        ShapePath {
+                            strokeWidth: -1
+                            fillGradient: LinearGradient {
+                                x1: angleShape.line.x1; y1: angleShape.line.y1; x2: angleShape.line.x2; y2: angleShape.line.y2
+                                GradientStop { position: 0; color: page.scheme.PRIMARY }
+                                GradientStop { position: 1; color: page.scheme.TERTIARY }
+                            }
+                            PathRectangle { width: 32; height: 32; radius: 16 }
+                        }
+                    }
+                    MorphIcon {
+                        anchors.centerIn: parent
+                        width: 16; height: 16
+                        icon: "ArrowUp"
+                        rotation: page.edited.backgroundAngle
+                        color: page.scheme.ON_PRIMARY
+                    }
                 }
             }
         }

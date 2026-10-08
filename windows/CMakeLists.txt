@@ -2,7 +2,7 @@
 # (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.4.1 LANGUAGES CXX)
+project(LimCore VERSION 2.4.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,7 +79,7 @@ set_target_properties(limcore_setup_stub PROPERTIES OUTPUT_NAME LimCore-Setup-st
 target_compile_definitions(limcore_setup_stub PRIVATE UNICODE _UNICODE NOMINMAX
     LIMCORE_VERSION_COMMAS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
     LIMCORE_VERSION_STRING="${PROJECT_VERSION}")
-target_link_libraries(limcore_setup_stub PRIVATE cabinet dwmapi shell32 ole32 advapi32 user32 gdi32)
+target_link_libraries(limcore_setup_stub PRIVATE cabinet dwmapi shell32 ole32 advapi32 user32 gdi32 gdiplus)
 # The UAC level comes from setup.manifest alone.
 target_link_options(limcore_setup_stub PRIVATE /MANIFESTUAC:NO)
 add_executable(limcore_pack setup/Pack.cpp)

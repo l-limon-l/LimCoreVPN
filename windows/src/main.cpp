@@ -19,6 +19,9 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QScreen>
+
+#include <memory>
+#include <windows.h>
 #include <QSGRendererInterface>
 
 using namespace limcore;
@@ -79,16 +82,29 @@ int runSetup(int argc, char *argv[], const QStringList &args)
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("LimCore", "SetupWindow");
     if (engine.rootObjects().isEmpty()) return 1;
-    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().first())) {
-        // Centred in the work area, as the stand-in window was.
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+        // Centred in the work area, as the stand-in window was, and shown see-through until its
+        // first frame is drawn: then it takes the stand-in's place, which the stub closes.
         const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
         window->setPosition(area.x() + (area.width() - window->width()) / 2, area.y() + (area.height() - window->height()) / 2);
         app.installNativeEventFilter(&chrome);
         chrome.attach(window, false);
+        Setup::prepareWindow(window);
+        window->setOpacity(0);
         window->show();
+        const int at = args.indexOf(QStringLiteral("--ready"));
+        const QString ready = at >= 0 ? args.value(at + 1) : QString();
+        auto first = std::make_shared<QMetaObject::Connection>();
+        *first = QObject::connect(window, &QQuickWindow::frameSwapped, window, [window, ready, first] {
+            QObject::disconnect(*first);
+            window->setOpacity(1);
+            if (ready.isEmpty()) return;
+            if (HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, reinterpret_cast<const wchar_t *>(ready.utf16()))) {
+                SetEvent(event);
+                CloseHandle(event);
+            }
+        }, Qt::QueuedConnection);
     }
-    // An update from inside the app goes straight to the progress.
-    if (setup.silent()) setup.install();
     return app.exec();
 }
 

@@ -58,9 +58,14 @@ public:
     Q_INVOKABLE void setDarkTitleBar(QWindow *window, bool dark);
     Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void install();
-    /** Starts the installed LimCore as the signed-in user and closes the installer. */
-    Q_INVOKABLE void launchAndQuit();
+    /** Starts the installed LimCore as the signed-in user. */
+    Q_INVOKABLE void launch();
+    /** Whether the started LimCore shows its window yet (the installer fades out then). */
+    Q_INVOKABLE bool appWindowShown() const;
     Q_INVOKABLE void quit();
+
+    /** Before [window] shows: no Windows open/close animation (the installer does its own). */
+    static void prepareWindow(QWindow *window);
 
     /** /VERYSILENT: installs without a window and starts LimCore; the exit code. */
     int runQuietly();
