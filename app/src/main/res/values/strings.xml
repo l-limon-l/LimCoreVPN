@@ -490,7 +490,7 @@
     <string name="gradient_accent">Accent gradient</string>
     <string name="gradient_accent_hint">Power button and section titles</string>
     <string name="gradient_background">Gradient background</string>
-    <string name="gradient_angle">Direction: %1$d°</string>
+    <string name="gradient_angle">Angle: %1$d°</string>
     <string name="colors_copy_to_light">Copy to the light theme</string>
     <string name="colors_copy_to_dark">Copy to the dark theme</string>
     <string name="palette_neutral">Neutral</string>
