@@ -69,6 +69,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_connection = std::make_unique<ConnectionManager>(*m_settings, *m_repository, *m_options, *m_traffic, *m_core);
     m_pinger = std::make_unique<Pinger>(*m_settings, *m_options, *m_core);
     m_updater = std::make_unique<Updater>();
+    m_promo = std::make_unique<Promo>(data + QStringLiteral("/promo"));
     m_servers = std::make_unique<ServerListModel>(*m_repository, *m_settings);
 
     m_repository->defaults = [this] { return m_options->subscriptionDefaults(); };
@@ -202,6 +203,7 @@ void AppController::start()
     });
     m_updateTimer.start();
     if (m_settings->flag(QStringLiteral("update_check"))) m_updater->check();
+    if (!m_testMode) m_promo->refresh();
 }
 
 void AppController::shutdown()
