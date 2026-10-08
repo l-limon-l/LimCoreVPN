@@ -7,6 +7,8 @@
 
 namespace limcore {
 
+class StatusNotifierItem;
+
 /**
  * LimCore in the notification area: left click opens the window, right click asks QML for
  * its own menu (TrayMenu) next to the cursor instead of the plain Windows one.
@@ -18,7 +20,7 @@ class Tray : public QObject {
 public:
     explicit Tray(QObject *parent = nullptr);
 
-    QString tooltip() const { return m_icon.toolTip(); }
+    QString tooltip() const { return m_tooltip; }
     void setTooltip(const QString &tooltip);
     Q_INVOKABLE void notify(const QString &title, const QString &text);
     /** Where the menu should open: the cursor (or the screen corner for LIMCORE_DEBUG_TRAY_MENU). */
@@ -35,6 +37,11 @@ signals:
 
 private:
     QSystemTrayIcon m_icon;
+    QString m_tooltip = QStringLiteral("LimCore");
+    /** Linux: LimCore's own tray item, which knows where it was clicked (null without a panel for it). */
+    StatusNotifierItem *m_item = nullptr;
+    /** Linux: where the panel last said the icon was clicked; null when it didn't say. */
+    QPoint m_clickedAt;
 };
 
 }  // namespace limcore

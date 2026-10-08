@@ -107,6 +107,18 @@ void describeApp()
         font.setFamily(families.first());
         QGuiApplication::setFont(font);
     }
+    // Colour emoji in server and subscription names. Inter has none (and a few, like ❤, only as
+    // plain glyphs); a system may have no emoji font, or a plain symbol font that comes first
+    // (❌ drawn as a thin ×). The bundled one is asked before the system's fallbacks.
+    const int emoji = QFontDatabase::addApplicationFont(QStringLiteral(":/linux/fonts/NotoColorEmoji.ttf"));
+    if (const QStringList families = QFontDatabase::applicationFontFamilies(emoji); !families.isEmpty()) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        QFontDatabase::setApplicationEmojiFontFamilies(families);
+#endif
+        // Emoji belong to no script: Qt runs them with the text around them (Latin, Cyrillic).
+        for (const QChar::Script script : {QChar::Script_Common, QChar::Script_Latin, QChar::Script_Cyrillic})
+            QFontDatabase::addApplicationFallbackFontFamily(script, families.first());
+    }
     fallBackToSoftware();
 #endif
 }

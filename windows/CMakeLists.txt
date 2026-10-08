@@ -4,13 +4,17 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.4.5 LANGUAGES CXX)
+project(LimCore VERSION 2.4.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg Widgets Test)
+if(NOT WIN32)
+    # The tray icon of its own (StatusNotifierItem) and desktop notifications.
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+endif()
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -89,7 +93,10 @@ else()
         ${LIMCORE_LINUX_DIR}/src/AppIconProvider.cpp
         ${LIMCORE_LINUX_DIR}/src/WindowChrome.cpp
         ${LIMCORE_LINUX_DIR}/src/Setup.cpp
-        ${LIMCORE_LINUX_DIR}/src/AppControllerLinux.cpp)
+        ${LIMCORE_LINUX_DIR}/src/AppControllerLinux.cpp
+        ${LIMCORE_LINUX_DIR}/src/StatusNotifierItem.h ${LIMCORE_LINUX_DIR}/src/StatusNotifierItem.cpp)
+    target_include_directories(LimCore PRIVATE ${LIMCORE_LINUX_DIR}/src)
+    target_link_libraries(LimCore PRIVATE Qt6::DBus)
     set_target_properties(LimCore PROPERTIES OUTPUT_NAME limcore)
 endif()
 add_dependencies(LimCore limcore_core)
@@ -232,6 +239,14 @@ if(NOT WIN32)
             ${LIMCORE_LINUX_DIR}/resources/steam/logo.png
             ${LIMCORE_LINUX_DIR}/resources/steam/icon.png
             ${LIMCORE_LINUX_DIR}/resources/program.svg
+    )
+    # Colour emoji for names like "⚡Auto⚡" (Noto Color Emoji, OFL): Linux systems may have no
+    # emoji font or a plain one that wins. Big: linked as data, not compiled as C++.
+    qt_add_resources(LimCore linux_emoji
+        PREFIX /linux
+        BASE ${LIMCORE_LINUX_DIR}/resources
+        BIG_RESOURCES
+        FILES ${LIMCORE_LINUX_DIR}/resources/fonts/NotoColorEmoji.ttf
     )
     # The AppImage's tree (../linux/package.sh): the core apart from the binaries linuxdeploy
     # rewrites (a static Go program must stay as it is).

@@ -112,7 +112,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     // Updates are not optional: a new version found (on start, every hour or by hand) is
     // downloaded and installed right away. A connection that was up comes back after it.
     connect(m_updater.get(), &Updater::changed, this, [this] {
-        if (m_updater->state() == QLatin1String("available") && !m_testMode) m_updater->install();
+        if (m_updater->state() == QLatin1String("available") && !m_testMode && m_updater->installsByItself()) m_updater->install();
     });
     connect(m_updater.get(), &Updater::quitRequested, this, [this] {
         m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());

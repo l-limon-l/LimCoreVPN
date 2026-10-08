@@ -55,7 +55,7 @@ func runCommand(command string, args []string) error {
 		return runService()
 	case "-install":
 		if len(args) < 1 {
-			return errors.New("usage: -install <directory with the core files> [uid]")
+			return errors.New("usage: -install <directory with the core files> [uid[,uid…]]")
 		}
 		uid := ""
 		if len(args) > 1 {
@@ -450,7 +450,8 @@ WantedBy=multi-user.target
 }
 
 // install copies the core files from srcDir into installDir, allows uid (or the user pkexec /
-// sudo ran this for) to use the service, writes the unit and (re)starts it. Needs root.
+// sudo ran this for; a .deb or .rpm names several, "1000,1001") to use the service, writes the
+// unit and (re)starts it. Needs root.
 func install(srcDir, uid string) (err error) {
 	if os.Geteuid() != 0 {
 		return errors.New("installing the service needs root")
@@ -471,8 +472,13 @@ func install(srcDir, uid string) (err error) {
 	if uid == "" {
 		uid = os.Getenv("SUDO_UID")
 	}
-	if _, err := strconv.ParseUint(uid, 10, 32); err != nil {
-		return errors.New("no user to allow (run through pkexec or sudo, or name the uid)")
+	var uids []uint32
+	for _, part := range strings.Split(uid, ",") {
+		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 32)
+		if err != nil {
+			return errors.New("no user to allow (run through pkexec or sudo, or name the uid)")
+		}
+		uids = append(uids, uint32(n))
 	}
 
 	_ = exec.Command("systemctl", "stop", unitName).Run()
@@ -499,8 +505,9 @@ func install(srcDir, uid string) (err error) {
 	}
 
 	users := allowedUsers()
-	n, _ := strconv.ParseUint(uid, 10, 32)
-	users[uint32(n)] = true
+	for _, n := range uids {
+		users[n] = true
+	}
 	var lines []string
 	for u := range users {
 		if u != 0 {

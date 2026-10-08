@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Publishes the Linux AppImage to github.com/l-limon-l/LimCore-Linux, where the app's updater
-# (windows/src/core/Updater, Linux part) looks for it. Bump the version in windows/CMakeLists.txt
-# (project(LimCore VERSION ...)) and push the linux branch first: the AppImage is the one CI built
-# (.github/workflows/linux.yml) for that commit, unless one is given.
+# Publishes the Linux AppImage, .deb and .rpm to github.com/l-limon-l/LimCore-Linux, where the
+# app's updater (windows/src/core/Updater, Linux part) looks for them. Bump the version in
+# windows/CMakeLists.txt (project(LimCore VERSION ...)) and push the linux branch first: the files
+# are the ones CI built (.github/workflows/linux.yml) for that commit, unless an AppImage is given
+# (the .deb and .rpm are then taken from its folder).
 #
 #   tools/publish-linux-release.sh <notes-ru.md> <notes-en.md> [AppImage] [path to the LimCore-Linux clone]
 set -euo pipefail
@@ -22,9 +23,14 @@ if [ -z "$IMAGE" ]; then
     [ -n "$RUN" ] || { echo "no successful Linux build of $COMMIT yet" >&2; exit 1; }
     DIR=$(mktemp -d)
     gh run download "$RUN" -R l-limon-l/LimCoreVPN -n LimCore-AppImage -D "$DIR"
+    gh run download "$RUN" -R l-limon-l/LimCoreVPN -n LimCore-packages -D "$DIR"
     IMAGE="$DIR/LimCore-$VERSION-x86_64.AppImage"
 fi
 [ -f "$IMAGE" ] || { echo "no AppImage at $IMAGE" >&2; exit 1; }
+FILES="$(dirname "$IMAGE")"
+for kind in deb rpm; do
+    [ -f "$FILES/LimCore-$VERSION-x86_64.$kind" ] || { echo "no .$kind at $FILES/LimCore-$VERSION-x86_64.$kind" >&2; exit 1; }
+done
 
 [ -d "$REPO/.git" ] || git clone https://github.com/l-limon-l/LimCore-Linux "$REPO"
 git -C "$REPO" pull --ff-only origin main 2>/dev/null || true
@@ -36,36 +42,40 @@ done
 [ -n "$PYTHON" ] || { echo "Python 3 not found" >&2; exit 1; }
 
 # One AppImage under a fixed name: update.json points at it, older ones stay in git history.
-mkdir -p "$REPO/appimage"
+mkdir -p "$REPO/appimage" "$REPO/deb" "$REPO/rpm"
 cp "$IMAGE" "$REPO/appimage/LimCore-x86_64.AppImage"
+cp "$FILES/LimCore-$VERSION-x86_64.deb" "$REPO/deb/LimCore-x86_64.deb"
+cp "$FILES/LimCore-$VERSION-x86_64.rpm" "$REPO/rpm/LimCore-x86_64.rpm"
 
 "$PYTHON" - "$REPO" "$VERSION" "$NOTES_RU" "$NOTES_EN" <<'PY'
 import datetime, hashlib, json, os, sys
 repo, version, notes_ru, notes_en = sys.argv[1:]
-path = "appimage/LimCore-x86_64.AppImage"
-data = open(os.path.join(repo, path), "rb").read()
+def asset(path):
+    data = open(os.path.join(repo, path), "rb").read()
+    return {"file": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 ru, en = open(notes_ru, encoding="utf-8").read().strip(), open(notes_en, encoding="utf-8").read().strip()
 manifest = {
     "version": version,
     "date": datetime.date.today().isoformat(),
     "notes": {"ru": ru, "en": en},
-    "file": path,
-    "size": len(data),
-    "sha256": hashlib.sha256(data).hexdigest(),
+    **asset("appimage/LimCore-x86_64.AppImage"),
+    # LimCore installed as a .deb or .rpm updates with its own kind of package.
+    "packages": {"deb": asset("deb/LimCore-x86_64.deb"), "rpm": asset("rpm/LimCore-x86_64.rpm")},
 }
 open(os.path.join(repo, "update.json"), "w", encoding="utf-8").write(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 changelog = os.path.join(repo, "CHANGELOG.md")
 old = open(changelog, encoding="utf-8").read().split("\n", 2)[2] if os.path.exists(changelog) else ""
 entry = f"## {version} — {manifest['date']}\n\n{ru}\n\n"
 open(changelog, "w", encoding="utf-8").write("# Изменения\n\n" + entry + old)
-readme = os.path.join(repo, "README.md")
-if not os.path.exists(readme):
-    open(readme, "w", encoding="utf-8").write(
-        "# LimCore для Linux\n\n"
-        "Скачайте [appimage/LimCore-x86_64.AppImage](appimage/LimCore-x86_64.AppImage), сделайте его исполняемым "
-        "и запустите: откроется установщик. Работает на Steam Deck (SteamOS), Arch, Fedora, Ubuntu 22.04 и новее.\n\n"
-        "Приложение само проверяет обновления по `update.json`.\n\n"
-        "Список изменений — в [CHANGELOG.md](CHANGELOG.md).\n")
+open(os.path.join(repo, "README.md"), "w", encoding="utf-8").write(
+    "# LimCore для Linux\n\n"
+    "- [appimage/LimCore-x86_64.AppImage](appimage/LimCore-x86_64.AppImage): любой дистрибутив и Steam Deck (SteamOS). "
+    "Сделайте файл исполняемым и запустите: откроется установщик.\n"
+    "- [deb/LimCore-x86_64.deb](deb/LimCore-x86_64.deb): Debian, Ubuntu, Linux Mint. `sudo apt install ./LimCore-x86_64.deb`\n"
+    "- [rpm/LimCore-x86_64.rpm](rpm/LimCore-x86_64.rpm): Fedora, openSUSE. `sudo dnf install ./LimCore-x86_64.rpm`\n\n"
+    "Нужен glibc 2.35 или новее (Ubuntu 22.04, Debian 12, Fedora 36 и новее). "
+    "Приложение само проверяет обновления по `update.json`.\n\n"
+    "Список изменений — в [CHANGELOG.md](CHANGELOG.md).\n")
 PY
 
 # AppImages are executable; Git keeps the bit.

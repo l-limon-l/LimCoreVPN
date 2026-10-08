@@ -5,17 +5,41 @@
 #include <QScreen>
 #include <QTimer>
 
+#ifdef Q_OS_LINUX
+#include "StatusNotifierItem.h"
+#endif
+
 namespace limcore {
 
 Tray::Tray(QObject *parent) : QObject(parent)
 {
-    m_icon.setIcon(QIcon(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png")));
-    m_icon.setToolTip(QStringLiteral("LimCore"));
-    connect(&m_icon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
-        if (reason == QSystemTrayIcon::Context) emit menuRequested(QCursor::pos());
-        else if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) emit openRequested();
-    });
-    m_icon.show();
+    const QString iconFile = QStringLiteral(":/qt/qml/LimCore/resources/limcore.png");
+#ifdef Q_OS_LINUX
+    // Panels with status notifier items: LimCore's own one gets where the icon was clicked,
+    // which QSystemTrayIcon keeps to itself. Plasma opens the menu on a right click; GNOME's
+    // AppIndicator lets a right click open only a D-Bus menu, so there it's the middle button.
+    // Without such a panel (an XEmbed tray) QSystemTrayIcon stays.
+    if (StatusNotifierItem::hostAvailable()) {
+        m_item = new StatusNotifierItem(this);
+        m_item->setIcon(QImage(iconFile));
+        m_item->setToolTip(m_tooltip);
+        connect(m_item, &StatusNotifierItem::activated, this, [this](QPoint) { emit openRequested(); });
+        connect(m_item, &StatusNotifierItem::contextMenuRequested, this, [this](QPoint at) {
+            m_clickedAt = at;
+            emit menuRequested(cursor());
+        });
+        m_item->show();
+    }
+#endif
+    if (!m_item) {
+        m_icon.setIcon(QIcon(iconFile));
+        m_icon.setToolTip(m_tooltip);
+        connect(&m_icon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+            if (reason == QSystemTrayIcon::Context) emit menuRequested(cursor());
+            else if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) emit openRequested();
+        });
+        m_icon.show();
+    }
     // LIMCORE_DEBUG_TRAY_MENU=1: open the menu at the screen's bottom-right corner on start, to
     // check it without clicking the taskbar.
     if (qEnvironmentVariable("LIMCORE_DEBUG_TRAY_MENU") == QLatin1String("1"))
@@ -24,32 +48,46 @@ Tray::Tray(QObject *parent) : QObject(parent)
 
 void Tray::setTooltip(const QString &tooltip)
 {
-    if (tooltip == m_icon.toolTip()) return;
-    m_icon.setToolTip(tooltip);
+    if (tooltip == m_tooltip) return;
+    m_tooltip = tooltip;
+#ifdef Q_OS_LINUX
+    if (m_item) m_item->setToolTip(tooltip);
+    else
+#endif
+        m_icon.setToolTip(tooltip);
     emit tooltipChanged();
 }
 
-void Tray::notify(const QString &title, const QString &text) { m_icon.showMessage(title, text, QSystemTrayIcon::Information); }
+void Tray::notify(const QString &title, const QString &text)
+{
+#ifdef Q_OS_LINUX
+    if (m_item) return m_item->notify(title, text);
+#endif
+    m_icon.showMessage(title, text, QSystemTrayIcon::Information);
+}
 
 QPoint Tray::cursor() const
 {
-#ifdef Q_OS_LINUX
-    // A tray icon is a D-Bus item there: the panel never says where it was clicked, and under
-    // Wayland the cursor is unknown outside the app's own windows. The tray sits in the panel's
-    // right end, so the menu opens over that corner.
-    {
-        QScreen *screen = QGuiApplication::primaryScreen();
-        const QRect area = workArea(screen->geometry().center());
-        const QRect full = screen->geometry();
-        const bool panelOnTop = area.top() > full.top();
-        return {area.right() - 8, panelOnTop ? area.top() + 8 : area.bottom()};
-    }
-#endif
     if (qEnvironmentVariable("LIMCORE_DEBUG_TRAY_MENU") == QLatin1String("1")) {
         const QRect r = QGuiApplication::primaryScreen()->geometry();
         return {r.right() - 120, r.bottom() - 10};
     }
+#ifdef Q_OS_LINUX
+    // The panel said where its icon was clicked.
+    if (!m_clickedAt.isNull()) return m_clickedAt;
+    // An X11 session: the cursor is still over the icon that was just clicked. Under Wayland
+    // (XWayland included) the cursor is unknown outside the app's own windows: the tray sits in
+    // the panel's right end, so the menu opens over that corner.
+    if (qEnvironmentVariable("XDG_SESSION_TYPE") != QLatin1String("wayland") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
+        return QCursor::pos();
+    QScreen *screen = QGuiApplication::primaryScreen();
+    const QRect area = workArea(screen->geometry().center());
+    const QRect full = screen->geometry();
+    const bool panelOnTop = area.top() > full.top();
+    return {area.right() - 8, panelOnTop ? area.top() + 8 : area.bottom()};
+#else
     return QCursor::pos();
+#endif
 }
 
 QRect Tray::workArea(QPoint at) const

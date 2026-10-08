@@ -173,7 +173,14 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   (non-Steam game in each user's config/shortcuts.vdf, binary KeyValues, plus library artwork from
   `linux/resources/steam`, drawn by `linux/steam/make_artwork.py`; a running Steam is closed and
   started again, never in Game Mode). Shared files have `#ifdef Q_OS_WIN` where they differ; QML
-  checks `Qt.platform.os` and `App.gameMode`. Typeface: Inter (OFL, `linux/resources/fonts`).
+  checks `Qt.platform.os` and `App.gameMode`. Typeface: Inter (OFL, `linux/resources/fonts`); colour
+  emoji from `NotoColorEmoji.ttf` there, renamed "LimCore Emoji" (the system's Noto Color Emoji would
+  win by name) and without ASCII/digits in its cmap (else digits in mono text came out as emoji
+  glyphs), an application fallback font for Common/Latin/Cyrillic. Tray: `linux/src/StatusNotifierItem`,
+  LimCore's own item on the session bus (QSystemTrayIcon drops the click position): Plasma's right
+  click calls ContextMenu(x, y), GNOME's AppIndicator only opens D-Bus menus, so there the middle
+  click (SecondaryActivate) opens TrayMenu; double click opens the window. TrayMenu has no transient
+  parent (KWin centred it over the main window) and bypasses the window manager on xcb.
   Service: `limcore-core -service` as root in the systemd unit `/etc/systemd/system/limcore.service`
   (`native/libcore/cmd/limcore-core/service_linux.go`), unix socket `/run/limcore/core.sock` (only
   root and the uids in `/var/lib/limcore/users`, checked with SO_PEERCRED), core copied by
@@ -191,11 +198,19 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   the core in usr/share/limcore, out of linuxdeploy's reach). The AppImage is the installer: run
   from anywhere but ~/.local/share/LimCore/LimCore.AppImage it opens SetupWindow (menu entry,
   desktop shortcut, Steam, service via pkexec — on a Steam Deck the deck user needs a password,
-  `passwd`); `--uninstall` (the menu entry's action) removes it; `--portable` just runs. No Linux
-  machine here: CI builds it (`.github/workflows/linux.yml`, Ubuntu 22.04, artifact
-  LimCore-AppImage), the user tests on the Deck. Releases: `tools/publish-linux-release.sh` → public
-  repo github.com/l-limon-l/LimCore-Linux (`update.json`, `appimage/LimCore-x86_64.AppImage`); the
-  updater swaps the installed AppImage and restarts it.
+  `passwd`); `--uninstall` (the menu entry's action) removes it; `--portable` just runs. CI builds
+  it (`.github/workflows/linux.yml`, Ubuntu 22.04, artifacts LimCore-AppImage and LimCore-packages);
+  the PC also boots Ubuntu (GNOME and Plasma sessions), where `linux/build.sh` works with Qt in
+  ~/.limcore-tools/qt (download.qt.io is blocked from Russia: aqt through a mirror). Releases: `tools/publish-linux-release.sh` → public
+  repo github.com/l-limon-l/LimCore-Linux (`update.json`, `appimage/LimCore-x86_64.AppImage`,
+  `deb/LimCore-x86_64.deb`, `rpm/LimCore-x86_64.rpm`); the
+  updater swaps the installed AppImage and restarts it. `linux/packages.sh` (after package.sh, nfpm)
+  packs the same AppDir as a .deb and an .rpm: /usr/lib/limcore + /usr/bin/limcore link, entry and
+  icon in /usr/share, `linux/package/postinstall.sh` runs `limcore-core -install` for PKEXEC_UID /
+  SUDO_UID (else every uid ≥ 1000, comma list), preremove uninstalls on removal. Such an install
+  has `share/limcore/package` ("deb"/"rpm", `WindowsSystem::systemPackage()`): no installer window,
+  `launcher()` is /usr/bin/limcore, and Updater downloads update.json's `packages.<kind>` and runs
+  `pkexec dpkg -i` / `rpm -U` (a refused password isn't asked again for that version).
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

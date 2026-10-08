@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QFile>
 #include <QFileInfo>
 
@@ -38,6 +39,23 @@ bool Updater::newer(const QString &candidate, const QString &current)
     return false;
 }
 
+QVariantMap Updater::asset() const
+{
+#ifndef Q_OS_WIN
+    if (const QString package = WindowsSystem::systemPackage(); !package.isEmpty())
+        return m_release.value(QStringLiteral("packages")).toMap().value(package).toMap();
+#endif
+    return m_release;
+}
+
+bool Updater::installsByItself() const
+{
+#ifndef Q_OS_WIN
+    if (!WindowsSystem::systemPackage().isEmpty()) return !WindowsSystem::gameMode() && m_refused != version();
+#endif
+    return true;
+}
+
 void Updater::setState(const QString &state, const QString &error)
 {
     m_state = state;
@@ -58,7 +76,7 @@ void Updater::fetch(const QString &name, int base, std::function<void(const QByt
     request.setTransferTimeout(60'000);
     QNetworkReply *reply = m_network.get(request);
     connect(reply, &QNetworkReply::downloadProgress, this, [this, name](qint64 received, qint64) {
-        const qint64 size = m_release.value(QStringLiteral("size")).toLongLong();
+        const qint64 size = asset().value(QStringLiteral("size")).toLongLong();
         if (name != QLatin1String("update.json") && size > 0) {
             m_progress = qreal(received) / size;
             emit changed();
@@ -90,16 +108,24 @@ void Updater::check()
 void Updater::install()
 {
     if (m_state != QLatin1String("available") && m_state != QLatin1String("failed")) return;
-    const QString file = m_release.value(QStringLiteral("file")).toString();
-    if (file.isEmpty()) return;
+    const QVariantMap asset = this->asset();
+    const QString file = asset.value(QStringLiteral("file")).toString();
+    if (file.isEmpty()) return setState(QStringLiteral("failed"), QStringLiteral("no file for this system in update.json"));
     m_progress = 0;
     setState(QStringLiteral("downloading"));
-    fetch(file, 0, [this, file](const QByteArray &bytes, const QString &error) {
+    fetch(file, 0, [this, file, asset](const QByteArray &bytes, const QString &error) {
         if (!error.isEmpty()) return setState(QStringLiteral("failed"), error);
         const QString actual = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-        if (actual.compare(m_release.value(QStringLiteral("sha256")).toString(), Qt::CaseInsensitive) != 0)
+        if (actual.compare(asset.value(QStringLiteral("sha256")).toString(), Qt::CaseInsensitive) != 0)
             return setState(QStringLiteral("failed"), QStringLiteral("checksum mismatch"));
 #ifndef Q_OS_WIN
+        if (!WindowsSystem::systemPackage().isEmpty()) {
+            const QString path = QDir::tempPath() + QLatin1Char('/') + file.section(QLatin1Char('/'), -1);
+            QSaveFile out(path);
+            if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
+                return setState(QStringLiteral("failed"), QStringLiteral("can't save ") + path);
+            return installPackage(path);
+        }
         // The AppImage replaces the installed one; this app quits and the new one starts.
         if (!WindowsSystem::isPackaged()) return setState(QStringLiteral("failed"), QStringLiteral("not installed"));
         const QString target = WindowsSystem::installedAppImage();
@@ -141,5 +167,37 @@ void Updater::install()
         emit quitRequested();
     });
 }
+
+#ifndef Q_OS_WIN
+void Updater::installPackage(const QString &path)
+{
+    // The package manager replaces /usr/lib/limcore (its scripts update the service too), asking
+    // for the password once; the new LimCore starts when this one has quit.
+    const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
+    if (pkexec.isEmpty()) return setState(QStringLiteral("failed"), QStringLiteral("no pkexec: install ") + path + QStringLiteral(" by hand"));
+    const QStringList command = WindowsSystem::systemPackage() == QLatin1String("deb")
+        ? QStringList{QStringLiteral("dpkg"), QStringLiteral("-i"), path}
+        : QStringList{QStringLiteral("rpm"), QStringLiteral("-U"), QStringLiteral("--replacepkgs"), path};
+    AppLog::i(QStringLiteral("update %1 downloaded, installing ").arg(version()) + path, AppLog::Tag::Init);
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, this, [this, process, path](int code, QProcess::ExitStatus status) {
+        const QString output = QString::fromUtf8(process->readAll()).trimmed();
+        process->deleteLater();
+        QFile::remove(path);
+        if (status != QProcess::NormalExit || code != 0) {
+            AppLog::e(QStringLiteral("update: exit code %1, ").arg(code) + output, AppLog::Tag::Init);
+            // 126: the password dialog was closed. Not asked again for this version by itself.
+            if (code == 126) m_refused = version();
+            return setState(QStringLiteral("failed"), code == 126 ? QStringLiteral("no password given") : output.section(QLatin1Char('\n'), -1));
+        }
+        AppLog::i(QStringLiteral("update %1 installed, restarting").arg(version()), AppLog::Tag::Init);
+        if (!QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("sleep 2; exec /usr/bin/limcore")}, QDir::homePath()))
+            return setState(QStringLiteral("failed"), QStringLiteral("can't restart"));
+        emit quitRequested();
+    });
+    process->start(pkexec, command);
+}
+#endif
 
 }  // namespace limcore

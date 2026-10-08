@@ -77,7 +77,7 @@ void AppController::showKeyboard() { WindowsSystem::showSteamKeyboard(); }
 bool AppController::inSteam() const
 {
     if (WindowsSystem::gameMode()) return true;
-    return SteamShortcut::added(WindowsSystem::installedAppImage());
+    return SteamShortcut::added(WindowsSystem::launcher());
 }
 
 void AppController::addToSteam()
@@ -89,7 +89,7 @@ void AppController::addToSteam()
     showMessage(Lang::t(QStringLiteral("Добавляем LimCore в Steam…"), QStringLiteral("Adding LimCore to Steam…")));
     // Steam may have to close first, which takes a few seconds.
     QThread *thread = QThread::create([this] {
-        const QString error = SteamShortcut::add(WindowsSystem::installedAppImage());
+        const QString error = SteamShortcut::add(WindowsSystem::launcher());
         QMetaObject::invokeMethod(this, [this, error] {
             showMessage(error.isEmpty() ? Lang::t(QStringLiteral("LimCore добавлен в библиотеку Steam"), QStringLiteral("LimCore is in your Steam library"))
                                         : error);

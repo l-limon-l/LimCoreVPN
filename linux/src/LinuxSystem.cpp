@@ -112,6 +112,18 @@ QString appImage() { return qEnvironmentVariable("APPIMAGE"); }
 
 QString installedAppImage() { return dataHome() + QStringLiteral("/LimCore/LimCore.AppImage"); }
 
+QString systemPackage()
+{
+    static const QString kind = [] {
+        if (!appImage().isEmpty()) return QString();
+        // Written by linux/packages.sh next to the core: share/limcore beside bin.
+        return readTrimmed(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/limcore/package"));
+    }();
+    return kind;
+}
+
+QString launcher() { return systemPackage().isEmpty() ? installedAppImage() : QStringLiteral("/usr/bin/limcore"); }
+
 QString desktopEntryPath() { return dataHome() + QStringLiteral("/applications/limcore.desktop"); }
 
 bool writeDesktopEntry(const QString &image)
@@ -137,6 +149,7 @@ bool isAdmin()
 
 bool isPackaged()
 {
+    if (!systemPackage().isEmpty()) return true;
     const QString image = appImage();
     return !image.isEmpty() && QFileInfo(image).canonicalFilePath() == QFileInfo(installedAppImage()).canonicalFilePath();
 }
@@ -156,14 +169,15 @@ void setLaunchAtLogin(bool enabled)
         return;
     }
     if (!isPackaged()) return;
-    if (!writeText(autostartPath(), entry(installedAppImage(), AutostartArg, false)))
+    if (!writeText(autostartPath(), entry(launcher(), AutostartArg, false)))
         AppLog::e(QStringLiteral("autostart: can't write ") + autostartPath(), AppLog::Tag::Init);
 }
 
 void registerUrlScheme()
 {
     // The installer writes the entry; an entry pointing elsewhere (the file was moved) is fixed here.
-    if (!isPackaged()) return;
+    // A package brings its own in /usr/share/applications.
+    if (!isPackaged() || !systemPackage().isEmpty()) return;
     QFile f(desktopEntryPath());
     if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).contains(execQuoted(installedAppImage()))) return;
     if (!writeDesktopEntry(installedAppImage())) AppLog::e(QStringLiteral("url scheme: can't write ") + desktopEntryPath(), AppLog::Tag::Init);
