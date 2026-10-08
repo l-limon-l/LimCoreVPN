@@ -36,11 +36,28 @@ Item {
         }
     }
 
+    // Linux: the strip moves the window through the window manager (on Windows WindowChrome
+    // answers Windows' own hit tests) and maximizes it on a double click.
+    Item {
+        anchors.fill: parent
+        enabled: Qt.platform.os !== "windows" && !App.gameMode
+        DragHandler {
+            target: null
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: if (active) bar.win.startSystemMove()
+        }
+        TapHandler {
+            gesturePolicy: TapHandler.DragThreshold
+            onDoubleTapped: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized()
+        }
+    }
+
     Row {
         anchors.right: parent.right
         height: parent.height
-        WindowButton { glyph: "minimize"; onClicked: bar.win.showMinimized() }
-        WindowButton { glyph: bar.maximized ? "restore" : "maximize"; onClicked: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized() }
+        // Game Mode: one full-screen window, closed with the cross.
+        WindowButton { visible: !App.gameMode; glyph: "minimize"; onClicked: bar.win.showMinimized() }
+        WindowButton { visible: !App.gameMode; glyph: bar.maximized ? "restore" : "maximize"; onClicked: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized() }
         WindowButton { glyph: "close"; onClicked: bar.win.close() }
     }
 

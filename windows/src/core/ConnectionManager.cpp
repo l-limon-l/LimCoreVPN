@@ -160,7 +160,43 @@ QString withPerApp(const QString &configJson, const QString &mode, const QString
     return compact(withDirectRules(config, added, only));
 }
 
+QString withoutTunIpv6(const QString &configJson)
+{
+    QJsonObject config = parse(configJson);
+    QJsonArray inbounds;
+    for (const auto &v : config.value(QStringLiteral("inbounds")).toArray()) {
+        QJsonObject inbound = v.toObject();
+        if (str(inbound, "protocol") == QLatin1String("tun")) {
+            QJsonObject settings = inbound.value(QStringLiteral("settings")).toObject();
+            for (const char *key : {"gateway", "autoSystemRoutingTable"}) {
+                QJsonArray kept;
+                for (const auto &e : settings.value(QLatin1String(key)).toArray())
+                    if (!e.toString().contains(QLatin1Char(':'))) kept << e;
+                settings.insert(QLatin1String(key), kept);
+            }
+            inbound.insert(QStringLiteral("settings"), settings);
+        }
+        inbounds << (v.isObject() ? QJsonValue(inbound) : v);
+    }
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    return compact(config);
+}
+
 }  // namespace DesktopConfig
+
+namespace {
+
+#ifdef Q_OS_LINUX
+/** Whether the system has IPv6 at all (it can be turned off in the kernel or by sysctl). */
+bool ipv6Enabled()
+{
+    if (!QFile::exists(QStringLiteral("/proc/net/if_inet6"))) return false;
+    QFile all(QStringLiteral("/proc/sys/net/ipv6/conf/all/disable_ipv6"));
+    return !all.open(QIODevice::ReadOnly) || all.readAll().trimmed() != "1";
+}
+#endif
+
+}  // namespace
 
 ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repository, ConnectionOptions &options, TrafficStats &traffic,
                                      CoreClient &core, QObject *parent)
@@ -256,12 +292,16 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorNeedsService);
         return finished();
     }
+#ifdef Q_OS_WIN
     // An old service may not understand what this app sends; it's updated with one UAC prompt.
+    // (On Linux it keeps working: updating it asks for a password, which a Steam Deck's Game
+    // Mode can't, and the service only adds to its requests.)
     if (m_core.viaService() && serviceOutdated()) {
         AppLog::i(QStringLiteral("the installed service is older than the app's core"), AppLog::Tag::Service);
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorServiceOutdated);
         return finished();
     }
+#endif
     stopStats();
     restoreSystemProxy();
     setStatus(State::Connecting, profile.name, mode);
@@ -319,13 +359,26 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         last.write(config.toUtf8());
         last.commit();
     }
-    m_core.start(config, [this, config, name, mode, finished](const QString &error) {
+    QJsonObject extra;
+#ifdef Q_OS_LINUX
+    // The service keeps the tunnel when the app is gone (and saves it for the next boot); meta
+    // lets a later run of the app show it as its own.
+    if (m_core.viaService()) {
+        const bool keep = m_settings.flag(QStringLiteral("linux_keep_connected"));
+        extra.insert(QStringLiteral("persist"), keep);
+        extra.insert(QStringLiteral("boot"), keep && m_settings.flag(QStringLiteral("linux_connect_at_boot")));
+        extra.insert(QStringLiteral("meta"), compact(QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("mode"), mode.name()}}));
+    }
+#endif
+    m_core.start(config, extra, [this, config, name, mode, finished](const QString &error) {
         const AppLog::Tag tag = mode.usesTun() ? AppLog::Tag::Tun : AppLog::Tag::Core;
         if (!error.isEmpty()) {
             AppLog::e(QStringLiteral("connect %1 (%2): %3").arg(name, mode.name(), error), tag);
             m_core.stop([](const QString &) {});
             // Windows' "The object already exists": another VPN's adapter holds the address.
-            const QString message = mode.usesTun() && error.contains(QLatin1String("unable to set ips"))
+            const bool addressTaken = error.contains(QLatin1String("unable to set ips"))
+                || error.contains(QLatin1String("failed to add interface address")) || error.contains(QLatin1String("failed to add system route"));
+            const QString message = mode.usesTun() && addressTaken
                 ? Lang::t(QStringLiteral("Не удалось создать адаптер TUN: его адрес занят другим VPN (например, Happ в режиме TUN). "
                                          "Отключите его и подключитесь снова."),
                           QStringLiteral("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
@@ -357,6 +410,25 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         startStats(config);
         finished();
     });
+}
+
+void ConnectionManager::adopt(const QJsonObject &status)
+{
+    if (isUp() || !status.value(QStringLiteral("running")).toBool()) return;
+    const QJsonObject meta = parse(status.value(QStringLiteral("meta")).toString());
+    const QString name = str(meta, "name");
+    if (name.isEmpty()) return;
+    const TunnelMode mode = TunnelMode::fromName(str(meta, "mode"));
+    QFile last(AppPaths::logsDir() + QStringLiteral("/last-config.json"));
+    const QString config = last.open(QIODevice::ReadOnly) ? QString::fromUtf8(last.readAll()) : QString();
+    if (mode.setsSystemProxy()) {
+        SystemProxy::enable(m_settings.number(QStringLiteral("local_http_port")), m_settings.flag(QStringLiteral("desktop_bypass_local")),
+                            m_settings.text(QStringLiteral("desktop_proxy_exceptions")));
+        m_systemProxySet = true;
+    }
+    setStatus(State::Connected, name, mode, status.value(QStringLiteral("since")).toInteger());
+    AppLog::i(QStringLiteral("the service still runs %1 (%2): shown as connected").arg(name, mode.name()), AppLog::Tag::Core);
+    startStats(config);
 }
 
 void ConnectionManager::disconnectStep(std::function<void()> finished)
@@ -414,6 +486,9 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
                                                m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer() : QString(),
                                                m_settings.text(QStringLiteral("excluded_routes")), ipMode == QLatin1String("IPV4"));
     }
+#ifdef Q_OS_LINUX
+    if (mode.usesTun() && !ipv6Enabled()) config = DesktopConfig::withoutTunIpv6(config);
+#endif
     if (ipMode == QLatin1String("IPV6")) config = XrayConfigBuilder::preferIpv6(config);
     config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
     const QString logs = AppPaths::logsDir();

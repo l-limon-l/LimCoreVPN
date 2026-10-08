@@ -15,11 +15,14 @@ Page {
             AboutRow { label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-" }
             AboutRow {
                 label: Theme.tr("Версия Tun", "Tun version")
-                value: "Xray TUN (Wintun 0.14.1)" + (App.core.viaService ? Theme.tr(", служба LimCore", ", LimCore service") : "")
+                value: (Qt.platform.os === "windows" ? "Xray TUN (Wintun 0.14.1)" : "Xray TUN (gVisor)") + (App.core.viaService ? Theme.tr(", служба LimCore", ", LimCore service") : "")
             }
             AboutRow { label: "HWID"; value: App.device.hwid; clickable: true; onClicked: device.open() }
             AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: true; onClicked: device.open() }
-            AboutRow { label: "GitHub"; value: "github.com/l-limon-l/LimCore-Desktop"; link: true; clickable: true; onClicked: App.openUrl("https://github.com/l-limon-l/LimCore-Desktop") }
+            AboutRow {
+                readonly property string repo: Qt.platform.os === "linux" ? "github.com/l-limon-l/LimCore-Linux" : "github.com/l-limon-l/LimCore-Desktop"
+                label: "GitHub"; value: repo; link: true; clickable: true; onClicked: App.openUrl("https://" + repo)
+            }
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
     }

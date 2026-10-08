@@ -1,6 +1,7 @@
 # The files the app runs next to LimCore.exe, in resources/ of the build folder (and of the
 # installed app): limcore-core.exe (native/libcore built for Windows), wintun.dll (Xray's TUN)
 # and the geo data. Wintun and the geo files are downloaded once and checked by SHA-256.
+# On Linux: limcore-core and the geo data (Xray's TUN needs no driver there).
 
 set(LIMCORE_RESOURCES_DIR "${CMAKE_BINARY_DIR}/resources")
 set(LIMCORE_REPO "${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -28,6 +29,7 @@ endfunction()
 # Wintun (wintun.net, signed by WireGuard LLC), checked by the DLL's SHA-256. Taken from
 # LIMCORE_WINTUN_DLL, else from the hev-socks5-tunnel submodule (it ships the same file), else
 # downloaded from wintun.net.
+if(WIN32)
 set(WINTUN_VERSION 0.14.1)
 set(WINTUN_DLL_SHA256 e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce)
 set(wintun_dll "${LIMCORE_RESOURCES_DIR}/wintun.dll")
@@ -60,6 +62,7 @@ if(NOT wintun_ok)
         message(FATAL_ERROR "wintun.dll: checksum mismatch (expected ${WINTUN_DLL_SHA256}, got ${have})")
     endif()
 endif()
+endif()
 
 # Loyalsoldier geo data; same release and checksums as the Android app (app/build.gradle.kts).
 set(GEO_RELEASE 202609280014)
@@ -72,7 +75,7 @@ limcore_fetch("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download
 if(DEFINED ENV{LIMCORE_GO})
     set(LIMCORE_GO_EXE "$ENV{LIMCORE_GO}")
 else()
-    find_program(LIMCORE_GO_EXE go HINTS "$ENV{USERPROFILE}/.limcore-tools/go/bin" REQUIRED)
+    find_program(LIMCORE_GO_EXE go HINTS "$ENV{USERPROFILE}/.limcore-tools/go/bin" "$ENV{HOME}/.limcore-tools/go/bin" REQUIRED)
 endif()
 if(DEFINED ENV{GOTOOLCHAIN})
     set(go_toolchain "$ENV{GOTOOLCHAIN}")
@@ -82,14 +85,20 @@ endif()
 file(GLOB_RECURSE core_sources CONFIGURE_DEPENDS
     "${LIMCORE_REPO}/native/libcore/*.go" "${LIMCORE_REPO}/native/libcore/go.mod" "${LIMCORE_REPO}/native/libcore/go.sum")
 list(FILTER core_sources EXCLUDE REGEX "_test\\.go$")
-set(LIMCORE_CORE_EXE "${LIMCORE_RESOURCES_DIR}/limcore-core.exe")
+if(WIN32)
+    set(LIMCORE_CORE_EXE "${LIMCORE_RESOURCES_DIR}/limcore-core.exe")
+    set(core_goos windows)
+else()
+    set(LIMCORE_CORE_EXE "${LIMCORE_RESOURCES_DIR}/limcore-core")
+    set(core_goos linux)
+endif()
 add_custom_command(
     OUTPUT "${LIMCORE_CORE_EXE}"
-    COMMAND ${CMAKE_COMMAND} -E env GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=${go_toolchain}
+    COMMAND ${CMAKE_COMMAND} -E env GOOS=${core_goos} GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=${go_toolchain}
         "${LIMCORE_GO_EXE}" build -trimpath "-ldflags=-s -w -buildid= -checklinkname=0" -o "${LIMCORE_CORE_EXE}" ./cmd/limcore-core
     WORKING_DIRECTORY "${LIMCORE_REPO}/native/libcore"
     DEPENDS ${core_sources}
-    COMMENT "Building limcore-core.exe (Xray-core via native/libcore)"
+    COMMENT "Building limcore-core (Xray-core via native/libcore)"
     VERBATIM
 )
 add_custom_target(limcore_core ALL DEPENDS "${LIMCORE_CORE_EXE}")

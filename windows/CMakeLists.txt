@@ -1,5 +1,7 @@
-# LimCore for Windows: C++ / Qt 6 / QML (the interface and the logic), talking to the Go core
-# (limcore-core.exe, native/libcore/cmd/limcore-core) and its Windows service.
+# LimCore for Windows and Linux: C++ / Qt 6 / QML (the interface and the logic), talking to the Go
+# core (limcore-core[.exe], native/libcore/cmd/limcore-core) and its service (a Windows service, or
+# a systemd unit on Linux). What only one system has is in src/system/*, src/app/* (Windows) and
+# ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
 project(LimCore VERSION 2.4.5 LANGUAGES CXX)
@@ -33,18 +35,32 @@ add_library(limcore_logic STATIC
     src/core/AppLog.h src/core/AppLog.cpp
     src/core/Lang.h src/core/Lang.cpp
     src/core/CoreClient.h src/core/CoreClient.cpp
-    src/core/ServiceManager.h src/core/ServiceManager.cpp
+    src/core/ServiceManager.h
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
     src/core/Promo.h src/core/Promo.cpp
-    src/system/WindowsSystem.h src/system/WindowsSystem.cpp
-    src/system/SystemProxy.h src/system/SystemProxy.cpp
+    src/system/WindowsSystem.h
+    src/system/SystemProxy.h
     src/system/SingleInstance.h src/system/SingleInstance.cpp
 )
+set(LIMCORE_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
+if(WIN32)
+    target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
+    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32)
+    target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_sources(limcore_logic PRIVATE
+        ${LIMCORE_LINUX_DIR}/src/LinuxSystem.cpp
+        ${LIMCORE_LINUX_DIR}/src/SystemProxy.cpp
+        ${LIMCORE_LINUX_DIR}/src/ServiceManager.cpp
+        ${LIMCORE_LINUX_DIR}/src/SteamShortcut.h ${LIMCORE_LINUX_DIR}/src/SteamShortcut.cpp)
+    target_include_directories(limcore_logic PUBLIC ${LIMCORE_LINUX_DIR}/src)
+    target_link_libraries(limcore_logic PUBLIC Qt6::Gui)
+endif()
 target_include_directories(limcore_logic PUBLIC src)
-target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Network Qt6::Qml wininet shell32 advapi32)
-target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN LIMCORE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Network Qt6::Qml)
+target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
 
 # Lucide icons, their morphing and the orb: drawn by C++ for QML, tested on their own.
 add_library(limcore_icons STATIC
@@ -58,22 +74,38 @@ include(cmake/CoreFiles.cmake)
 qt_add_executable(LimCore WIN32
     src/main.cpp
     src/app/AppController.h src/app/AppController.cpp
-    src/app/AppIconProvider.h src/app/AppIconProvider.cpp
-    src/app/WindowChrome.h src/app/WindowChrome.cpp
+    src/app/AppIconProvider.h
+    src/app/WindowChrome.h
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
     src/app/SelfTest.h src/app/SelfTest.cpp
-    src/app/Setup.h src/app/Setup.cpp
-    resources/limcore.rc
+    src/app/Setup.h
 )
+if(WIN32)
+    target_sources(LimCore PRIVATE src/app/AppIconProvider.cpp src/app/WindowChrome.cpp src/app/Setup.cpp
+        resources/limcore.rc)
+else()
+    target_sources(LimCore PRIVATE
+        ${LIMCORE_LINUX_DIR}/src/AppIconProvider.cpp
+        ${LIMCORE_LINUX_DIR}/src/WindowChrome.cpp
+        ${LIMCORE_LINUX_DIR}/src/Setup.cpp
+        ${LIMCORE_LINUX_DIR}/src/AppControllerLinux.cpp)
+    set_target_properties(LimCore PROPERTIES OUTPUT_NAME limcore)
+endif()
 add_dependencies(LimCore limcore_core)
 target_include_directories(LimCore PRIVATE src src/ui)
 target_link_libraries(LimCore PRIVATE limcore_logic limcore_icons
-    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test dwmapi ole32 oleaut32 uuid)
+    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test)
+if(WIN32)
+    target_link_libraries(LimCore PRIVATE dwmapi ole32 oleaut32 uuid)
+endif()
 
 # The installer: the stub that unpacks the app and runs its LimCore.exe --setup (setup/SetupStub.cpp,
 # also Uninstall.exe), and limcore-pack, which appends the app to it (package.ps1). The stub
-# carries its own C runtime: it runs before anything is installed.
+# carries its own C runtime: it runs before anything is installed. On Linux the AppImage is the
+# installer (../linux/package.sh): started from anywhere but its installed place, it opens the
+# same setup window.
+if(WIN32)
 add_executable(limcore_setup_stub WIN32 setup/SetupStub.cpp setup/setup.rc setup/setup.manifest)
 set_target_properties(limcore_setup_stub PROPERTIES OUTPUT_NAME LimCore-Setup-stub MSVC_RUNTIME_LIBRARY MultiThreaded)
 target_compile_definitions(limcore_setup_stub PRIVATE UNICODE _UNICODE NOMINMAX
@@ -88,6 +120,7 @@ add_executable(limcore_pack setup/Pack.cpp)
 set_target_properties(limcore_pack PROPERTIES OUTPUT_NAME limcore-pack)
 target_compile_definitions(limcore_pack PRIVATE UNICODE _UNICODE NOMINMAX)
 target_link_libraries(limcore_pack PRIVATE cabinet)
+endif()
 
 file(GLOB flag_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/flags/*.svg)
 file(GLOB promo_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS resources/promo/*.svg)
@@ -184,6 +217,28 @@ qt_add_qml_module(LimCore
         ${promo_files}
         resources/limcore.png
 )
+
+if(NOT WIN32)
+    # Linux's own files: the Inter typeface (no Segoe UI there), Steam's library artwork, the
+    # generic program icon.
+    qt_add_resources(LimCore linux_resources
+        PREFIX /linux
+        BASE ${LIMCORE_LINUX_DIR}/resources
+        FILES
+            ${LIMCORE_LINUX_DIR}/resources/fonts/InterVariable.ttf
+            ${LIMCORE_LINUX_DIR}/resources/steam/capsule.png
+            ${LIMCORE_LINUX_DIR}/resources/steam/wide.png
+            ${LIMCORE_LINUX_DIR}/resources/steam/hero.png
+            ${LIMCORE_LINUX_DIR}/resources/steam/logo.png
+            ${LIMCORE_LINUX_DIR}/resources/steam/icon.png
+            ${LIMCORE_LINUX_DIR}/resources/program.svg
+    )
+    # The AppImage's tree (../linux/package.sh): the core apart from the binaries linuxdeploy
+    # rewrites (a static Go program must stay as it is).
+    install(TARGETS LimCore RUNTIME DESTINATION bin)
+    install(FILES "${LIMCORE_CORE_EXE}" DESTINATION share/limcore PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    install(FILES "${LIMCORE_RESOURCES_DIR}/geoip.dat" "${LIMCORE_RESOURCES_DIR}/geosite.dat" DESTINATION share/limcore)
+endif()
 
 enable_testing()
 add_subdirectory(tests)

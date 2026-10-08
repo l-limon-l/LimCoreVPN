@@ -10,6 +10,8 @@ namespace limcore {
  * Updates from github.com/l-limon-l/LimCore-Desktop, the way the Android app does from
  * LimCore-Android: reads update.json (version, date, notes, file, size, sha256), downloads the
  * installer, checks its SHA-256 and runs it silently (Inno Setup closes and restarts the app).
+ * On Linux (github.com/l-limon-l/LimCore-Linux) the new AppImage takes the installed one's place
+ * and is started once this app has quit.
  */
 class Updater : public QObject {
     Q_OBJECT
@@ -22,8 +24,13 @@ class Updater : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
+#ifdef Q_OS_WIN
     static inline const QString Repository = QStringLiteral("l-limon-l/LimCore-Desktop");
-    static inline const QString Page = QStringLiteral("https://github.com/l-limon-l/LimCore-Desktop");
+#else
+    // The AppImage and its update.json (tools/publish-linux-release.sh).
+    static inline const QString Repository = QStringLiteral("l-limon-l/LimCore-Linux");
+#endif
+    static inline const QString Page = QStringLiteral("https://github.com/") + Repository;
 
     explicit Updater(QObject *parent = nullptr);
 

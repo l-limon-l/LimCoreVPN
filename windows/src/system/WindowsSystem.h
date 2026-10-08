@@ -4,6 +4,8 @@
 #include <QStringList>
 #include <optional>
 
+// The system the app runs on. The name stays from the Windows app; on Linux the same functions
+// are ../linux/src/LinuxSystem.cpp, with a few of its own below.
 namespace limcore::WindowsSystem {
 
 inline const QString AutostartArg = QStringLiteral("--autostart");
@@ -19,12 +21,16 @@ void setLaunchAtLogin(bool enabled);
 /** Registers limcore:// links for the current user so they open this app. */
 void registerUrlScheme();
 
-/** Stable id of this Windows installation (MachineGuid). */
+/** Stable id of this Windows installation (MachineGuid; Linux: /etc/machine-id). */
 QString machineId();
-/** "11_10.0.26300" like Happ's x-ver-os. */
+/** "Windows" or "Linux", as the x-device-os header names it. */
+QString osName();
+/** "11_10.0.26300" like Happ's x-ver-os (Linux: "steamos_3.7.13"). */
 QString osVersion();
-/** "PC-NAME_x86_64". */
+/** "PC-NAME_x86_64" (a Steam Deck: "Steam Deck_x86_64"). */
 QString model();
+
+#ifdef Q_OS_WIN
 
 /** Registry helpers (HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE by [machine]). */
 std::optional<QString> readString(bool machine, const QString &key, const QString &name);
@@ -32,5 +38,27 @@ std::optional<int> readInt(bool machine, const QString &key, const QString &name
 bool writeString(const QString &key, const QString &name, const QString &value);
 bool writeInt(const QString &key, const QString &name, int value);
 void deleteValue(const QString &key, const QString &name);
+#else
+/** The AppImage the app runs from ($APPIMAGE), empty when it runs from a build folder. */
+QString appImage();
+/** Where the installer puts the AppImage: ~/.local/share/LimCore/LimCore.AppImage. */
+QString installedAppImage();
+/** The menu entry it writes: ~/.local/share/applications/limcore.desktop. */
+QString desktopEntryPath();
+/** Writes the menu entry (and limcore:// links) for [appImage]; the icon goes next to it. */
+bool writeDesktopEntry(const QString &appImage);
+/** Running on a Steam Deck (its board, whatever the system). */
+bool steamDeck();
+/** Steam's Game Mode (gamescope): full screen, no tray, Steam's keyboard. */
+bool gameMode();
+/** Opens Steam's on-screen keyboard (Game Mode has no other). */
+void showSteamKeyboard();
+/** "SteamOS 3.7.13" for the logs. */
+QString prettyOsName();
+/** Whether the desktop uses a dark theme (KDE's colours, GNOME's color-scheme); dark if unknown. */
+bool systemDark();
+/** The desktop's accent colour (#RRGGBB, KDE), empty if there is none. */
+QString systemAccent();
+#endif
 
 }  // namespace limcore::WindowsSystem

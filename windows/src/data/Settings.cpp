@@ -53,6 +53,10 @@ QVariantMap defaults()
         {QStringLiteral("desktop_bypass_local"), true},
         {QStringLiteral("desktop_proxy_exceptions"), QString()},
         {QStringLiteral("desktop_tun_dns"), true},
+        // Linux: the service keeps the tunnel after the app closes (a Steam Deck's Game Mode
+        // ends the desktop session) and brings it back after a restart.
+        {QStringLiteral("linux_keep_connected"), true},
+        {QStringLiteral("linux_connect_at_boot"), true},
         {QStringLiteral("local_dns"), false},
         {QStringLiteral("local_dns_port"), 10853},
         {QStringLiteral("dns_from_json"), false},

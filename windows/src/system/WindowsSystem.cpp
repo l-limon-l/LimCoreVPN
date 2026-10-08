@@ -118,6 +118,8 @@ QString machineId()
     return id;
 }
 
+QString osName() { return QStringLiteral("Windows"); }
+
 QString osVersion()
 {
     const QString build = readString(true, QStringLiteral("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"), QStringLiteral("CurrentBuild"))

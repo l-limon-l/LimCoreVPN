@@ -40,6 +40,9 @@ class AppController : public QObject {
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(bool isAdmin READ isAdmin CONSTANT)
     Q_PROPERTY(bool isPackaged READ isPackaged CONSTANT)
+    /** Linux: Steam's Game Mode (full screen, no tray, Steam's keyboard) and a Steam Deck. */
+    Q_PROPERTY(bool gameMode READ gameMode CONSTANT)
+    Q_PROPERTY(bool steamDeck READ steamDeck CONSTANT)
     /** Delay per profile id: absent = not measured, -2 = measuring, -1 = failed, else ms. */
     Q_PROPERTY(QVariantMap pings READ pings NOTIFY pingsChanged)
     /** Bumps with every delay result; rows read theirs with pingOf (App.pings copies the whole map). */
@@ -220,6 +223,13 @@ public:
     Q_INVOKABLE QString systemAccent() const;
     /** Saves a picture of the window (LIMCORE_GRAB checks). */
     Q_INVOKABLE void grabWindow(QWindow *window, const QString &path);
+    bool gameMode() const;
+    bool steamDeck() const;
+    /** Game Mode: Steam's on-screen keyboard for a text field that took the focus. */
+    Q_INVOKABLE void showKeyboard();
+    /** Linux: LimCore as a game in Steam's library (with its artwork), for Game Mode. */
+    Q_INVOKABLE void addToSteam();
+    Q_INVOKABLE bool inSteam() const;
 
 signals:
     void pingsChanged();
@@ -241,6 +251,8 @@ signals:
     void quitRequested();
 
 private:
+    /** Shows [path] in the file manager (Linux). */
+    void revealFile(const QString &path) const;
     void updateOnStart();
     /** "Connect on open": the server Settings → Subscriptions → "Connect to" picks, then connect. */
     void autoConnect();

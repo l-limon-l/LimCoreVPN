@@ -1,6 +1,7 @@
 #include "core/Updater.h"
 
 #include "core/AppLog.h"
+#include "system/WindowsSystem.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -10,6 +11,8 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QSaveFile>
+#include <QFile>
+#include <QFileInfo>
 
 namespace limcore {
 
@@ -17,8 +20,8 @@ namespace {
 
 /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
 const QStringList Bases{
-    QStringLiteral("https://raw.githubusercontent.com/l-limon-l/LimCore-Desktop/main/"),
-    QStringLiteral("https://github.com/l-limon-l/LimCore-Desktop/raw/main/"),
+    QStringLiteral("https://raw.githubusercontent.com/") + Updater::Repository + QStringLiteral("/main/"),
+    QStringLiteral("https://github.com/") + Updater::Repository + QStringLiteral("/raw/main/"),
 };
 
 }  // namespace
@@ -96,6 +99,36 @@ void Updater::install()
         const QString actual = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
         if (actual.compare(m_release.value(QStringLiteral("sha256")).toString(), Qt::CaseInsensitive) != 0)
             return setState(QStringLiteral("failed"), QStringLiteral("checksum mismatch"));
+#ifndef Q_OS_WIN
+        // The AppImage replaces the installed one; this app quits and the new one starts.
+        if (!WindowsSystem::isPackaged()) return setState(QStringLiteral("failed"), QStringLiteral("not installed"));
+        const QString target = WindowsSystem::installedAppImage();
+        QFile part(target + QStringLiteral(".part"));
+        if (!part.open(QIODevice::WriteOnly | QIODevice::Truncate) || part.write(bytes) != bytes.size())
+            return setState(QStringLiteral("failed"), QStringLiteral("can't save ") + part.fileName());
+        part.close();
+        part.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner | QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther);
+        QFile::remove(target + QStringLiteral(".old"));
+        if (!QFile::rename(target, target + QStringLiteral(".old")) || !part.rename(target))
+            return setState(QStringLiteral("failed"), QStringLiteral("can't replace ") + target);
+        QFile::remove(target + QStringLiteral(".old"));
+        QFile version(QFileInfo(target).absolutePath() + QStringLiteral("/version"));
+        if (version.open(QIODevice::WriteOnly | QIODevice::Truncate)) version.write(this->version().toUtf8());
+        AppLog::i(QStringLiteral("update %1 installed, restarting").arg(this->version()), AppLog::Tag::Init);
+        // Started once this one has quit (it holds the single-instance socket), without the
+        // AppImage's variables of this run.
+        QProcess restart;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        for (const char *name : {"APPIMAGE", "APPDIR", "ARGV0", "OWD", "LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH"})
+            env.remove(QLatin1String(name));
+        restart.setProcessEnvironment(env);
+        restart.setProgram(QStringLiteral("/bin/sh"));
+        restart.setArguments({QStringLiteral("-c"), QStringLiteral("sleep 2; exec \"$1\""), QStringLiteral("sh"), target});
+        restart.setWorkingDirectory(QDir::homePath());
+        if (!restart.startDetached()) return setState(QStringLiteral("failed"), QStringLiteral("can't restart"));
+        emit quitRequested();
+        return;
+#endif
         const QString path = QDir::tempPath() + QLatin1Char('/') + file.section(QLatin1Char('/'), -1);
         QSaveFile out(path);
         if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())

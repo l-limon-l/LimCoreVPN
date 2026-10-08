@@ -1,0 +1,5 @@
+#!/bin/sh
+# The AppImage's entry: the app finds Qt through qt.conf and its own RPATH, so nothing is put in
+# the environment that programs it starts (pkexec, xdg-open, kwriteconfig…) would inherit.
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/usr/bin/limcore" "$@"

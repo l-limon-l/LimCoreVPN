@@ -88,8 +88,13 @@ QtObject {
     readonly property int buttonHeight: 36
     readonly property int cardRadius: 20
 
-    readonly property string font: "Segoe UI"
-    readonly property string mono: "Cascadia Mono, Consolas"
+    // Linux has no Segoe UI: Inter comes with the app (main.cpp).
+    readonly property string font: Qt.platform.os === "windows" ? "Segoe UI" : Qt.application.font.family
+    readonly property string mono: Qt.platform.os === "windows" ? "Cascadia Mono, Consolas" : "JetBrains Mono, Hack, DejaVu Sans Mono, Noto Sans Mono, monospace"
+    // What asking for administrator rights looks like on this system.
+    readonly property string adminPrompt: Qt.platform.os === "windows"
+        ? tr("Windows попросит права администратора.", "Windows asks for administrator rights.")
+        : tr("Система попросит пароль пользователя.", "The system asks for your password.")
 
     // The app's motion: quick starts, long soft landings.
     readonly property var arrive: [0.16, 1, 0.3, 1, 1, 1]

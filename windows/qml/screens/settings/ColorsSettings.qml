@@ -247,7 +247,7 @@ Page {
         readonly property bool solid: page.edited.base === "TINTED" && !page.edited.seed2
         readonly property bool customSeed: solid && Palette.SEEDS.indexOf(Palette.normalize(page.edited.seed)) < 0
         caption: page.edited.base === "NEUTRAL" ? Theme.tr("Нейтральная", "Neutral")
-               : page.edited.base === "DYNAMIC" ? Theme.tr("Цвет акцента Windows", "Windows accent color")
+               : page.edited.base === "DYNAMIC" ? (Qt.platform.os === "windows" ? Theme.tr("Цвет акцента Windows", "Windows accent color") : Theme.tr("Цвет акцента системы", "System accent color"))
                : page.edited.seed2 ? Theme.tr("Микс двух цветов", "Two-color mix")
                : customSeed ? Theme.tr("Свой акцент", "Own accent")
                : Theme.tr("Акцент ", "Accent ") + Palette.normalize(page.edited.seed)
@@ -263,7 +263,7 @@ Page {
             selected: page.edited.base === "DYNAMIC"
             fill: page.accent || "#808080"
             icon: "Monitor"
-            tooltip: Theme.tr("Цвет акцента Windows", "Windows accent color")
+            tooltip: Qt.platform.os === "windows" ? Theme.tr("Цвет акцента Windows", "Windows accent color") : Theme.tr("Цвет акцента системы", "System accent color")
             onClicked: page.setPalette(Palette.plain(page.edited, { base: "DYNAMIC" }))
         }
         Repeater {

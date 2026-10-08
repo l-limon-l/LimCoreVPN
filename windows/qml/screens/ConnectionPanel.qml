@@ -98,11 +98,12 @@ Rectangle {
                     maximumLineCount: 5
                     color: panel.needsService ? Theme.inkMuted : Theme.error
                     text: panel.error === "service-outdated"
-                          ? Theme.tr("Службу LimCore нужно обновить до версии приложения. Windows попросит права администратора.",
-                                     "The LimCore service needs updating to this app's version. Windows asks for administrator rights.")
+                          ? Theme.tr("Службу LimCore нужно обновить до версии приложения. ", "The LimCore service needs updating to this app's version. ") + Theme.adminPrompt
                           : panel.error === "needs-service"
-                            ? Theme.tr("Для режима TUN нужна служба LimCore. Она устанавливается один раз, Windows попросит права администратора.",
-                                       "TUN mode needs the LimCore service. It's installed once; Windows asks for administrator rights.")
+                            ? (App.gameMode
+                               ? Theme.tr("Для режима TUN нужна служба LimCore. Установите её один раз в режиме рабочего стола: в игровом режиме пароль не запросить.",
+                                          "TUN mode needs the LimCore service. Install it once in Desktop Mode: Game Mode can't ask for a password.")
+                               : Theme.tr("Для режима TUN нужна служба LimCore. Она устанавливается один раз. ", "TUN mode needs the LimCore service. It's installed once. ") + Theme.adminPrompt)
                             : panel.error
                 }
                 SecondaryButton {
