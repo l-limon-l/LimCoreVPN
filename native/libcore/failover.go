@@ -310,18 +310,30 @@ func (f *failover) probe(tag string) (time.Duration, error) {
 		},
 	}
 	defer transport.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, f.probeURL, nil)
+	client := &http.Client{Transport: transport}
+	start := time.Now()
+	err := headRequest(ctx, client, f.probeURL)
+	if err != nil && f.probeURL != fallbackProbeURL && refused(err) {
+		start = time.Now()
+		err = headRequest(ctx, client, fallbackProbeURL)
+	}
 	if err != nil {
 		return 0, err
 	}
-	start := time.Now()
-	resp, err := (&http.Client{Transport: transport}).Do(req)
+	return time.Since(start), nil
+}
+
+func headRequest(ctx context.Context, client *http.Client, url string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
 	if err != nil {
-		return 0, err
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	return time.Since(start), nil
+	return resp.Body.Close()
 }
 
 func contains(list []string, s string) bool {
