@@ -76,38 +76,6 @@ Rectangle {
                 Speed { icon: "ArrowUp"; value: (panel.connection.traffic.proxyUp || 0) + (panel.connection.traffic.directUp || 0) }
             }
         }
-        // A DPI bypass (zapret) running while connected breaks the VPN: stop it from here, as in Happ.
-        Item {
-            width: parent.width
-            height: App.interceptor.length > 0 ? interceptorColumn.implicitHeight + 16 : 0
-            clip: true
-            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
-            Column {
-                id: interceptorColumn
-                y: 16
-                width: parent.width
-                spacing: 10
-                opacity: App.interceptor.length > 0 ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                LText {
-                    width: Math.min(parent.width, 340)
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    maximumLineCount: 5
-                    color: Theme.error
-                    text: Theme.tr("Работает " + App.interceptor + ": он перехватывает трафик и мешает VPN, соединение может пропадать.",
-                                   App.interceptor + " is running: it intercepts traffic and interferes with the VPN, the connection may drop.")
-                }
-                SecondaryButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    icon: "X"
-                    text: Theme.tr("Завершить " + App.interceptor, "Stop " + App.interceptor)
-                    onClicked: App.stopInterceptors()
-                }
-            }
-        }
         // Errors, and the service TUN mode needs, as in Happ.
         Item {
             width: parent.width

@@ -216,6 +216,7 @@ qt_add_qml_module(LimCore
         qml/screens/AddScreen.qml
         qml/screens/AddConfigDialog.qml
         qml/screens/UpdateDialog.qml
+        qml/screens/ConflictDialog.qml
         qml/screens/ServerEditorDialog.qml
         qml/screens/TrayMenu.qml
         qml/setup/SetupWindow.qml
