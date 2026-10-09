@@ -111,6 +111,12 @@ public:
      */
     void setTestMode(bool on);
     bool testMode() const { return m_testMode; }
+    /**
+     * Linux --headless: LimCore without a window, driven by the Decky plugin in a Steam Deck's
+     * Game Mode. Always TUN (nothing else reaches games), no updates, no connect on open.
+     */
+    void setHeadless(bool on);
+    bool headless() const { return m_headless; }
 
     /** Called once the window is up: service, core, updates on start, autoconnect. */
     void start();
@@ -259,6 +265,7 @@ private:
 
     bool m_autostarted;
     bool m_testMode = false;
+    bool m_headless = false;
     QString m_testClipboard;
     QSet<QString> m_geoDownloads;
     std::unique_ptr<Settings> m_settings;

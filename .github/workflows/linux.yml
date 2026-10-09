@@ -72,6 +72,20 @@ jobs:
             linux/build/LimCore-*.rpm
           if-no-files-found: error
 
+      # The Decky Loader plugin (decky/): LimCore in the Steam Deck's Quick Access menu.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Decky plugin
+        run: corepack enable && decky/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LimCore-decky
+          path: decky/out/LimCore-decky.zip
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

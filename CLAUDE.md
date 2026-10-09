@@ -210,6 +210,19 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   has `share/limcore/package` ("deb"/"rpm", `WindowsSystem::systemPackage()`): no installer window,
   `launcher()` is /usr/bin/limcore, and Updater downloads update.json's `packages.<kind>` and runs
   `pkexec dpkg -i` / `rpm -U` (a refused password isn't asked again for that version).
+  `limcore --headless` (main.cpp `runHeadless`): no window/tray, offscreen platform (package.sh adds
+  libqoffscreen), always TUN (`ConnectionOptions::forceTunnelMode`), no updates or connect-on-open;
+  quits when its stdin (a pipe) closes. Every Linux LimCore serves `linux/src/ControlServer`
+  (`/run/user/<uid>/limcore-control.sock`, JSON lines: state/servers/select/connect/disconnect/
+  toggle/ping/refresh/handover); the window, on start, asks a headless one to `handover` (it quits
+  and the window reconnects via `resume_after_update`).
+- `decky/` — Decky Loader plugin (Steam Deck Game Mode, Quick Access menu): `main.py` (backend, runs
+  as the deck user, no root flag) talks to that control socket and, if no LimCore answers, starts
+  the installed AppImage (or /usr/bin/limcore) `--headless` holding its stdin, so the VPN ends with
+  the plugin; it stops an idle disconnected headless after 2 min. `src/index.tsx` (@decky/ui):
+  VPN toggle, status/speed, server dropdown with pings, delay test, subscription update; language
+  follows LimCore's (`ru` in state). `decky/build.sh` (pnpm) → `decky/out/LimCore-decky.zip`; CI
+  artifact LimCore-decky; `tools/publish-linux-release.sh` puts it in LimCore-Linux `decky/`.
 - `native/libcore/` — Go module wrapping Xray-core, exported with gomobile as
   `libcore.Libcore` (`setup`, `start(configJson, tunFd)`, `stop`, `uplinkTotal`,
   `measureDelay`, …). In Xray TUN mode the `tun` inbound reads the VpnService fd (passed via

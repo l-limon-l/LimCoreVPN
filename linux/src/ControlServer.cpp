@@ -1,0 +1,161 @@
+#include "ControlServer.h"
+
+#include "app/AppController.h"
+#include "core/Lang.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+
+#include <unistd.h>
+
+namespace limcore {
+
+namespace {
+
+QString stateName(ConnectionManager::State state)
+{
+    switch (state) {
+    case ConnectionManager::State::Connecting: return QStringLiteral("connecting");
+    case ConnectionManager::State::Connected: return QStringLiteral("connected");
+    case ConnectionManager::State::Disconnecting: return QStringLiteral("disconnecting");
+    case ConnectionManager::State::Disconnected: break;
+    }
+    return QStringLiteral("disconnected");
+}
+
+}  // namespace
+
+ControlServer::ControlServer(AppController *app, QObject *parent) : QObject(parent), m_app(app)
+{
+    connect(&m_server, &QLocalServer::newConnection, this, [this] {
+        while (QLocalSocket *socket = m_server.nextPendingConnection()) {
+            connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QLocalSocket::readyRead, socket, [this, socket] {
+                while (socket->canReadLine()) {
+                    const QByteArray line = socket->readLine().trimmed();
+                    if (line.isEmpty()) continue;
+                    const QJsonDocument doc = QJsonDocument::fromJson(line);
+                    const QJsonObject reply = doc.isObject() ? handle(doc.object()) : QJsonObject{{QStringLiteral("error"), QStringLiteral("bad request")}};
+                    socket->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                    socket->flush();
+                }
+            });
+        }
+    });
+}
+
+QString ControlServer::path()
+{
+    const QString runtime = QStringLiteral("/run/user/%1").arg(getuid());
+    if (QFileInfo(runtime).isDir()) return runtime + QStringLiteral("/limcore-control.sock");
+    return QStringLiteral("/tmp/limcore-control-%1.sock").arg(getuid());
+}
+
+bool ControlServer::ask(const QJsonObject &request, QJsonObject *reply, int timeoutMs)
+{
+    QLocalSocket socket;
+    socket.connectToServer(path());
+    if (!socket.waitForConnected(timeoutMs)) return false;
+    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    socket.flush();
+    while (!socket.canReadLine())
+        if (!socket.waitForReadyRead(timeoutMs)) return false;
+    if (reply) *reply = QJsonDocument::fromJson(socket.readLine()).object();
+    return true;
+}
+
+bool ControlServer::listen()
+{
+    // A file left by a crash blocks listening; one that answers belongs to a running LimCore.
+    if (ask({{QStringLiteral("method"), QStringLiteral("state")}}, nullptr, 500)) return false;
+    QLocalServer::removeServer(path());
+    m_server.setSocketOptions(QLocalServer::UserAccessOption);
+    return m_server.listen(path());
+}
+
+QJsonObject ControlServer::handle(const QJsonObject &request)
+{
+    const QString method = request.value(QStringLiteral("method")).toString();
+    ConnectionManager *connection = m_app->connection();
+    const QString id = request.value(QStringLiteral("id")).toString();
+    if (method == QLatin1String("state")) return state();
+    if (method == QLatin1String("servers")) return servers();
+    if (method == QLatin1String("select")) {
+        if (!id.isEmpty()) m_app->select(id);
+    } else if (method == QLatin1String("connect")) {
+        if (!id.isEmpty()) m_app->select(id);
+        if (!connection->isUp()) connection->connectSelected();
+    } else if (method == QLatin1String("disconnect")) {
+        connection->disconnectNow();
+    } else if (method == QLatin1String("toggle")) {
+        connection->toggle();
+    } else if (method == QLatin1String("ping")) {
+        const QString group = request.value(QStringLiteral("group")).toString();
+        if (group.isEmpty()) m_app->pingAll();
+        else m_app->pingGroup(group);
+    } else if (method == QLatin1String("refresh")) {
+        m_app->refreshAll();
+    } else if (method == QLatin1String("handover")) {
+        if (!m_app->headless()) return {{QStringLiteral("error"), QStringLiteral("not headless")}};
+        // The window that asked connects again once it has started.
+        m_app->settings()->set(QStringLiteral("resume_after_update"), connection->isUp());
+        QMetaObject::invokeMethod(m_app, &AppController::quit, Qt::QueuedConnection);
+        return {{QStringLiteral("ok"), true}};
+    } else {
+        return {{QStringLiteral("error"), QStringLiteral("unknown method ") + method}};
+    }
+    return state();
+}
+
+QJsonObject ControlServer::state() const
+{
+    const ConnectionManager *connection = m_app->connection();
+    const QString error = connection->error();
+    const bool needsService = error == ConnectionManager::ErrorNeedsService || error == ConnectionManager::ErrorServiceOutdated
+        || (m_app->service()->state() == ServiceManager::State::NotInstalled && !connection->isUp());
+    QString errorText = error;
+    if (needsService)
+        errorText = Lang::t(QStringLiteral("Нужна служба LimCore. Установите её один раз в режиме рабочего стола: откройте LimCore и включите VPN."),
+                            QStringLiteral("LimCore needs its service. Install it once in Desktop Mode: open LimCore and turn the VPN on."));
+    const QVariantMap traffic = connection->traffic();
+    auto speed = [&](const char *a, const char *b) {
+        return traffic.value(QLatin1String(a)).toDouble() + traffic.value(QLatin1String(b)).toDouble();
+    };
+    return {
+        {QStringLiteral("state"), stateName(connection->state())},
+        {QStringLiteral("server"), connection->isUp() ? connection->profileName() : m_app->selectedName()},
+        {QStringLiteral("selectedId"), m_app->selectedId()},
+        {QStringLiteral("error"), errorText},
+        {QStringLiteral("needsService"), needsService},
+        {QStringLiteral("since"), connection->since()},
+        {QStringLiteral("down"), speed("proxyDown", "directDown")},
+        {QStringLiteral("up"), speed("proxyUp", "directUp")},
+        {QStringLiteral("headless"), m_app->headless()},
+        {QStringLiteral("ru"), Lang::russian()},
+        {QStringLiteral("hasServers"), m_app->hasData()},
+    };
+}
+
+QJsonObject ControlServer::servers() const
+{
+    QJsonArray groups;
+    for (const QVariant &g : m_app->serverGroups()) {
+        const QVariantMap group = g.toMap();
+        QJsonArray list;
+        for (const QVariant &s : m_app->serverEntries(group.value(QStringLiteral("id")).toString())) {
+            QVariantMap server = s.toMap();
+            const QVariant ping = m_app->pingOf(server.value(QStringLiteral("id")).toString());
+            server.insert(QStringLiteral("ping"), ping.isValid() ? ping : QVariant());
+            list << QJsonObject::fromVariantMap(server);
+        }
+        groups << QJsonObject{{QStringLiteral("id"), group.value(QStringLiteral("id")).toString()},
+                              {QStringLiteral("title"), group.value(QStringLiteral("title")).toString()},
+                              {QStringLiteral("servers"), list}};
+    }
+    return {{QStringLiteral("selectedId"), m_app->selectedId()}, {QStringLiteral("groups"), groups}};
+}
+
+}  // namespace limcore

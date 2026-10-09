@@ -93,6 +93,7 @@ else()
         ${LIMCORE_LINUX_DIR}/src/WindowChrome.cpp
         ${LIMCORE_LINUX_DIR}/src/Setup.cpp
         ${LIMCORE_LINUX_DIR}/src/AppControllerLinux.cpp
+        ${LIMCORE_LINUX_DIR}/src/ControlServer.h ${LIMCORE_LINUX_DIR}/src/ControlServer.cpp
         ${LIMCORE_LINUX_DIR}/src/StatusNotifierItem.h ${LIMCORE_LINUX_DIR}/src/StatusNotifierItem.cpp)
     target_include_directories(LimCore PRIVATE ${LIMCORE_LINUX_DIR}/src)
     target_link_libraries(LimCore PRIVATE Qt6::DBus)

@@ -1,0 +1,13 @@
+{
+  "name": "LimCore",
+  "author": "l_limon_l",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "vpn",
+      "network"
+    ],
+    "description": "LimCore VPN (Xray) from the Quick Access menu, in Game Mode."
+  }
+}
