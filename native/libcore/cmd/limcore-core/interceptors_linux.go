@@ -33,12 +33,10 @@ func findInterceptorsIn(proc string) ([]interceptor, error) {
 		if err != nil {
 			continue
 		}
-		name, ok := interceptorName(strings.TrimSpace(string(comm)))
-		if !ok {
-			continue
-		}
 		cgroup, _ := os.ReadFile(filepath.Join(proc, e.Name(), "cgroup"))
-		found = append(found, interceptor{Name: name, PID: pid, Service: systemUnit(string(cgroup))})
+		if f, ok := newInterceptor(strings.TrimSpace(string(comm)), pid, systemUnit(string(cgroup))); ok {
+			found = append(found, f)
+		}
 	}
 	return found, nil
 }
@@ -58,6 +56,8 @@ func systemUnit(cgroup string) string {
 	}
 	return ""
 }
+
+func afterInterceptors() {}
 
 func stopInterceptor(f interceptor) error {
 	if f.Service != "" {

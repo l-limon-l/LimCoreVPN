@@ -11,9 +11,9 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-// findInterceptors lists zapret's winws and GoodbyeDPI processes, with the service running each
-// (zapret-discord-youtube installs one), and the WinDivert driver they use: running without a
-// known program means another tool holds it (it removes itself when nobody does).
+// findInterceptors lists zapret's winws, GoodbyeDPI and the like, with the service running each
+// (zapret-discord-youtube installs one). Only processes count, as in Happ: the WinDivert driver
+// they load stays after they exit, idle, until it is stopped (afterInterceptors).
 func findInterceptors() ([]interceptor, error) {
 	services := servicesByPID()
 	var found []interceptor
@@ -24,13 +24,10 @@ func findInterceptors() ([]interceptor, error) {
 	defer windows.CloseHandle(snapshot)
 	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
 	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
-		if name, ok := interceptorName(windows.UTF16ToString(entry.ExeFile[:])); ok {
-			pid := int(entry.ProcessID)
-			found = append(found, interceptor{Name: name, PID: pid, Service: services[pid]})
+		pid := int(entry.ProcessID)
+		if f, ok := newInterceptor(windows.UTF16ToString(entry.ExeFile[:]), pid, services[pid]); ok {
+			found = append(found, f)
 		}
-	}
-	if len(found) == 0 && windivertRunning() {
-		found = append(found, interceptor{Name: "WinDivert"})
 	}
 	return found, nil
 }
@@ -62,30 +59,23 @@ func servicesByPID() map[int]string {
 	return out
 }
 
-func windivertRunning() bool {
+// afterInterceptors unloads the WinDivert driver the stopped bypasses left behind. It refuses
+// while another program still holds it, which is then that program's business.
+func afterInterceptors() {
 	m, err := mgr.Connect()
 	if err != nil {
-		return false
+		return
 	}
 	defer m.Disconnect()
 	for _, name := range []string{"WinDivert", "WinDivert14", "WinDivert1.4"} {
-		s, err := m.OpenService(name)
-		if err != nil {
-			continue
-		}
-		status, err := s.Query()
-		s.Close()
-		if err == nil && status.State == svc.Running {
-			return true
+		if s, err := m.OpenService(name); err == nil {
+			_, _ = s.Control(svc.Stop)
+			s.Close()
 		}
 	}
-	return false
 }
 
 func stopInterceptor(f interceptor) error {
-	if f.PID == 0 {
-		return fmt.Errorf("%s is held by another program; close it", f.Name)
-	}
 	if f.Service != "" {
 		m, err := mgr.Connect()
 		if err != nil {
