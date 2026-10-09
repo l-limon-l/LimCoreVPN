@@ -3,6 +3,25 @@
 Android-клиент для Xray-core (аналог Happ): подписки с Xray JSON-конфигами (балансировщики,
 маршрутизация, DNS), ссылки `vless://`, `vmess://`, `trojan://`, `ss://`, Material You.
 
+## Что где лежит
+
+Все платформы в одной ветке `main`, каждая в своей папке:
+
+| Папка | Что это | Публикуется в |
+|---|---|---|
+| `app/` | Android (Kotlin, Compose) | [LimCore-Android](https://github.com/l-limon-l/LimCore-Android) |
+| `windows/` | Windows (C++, Qt 6, QML) | [LimCore-Desktop](https://github.com/l-limon-l/LimCore-Desktop) |
+| `desktop/` | прежний Windows-клиент на Compose Desktop, пока `windows/` не догонит | — |
+| `linux/`, `decky/` | Linux и Steam Deck (поверх `windows/`) | [LimCore-Linux](https://github.com/l-limon-l/LimCore-Linux) |
+| `openwrt/` | роутеры OpenWrt (LuCI, ucode, sing-box) | [LimCoreWRT](https://github.com/l-limon-l/LimCoreWRT) |
+| `shared/` | общий Kotlin-код Android и `desktop/` | — |
+| `native/` | Go-ядро на Xray-core для всех клиентов, hev-socks5-tunnel | — |
+
+`openwrt/` с остальными кода не делит. Каждое изменение в нём workflow `OpenWrt` отправляет
+в `main` публичного LimCoreWRT, откуда роутеры берут `install.sh`, релизы и ключ подписи;
+там же собираются и выпускаются пакеты, когда поднят `PKG_VERSION` в `openwrt/Makefile`.
+Для этого в секретах нужен `PUBLISH_TOKEN` с правом записи в LimCoreWRT.
+
 ## Сборка
 
 Нужны JDK 17+, Go и Android SDK + NDK:
