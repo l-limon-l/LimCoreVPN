@@ -91,24 +91,7 @@ fun SubscriptionSettingsScreen(settings: AppSettings, onBack: () -> Unit, onMess
 
         SectionTitle(stringResource(R.string.sub_timeout))
         SettingsGroup {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            ) {
-                Slider(
-                    value = timeout.toFloat(),
-                    onValueChange = { settings.subscriptionTimeoutSeconds.set(it.roundToInt()) },
-                    valueRange = 5f..15f,
-                    steps = 9,
-                )
-                Row {
-                    Text(stringResource(R.string.seconds_long, 5), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.seconds_long, timeout), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.seconds_long, 15), fontSize = 14.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                }
-            }
+            SecondsSliderRow(timeout, 5..15) { settings.subscriptionTimeoutSeconds.set(it) }
         }
 
         SectionTitle("User-agent")

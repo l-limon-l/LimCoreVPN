@@ -1,5 +1,13 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -104,9 +112,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.PromoCard
+import com.limcore.vpn.data.forLanguage
 import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.ui.theme.LocalGradients
 import com.limcore.vpn.ui.theme.LocalPingColors
+import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnState
@@ -151,6 +163,8 @@ private val LocalPingAsIcon = staticCompositionLocalOf { false }
 @Composable
 fun HomeScreen(
     status: VpnStatus,
+    /** Links promoted above the servers (promo.json); empty while switched off remotely. */
+    promo: List<PromoCard>,
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
@@ -166,7 +180,8 @@ fun HomeScreen(
 ) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        modifier = Modifier.appBackground(),
     ) { padding ->
         Column(
             Modifier
@@ -181,18 +196,29 @@ fun HomeScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 PowerButton(status.state, actions.onToggleVpn)
-            }
-            if (groups.isNotEmpty() && collapsible) {
-                val allCollapsed = groups.all { it.id in collapsed }
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
-                        Text(
-                            stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Fold or unfold every subscription: an icon right under the "+" above it.
+                if (groups.isNotEmpty() && collapsible) {
+                    val allCollapsed = groups.all { it.id in collapsed }
+                    IconButton(
+                        onClick = { actions.onSetAllCollapsed(!allCollapsed) },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp),
+                    ) {
+                        MorphIcon(
+                            if (allCollapsed) LucideIcons.ChevronsUpDown else LucideIcons.ChevronsDownUp,
+                            contentDescription = stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
                         )
                     }
                 }
+            }
+            // The promo cards stay above the list, as on Windows: subscriptions scroll under them.
+            // They arrive after the list is shown, so they unfold into place.
+            AnimatedVisibility(
+                visible = promo.isNotEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                // The same 12 dp step as between the subscription cards below.
+                PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
             }
             val listState = rememberLazyListState()
             CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
@@ -289,6 +315,86 @@ private fun MenuItem(icon: ImageVector, text: Int, onClick: () -> Unit) {
     )
 }
 
+/**
+ * The promoted links above the servers: one card across the list, several in a row that
+ * scrolls sideways (edge to edge, the next card peeking out).
+ */
+@Composable
+private fun PromoRow(cards: List<PromoCard>, modifier: Modifier) {
+    if (cards.size == 1) {
+        PromoCardView(cards.single(), modifier.fillMaxWidth())
+        return
+    }
+    LazyRow(
+        modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                // Out over the list's side padding, so cards scroll in from the screen's edges.
+                val extra = 24.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra),
+                )
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            },
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(cards.size) { i -> PromoCardView(cards[i], Modifier.fillParentMaxWidth(0.82f)) }
+    }
+}
+
+/** One promoted link with its picture or the badge of its service, opened on tap. */
+@Composable
+private fun PromoCardView(card: PromoCard, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+    val language = LocalConfiguration.current.locales[0].language
+    val kind = remember(card.url, card.icon) { card.icon?.let(PromoKind::named) ?: PromoKind.of(card.url) }
+    // Keyed on the file's time too: a refresh can replace the picture under the same name.
+    val picture = remember(card.iconFile, card.iconFile?.lastModified()) {
+        card.iconFile?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() }
+    }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainer)
+            .clickable { runCatching { uriHandler.openUri(card.url) } }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (picture != null) {
+            Image(picture, null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        } else {
+            val fill = when (card.colors.size) {
+                0 -> null
+                1 -> SolidColor(Color(card.colors[0]))
+                else -> Brush.verticalGradient(card.colors.map { Color(it) })
+            }
+            PromoBadge(kind, fill = fill)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                card.title.forLanguage(language) ?: stringResource(kind.title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                card.subtitle.forLanguage(language) ?: card.url.removePrefix("https://").removeSuffix("/"),
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(LucideIcons.ChevronRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
 /** The big power button; its fill, ring and glow alone tell the connection state. */
 @Composable
 private fun PowerButton(state: VpnState, onClick: () -> Unit) {
@@ -306,14 +412,17 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "press")
+    // The palette's accent gradient fills the button once connected, over the plain fill.
+    val gradient = LocalGradients.current.accent
 
     Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
         // Soft glow behind the button while connected.
         if (glow > 0f) {
             val glowColor = colors.primary.copy(alpha = 0.18f * glow)
+            val glowEnd = (if (gradient != null) colors.tertiary else colors.primary).copy(alpha = 0.18f * glow)
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(
-                    Brush.radialGradient(listOf(glowColor, glowColor.copy(alpha = 0f)), center, size.minDimension / 2),
+                    Brush.radialGradient(listOf(glowColor, glowEnd.copy(alpha = glowEnd.alpha * 0.5f), Color.Transparent), center, size.minDimension / 2),
                 )
             }
         }
@@ -350,7 +459,10 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 .size(172.dp)
                 .scale(scale),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                if (gradient != null) Modifier.fillMaxSize().background(gradient, alpha = glow) else Modifier,
+                contentAlignment = Alignment.Center,
+            ) {
                 // Power turns into a shield with a tick once the tunnel is up.
                 MorphIcon(
                     if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
@@ -787,19 +899,7 @@ private fun ServerRow(
                 .background(barColor),
         )
         Spacer(Modifier.width(13.dp))
-        Box(
-            modifier = Modifier
-                .size(width = 30.dp, height = 22.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(colors.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                flag != null -> Text(flag, fontSize = 16.sp)
-                profile.isBalancer -> Icon(LucideIcons.Zap, null, Modifier.size(14.dp))
-                else -> Text(name.take(1).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        FlagBadge(flag, fallback = if (profile.isBalancer) LucideIcons.Zap else LucideIcons.Globe)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

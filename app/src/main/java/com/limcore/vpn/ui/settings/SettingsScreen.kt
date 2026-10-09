@@ -35,7 +35,7 @@ import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.xray.XrayConfigBuilder
 
 enum class SettingsRoute {
-    MAIN, LANGUAGE, INTERFACE, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET,
+    MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET,
 }
 
 @Composable
@@ -124,6 +124,7 @@ fun SettingsScreen(
                 label = { themeLabel(it) },
                 onSelect = { settings.theme.set(it) },
             )
+            NavigationRow(stringResource(R.string.colors)) { onOpen(SettingsRoute.COLORS) }
             NavigationRow(stringResource(R.string.interface_settings)) { onOpen(SettingsRoute.INTERFACE) }
         }
 

@@ -4,6 +4,8 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppUpdater
 import com.limcore.vpn.data.ConnectionOptions
+import com.limcore.vpn.data.Promo
+import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.GeoFiles
@@ -37,6 +39,10 @@ class LimCoreApp : Application() {
 
     lateinit var updater: AppUpdater
         private set
+    lateinit var russianApps: RussianApps
+        private set
+    lateinit var promo: Promo
+        private set
 
     /** How Settings shape server configs (shared with the desktop app). */
     lateinit var options: ConnectionOptions
@@ -52,6 +58,8 @@ class LimCoreApp : Application() {
         settings = AppSettings(this)
         stats = TrafficStats(File(filesDir, "traffic.json"))
         updater = AppUpdater(this, settings)
+        russianApps = RussianApps(this, settings, updater)
+        promo = Promo(this, updater)
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
         repository.onProviderHeaders = ::applyProviderHeaders
         options = ConnectionOptions(settings, repository)
@@ -63,7 +71,7 @@ class LimCoreApp : Application() {
             settings.subscriptionsCollapse.set(true)
             settings.collapseReset.set(true)
         }
-        // Earlier builds applied a provider's ping-result on every update; "Time" is the default.
+        // Earlier builds applied a provider's ping-result; it's ignored now and "Time" is the default.
         if (!settings.pingResultReset.value) {
             settings.pingResult.set(com.limcore.vpn.data.PingResult.TIME)
             settings.pingResultReset.set(true)
@@ -84,6 +92,7 @@ fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
     if (!profile.hasGeoFiles) return
     scope.launch {
         runCatching { GeoFiles.download(this@fetchGeoFiles, profile, settings.geoUserAgent.value) }
+            .onSuccess { if (options.routingFor(repository.selectedProfile)?.id == profile.id) VpnController.reconnect() }
             .onFailure { AppLog.e("geo files of ${profile.name}", it) }
     }
 }
@@ -92,8 +101,7 @@ fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
 private fun LimCoreApp.migrateBypassLan() {
     if (!settings.bypassLan.value) return
     val current = settings.excludedRoutes.value.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    settings.excludedRoutes.set((current + Ipv4Routes.LAN.map { it.toString() }).distinct().joinToString("
-"))
+    settings.excludedRoutes.set((current + Ipv4Routes.LAN.map { it.toString() }).distinct().joinToString("\n"))
     settings.bypassLan.set(false)
 }
 

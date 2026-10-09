@@ -113,6 +113,15 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val theme = enumPref("theme", ThemeMode.SYSTEM)
     val fontSize = enumPref("font_size", FontSize.NORMAL)
 
+    /** Palette base and the user's colors for both themes. */
+    val themeColors = Pref(
+        read = {
+            prefs.getString("theme_colors", null)
+                ?.let { runCatching { json.decodeFromString<ThemeColors>(it) }.getOrNull() } ?: ThemeColors()
+        },
+        write = { putString("theme_colors", json.encodeToString(ThemeColors.serializer(), it)) },
+    )
+
     /** Show current speed in the VPN notification. */
     val speedInNotification = boolPref("speed_in_notification", false)
 
@@ -150,6 +159,15 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
         read = { prefs.getStringSet("per_app_packages", null).orEmpty().toSet() },
         write = { putStringSet("per_app_packages", it) },
     )
+
+    /** Packages already sent (or declined) as Russian app suggestions, not offered again. */
+    val ruAppsSuggested = Pref(
+        read = { prefs.getStringSet("ru_apps_suggested", null).orEmpty().toSet() },
+        write = { putStringSet("ru_apps_suggested", it) },
+    )
+
+    /** App version that [ruAppsSuggested] belongs to: after an update the app asks again. */
+    val ruAppsSuggestedVersion = intPref("ru_apps_suggested_version", 0)
 
     val fragment = Pref(
         read = {
@@ -203,7 +221,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val pingResult = enumPref("ping_result", PingResult.TIME)
 
     /** One-time migration marker (see LimCoreApp). */
-    val pingResultReset = boolPref("ping_result_reset_v1", false)
+    val pingResultReset = boolPref("ping_result_reset_v2", false)
     val collapseReset = boolPref("collapse_reset_v1", false)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
     val pingTimeoutSeconds = intPref("ping_timeout", 10)
@@ -316,7 +334,18 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     // App updates from github.com/l-limon-l/LimCore-Android.
     val updateCheck = boolPref("update_check", true)
     /** versionCode the user chose to skip; 0 = none. */
-    val updateSkipped = intPref("update_skipped", 0)
+    /** An update is being installed over a running connection: reconnect once it's in. */
+    val reconnectAfterUpdate = boolPref("update_reconnect", false)
+
+    /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
+    val connectionOptions: List<Pref<*>> = listOf(
+        xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing,
+        resolveServer, resolveDnsDomain, resolveDnsIp, liveUpdates, coreLogLevel,
+        perAppMode, perAppPackages, fragment, mux, ipMode,
+        localSocks, localSocksPort, socksAuth, socksUser, socksPassword,
+        localHttp, localHttpPort, httpAuth, httpUser, httpPassword, allowLan,
+        vpnMtu, vpnDns, excludedRoutes, routing,
+    )
 
     fun reset() {
         prefs.edit { clear() }

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.vpn.VpnController
+import com.limcore.vpn.vpn.VpnState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +16,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import libcore.Libcore
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -46,7 +53,6 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
-    data class Available(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
     data class Downloading(val manifest: UpdateManifest, val apk: UpdateApk, val progress: Float) : UpdateState
     data class Installing(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
     data class Failed(val message: String, val manifest: UpdateManifest? = null, val apk: UpdateApk? = null) : UpdateState
@@ -56,6 +62,10 @@ sealed interface UpdateState {
  * Updates the app from github.com/l-limon-l/LimCore-Android: reads its update.json,
  * downloads the APK for this device, checks its SHA-256 and hands it to the system
  * installer (which also checks that it's signed with the same key).
+ *
+ * As on Windows a new version installs by itself: found on start, every hour while the app is
+ * open or by hand, it is downloaded at once and the system only asks to confirm the install.
+ * A running connection comes back after the update ([com.limcore.vpn.vpn.BootReceiver]).
  */
 class AppUpdater(private val context: Context, private val settings: AppSettings) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -63,17 +73,17 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** "Later" on this version: not offered again on its own until the app restarts. */
+    /** A version whose install failed or was cancelled: not retried on its own until the app restarts. */
     private var postponed = 0
 
-    /** Every time the app comes to the screen, quietly, skipping a skipped version. */
+    /** Every time the app comes to the screen and every hour while it's open, quietly. */
     fun checkOnOpen() {
         if (_state.value != UpdateState.Idle) return
         if (!settings.updateCheck.value) return
         check(manual = false)
     }
 
-    /** A [manual] check reports "up to date" and errors, and offers a skipped version again. */
+    /** A [manual] check reports "up to date" and errors, and retries a version that failed. A newer version installs at once. */
     fun check(manual: Boolean) {
         if (job?.isActive == true) return
         job = scope.launch {
@@ -82,12 +92,13 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
                 val manifest = fetchManifest()
                 val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
                 val newer = manifest.versionCode > BuildConfig.VERSION_CODE && apk != null
-                _state.value = when {
-                    newer && (manual || manifest.versionCode !in setOf(settings.updateSkipped.value, postponed)) ->
-                        UpdateState.Available(manifest, apk)
-                    manual -> UpdateState.UpToDate
-                    else -> UpdateState.Idle
+                when {
+                    newer && (manual || manifest.versionCode != postponed) -> downloadAndInstall(manifest, apk)
+                    manual -> _state.value = UpdateState.UpToDate
+                    else -> _state.value = UpdateState.Idle
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = if (manual) UpdateState.Failed(e.message ?: e.toString()) else UpdateState.Idle
             }
@@ -97,34 +108,36 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     fun dismiss() {
         when (val current = _state.value) {
             is UpdateState.Downloading, is UpdateState.Installing -> return
-            is UpdateState.Available -> postponed = current.manifest.versionCode
+            is UpdateState.Failed -> current.manifest?.let { postponed = it.versionCode }
             else -> Unit
         }
         _state.value = UpdateState.Idle
     }
 
-    /** Don't offer this version again on its own. */
-    fun skip(manifest: UpdateManifest) {
-        settings.updateSkipped.set(manifest.versionCode)
-        _state.value = UpdateState.Idle
-    }
-
+    /** Retries a failed or cancelled install. */
     fun install(manifest: UpdateManifest, apk: UpdateApk) {
         if (job?.isActive == true) return
-        job = scope.launch {
-            try {
-                _state.value = UpdateState.Downloading(manifest, apk, 0f)
-                val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
-                _state.value = UpdateState.Installing(manifest, apk)
-                startInstall(file)
-            } catch (e: Exception) {
-                _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
-            }
+        job = scope.launch { downloadAndInstall(manifest, apk) }
+    }
+
+    private suspend fun downloadAndInstall(manifest: UpdateManifest, apk: UpdateApk) {
+        try {
+            _state.value = UpdateState.Downloading(manifest, apk, 0f)
+            val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
+            _state.value = UpdateState.Installing(manifest, apk)
+            // The update kills the running connection with the app; it reconnects once installed.
+            settings.reconnectAfterUpdate.set(VpnController.status.value.state != VpnState.DISCONNECTED)
+            startInstall(file)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
         }
     }
 
     /** From [UpdateInstallReceiver] when the system installer gives up. */
     fun onInstallFailed(message: String) {
+        settings.reconnectAfterUpdate.set(false)
         val current = _state.value
         _state.value = if (current is UpdateState.Installing) {
             UpdateState.Failed(message, current.manifest, current.apk)
@@ -133,31 +146,26 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
     }
 
-    private fun fetchManifest(): UpdateManifest {
-        val text = firstWorking { base -> get(base + MANIFEST).use { it.readBytes() }.decodeToString() }
-        return json.decodeFromString(UpdateManifest.serializer(), text)
+    private suspend fun fetchManifest(): UpdateManifest {
+        val file = File(context.cacheDir, MANIFEST)
+        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS) {}
+        return json.decodeFromString(UpdateManifest.serializer(), file.readText())
     }
 
-    private fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
+    private suspend fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "LimCore.apk")
+        fetch(apk.file, file, APK_TIMEOUT_MS) { done ->
+            if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
+        }
         val digest = MessageDigest.getInstance("SHA-256")
-        firstWorking { base ->
-            digest.reset()
-            get(base + apk.file).use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        done += read
-                        if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
-                    }
-                }
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
             }
         }
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
@@ -166,6 +174,63 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             throw IOException("Checksum mismatch")
         }
         return file
+    }
+
+    /**
+     * Downloads [path] of the releases repository into [file]. With the VPN on it goes
+     * through the core first: the app itself is excluded from the tunnel, and where only
+     * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
+     * Each way is tried on both hosts (raw.githubusercontent.com is blocked by some
+     * providers; github.com/…/raw redirects to it). Also used for the repo's other files
+     * ([RussianApps] list) and, with their own [bases], for other repositories ([Promo]).
+     */
+    suspend fun fetch(path: String, file: File, timeoutMs: Int, bases: List<String> = BASES, onBytes: (Long) -> Unit) {
+        val ways = buildList<suspend () -> Unit> {
+            if (Libcore.isRunning()) bases.forEach { base -> add { viaCore(base + path, file, timeoutMs, onBytes) } }
+            bases.forEach { base -> add { runInterruptible { direct(base + path, file, onBytes) } } }
+        }
+        var error: Exception? = null
+        for (way in ways) {
+            try {
+                return way()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e
+            }
+        }
+        throw error ?: IOException("no way to download")
+    }
+
+    private suspend fun viaCore(url: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) = coroutineScope {
+        val progress = launch {
+            while (true) {
+                onBytes(Libcore.downloadedBytes())
+                delay(250)
+            }
+        }
+        try {
+            runInterruptible { Libcore.download(url, file.path, timeoutMs) }
+        } finally {
+            progress.cancel()
+        }
+        onBytes(file.length())
+    }
+
+    private fun direct(url: String, file: File, onBytes: (Long) -> Unit) {
+        get(url).use { input ->
+            file.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    done += read
+                    onBytes(done)
+                }
+            }
+        }
     }
 
     private fun startInstall(apk: File) {
@@ -199,19 +264,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         inputStream
     }
 
-    /** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
-    private fun <T> firstWorking(block: (String) -> T): T {
-        var error: Exception? = null
-        for (base in BASES) {
-            try {
-                return block(base)
-            } catch (e: Exception) {
-                error = e
-            }
-        }
-        throw error!!
-    }
-
     companion object {
         const val REPOSITORY = "l-limon-l/LimCore-Android"
         const val PAGE = "https://github.com/$REPOSITORY"
@@ -220,6 +272,8 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             "https://raw.githubusercontent.com/$REPOSITORY/main/",
             "https://github.com/$REPOSITORY/raw/main/",
         )
+        private const val MANIFEST_TIMEOUT_MS = 20_000
+        private const val APK_TIMEOUT_MS = 5 * 60_000
         private val json = Json { ignoreUnknownKeys = true }
     }
 }

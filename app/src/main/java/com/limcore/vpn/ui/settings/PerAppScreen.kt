@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,25 +23,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,12 +61,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.LimTextField
+import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.PerAppMode
+import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.ui.theme.MonoFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class InstalledApp(val packageName: String, val label: String, val system: Boolean)
@@ -79,8 +89,17 @@ private suspend fun loadApps(context: Context): List<InstalledApp> = withContext
 }
 
 @Composable
-fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit, onMessage: (String) -> Unit) {
+fun PerAppScreen(
+    settings: AppSettings,
+    russianApps: RussianApps,
+    onBack: () -> Unit,
+    onChanged: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val russianList by russianApps.remote.collectAsStateWithLifecycle()
+    var suggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
     val mode by settings.perAppMode.state.collectAsStateWithLifecycle()
     val selected by settings.perAppPackages.state.collectAsStateWithLifecycle()
     val apps by produceState<List<InstalledApp>?>(null) { value = loadApps(context) }
@@ -123,7 +142,7 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(R.string.per_app_proxy), onBack) {
             IconButton(onClick = {
@@ -157,7 +176,13 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                         showSystem = !showSystem
                     }
                     MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
-                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isRussianTracking))
+                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) })
+                    }
+                    MenuAction(LucideIcons.Send, close, R.string.suggest_russian_apps) {
+                        scope.launch {
+                            val found = russianApps.suggestions()
+                            if (found.isEmpty()) onMessage(context.getString(R.string.no_russian_app_suggestions)) else suggestions = found
+                        }
                     }
                     MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
                         setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
@@ -188,12 +213,33 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                         },
                     ),
                 )
+                val russian = apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) }
+                if (russian.isNotEmpty()) {
+                    // In "only selected" mode they're bypassed by not being selected.
+                    val pending = when (mode) {
+                        PerAppMode.ON -> russian.filter { it in selected }
+                        PerAppMode.OFF -> russian
+                        PerAppMode.BYPASS -> russian.filter { it !in selected }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    RussianAppsCard(russian.size, done = pending.isEmpty()) {
+                        if (mode == PerAppMode.ON) {
+                            setSelection(selected - russian.toSet())
+                        } else {
+                            settings.perAppMode.set(PerAppMode.BYPASS)
+                            setSelection(selected + russian)
+                        }
+                        onMessage(context.resources.getQuantityString(R.plurals.russian_apps_bypassed, pending.size, pending.size))
+                        // Then, once, offer to send the apps that look Russian but aren't listed.
+                        scope.launch { russianApps.suggestions().takeIf { it.isNotEmpty() }?.let { suggestions = it } }
+                    }
+                }
                 if (searching) {
-                    OutlinedTextField(
+                    LimTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.search_apps)) },
-                        singleLine = true,
+                        placeholder = stringResource(R.string.search_apps),
+                        leading = { Icon(LucideIcons.Search, null, Modifier.padding(horizontal = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, top = 12.dp),
@@ -231,6 +277,46 @@ fun PerAppScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Uni
                     setSelection(if (checked) selected - app.packageName else selected + app.packageName)
                 }
             }
+        }
+    }
+
+    suggestions?.let { found ->
+        RussianAppsDialog(found, russianApps, scope, onMessage, forced = false) { suggestions = null }
+    }
+}
+
+/** Puts the Russian apps found on the device past the tunnel in one tap. */
+@Composable
+private fun RussianAppsCard(count: Int, done: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(enabled = !done, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            if (done) LucideIcons.CircleCheck else LucideIcons.ShieldCheck,
+            null,
+            Modifier.size(22.dp),
+            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.russian_apps_bypass), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (done) {
+                    pluralStringResource(R.plurals.russian_apps_bypass_done, count, count)
+                } else {
+                    pluralStringResource(R.plurals.russian_apps_bypass_hint, count, count)
+                },
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

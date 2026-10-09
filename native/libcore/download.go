@@ -1,0 +1,113 @@
+package libcore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/session"
+	"github.com/xtls/xray-core/core"
+)
+
+// downloaded counts the bytes of the running Download, for the app's progress bar.
+var downloaded atomic.Int64
+
+// Download fetches url through the running core and writes the body to path, returning
+// its size. The request is routed as if it came from the tun inbound, so it goes where
+// the VPN sends the phone's traffic: the app itself is excluded from the tunnel, and
+// without this its own requests (app updates) would bypass the VPN and fail where only
+// whitelisted sites are reachable directly. timeoutMs bounds the whole download.
+func Download(url string, path string, timeoutMs int32) (int64, error) {
+	client, err := coreClient(timeoutMs)
+	if err != nil {
+		return 0, err
+	}
+	defer client.CloseIdleConnections()
+	downloaded.Store(0)
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Cache-Control", "no-cache")
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.Copy(file, io.TeeReader(resp.Body, progressWriter{}))
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return 0, err
+	}
+	return n, nil
+}
+
+// PostForm sends body (application/x-www-form-urlencoded) to url through the running core,
+// the way Download fetches files, and returns the response status code.
+func PostForm(url string, body string, timeoutMs int32) (int32, error) {
+	client, err := coreClient(timeoutMs)
+	if err != nil {
+		return 0, err
+	}
+	defer client.CloseIdleConnections()
+	resp, err := client.Post(url, "application/x-www-form-urlencoded", strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return int32(resp.StatusCode), nil
+}
+
+// coreClient is an HTTP client whose connections are dialled through the running core,
+// routed as if they came from the tun inbound.
+func coreClient(timeoutMs int32) (*http.Client, error) {
+	mu.Lock()
+	running := current
+	mu.Unlock()
+	if running == nil {
+		return nil, errors.New("the core is not running")
+	}
+	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
+	transport := &http.Transport{
+		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+			dest, err := xnet.ParseDestination(network + ":" + addr)
+			if err != nil {
+				return nil, err
+			}
+			return core.Dial(dispatchCtx, running.xray, dest)
+		},
+	}
+	return &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}, nil
+}
+
+// DownloadedBytes reports how much the running Download has received so far.
+func DownloadedBytes() int64 {
+	return downloaded.Load()
+}
+
+type progressWriter struct{}
+
+func (progressWriter) Write(p []byte) (int, error) {
+	downloaded.Add(int64(len(p)))
+	return len(p), nil
+}

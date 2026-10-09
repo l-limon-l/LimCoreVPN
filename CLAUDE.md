@@ -51,8 +51,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     `ManualServerTest` writes `testdata/manual-*.json` with `LIMCORE_WRITE_FIXTURES=true`.
   - App updates (`data/AppUpdater`): reads `update.json` from the public releases repo
     github.com/l-limon-l/LimCore-Android (APKs are plain files there), picks the APK for the
-    device's ABI, checks SHA-256 and installs through `PackageInstaller` (`UpdateInstallReceiver`
-    shows the system confirmation). Publish with `tools/publish-release.sh` after bumping
+    device's ABI (through the running core first, `Libcore.download`, since the app bypasses
+    the tunnel and GitHub may be reachable only via the VPN), checks SHA-256 and installs through `PackageInstaller` (`UpdateInstallReceiver`
+    shows the system confirmation). Like Windows, a new version installs by itself (on start, hourly
+    while the app is on screen, or by hand); a connection that was up comes back after the update
+    (`reconnectAfterUpdate` → `BootReceiver` on MY_PACKAGE_REPLACED). Publish with `tools/publish-release.sh` after bumping
     versionCode/versionName. Releases are signed with `signing/limcore.keystore` (committed here,
     this repo is private; never copy it to the public repo): a different key breaks updates.
   - `data/SubscriptionUpdater` (WorkManager, hourly check) and `data/TrafficStats`
@@ -62,6 +65,22 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
     settings screens and shared row components. Navigation is a simple route state in
     `MainActivity` (no navigation library). Also `vpn/VpnTileService` (Quick Settings tile),
     `vpn/BootReceiver` (autostart), deep links `limcore://add|connect|disconnect|toggle`.
+  - Russian apps (`data/RussianApps`): built-in package list + `presets/ru-apps.json` from the
+    releases repo, for the per-app "Russian apps bypass" card (bypassed apps see the home IP, not
+    the server's). Apps that look Russian (RuStore, Cyrillic name, ru.*) are offered to the user
+    and, only with consent, their package/name/installer go to a Google Form
+    (`Libcore.postForm`, through the core) — nothing else is collected.
+  - Promo cards (`data/Promo`, `ui/PromoBadge`): links above the servers on the home screen that
+    users can't hide, from `promo.json` in the public repo github.com/l-limon-l/LimCore-Promo,
+    shared with the Windows app (format in `docs/promo-repo/README.md`, the repo's README):
+    cards with per-language title/subtitle, an icon (repo file, https URL or a built-in mark),
+    badge colors, platforms. One card spans the list, several scroll sideways. Icons are cached
+    in filesDir/promo; without one the badge follows the host (Telegram, Instagram, WhatsApp,
+    VK, YouTube, else a globe). Those logos are files, not drawings: `res/drawable/promo_<name>.xml`
+    (badge) and `promo_<name>_mark.xml` (white logo for a promo.json background), the same as
+    `windows/resources/promo/*.svg`, made from Telegram's logo kit and Simple Icons (CC0).
+  - Server flags (`ui/Flags.kt`): a leading 🇫🇮 in a name is drawn as a rounded square from
+    `assets/flags/<code>.webp` (flag-icons 1x1, pre-rendered at 96px), not with the emoji font.
   - Strings: English in `res/values/`, Russian in `res/values-ru/` — add both. The in-app
     language is applied by wrapping contexts (`withAppLanguage()` in activity and service).
 - `shared/` — platform-neutral Kotlin/JVM module used by `app` and `desktop`: models,
@@ -258,6 +277,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
 Env: `ANDROID_HOME=/opt/android-sdk`, `GOTOOLCHAIN=go1.27.1` (Xray needs Go ≥ 1.27; the go
 command downloads it). Cloud sessions get both from `.claude/hooks/session-start.sh`.
 No emulator in the cloud container (no KVM): device testing is done by the user.
+Local Windows PC: everything lives on E:\Dev (jdk-21 via `org.gradle.java.home` in
+`GRADLE_USER_HOME=E:\Dev\gradle`, android-sdk with the NDK, go, gopath/gocache); the system JDK 26
+breaks the Kotlin compiler. `build.sh` runs through Git bash. hev's submodules contain symlinks,
+which Git for Windows checks out as text files: they are replaced by copies of their targets
+(`git update-index --assume-unchanged`), redo that after re-cloning submodules.
 
 ## Conventions and gotchas
 
@@ -277,4 +301,8 @@ No emulator in the cloud container (no KVM): device testing is done by the user.
   never copy its code.
 - Colors: neutral gray palettes (dark + light) in `ui/theme/Theme.kt`; the design PDF's green
   was dropped at the user's request. Delay colors are semantic (`LocalPingColors`), not
-  theme-derived. 5 selectable themes + system dynamic colors are planned.
+  theme-derived. User colors (Settings → Colors, `ui/settings/ColorsScreen`): `data/ThemeColors`
+  holds an independent `ThemePalette` per theme: base (neutral, `TINTED` from an accent seed and
+  optional second mix color, Android 12+ dynamic), gradients (`LocalGradients`, `appBackground()`)
+  and overrides of any `ColorRole` (ColorScheme slots + delay colors), applied
+  by `ui/theme/colorScheme()`; exported/imported as JSON through the clipboard.

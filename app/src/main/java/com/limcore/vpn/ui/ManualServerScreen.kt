@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui
 
+import com.limcore.vpn.ui.theme.appBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,7 @@ fun ManualServerScreen(onBack: () -> Unit, onSave: suspend (String) -> String?, 
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(stringResource(R.string.server_profile), onBack) {
             if (saving) {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import libcore.Libcore
@@ -35,6 +36,9 @@ object Pinger {
 
     /** Background scope for test calls that outlive a caller that stopped waiting. */
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+    /** A test holds one while it actually runs on the pool; the rest wait their turn. */
+    private val permits = Semaphore(PARALLELISM)
 
     /**
      * Delay of a profile using the method chosen in Settings. Proxy methods time HTTP
@@ -59,13 +63,22 @@ object Pinger {
     /**
      * Runs one test on the pool and gives up waiting after twice the request timeout
      * (plus start-up slack), so a stuck native call can never leave a spinner forever.
+     * The deadline counts from when the test gets a thread: when a whole subscription is
+     * tested at once, the ones still queued behind slow servers used to time out unrun.
      */
     private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?): Long {
         val label = if (member == null) profile.name else "${profile.name} / $member"
         val deadline = context.app.settings.pingTimeoutSeconds.value * 2_000L + 5_000L
+        permits.acquire()
+        // Released when the native call returns, not when the caller stops waiting, so a
+        // stuck call keeps its thread counted.
         val test = scope.async {
-            CoreEnvironment.prepare(context)
-            measure(context, profile, member, label)
+            try {
+                CoreEnvironment.prepare(context)
+                measure(context, profile, member, label)
+            } finally {
+                permits.release()
+            }
         }
         return withTimeoutOrNull(deadline) { test.await() } ?: FAILED.also {
             AppLog.e("delay test $label: no result after $deadline ms")
