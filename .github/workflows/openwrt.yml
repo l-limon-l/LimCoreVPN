@@ -1,0 +1,42 @@
+# The OpenWrt app is developed here, in openwrt/, and published from the public repo
+# l-limon-l/LimCoreWRT: routers fetch install.sh, the releases and the signing key from
+# there without logging in, which a private repo can't serve. So every change to openwrt/
+# is pushed to LimCoreWRT's main as is (git subtree split keeps the commits identical to
+# the ones already there), and LimCoreWRT's own Build workflow builds, signs (its
+# APK_SIGNING_KEY secret stays in that repo) and releases when PKG_VERSION was bumped.
+#
+# Needs the PUBLISH_TOKEN secret: a token with Contents read/write on LimCoreWRT.
+name: OpenWrt
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'openwrt/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push openwrt/ to LimCoreWRT
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$PUBLISH_TOKEN" ]; then
+            echo "::error::No PUBLISH_TOKEN secret: openwrt/ can't be published to LimCoreWRT."
+            exit 1
+          fi
+          git subtree split --prefix=openwrt -b wrt-publish
+          # Not forced: LimCoreWRT's main must only ever move forward from here. If someone
+          # committed there directly, this fails instead of throwing their commit away.
+          git push "https://x-access-token:$PUBLISH_TOKEN@github.com/l-limon-l/LimCoreWRT.git" wrt-publish:main
