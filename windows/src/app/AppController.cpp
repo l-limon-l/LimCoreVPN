@@ -112,7 +112,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     // Updates are not optional: a new version found (on start, every hour or by hand) is
     // downloaded and installed right away. A connection that was up comes back after it.
     connect(m_updater.get(), &Updater::changed, this, [this] {
-        if (m_updater->state() == QLatin1String("available") && !m_testMode && m_updater->installsByItself()) m_updater->install();
+        if (m_updater->state() == QLatin1String("available") && !m_testMode && !m_headless && m_updater->installsByItself()) m_updater->install();
     });
     connect(m_updater.get(), &Updater::quitRequested, this, [this] {
         m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());
@@ -192,7 +192,7 @@ void AppController::start()
                     m_settings->set(QStringLiteral("resume_after_update"), false);
                     const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
                     if (reconnect) m_connection->connectSelected();
-                    else if (m_settings->flag(QStringLiteral("connect_on_open"))) autoConnect();
+                    else if (m_settings->flag(QStringLiteral("connect_on_open")) && !m_headless) autoConnect();
                 });
             };
             // A tunnel left by a previous run of the app (it crashed): start clean.
@@ -207,7 +207,8 @@ void AppController::start()
         });
     });
     m_updateTimer.start();
-    if (m_settings->flag(QStringLiteral("update_check"))) m_updater->check();
+    // Not headless (the Decky plugin's): an update would quit it and take the VPN down mid-game.
+    if (m_settings->flag(QStringLiteral("update_check")) && !m_headless) m_updater->check();
     if (!m_testMode) {
         m_promo->refresh();
         m_promoTimer.start();
@@ -225,6 +226,12 @@ void AppController::quit()
 {
     if (m_testMode) return AppLog::i(QStringLiteral("self-test: would quit"));
     emit quitRequested();
+}
+
+void AppController::setHeadless(bool on)
+{
+    m_headless = on;
+    m_options->forceTunnelMode(on ? std::optional<TunnelMode>(TunnelMode{TunnelMode::Tun}) : std::nullopt);
 }
 
 void AppController::setTestMode(bool on)
@@ -458,7 +465,8 @@ void AppController::updateOnStart()
 
 void AppController::backgroundUpdates()
 {
-    if (m_settings->flag(QStringLiteral("update_check"))) m_updater->check();
+    // Not headless (the Decky plugin's): an update would quit it and take the VPN down mid-game.
+    if (m_settings->flag(QStringLiteral("update_check")) && !m_headless) m_updater->check();
     if (!m_settings->flag(QStringLiteral("sub_auto_update"))) return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const auto &s : m_repository->data().subscriptions) {

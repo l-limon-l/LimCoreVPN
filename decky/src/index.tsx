@@ -1,0 +1,245 @@
+import {
+  ButtonItem,
+  DropdownItem,
+  DropdownOption,
+  Field,
+  PanelSection,
+  PanelSectionRow,
+  ToggleField,
+  staticClasses,
+} from "@decky/ui";
+import { callable, definePlugin } from "@decky/api";
+import { useEffect, useRef, useState } from "react";
+
+// LimCore's answers (linux/src/ControlServer.h), plus what the backend adds.
+interface State {
+  available: boolean;
+  running?: boolean;
+  state?: "disconnected" | "connecting" | "connected" | "disconnecting";
+  server?: string;
+  selectedId?: string;
+  error?: string;
+  needsService?: boolean;
+  since?: number;
+  down?: number;
+  up?: number;
+  ru?: boolean;
+  hasServers?: boolean;
+}
+
+interface Server {
+  id: string;
+  name: string;
+  flag: string;
+  ping: number | null;
+}
+
+interface Servers {
+  selectedId: string;
+  groups: { id: string; title: string; servers: Server[] }[];
+}
+
+const getState = callable<[], State>("get_state");
+const getServers = callable<[], Servers>("get_servers");
+const connect = callable<[serverId: string], State>("connect");
+const disconnect = callable<[], State>("disconnect");
+const select = callable<[serverId: string], State>("select");
+const ping = callable<[], State>("ping");
+const refresh = callable<[], State>("refresh");
+
+/** Russian if LimCore is in Russian (its own language setting), else English. */
+const tr = (state: State | undefined, ru: string, en: string) => (state?.ru ? ru : en);
+
+/** "de" → 🇩🇪 (regional indicator letters). */
+function flagEmoji(code: string): string {
+  if (!/^[a-z]{2}$/i.test(code)) return "";
+  return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+
+function speed(bytes: number | undefined): string {
+  const b = bytes ?? 0;
+  if (b >= 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB/s`;
+  if (b >= 1024) return `${Math.round(b / 1024)} KB/s`;
+  return `${Math.round(b)} B/s`;
+}
+
+function uptime(since: number | undefined): string {
+  if (!since) return "";
+  const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  const hh = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return hh > 0 ? `${hh}:${two(mm)}:${two(ss)}` : `${two(mm)}:${two(ss)}`;
+}
+
+function pingText(state: State, ms: number | null): string {
+  if (ms === null || ms === undefined) return "";
+  if (ms === -2) return " · …";
+  if (ms < 0) return " · " + tr(state, "нет ответа", "no reply");
+  return ` · ${ms} ${tr(state, "мс", "ms")}`;
+}
+
+function Content() {
+  const [state, setState] = useState<State>();
+  const [servers, setServers] = useState<Servers>();
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+
+  const load = async (withServers: boolean) => {
+    try {
+      const next = await getState();
+      if (!alive.current) return;
+      setState(next);
+      if (withServers && next.running) {
+        const list = await getServers();
+        if (alive.current) setServers(list);
+      }
+    } catch (error) {
+      if (alive.current) setState({ available: true, running: false, error: String(error) });
+    }
+  };
+
+  useEffect(() => {
+    alive.current = true;
+    load(true);
+    // While the menu is open: state every second, the list (pings) every few.
+    let tick = 0;
+    const timer = setInterval(() => load(++tick % 3 === 0), 1000);
+    return () => {
+      alive.current = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const run = async (action: () => Promise<State>, reloadServers = false) => {
+    setBusy(true);
+    try {
+      setState({ ...(await action()), available: true, running: true });
+      if (reloadServers) setServers(await getServers());
+    } catch (error) {
+      setState((s) => ({ ...(s ?? { available: true }), error: String(error) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!state) {
+    return (
+      <PanelSection>
+        <PanelSectionRow>
+          <Field label="LimCore">…</Field>
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
+
+  if (!state.available) {
+    return (
+      <PanelSection>
+        <PanelSectionRow>
+          <Field label="LimCore" description="Install LimCore in Desktop Mode first (the AppImage from github.com/l-limon-l/LimCore-Linux), then come back. / Сначала установите LimCore в режиме рабочего стола." />
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
+
+  const on = state.state === "connected" || state.state === "connecting";
+  const statusText =
+    state.state === "connected"
+      ? tr(state, "Подключено", "Connected")
+      : state.state === "connecting"
+        ? tr(state, "Подключение…", "Connecting…")
+        : state.state === "disconnecting"
+          ? tr(state, "Отключение…", "Disconnecting…")
+          : tr(state, "Отключено", "Disconnected");
+
+  const options: DropdownOption[] = [];
+  const multipleGroups = (servers?.groups.length ?? 0) > 1;
+  for (const group of servers?.groups ?? []) {
+    const entries = group.servers.map((s) => ({
+      data: s.id,
+      label: `${flagEmoji(s.flag)} ${s.name}${pingText(state, s.ping)}`.trim(),
+    }));
+    if (multipleGroups) options.push({ label: group.title, options: entries });
+    else options.push(...entries);
+  }
+
+  return (
+    <>
+      <PanelSection>
+        <PanelSectionRow>
+          <ToggleField
+            label="VPN"
+            description={state.server ? `${statusText} · ${state.server}` : statusText}
+            checked={on}
+            disabled={busy || state.state === "disconnecting" || state.running === false}
+            onChange={(value) => run(() => (value ? connect("") : disconnect()))}
+          />
+        </PanelSectionRow>
+        {state.state === "connected" && (
+          <PanelSectionRow>
+            <Field label={uptime(state.since)} focusable={false}>
+              ↓ {speed(state.down)} ↑ {speed(state.up)}
+            </Field>
+          </PanelSectionRow>
+        )}
+        {state.error && (
+          <PanelSectionRow>
+            <Field description={state.error} focusable={false} />
+          </PanelSectionRow>
+        )}
+      </PanelSection>
+
+      <PanelSection title={tr(state, "Сервер", "Server")}>
+        {options.length > 0 ? (
+          <PanelSectionRow>
+            <DropdownItem
+              rgOptions={options}
+              selectedOption={servers?.selectedId ?? state.selectedId}
+              strDefaultLabel={tr(state, "Выберите сервер", "Choose a server")}
+              disabled={busy}
+              onChange={(option) => run(() => select(option.data as string))}
+            />
+          </PanelSectionRow>
+        ) : (
+          <PanelSectionRow>
+            <Field
+              description={tr(
+                state,
+                "Серверов нет: добавьте подписку в LimCore в режиме рабочего стола.",
+                "No servers: add a subscription in LimCore in Desktop Mode.",
+              )}
+              focusable={false}
+            />
+          </PanelSectionRow>
+        )}
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy || options.length === 0} onClick={() => run(ping, true)}>
+            {tr(state, "Проверить задержку", "Test delay")}
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} onClick={() => run(refresh, true)}>
+            {tr(state, "Обновить подписки", "Update subscriptions")}
+          </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+    </>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    </svg>
+  );
+}
+
+export default definePlugin(() => ({
+  name: "LimCore",
+  titleView: <div className={staticClasses.Title}>LimCore</div>,
+  content: <Content />,
+  icon: <ShieldIcon />,
+}));

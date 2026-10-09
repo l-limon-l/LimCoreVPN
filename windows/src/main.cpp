@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 #include <QFile>
 #include <QJsonDocument>
@@ -27,6 +28,11 @@
 #include <QSGRendererInterface>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "ControlServer.h"
+#include <QSocketNotifier>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 using namespace limcore;
@@ -170,6 +176,54 @@ int runSetup(int argc, char *argv[], const QStringList &args)
     return app.exec();
 }
 
+#ifndef Q_OS_WIN
+/**
+ * limcore --headless: no window, no tray; the Steam Deck's Decky plugin (decky/) starts it in
+ * Game Mode and drives it through the control socket. It quits with the plugin, and the VPN with
+ * it: the plugin holds its stdin, which closes when the plugin's process is gone.
+ */
+int runHeadless(int argc, char *argv[])
+{
+    // A LimCore that already runs (its window in Desktop Mode, or another headless one) answers.
+    if (ControlServer::ask({{QStringLiteral("method"), QStringLiteral("state")}}, nullptr, 500)) return 0;
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("LimCore"));
+    QApplication::setOrganizationName(QStringLiteral("LimCore"));
+    QApplication::setApplicationVersion(QStringLiteral(LIMCORE_VERSION));
+    QApplication::setQuitOnLastWindowClosed(false);
+
+    AppController controller(false);
+    controller.setHeadless(true);
+    ControlServer control(&controller);
+    if (!control.listen()) return 1;
+    QObject::connect(&controller, &AppController::quitRequested, &app, &QApplication::quit);
+    QObject::connect(&app, &QApplication::aboutToQuit, &controller, &AppController::shutdown);
+
+    std::unique_ptr<QSocketNotifier> input;
+    struct stat in {};
+    if (fstat(STDIN_FILENO, &in) == 0 && S_ISFIFO(in.st_mode)) {
+        input = std::make_unique<QSocketNotifier>(STDIN_FILENO, QSocketNotifier::Read);
+        QObject::connect(input.get(), &QSocketNotifier::activated, &app, [&app, &input] {
+            char buffer[256];
+            if (read(STDIN_FILENO, buffer, sizeof buffer) > 0) return;
+            input->setEnabled(false);
+            app.quit();
+        });
+    }
+    controller.start();
+    return app.exec();
+}
+
+/** A headless LimCore (the plugin's) gives way to the window: it quits and the window reconnects. */
+void takeOverFromHeadless()
+{
+    QJsonObject reply;
+    if (!ControlServer::ask({{QStringLiteral("method"), QStringLiteral("handover")}}, &reply, 1000) || !reply.value(QStringLiteral("ok")).toBool()) return;
+    for (int i = 0; i < 80 && ControlServer::ask({{QStringLiteral("method"), QStringLiteral("state")}}, nullptr, 200); ++i) QThread::msleep(100);
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char *argv[])
@@ -185,6 +239,7 @@ int main(int argc, char *argv[])
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);
 #ifndef Q_OS_WIN
+    if (args.contains(QStringLiteral("--headless"))) return runHeadless(argc, argv);
     // The AppImage is its own installer: run from a download (anywhere but its installed
     // place) it offers to install; the menu entry's "Uninstall" passes --uninstall.
     if (args.contains(QStringLiteral("--uninstall"))) return runSetup(argc, argv, args);
@@ -200,6 +255,9 @@ int main(int argc, char *argv[])
     const bool checking = !selfTest.isEmpty() || !qEnvironmentVariableIsEmpty("LIMCORE_GRAB");
     if (!checking && SingleInstance::forwardToRunning(forwarded)) return 0;
     if (checking) useScratchData();
+#ifndef Q_OS_WIN
+    if (!checking) takeOverFromHeadless();
+#endif
     if (!selfTest.isEmpty()) g_previousHandler = qInstallMessageHandler(selfTestMessages);
 
     applyStartupSettings();
@@ -214,6 +272,11 @@ int main(int argc, char *argv[])
     controller.setTestMode(!selfTest.isEmpty());
     SingleInstance instance;
     if (!checking) instance.listen();
+#ifndef Q_OS_WIN
+    // The Decky plugin talks to the window too while it's open.
+    ControlServer control(&controller);
+    if (!checking) control.listen();
+#endif
 
     auto handleArgs = [&controller](const QStringList &list) {
         // The installer closes a running LimCore before it replaces it.

@@ -9,6 +9,7 @@
 
 #include <QPair>
 #include <functional>
+#include <optional>
 
 namespace limcore {
 
@@ -38,7 +39,9 @@ public:
     /** A routing profile was added or changed: its own geo files (if any) should be downloaded. */
     std::function<void(const RoutingProfile &)> onRoutingProfileChanged = [](const RoutingProfile &) {};
 
-    TunnelMode tunnelMode() const { return TunnelMode::fromName(m_settings.text(QStringLiteral("desktop_tunnel_mode"))); }
+    TunnelMode tunnelMode() const { return m_forcedMode ? *m_forcedMode : TunnelMode::fromName(m_settings.text(QStringLiteral("desktop_tunnel_mode"))); }
+    /** A mode that wins over the setting (Linux --headless: TUN, the only one Game Mode can use). */
+    void forceTunnelMode(std::optional<TunnelMode> mode) { m_forcedMode = mode; }
     /** Without a TUN the core's SOCKS inbound is the main one (Android's ConnectionMode.PROXY). */
     bool proxyMode() const { return !tunnelMode().usesTun(); }
 
@@ -69,6 +72,7 @@ public:
     static QString geoUserAgent(const QString &key);
 
 private:
+    std::optional<TunnelMode> m_forcedMode;
 
     Settings &m_settings;
     ProfileRepository &m_repository;

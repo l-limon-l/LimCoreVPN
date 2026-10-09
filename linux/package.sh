@@ -33,8 +33,9 @@ export QMAKE="$qt/bin/qmake"
 export LD_LIBRARY_PATH="$qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # The QML the binary carries, so the Qt plugin finds the modules it imports.
 export QML_SOURCES_PATHS="$repo/windows/qml"
-# X11 (xcb) comes by default; Wayland too, for Plasma 6 and GNOME sessions.
-export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
+# X11 (xcb) comes by default; Wayland too, for Plasma 6 and GNOME sessions; offscreen for
+# --headless (the Decky plugin's LimCore in Game Mode, where it has no display of its own).
+export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so;libqoffscreen.so"
 export LDAI_OUTPUT="LimCore-$version-x86_64.AppImage"
 export OUTPUT="$LDAI_OUTPUT"
 export APPIMAGE_EXTRACT_AND_RUN=1
