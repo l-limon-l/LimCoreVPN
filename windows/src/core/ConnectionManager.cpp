@@ -295,16 +295,13 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorNeedsService);
         return finished();
     }
-#ifdef Q_OS_WIN
-    // An old service may not understand what this app sends; it's updated with one UAC prompt.
-    // (On Linux it keeps working: updating it asks for a password, which a Steam Deck's Game
-    // Mode can't, and the service only adds to its requests.)
+    // An old service may not understand what this app sends, or lacks fixes of its own; it's
+    // updated with one UAC prompt (Linux: a password, so not in Game Mode, see serviceOutdated).
     if (m_core.viaService() && serviceOutdated()) {
         AppLog::i(QStringLiteral("the installed service is older than the app's core"), AppLog::Tag::Service);
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorServiceOutdated);
         return finished();
     }
-#endif
     stopStats();
     restoreSystemProxy();
     setStatus(State::Connecting, profile.name, mode);

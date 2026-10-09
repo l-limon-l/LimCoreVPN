@@ -93,7 +93,14 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         AppLog::i(QStringLiteral("routing profile %1 updated").arg(p.name), AppLog::Tag::Subscription);
         if (p.hasGeoFiles()) QMetaObject::invokeMethod(this, [this, id = p.id] { downloadGeo(id); }, Qt::QueuedConnection);
     };
-    m_connection->serviceOutdated = [this] { return m_service->state() == ServiceManager::State::NeedsUpdate; };
+    m_connection->serviceOutdated = [this] {
+#ifndef Q_OS_WIN
+        // Updating it asks for a password, which Game Mode and the plugin's headless LimCore can't:
+        // there an old service keeps working (it only adds to its requests).
+        if (m_headless || WindowsSystem::gameMode()) return false;
+#endif
+        return m_service->state() == ServiceManager::State::NeedsUpdate;
+    };
     m_connection->isAdmin = [] { return WindowsSystem::isAdmin(); };
     // A port, DNS or password being typed is applied once the field loses focus.
     m_connection->holdReconnect = [] {
