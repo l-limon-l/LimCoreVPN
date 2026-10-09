@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the Linux AppImage, .deb, .rpm and the Decky plugin to github.com/l-limon-l/LimCore-Linux, where the
 # app's updater (windows/src/core/Updater, Linux part) looks for them. Bump the version in
-# windows/CMakeLists.txt (project(LimCore VERSION ...)) and push the linux branch first: the files
+# windows/CMakeLists.txt (project(LimCore VERSION ...)) and push main first: the files
 # are the ones CI built (.github/workflows/linux.yml) for that commit, unless an AppImage is given
 # (the .deb, .rpm and LimCore-decky.zip are then taken from its folder).
 #
@@ -18,7 +18,7 @@ VERSION=$(grep -m1 -o 'project(LimCore VERSION [0-9.]*' "$ROOT/windows/CMakeList
 if [ -z "$IMAGE" ]; then
     # The artifact of the newest successful CI run of this commit.
     COMMIT=$(git -C "$ROOT" rev-parse HEAD)
-    RUN=$(gh run list -R l-limon-l/LimCoreVPN -w Linux -b linux --status success --json databaseId,headSha \
+    RUN=$(gh run list -R l-limon-l/LimCoreVPN -w Linux -b main --status success --json databaseId,headSha \
         -q "map(select(.headSha == \"$COMMIT\")) | .[0].databaseId")
     [ -n "$RUN" ] || { echo "no successful Linux build of $COMMIT yet" >&2; exit 1; }
     DIR=$(mktemp -d)
