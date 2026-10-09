@@ -136,6 +136,7 @@ func dispatch(req request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		config = prepareStart(config)
 		if err := libcore.Start(config, 0); err != nil {
 			return nil, err
 		}

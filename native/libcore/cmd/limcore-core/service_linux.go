@@ -88,6 +88,7 @@ func runService() error {
 	openServiceLog(serviceLogDir)
 	logf("service started: %s, Xray %s", exe, libcore.XrayVersion())
 
+	prepareStart = func(config string) string { return withLoopGuard(config, localAddresses(config)) }
 	onStarted = linuxStarted
 	onStopped = linuxStopped
 	restoreDNS()

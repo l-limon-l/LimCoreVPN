@@ -187,7 +187,9 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   keep /var and /etc), else /usr/local/lib/limcore or /opt/limcore; logs and geo files in
   /var/lib/limcore. Xray's tun inbound sets the address and routes itself; DNS goes to
   systemd-resolved per link (`resolvectl dns/default-route`), added to the network's own servers
-  as Windows does. The tunnel never outlives the app: `CoreClient` keeps a `hold` connection to the
+  as Windows does. The service puts a first rule into every config (`loopguard.go`): UDP entering
+  the tun from the machine's own addresses is blackholed — on a Steam Deck Xray's direct QUIC came
+  back into the tunnel and looped until the ports ran out. The tunnel never outlives the app: `CoreClient` keeps a `hold` connection to the
   service open from the first start, and when it closes (quit, crash, kill -9, the session ending
   on a Steam Deck's switch to Game Mode) the service stops the tunnel at once; the 20 s watchdog
   stays for apps that don't hold. A tunnel left from an earlier run is stopped when the app starts.
