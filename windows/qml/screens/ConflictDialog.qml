@@ -1,7 +1,7 @@
 import QtQuick
 import LimCore
 
-// A DPI bypass (zapret, GoodbyeDPI) found on connecting: its resent packets miss the VPN's binding
+// A DPI bypass (zapret, GoodbyeDPI) found on opening the app or connecting: its resent packets miss the VPN's binding
 // and loop through the tunnel. As in Happ, a window lists the programs and unloads them.
 Dialog {
     id: dialog
@@ -32,7 +32,7 @@ Dialog {
     }
     LText {
         width: parent.width
-        text: Theme.tr("Рекомендуем выгрузить их, пока LimCore подключён.", "We recommend unloading them while LimCore is connected.")
+        text: Theme.tr("Рекомендуем выгрузить их перед использованием LimCore.", "We recommend unloading them before using LimCore.")
         color: Theme.inkMuted
         wrapMode: Text.Wrap
         elide: Text.ElideNone
