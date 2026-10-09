@@ -293,6 +293,11 @@ int main(int argc, char *argv[])
     WindowsSystem::registerUrlScheme();
 
     WindowChrome chrome;
+    // Before the window is made: its flags come from Chrome.systemFrame.
+    chrome.setSystemFrame(controller.settings()->flag(QStringLiteral("desktop_system_frame")));
+    QObject::connect(controller.settings(), &Settings::changed, &chrome, [&chrome, &controller](const QString &key) {
+        if (key == QLatin1String("desktop_system_frame")) chrome.setSystemFrame(controller.settings()->flag(key));
+    });
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("App"), &controller);
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);

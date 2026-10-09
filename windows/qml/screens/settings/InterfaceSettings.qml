@@ -41,5 +41,11 @@ Page {
             checked: page.s.desktop_close_to_tray
             onToggled: (v) => page.s.desktop_close_to_tray = v
         }
+        SwitchRow {
+            title: Theme.tr("Системная рамка окна", "System window frame")
+            subtitle: Theme.tr("Заголовок и рамка системы вместо собственных", "The system's title bar and frame instead of LimCore's")
+            checked: page.s.desktop_system_frame
+            onToggled: (v) => page.s.desktop_system_frame = v
+        }
     }
 }
