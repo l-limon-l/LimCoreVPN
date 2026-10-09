@@ -118,13 +118,13 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
-    // Like Happ, a DPI bypass (zapret, GoodbyeDPI) running while connected is pointed out and can
-    // be stopped: its resent packets miss the VPN's binding and loop through the tunnel (on a
-    // Steam Deck zapret took the whole network down). The core finds it, see interceptors.go.
+    // Like Happ, a DPI bypass (zapret, GoodbyeDPI) is pointed out on opening the app and on
+    // connecting, and can be stopped: its resent packets miss the VPN's binding and loop through
+    // the tunnel (on a Steam Deck zapret took the whole network down). The core finds it, see
+    // interceptors.go.
     connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
         const bool connected = m_connection->state() == ConnectionManager::State::Connected;
         if (connected && !m_wasConnected && !m_testMode) checkInterceptors();
-        if (!m_connection->isUp()) setInterceptor({});
         m_wasConnected = connected;
     });
     // Updates are not optional: a new version found (on start, every hour or by hand) is
@@ -205,6 +205,7 @@ void AppController::start()
                     if (!error.isEmpty()) AppLog::e(QStringLiteral("core setup: ") + error, AppLog::Tag::Core);
                     else AppLog::i(QStringLiteral("Xray %1, assets %2").arg(m_core->xrayVersion(), QDir::toNativeSeparators(AppPaths::coreDir())), AppLog::Tag::Core);
                     updateOnStart();
+                    if (!m_testMode) checkInterceptors();
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
                     const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
                     m_settings->set(QStringLiteral("resume_after_update"), false);
@@ -262,13 +263,13 @@ void AppController::setTestMode(bool on)
 void AppController::checkInterceptors()
 {
     m_core->call(QStringLiteral("interceptors"), {}, 5000, [this](const QJsonObject &result, const QString &error) {
-        if (!error.isEmpty() || !m_connection->isUp()) return;
+        if (!error.isEmpty()) return;
         QStringList names, programs;
         for (const auto &v : result.value(QStringLiteral("names")).toArray()) names << v.toString();
         for (const auto &v : result.value(QStringLiteral("labels")).toArray()) programs << v.toString();
         setInterceptor(names.join(QStringLiteral(", ")), programs);
         if (names.isEmpty()) return;
-        AppLog::i(programs.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
+        AppLog::i(programs.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the VPN"), AppLog::Tag::Init);
         emit interceptorFound();
     });
 }
