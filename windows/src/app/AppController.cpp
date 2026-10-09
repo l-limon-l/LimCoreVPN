@@ -107,6 +107,21 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
+    // Happ warns about DPI bypasses too: their resent packets miss the VPN's binding and loop
+    // through the tunnel (on a Steam Deck zapret took the whole network down).
+    connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
+        const bool connected = m_connection->state() == ConnectionManager::State::Connected;
+        if (connected && !m_wasConnected && !m_testMode) {
+            const QString interceptor = WindowsSystem::packetInterceptor();
+            if (!interceptor.isEmpty()) {
+                AppLog::i(interceptor + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
+                showMessage(Lang::t(QStringLiteral("Работает %1: он перехватывает трафик и мешает VPN, соединение может пропадать. Выключите его, пока LimCore подключён.").arg(interceptor),
+                                    QStringLiteral("%1 is running: it intercepts traffic and interferes with the VPN, the connection may drop. Turn it off while LimCore is connected.").arg(interceptor)),
+                            10000);
+            }
+        }
+        m_wasConnected = connected;
+    });
     // Updates are not optional: a new version found (on start, every hour or by hand) is
     // downloaded and installed right away. A connection that was up comes back after it.
     connect(m_updater.get(), &Updater::changed, this, [this] {
@@ -232,11 +247,11 @@ void AppController::setTestMode(bool on)
     if (on) m_core->setExecutable(QStringLiteral("self-test-no-core.exe"), QString());
 }
 
-void AppController::showMessage(const QString &text)
+void AppController::showMessage(const QString &text, int ms)
 {
     m_message = text;
     emit messageChanged();
-    m_messageTimer.start();
+    m_messageTimer.start(ms);
 }
 
 void AppController::consumeMessage()

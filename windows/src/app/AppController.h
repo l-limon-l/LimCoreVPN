@@ -114,7 +114,7 @@ public:
     /** Before the process exits. */
     void shutdown();
 
-    Q_INVOKABLE void showMessage(const QString &text);
+    Q_INVOKABLE void showMessage(const QString &text, int ms = 3500);
     Q_INVOKABLE void consumeMessage();
 
     /** Pasted text: a subscription URL, share links, Xray JSON or a limcore:// / happ:// link. */
@@ -269,6 +269,8 @@ private:
     int m_pingRevision = 0;
     QString m_message;
     QTimer m_messageTimer;
+    /** The connection was up at the last status change (the interceptor check runs once per connection). */
+    bool m_wasConnected = false;
     QTimer m_updateTimer;
     QTimer m_promoTimer;
     QTimer m_pingSortTimer;
