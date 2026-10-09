@@ -18,6 +18,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLocale>
 #include <QNetworkInterface>
 #include <QRandomGenerator>
@@ -107,19 +109,13 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
-    // Happ warns about DPI bypasses too: their resent packets miss the VPN's binding and loop
-    // through the tunnel (on a Steam Deck zapret took the whole network down).
+    // Like Happ, a DPI bypass (zapret, GoodbyeDPI) running while connected is pointed out and can
+    // be stopped: its resent packets miss the VPN's binding and loop through the tunnel (on a
+    // Steam Deck zapret took the whole network down). The core finds it, see interceptors.go.
     connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
         const bool connected = m_connection->state() == ConnectionManager::State::Connected;
-        if (connected && !m_wasConnected && !m_testMode) {
-            const QString interceptor = WindowsSystem::packetInterceptor();
-            if (!interceptor.isEmpty()) {
-                AppLog::i(interceptor + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
-                showMessage(Lang::t(QStringLiteral("Работает %1: он перехватывает трафик и мешает VPN, соединение может пропадать. Выключите его, пока LimCore подключён.").arg(interceptor),
-                                    QStringLiteral("%1 is running: it intercepts traffic and interferes with the VPN, the connection may drop. Turn it off while LimCore is connected.").arg(interceptor)),
-                            10000);
-            }
-        }
+        if (connected && !m_wasConnected && !m_testMode) checkInterceptors();
+        if (!m_connection->isUp()) setInterceptor({});
         m_wasConnected = connected;
     });
     // Updates are not optional: a new version found (on start, every hour or by hand) is
@@ -245,6 +241,42 @@ void AppController::setTestMode(bool on)
     m_testMode = on;
     // No core: a connection attempt fails at once instead of touching the network.
     if (on) m_core->setExecutable(QStringLiteral("self-test-no-core.exe"), QString());
+}
+
+void AppController::checkInterceptors()
+{
+    m_core->call(QStringLiteral("interceptors"), {}, 5000, [this](const QJsonObject &result, const QString &error) {
+        if (!error.isEmpty() || !m_connection->isUp()) return;
+        QStringList names;
+        for (const auto &v : result.value(QStringLiteral("names")).toArray()) names << v.toString();
+        if (!names.isEmpty()) AppLog::i(names.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
+        setInterceptor(names.join(QStringLiteral(", ")));
+    });
+}
+
+void AppController::setInterceptor(const QString &name)
+{
+    if (name == m_interceptor) return;
+    m_interceptor = name;
+    emit interceptorChanged();
+}
+
+void AppController::stopInterceptors()
+{
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would stop ") + m_interceptor);
+    const QString name = m_interceptor;
+    m_core->call(QStringLiteral("stopInterceptors"), {}, 15000, [this, name](const QJsonObject &result, const QString &error) {
+        if (!error.isEmpty() || !result.value(QStringLiteral("left")).toArray().isEmpty()) {
+            AppLog::e(QStringLiteral("stopping ") + name + QStringLiteral(": ") + error, AppLog::Tag::Init);
+            return showMessage(m_core->viaService()
+                                   ? Lang::t(QStringLiteral("Не удалось завершить %1: ").arg(name), QStringLiteral("Couldn't stop %1: ").arg(name)) + error
+                                   : Lang::t(QStringLiteral("Не удалось завершить %1: нужна служба LimCore или права администратора").arg(name),
+                                             QStringLiteral("Couldn't stop %1: it needs the LimCore service or administrator rights").arg(name)));
+        }
+        AppLog::i(name + QStringLiteral(" stopped"), AppLog::Tag::Init);
+        setInterceptor({});
+        showMessage(Lang::t(QStringLiteral("%1 завершён").arg(name), QStringLiteral("%1 stopped").arg(name)));
+    });
 }
 
 void AppController::showMessage(const QString &text, int ms)
