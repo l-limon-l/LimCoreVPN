@@ -13,9 +13,11 @@ class AppController;
  * backend runs as the same user and drives the app from Steam's Quick Access menu. One JSON
  * object per line each way: {"method": …} → the answer, or {"error": "…"}.
  *
- * state       → {state, server, selectedId, error, needsService, since, down, up, headless, ru}
+ * state       → {state, server, selectedId, error, needsService, since, down, up, headless, ru,
+ *               interceptor (a running zapret, which breaks the VPN)}
  * servers     → {selectedId, groups: [{id, title, servers: [{id, name, flag, ping}]}]}
- * select {id} · connect {id?} · disconnect · toggle · ping {group?} · refresh → state
+ * select {id} · connect {id?} · disconnect · toggle · ping {group?} · refresh ·
+ * stopInterceptors (stops zapret through the service) → state
  * handover    → a headless LimCore quits and leaves the connection to the window that asked
  *               (it reconnects on start, like after an update)
  *

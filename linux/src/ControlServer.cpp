@@ -98,6 +98,8 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
         else m_app->pingGroup(group);
     } else if (method == QLatin1String("refresh")) {
         m_app->refreshAll();
+    } else if (method == QLatin1String("stopInterceptors")) {
+        m_app->stopInterceptors();
     } else if (method == QLatin1String("handover")) {
         if (!m_app->headless()) return {{QStringLiteral("error"), QStringLiteral("not headless")}};
         // The window that asked connects again once it has started.
@@ -136,6 +138,7 @@ QJsonObject ControlServer::state() const
         {QStringLiteral("headless"), m_app->headless()},
         {QStringLiteral("ru"), Lang::russian()},
         {QStringLiteral("hasServers"), m_app->hasData()},
+        {QStringLiteral("interceptor"), m_app->interceptor()},
     };
 }
 

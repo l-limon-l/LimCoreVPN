@@ -95,6 +95,9 @@ class Plugin:
     async def refresh(self):
         return await self._request({"method": "refresh"})
 
+    async def stop_interceptors(self):
+        return await self._request({"method": "stopInterceptors"})
+
     # LimCore.
 
     async def _request(self, request):
