@@ -27,6 +27,46 @@ log() {
 	echo -e "$(date "+%Y-%m-%d %H:%M:%S") [DAEMON] $*" >> "$LOG_PATH"
 }
 
+EXTRA_COMMANDS="wan_up"
+EXTRA_HELP="	wan_up	Restart the core alone after the WAN came up"
+
+# Everything start_service sets up besides the core config, the firewall files and dnsmasq:
+# routing rules, the side instances and the cron jobs. A reload compares it with the copy
+# written at start; equal means only the core's own config can have changed. Needs
+# config_load first.
+infra_state() {
+	local o v
+	for o in routing_mode proxy_mode ipv6_support custom_core_path health_log health_log_interval \
+		 pin_auto_return pin_auto_return_margin main_urltest_interval \
+		 byedpi_enabled byedpi_cmd_opts byedpi_block_quic \
+		 zapret_enabled zapret_qnum zapret_cmd_opts \
+		 app_auto_update app_auto_update_days app_auto_update_hour; do
+		config_get v "config" "$o" ""
+		echo "$o=$v"
+	done
+	for o in table_mark tproxy_mark tun_name dns_port byedpi_gid; do
+		config_get v "infra" "$o" ""
+		echo "infra.$o=$v"
+	done
+	for o in auto_update auto_update_time auto_update_interval; do
+		config_get v "subscription" "$o" ""
+		echo "subscription.$o=$v"
+	done
+	# pin-watch runs only in URLTest mode; which node is pinned otherwise does not matter here.
+	config_get v "config" "main_node" ""
+	[ "$v" = "urltest" ] && echo "main_node=urltest"
+	for o in "$PROG_SINGBOX" /usr/bin/ciadpi /opt/zapret2/nfq2/nfqws2; do
+		[ -x "$o" ] && echo "binary=$o"
+	done
+}
+
+# Same content, with a missing file equal to an empty one: firewall_pre writes nothing for
+# an empty chain, and stop_service leaves an empty line behind.
+same_file() {
+	cmp -s "$1" "$2" 2>/dev/null && return 0
+	[ -z "$(cat "$1" 2>/dev/null | tr -d ' \t\r\n')" ] && [ -z "$(cat "$2" 2>/dev/null | tr -d ' \t\r\n')" ]
+}
+
 start_service() {
 	mkdir -p "$RUN_DIR"
 
@@ -346,10 +386,12 @@ start_service() {
 		/etc/init.d/cron restart >"/dev/null" 2>&1
 	fi
 
+	infra_state > "$RUN_DIR/infra.state"
 	log "$(basename $PROG) started."
 }
 
 stop_service() {
+	rm -f "$RUN_DIR/infra.state"
 	sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
 	sed -i "/#${CONF}_appupdate/d" "/etc/crontabs/root" 2>"/dev/null"
 	/etc/init.d/cron restart >"/dev/null" 2>&1
@@ -414,14 +456,107 @@ service_stopped() {
 	ip tuntap del mode tun name "$tun_name" 2>"/dev/null"
 }
 
+# A reload used to be a full stop and start: firewall rebuilt, dnsmasq restarted, the tun
+# recreated, the network gone for seconds. It runs on every Save & Apply in LuCI, every
+# subscription that changed and every new subscription added. Now the new config is built
+# beside the running one first: when the firewall, DNS and the rest of the setup come out
+# the same, only the core reloads its config in place (sing-box rereads it on SIGHUP after
+# checking it, routing, firewall and DNS stay up), and when nothing changed at all nothing
+# happens. A config the core rejects leaves the running one in place.
+soft_reload() {
+	[ -s "$RUN_DIR/infra.state" ] && [ -s "$RUN_DIR/core.json" ] || return 1
+	core_running || return 1
+
+	config_load "$CONF"
+	if [ "$(infra_state)" != "$(cat "$RUN_DIR/infra.state")" ]; then
+		log "Setup changed, restarting the service."
+		return 1
+	fi
+
+	local next="$RUN_DIR/next" routing_mode dns_port
+	rm -rf "$next"; mkdir -p "$next"
+
+	config_get routing_mode "config" "routing_mode" "proxy_banned_ru"
+	if [ "$routing_mode" = "custom_json" ]; then
+		[ -e "$LC_DIR/core.json" ] && cp "$LC_DIR/core.json" "$next/core.json"
+	else
+		LIMCORE_CORE_OUT="$next/core.json" ucode "$LC_DIR/scripts/generate_client.uc"
+	fi
+	if [ ! -s "$next/core.json" ]; then
+		rm -rf "$next"
+		return 1
+	fi
+
+	LIMCORE_FW_DIR="$next" ucode "$LC_DIR/scripts/firewall_pre.uc"
+	utpl -S "$LC_DIR/scripts/firewall_post.ut" | tr -d '\r' > "$next/fw4_post.nft"
+	local f
+	for f in fw4_forward.nft fw4_input.nft fw4_post.nft; do
+		if ! same_file "$next/$f" "$RUN_DIR/$f"; then
+			log "Firewall rules changed, restarting the service."
+			rm -rf "$next"
+			return 1
+		fi
+	done
+
+	config_get dns_port "infra" "dns_port" "5333"
+	if ! grep -qx "server=127.0.0.1#$dns_port" "$DNSMASQ_DIR/redirect-dns.conf" 2>/dev/null; then
+		rm -rf "$next"
+		return 1
+	fi
+
+	if cmp -s "$next/core.json" "$RUN_DIR/core.json"; then
+		rm -rf "$next"
+		log "Nothing changed, the core keeps running."
+		return 0
+	fi
+
+	local check_out
+	check_out="$("$(core_prog)" check -c "$next/core.json" 2>&1)"
+	if [ -n "$check_out" ]; then
+		log "New config rejected by the core, keeping the running one:"
+		log "$check_out"
+		rm -rf "$next"
+		return 0
+	fi
+
+	mv -f "$next/core.json" "$RUN_DIR/core.json"
+	rm -rf "$next"
+	procd_send_signal "$CONF" "limcore" HUP
+	log "Core config reloaded in place."
+	return 0
+}
+
+core_running() {
+	ubus call service list "{\"name\":\"$CONF\"}" 2>/dev/null |
+		jsonfilter -q -e "@['$CONF'].instances.limcore.running" | grep -q true
+}
+
+# The binary start_service runs (same precedence).
+core_prog() {
+	local custom_core_path
+	config_get custom_core_path "config" "custom_core_path" ""
+	if [ -x "$PROG_SINGBOX" ]; then echo "$PROG_SINGBOX"; else echo "$custom_core_path"; fi
+}
+
 reload_service() {
 	log "Reloading service..."
-
+	soft_reload && return 0
 	stop
 	start
 }
 
+# The WAN came up: sockets of the core bound to the old link are dead, the rest of the setup
+# is not. Restarting the core alone in place is enough; it used to be a full reload.
+wan_up() {
+	if core_running; then
+		log "WAN up, restarting the core in place."
+		procd_send_signal "$CONF" "limcore" HUP
+	else
+		start
+	fi
+}
+
 service_triggers() {
 	procd_add_reload_trigger "$CONF"
-	procd_add_interface_trigger "interface.*.up" wan /etc/init.d/$CONF reload
+	procd_add_interface_trigger "interface.*.up" wan /etc/init.d/$CONF wan_up
 }

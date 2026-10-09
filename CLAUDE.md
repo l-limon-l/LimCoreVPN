@@ -10,13 +10,25 @@ Every platform lives in `main`, each in its folder; there are no per-platform br
 (android, windows and linux were merged into main on 2026-10-09). A change to shared code is one
 commit for all of them.
 
-- `openwrt/` — the OpenWrt app, formerly the LimCoreWRT repo, history included (added as a git
-  subtree). Shares no code with the clients. The `OpenWrt` workflow pushes it to the public
-  l-limon-l/LimCoreWRT `main` with `git subtree split --prefix=openwrt` (commits stay identical, so
-  that is a fast-forward; needs the `PUBLISH_TOKEN` secret); LimCoreWRT's own workflow builds, signs
-  (its `APK_SIGNING_KEY` secret) and releases when `PKG_VERSION` in `openwrt/Makefile` was bumped.
-  Routers update from LimCoreWRT anonymously, so it must stay public. Never commit to LimCoreWRT
-  directly: the next push from here would be refused.
+- `openwrt/` — the OpenWrt app (LuCI + ucode + sing-box), formerly the LimCoreWRT repo, history
+  included. Shares no code with the clients. Its source lives only here; the public
+  l-limon-l/LimCoreWRT holds release files only, like the other platforms' public repos:
+  `install.sh`, `update.json` (version, notes, `packages`/`i18n` → `apk`/`ipk`/`ipk_legacy` with
+  file, size, sha256; keys are jsonfilter paths, no dashes), `packages/` (version-free names),
+  `LimCoreWRT.pub`, README, LICENSE (GPL-2.0), CHANGELOG. Routers read it anonymously, so it stays
+  public. CI (`.github/workflows/openwrt.yml`) builds with `openwrt/build/build-ipk.sh` and signs
+  the .apk files (`APK_SIGNING_KEY` secret = `signing/LimCoreWRT.key`, new key since 2.1.0; installs
+  use `--allow-untrusted` anyway); publish with `tools/publish-openwrt-release.sh <ru> <en>` after
+  bumping `PKG_VERSION` in `openwrt/Makefile`. install.sh, `root/usr/bin/limcore-update` and the
+  rpcd update check read update.json (mirror: `<mirror>/l-limon-l/LimCoreWRT/raw/main/<path>`).
+  LimCoreWRT's GitHub Releases hold only the bridge release v2.1.0: routers ≤ 2.0.4 compare their
+  version with releases/latest and then run main's install.sh, which moves them to update.json.
+  Never delete it. Wiki pages: `docs/openwrt-wiki/` (not published).
+  Applying changes (`root/etc/init.d/limcore` `reload_service`): the new core config and firewall
+  files are built beside the running ones (`LIMCORE_CORE_OUT`, `LIMCORE_FW_DIR`); if the firewall,
+  dnsmasq and `infra_state` (side instances, ip rules, cron) are unchanged, sing-box gets SIGHUP and
+  rereads its config in place, otherwise a full stop/start. Save & Apply, subscription updates and
+  WAN up (`wan_up`: core HUP only) all go through it.
 
 - `app/` — Kotlin + Jetpack Compose app (`com.limcore.vpn`), minSdk 26, targetSdk 36.
   - `data/` — models, `ProfileRepository` (JSON file in filesDir), `SubscriptionFetcher`

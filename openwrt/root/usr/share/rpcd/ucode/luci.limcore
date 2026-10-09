@@ -36,6 +36,36 @@ function gh_fetch(url, dest, timeout_ms) {
 	return rc;
 }
 
+/* LimCore's own release files live in the LimCoreWRT repo itself (update.json and
+ * packages/), as for the other platforms, not in GitHub Releases. Through the mirror a file
+ * is <mirror>/l-limon-l/LimCoreWRT/raw/main/<path>. */
+const WRT_RAW = 'https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main';
+
+function wrt_fetch(path, dest, timeout_ms) {
+	let rc = system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(WRT_RAW + '/' + path)} 2>/dev/null`, timeout_ms);
+	if (rc !== 0) {
+		const base = gh_mirror_base();
+		if (base)
+			rc = system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(base + '/l-limon-l/LimCoreWRT/raw/main/' + path)} 2>/dev/null`, timeout_ms);
+	}
+	return rc;
+}
+
+/* The version in update.json, or null. Retried once: GitHub is on the blocked-domain list,
+ * so the request goes through the proxy and now and then misses the deadline. */
+function wrt_latest_version() {
+	const dest = '/tmp/limcore-latest.json';
+	for (let attempt = 0; attempt < 2; attempt++) {
+		if (wrt_fetch('update.json', dest, 30000) !== 0)
+			continue;
+		let d;
+		try { d = json(readfile(dest) || ''); } catch(e) { d = null; }
+		system(`rm -f ${dest}`);
+		if (d?.version) return d.version;
+	}
+	return null;
+}
+
 function hasKernelModule(kmod) {
 	const modname = replace(replace(kmod, /\.ko$/, ''), /-/g, '_');
 	return !!access('/sys/module/' + modname);
@@ -1397,7 +1427,7 @@ const methods = {
 				 * a SHORT-timeout best-effort wget so a throttled GitHub can't hang the
 				 * ubus call. Install trusted if the key is there, else --allow-untrusted. */
 				if (!access('/etc/apk/keys/LimCoreWRT.pub')) {
-					if (gh_fetch('https://github.com/l-limon-l/LimCoreWRT/releases/latest/download/LimCoreWRT.pub', '/tmp/LimCoreWRT.pub', 20000) === 0)
+					if (wrt_fetch('LimCoreWRT.pub', '/tmp/LimCoreWRT.pub', 20000) === 0)
 						system('[ -s /tmp/LimCoreWRT.pub ] && cp /tmp/LimCoreWRT.pub /etc/apk/keys/ 2>/dev/null; rm -f /tmp/LimCoreWRT.pub');
 				}
 				if (access('/etc/apk/keys/LimCoreWRT.pub'))
@@ -2405,7 +2435,7 @@ ${workers}
 			components = [ ...components, {
 				name: 'LimCore App',
 				installed: pkg_version('luci-app-limcore'),
-				latest: latest_tag('l-limon-l/LimCoreWRT')
+				latest: wrt_latest_version()
 			} ];
 
 			if (access('/usr/bin/sing-box'))
@@ -2477,20 +2507,10 @@ ${workers}
 				}
 			}
 
-			fd = popen('wget -qO- --timeout=10 https://api.github.com/repos/l-limon-l/LimCoreWRT/releases/latest 2>/dev/null');
-			if (!fd)
-				return { installed, error: 'could not reach GitHub' };
-			const raw = trim(fd.read('all')); fd.close();
-			if (!length(raw))
-				return { installed, error: 'no response from GitHub — blocked, or rate limited' };
+			const latest = wrt_latest_version();
+			if (latest === null)
+				return { installed, error: 'could not read update.json from GitHub — blocked, or unreachable' };
 
-			let data;
-			try { data = json(raw); } catch(e) { data = null; }
-			if (!data?.tag_name)
-				return { installed, error: 'could not read the release tag from GitHub' };
-
-			/* Tags are "v2.0", package versions "2.0". */
-			const latest = replace(data.tag_name, /^v/, '');
 			return {
 				installed,
 				latest,

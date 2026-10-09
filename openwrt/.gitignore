@@ -6,3 +6,9 @@ HANDOFF.md
 # Лежат локально, потому что на роутере флеш дороже — в публичный репозиторий не идут.
 backups/
 graphify-out/
+
+# Сборка пакетов (build/build-ipk.sh)
+build/*.apk
+build/*.ipk
+build/*.pub
+build/tmp.*
