@@ -6,7 +6,8 @@
 //
 // Methods: version, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
 // timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
-// assetDir) — a routing profile's own geo files, see geo.go. Requests are served concurrently, so delay
+// assetDir) — a routing profile's own geo files, see geo.go; interceptors, stopInterceptors — DPI
+// bypasses that break the VPN, see interceptors.go. Requests are served concurrently, so delay
 // tests don't wait for each other. The core exits when stdin closes (the app is gone).
 //
 // Xray's own console output goes to stderr; stdout carries only responses.
@@ -142,6 +143,10 @@ func dispatch(req request) (any, error) {
 		}
 		started(config)
 		return nil, nil
+	case "interceptors":
+		return listInterceptors()
+	case "stopInterceptors":
+		return stopAllInterceptors()
 	case "stop":
 		stopped()
 		return nil, libcore.Stop()

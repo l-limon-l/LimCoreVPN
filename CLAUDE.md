@@ -189,12 +189,16 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   systemd-resolved per link (`resolvectl dns/default-route`), added to the network's own servers
   as Windows does. The service puts a first rule into every config (`loopguard.go`): UDP entering
   the tun from the machine's own addresses is blackholed — on a Steam Deck Xray's direct QUIC came
-  back into the tunnel and looped until the ports ran out. The tunnel never outlives the app: `CoreClient` keeps a `hold` connection to the
+  back into the tunnel and looped until the ports ran out. The cause was zapret (nfqws resends the queued
+  packets without the core's interface binding). The core's `interceptors`/`stopInterceptors`
+  (`interceptors*.go`: zapret's winws/nfqws/tpws, GoodbyeDPI, the WinDivert driver; their service is
+  stopped, else the process) back a warning with a Stop button in the connection panel and the Decky
+  plugin (`interceptor` in the control socket's state), as in Happ. The tunnel never outlives the app: `CoreClient` keeps a `hold` connection to the
   service open from the first start, and when it closes (quit, crash, kill -9, the session ending
   on a Steam Deck's switch to Game Mode) the service stops the tunnel at once; the 20 s watchdog
   stays for apps that don't hold. A tunnel left from an earlier run is stopped when the app starts.
-  An outdated service doesn't block connecting on Linux (updating it needs a password, which Game
-  Mode can't ask for). Packaging: `linux/build.sh [--tests]`, `linux/package.sh` → AppImage
+  An outdated service blocks connecting only in Desktop Mode, where the panel offers "Update the
+  service" (a password); Game Mode and the plugin's headless LimCore connect with the old one. Packaging: `linux/build.sh [--tests]`, `linux/package.sh` → AppImage
   (linuxdeploy + its Qt plugin, own `AppRun` so no Qt variables leak into programs the app starts;
   the core in usr/share/limcore, out of linuxdeploy's reach). The AppImage is the installer: run
   from anywhere but ~/.local/share/LimCore/LimCore.AppImage it opens SetupWindow (menu entry,

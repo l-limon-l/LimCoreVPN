@@ -25,6 +25,8 @@ interface State {
   up?: number;
   ru?: boolean;
   hasServers?: boolean;
+  /** A DPI bypass (zapret) running while connected; it breaks the VPN. */
+  interceptor?: string;
 }
 
 interface Server {
@@ -46,6 +48,7 @@ const disconnect = callable<[], State>("disconnect");
 const select = callable<[serverId: string], State>("select");
 const ping = callable<[], State>("ping");
 const refresh = callable<[], State>("refresh");
+const stopInterceptors = callable<[], State>("stop_interceptors");
 
 /** Russian if LimCore is in Russian (its own language setting), else English. */
 const tr = (state: State | undefined, ru: string, en: string) => (state?.ru ? ru : en);
@@ -183,6 +186,25 @@ function Content() {
               ↓ {speed(state.down)} ↑ {speed(state.up)}
             </Field>
           </PanelSectionRow>
+        )}
+        {state.interceptor && (
+          <>
+            <PanelSectionRow>
+              <Field
+                description={tr(
+                  state,
+                  `Работает ${state.interceptor}: он перехватывает трафик и мешает VPN, соединение может пропадать.`,
+                  `${state.interceptor} is running: it intercepts traffic and interferes with the VPN, the connection may drop.`,
+                )}
+                focusable={false}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" disabled={busy} onClick={() => run(stopInterceptors)}>
+                {tr(state, `Завершить ${state.interceptor}`, `Stop ${state.interceptor}`)}
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
         )}
         {state.error && (
           <PanelSectionRow>

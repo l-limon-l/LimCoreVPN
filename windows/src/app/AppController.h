@@ -50,6 +50,8 @@ class AppController : public QObject {
     /** Ids of subscriptions being downloaded. */
     Q_PROPERTY(QStringList refreshing READ refreshing NOTIFY refreshingChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    /** A DPI bypass running while connected ("zapret"), empty if none: it breaks the VPN. */
+    Q_PROPERTY(QString interceptor READ interceptor NOTIFY interceptorChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedName READ selectedName NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedFlag READ selectedFlag NOTIFY selectionChanged)
@@ -123,7 +125,10 @@ public:
     /** Before the process exits. */
     void shutdown();
 
-    Q_INVOKABLE void showMessage(const QString &text);
+    Q_INVOKABLE void showMessage(const QString &text, int ms = 3500);
+    QString interceptor() const { return m_interceptor; }
+    /** Stops the bypass (its service or process; through the LimCore service, which has the rights). */
+    Q_INVOKABLE void stopInterceptors();
     Q_INVOKABLE void consumeMessage();
 
     /** Pasted text: a subscription URL, share links, Xray JSON or a limcore:// / happ:// link. */
@@ -238,6 +243,7 @@ signals:
     void pingsChanged();
     void refreshingChanged();
     void messageChanged();
+    void interceptorChanged();
     void selectionChanged();
     void deviceChanged();
     void serviceBusyChanged();
@@ -285,6 +291,11 @@ private:
     int m_pingRevision = 0;
     QString m_message;
     QTimer m_messageTimer;
+    /** The connection was up at the last status change (the interceptor check runs once per connection). */
+    bool m_wasConnected = false;
+    QString m_interceptor;
+    void checkInterceptors();
+    void setInterceptor(const QString &name);
     QTimer m_updateTimer;
     QTimer m_promoTimer;
     QTimer m_pingSortTimer;
