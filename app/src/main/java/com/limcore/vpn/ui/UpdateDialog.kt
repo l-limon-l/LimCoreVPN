@@ -2,7 +2,6 @@ package com.limcore.vpn.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -25,18 +24,16 @@ import com.limcore.vpn.data.UpdateManifest
 import com.limcore.vpn.data.UpdateState
 
 /**
- * A new version: its notes and size, then the download progress. The system asks to
- * confirm the install itself.
+ * A new version installing by itself: its notes and the download progress; the system asks to
+ * confirm the install. Only a failed or cancelled install can be retried or closed.
  */
 @Composable
 fun UpdateDialog(
     state: UpdateState,
-    onUpdate: (UpdateManifest, UpdateApk) -> Unit,
-    onLater: () -> Unit,
-    onSkip: (UpdateManifest) -> Unit,
+    onRetry: (UpdateManifest, UpdateApk) -> Unit,
+    onClose: () -> Unit,
 ) {
     val (manifest, apk) = when (state) {
-        is UpdateState.Available -> state.manifest to state.apk
         is UpdateState.Downloading -> state.manifest to state.apk
         is UpdateState.Installing -> state.manifest to state.apk
         is UpdateState.Failed -> (state.manifest ?: return) to (state.apk ?: return)
@@ -45,7 +42,7 @@ fun UpdateDialog(
     val busy = state is UpdateState.Downloading || state is UpdateState.Installing
     val language = LocalConfiguration.current.locales[0].language
     AlertDialog(
-        onDismissRequest = { if (!busy) onLater() },
+        onDismissRequest = { if (!busy) onClose() },
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
         title = { Text(stringResource(R.string.update_title, manifest.versionName)) },
         text = {
@@ -91,15 +88,12 @@ fun UpdateDialog(
         },
         confirmButton = {
             if (!busy) {
-                TextButton(onClick = { onUpdate(manifest, apk) }) { Text(stringResource(R.string.update_install)) }
+                TextButton(onClick = { onRetry(manifest, apk) }) { Text(stringResource(R.string.update_retry)) }
             }
         },
         dismissButton = {
             if (!busy) {
-                Row {
-                    TextButton(onClick = { onSkip(manifest) }) { Text(stringResource(R.string.update_skip)) }
-                    TextButton(onClick = onLater) { Text(stringResource(R.string.update_later)) }
-                }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.update_close)) }
             }
         },
     )

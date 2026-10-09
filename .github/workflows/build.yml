@@ -30,6 +30,8 @@ jobs:
           cache-dependency-path: native/libcore/go.sum
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install NDK
         run: ./scripts/setup-android-sdk.sh --ndk

@@ -34,8 +34,8 @@ fun formatDate(epochSeconds: Long): String = SimpleDateFormat("dd.MM.yyyy", RU).
 fun formatUpdatedFull(epochMillis: Long): String = SimpleDateFormat("dd.MM.yyyy HH:mm", RU).format(Date(epochMillis))
 
 /**
- * Splits a leading flag or other emoji ("🇫🇮 Финляндия", "🏳️ whitelist") off a server name.
- * Names that start with an emoji used as decoration (⚡️) keep it.
+ * Splits a leading country flag ("🇫🇮 Финляндия") off a server name; it's drawn as a picture.
+ * Other leading emoji (🏳️, ⚡️) stay in the name, as in Happ.
  */
 fun splitFlag(name: String): Pair<String?, String> {
     val trimmed = name.trim()
@@ -45,6 +45,6 @@ fun splitFlag(name: String): Pair<String?, String> {
     val end = iterator.next()
     val first = trimmed.substring(0, end)
     val codePoint = first.codePointAt(0)
-    val isFlag = codePoint in 0x1F1E6..0x1F1FF || codePoint in 0x1F3F3..0x1F3F4
+    val isFlag = codePoint in 0x1F1E6..0x1F1FF
     return if (isFlag && end < trimmed.length) first to trimmed.substring(end).trim() else null to trimmed
 }

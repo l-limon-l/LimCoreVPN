@@ -1,5 +1,8 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
+import com.limcore.vpn.ui.theme.LocalGradients
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -48,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +80,7 @@ fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> U
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .appBackground()
             .statusBarsPadding()
             .height(64.dp)
             .padding(start = 4.dp, end = 4.dp),
@@ -100,7 +105,7 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .appBackground(),
     ) {
         ScreenTopBar(title, onBack)
         Column(
@@ -114,14 +119,16 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
     }
 }
 
-/** Section title above its card, in the accent color. */
+/** Section title above its card, in the accent color (or the accent gradient). */
 @Composable
 fun SectionTitle(text: String) {
+    val gradient = LocalGradients.current.accent
     Text(
         text,
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
+        style = if (gradient != null) LocalTextStyle.current.copy(brush = gradient) else LocalTextStyle.current,
         modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 10.dp),
     )
 }
@@ -239,11 +246,17 @@ fun NavigationRow(
     subtitle: String? = null,
     danger: Boolean = false,
     monoValue: Boolean = false,
+    /** For a URL or the like as the title: one line, shortened in the middle. */
+    singleLineTitle: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     RowContainer(onClick) {
-        RowTitle(title, subtitle, color, Modifier.weight(1f))
+        if (singleLineTitle) {
+            Text(title, fontSize = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        } else {
+            RowTitle(title, subtitle, color, Modifier.weight(1f))
+        }
         if (value != null) {
             Spacer(Modifier.width(12.dp))
             // Capped so a long value (a custom UUID HWID) wraps instead of squeezing the title
@@ -426,6 +439,55 @@ fun ValueRow(
             it()
             Spacer(Modifier.width(6.dp))
         }
-        Text(value, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            value,
+            fontSize = 14.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+    }
+}
+
+/**
+ * A seconds slider: the range ends small and gray at the sides under the track, the
+ * current value between them in a small pill, so it can't be mistaken for a limit.
+ */
+@Composable
+fun SecondsSliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceContainer)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Slider(
+            value = value.coerceIn(range).toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = range.last - range.first - 1,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.seconds_long, range.first), fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Surface(color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer, shape = RoundedCornerShape(50)) {
+                AnimatedContent(value, label = "seconds") { seconds ->
+                    Text(
+                        stringResource(R.string.seconds_long, seconds),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.seconds_long, range.last),
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

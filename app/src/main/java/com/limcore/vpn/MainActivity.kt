@@ -1,5 +1,9 @@
 package com.limcore.vpn
 
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +57,9 @@ import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ManualServerScreen
 import com.limcore.vpn.ui.UpdateDialog
+import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -83,7 +90,10 @@ import com.limcore.vpn.ui.settings.SubscriptionSettingsScreen
 import com.limcore.vpn.ui.settings.UrlSchemesScreen
 import com.limcore.vpn.ui.settings.VpnSettingsScreen
 import com.limcore.vpn.ui.theme.LimCoreTheme
+import com.limcore.vpn.ui.theme.colorScheme
 import com.limcore.vpn.ui.theme.isDarkTheme
+import androidx.compose.ui.graphics.luminance
+import com.limcore.vpn.ui.settings.ColorsScreen
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
@@ -138,7 +148,9 @@ class MainActivity : ComponentActivity() {
             val settings = app.settings
             val themeMode by settings.theme.state.collectAsStateWithLifecycle()
             val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
-            val dark = isDarkTheme(themeMode)
+            val themeColors by settings.themeColors.state.collectAsStateWithLifecycle()
+            // System bar icons follow the actual background, which the user may have recolored.
+            val dark = colorScheme(themeColors.palette(isDarkTheme(themeMode)), isDarkTheme(themeMode)).background.luminance() < 0.5f
             SideEffect {
                 val style = if (dark) {
                     SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -147,7 +159,7 @@ class MainActivity : ComponentActivity() {
                 }
                 enableEdgeToEdge(style, style)
             }
-            LimCoreTheme(themeMode, fontSize.scale) { AppContent() }
+            LimCoreTheme(themeMode, fontSize.scale, themeColors) { AppContent() }
         }
     }
 
@@ -176,14 +188,41 @@ class MainActivity : ComponentActivity() {
                 pageValue = null
             }
         }
-        // App updates (checked in onStart); the dialog shows over any screen.
+        // App updates (checked in onStart and hourly while on screen); the dialog shows over any screen.
         val updateState by app.updater.state.collectAsStateWithLifecycle()
-        UpdateDialog(
-            state = updateState,
-            onUpdate = app.updater::install,
-            onLater = app.updater::dismiss,
-            onSkip = app.updater::skip,
-        )
+        UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss)
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) {
+            // Only while started: the system's install confirmation can't open from the background.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(UPDATE_CHECK_INTERVAL_MS)
+                    app.updater.checkOnOpen()
+                }
+            }
+        }
+        // Once per start: apps that look Russian but aren't on the list, sent only if the user agrees.
+        var ruSuggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
+        LaunchedEffect(Unit) {
+            // The current list first, so apps already added to it aren't offered.
+            app.russianApps.refresh()
+            ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
+        }
+        // The promo cards (promo.json in the LimCore-Promo repository): on every return to the app
+        // and every 15 minutes while it's open, so a changed card shows without restarting LimCore.
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    app.promo.refreshIfStale(PROMO_REFRESH_INTERVAL_MS)
+                    delay(PROMO_REFRESH_INTERVAL_MS)
+                }
+            }
+        }
+        val dialogScope = rememberCoroutineScope()
+        val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
+        ruSuggestions?.takeIf { idle }?.let { found ->
+            RussianAppsDialog(found, app.russianApps, dialogScope, { toast(it) }, forced = true) { ruSuggestions = null }
+        }
         val updateFailed = stringResource(R.string.update_check_failed)
         LaunchedEffect(updateState) {
             val state = updateState
@@ -199,17 +238,28 @@ class MainActivity : ComponentActivity() {
                 pageValue = Page(Page.SCANNER, "").toString()
             }
         }
-        val status by viewModel.status.collectAsStateWithLifecycle()
-        // Settings that change the tunnel apply to a running connection right away.
-        val reconnectIfRunning = {
-            if (status.state != VpnState.DISCONNECTED) LimVpnService.start(this)
-        }
+        // Changes outside the settings (server JSON, subscription routing, geo files) restart a
+        // running connection; options from AppSettings.connectionOptions do it on their own.
+        val reconnectIfRunning = { VpnController.reconnect() }
 
         BackHandler(enabled = route != null || page != null) {
             when {
                 page != null -> pageValue = null
                 else -> route = if (route == SettingsRoute.MAIN) null else SettingsRoute.MAIN
             }
+        }
+        // Screens on the way to the current one (home, settings, a section) keep their
+        // state, e.g. the scroll position, while a deeper screen is open; one left by going
+        // back is forgotten, so it opens from the top next time.
+        val screens = rememberSaveableStateHolder()
+        val screenKey = "$route|$pageValue"
+        val visited = remember { mutableMapOf<String, Int>() }
+        LaunchedEffect(screenKey) {
+            val depth = depth(route to pageValue)
+            visited.entries.removeAll { (key, d) ->
+                (key != screenKey && d >= depth).also { if (it) screens.removeState(key) }
+            }
+            visited[screenKey] = depth
         }
         // Screens slide in from the right when going deeper and back out when returning.
         AnimatedContent(
@@ -222,7 +272,9 @@ class MainActivity : ComponentActivity() {
             },
             label = "screen",
         ) { (shownRoute, shownPage) ->
-            Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+            screens.SaveableStateProvider("$shownRoute|$shownPage") {
+                Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+            }
         }
     }
 
@@ -267,7 +319,8 @@ class MainActivity : ComponentActivity() {
         when (route) {
             SettingsRoute.LANGUAGE -> LanguageScreen(settings, onBack) { recreate() }
             SettingsRoute.INTERFACE -> InterfaceSettingsScreen(settings, onBack)
-            SettingsRoute.PER_APP -> PerAppScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.COLORS -> ColorsScreen(settings, onBack) { toast(it) }
+            SettingsRoute.PER_APP -> PerAppScreen(settings, app.russianApps, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
@@ -414,8 +467,10 @@ class MainActivity : ComponentActivity() {
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
         }
 
+        val promo by app.promo.cards.collectAsStateWithLifecycle()
         HomeScreen(
             status = status,
+            promo = promo,
             groups = groups,
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
@@ -590,7 +645,6 @@ class MainActivity : ComponentActivity() {
             DeepLink.Open -> Unit
             DeepLink.RoutingOff -> {
                 app.settings.routing.set(app.settings.routing.value.copy(activeId = null))
-                if (VpnController.statusFlow.value.state != VpnState.DISCONNECTED) LimVpnService.start(this)
                 toast(getString(R.string.routing_off))
             }
             DeepLink.Scan -> openScanner.value = true
@@ -691,3 +745,7 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     }
     return out.toByteArray()
 }
+
+/** How often an open app looks for a new version, as the Windows app does. */
+private const val UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000L
+private const val PROMO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L

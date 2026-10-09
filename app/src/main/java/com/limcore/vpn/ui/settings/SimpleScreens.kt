@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.theme.appBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import androidx.compose.ui.text.input.KeyboardType
+import com.limcore.vpn.ui.InputDialog
 import androidx.compose.ui.platform.LocalUriHandler
 import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.data.AppUpdater
@@ -142,34 +145,12 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
 
         SectionTitle(stringResource(R.string.ping_timeout))
         SettingsGroup {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Slider(
-                    value = timeout.coerceIn(5, 15).toFloat(),
-                    onValueChange = { settings.pingTimeoutSeconds.set(it.roundToInt()) },
-                    valueRange = 5f..15f,
-                    steps = 9,
-                )
-                Row {
-                    Text(stringResource(R.string.seconds_long, 5), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.seconds_long, timeout), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        stringResource(R.string.seconds_long, 15),
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            SecondsSliderRow(timeout, 5..15) { settings.pingTimeoutSeconds.set(it) }
         }
 
         SectionTitle(stringResource(R.string.ping_url))
         SettingsGroup {
-            NavigationRow(url, onClick = { editUrl = true })
+            NavigationRow(url.substringAfter("://"), singleLineTitle = true, onClick = { editUrl = true })
         }
         HintText(stringResource(R.string.ping_url_hint))
 
@@ -386,36 +367,25 @@ private fun DeviceFieldDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(current) }
     val valid = DeviceIdentity.isValidValue(text)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    placeholder = { Text(real) },
-                    isError = !valid,
-                    supportingText = {
-                        Text(if (valid) stringResource(R.string.device_real, real) else stringResource(R.string.device_invalid))
-                    },
-                    textStyle = LocalTextStyle.current.copy(fontFamily = MonoFamily),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row {
-                    TextButton(onClick = { text = "" }) { Text(stringResource(R.string.device_reset)) }
-                    if (random != null) {
-                        TextButton(onClick = { text = random() }) { Text(stringResource(R.string.device_random)) }
-                    }
-                }
+    InputDialog(
+        title = title,
+        value = text,
+        onValueChange = { text = it },
+        onConfirm = { onSave(text.trim()) },
+        onDismiss = onDismiss,
+        confirmLabel = stringResource(R.string.save),
+        cancelLabel = stringResource(R.string.cancel),
+        placeholder = real,
+        supportingText = if (valid) stringResource(R.string.device_real, real) else stringResource(R.string.device_invalid),
+        isError = !valid,
+        confirmEnabled = valid,
+        mono = true,
+        keyboardType = KeyboardType.Ascii,
+        extra = {
+            TextButton(onClick = { text = "" }) { Text(stringResource(R.string.device_reset)) }
+            if (random != null) {
+                TextButton(onClick = { text = random() }) { Text(stringResource(R.string.device_random)) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text.trim()) }, enabled = valid) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -432,7 +402,7 @@ fun LogsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .appBackground()
             .navigationBarsPadding(),
     ) {
         ScreenTopBar(stringResource(R.string.logs), onBack) {

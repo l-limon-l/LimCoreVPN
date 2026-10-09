@@ -218,7 +218,7 @@ fun SubscriptionEditSheet(
     }
 }
 
-/** Happ's plain input line: text, a clear button and a line under it. */
+/** One input of the sheet: the app's filled field with a clear button. */
 @Composable
 private fun FlatField(
     value: String,
@@ -227,41 +227,17 @@ private fun FlatField(
     enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                enabled = enabled,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 18.sp, color = if (enabled) colors.onSurface else colors.onSurfaceVariant),
-                cursorBrush = SolidColor(colors.primary),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) Text(placeholder, fontSize = 18.sp, color = colors.onSurfaceVariant)
-                    inner()
-                },
-            )
-            if (enabled && value.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) { Icon(LucideIcons.X, stringResource(R.string.clear)) }
-            } else {
-                Spacer(Modifier.height(48.dp))
-            }
-        }
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(colors.outline),
-        )
-    }
+    LimTextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = placeholder,
+        enabled = enabled,
+        keyboardType = keyboardType,
+        trailing = if (enabled && value.isNotEmpty()) ({ ClearButton { onChange("") } }) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
 }
 
 @Composable

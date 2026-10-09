@@ -81,7 +81,8 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         return settings.autoProxyUser.value to settings.autoProxyPassword.value
     }
 
-    private fun routingFor(profile: Profile?): RoutingProfile? {
+    /** The routing profile a server runs with: its subscription's, else the active one; null when its subscription turns routing off. */
+    fun routingFor(profile: Profile?): RoutingProfile? {
         val routing = settings.routing.value
         val subscription = profile?.subscriptionId?.let { id -> repository.data.value.subscriptions.firstOrNull { it.id == id } }
             ?: return routing.active
