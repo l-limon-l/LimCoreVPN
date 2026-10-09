@@ -1,0 +1,5 @@
+- Updates are downloaded from the LimCoreWRT repository files instead of GitHub Releases.
+- Packages are checked by size and SHA-256 before installing.
+- Saving settings, updating and adding subscriptions no longer restart the firewall and DNS: the core rereads its config without stopping.
+- A subscription that has not changed no longer interrupts the connection.
+- A WAN reconnect restarts only the core.

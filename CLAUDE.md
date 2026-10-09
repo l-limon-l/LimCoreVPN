@@ -18,8 +18,11 @@ commit for all of them.
   `LimCoreWRT.pub`, README, LICENSE (GPL-2.0), CHANGELOG. Routers read it anonymously, so it stays
   public. CI (`.github/workflows/openwrt.yml`) builds with `openwrt/build/build-ipk.sh` and signs
   the .apk files (`APK_SIGNING_KEY` secret = `signing/LimCoreWRT.key`, new key since 2.1.0; installs
-  use `--allow-untrusted` anyway); publish with `tools/publish-openwrt-release.sh <ru> <en>` after
-  bumping `PKG_VERSION` in `openwrt/Makefile`. install.sh, `root/usr/bin/limcore-update` and the
+  use `--allow-untrusted` anyway). Releasing: bump `PKG_VERSION` in `openwrt/Makefile`, write
+  `openwrt/release-notes/ru.md` and `en.md`, push; the workflow's publish job sees the version
+  differ from LimCoreWRT's update.json and runs `tools/publish-openwrt-release.sh` (pushes with the
+  `PUBLISH_KEY` secret, a write deploy key of LimCoreWRT only). Each version is one more commit
+  there, `packages/` replaced in place. install.sh, `root/usr/bin/limcore-update` and the
   rpcd update check read update.json (mirror: `<mirror>/l-limon-l/LimCoreWRT/raw/main/<path>`).
   LimCoreWRT's GitHub Releases hold only the bridge release v2.1.0: routers ≤ 2.0.4 compare their
   version with releases/latest and then run main's install.sh, which moves them to update.json.
