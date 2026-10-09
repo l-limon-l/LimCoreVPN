@@ -30,6 +30,9 @@ RUN_DIR="/var/run/$NAME"
 LOG="$RUN_DIR/daemon.log"
 API="http://127.0.0.1:9090"
 TEST_URL="http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204"
+# Asked when a node refused TEST_URL rather than timed out: some servers block a handful of
+# hosts, gstatic among them, and work for everything else.
+FALLBACK_URL="https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204"
 
 # The two tags the generator emits for URLTest mode: the selector traffic actually leaves
 # through, and the pool inside it. Both are fixed names, so a pin is recognisable as
@@ -55,9 +58,15 @@ api_get() {
 
 # One node's latency as the core measures it, empty when it did not answer. A failure comes
 # back as an error status rather than a number, and wget prints nothing for those, so an
-# empty answer here means "unusable" whichever way it failed.
+# empty answer here means "unusable" whichever way it failed. One that came back fast was a
+# refusal rather than a timeout, and is asked once more at FALLBACK_URL.
 delay_of() {
-	wget -qO- --timeout=12 "$API/proxies/$1/delay?timeout=8000&url=$TEST_URL" 2>/dev/null |
+	local r s
+	s=$(date +%s)
+	r=$(wget -qO- --timeout=12 "$API/proxies/$1/delay?timeout=8000&url=$TEST_URL" 2>/dev/null)
+	[ -z "$r" ] && [ $(($(date +%s) - s)) -lt 3 ] &&
+		r=$(wget -qO- --timeout=12 "$API/proxies/$1/delay?timeout=8000&url=$FALLBACK_URL" 2>/dev/null)
+	echo "$r" |
 		sed -n 's/.*"delay"[ ]*:[ ]*\([0-9][0-9]*\).*/\1/p'
 }
 

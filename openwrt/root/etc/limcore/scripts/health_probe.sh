@@ -25,10 +25,16 @@ while true; do
 
 	# Latency to the proxy node, as the core itself measures it. Empty when the core is
 	# down or the Clash API is off — which is itself worth recording.
+	# A node that refuses gstatic (some servers block a handful of hosts and work for the
+	# rest) is asked once more at Cloudflare. wget prints nothing for a refusal or a
+	# timeout alike, so only an answer that came back fast counts as a refusal.
 	probe_node() {
-		wget -qO- --timeout=8 \
-			"http://127.0.0.1:9090/proxies/main-out/delay?timeout=5000&url=http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204" \
-			2>/dev/null | sed -n 's/.*"delay":\([0-9]*\).*/\1/p'
+		local api="http://127.0.0.1:9090/proxies/main-out/delay?timeout=5000&url=" r s
+		s=$(date +%s)
+		r=$(wget -qO- --timeout=8 "${api}http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204" 2>/dev/null)
+		[ -z "$r" ] && [ $(($(date +%s) - s)) -lt 3 ] &&
+			r=$(wget -qO- --timeout=8 "${api}https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204" 2>/dev/null)
+		echo "$r" | sed -n 's/.*"delay":\([0-9]*\).*/\1/p'
 	}
 
 	# Confirm a failure before recording one. A single miss can be the API being busy for a
