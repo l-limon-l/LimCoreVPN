@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -23,6 +24,18 @@ const (
 	// one, i.e. the round trip through an established connection.
 	DelayModeKeepAlive int32 = 2
 )
+
+// fallbackProbeURL is tried when a server answers but refuses the test URL's host:
+// some servers can't reach every site (one could open Google but not gstatic.com),
+// and such a server still works.
+const fallbackProbeURL = "https://cp.cloudflare.com/generate_204"
+
+// refused reports a request that failed without timing out: the connection was
+// closed or reset, so the server is up but didn't take that destination.
+func refused(err error) bool {
+	var netErr net.Error
+	return err != nil && !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout())
+}
 
 // MeasureDelay runs a temporary Xray instance from configJSON (which must not contain
 // a tun inbound) and times HTTP requests (method GET or HEAD) to testURL through it,
@@ -68,7 +81,13 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 	best := int64(-1)
 	for i := 0; i < attempts; i++ {
 		start := time.Now()
-		if err := request(client, method, testURL); err != nil {
+		err := request(client, method, testURL)
+		if err != nil && i == 0 && testURL != fallbackProbeURL && refused(err) {
+			testURL = fallbackProbeURL
+			start = time.Now()
+			err = request(client, method, testURL)
+		}
+		if err != nil {
 			if best < 0 {
 				// A server that fails once isn't retried: that would only double the wait.
 				return -1, err
