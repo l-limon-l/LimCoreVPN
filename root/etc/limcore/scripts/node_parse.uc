@@ -11,7 +11,7 @@
 'use strict';
 
 import { urldecode, urlencode, urldecode_params } from 'luci.http';
-import { parseURL, decodeBase64Str, validation, isEmpty, normalizeVlessEncryption } from 'limcore';
+import { parseURL, decodeBase64Str, validation, isEmpty, normalizeVlessEncryption, xhttpOpts } from 'limcore';
 import { connect } from 'ubus';
 const sing_features = connect().call('luci.limcore', 'singbox_get_features', {}) || {};
 
@@ -487,6 +487,7 @@ export function parse_uri(uri, log) {
 					config.xhttp_padding_bytes = config.xhttp_padding_bytes || extra.xPaddingBytes || null;
 					config.xhttp_sc_max_each_post_bytes = config.xhttp_sc_max_each_post_bytes || extra.scMaxEachPostBytes || null;
 					config.xhttp_sc_min_posts_interval_ms = config.xhttp_sc_min_posts_interval_ms || extra.scMinPostsIntervalMs || null;
+					config.xhttp_opts = xhttpOpts(extra);
 					if (extra.downloadSettings) {
 						const dl = extra.downloadSettings;
 						config.xhttp_download_server = dl.address;

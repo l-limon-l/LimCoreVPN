@@ -390,6 +390,32 @@ function transport_host(node) {
 	return h || node.httpupgrade_host;
 }
 
+/* QUIC brings its own TLS stack, which uTLS cannot dress up as a browser: sing-box refuses
+ * the dial with "unsupported usage for uTLS". Xray just ignores the fingerprint there, so
+ * subscriptions carry one on Hysteria2 and on xhttp over HTTP/3 (alpn h3 alone), and every
+ * such node came up dead here while Happ used it. Reality never runs over QUIC, so dropping
+ * the fingerprint never trips its uTLS requirement. */
+function over_quic(type_, transport, alpn) {
+	if (type_ in ['hysteria', 'hysteria2', 'tuic'])
+		return true;
+	if (transport !== 'xhttp' || isEmpty(alpn))
+		return false;
+	if (type(alpn) !== 'array')
+		alpn = split(alpn, ',');
+	return !length(filter(alpn, (a) => trim(a) !== 'h3'));
+}
+
+/* The node's xhttp_opts (see xhttpOpts in limcore.uc), merged into an xhttp transport. */
+function merge_xhttp_opts(tr, node) {
+	if (type(tr) !== 'object' || node.transport !== 'xhttp' || isEmpty(node.xhttp_opts))
+		return;
+	let opts;
+	try { opts = json(node.xhttp_opts); } catch (e) { return; }
+	if (type(opts) === 'object')
+		for (let k, v in opts)
+			tr[k] = v;
+}
+
 /* xhttp "split download" (the "dl=h2"/"dl=h3" feature): the download direction can use
  * a different host, path, server/port and TLS (commonly a different server_name + ALPN
  * such as h2/h3) than the upload. sing-box-extended names this nested transport
@@ -411,7 +437,7 @@ function xhttp_download(node) {
 		alpn: node.xhttp_download_alpn ? (type(node.xhttp_download_alpn) === 'array' ? node.xhttp_download_alpn : split(node.xhttp_download_alpn, ',')) : null,
 		/* Reality requires uTLS in sing-box (see the main-TLS block) — default the
 		 * fingerprint to 'edge' when reality is on but the node carries none. */
-		utls: (!isEmpty(node.xhttp_download_fp) || sec === 'reality') ? {
+		utls: ((!isEmpty(node.xhttp_download_fp) && !over_quic(null, 'xhttp', node.xhttp_download_alpn)) || sec === 'reality') ? {
 			enabled: true,
 			fingerprint: !isEmpty(node.xhttp_download_fp) ? node.xhttp_download_fp : 'edge'
 		} : null,
@@ -443,6 +469,8 @@ function xhttp_padding(v) {
 function generate_outbound(node) {
 	if (type(node) !== 'object' || isEmpty(node))
 		return null;
+
+	const quic = over_quic(node.type, node.transport, node.tls_alpn);
 
 	const outbound = {
 		type: node.type,
@@ -554,7 +582,7 @@ function generate_outbound(node) {
 			 * FATAL that crash-loops the whole service). So when reality is on we always
 			 * emit utls, defaulting the fingerprint to 'edge' if the node (e.g. a
 			 * sub-imported reality node) didn't carry one. */
-			utls: (!isEmpty(node.tls_utls) || node.tls_reality === '1') ? {
+			utls: (!quic && (!isEmpty(node.tls_utls) || node.tls_reality === '1')) ? {
 				enabled: true,
 				fingerprint: !isEmpty(node.tls_utls) ? node.tls_utls : 'edge'
 			} : null,
@@ -607,6 +635,7 @@ function generate_outbound(node) {
 	 * is a full xhttp transport, so it must carry x_padding_bytes too — an absent field
 	 * decodes to "" and FATALs ("cannot be disabled"). */
 	if (type(outbound.transport) === 'object') {
+		merge_xhttp_opts(outbound.transport, node);
 		const dl = xhttp_download(node);
 		if (dl) {
 			if (node.transport === 'xhttp')

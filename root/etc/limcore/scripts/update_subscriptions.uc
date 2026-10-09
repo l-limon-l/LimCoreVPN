@@ -17,7 +17,8 @@ import { init_action } from 'luci.sys';
 
 import {
 	wGET, decodeBase64Str, executeCommand, getDeviceModel, getTime, isEmpty, parseURL,
-	shellQuote, validation, normalizeVlessEncryption, LC_DIR, RUN_DIR
+	shellQuote, validation, normalizeVlessEncryption, xhttpOpts, xhttpOptsSingbox, xrayHysteriaObfs,
+	LC_DIR, RUN_DIR
 } from 'limcore';
 
 /* UCI config start */
@@ -164,6 +165,7 @@ function parse_singbox_outbound(ob, companion_map) {
 			config.xhttp_padding_bytes = tr.x_padding_bytes || null;
 			config.xhttp_sc_max_each_post_bytes = tr.sc_max_each_post_bytes || null;
 			config.xhttp_sc_min_posts_interval_ms = tr.sc_min_posts_interval_ms || null;
+			config.xhttp_opts = xhttpOptsSingbox(tr);
 			if (!isEmpty(tr.headers))
 				config.xhttp_headers = sprintf('%J', tr.headers);
 			let dl = tr.download;
@@ -278,6 +280,7 @@ function apply_xhttp_extra(config, extra) {
 	config.xhttp_padding_bytes = config.xhttp_padding_bytes || extra.xPaddingBytes || null;
 	config.xhttp_sc_max_each_post_bytes = config.xhttp_sc_max_each_post_bytes || extra.scMaxEachPostBytes || null;
 	config.xhttp_sc_min_posts_interval_ms = config.xhttp_sc_min_posts_interval_ms || extra.scMinPostsIntervalMs || null;
+	config.xhttp_opts = xhttpOpts(extra);
 	if (extra.downloadSettings) {
 		const dl = extra.downloadSettings;
 		config.xhttp_download_server = dl.address;
@@ -334,9 +337,10 @@ function parse_xray_outbound(ob, remarks) {
 		};
 		if (is_v2) {
 			hcfg.password = hyS.auth || null;
-			if (hyS.obfs) {
-				hcfg.hysteria_obfs_type = hyS.obfs.type || null;
-				hcfg.hysteria_obfs_password = hyS.obfs.password || null;
+			const obfs = xrayHysteriaObfs(ss);
+			if (obfs) {
+				hcfg.hysteria_obfs_type = obfs.type;
+				hcfg.hysteria_obfs_password = obfs.password;
 			}
 		} else {
 			hcfg.hysteria_protocol = 'udp';
