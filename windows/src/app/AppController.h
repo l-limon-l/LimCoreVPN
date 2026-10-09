@@ -49,6 +49,8 @@ class AppController : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     /** A DPI bypass running while connected ("zapret"), empty if none: it breaks the VPN. */
     Q_PROPERTY(QString interceptor READ interceptor NOTIFY interceptorChanged)
+    /** Its programs for the conflict dialog ("zapret (winws.exe)"). */
+    Q_PROPERTY(QStringList interceptorPrograms READ interceptorPrograms NOTIFY interceptorChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedName READ selectedName NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedFlag READ selectedFlag NOTIFY selectionChanged)
@@ -118,6 +120,7 @@ public:
 
     Q_INVOKABLE void showMessage(const QString &text, int ms = 3500);
     QString interceptor() const { return m_interceptor; }
+    QStringList interceptorPrograms() const { return m_interceptorPrograms; }
     /** Stops the bypass (its service or process; through the LimCore service, which has the rights). */
     Q_INVOKABLE void stopInterceptors();
     Q_INVOKABLE void consumeMessage();
@@ -231,6 +234,8 @@ signals:
     void refreshingChanged();
     void messageChanged();
     void interceptorChanged();
+    /** A bypass was found on connecting: the window asks to unload it, as Happ does. */
+    void interceptorFound();
     void selectionChanged();
     void deviceChanged();
     void serviceBusyChanged();
@@ -278,8 +283,9 @@ private:
     /** The connection was up at the last status change (the interceptor check runs once per connection). */
     bool m_wasConnected = false;
     QString m_interceptor;
+    QStringList m_interceptorPrograms;
     void checkInterceptors();
-    void setInterceptor(const QString &name);
+    void setInterceptor(const QString &name, const QStringList &programs = {});
     QTimer m_updateTimer;
     QTimer m_promoTimer;
     QTimer m_pingSortTimer;
