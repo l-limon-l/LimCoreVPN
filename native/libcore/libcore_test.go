@@ -138,8 +138,17 @@ func TestProxyEndToEnd(t *testing.T) {
 	if err != nil || delay < 0 {
 		t.Fatalf("MeasureDelay = %d, %v", delay, err)
 	}
+	// A refused URL is tried once more at fallbackProbeURL; only when that fails too is
+	// the server reported dead. Both kept local, so the test doesn't depend on the internet.
+	fallback := fallbackProbeURL
+	t.Cleanup(func() { fallbackProbeURL = fallback })
+	fallbackProbeURL = "http://127.0.0.1:1/fallback"
 	if _, err := MeasureDelay(delayConfig, "http://127.0.0.1:1/unreachable", 2000, "HEAD", DelayModeSingle); err == nil {
 		t.Fatal("MeasureDelay succeeded for an unreachable URL")
+	}
+	fallbackProbeURL = httpServer.URL
+	if delay, err := MeasureDelay(delayConfig, "http://127.0.0.1:1/unreachable", 2000, "HEAD", DelayModeSingle); err != nil || delay < 0 {
+		t.Fatalf("MeasureDelay didn't fall back for a refused URL: %d, %v", delay, err)
 	}
 }
 

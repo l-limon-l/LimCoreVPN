@@ -27,8 +27,8 @@ const (
 
 // fallbackProbeURL is tried when a server answers but refuses the test URL's host:
 // some servers can't reach every site (one could open Google but not gstatic.com),
-// and such a server still works.
-const fallbackProbeURL = "https://cp.cloudflare.com/generate_204"
+// and such a server still works. A variable so tests can point it at a local server.
+var fallbackProbeURL = "https://cp.cloudflare.com/generate_204"
 
 // refused reports a request that failed without timing out: the connection was
 // closed or reset, so the server is up but didn't take that destination.
