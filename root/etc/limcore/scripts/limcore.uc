@@ -124,6 +124,85 @@ export function normalizeVlessEncryption(enc) {
 		return null;
 	return `${parts[0]}.${parts[1]}.${parts[2]}.${parts[length(parts) - 1]}`;
 };
+
+/* Xray's newer xhttp options, as carried in `extra` (a link's query string, xhttpSettings
+ * in a JSON config), renamed to what sing-box-extended calls them. The padding obfuscation
+ * and the uplink placement change what goes on the wire: a server set up for them answers
+ * a client without them by closing the connection, so a node that dropped them on import
+ * showed as dead while Happ (Xray) reached it fine. xmux only shapes connection reuse, but
+ * is carried for the same reason as the rest - the provider tuned it.
+ *
+ * Returned as JSON text of sing-box transport fields (the node's xhttp_opts), merged into
+ * the transport as is by generate_client. Null when extra carries none of them. */
+const XHTTP_OPTS = {
+	xPaddingObfsMode: 'x_padding_obfs_mode',
+	xPaddingKey: 'x_padding_key',
+	xPaddingHeader: 'x_padding_header',
+	xPaddingPlacement: 'x_padding_placement',
+	xPaddingMethod: 'x_padding_method',
+	uplinkHTTPMethod: 'uplink_http_method',
+	uplinkDataPlacement: 'uplink_data_placement',
+	uplinkDataKey: 'uplink_data_key',
+	sessionPlacement: 'session_placement',
+	sessionKey: 'session_key',
+	seqPlacement: 'seq_placement',
+	seqKey: 'seq_key',
+	noGRPCHeader: 'no_grpc_header',
+	noSSEHeader: 'no_sse_header'
+};
+const XMUX_OPTS = {
+	maxConcurrency: 'max_concurrency',
+	maxConnections: 'max_connections',
+	cMaxReuseTimes: 'c_max_reuse_times',
+	hMaxRequestTimes: 'h_max_request_times',
+	hMaxReusableSecs: 'h_max_reusable_secs',
+	hKeepAlivePeriod: 'h_keep_alive_period'
+};
+
+export function xhttpOpts(extra) {
+	if (type(extra) !== 'object')
+		return null;
+	let opts = {};
+	for (let k, v in XHTTP_OPTS)
+		if (extra[k] != null && extra[k] !== '')
+			opts[v] = extra[k];
+	if (type(extra.xmux) === 'object') {
+		let xmux = {};
+		for (let k, v in XMUX_OPTS)
+			if (extra.xmux[k] != null && extra.xmux[k] !== '')
+				xmux[v] = extra.xmux[k];
+		if (length(xmux))
+			opts.xmux = xmux;
+	}
+	return length(opts) ? sprintf('%J', opts) : null;
+};
+
+/* The same fields when they come already in sing-box's spelling (a sing-box JSON
+ * subscription's transport). */
+export function xhttpOptsSingbox(tr) {
+	if (type(tr) !== 'object')
+		return null;
+	let opts = {};
+	for (let k, v in XHTTP_OPTS)
+		if (tr[v] != null && tr[v] !== '')
+			opts[v] = tr[v];
+	if (type(tr.xmux) === 'object' && length(tr.xmux))
+		opts.xmux = tr.xmux;
+	return length(opts) ? sprintf('%J', opts) : null;
+};
+
+/* Xray hides Hysteria2's Salamander obfuscation in finalmask.udp rather than in
+ * hysteriaSettings. Without it the server drops every packet as noise, so the node
+ * looked dead. Returns { type, password } or null. */
+export function xrayHysteriaObfs(ss) {
+	const hyS = ss?.hysteriaSettings || {};
+	if (type(hyS.obfs) === 'object' && hyS.obfs.type)
+		return { type: hyS.obfs.type, password: hyS.obfs.password || null };
+	for (let m in (ss?.finalmask?.udp || []))
+		if (m?.type === 'salamander')
+			return { type: 'salamander', password: m.settings?.password || null };
+	return null;
+};
 /* Utilities end */
 
 /* String helper start */
