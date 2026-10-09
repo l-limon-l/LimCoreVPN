@@ -845,7 +845,9 @@ void AppController::editSubscription(const QString &id, const QString &title, co
 QVariantMap AppController::routingProfile(const QString &id) const
 {
     RoutingProfile p;
-    if (const RoutingProfile *found = id.isEmpty() ? nullptr : m_settings->routing().find(id)) p = *found;
+    // routing() is a copy: find() points into it, so it has to outlive the pointer.
+    const RoutingState state = m_settings->routing();
+    if (const RoutingProfile *found = id.isEmpty() ? nullptr : state.find(id)) p = *found;
     QStringList hosts;
     for (auto it = p.dnsHosts.cbegin(); it != p.dnsHosts.cend(); ++it) hosts << it.key() + QLatin1Char(' ') + it.value();
     auto lines = [](const QStringList &l) { return l.join(QLatin1Char('\n')); };
@@ -932,7 +934,8 @@ QString AppController::saveRoutingProfile(const QVariantMap &f)
 
 QString AppController::exportRouting(const QString &id, bool asLink) const
 {
-    const RoutingProfile *p = m_settings->routing().find(id);
+    const RoutingState state = m_settings->routing();
+    const RoutingProfile *p = state.find(id);
     if (!p) return {};
     return asLink ? RoutingProfile::exportLink(*p) : RoutingProfile::exportJson(*p);
 }
@@ -941,7 +944,8 @@ QStringList AppController::domainStrategies() const { return RoutingProfile::Dom
 
 QString AppController::geoState(const QString &profileId) const
 {
-    const RoutingProfile *p = m_settings->routing().find(profileId);
+    const RoutingState state = m_settings->routing();
+    const RoutingProfile *p = state.find(profileId);
     if (!p || !p->hasGeoFiles()) return QStringLiteral("none");
     if (m_geoDownloads.contains(profileId)) return QStringLiteral("downloading");
     const QString dir = AppPaths::geoDir(profileId, m_core->viaService());
@@ -951,7 +955,8 @@ QString AppController::geoState(const QString &profileId) const
 
 void AppController::downloadGeo(const QString &profileId)
 {
-    const RoutingProfile *found = m_settings->routing().find(profileId);
+    const RoutingState state = m_settings->routing();
+    const RoutingProfile *found = state.find(profileId);
     if (!found || !found->hasGeoFiles() || m_geoDownloads.contains(profileId)) return;
     const RoutingProfile p = *found;
     m_geoDownloads.insert(profileId);
