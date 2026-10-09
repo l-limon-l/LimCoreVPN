@@ -80,6 +80,24 @@ const ST_MAX_RUN = 1800;
  * URLTest still re-selects on the API's own figures, so the pool test keeps asking the API
  * as well — this is what is shown, not what the core decides on. */
 const WARM_URL   = 'https://www.gstatic.com/generate_204';
+/* Asked when a node refused the check URL rather than failed to answer it. Some servers
+ * work for nearly everything yet block a handful of hosts, gstatic.com among them: a
+ * Sworkle server opened Google, YouTube and GitHub through it, closed every request to
+ * gstatic at once, and the page called it dead while Happ, checking elsewhere, did not.
+ * Over https: the same server turned plain http to Cloudflare away too. A request that
+ * timed out is not repeated, so a really dead node costs no extra wait. */
+const FALLBACK_URL = 'https://cp.cloudflare.com/generate_204';
+/* The same pair as the core's Clash API takes them (url=, encoded), and the shell that asks
+ * the API again at the fallback, leaving the answer in $R. uclient-fetch prints nothing for
+ * the API's 503 (refused) and 504 (timeout) alike, so they are told apart by time: a refusal
+ * comes back in a fraction of a second, a timeout only after the API's own 8 s. */
+const API_URL      = 'http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204';
+const API_FALLBACK = 'https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204';
+function api_delay_cmd(base, name, wget_timeout) {
+	const q = `"${base}/proxies/${name}/delay?timeout=8000&url=`;
+	return `S=$(date +%s); R=$(wget -qO- --timeout=${wget_timeout} ${q}${API_URL}" 2>/dev/null); ` +
+	       `[ -z "$R" ] && [ $(($(date +%s) - S)) -lt 3 ] && R=$(wget -qO- --timeout=${wget_timeout} ${q}${API_FALLBACK}" 2>/dev/null)`;
+}
 const NP_SOCKS   = 9093;
 const GT_PORT    = 9095;
 const GT_SOCKS   = 9096;
@@ -133,8 +151,12 @@ function warm_cmd(port, user) {
 	const url = shellquote(pc.url);
 	/* curl reuses a connection between the URLs of one run unless told to close it. */
 	const opts = ((pc.type === 'head') ? '-I ' : '') + ((pc.mode !== 'keepalive') ? "-H 'Connection: close' " : '');
-	return `curl -s -k --fail-early ${opts}-x "socks5h://${auth}127.0.0.1:${port}" --connect-timeout 5 --max-time 6 ` +
-		`-o /dev/null -o /dev/null -w '%{http_code}:%{time_total} ' ${url} ${url} 2>/dev/null`;
+	const curl = `curl -s -k --fail-early ${opts}-x "socks5h://${auth}127.0.0.1:${port}" --connect-timeout 5 --max-time 6 ` +
+		`-o /dev/null -o /dev/null -w '%{http_code}:%{time_total} '`;
+	/* curl exits 28 on a timeout; any other failure is a refusal, worth one more try at
+	 * FALLBACK_URL. Both runs print, and warm_delay skips the failed attempts. */
+	const fb = shellquote(FALLBACK_URL);
+	return `{ ${curl} ${url} ${url}; rc=$?; [ $rc -ne 0 ] && [ $rc -ne 28 ] && ${curl} ${fb} ${fb}; } 2>/dev/null`;
 }
 
 /* Protocols that do not answer a TCP connect or run over UDP: TCP and ICMP pings mean
@@ -1848,7 +1870,8 @@ const methods = {
 							R=$(${warm_cmd(NP_SOCKS, T)})
 							echo "${T} warm $R" >> ${NP_RESULT}
 						else
-							D=$(wget -qO- --timeout=12 "http://127.0.0.1:${NP_PORT}/proxies/${T}/delay?timeout=8000&url=${url}" 2>/dev/null | sed -n 's/.*"delay":\\([0-9]*\\).*/\\1/p')
+							${api_delay_cmd(`http://127.0.0.1:${NP_PORT}`, T, 12)}
+							D=$(echo "$R" | sed -n 's/.*"delay":\\([0-9]*\\).*/\\1/p')
 							if [ -n "$D" ]; then echo "${T} $D" >> ${NP_RESULT}
 							else echo "${T} FAIL" >> ${NP_RESULT}; fi
 						fi
@@ -2024,7 +2047,7 @@ ${workers}
 			 * which is the very failure this function exists to stop misreporting. */
 			let script = 'W=""; ';
 			for (let name in members)
-				script += `( R=$(wget -qO- --timeout=20 "http://127.0.0.1:9090/proxies/${name}/delay?timeout=8000&url=${url}" 2>/dev/null); ` +
+				script += `( ${api_delay_cmd('http://127.0.0.1:9090', name, 20)}; ` +
 				          `echo "${name} $R" ) & W="$W $!"; `;
 
 			/* The figures shown are taken warm (see warm_cmd), through a throwaway core of
