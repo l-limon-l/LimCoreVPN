@@ -1,9 +1,22 @@
 # LimCoreVPN
 
-Android VPN client in the spirit of Happ (happ.su) / Incy: Xray-core only, subscriptions
-delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS).
+VPN client in the spirit of Happ (happ.su) / Incy for Android, Windows and Linux: Xray-core
+only, subscriptions delivered mostly as full Xray JSON configs (balancers, observatory, routing,
+DNS). Plus the OpenWrt app in `openwrt/` (LuCI + ucode + sing-box).
 
 ## Layout
+
+Every platform lives in `main`, each in its folder; there are no per-platform branches any more
+(android, windows and linux were merged into main on 2026-10-09). A change to shared code is one
+commit for all of them.
+
+- `openwrt/` — the OpenWrt app, formerly the LimCoreWRT repo, history included (added as a git
+  subtree). Shares no code with the clients. The `OpenWrt` workflow pushes it to the public
+  l-limon-l/LimCoreWRT `main` with `git subtree split --prefix=openwrt` (commits stay identical, so
+  that is a fast-forward; needs the `PUBLISH_TOKEN` secret); LimCoreWRT's own workflow builds, signs
+  (its `APK_SIGNING_KEY` secret) and releases when `PKG_VERSION` in `openwrt/Makefile` was bumped.
+  Routers update from LimCoreWRT anonymously, so it must stay public. Never commit to LimCoreWRT
+  directly: the next push from here would be refused.
 
 - `app/` — Kotlin + Jetpack Compose app (`com.limcore.vpn`), minSdk 26, targetSdk 36.
   - `data/` — models, `ProfileRepository` (JSON file in filesDir), `SubscriptionFetcher`
@@ -89,7 +102,7 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   `RoutingProfile`, `ConnectionOptions` (config tweaks, local inbounds, provider headers —
   formerly LimCoreApp extensions), parsers, `XrayConfigBuilder`, `ManualServer`, `Ipv4Routes`,
   `DeepLink`, and their tests. Use `replaceFile` (not `File.renameTo`, which can't overwrite on Windows).
-- `desktop/` — Windows app (branch `windows`), Compose Desktop, package `com.limcore.desktop`.
+- `desktop/` — Windows app, Compose Desktop, package `com.limcore.desktop`.
   Layout follows Happ desktop (left rail: connect, add, servers, settings, statistics, logs,
   about; servers list + connection panel), colors are the Android palettes unchanged.
   `core/CoreClient` drives `limcore-core.exe` (`native/libcore/cmd/limcore-core`: JSON lines on
@@ -131,7 +144,7 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   reads `update.json` (version, file, size, sha256, notes) from the public repo
   github.com/l-limon-l/LimCore-Desktop, checks the installer's SHA-256 and runs it.
   Without an Android SDK `settings.gradle.kts` skips `:app` (`-Plimcore.android=true` forces it).
-- `windows/` — the Windows app rewritten in C++ / Qt 6.8 / QML (branch `windows`), replacing
+- `windows/` — the Windows app rewritten in C++ / Qt 6.8 / QML, replacing
   `desktop/` once it reaches parity. Build and test: `windows\build.ps1` (MSVC, Qt from
   `LIMCORE_QT` or `~/.limcore-tools/qt/6.8.3/msvc2022_64`, CMake + Ninja). `cmake/CoreFiles.cmake`
   stages `resources/` next to LimCore.exe: `limcore-core.exe` (go build), `wintun.dll` (from the
@@ -177,12 +190,11 @@ delivered mostly as full Xray JSON configs (balancers, observatory, routing, DNS
   /SILENT uninstalls without a window. Keep the window size
   and logo spot in SetupWindow.qml and SetupStub.cpp (kWidth/kHeight/kLogoTop) equal.
   Promo cards (`core/Promo`, `screens/PromoRow`, `components/PromoBadge`): promo.json from the public
-  repo github.com/l-limon-l/LimCore-Promo, shared with Android (format: the android branch's
+  repo github.com/l-limon-l/LimCore-Promo, shared with Android (format:
   `docs/promo-repo/README.md`), cached in `%APPDATA%\LimCore\promo`, shown above the server list.
   Background gradients are `components/BackgroundFill` (a Shape along the palette's
   `backgroundAngle`); `components/Page` masks scrolling content with the cards' rounded corners.
-- `linux/` — the Linux version (branch `linux`, made from `windows`; merge `windows` into it to
-  bring Windows work over). It is the same Qt project (`windows/CMakeLists.txt` picks per system);
+- `linux/` — the Linux version. It is the same Qt project (`windows/CMakeLists.txt` picks per system);
   what only Linux has is in `linux/src`, which implements the Windows headers: `LinuxSystem.cpp`
   (`WindowsSystem.h`: machine-id, os-release, autostart and menu entries in ~/.config/autostart and
   ~/.local/share/applications, Steam Deck / Game Mode detection, Steam's keyboard), `SystemProxy.cpp`
