@@ -47,7 +47,7 @@ class AppController : public QObject {
     /** Ids of subscriptions being downloaded. */
     Q_PROPERTY(QStringList refreshing READ refreshing NOTIFY refreshingChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
-    /** A DPI bypass running while connected ("zapret"), empty if none: it breaks the VPN. */
+    /** A running DPI bypass ("zapret"), empty if none: it breaks the VPN. */
     Q_PROPERTY(QString interceptor READ interceptor NOTIFY interceptorChanged)
     /** Its programs for the conflict dialog ("zapret (winws.exe)"). */
     Q_PROPERTY(QStringList interceptorPrograms READ interceptorPrograms NOTIFY interceptorChanged)
@@ -234,7 +234,7 @@ signals:
     void refreshingChanged();
     void messageChanged();
     void interceptorChanged();
-    /** A bypass was found on connecting: the window asks to unload it, as Happ does. */
+    /** A bypass was found on opening the app or connecting: the window asks to unload it, as Happ does. */
     void interceptorFound();
     void selectionChanged();
     void deviceChanged();

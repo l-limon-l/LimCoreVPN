@@ -233,7 +233,7 @@ ApplicationWindow {
     // A new version found on start: its changelog and Update / Later / Skip.
     UpdateDialog {}
 
-    // zapret or GoodbyeDPI found on connecting: unload them.
+    // zapret or GoodbyeDPI found on opening or connecting: unload them.
     ConflictDialog {}
 
     AddConfigDialog {
