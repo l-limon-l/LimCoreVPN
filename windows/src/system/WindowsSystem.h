@@ -25,6 +25,12 @@ QString machineId();
 QString osVersion();
 /** "PC-NAME_x86_64". */
 QString model();
+/**
+ * A running DPI bypass that catches the system's packets and sends them again itself (zapret's
+ * winws, GoodbyeDPI, anything on the WinDivert driver; Linux: zapret's nfqws/tpws). Those resent
+ * packets lose what the VPN set on them, so connections drop. Its name, or empty if none.
+ */
+QString packetInterceptor();
 
 /** Registry helpers (HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE by [machine]). */
 std::optional<QString> readString(bool machine, const QString &key, const QString &name);

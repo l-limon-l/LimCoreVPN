@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 
 namespace limcore::WindowsSystem {
 
@@ -65,6 +66,45 @@ bool writeInt(const QString &key, const QString &name, int value)
 }
 
 void deleteValue(const QString &key, const QString &name) { RegDeleteKeyValueW(HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str()); }
+
+QString packetInterceptor()
+{
+    static const QList<QPair<QString, QString>> Processes{
+        {QStringLiteral("winws.exe"), QStringLiteral("zapret (winws.exe)")},
+        {QStringLiteral("goodbyedpi.exe"), QStringLiteral("GoodbyeDPI")},
+    };
+    if (HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); snapshot != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+            const QString exe = QString::fromWCharArray(entry.szExeFile);
+            for (const auto &[name, title] : Processes) {
+                if (exe.compare(name, Qt::CaseInsensitive) == 0) {
+                    CloseHandle(snapshot);
+                    return title;
+                }
+            }
+        }
+        CloseHandle(snapshot);
+    }
+    // The WinDivert driver runs only while a program holds it (it removes itself after).
+    QString found;
+    if (SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
+        for (const wchar_t *name : {L"WinDivert", L"WinDivert14", L"WinDivert1.4"}) {
+            SC_HANDLE service = OpenServiceW(manager, name, SERVICE_QUERY_STATUS);
+            if (!service) continue;
+            SERVICE_STATUS status{};
+            const bool running = QueryServiceStatus(service, &status) && status.dwCurrentState == SERVICE_RUNNING;
+            CloseServiceHandle(service);
+            if (running) {
+                found = QStringLiteral("WinDivert");
+                break;
+            }
+        }
+        CloseServiceHandle(manager);
+    }
+    return found;
+}
 
 bool isAdmin()
 {
