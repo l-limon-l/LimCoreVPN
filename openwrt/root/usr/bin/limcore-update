@@ -11,8 +11,9 @@
 # file lets it tell "still working" from "died without finishing" without pattern
 # matching on process lists.
 #
-# With --if-newer the script first compares the installed release against the latest one
-# on GitHub and does nothing when they match. That mode is for the cron job: install.sh
+# With --if-newer the script first compares the installed version against update.json in
+# the LimCoreWRT repo (the release files live in the repo itself, as for the other
+# platforms) and does nothing when they match. That mode is for the cron job: install.sh
 # re-downloads the ~24 MB core on every run, which is a lot of traffic to spend every
 # three days to arrive back at the version already installed. The button on the status
 # page stays unconditional on purpose — pressing it is also how a half-finished install
@@ -36,11 +37,15 @@ fi
 GH_MIRROR="${GH_MIRROR:-$(uci -q get limcore.config.github_mirror)}"
 export GH_MIRROR
 
-SRC="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh"
+REPO_RAW="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main"
 TMP="/tmp/limcore-install.sh"
 
-fetch() {
-	wget -qO "$TMP" --timeout=20 "$1" 2>/dev/null && [ -s "$TMP" ]
+# A file of the LimCoreWRT repo: GitHub first, then the mirror as
+# <mirror>/l-limon-l/LimCoreWRT/raw/main/<path>. repo_fetch <path> <dest>
+repo_fetch() {
+	wget -qO "$2" --timeout=20 "$REPO_RAW/$1" 2>/dev/null && [ -s "$2" ] && return 0
+	[ -n "$GH_MIRROR" ] &&
+		wget -qO "$2" --timeout=20 "${GH_MIRROR%/}/l-limon-l/LimCoreWRT/raw/main/$1" 2>/dev/null && [ -s "$2" ]
 }
 
 installed_version() {
@@ -50,20 +55,15 @@ installed_version() {
 }
 
 latest_version() {
-	API="https://api.github.com/repos/l-limon-l/LimCoreWRT/releases/latest"
-	# api.github.com goes out through the proxy and answers with an error or a rate limit
-	# often enough that a single attempt is not a verdict. Same one retry the backend does.
+	# raw.githubusercontent.com goes out through the proxy and fails often enough that a
+	# single attempt is not a verdict.
 	for _ in 1 2; do
-		BODY=$(wget -qO- --timeout=15 "$API" 2>/dev/null)
-		[ -n "$BODY" ] && break
-		if [ -n "$GH_MIRROR" ]; then
-			BODY=$(wget -qO- --timeout=15 "$(echo "$API" | sed "s#https://api.github.com#${GH_MIRROR%/}#")" 2>/dev/null)
-			[ -n "$BODY" ] && break
+		if repo_fetch update.json /tmp/limcore-update.json; then
+			jsonfilter -i /tmp/limcore-update.json -e '@.version' 2>/dev/null
+			return
 		fi
 		sleep 3
 	done
-	# Tags are "v2.0", package versions "2.0" — drop the "v" before comparing.
-	echo "$BODY" | sed -n 's/.*"tag_name" *: *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1
 }
 
 if [ "$1" = "--if-newer" ]; then
@@ -90,16 +90,12 @@ fi
 
 echo -e "${C}Скачиваю установщик...${N}"
 rm -f "$TMP"
-if ! fetch "$SRC"; then
-	MIRRORED=""
-	[ -n "$GH_MIRROR" ] && MIRRORED=$(echo "$SRC" | sed "s#https://raw.githubusercontent.com#${GH_MIRROR%/}#")
-	if [ -z "$MIRRORED" ] || ! fetch "$MIRRORED"; then
-		echo -e "${R}Не удалось скачать install.sh (GitHub недоступен?).${N}"
-		echo "Подсказка: задайте зеркало — uci set limcore.config.github_mirror=https://...; uci commit limcore"
-		rm -f "$TMP"
-		echo "LIMCORE_UPDATE_RC=1"
-		exit 1
-	fi
+if ! repo_fetch install.sh "$TMP"; then
+	echo -e "${R}Не удалось скачать install.sh (GitHub недоступен?).${N}"
+	echo "Подсказка: задайте зеркало — uci set limcore.config.github_mirror=https://...; uci commit limcore"
+	rm -f "$TMP"
+	echo "LIMCORE_UPDATE_RC=1"
+	exit 1
 fi
 
 # Минимальная проверка, что скачали скрипт, а не HTML-заглушку провайдера/зеркала.

@@ -55,12 +55,40 @@ jnum()  { printf '%s\n' "$1" | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\([0-9
 dl() {
 	wget -qO "$2" --timeout=20 "$1" 2>/dev/null && [ -s "$2" ] && return 0
 	if [ -n "$GH_MIRROR" ]; then
-		m=$(echo "$1" | sed "s#https://github.com#${GH_MIRROR}#")
+		m=$(echo "$1" | sed "s#https://github.com#${GH_MIRROR%/}#")
 		wget -qO "$2" --timeout=20 "$m" 2>/dev/null && [ -s "$2" ] && return 0
 	fi
 	return 1
 }
-api() { wget -qO- --timeout=20 "$1" 2>/dev/null; }   # GitHub API (без зеркала)
+
+# --- Файлы релиза лежат в самом репозитории LimCoreWRT: update.json (версия, пути,
+#     размеры, SHA-256) и пакеты в packages/. Через зеркало путь такой:
+#     <зеркало>/l-limon-l/LimCoreWRT/raw/main/<файл>. repo_dl <путь в репозитории> <файл>
+REPO_RAW="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main"
+repo_dl() {
+	wget -qO "$2" --timeout=20 "$REPO_RAW/$1" 2>/dev/null && [ -s "$2" ] && return 0
+	if [ -n "$GH_MIRROR" ]; then
+		wget -qO "$2" --timeout=20 "${GH_MIRROR%/}/l-limon-l/LimCoreWRT/raw/main/$1" 2>/dev/null && [ -s "$2" ] && return 0
+	fi
+	return 1
+}
+# Поле манифеста: mf <путь jsonfilter>, например mf @.packages.apk.file
+mf() { jsonfilter -i /tmp/limcore-update.json -e "$1" 2>/dev/null; }
+# Скачать пакет из манифеста и сверить размер и SHA-256. pkg_dl <ключ> <файл>,
+# ключ — путь до {file,size,sha256}: packages.apk, i18n.ru.ipk_legacy…
+pkg_dl() {
+	PF=$(mf "@.$1.file"); PS=$(mf "@.$1.size"); PH=$(mf "@.$1.sha256")
+	[ -n "$PF" ] || return 1
+	repo_dl "$PF" "$2" || return 1
+	if [ -n "$PS" ] && [ "$(wc -c < "$2" | tr -d ' ')" != "$PS" ]; then
+		warn "  $PF: размер не совпал, файл повреждён."; rm -f "$2"; return 1
+	fi
+	if [ -n "$PH" ] && command -v sha256sum >/dev/null 2>&1 &&
+	   [ "$(sha256sum "$2" | cut -d' ' -f1)" != "$PH" ]; then
+		warn "  $PF: SHA-256 не совпал, файл повреждён."; rm -f "$2"; return 1
+	fi
+	return 0
+}
 
 echo
 ok "===== Установщик LimCore ====="
@@ -80,23 +108,17 @@ case "$VER" in
 	22.*|21.*|19.*)      die "OpenWrt $VER слишком старая — нужна 23.05 или новее." ;;
 	*)                   LEGACY=0; warn "Непроверенная версия OpenWrt $VER — продолжаю." ;;
 esac
-SUFFIX="_all"; [ "$LEGACY" = 1 ] && SUFFIX="_all-legacy"
 info "Версия: OpenWrt $VER  |  Архитектура: $ARCH  |  Менеджер пакетов: $PM  |  legacy=$LEGACY"
 
 # ----------------------------------------------------------------- 1. LuCI-приложение
 ok "[1/5] Устанавливаю LuCI-приложение LimCore..."
-# ВАЖНО: берём именно /releases/latest, а не первый попавшийся ассет из /releases.
-# Список релизов приходит НЕ в порядке версий (наблюдалось r8, r6, r10), поэтому
-# `... /releases | head -1` мог поставить пользователю версию СТАРШЕ установленной —
-# то есть «обновление» молча откатывало назад.
-RELJSON=$(api 'https://api.github.com/repos/l-limon-l/LimCoreWRT/releases/latest')
-APPURL=$(printf '%s\n' "$RELJSON" \
-	| grep -o "https://github\.com/[^\"]*luci-app-limcore[^\"]*${SUFFIX}\.${EXT}" | head -1)
-# Резерв: если /latest недоступен (нет релизов с пометкой latest), падаем на общий список.
-[ -n "$APPURL" ] || APPURL=$(api 'https://api.github.com/repos/l-limon-l/LimCoreWRT/releases' \
-	| grep -o "https://github\.com/[^\"]*luci-app-limcore[^\"]*${SUFFIX}\.${EXT}" | head -1)
-[ -n "$APPURL" ] || die "Не нашёл пакет luci-app-limcore${SUFFIX}.${EXT} (GitHub заблокирован? попробуйте GH_MIRROR=...)."
-dl "$APPURL" /tmp/app.$EXT || die "Не удалось скачать приложение (попробуйте GH_MIRROR=...)."
+# Версия и пакеты — из update.json в репозитории, как у Android, Windows и Linux.
+KIND=$EXT; [ "$LEGACY" = 1 ] && KIND=ipk_legacy
+repo_dl update.json /tmp/limcore-update.json || die "Не удалось скачать update.json (GitHub заблокирован? попробуйте GH_MIRROR=...)."
+APPVER=$(mf @.version)
+[ -n "$APPVER" ] || die "update.json не читается, прерываю."
+info "  версия LimCore: $APPVER"
+pkg_dl "packages.$KIND" /tmp/app.$EXT || die "Не удалось скачать приложение (попробуйте GH_MIRROR=...)."
 if [ "$PM" = apk ]; then
 	# Без проверки подписи сознательно. Раньше установщик сам клал публичный ключ в
 	# /etc/apk/keys/ и сначала пробовал с проверкой — но ключ есть только на apk-пути, на opkg его
@@ -137,13 +159,9 @@ case "$REPLY" in
 			[ $? -eq 0 ] && LANG_N=$((LANG_N + 1))
 		done
 		[ "$LANG_N" -gt 0 ] && info "  переведено страниц LuCI: $LANG_N"
-		# перевод самого приложения (из релиза limcore)
-		# из того же релиза, что и приложение — иначе перевод разъедется с версией
-		LURL=$(printf '%s\n' "$RELJSON" \
-			| grep -o "https://github\.com/[^\"]*luci-i18n-limcore-ru[^\"]*\.${EXT}" | head -1)
-		[ -n "$LURL" ] || LURL=$(api 'https://api.github.com/repos/l-limon-l/LimCoreWRT/releases' \
-			| grep -o "https://github\.com/[^\"]*luci-i18n-limcore-ru[^\"]*\.${EXT}" | head -1)
-		if [ -n "$LURL" ] && dl "$LURL" /tmp/i18n.$EXT; then
+		# перевод самого приложения — из того же update.json, что и приложение,
+		# иначе перевод разъедется с версией
+		if pkg_dl "i18n.ru.$KIND" /tmp/i18n.$EXT; then
 			if [ "$PM" = apk ]; then apk add --allow-untrusted /tmp/i18n.$EXT; \
 			else opkg install --force-downgrade /tmp/i18n.$EXT; fi
 		else warn "  перевод приложения не найден — пропускаю"; fi

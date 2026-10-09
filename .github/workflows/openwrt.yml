@@ -1,11 +1,7 @@
-# The OpenWrt app is developed here, in openwrt/, and published from the public repo
-# l-limon-l/LimCoreWRT: routers fetch install.sh, the releases and the signing key from
-# there without logging in, which a private repo can't serve. So every change to openwrt/
-# is pushed to LimCoreWRT's main as is (git subtree split keeps the commits identical to
-# the ones already there), and LimCoreWRT's own Build workflow builds, signs (its
-# APK_SIGNING_KEY secret stays in that repo) and releases when PKG_VERSION was bumped.
-#
-# Needs the PUBLISH_TOKEN secret: a token with Contents read/write on LimCoreWRT.
+# The OpenWrt app (openwrt/): builds the LuCI packages (.apk for OpenWrt 24.10+, .ipk, and
+# -legacy.ipk for 23.05) and signs the .apk files with the APK_SIGNING_KEY secret. The public
+# repo l-limon-l/LimCoreWRT holds only the release files (install.sh, update.json, packages/);
+# tools/publish-openwrt-release.sh puts this run's artifact there.
 name: OpenWrt
 
 on:
@@ -13,30 +9,98 @@ on:
     branches: [main]
     paths:
       - 'openwrt/**'
+      - '.github/workflows/openwrt.yml'
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  publish:
+  packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      APK_SIGN_KEY: ''
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Push openwrt/ to LimCoreWRT
+      - name: Checkout apk
+        uses: actions/checkout@v4
+        with:
+          repository: 'alpinelinux/apk-tools'
+          path: 'apk-tools'
+          fetch-depth: 0
+          ref: 'b5a31c0d865342ad80be10d68f1bb3d3ad9b0866'
+
+      - name: Checkout po2lmo
+        uses: actions/checkout@v4
+        with:
+          repository: 'openwrt/luci'
+          path: 'po2lmo'
+          sparse-checkout: 'modules/luci-base/src'
+
+      - name: Setup dependencies
         env:
-          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          if [ -z "$PUBLISH_TOKEN" ]; then
-            echo "::error::No PUBLISH_TOKEN secret: openwrt/ can't be published to LimCoreWRT."
-            exit 1
+          sudo -E rm -rf /var/lib/man-db/auto-update
+          sudo -E apt-get update -qq
+          sudo -E apt-get install -y build-essential curl fakeroot libssl-dev lua5.1 meson ninja-build
+
+          pushd apk-tools
+          meson setup build \
+            -Db_lto=true \
+            -Dcompressed-help=false \
+            -Ddocs=disabled \
+            -Dhelp=enabled \
+            -Dlua_version=5.1 \
+            -Ddefault_library=static \
+            -Durl_backend=wget \
+            -Dzstd=false \
+            -Dpython=disabled \
+            -Dtests=disabled \
+            -Dcrypto_backend=openssl
+          ninja -C build
+          sudo -E meson install -C build --strip
+          popd
+
+          pushd po2lmo/modules/luci-base/src
+          make po2lmo
+          sudo -E install -m0755 -s po2lmo /usr/local/bin/po2lmo
+          popd
+
+          curl -fLO "https://raw.githubusercontent.com/openwrt/openwrt/master/scripts/ipkg-build"
+          sudo install -m0755 ipkg-build /usr/local/bin/ipkg-build
+
+      # The private key file must be named LimCoreWRT: apk records the signer's key name in
+      # the package and looks for /etc/apk/keys/LimCoreWRT.pub when verifying.
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::No APK_SIGNING_KEY secret: the .apk files are unsigned."
+            exit 0
           fi
-          git subtree split --prefix=openwrt -b wrt-publish
-          # Not forced: LimCoreWRT's main must only ever move forward from here. If someone
-          # committed there directly, this fails instead of throwing their commit away.
-          git push "https://x-access-token:$PUBLISH_TOKEN@github.com/l-limon-l/LimCoreWRT.git" wrt-publish:main
+          printf '%s\n' "$KEY" > /tmp/LimCoreWRT
+          chmod 600 /tmp/LimCoreWRT
+          openssl ec -in /tmp/LimCoreWRT -pubout -out openwrt/build/LimCoreWRT.pub
+          echo "APK_SIGN_KEY=/tmp/LimCoreWRT" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: openwrt/build
+        run: |
+          fakeroot bash build-ipk.sh apk release
+          fakeroot bash build-ipk.sh ipk release
+          fakeroot bash build-ipk.sh ipk release legacy
+          ls -l *.apk *.ipk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LimCoreWRT-packages
+          path: |
+            openwrt/build/*.apk
+            openwrt/build/*.ipk
+            openwrt/build/LimCoreWRT.pub
+          if-no-files-found: error

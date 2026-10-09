@@ -1762,10 +1762,16 @@ function main() {
 	if (!need_restart && config_snapshot() !== before)
 		need_restart = true;
 
-	if (need_restart) {
-		log('Restarting service...');
-		init_action('limcore', 'stop');
+	/* A core this run stopped is started again. One left running gets a reload: when only
+	 * the nodes changed, the core rereads its config in place and the firewall, DNS and
+	 * routing stay up (init.d reload_service), instead of the network going down for the
+	 * seconds a full restart takes. */
+	if (core_stopped) {
+		log('Starting service...');
 		init_action('limcore', 'start');
+	} else if (need_restart) {
+		log('Reloading service...');
+		init_action('limcore', 'reload');
 	} else
 		log('Nothing changed, the core keeps running.');
 

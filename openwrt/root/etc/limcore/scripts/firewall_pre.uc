@@ -44,8 +44,11 @@ if (server_enabled === '1') {
 	});
 }
 
+/* LIMCORE_FW_DIR: see LIMCORE_CORE_OUT in generate_client.uc. */
+const out_dir = getenv('LIMCORE_FW_DIR') || RUN_DIR;
+
 if (!isEmpty(forward))
-	writefile(RUN_DIR + '/fw4_forward.nft', join('\n', forward) + '\n');
+	writefile(out_dir + '/fw4_forward.nft', join('\n', forward) + '\n');
 
 if (!isEmpty(input))
-	writefile(RUN_DIR + '/fw4_input.nft', join('\n', input) + '\n');
+	writefile(out_dir + '/fw4_input.nft', join('\n', input) + '\n');

@@ -2404,5 +2404,7 @@ if (main_node === 'urltest' && !config.experimental.cache_file)
 	config.experimental.cache_file = { enabled: true, path: RUN_DIR + '/cache.db' };
 /* Experimental end */
 
+/* LIMCORE_CORE_OUT: a reload writes the new config beside the running one and compares the
+ * two before touching anything (init.d reload_service). */
 system('mkdir -p ' + RUN_DIR);
-writefile(RUN_DIR + '/core.json', sprintf('%.J\n', removeBlankAttrs(config)));
+writefile(getenv('LIMCORE_CORE_OUT') || (RUN_DIR + '/core.json'),sprintf('%.J\n', removeBlankAttrs(config)));
