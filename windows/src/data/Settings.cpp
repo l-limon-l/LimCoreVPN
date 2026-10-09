@@ -47,6 +47,8 @@ QVariantMap defaults()
         {QStringLiteral("desktop_rail_expanded"), false},
         {QStringLiteral("desktop_onboarded"), false},
         {QStringLiteral("desktop_close_to_tray"), true},
+        // The system's title bar and frame instead of LimCore's own.
+        {QStringLiteral("desktop_system_frame"), false},
         {QStringLiteral("desktop_start_minimized"), true},
         // Connection
         {QStringLiteral("desktop_tunnel_mode"), QStringLiteral("TUN")},

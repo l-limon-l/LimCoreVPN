@@ -21,8 +21,29 @@ void WindowChrome::attach(QWindow *window, bool resizable)
 {
     m_window = window;
     m_resizable = resizable;
-    HWND hwnd = reinterpret_cast<HWND>(window->winId());
-    m_hwnd = hwnd;
+    m_hwnd = reinterpret_cast<HWND>(window->winId());
+    applyStyle();
+}
+
+void WindowChrome::setSystemFrame(bool system)
+{
+    if (m_systemFrame == system) return;
+    m_systemFrame = system;
+    emit systemFrameChanged();
+    if (m_window) applyStyle();
+}
+
+void WindowChrome::applyStyle()
+{
+    HWND hwnd = static_cast<HWND>(m_hwnd);
+    if (m_systemFrame) {
+        // Qt has given the window its usual styles with the flags; only the DWM sliver goes.
+        const MARGINS none{0, 0, 0, 0};
+        DwmExtendFrameIntoClientArea(hwnd, &none);
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        return;
+    }
+    const bool resizable = m_resizable;
     // A frameless Qt window is a popup; the overlapped styles give back resizing, snapping,
     // the min/max animations and the system menu.
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -35,7 +56,7 @@ void WindowChrome::attach(QWindow *window, bool resizable)
 
 bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result)
 {
-    if (eventType != "windows_generic_MSG" || !m_hwnd) return false;
+    if (eventType != "windows_generic_MSG" || !m_hwnd || m_systemFrame) return false;
     MSG *msg = static_cast<MSG *>(message);
     if (msg->hwnd != m_hwnd) return false;
     HWND hwnd = msg->hwnd;

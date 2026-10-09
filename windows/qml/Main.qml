@@ -13,8 +13,8 @@ ApplicationWindow {
     minimumHeight: 600
     visible: !startHidden
     title: "LimCore"
-    // The title bar is the app's own (TitleBar, WindowChrome).
-    flags: Qt.Window | Qt.FramelessWindowHint
+    // The title bar is the app's own (TitleBar, WindowChrome), unless the system's is chosen.
+    flags: Chrome.systemFrame ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
     color: Theme.window
     background: Rectangle {
         color: Theme.window
@@ -27,6 +27,8 @@ ApplicationWindow {
 
     readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
     property string section: "servers"
+    // Under the app's own title strip, or a panel gap below the system's caption.
+    readonly property int topInset: Chrome.systemFrame ? Theme.panelGap : Chrome.titleHeight
     property string settingsRoute: "main"
     property int direction: 1
     // The full-window paste card greets only the very first launch.
@@ -111,7 +113,7 @@ ApplicationWindow {
             id: rail
             x: Theme.panelGap
             anchors.top: parent.top
-            anchors.topMargin: Chrome.titleHeight
+            anchors.topMargin: window.topInset
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.panelGap
             current: window.section
@@ -125,7 +127,7 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.rightMargin: Theme.panelGap
             anchors.top: parent.top
-            anchors.topMargin: Chrome.titleHeight
+            anchors.topMargin: window.topInset
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.panelGap
             clip: true
@@ -324,6 +326,7 @@ ApplicationWindow {
 
     // Above everything in the window, the onboarding card included.
     TitleBar {
+        visible: !Chrome.systemFrame
         anchors.left: parent.left
         anchors.right: parent.right
         z: 100
@@ -338,7 +341,7 @@ ApplicationWindow {
     // Linux: the window has no frame of its own to resize by (Windows keeps it, WindowChrome);
     // its edges hand resizing to the window manager.
     Repeater {
-        model: Qt.platform.os !== "windows" && !App.gameMode ? [
+        model: Qt.platform.os !== "windows" && !App.gameMode && !Chrome.systemFrame ? [
             { edges: Qt.LeftEdge, x: 0, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
             { edges: Qt.RightEdge, x: -6, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
             { edges: Qt.BottomEdge, x: 8, y: -6, w: -16, h: 6, cursor: Qt.SizeVerCursor },
