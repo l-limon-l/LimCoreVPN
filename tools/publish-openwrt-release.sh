@@ -29,6 +29,7 @@ for f in luci-app-limcore_${VERSION}_all.apk luci-app-limcore_${VERSION}_all.ipk
 done
 
 [ -d "$REPO/.git" ] || git clone https://github.com/l-limon-l/LimCoreWRT "$REPO"
+git -C "$REPO" rev-parse -q --verify HEAD >/dev/null || { echo "$REPO is not a clone of LimCoreWRT" >&2; exit 1; }
 git -C "$REPO" pull --ff-only origin main 2>/dev/null || true
 
 PYTHON=""
