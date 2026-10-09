@@ -247,17 +247,21 @@ void AppController::checkInterceptors()
 {
     m_core->call(QStringLiteral("interceptors"), {}, 5000, [this](const QJsonObject &result, const QString &error) {
         if (!error.isEmpty() || !m_connection->isUp()) return;
-        QStringList names;
+        QStringList names, programs;
         for (const auto &v : result.value(QStringLiteral("names")).toArray()) names << v.toString();
-        if (!names.isEmpty()) AppLog::i(names.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
-        setInterceptor(names.join(QStringLiteral(", ")));
+        for (const auto &v : result.value(QStringLiteral("labels")).toArray()) programs << v.toString();
+        setInterceptor(names.join(QStringLiteral(", ")), programs);
+        if (names.isEmpty()) return;
+        AppLog::i(programs.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the connection"), AppLog::Tag::Init);
+        emit interceptorFound();
     });
 }
 
-void AppController::setInterceptor(const QString &name)
+void AppController::setInterceptor(const QString &name, const QStringList &programs)
 {
-    if (name == m_interceptor) return;
+    if (name == m_interceptor && programs == m_interceptorPrograms) return;
     m_interceptor = name;
+    m_interceptorPrograms = programs;
     emit interceptorChanged();
 }
 
@@ -275,7 +279,7 @@ void AppController::stopInterceptors()
         }
         AppLog::i(name + QStringLiteral(" stopped"), AppLog::Tag::Init);
         setInterceptor({});
-        showMessage(Lang::t(QStringLiteral("%1 завершён").arg(name), QStringLiteral("%1 stopped").arg(name)));
+        showMessage(Lang::t(QStringLiteral("Процессы выгружены: %1").arg(name), QStringLiteral("Processes unloaded: %1").arg(name)));
     });
 }
 

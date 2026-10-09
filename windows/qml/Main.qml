@@ -233,6 +233,9 @@ ApplicationWindow {
     // A new version found on start: its changelog and Update / Later / Skip.
     UpdateDialog {}
 
+    // zapret or GoodbyeDPI found on connecting: unload them.
+    ConflictDialog {}
+
     AddConfigDialog {
         id: addDialog
         onAddSubscription: (url, name, hide, insecure) => {

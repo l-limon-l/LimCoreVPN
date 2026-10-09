@@ -33,7 +33,7 @@ func TestFindInterceptorsIn(t *testing.T) {
 	for _, f := range found {
 		byPID[f.PID] = f
 	}
-	if f := byPID[101]; f.Name != "zapret" || f.Service != "zapret.service" {
+	if f := byPID[101]; f.Name != "zapret" || f.Label != "zapret (nfqws)" || f.Service != "zapret.service" {
 		t.Fatalf("nfqws: %+v", f)
 	}
 	if f := byPID[102]; f.Name != "zapret" || f.Service != "" {
@@ -45,7 +45,7 @@ func TestFindInterceptorsIn(t *testing.T) {
 }
 
 func TestInterceptorName(t *testing.T) {
-	for exe, want := range map[string]string{"winws.exe": "zapret", "GoodbyeDPI.exe": "GoodbyeDPI", "nfqws": "zapret"} {
+	for exe, want := range map[string]string{"winws.exe": "zapret", "GoodbyeDPI.exe": "GoodbyeDPI", "nfqws": "zapret", "ciadpi.exe": "ByeDPI"} {
 		if got, ok := interceptorName(exe); !ok || got != want {
 			t.Fatalf("%s: %q %v", exe, got, ok)
 		}
