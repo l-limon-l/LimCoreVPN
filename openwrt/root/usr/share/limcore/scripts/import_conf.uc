@@ -105,6 +105,9 @@ let node = {
 if (peer.PresharedKey) node.wireguard_pre_shared_key = peer.PresharedKey;
 if (iface.Address)     node.wireguard_local_address = map(split(iface.Address, ','), (a) => trim(a));
 if (iface.MTU)         node.wireguard_mtu = iface.MTU;
+/* PersistentKeepalive may come as a range ("25-35"); the core takes one number. */
+const keepalive = match(peer.PersistentKeepalive || '', /^\s*([0-9]+)/);
+if (keepalive)         node.wireguard_persistent_keepalive_interval = keepalive[1];
 
 if (isAWG) {
 	const awg = {
@@ -115,6 +118,10 @@ if (isAWG) {
 	};
 	for (let k, opt in AWG3)
 		awg[opt] = iface[k];
+	/* AWG 3.1 switches, written "on" by Amnezia; kept as UCI booleans. */
+	for (let k, opt in { RandomTrailers: 'amnezia_random_trailers', DisableCookies: 'amnezia_disable_cookies' })
+		if (match(trim(iface[k] || ''), /^(on|true|1|yes)$/i))
+			awg[opt] = '1';
 	for (let k in awg)
 		if (awg[k] != null && awg[k] !== '')
 			node[k] = awg[k];

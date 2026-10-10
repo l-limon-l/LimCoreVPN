@@ -5312,3 +5312,12 @@ msgstr "AWS (игровые серверы на Amazon: EC2, GameLift)"
 
 
 
+
+msgid "Random trailers"
+msgstr "Случайные хвосты (RandomTrailers)"
+
+msgid "Disable cookies"
+msgstr "Отключить cookies (DisableCookies)"
+
+msgid "AmneziaWG 3.1. Takes effect once the installed sing-box-extended supports it; until then it is left out of the config."
+msgstr "AmneziaWG 3.1. Заработает, когда установленный sing-box-extended начнёт это поддерживать; до тех пор параметр в конфиг не попадает."
