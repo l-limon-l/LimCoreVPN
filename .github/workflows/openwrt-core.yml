@@ -136,3 +136,13 @@ jobs:
           git -C /tmp/LimCoreWRT config user.name "l_limon_l"
           git -C /tmp/LimCoreWRT config user.email "l-limon-l@users.noreply.github.com"
           bash tools/publish-openwrt-core.sh /tmp/core /tmp/LimCoreWRT
+      - name: What the release token can do
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.CORE_RELEASE_TOKEN }}
+        run: |
+          echo "token owner: $(gh api user --jq .login 2>&1 | head -c 120)"
+          echo "LimCoreWRT permissions: $(gh api repos/l-limon-l/LimCoreWRT --jq '.permissions' 2>&1 | head -c 200)"
+          echo "token kind: $(printf '%s' "$GH_TOKEN" | cut -c1-11)"
+          echo "length: ${#GH_TOKEN}"
+
