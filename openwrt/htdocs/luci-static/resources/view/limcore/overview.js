@@ -40,6 +40,13 @@ const callActiveNode = rpc.declare({
 	expect: { '': {} }
 });
 
+const callGroupOrderSet = rpc.declare({
+	object: 'luci.limcore',
+	method: 'group_order_set',
+	params: ['order'],
+	expect: { '': {} }
+});
+
 const callSelectNode = rpc.declare({
 	object: 'luci.limcore',
 	method: 'clash_select_node',
@@ -127,11 +134,20 @@ const css = '\
 .lc-ov-node .d { white-space: nowrap; }\
 .lc-ov-mini { font: inherit; font-size: .85em; line-height: 1; padding: 0 .2em; margin: 0 0 0 .2em; border: 0; background: transparent; color: inherit; opacity: .45; cursor: pointer; min-height: 0; height: auto; box-shadow: none; }\
 .lc-ov-mini:hover { opacity: 1; }\
+.lc-ov-node .lc-ov-mini { display: none; }\
+.lc-ov-node:hover .lc-ov-mini { display: inline; }\
+@media (hover: none) { .lc-ov-node .lc-ov-mini { display: inline; } }\
 .lc-ov-node .top .d { margin-left: auto; }\
 .lc-ov-nodeshead { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: .6em; }\
 .lc-ov-tabs { display: flex; gap: .3em; flex-wrap: wrap; margin-bottom: .6em; }\
-.lc-ov-tab { font: inherit; font-size: .85em; padding: .25em .7em; border: 1px solid rgba(128,128,128,.3); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .75; }\
-.lc-ov-tab.on { opacity: 1; border-color: #2e9e5b; box-shadow: inset 0 0 0 1px #2e9e5b; }';
+.lc-ov-tabs { padding-bottom: .5em; border-bottom: 1px solid rgba(128,128,128,.25); }\
+.lc-ov-tab { font: inherit; font-size: .9em; font-weight: 600; padding: .3em .8em; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; background: rgba(128,128,128,.12); color: inherit; cursor: pointer; }\
+.lc-ov-tab:hover { background: rgba(128,128,128,.22); }\
+.lc-ov-tab.on { border-color: #2e9e5b; background: rgba(46,158,91,.18); box-shadow: inset 0 0 0 1px #2e9e5b; }\
+.lc-ov-tab.live::before { content: "●"; color: #2e9e5b; margin-right: .35em; }\
+.lc-ov-tab.dragging { opacity: .4; }\
+.lc-ov-tab.drop { box-shadow: inset 3px 0 0 #2e9e5b; }\
+.lc-ov-tab.drop-after { box-shadow: inset -3px 0 0 #2e9e5b; }';
 
 const MODES = {
 	proxy_banned_ru: _('Russia (Proxy Banned)'),
@@ -231,7 +247,9 @@ return view.extend({
 			E('div', { 'class': 'lc-ov-sub' }, coreStr)
 		]);
 
-		const activeEl = E('div', { 'class': 'lc-ov-big' }, '—');
+		/* Asked of the core after the page is up: "…" until it answers, not "—", which reads
+		 * as "no node" on a router slow to reply. */
+		const activeEl = E('div', { 'class': 'lc-ov-big' }, '…');
 		const activeSub = E('div', { 'class': 'lc-ov-sub' }, '');
 		const mainNode = uci.get('limcore', 'config', 'main_node') || 'nil';
 		activeSub.textContent = (mainNode === 'urltest') ? _('URLTest') :
@@ -241,7 +259,15 @@ return view.extend({
 
 		const modeCard = card(_('Routing mode'), [
 			E('div', { 'class': 'lc-ov-big' }, MODES[mode] || mode),
-			E('div', { 'class': 'lc-ov-sub' }, _('%d proxy rules on').format(rules.length))
+			/* Russia proxies nothing but its rules: with none on, every site goes Direct. The
+			 * count means nothing in the other modes. */
+			(mode === 'proxy_banned_ru' && !rules.length)
+				? E('div', { 'class': 'lc-ov-sub', 'style': 'color:#d9534f' }, [
+					_('No proxy rules: all traffic goes Direct.') + ' ',
+					E('a', { 'href': L.url('admin/services/limcore/routing') }, _('Add a rule'))
+				])
+				: /^(proxy_banned_ru|bypass_cn|bypass_ir)$/.test(mode)
+					? E('div', { 'class': 'lc-ov-sub' }, _('%d proxy rules on').format(rules.length)) : ''
 		]);
 
 		let activeTag = null;
@@ -281,6 +307,7 @@ return view.extend({
 					row.tile.classList.toggle('active', groupMain ? row.sid === mainNode
 					                                              : activeTag === 'cfg-' + row.sid + '-out');
 				autoTile.tile.classList.toggle('active', isPool && !held);
+				markLive();
 			});
 		};
 
@@ -326,13 +353,19 @@ return view.extend({
 			]);
 			const row = { sid, delay, speed, tile };
 			tile.addEventListener('click', () => choose(tile, sid));
-			/* One node's speed on its own, without choosing it: the click stops here. */
-			if (sid)
+			/* One node's delay or speed on its own, without choosing it: the click stops here. */
+			if (sid) {
+				tile.querySelector('.top').appendChild(E('button', {
+					'class': 'lc-ov-mini',
+					'title': _('Check the delay of this node'),
+					'click': (ev) => { ev.stopPropagation(); return runDelay([ row ]); }
+				}, '⏱'));
 				tile.querySelector('.top').appendChild(E('button', {
 					'class': 'lc-ov-mini',
 					'title': _('Check the speed of this node'),
 					'click': (ev) => { ev.stopPropagation(); return runSpeed([ row ]); }
 				}, '⇅'));
+			}
 			return row;
 		};
 
@@ -475,41 +508,41 @@ return view.extend({
 		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
 
 		const sweepMsg = E('span', { 'class': 'lc-ov-sub', 'style': 'margin-left:.6em' }, '');
+		const runDelay = (rows) => {
+			for (const r of rows) { r.delay.textContent = '…'; r.delay.style.color = ''; }
+			sweepMsg.style.color = '';
+			sweepMsg.textContent = _('Testing…');
+			return callNodesProbeStart(rows.map((r) => r.sid).join(' ')).then((res) => {
+				if (!res || res.result !== true)
+					throw new Error(res?.error || _('could not start the test'));
+				const total = res.total || rows.length;
+				const deadline = Date.now() + 90000;
+				const step = () => new Promise((ok) => window.setTimeout(ok, 1500))
+					.then(callNodesProbeStatus)
+					.then((st) => {
+						for (const r of (st?.results || [])) {
+							const row = rowOf(r.section);
+							if (row) paint(row, r.delay);
+						}
+						const seen = (st?.results || []).length;
+						if (!st || st.running !== true) {
+							sweepMsg.textContent = _('Tested %d of %d nodes.').format(seen, total);
+							return;
+						}
+						sweepMsg.textContent = _('Testing… %d of %d').format(seen, total);
+						if (Date.now() > deadline) {
+							sweepMsg.textContent = _('Test timed out.');
+							return;
+						}
+						return step();
+					});
+				return step();
+			}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); });
+		};
 		const sweepBtn = E('button', {
 			'class': 'btn cbi-button cbi-button-action',
 			'disabled': nodes.length ? null : '',
-			'click': ui.createHandlerFn(this, () => {
-				const rows = shownRows();
-				for (const r of rows) { r.delay.textContent = '…'; r.delay.style.color = ''; }
-				sweepMsg.style.color = '';
-				sweepMsg.textContent = _('Testing…');
-				return callNodesProbeStart(rows.map((r) => r.sid).join(' ')).then((res) => {
-					if (!res || res.result !== true)
-						throw new Error(res?.error || _('could not start the test'));
-					const total = res.total || rows.length;
-					const deadline = Date.now() + 90000;
-					const step = () => new Promise((ok) => window.setTimeout(ok, 1500))
-						.then(callNodesProbeStatus)
-						.then((st) => {
-							for (const r of (st?.results || [])) {
-								const row = rowOf(r.section);
-								if (row) paint(row, r.delay);
-							}
-							const seen = (st?.results || []).length;
-							if (!st || st.running !== true) {
-								sweepMsg.textContent = _('Tested %d of %d nodes.').format(seen, total);
-								return;
-							}
-							sweepMsg.textContent = _('Testing… %d of %d').format(seen, total);
-							if (Date.now() > deadline) {
-								sweepMsg.textContent = _('Test timed out.');
-								return;
-							}
-							return step();
-						});
-					return step();
-				}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); });
-			})
+			'click': ui.createHandlerFn(this, () => runDelay(shownRows()))
 		}, [ _('Check delay') ]);
 
 		/* One node at a time on the router, since two transfers over one line measure each
@@ -629,11 +662,27 @@ return view.extend({
 			return { hash, title: titles[hash] || fallback };
 		});
 		const known = groups.map((g) => g.hash);
-		if (nodes.some((n) => !known.includes(n.grouphash)))
-			groups.unshift({ hash: null, title: _('Own nodes') });
+		/* Own nodes come first, split by the folders the Nodes page sorts them into. */
+		const isOwn = (sid) => !known.includes(uci.get('limcore', sid, 'grouphash'));
+		const folderOf = (sid) => String(uci.get('limcore', sid, 'folder') || '').trim();
+		const folders = [...new Set(nodes.filter((n) => isOwn(n['.name']) && folderOf(n['.name']))
+			.map((n) => folderOf(n['.name'])))].sort((a, b) => a.localeCompare(b));
+		for (const f of folders.reverse())
+			groups.unshift({ hash: null, folder: f, title: f });
+		if (nodes.some((n) => isOwn(n['.name']) && !folderOf(n['.name'])))
+			groups.unshift({ hash: null, folder: '', title: _('Own nodes') });
 		for (const g of groups)
 			g.rows = nodeRows.filter((r) => g.hash ? uci.get('limcore', r.sid, 'grouphash') === g.hash
-			                                       : !known.includes(uci.get('limcore', r.sid, 'grouphash')));
+			                                       : isOwn(r.sid) && folderOf(r.sid) === g.folder);
+		/* The order the tabs were dragged into; a group it does not name keeps its place
+		 * behind the ones it does. */
+		const groupKey = (g) => g.hash || ('folder:' + g.folder);
+		const savedOrder = L.toArray(uci.get('limcore', 'config', 'group_order'));
+		if (savedOrder.length) {
+			const at = new Map(groups.map((g, i) => [ g, i ]));
+			const rank = (g) => { const i = savedOrder.indexOf(groupKey(g)); return (i < 0) ? savedOrder.length + at.get(g) : i; };
+			groups.sort((a, b) => rank(a) - rank(b));
+		}
 
 		const gridEl = E('div', { 'class': 'lc-ov-nodes' });
 		const tabsEl = E('div', { 'class': 'lc-ov-tabs' });
@@ -674,14 +723,62 @@ return view.extend({
 			}, _('Update subscription')) : '');
 		};
 
+		/* The group the traffic is on, seen without opening every tab. */
+		const markLive = () => groups.forEach((g, i) => tabsEl.children[i]?.classList.toggle('live',
+			g.rows.some((r) => r.tile.classList.contains('active'))));
+
+		/* Tabs are dragged into the order wanted; it is kept on the router, so every browser
+		 * shows the same. */
+		let dragFrom = -1;
+		const clearDrop = () => Array.prototype.forEach.call(tabsEl.children, (b) => b.classList.remove('drop', 'drop-after', 'dragging'));
+		const moveGroup = (from, to) => {
+			if (from < 0 || from === to)
+				return;
+			const cur = groups[shown];
+			groups.splice(to, 0, groups.splice(from, 1)[0]);
+			shown = groups.indexOf(cur);
+			renderTabs();
+			showGroup(shown);
+			markLive();
+			return L.resolveDefault(callGroupOrderSet(groups.map(groupKey)), {}).then((res) => {
+				if (res?.result !== true)
+					ui.addNotification(null, E('p', _('Could not save the order of the groups.')));
+			});
+		};
+		const renderTabs = () => tabsEl.replaceChildren(...groups.map((g, i) => E('button', {
+			'class': 'lc-ov-tab',
+			'draggable': 'true',
+			'title': _('Drag to change the order'),
+			'click': () => showGroup(i),
+			'dragstart': (ev) => {
+				dragFrom = i;
+				ev.dataTransfer.effectAllowed = 'move';
+				ev.dataTransfer.setData('text/plain', String(i));
+				ev.currentTarget.classList.add('dragging');
+			},
+			'dragover': (ev) => {
+				if (dragFrom < 0) return;
+				ev.preventDefault();
+				ev.dataTransfer.dropEffect = 'move';
+				clearDrop();
+				/* The tab lands before the one under it when moved left, after it when moved right. */
+				if (i !== dragFrom) ev.currentTarget.classList.add(i > dragFrom ? 'drop-after' : 'drop');
+			},
+			'drop': (ev) => {
+				ev.preventDefault();
+				const from = dragFrom;
+				dragFrom = -1;
+				clearDrop();
+				moveGroup(from, i);
+			},
+			'dragend': () => { dragFrom = -1; clearDrop(); }
+		}, '%s (%d)'.format(g.title, g.rows.length))));
+
 		/* Shown whenever there is a subscription, so its name is on screen even when it is
 		 * the only one. */
-		const withTabs = groups.some((g) => g.hash);
+		const withTabs = groups.length > 1 || groups.some((g) => g.hash);
 		if (withTabs)
-			groups.forEach((g, i) => tabsEl.appendChild(E('button', {
-				'class': 'lc-ov-tab',
-				'click': () => showGroup(i)
-			}, '%s (%d)'.format(g.title, g.rows.length))));
+			renderTabs();
 		showGroup(shown);
 
 		const nodesCard = card(_('Nodes'), [

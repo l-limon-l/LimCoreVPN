@@ -5237,3 +5237,48 @@ msgstr "На сколько мс более быстрый узел должен
 
 msgid "Resolves the domains that go direct, without the proxy.<br><b>Comss</b> (unblocking DNS) also makes services that refuse Russian addresses work — on every device, without the tunnel.<br><b>WAN DNS</b> uses the resolver the ISP gave the router: closest, fastest and right about domestic CDNs, but the ISP sees every direct name.<br>An encrypted address can be typed in too (https:// for DoH, tls:// for DoT).<br>Whichever server you pick sees every direct lookup on your network."
 msgstr "Разрешает домены, которые идут напрямую, мимо прокси.<br><b>Comss</b> (разблокирующий DNS) заодно открывает сервисы, отказывающие российским адресам, — на всех устройствах и без туннеля.<br><b>WAN DNS</b> — резолвер, выданный роутеру провайдером: ближе, быстрее и правильно отвечает про домашние CDN, но провайдер видит каждое прямое имя.<br>Можно вписать и зашифрованный адрес (https:// для DoH, tls:// для DoT).<br>Какой бы сервер вы ни выбрали, он видит все прямые запросы в вашей сети."
+
+msgid "Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy."
+msgstr "Россия: всё идёт напрямую, кроме сервисов на вкладке «Правила прокси». Без правил через прокси не идёт ничего."
+
+msgid "No proxy rules: all traffic goes Direct."
+msgstr "Нет правил прокси: весь трафик идёт напрямую."
+
+msgid "Add a rule"
+msgstr "Добавить правило"
+
+msgid "Check the delay of this node"
+msgstr "Проверить задержку этого узла"
+
+msgid "Folder"
+msgstr "Папка"
+
+msgid "Folders"
+msgstr "Папки"
+
+msgid "All"
+msgstr "Все"
+
+msgid "No folder"
+msgstr "Без папки"
+
+msgid "New folder"
+msgstr "Новая папка"
+
+msgid "Folder name"
+msgstr "Название папки"
+
+msgid "A folder appears once a node is in it: imports and new nodes go into the folder on screen."
+msgstr "Папка появляется, когда в ней есть узел: импорт и новые узлы попадают в открытую папку."
+
+msgid "Sort own nodes into folders: pick one, then import or add nodes into it. A node moves to another folder from its edit dialog. The checks below measure the folder on screen."
+msgstr "Раскладывайте свои узлы по папкам: выберите папку и импортируйте или добавьте в неё узлы. Перенести узел в другую папку можно в окне «Изменить». Проверки ниже меряют открытую папку."
+
+msgid "Own nodes with the same folder are shown together, here and on the overview. Empty: no folder."
+msgstr "Свои узлы с одной папкой показываются вместе — здесь и на обзоре. Пусто — без папки."
+
+msgid "Drag to change the order"
+msgstr "Перетащите, чтобы поменять порядок"
+
+msgid "Could not save the order of the groups."
+msgstr "Не удалось сохранить порядок групп."

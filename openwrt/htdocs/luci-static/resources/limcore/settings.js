@@ -589,6 +589,19 @@ const SettingsView = view.extend({
 			if (section_id && (value === 'custom' || value === 'custom_json'))
 				this.map.save(null, true);
 		}
+		/* Russia sends everything Direct and proxies only the Proxy Rules, and switching to it
+		 * added none: YouTube and the rest went Direct and stayed blocked, with nothing on the
+		 * page saying why. A mode without a single rule gets Russia Inside to start from. */
+		o.write = function(section_id, value) {
+			if (value === 'proxy_banned_ru' && !uci.sections('limcore', 'proxy_ru_rule').length) {
+				const sid = uci.add('limcore', 'proxy_ru_rule');
+				uci.set('limcore', sid, 'enabled', '1');
+				uci.set('limcore', sid, 'source', 'russia-inside');
+				uci.set('limcore', sid, 'node', 'main-out');
+			}
+			return this.super('write', [ section_id, value ]);
+		};
+		o.description = _('Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy.');
 
 		o = s.taboption('routing', form.Value, 'routing_port', _('Routing ports'),
 			_('Specify target ports to be proxied. Multiple ports must be separated by commas.'));
