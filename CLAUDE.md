@@ -27,6 +27,13 @@ commit for all of them.
   LimCoreWRT's GitHub Releases hold only the bridge release v2.1.0: routers ≤ 2.0.4 compare their
   version with releases/latest and then run main's install.sh, which moves them to update.json.
   Never delete it. Wiki pages: `docs/openwrt-wiki/` (not published).
+  The core is LimCore's own sing-box-extended build: source in `openwrt/core/` (shtorm-7's
+  sing-box-extended with AmneziaWG 3.1 `random_trailers`/`disable_cookies`, and its
+  wireguard-go with the RandomTrailers handshake fix, `replace => ../wireguard-go`), version in
+  `openwrt/core/VERSION` (`<upstream>-lcN`). `.github/workflows/openwrt-core.yml` builds
+  .ipk/.apk for every OpenWrt arch and `tools/publish-openwrt-core.sh` (secret
+  `CORE_RELEASE_TOKEN`) puts them in a `core-<version>` release of LimCoreWRT, never marked
+  latest, plus `core.json` (files per arch with size/sha256) that `core_mgmt.uc` installs from.
   Applying changes (`root/etc/init.d/limcore` `reload_service`): the new core config and firewall
   files are built beside the running ones (`LIMCORE_CORE_OUT`, `LIMCORE_FW_DIR`); if the firewall,
   dnsmasq and `infra_state` (side instances, ip rules, cron) are unchanged, sing-box gets SIGHUP and
