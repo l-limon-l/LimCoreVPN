@@ -1,7 +1,3 @@
-- Added folders for own nodes: links and .conf files import straight into a folder, a node moves in its edit dialog.
-- Group tabs on the overview can be dragged into any order, the order is kept.
-- The tab with the active node is marked with a dot, tabs are easier to see.
-- Added a delay check for a single node on its tile.
-- Russia mode without proxy rules now starts with Russia Inside, and the overview warns when there are none.
-- Added AmneziaWG 3.x options.
-- Fixed the core failing to start with an AmneziaWG node that has J1–J3 or ITime set.
+- Added an AWS rule: game servers on Amazon (EC2, GameLift) through the VPN.
+- Comss.one is used over DoH and follows its server changes by itself.
+- Removed Xbox DNS, blocked by Roskomnadzor. Where it was selected, Comss.one takes its place.
