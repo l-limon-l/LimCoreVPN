@@ -18,8 +18,9 @@
 
 const CORE_MGMT = '/usr/share/limcore/scripts/core_mgmt.uc';
 
-function callCoreDownload(url, tmpPath) {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'download_pkg', url, tmpPath], 'json');
+function callCoreDownload(url, tmpPath, expectedSize, sha256) {
+	return fs.exec_direct('/usr/bin/ucode',
+		[CORE_MGMT, 'download_pkg', url, tmpPath, String(expectedSize || 0), sha256 || ''], 'json');
 }
 
 const callCurlStatus = rpc.declare({
@@ -136,7 +137,7 @@ function buildByeDPICard(byedpi, isMainNode) {
 			if (prep.error) return fail(prep.error);
 
 			setMsg(_('Downloading...'), 'gray');
-			const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path), {});
+			const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
 			if (!dl.result) return fail(dl.error || _('Download failed'));
 
 			setMsg(_('Installing package...'), 'gray');
@@ -241,7 +242,7 @@ function buildZapretCard(zapret) {
 			if (prep.error) return fail(prep.error);
 
 			setMsg(_('Downloading...'), 'gray');
-			const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path), {});
+			const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
 			if (!dl.result) return fail(dl.error || _('Download failed'));
 
 			setMsg(_('Installing package...'), 'gray');
@@ -3446,7 +3447,7 @@ const NodesView = view.extend({
 							}
 
 							progressEl.textContent = _('Downloading...');
-							const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path), {});
+							const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
 							if (!dl.result) {
 								progressEl.style.color = 'red';
 								progressEl.textContent = dl.error || _('Download failed');
@@ -3932,7 +3933,7 @@ const NodesView = view.extend({
 							}
 
 							progressEl.textContent = _('Downloading...');
-							const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path), {});
+							const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
 							if (!dl.result) {
 								progressEl.style.color = 'red';
 								progressEl.textContent = dl.error || _('Download failed');

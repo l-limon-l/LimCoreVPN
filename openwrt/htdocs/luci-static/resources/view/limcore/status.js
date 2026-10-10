@@ -238,9 +238,9 @@ function callCorePrepare() {
 	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'prepare_install'], 'json');
 }
 
-function callCoreDownload(url, tmpPath, expectedSize) {
+function callCoreDownload(url, tmpPath, expectedSize, sha256) {
 	return fs.exec_direct('/usr/bin/ucode',
-		[CORE_MGMT, 'download_pkg', url, tmpPath, String(expectedSize || 0)], 'json');
+		[CORE_MGMT, 'download_pkg', url, tmpPath, String(expectedSize || 0), sha256 || ''], 'json');
 }
 
 function callCoreInstallPkg(tmpPath, pkgManager) {
@@ -326,7 +326,7 @@ function buildCoreCard(coreInfo) {
 		if (prep.error) return fail(prep.error);
 
 		setMsg(_('Downloading...'), 'gray');
-		const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size), {});
+		const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
 		if (!dl.result) return fail(dl.error || _('Download failed'));
 
 		setMsg(_('Installing package...'), 'gray');

@@ -53,6 +53,17 @@ function wrt_fetch(path, dest, timeout_ms) {
 
 /* The version in update.json, or null. Retried once: GitHub is on the blocked-domain list,
  * so the request goes through the proxy and now and then misses the deadline. */
+/* The core LimCore installs: its version in core.json beside update.json, or null. */
+function wrt_core_version() {
+	const dest = '/tmp/limcore-core-latest.json';
+	if (wrt_fetch('core.json', dest, 30000) !== 0)
+		return null;
+	let d;
+	try { d = json(readfile(dest) || ''); } catch(e) { d = null; }
+	system(`rm -f ${dest}`);
+	return d?.version || null;
+}
+
 function wrt_latest_version() {
 	const dest = '/tmp/limcore-latest.json';
 	for (let attempt = 0; attempt < 2; attempt++) {
@@ -2467,7 +2478,7 @@ ${workers}
 				push(components, {
 					name: 'sing-box-extended',
 					installed: binary_version('/usr/bin/sing-box', /version v?(\S+)/),
-					latest: latest_tag('l-limon-l/sing-box-extended')
+					latest: wrt_core_version()
 				});
 
 			if (access('/usr/bin/ciadpi'))
