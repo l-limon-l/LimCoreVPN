@@ -3121,9 +3121,6 @@ msgstr ""
 msgid "SkyDNS (193.58.251.251)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Comss.one (83.220.169.155)"
-msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Secure DNS server"
@@ -3714,7 +3711,7 @@ msgid "Save and turn on"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js
-msgid "Xbox DNS — encrypted, DoH (xbox-dns.ru)"
+msgid "Comss.one (DoH)"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/overview.js

@@ -264,5 +264,11 @@ for (let opt in ['filter_nodes', 'filter_keywords'])
 	if (uci.get(uciconfig, 'subscription', opt) != null)
 		uci.delete(uciconfig, 'subscription', opt);
 
+/* Comss is offered by name over DoH only, which follows their server changes by itself.
+ * Its plain addresses move there, and so does Xbox DNS, blocked by Roskomnadzor. */
+if (uci.get(uciconfig, ucimain, 'russia_dns_server') in
+    [ '83.220.169.155', '212.109.195.93', 'https://xbox-dns.ru/dns-query' ])
+	uci.set(uciconfig, ucimain, 'russia_dns_server', 'https://dns.comss.one/dns-query');
+
 if (!isEmpty(uci.changes(uciconfig)))
 	uci.commit(uciconfig);

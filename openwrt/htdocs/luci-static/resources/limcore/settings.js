@@ -496,11 +496,11 @@ const SettingsView = view.extend({
 		o.value('wan', _('WAN DNS — the ISP resolver, read from the interface'));
 		o.value('77.88.8.8', _('Yandex DNS (77.88.8.8)'));
 		o.value('193.58.251.251', _('SkyDNS (193.58.251.251)'));
-		o.value('83.220.169.155', _('Comss.one (83.220.169.155)'));
-		/* Encrypted rather than its plain 111.88.96.54/.55: plain DNS to these addresses is
-		 * being cut on UDP 53. DoH over 443 rather than DoT: 853 is a port of its own and as
-		 * easy to cut as 53, while 443 is every HTTPS connection at once. */
-		o.value('https://xbox-dns.ru/dns-query', _('Xbox DNS — encrypted, DoH (xbox-dns.ru)'));
+		/* Comss by name over DoH: the router looks dns.comss.one up itself, so a change of
+		 * their servers is followed without an update here, and DoH rides 443 with every
+		 * HTTPS connection while plain DNS to unblocking resolvers is cut on UDP 53.
+		 * migrate_config moves the plain Comss addresses and the blocked Xbox DNS here. */
+		o.value('https://dns.comss.one/dns-query', _('Comss.one (DoH)'));
 		o.value('1.1.1.1', _('Cloudflare DNS UDP (1.1.1.1)'));
 		o.value('8.8.8.8', _('Google DNS UDP (8.8.8.8)'));
 		o.depends('routing_mode', 'proxy_banned_ru');
