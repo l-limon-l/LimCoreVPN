@@ -3224,9 +3224,6 @@ msgstr "Yandex DNS (77.88.8.8)"
 msgid "SkyDNS (193.58.251.251)"
 msgstr "SkyDNS (193.58.251.251)"
 
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Comss.one (83.220.169.155)"
-msgstr "Comss.one (83.220.169.155)"
 
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Secure DNS server"

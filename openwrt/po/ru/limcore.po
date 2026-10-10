@@ -3694,9 +3694,6 @@ msgstr "Яндекс DNS (77.88.8.8)"
 msgid "SkyDNS (193.58.251.251)"
 msgstr "SkyDNS (193.58.251.251)"
 
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Comss.one (83.220.169.155)"
-msgstr "Comss.one (83.220.169.155)"
 
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Cloudflare DNS UDP (1.1.1.1)"
@@ -5073,8 +5070,8 @@ msgid "Save and turn on"
 msgstr "Сохранить и включить"
 
 #: htdocs/luci-static/resources/limcore/settings.js
-msgid "Xbox DNS — encrypted, DoH (xbox-dns.ru)"
-msgstr "Xbox DNS — зашифрованный, DoH (xbox-dns.ru)"
+msgid "Comss.one (DoH)"
+msgstr "Comss.one (DoH)"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js
 msgid "check all"
@@ -5312,3 +5309,6 @@ msgstr "Попыток рукопожатия (MaxHandshakeAttempts)"
 
 msgid "AWS (game servers on Amazon: EC2, GameLift)"
 msgstr "AWS (игровые серверы на Amazon: EC2, GameLift)"
+
+
+
