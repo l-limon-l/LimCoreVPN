@@ -826,6 +826,7 @@ const SettingsView = view.extend({
 		so.value('epicgames', _('Epic Games (launcher, store, EOS)'));
 		so.value('anydesk', _('AnyDesk (relay network)'));
 		so.value('github', _('GitHub (site, git, releases)'));
+		so.value('aws', _('AWS (game servers on Amazon: EC2, GameLift)'));
 		so.rmempty = false;
 		so.editable = true;
 		so.validate = function(section_id, value) {
