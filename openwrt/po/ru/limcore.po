@@ -5282,3 +5282,30 @@ msgstr "Перетащите, чтобы поменять порядок"
 
 msgid "Could not save the order of the groups."
 msgstr "Не удалось сохранить порядок групп."
+
+msgid "a number or a range, e.g. 100-120"
+msgstr "число или диапазон, например 100-120"
+
+msgid "Header protection key"
+msgstr "Ключ защиты заголовков"
+
+msgid "AmneziaWG 3.x. Leave empty unless the server sets it."
+msgstr "AmneziaWG 3.x. Оставьте пустым, если сервер его не задаёт."
+
+msgid "Content padding addition"
+msgstr "Добавочное заполнение (ContentPaddingAddition)"
+
+msgid "Rekey after time"
+msgstr "Смена ключей через (RekeyAfterTime)"
+
+msgid "Rekey timeout"
+msgstr "Тайм-аут смены ключей (RekeyTimeout)"
+
+msgid "Reject after time"
+msgstr "Отклонять через (RejectAfterTime)"
+
+msgid "Keepalive timeout"
+msgstr "Тайм-аут keepalive (KeepaliveTimeout)"
+
+msgid "Max handshake attempts"
+msgstr "Попыток рукопожатия (MaxHandshakeAttempts)"

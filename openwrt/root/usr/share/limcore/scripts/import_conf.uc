@@ -81,7 +81,18 @@ const port = (lc >= 0) ? substr(ep, lc + 1) : '';
 host = replace(host, '[', '');
 host = replace(host, ']', '');
 
-const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1);
+/* AmneziaWG 3.x options: .conf name → UCI option (see AWG3_FIELDS in nodes.js). */
+const AWG3 = {
+	HeaderProtectionKey: 'amnezia_header_protection_key',
+	ContentPaddingAddition: 'amnezia_content_padding_addition',
+	RekeyAfterTime: 'amnezia_rekey_after_time',
+	RekeyTimeout: 'amnezia_rekey_timeout',
+	RejectAfterTime: 'amnezia_reject_after_time',
+	KeepaliveTimeout: 'amnezia_keepalive_timeout',
+	MaxHandshakeAttempts: 'amnezia_max_handshake_attempts'
+};
+
+const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1 || length(filter(keys(AWG3), (k) => iface[k])));
 
 let node = {
 	label: want_label || (isAWG ? 'AmneziaWG' : 'WireGuard'),
@@ -102,6 +113,8 @@ if (isAWG) {
 		amnezia_h1: iface.H1, amnezia_h2: iface.H2, amnezia_h3: iface.H3, amnezia_h4: iface.H4,
 		amnezia_i1: iface.I1, amnezia_i2: iface.I2, amnezia_i3: iface.I3, amnezia_i4: iface.I4, amnezia_i5: iface.I5
 	};
+	for (let k, opt in AWG3)
+		awg[opt] = iface[k];
 	for (let k in awg)
 		if (awg[k] != null && awg[k] !== '')
 			node[k] = awg[k];
