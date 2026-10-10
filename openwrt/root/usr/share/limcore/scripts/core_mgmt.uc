@@ -149,7 +149,10 @@ function reclaimable_kb() {
 }
 
 const CORE_BINARY = '/usr/bin/sing-box';
-const RELEASE_API = 'https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest';
+/* LimCore's own build of shtorm-7/sing-box-extended: the same core plus AmneziaWG 3.1's
+ * random_trailers / disable_cookies and the wireguard-go handshake fix they need
+ * (shtorm-7/wireguard-go#1, sing-box-extended#155). Same asset names, OpenWrt only. */
+const RELEASE_API = 'https://api.github.com/repos/l-limon-l/sing-box-extended/releases/latest';
 
 function github_api(url) {
 	const fd = popen('wget -qO- --timeout=10 ' + shellquote(url) + ' 2>/dev/null');

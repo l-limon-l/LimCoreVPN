@@ -1,3 +1,4 @@
-- Добавлено правило AWS: игровые серверы на Amazon (EC2, GameLift) через VPN.
-- Comss.one подключается по DoH и сам следует за сменой серверов.
-- Удалён Xbox DNS, заблокированный Роскомнадзором. Выбранный Xbox DNS заменяется на Comss.one.
+- Ядро sing-box-extended ставится из сборки LimCore с поддержкой AmneziaWG 3.1.
+- Добавлены параметры AmneziaWG RandomTrailers и DisableCookies.
+- Исправлено подключение к серверам AmneziaWG 3.1 с включённым RandomTrailers.
+- PersistentKeepalive переносится при импорте .conf, диапазон заменяется первым числом.

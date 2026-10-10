@@ -261,7 +261,7 @@ function buildCoreCard(coreInfo) {
 	const coreData = coreInfo.singbox || {};
 	const canInstall = !!pkgMgr;
 
-	const desc = _('Extended sing-box with additional protocols including AmneziaWG and TrustTunnel support. Created by shtorm-7.');
+	const desc = _('Extended sing-box with additional protocols including AmneziaWG and TrustTunnel support. Created by shtorm-7; LimCore installs its own build with AmneziaWG 3.1 fixes.');
 
 	let installed = coreData.installed || false;
 	let version   = coreData.version   || null;
