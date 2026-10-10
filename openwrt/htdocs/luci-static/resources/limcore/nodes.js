@@ -456,6 +456,7 @@ async function parseVpnLink(uri) {
 			amnezia_i3: awg.I3 || null,
 			amnezia_i4: awg.I4 || null,
 			amnezia_i5: awg.I5 || null,
+			...Object.fromEntries(AWG3_FIELDS.map(([ k, opt ]) => [ opt, cfg[k] || awg[k] || null ])),
 		};
 	}
 	case 'amnezia-xray': {
@@ -576,6 +577,20 @@ async function parseVpnLink(uri) {
 	}
 }
 
+/* AmneziaWG 3.x options, as the .conf (and Amnezia's own JSON) names them, with the UCI
+ * option each is kept in. Values are numbers or ranges ("100-120"), the key a string.
+ * RandomTrailers and DisableCookies have no field in the core's config, so they are not
+ * carried. */
+const AWG3_FIELDS = [
+	[ 'HeaderProtectionKey',    'amnezia_header_protection_key' ],
+	[ 'ContentPaddingAddition', 'amnezia_content_padding_addition' ],
+	[ 'RekeyAfterTime',         'amnezia_rekey_after_time' ],
+	[ 'RekeyTimeout',           'amnezia_rekey_timeout' ],
+	[ 'RejectAfterTime',        'amnezia_reject_after_time' ],
+	[ 'KeepaliveTimeout',       'amnezia_keepalive_timeout' ],
+	[ 'MaxHandshakeAttempts',   'amnezia_max_handshake_attempts' ]
+];
+
 function parseWireGuardConf(text) {
 	const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 	let section = null;
@@ -598,7 +613,7 @@ function parseWireGuardConf(text) {
 	const host = peer.Endpoint.slice(0, lastColon);
 	const port = peer.Endpoint.slice(lastColon + 1);
 
-	const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1);
+	const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1 || AWG3_FIELDS.some(([ k ]) => iface[k]));
 
 	const node = {
 		label:                   isAWG ? 'AmneziaWG' : 'WireGuard',
@@ -629,6 +644,8 @@ function parseWireGuardConf(text) {
 		node.amnezia_i3   = iface.I3   || null;
 		node.amnezia_i4   = iface.I4   || null;
 		node.amnezia_i5   = iface.I5   || null;
+		for (const [ k, opt ] of AWG3_FIELDS)
+			node[opt] = iface[k] || null;
 	}
 
 	return node;
@@ -2605,22 +2622,29 @@ function renderNodeSettings(section, data, features, main_node, routing_mode) {
 	o.depends('type', 'amneziawg');
 	o.modalonly = true;
 
-	o = s.option(form.Value, 'amnezia_j1', _('J1'));
+	/* AmneziaWG 3.x. J1–J3 and ITime (1.5) are gone: the core rejects a config that has
+	 * them, so a node that set one stopped LimCore. */
+	const awgRange = function(section_id, value) {
+		return (!value || /^\d+(-\d+)?$/.test(value)) ? true : _('Expecting: %s').format(_('a number or a range, e.g. 100-120'));
+	};
+	o = s.option(form.Value, 'amnezia_header_protection_key', _('Header protection key'),
+		_('AmneziaWG 3.x. Leave empty unless the server sets it.'));
 	o.depends('type', 'amneziawg');
 	o.modalonly = true;
 
-	o = s.option(form.Value, 'amnezia_j2', _('J2'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_j3', _('J3'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_itime', _('ITime'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
+	for (const [ opt, title ] of [
+		[ 'amnezia_content_padding_addition', _('Content padding addition') ],
+		[ 'amnezia_rekey_after_time',         _('Rekey after time') ],
+		[ 'amnezia_rekey_timeout',            _('Rekey timeout') ],
+		[ 'amnezia_reject_after_time',        _('Reject after time') ],
+		[ 'amnezia_keepalive_timeout',        _('Keepalive timeout') ],
+		[ 'amnezia_max_handshake_attempts',   _('Max handshake attempts') ]
+	]) {
+		o = s.option(form.Value, opt, title);
+		o.validate = awgRange;
+		o.depends('type', 'amneziawg');
+		o.modalonly = true;
+	}
 	/* AmneziaWG config end */
 
 	/* Mux config start */
