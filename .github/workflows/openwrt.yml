@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'openwrt/**'
+      - '!openwrt/core/**'
       - '.github/workflows/openwrt.yml'
   workflow_dispatch:
 
