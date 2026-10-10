@@ -1595,6 +1595,125 @@ function runSpeedtestSweep(msgEl, sections) {
  * the running sweep rather than starting another one: two transfers over one uplink
  * measure each other, and the press used to attach to the running sweep instead, so the
  * nodes it was pressed for were never measured at all. */
+/* Folders of own nodes, the way PassWall groups them: a name in the node's `folder` option,
+ * nothing more. Subscription nodes are grouped by their subscription already; the own ones
+ * all landed in one heap, AmneziaWG next to a dozen VLESS. A folder exists while a node is
+ * in it. `null` shows them all. */
+let ownFolder = null, newFolder = null;
+try {
+	const f = sessionStorage.getItem('limcore-node-folder');
+	if (f != null) ownFolder = f;
+} catch (e) {}
+
+const nodeFolder = (sid) => String(uci.get('limcore', sid, 'folder') || '').trim();
+
+function ownFolders(belongs) {
+	const names = new Set();
+	for (const sec of uci.sections('limcore', 'node'))
+		if (belongs(sec['.name']) && nodeFolder(sec['.name']))
+			names.add(nodeFolder(sec['.name']));
+	return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/* Hides the grid rows outside the folder on screen. Rows rather than the section's filter,
+ * so a folder switch needs no re-render of the whole page. */
+function applyOwnFolder(root, belongs) {
+	const rows = (root || document).querySelectorAll('#cbi-limcore-node tr.cbi-section-table-row[data-sid]');
+	for (const tr of rows) {
+		const sid = tr.getAttribute('data-sid');
+		tr.style.display = (!belongs(sid) || ownFolder == null || nodeFolder(sid) === ownFolder) ? '' : 'none';
+	}
+}
+
+/* A text field offering the folders there are, for the import dialogs. */
+function folderInput(belongs) {
+	const id = 'lc-folders-' + Math.random().toString(36).slice(2);
+	return E('div', { 'style': 'margin:.6em 0' }, [
+		E('label', { 'style': 'display:block;margin-bottom:.2em' }, _('Folder')),
+		E('input', { 'type': 'text', 'class': 'cbi-input-text', 'list': id,
+			'placeholder': _('No folder'), 'value': ownFolder || '' }),
+		E('datalist', { 'id': id }, [...new Set([ ...ownFolders(belongs), ...(newFolder ? [ newFolder ] : []) ])]
+			.map((f) => E('option', { 'value': f })))
+	]);
+}
+
+function addFolderBar(s, tabname, belongs) {
+	const o = s.taboption(tabname, form.DummyValue, '_node_folders', _('Folders'));
+	o.cfgvalue = function() {
+		const bar = E('div', { 'class': 'lc-folders' });
+		const draw = () => {
+			const folders = ownFolders(belongs);
+			/* One made here stays on screen while empty, so nodes can be put into it. */
+			if (newFolder && !folders.includes(newFolder))
+				folders.push(newFolder);
+			if (ownFolder != null && ownFolder !== '' && !folders.includes(ownFolder))
+				ownFolder = null;
+			const own = uci.sections('limcore', 'node').filter((sec) => belongs(sec['.name']));
+			const count = (f) => own.filter((sec) => f == null || nodeFolder(sec['.name']) === f).length;
+			const main = uci.get('limcore', 'config', 'main_node');
+			const pick = (f) => {
+				ownFolder = f;
+				try {
+					if (f == null) sessionStorage.removeItem('limcore-node-folder');
+					else sessionStorage.setItem('limcore-node-folder', f);
+				} catch (e) {}
+				draw();
+				applyOwnFolder(document, belongs);
+			};
+			const btn = (f, title) => E('button', {
+				'class': 'lc-folder' + ((ownFolder === f) ? ' on' : '') +
+					((f != null && own.some((sec) => sec['.name'] === main && nodeFolder(main) === f)) ? ' live' : ''),
+				'click': (ev) => { ev.preventDefault(); pick(f); }
+			}, '%s (%d)'.format(title, count(f)));
+			const items = [ btn(null, _('All')) ];
+			if (folders.length && count('') > 0)
+				items.push(btn('', _('No folder')));
+			for (const f of folders)
+				items.push(btn(f, f));
+			/* Typed in place: a browser prompt() stops the page dead until it is answered. */
+			const nameEl = E('input', {
+				'type': 'text', 'class': 'cbi-input-text lc-folder-name', 'style': 'display:none',
+				'placeholder': _('Folder name'),
+				'keydown': (ev) => {
+					if (ev.key === 'Enter') {
+						ev.preventDefault();
+						const name = nameEl.value.trim();
+						if (name) newFolder = name;
+						if (name) pick(name); else draw();
+					} else if (ev.key === 'Escape') {
+						draw();
+					}
+				},
+				'blur': () => { if (!nameEl.value.trim()) draw(); }
+			});
+			const addEl = E('button', {
+				'class': 'lc-folder add',
+				'title': _('A folder appears once a node is in it: imports and new nodes go into the folder on screen.'),
+				'click': (ev) => {
+					ev.preventDefault();
+					addEl.style.display = 'none';
+					nameEl.style.display = '';
+					nameEl.focus();
+				}
+			}, '+ ' + _('New folder'));
+			items.push(addEl, nameEl);
+			bar.replaceChildren(...items);
+		};
+		draw();
+		return E('div', {}, [
+			E('style', {}, '.lc-folders { display: flex; gap: .3em; flex-wrap: wrap; }\
+.lc-folder { font: inherit; font-size: .9em; font-weight: 600; padding: .3em .8em; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; background: rgba(128,128,128,.12); color: inherit; cursor: pointer; }\
+.lc-folder:hover { background: rgba(128,128,128,.22); }\
+.lc-folder.on { border-color: #2e9e5b; background: rgba(46,158,91,.18); box-shadow: inset 0 0 0 1px #2e9e5b; }\
+.lc-folder.live::before { content: "●"; color: #2e9e5b; margin-right: .35em; }\
+.lc-folder.add { font-weight: normal; border-style: dashed; background: transparent; }\
+.lc-folder-name { width: 12em; }'),
+			bar
+		]);
+	};
+	o.description = _('Sort own nodes into folders: pick one, then import or add nodes into it. A node moves to another folder from its edit dialog. The checks below measure the folder on screen.');
+}
+
 function addSpeedtestButton(s, tabname, key, belongs) {
 	const o = s.taboption(tabname, form.DummyValue, '_node_speed_' + key, _('Check speed'));
 	o.cfgvalue = function() {
@@ -2806,19 +2925,54 @@ const NodesView = view.extend({
 		const liveSubs = (uci.get(data[0], 'subscription', 'subscription_url') || [])
 			.map((u) => limcore.calcStringMD5(u.replace(/#.*$/, '')));
 		const ownNode = (section_id) => !liveSubs.includes(uci.get(data[0], section_id, 'grouphash'));
-		addSweepButton(s, 'node', 'own', ownNode);
-		addSpeedtestButton(s, 'node', 'own', ownNode);
+		const shownOwn = (sid) => ownNode(sid) && (ownFolder == null || nodeFolder(sid) === ownFolder);
+		addFolderBar(s, 'node', ownNode);
+		addSweepButton(s, 'node', 'own', shownOwn);
+		addSpeedtestButton(s, 'node', 'own', shownOwn);
 		o = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
 		ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
 		ss.addremove = true;
 		ss.filter = ownNode;
+		ss.renderContents = function(/* ... */) {
+			const el = form.GridSection.prototype.renderContents.apply(this, arguments);
+			Promise.resolve(el).then((node) => applyOwnFolder(node, ownNode));
+			return el;
+		};
+		/* Own nodes only: the folder option means nothing on a subscription's node, which
+		 * the next update rewrites anyway. */
+		o = ss.option(form.Value, 'folder', _('Folder'),
+			_('Own nodes with the same folder are shown together, here and on the overview. Empty: no folder.'));
+		o.modalonly = true;
+		o.load = function(section_id) {
+			const v = uci.get(data[0], section_id, 'folder');
+			/* A node added while a folder is on screen goes into it. */
+			return (v == null && !uci.get(data[0], section_id, 'type')) ? (ownFolder || null) : v;
+		};
+		/* A plain field offering the folders there are: LuCI's dropdown with a free entry
+		 * jumped the dialog back to its top. */
+		o.renderWidget = function(/* ... */) {
+			const el = form.Value.prototype.renderWidget.apply(this, arguments);
+			const input = el.querySelector('input');
+			if (input) {
+				input.setAttribute('list', 'lc-folder-list');
+				input.setAttribute('placeholder', _('No folder'));
+				el.appendChild(E('datalist', { 'id': 'lc-folder-list' },
+					[...new Set([ ...ownFolders(ownNode), ...(newFolder ? [ newFolder ] : []) ])]
+						.map((f) => E('option', { 'value': f }))));
+			}
+			return el;
+		};
+		/* Right under the label, not at the end of a form forty fields long. */
+		ss.children.splice(1, 0, ss.children.pop());
 		/* Import subscription links start */
 		/* Thanks to luci-app-shadowsocks-libev */
 		ss.handleLinkImport = function() {
 			let textarea = new ui.Textarea();
+			const folderEl = folderInput(ownNode);
 			ui.showModal(_('Import share links'), [
 				E('p', _('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).')),
 				textarea.render(),
+				folderEl,
 				E('div', { class: 'right' }, [
 					E('button', {
 						class: 'btn',
@@ -2856,6 +3010,9 @@ const NodesView = view.extend({
 											config.tls_insecure = '1';
 										if (['vless', 'vmess'].includes(config.type))
 											config.packet_encoding = packet_encoding;
+										const folder = folderEl.querySelector('input').value.trim();
+										if (folder)
+											config.folder = folder;
 
 										let nameHash = limcore.calcStringMD5(config.label);
 										let sid = uci.add(data[0], 'node', nameHash);
@@ -2884,9 +3041,11 @@ const NodesView = view.extend({
 		}
 		ss.handleConfImport = function() {
 			const fileInput = E('input', { type: 'file', accept: '.conf', style: 'display:block;margin:8px 0' });
+			const folderEl = folderInput(ownNode);
 			ui.showModal(_('Import .conf file'), [
 				E('p', _('Select a WireGuard or AmneziaWG .conf file.')),
 				fileInput,
+				folderEl,
 				E('div', { class: 'right' }, [
 					E('button', { class: 'btn', click: ui.hideModal }, [ _('Cancel') ]),
 					' ',
@@ -2917,6 +3076,9 @@ const NodesView = view.extend({
 									config.label = base + '-' + n;
 								}
 
+								const folder = folderEl.querySelector('input').value.trim();
+								if (folder)
+									config.folder = folder;
 								const sid = uci.add(data[0], 'node');
 								for (const [k, v] of Object.entries(config))
 									if (v != null) uci.set(data[0], sid, k, Array.isArray(v) ? v : String(v));

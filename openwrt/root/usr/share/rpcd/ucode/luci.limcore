@@ -510,6 +510,31 @@ const methods = {
 		}
 	},
 
+	/* The order of the overview's node groups (own folders and subscriptions), dragged
+	 * there. Committed by the uci library rather than through LuCI's apply: a commit over
+	 * ubus is a config change to procd, and a tab moved across the overview would have
+	 * reloaded the core. Nothing the core reads changes here. */
+	group_order_set: {
+		args: { order: [] },
+		call: function(req) {
+			const order = req.args?.order;
+			if (type(order) !== 'array' || length(order) > 100)
+				return { result: false, error: 'invalid order' };
+			for (let k in order)
+				if (type(k) !== 'string' || !length(k) || length(k) > 200 || match(k, /[\r\n]/))
+					return { result: false, error: 'invalid group key' };
+
+			const uci = cursor();
+			uci.load('limcore');
+			if (length(order))
+				uci.set('limcore', 'config', 'group_order', order);
+			else
+				uci.delete('limcore', 'config', 'group_order');
+			uci.commit('limcore');
+			return { result: true };
+		}
+	},
+
 	certificate_write: {
 		args: { filename: 'filename' },
 		call: function(req) {
