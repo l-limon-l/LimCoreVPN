@@ -1,4 +1,1 @@
-- The sing-box-extended core is installed from LimCore's build with AmneziaWG 3.1 support.
-- Added the AmneziaWG options RandomTrailers and DisableCookies.
-- Fixed connecting to AmneziaWG 3.1 servers with RandomTrailers on.
-- PersistentKeepalive is carried over when importing a .conf, a range is replaced by its first number.
+- The sing-box-extended core is downloaded from LimCoreWRT and checked by size and SHA-256.

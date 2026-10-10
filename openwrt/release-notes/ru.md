@@ -1,4 +1,1 @@
-- Ядро sing-box-extended ставится из сборки LimCore с поддержкой AmneziaWG 3.1.
-- Добавлены параметры AmneziaWG RandomTrailers и DisableCookies.
-- Исправлено подключение к серверам AmneziaWG 3.1 с включённым RandomTrailers.
-- PersistentKeepalive переносится при импорте .conf, диапазон заменяется первым числом.
+- Ядро sing-box-extended скачивается из LimCoreWRT и проверяется по размеру и SHA-256.
