@@ -5309,3 +5309,6 @@ msgstr "Тайм-аут keepalive (KeepaliveTimeout)"
 
 msgid "Max handshake attempts"
 msgstr "Попыток рукопожатия (MaxHandshakeAttempts)"
+
+msgid "AWS (game servers on Amazon: EC2, GameLift)"
+msgstr "AWS (игровые серверы на Amazon: EC2, GameLift)"

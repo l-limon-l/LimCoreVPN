@@ -2077,6 +2077,8 @@ if (!isEmpty(main_node)) {
 				? ['lc-ru-ai', 'lc-ru-ai-ip']
 				: (cfg.source === 'github')
 				? ['lc-ru-github', 'lc-ru-github-ip']
+				: (cfg.source === 'aws')
+				? ['lc-ru-aws', 'lc-ru-aws-ip']
 				: ['lc-ru-' + cfg.source];
 			push(config.route.rules, {
 				rule_set: rule_sets,
@@ -2202,6 +2204,28 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-github-ip',
 						format: 'binary',
 						url: 'https://github.com/l-limon-l/routing/releases/latest/download/github_ip.srs',
+						download_detour: ruleset_detour,
+						update_interval: '1d'
+					});
+			} else if (cfg.source === 'aws') {
+				/* Game servers on EC2 / GameLift that some ISPs cut by IP. Built in our repo
+				 * from Amazon's ip-ranges.json: EC2 and Global Accelerator only, not the
+				 * whole of AMAZON, which takes S3 and CloudFront and so half the web. */
+				if (!has_ruleset('lc-ru-aws'))
+					push(config.route.rule_set, {
+						type: 'remote',
+						tag: 'lc-ru-aws',
+						format: 'binary',
+						url: 'https://github.com/l-limon-l/routing/releases/latest/download/aws.srs',
+						download_detour: ruleset_detour,
+						update_interval: '1d'
+					});
+				if (!has_ruleset('lc-ru-aws-ip'))
+					push(config.route.rule_set, {
+						type: 'remote',
+						tag: 'lc-ru-aws-ip',
+						format: 'binary',
+						url: 'https://github.com/l-limon-l/routing/releases/latest/download/aws_ip.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
