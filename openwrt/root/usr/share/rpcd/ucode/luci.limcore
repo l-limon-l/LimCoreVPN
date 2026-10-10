@@ -2467,7 +2467,7 @@ ${workers}
 				push(components, {
 					name: 'sing-box-extended',
 					installed: binary_version('/usr/bin/sing-box', /version v?(\S+)/),
-					latest: latest_tag('shtorm-7/sing-box-extended')
+					latest: latest_tag('l-limon-l/sing-box-extended')
 				});
 
 			if (access('/usr/bin/ciadpi'))
