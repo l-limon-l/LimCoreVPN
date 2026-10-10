@@ -439,7 +439,7 @@ async function parseVpnLink(uri) {
 			wireguard_peer_public_key: cfg.server_pub_key,
 			wireguard_pre_shared_key: cfg.psk_key || null,
 			wireguard_mtu: cfg.mtu || null,
-			wireguard_persistent_keepalive_interval: cfg.persistent_keep_alive || null,
+			wireguard_persistent_keepalive_interval: awgKeepalive(cfg.persistent_keep_alive),
 			amnezia_jc: awg.Jc,
 			amnezia_jmin: awg.Jmin,
 			amnezia_jmax: awg.Jmax,
@@ -457,6 +457,7 @@ async function parseVpnLink(uri) {
 			amnezia_i4: awg.I4 || null,
 			amnezia_i5: awg.I5 || null,
 			...Object.fromEntries(AWG3_FIELDS.map(([ k, opt ]) => [ opt, cfg[k] || awg[k] || null ])),
+			...Object.fromEntries(AWG3_FLAGS.map(([ k, opt ]) => [ opt, awgFlag(cfg[k] ?? awg[k]) ])),
 		};
 	}
 	case 'amnezia-xray': {
@@ -590,6 +591,14 @@ const AWG3_FIELDS = [
 	[ 'KeepaliveTimeout',       'amnezia_keepalive_timeout' ],
 	[ 'MaxHandshakeAttempts',   'amnezia_max_handshake_attempts' ]
 ];
+/* AWG 3.1 switches, written "on" by Amnezia; kept as UCI booleans. */
+const AWG3_FLAGS = [
+	[ 'RandomTrailers', 'amnezia_random_trailers' ],
+	[ 'DisableCookies', 'amnezia_disable_cookies' ]
+];
+const awgFlag = (v) => /^(on|true|1|yes)$/i.test(String(v ?? '').trim()) ? '1' : null;
+/* PersistentKeepalive may come as a range ("25-35"); the core takes one number. */
+const awgKeepalive = (v) => (String(v ?? '').match(/^\s*(\d+)/) || [])[1] || null;
 
 function parseWireGuardConf(text) {
 	const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
@@ -625,6 +634,7 @@ function parseWireGuardConf(text) {
 		wireguard_pre_shared_key:  peer.PresharedKey || null,
 		wireguard_local_address: iface.Address ? iface.Address.split(',').map(a => a.trim()) : null,
 		wireguard_mtu:           iface.MTU || null,
+		wireguard_persistent_keepalive_interval: awgKeepalive(peer.PersistentKeepalive),
 	};
 
 	if (isAWG) {
@@ -646,6 +656,8 @@ function parseWireGuardConf(text) {
 		node.amnezia_i5   = iface.I5   || null;
 		for (const [ k, opt ] of AWG3_FIELDS)
 			node[opt] = iface[k] || null;
+		for (const [ k, opt ] of AWG3_FLAGS)
+			node[opt] = awgFlag(iface[k]);
 	}
 
 	return node;
@@ -2642,6 +2654,15 @@ function renderNodeSettings(section, data, features, main_node, routing_mode) {
 	]) {
 		o = s.option(form.Value, opt, title);
 		o.validate = awgRange;
+		o.depends('type', 'amneziawg');
+		o.modalonly = true;
+	}
+	for (const [ opt, title ] of [
+		[ 'amnezia_random_trailers', _('Random trailers') ],
+		[ 'amnezia_disable_cookies', _('Disable cookies') ]
+	]) {
+		o = s.option(form.Flag, opt, title,
+			_('AmneziaWG 3.1. Takes effect once the installed sing-box-extended supports it; until then it is left out of the config.'));
 		o.depends('type', 'amneziawg');
 		o.modalonly = true;
 	}

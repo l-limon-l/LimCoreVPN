@@ -7,7 +7,7 @@
 
 'use strict';
 
-import { readfile, writefile } from 'fs';
+import { access, readfile, stat, unlink, writefile } from 'fs';
 import { isnan } from 'math';
 import { connect } from 'ubus';
 import { cursor } from 'uci';
@@ -311,6 +311,40 @@ function parse_dnsquery(strquery) {
 
 }
 
+/* AmneziaWG 3.1's RandomTrailers and DisableCookies. sing-box-extended up to 2.7.2 has no
+ * field for them and refuses a config that names one, and its wireguard-go sends empty
+ * handshakes with trailers on (shtorm-7/wireguard-go#1, sing-box-extended#155). So they go
+ * out only when the installed core takes them, which `check` on a small config tells; the
+ * answer is kept beside the run files until the core binary changes. */
+let awg_flags_ok = null;
+function core_takes_awg_flags() {
+	if (awg_flags_ok != null)
+		return awg_flags_ok;
+	const core = access('/usr/bin/sing-box') ? '/usr/bin/sing-box'
+	           : uci.get(uciconfig, ucimain, 'custom_core_path');
+	const st = core ? stat(core) : null;
+	if (!st)
+		return (awg_flags_ok = false);
+	const key = `${core} ${st.size} ${st.mtime}`;
+	const cache = RUN_DIR + '/awg-flags';
+	const cached = split(trim(readfile(cache) || ''), '|');
+	if (length(cached) === 2 && cached[0] === key)
+		return (awg_flags_ok = (cached[1] === '1'));
+	system('mkdir -p ' + RUN_DIR);
+	const probe = RUN_DIR + '/awg-flags-probe.json';
+	writefile(probe, sprintf('%J', { endpoints: [ {
+		type: 'wireguard', tag: 'probe', address: [ '10.0.0.2/32' ],
+		private_key: 'aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU=',
+		peers: [ { address: '127.0.0.1', port: 1, allowed_ips: [ '0.0.0.0/0' ],
+		           public_key: 'aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU=' } ],
+		amnezia: { random_trailers: true, disable_cookies: true }
+	} ] }));
+	awg_flags_ok = (system(`'${core}' check -c '${probe}' >/dev/null 2>&1`) === 0);
+	unlink(probe);
+	writefile(cache, `${key}|${awg_flags_ok ? '1' : '0'}`);
+	return awg_flags_ok;
+}
+
 function generate_endpoint(node) {
 	if (type(node) !== 'object' || isEmpty(node))
 		return null;
@@ -370,6 +404,8 @@ function generate_endpoint(node) {
 			reject_after_time: node.amnezia_reject_after_time || null,
 			keepalive_timeout: node.amnezia_keepalive_timeout || null,
 			max_handshake_attempts: node.amnezia_max_handshake_attempts || null,
+			random_trailers: (node.amnezia_random_trailers === '1' && core_takes_awg_flags()) || null,
+			disable_cookies: (node.amnezia_disable_cookies === '1' && core_takes_awg_flags()) || null,
 		} : null,
 		tcp_fast_open: strToBool(node.tcp_fast_open),
 		tcp_multi_path: strToBool(node.tcp_multi_path),
