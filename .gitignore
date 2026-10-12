@@ -21,3 +21,9 @@ keystore.properties
 /app/libs/*.aar
 /app/libs/*.jar
 /native/build/
+
+# Local Codex files and editor settings
+/.codex/
+/.codex-remote-attachments/
+/AGENTS.md
+/.vscode/
