@@ -133,6 +133,10 @@ void describeApp()
  *  On Linux the AppImage started from outside its installed place, or with --uninstall. */
 int runSetup(int argc, char *argv[], const QStringList &args)
 {
+#ifdef Q_OS_WIN
+    // Also protect launches by older stubs or callers that use the install folder as cwd.
+    if (!QDir::setCurrent(QDir::tempPath())) return 1;
+#endif
     QApplication app(argc, argv);
     describeApp();
     Setup setup(args);

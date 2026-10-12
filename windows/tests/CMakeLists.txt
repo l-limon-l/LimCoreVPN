@@ -20,6 +20,16 @@ set_tests_properties(tst_coreclient PROPERTIES ENVIRONMENT "LIMCORE_CORE_DIR=${L
 limcore_test(tst_ui)
 target_link_libraries(tst_ui PRIVATE limcore_icons)
 
+if(WIN32)
+    # Runs only in scratch folders: no UAC, registry changes or real uninstallation.
+    add_executable(tst_setup tst_setup.cpp)
+    target_compile_definitions(tst_setup PRIVATE UNICODE _UNICODE NOMINMAX)
+    target_compile_options(tst_setup PRIVATE /utf-8)
+    target_link_libraries(tst_setup PRIVATE cabinet dwmapi shell32 ole32 advapi32 user32 gdi32 gdiplus)
+    add_test(NAME tst_setup COMMAND tst_setup)
+    set_tests_properties(tst_setup PROPERTIES TIMEOUT 30)
+endif()
+
 # The app clicks through its whole interface on a scratch copy of the data (src/app/SelfTest).
 add_test(NAME selftest COMMAND LimCore)
 set_tests_properties(selftest PROPERTIES
