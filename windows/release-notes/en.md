@@ -1,0 +1,3 @@
+- Fixed uninstallation: the uninstaller no longer keeps the installation folder open.
+- Fixed a possible Uninstall.exe lock during silent uninstallation.
+- If removal fails, LimCore's installed-apps entry is retained and silent mode returns an error.

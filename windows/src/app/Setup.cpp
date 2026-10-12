@@ -155,11 +155,12 @@ bool launchAsUser(const QString &exe)
 /** Runs [exe] hidden and waits for it; its exit code, or -1. */
 long runHidden(const QString &exe, const QString &args)
 {
+    const QString cwd = knownFolder(FOLDERID_System);
     QString line = QStringLiteral("\"%1\" %2").arg(QDir::toNativeSeparators(exe), args);
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(w(QDir::toNativeSeparators(exe)), const_cast<wchar_t *>(w(line)), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                        nullptr, nullptr, &si, &pi))
+                        nullptr, w(cwd), &si, &pi))
         return -1;
     WaitForSingleObject(pi.hProcess, 120000);
     DWORD code = 0;
@@ -336,8 +337,6 @@ QString Setup::removal()
 
     QFile::remove(knownFolder(FOLDERID_CommonPrograms) + QStringLiteral("\\LimCore.lnk"));
     QFile::remove(knownFolder(FOLDERID_PublicDesktop) + QStringLiteral("\\LimCore.lnk"));
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
 
     // The files one by one, for the ring; whatever is left goes with the folder.
     QStringList files;
@@ -353,14 +352,17 @@ QString Setup::removal()
         if (QDir(dir).exists()) QThread::msleep(250);
     }
 
+    if (QDir(dir).exists())
+        return t(QStringLiteral("Не все файлы удалось удалить: %1"), QStringLiteral("Some files couldn't be removed: %1")).arg(dir);
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
+
     if (m_removeData) {
         setProgress(0.9, t(QStringLiteral("Удаляем подписки и настройки…"), QStringLiteral("Removing subscriptions and settings…")));
         QDir(data).removeRecursively();
         QDir(serviceData).removeRecursively();
     }
     setProgress(0.99, QString());
-    if (QDir(dir).exists())
-        return t(QStringLiteral("Не все файлы удалось удалить: %1"), QStringLiteral("Some files couldn't be removed: %1")).arg(dir);
     return {};
 }
 

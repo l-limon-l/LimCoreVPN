@@ -96,12 +96,21 @@ void removeTree(const fs::path &path)
     }
 }
 
+bool releaseWorkingDirectory()
+{
+    const std::wstring cwd = knownFolder(FOLDERID_System);
+    return !cwd.empty() && SetCurrentDirectoryW(cwd.c_str());
+}
+
 DWORD run(const std::wstring &exe, const std::wstring &args, bool wait, DWORD *pid = nullptr, HANDLE *process = nullptr)
 {
+    // Never pass on the launcher's working directory: it may be the installation folder
+    // being deleted, or the temporary app folder this stub removes after the child exits.
+    const std::wstring cwd = knownFolder(FOLDERID_System);
     std::wstring line = L"\"" + exe + L"\" " + args;
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, cwd.c_str(), &si, &pi))
         return static_cast<DWORD>(-1);
     CloseHandle(pi.hThread);
     if (pid) *pid = pi.dwProcessId;
@@ -527,11 +536,28 @@ int uninstall(HINSTANCE instance, int argc, wchar_t **argv)
         const fs::path copy = fs::temp_directory_path() / (L"LimCore-Uninstall-" + std::to_wstring(GetTickCount64()) + L".exe");
         std::error_code ec;
         fs::copy_file(self, copy, fs::copy_options::overwrite_existing, ec);
+        if (ec) return 1;
         std::wstring args = L"/from \"" + fs::path(self).parent_path().wstring() + L"\"";
+        args += L" /parent " + std::to_wstring(GetCurrentProcessId());
         if (silent) args += L" /SILENT";
         return run(copy.wstring(), args, false) == static_cast<DWORD>(-1) ? 1 : 0;
     }
     const fs::path dir = from;
+
+    // The original Uninstall.exe must exit before its copy deletes it. In silent mode
+    // there is no copying/window delay to hide this race.
+    const std::wstring parent = argAfter(argc, argv, L"/parent");
+    if (!parent.empty()) {
+        HANDLE launcher = OpenProcess(SYNCHRONIZE, FALSE, wcstoul(parent.c_str(), nullptr, 10));
+        if (launcher) {
+            const DWORD result = WaitForSingleObject(launcher, 30000);
+            CloseHandle(launcher);
+            if (result != WAIT_OBJECT_0) {
+                deleteSelfLater(self);
+                return 1;
+            }
+        }
+    }
 
     if (!silent) {
         const int code = uninstallWithWindow(instance, dir);
@@ -552,9 +578,16 @@ int uninstall(HINSTANCE instance, int argc, wchar_t **argv)
         std::error_code ec;
         if (!folder.empty()) fs::remove(fs::path(folder) / L"LimCore.lnk", ec);
     }
+    removeTree(dir);
+    if (fs::exists(dir)) {
+        if (!silent) MessageBoxW(nullptr, tr(L"Не все файлы удалось удалить. Закройте программы, использующие папку LimCore, и повторите попытку.",
+                                            L"Some files couldn't be removed. Close programs using the LimCore folder and try again."),
+                                 L"LimCore", MB_ICONERROR);
+        deleteSelfLater(self);
+        return 1;
+    }
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
-    removeTree(dir);
 
     // The user's data stays unless they say otherwise (No by default, kept when silent).
     if (!silent && MessageBoxW(nullptr,
@@ -576,6 +609,9 @@ int uninstall(HINSTANCE instance, int argc, wchar_t **argv)
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
+    // Moving the executable alone does not release Windows' current-directory handle.
+    // Release it in both the original launcher and its temporary copy, before any work.
+    if (!releaseWorkingDirectory()) return 1;
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
