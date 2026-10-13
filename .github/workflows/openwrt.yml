@@ -124,10 +124,10 @@ jobs:
           printf '%s\n' "$PUBLISH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git clone -q git@github.com:l-limon-l/LimCoreWRT.git /tmp/LimCoreWRT
+          git clone -q git@github.com:l-limon-l/LimCoreWRT.git /tmp/limcore-release-repo
 
           version=$(awk -F 'PKG_VERSION:=' 'NF > 1 {print $2}' openwrt/Makefile | xargs)
-          published=$(jq -r '.version // empty' /tmp/LimCoreWRT/update.json 2>/dev/null || true)
+          published=$(jq -r '.version // empty' /tmp/limcore-release-repo/update.json 2>/dev/null || true)
           if [ "$version" = "$published" ]; then
             echo "::notice::$version is already published, bump PKG_VERSION in openwrt/Makefile for a new one."
             exit 0
@@ -136,6 +136,6 @@ jobs:
             [ -s "openwrt/release-notes/$lang.md" ] || { echo "::error::openwrt/release-notes/$lang.md is empty"; exit 1; }
           done
 
-          git -C /tmp/LimCoreWRT config user.name "l_limon_l"
-          git -C /tmp/LimCoreWRT config user.email "l-limon-l@users.noreply.github.com"
-          bash tools/publish-openwrt-release.sh openwrt/release-notes/ru.md openwrt/release-notes/en.md openwrt/build /tmp/LimCoreWRT
+          git -C /tmp/limcore-release-repo config user.name "l_limon_l"
+          git -C /tmp/limcore-release-repo config user.email "l-limon-l@users.noreply.github.com"
+          bash tools/publish-openwrt-release.sh openwrt/release-notes/ru.md openwrt/release-notes/en.md openwrt/build /tmp/limcore-release-repo
