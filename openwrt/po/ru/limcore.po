@@ -5324,3 +5324,47 @@ msgstr "AmneziaWG 3.1. Заработает, когда установленны
 
 msgid "Extended sing-box with additional protocols including AmneziaWG and TrustTunnel support. Created by shtorm-7; LimCore installs its own build with AmneziaWG 3.1 fixes."
 msgstr "Расширенный sing-box с дополнительными протоколами, включая AmneziaWG и TrustTunnel. Автор — shtorm-7; LimCore ставит свою сборку с исправлениями для AmneziaWG 3.1."
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Selected: %d"
+msgstr "Выбрано: %d"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Move selected nodes"
+msgstr "Перенести выбранные узлы"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Delete selected nodes"
+msgstr "Удалить выбранные узлы"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Delete %d selected nodes?"
+msgstr "Удалить выбранные узлы (%d)?"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Select all visible nodes"
+msgstr "Выбрать все видимые узлы"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Select node: %s"
+msgstr "Выбрать узел: %s"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Move to folder"
+msgstr "Перенести в папку"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Delete selected"
+msgstr "Удалить выбранные"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Clear selection"
+msgstr "Снять выделение"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Select"
+msgstr "Выбрать"
+
+#: htdocs/luci-static/resources/limcore/node-selection.js
+msgid "Move"
+msgstr "Перенести"

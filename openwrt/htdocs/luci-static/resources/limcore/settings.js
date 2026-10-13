@@ -212,7 +212,7 @@ const SettingsView = view.extend({
 						let dStr = '';
 						if (dBand === 'dead') dStr = ' — ' + _('timeout');
 						else if (dBand !== 'none') dStr = ' — ' + ret.delay + ' ms';
-						el.textContent = name + type + dStr;
+						dom.content(el, limcore.renderNodeLabel(name + type + dStr));
 						el.style.color = dColor;
 					} else {
 						el.textContent = _('No active node');
@@ -290,7 +290,7 @@ const SettingsView = view.extend({
 							else { color = limcore.delayColor(r.delay); text = r.delay + ' ms'; }
 
 							return E('tr', { 'class': 'tr' }, [
-								E('td', { 'class': 'td' }, r.selected ? E('b', {}, name) : name),
+								E('td', { 'class': 'td' }, r.selected ? E('b', {}, limcore.renderNodeLabel(name)) : limcore.renderNodeLabel(name)),
 								E('td', { 'class': 'td', 'style': 'color:' + color }, text),
 								E('td', { 'class': 'td' }, r.selected ? _('in use') : '')
 							]);
