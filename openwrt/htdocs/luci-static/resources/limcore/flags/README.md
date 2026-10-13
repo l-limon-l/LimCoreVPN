@@ -1,0 +1,1 @@
+Local SVG sprite reused from windows/resources/flags. Circle Flags by HatScripts and flag-icons by Lipis; both MIT licensed. See accompanying licenses. Symbols use country codes; local IDs are prefixed to avoid collisions. Served by the router without external requests.

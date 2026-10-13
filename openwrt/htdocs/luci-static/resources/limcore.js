@@ -12,21 +12,42 @@
 'require uci';
 'require ui';
 
-/* Country flags in node names. Windows ships no flag glyphs, so a desktop browser there
- * draws "🇫🇮" as the letters "FI" while a phone shows the flag. This font carries only the
- * flags (Twemoji graphics, CC-BY 4.0, packaged by country-flag-emoji-polyfill, MIT) and is
- * limited to their code points, so every other character keeps the theme's font. Loaded
- * from the router itself, once per page, by whichever LimCore page comes first. */
-if (!document.getElementById('lc-flag-font')) {
-	const family = '"Twemoji Country Flags", ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
-	document.head.appendChild(E('style', { 'id': 'lc-flag-font' },
-		'@font-face { font-family: "Twemoji Country Flags"; font-display: swap; ' +
-		'unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F; ' +
-		'src: url("%s") format("woff2"); }\n'.format(L.resource('limcore/TwemojiCountryFlags.woff2')) +
-		'body, select, option, input, button { font-family: %s; }'.format(family)));
-}
+const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cp cr cu cv cw cx cy cz de dg dj dk dm do dz ec ee eg eh er es et eu fi fj fk fm fo fr ga gb gb-eng gb-sct gb-wls gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu ic id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pc pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um un us uy uz va vc ve vg vi vn vu wf ws xk xx ye yt za zm zw'.split(' '));
 
 return baseclass.extend({
+	/* One local sprite avoids an emoji font and hundreds of small files on router
+	 * flash. SVG use elements need the SVG namespace; LuCI's E() creates HTML nodes. */
+	renderNodeLabel(value) {
+		const text = String(value == null ? '' : value);
+		const children = [];
+		const flags = /[\u{1f1e6}-\u{1f1ff}]{2}|\u{1f3f4}[\u{e0061}-\u{e007a}]+\u{e007f}/gu;
+		let at = 0, match;
+		while ((match = flags.exec(text)) != null) {
+			children.push(text.slice(at, match.index));
+			const points = [...match[0]].map((c) => c.codePointAt(0));
+			let code = points.length === 2
+				? points.map((p) => String.fromCharCode(p - 0x1f1e6 + 97)).join('')
+				: points.slice(1, -1).map((p) => String.fromCharCode(p - 0xe0000)).join('');
+			if (/^gb(eng|sct|wls)$/.test(code)) code = 'gb-' + code.slice(2);
+			if (nodeFlagCodes.has(code)) {
+				const ns = 'http://www.w3.org/2000/svg';
+				const svg = document.createElementNS(ns, 'svg');
+				svg.setAttribute('class', 'lc-node-flag');
+				svg.setAttribute('viewBox', '0 0 512 512');
+				svg.setAttribute('role', 'img');
+				svg.setAttribute('aria-label', code.toUpperCase());
+				svg.setAttribute('style', 'display:inline-block;vertical-align:middle;width:1.1em;height:1.1em;max-width:none;margin-right:.15em');
+				const use = document.createElementNS(ns, 'use');
+				use.setAttribute('href', L.resource('limcore/flags/flags.svg') + '#' + code);
+				svg.appendChild(use);
+				children.push(svg);
+			} else children.push(match[0]);
+			at = flags.lastIndex;
+		}
+		children.push(text.slice(at));
+		return E('span', { 'class': 'lc-node-label' }, children);
+	},
+
 	dns_strategy: {
 		'': _('Default'),
 		'prefer_ipv4': _('Prefer IPv4'),

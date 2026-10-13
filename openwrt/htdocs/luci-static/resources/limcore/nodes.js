@@ -14,6 +14,7 @@
 'require baseclass';
 
 'require limcore';
+'require limcore.node-selection as nodeSelection';
 'require tools.widgets as widgets';
 
 const CORE_MGMT = '/usr/share/limcore/scripts/core_mgmt.uc';
@@ -1667,7 +1668,7 @@ function folderInput(belongs) {
 	]);
 }
 
-function addFolderBar(s, tabname, belongs) {
+function addFolderBar(s, tabname, belongs, onChange) {
 	const o = s.taboption(tabname, form.DummyValue, '_node_folders', _('Folders'));
 	o.cfgvalue = function() {
 		const bar = E('div', { 'class': 'lc-folders' });
@@ -1689,6 +1690,7 @@ function addFolderBar(s, tabname, belongs) {
 				} catch (e) {}
 				draw();
 				applyOwnFolder(document, belongs);
+				if (onChange) onChange();
 			};
 			const btn = (f, title) => E('button', {
 				'class': 'lc-folder' + ((ownFolder === f) ? ' on' : '') +
@@ -2972,16 +2974,23 @@ const NodesView = view.extend({
 			.map((u) => limcore.calcStringMD5(u.replace(/#.*$/, '')));
 		const ownNode = (section_id) => !liveSubs.includes(uci.get(data[0], section_id, 'grouphash'));
 		const shownOwn = (sid) => ownNode(sid) && (ownFolder == null || nodeFolder(sid) === ownFolder);
-		addFolderBar(s, 'node', ownNode);
+		addFolderBar(s, 'node', ownNode, () => selection.refresh());
 		addSweepButton(s, 'node', 'own', shownOwn);
 		addSpeedtestButton(s, 'node', 'own', shownOwn);
 		o = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
 		ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
 		ss.addremove = true;
 		ss.filter = ownNode;
+		const selection = nodeSelection.create({
+			map: m, visible: shownOwn, folder: () => ownFolder,
+			folders: () => ownFolders(ownNode), delay: runNodeSweep, speed: runSpeedtestSweep
+		});
 		ss.renderContents = function(/* ... */) {
 			const el = form.GridSection.prototype.renderContents.apply(this, arguments);
-			Promise.resolve(el).then((node) => applyOwnFolder(node, ownNode));
+			Promise.resolve(el).then((node) => {
+				applyOwnFolder(node, ownNode);
+				selection.attach(node);
+			});
 			return el;
 		};
 		/* Own nodes only: the folder option means nothing on a subscription's node, which

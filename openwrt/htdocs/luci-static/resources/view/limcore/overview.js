@@ -295,8 +295,8 @@ return view.extend({
 					 * main-out, which is no name to show anyone. */
 					const dpiName = { 'zapret-out': 'Zapret', 'byedpi-out': 'ByeDPI' }[mainNode];
 					const name = dpiName || (groupMain ? nodeLabel(mainNode) : tagLabel(activeTag));
-					activeEl.textContent = name +
-						((band === 'dead') ? ' — ' + _('timeout') : (band !== 'none') ? ' — ' + ret.delay + ' ms' : '');
+					dom.content(activeEl, limcore.renderNodeLabel(name +
+						((band === 'dead') ? ' — ' + _('timeout') : (band !== 'none') ? ' — ' + ret.delay + ' ms' : '')));
 					activeEl.style.color = limcore.delayColor(ret.delay);
 				}
 				/* In the pool the pick is either held on a node or left to URLTest. */
@@ -348,7 +348,7 @@ return view.extend({
 			const delay = E('span', { 'class': 'd' }, '');
 			const speed = E('div', { 'class': 's' }, '');
 			const tile = E('div', { 'class': 'lc-ov-node', 'title': label }, [
-				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, label), delay ]),
+				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), delay ]),
 				speed
 			]);
 			const row = { sid, delay, speed, tile };
@@ -432,7 +432,7 @@ return view.extend({
 				const picks = pickable.map((r) => {
 					const cb = E('input', { 'type': 'checkbox', 'checked': pool.includes(r.sid) ? '' : null });
 					checks[r.sid] = cb;
-					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', nodeLabel(r.sid) ]);
+					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', limcore.renderNodeLabel(nodeLabel(r.sid)) ]);
 				});
 				const setAll = (on) => (ev) => {
 					ev.preventDefault();
