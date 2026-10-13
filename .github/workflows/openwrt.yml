@@ -1,7 +1,7 @@
 # The OpenWrt app (openwrt/): builds the LuCI packages (.apk for OpenWrt 24.10+, .ipk, and
 # -legacy.ipk for 23.05) and signs the .apk files with the APK_SIGNING_KEY secret. The public
 # repo l-limon-l/LimCoreWRT holds only the release files (install.sh, update.json, packages/);
-# the publish job puts them there with tools/publish-openwrt-release.sh when PKG_VERSION changed.
+# the build runner publishes them with tools/publish-openwrt-release.sh when PKG_VERSION changed.
 name: OpenWrt
 
 on:
@@ -97,31 +97,21 @@ jobs:
           fakeroot bash build-ipk.sh ipk release legacy
           ls -l *.apk *.ipk
 
+      # A short-lived download for manual inspection. Publication below uses the local
+      # build output, so an exhausted Actions artifact quota cannot block a release.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LimCoreWRT-packages
+          retention-days: 1
           path: |
             openwrt/build/*.apk
             openwrt/build/*.ipk
             openwrt/build/LimCoreWRT.pub
           if-no-files-found: error
 
-  # A new PKG_VERSION goes to LimCoreWRT on its own: packages/, update.json (notes from
-  # openwrt/release-notes/ru.md and en.md, written with the bump), install.sh, README.
-  # The PUBLISH_KEY secret is a write deploy key of LimCoreWRT and of nothing else.
-  publish:
-    needs: packages
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: LimCoreWRT-packages
-          path: /tmp/packages
-
+      # Publish the exact packages just built and signed on this runner. PUBLISH_KEY
+      # is a write deploy key for LimCoreWRT only; it is exposed only to this step.
       - name: Publish a new version
         env:
           PUBLISH_KEY: ${{ secrets.PUBLISH_KEY }}
@@ -148,4 +138,4 @@ jobs:
 
           git -C /tmp/LimCoreWRT config user.name "l_limon_l"
           git -C /tmp/LimCoreWRT config user.email "l-limon-l@users.noreply.github.com"
-          bash tools/publish-openwrt-release.sh openwrt/release-notes/ru.md openwrt/release-notes/en.md /tmp/packages /tmp/LimCoreWRT
+          bash tools/publish-openwrt-release.sh openwrt/release-notes/ru.md openwrt/release-notes/en.md openwrt/build /tmp/LimCoreWRT
