@@ -1,2 +1,1 @@
-- Updated the app icon.
-- Replaced the LimCore Quick Settings icon with a smirking face.
+- Redrew the LimCore Quick Settings icon as the squinting "hmm" face with hands at the chin.
