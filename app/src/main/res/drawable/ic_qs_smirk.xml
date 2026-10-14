@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick Settings tints the alpha mask. Facial details are transparent cutouts,
+     so the expression remains legible in both active and inactive tile colors. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M22.4,12a10.4,10.4 0,1 1,-20.8 0a10.4,10.4 0,1 1,20.8 0Z
+            M5,7.1Q7.5,5.6 10.3,6L10.1,7.2Q7.7,6.8 5.5,8.1Z
+            M13.2,6.2Q16.2,5.8 18.7,7.1L18.2,8.2Q16,7 13.3,7.5Z
+            M4.7,9.3Q7.9,8.7 11.2,9.7Q10.2,13.4 7.2,12.3Q5.3,11.6 4.7,9.3Z
+            M6,9.9Q7.6,9.5 8.9,9.9Q8,10.8 9.1,11.7Q7,12.2 6,9.9Z
+            M12.6,9.9Q15.8,8.8 19.4,9.6Q18.9,12.7 16.1,12.8Q13.6,12.6 12.6,9.9Z
+            M14,10.5Q15.8,9.9 17.1,10.2Q16.4,11 17.1,11.8Q14.8,12 14,10.5Z
+            M6.9,15.3Q12.1,18.3 18.4,14.7L18.9,15.8Q12.1,20 6.2,16.4Z" />
+</vector>
