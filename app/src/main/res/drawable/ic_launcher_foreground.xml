@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon's shield with the tick cut out of it (the logo, docs/brand), in the
-     adaptive icon's 108 dp canvas; the monochrome layer is what Android 13+ tints to the theme. -->
+<!-- Core and orbit, inside the adaptive icon's central 66 dp safe zone.
+     The monochrome resource uses identical geometry for Android 13+ themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:translateX="30.6"
-        android:translateY="30.6"
-        android:scaleX="1.95"
-        android:scaleY="1.95">
+    <group android:rotation="-35" android:pivotX="54" android:pivotY="54">
         <path
-            android:fillColor="#FFE6E6E6"
-            android:fillType="evenOdd"
-            android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5z M7.7282,12.9718L10.2282,15.4718A0.95,0.95 0 0,0 11.5784,15.4651L16.5784,10.3651A0.95,0.95 0 0,0 15.2216,9.0349L10.8594,13.4498L9.0718,11.6282A0.95,0.95 0 0,0 7.7282,12.9718z" />
+            android:fillColor="#00000000"
+            android:strokeColor="#FFB7E36A"
+            android:strokeWidth="5.5"
+            android:strokeLineCap="round"
+            android:pathData="M78.25,45A28,18 0,1 0,78.25 63" />
+        <path
+            android:fillColor="#FFB7E36A"
+            android:pathData="M85.25,54a3.25,3.25 0,1 1,-6.5 0a3.25,3.25 0,1 1,6.5 0" />
     </group>
+    <path
+        android:fillColor="#FFF2F4EE"
+        android:pathData="M63,54a9,9 0,1 1,-18 0a9,9 0,1 1,18 0" />
 </vector>
