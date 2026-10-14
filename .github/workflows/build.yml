@@ -65,13 +65,17 @@ jobs:
         run: go vet ./... && go test ./...
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: apk-debug
+          retention-days: 1
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: failure()
+        continue-on-error: true
         with:
           name: reports
+          retention-days: 1
           path: app/build/reports/

@@ -1,0 +1,2 @@
+- Updated the app icon.
+- Replaced the LimCore Quick Settings icon with a smirking face.
