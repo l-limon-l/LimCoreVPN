@@ -43,9 +43,12 @@ jobs:
       - name: Build release APKs
         run: ./gradlew assembleRelease
 
+      # Publication uses the APKs on this runner; the optional archive must not block it.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: apk-release
+          retention-days: 1
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
