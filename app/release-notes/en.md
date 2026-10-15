@@ -1,2 +1,2 @@
-- New "Meme settings": 🤔 instead of the orb in delay tests and the "hmm" face on the Quick Settings tile.
-- The tile shows the shield again by default.
+- The previous app icon and the shield in the notification are back.
+- 🤔 in the meme settings spins more smoothly.
