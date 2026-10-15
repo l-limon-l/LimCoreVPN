@@ -1,2 +1,1 @@
-- Fixed network packets ending up in the Xray log after reconnecting.
-- Lower CPU use: with the screen off the app updates traffic and the notification less often; the Xray log level is warning by default.
+- The notification icon is the new LimCore logo.
