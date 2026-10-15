@@ -32,6 +32,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.limcore.vpn.app
+import com.limcore.vpn.R
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
@@ -77,6 +86,12 @@ fun ThinkingOrb(
 }
 
 const val ORB_PERIOD_MS = 4800
+
+// The thinking emoji of the meme settings: a GIF's 20 frames (1 s) in a 5 × 4 sheet,
+// res/drawable-nodpi/meme_think.webp, its black background cut out.
+private const val MEME_FRAMES = 20
+private const val MEME_COLUMNS = 5
+private const val MEME_PERIOD_MS = 1000
 
 /** Geometry of [ThinkingOrb], kept free of Android so it can be tested. */
 object OrbMath {
@@ -165,6 +180,8 @@ fun OrbMorph(
     dots: Int = 72,
     dotScale: Float = 2f,
     color: Color = LocalContentColor.current,
+    /** Meme settings: the thinking emoji (a GIF's frames) spins instead of the orb. */
+    face: Boolean = LocalContext.current.app.settings.memePingFace.state.collectAsStateWithLifecycle().value,
 ) {
     val m by animateFloatAsState(
         if (active) 1f else 0f,
@@ -173,7 +190,7 @@ fun OrbMorph(
     )
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         if (active || m > 0f) {
-            OrbMorphCanvas(m, icon, iconFraction, dots, dotScale, color)
+            OrbMorphCanvas(m, icon, iconFraction, dots, dotScale, color, face)
         } else if (icon != null) {
             Icon(icon, null, Modifier.size(size * iconFraction), tint = color)
         }
@@ -181,8 +198,15 @@ fun OrbMorph(
 }
 
 @Composable
-private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, dots: Int, dotScale: Float, color: Color) {
+private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, dots: Int, dotScale: Float, color: Color, face: Boolean) {
     val base = remember(dots) { OrbMath.sphere(dots) }
+    val sprite = if (face) ImageBitmap.imageResource(R.drawable.meme_think) else null
+    val frame by rememberInfiniteTransition(label = "memeFrames").animateFloat(
+        initialValue = 0f,
+        targetValue = MEME_FRAMES.toFloat(),
+        animationSpec = infiniteRepeatable(tween(MEME_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "frame",
+    )
     val targets = remember(icon, dots) { icon?.let { OrbMath.iconTargets(strokesOf(it), base) } }
     val phase by rememberInfiniteTransition(label = "orbMorphSpin").animateFloat(
         initialValue = 0f,
@@ -214,6 +238,25 @@ private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, do
                     )
                 }
             }
+        }
+        if (sprite != null) {
+            // The emoji grows in as the icon fades and spins at the GIF's own pace.
+            val k = (m.coerceIn(0f, 1f) * (2 - m.coerceIn(0f, 1f)))
+            val cell = sprite.width / MEME_COLUMNS
+            val index = frame.toInt().coerceIn(0, MEME_FRAMES - 1)
+            val drawn = (side * k).toInt()
+            if (drawn > 0) {
+                drawImage(
+                    sprite,
+                    srcOffset = IntOffset((index % MEME_COLUMNS) * cell, (index / MEME_COLUMNS) * cell),
+                    srcSize = IntSize(cell, cell),
+                    dstOffset = IntOffset((center.x - drawn / 2f).toInt(), (center.y - drawn / 2f).toInt()),
+                    dstSize = IntSize(drawn, drawn),
+                    alpha = k,
+                    filterQuality = FilterQuality.Medium,
+                )
+            }
+            return@Canvas
         }
         val frame = OrbMath.frame(base, phase)
         for (dot in frame) {

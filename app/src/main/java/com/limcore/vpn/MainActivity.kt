@@ -78,6 +78,8 @@ import com.limcore.vpn.ui.settings.FaqScreen
 import com.limcore.vpn.ui.settings.StatisticsScreen
 import com.limcore.vpn.ui.settings.InboundsScreen
 import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
+import com.limcore.vpn.ui.settings.MemeSettingsScreen
+import com.limcore.vpn.vpn.VpnTileService
 import com.limcore.vpn.ui.settings.LanguageScreen
 import com.limcore.vpn.ui.settings.LogsScreen
 import com.limcore.vpn.ui.settings.PerAppScreen
@@ -319,6 +321,7 @@ class MainActivity : ComponentActivity() {
         when (route) {
             SettingsRoute.LANGUAGE -> LanguageScreen(settings, onBack) { recreate() }
             SettingsRoute.INTERFACE -> InterfaceSettingsScreen(settings, onBack)
+            SettingsRoute.MEME -> MemeSettingsScreen(settings, onBack) { VpnTileService.refresh(this) }
             SettingsRoute.COLORS -> ColorsScreen(settings, onBack) { toast(it) }
             SettingsRoute.PER_APP -> PerAppScreen(settings, app.russianApps, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)

@@ -57,6 +57,11 @@
     <string name="interface_settings">Interface settings</string>
     <string name="speed_in_notification">Show speed</string>
     <string name="speed_in_notification_hint">Speed in the notification and its icon.</string>
+    <string name="meme_settings">Meme settings</string>
+    <string name="meme_ping_face">🤔 in delay tests</string>
+    <string name="meme_ping_face_hint">While delays are measured the thinking emoji spins instead of the orb.</string>
+    <string name="meme_tile_face">"Hmm" face on the Quick Settings tile</string>
+    <string name="meme_tile_face_hint">Off: the tile shows the shield.</string>
     <string name="font_size">Font size</string>
     <string name="font_small">Small</string>
     <string name="font_normal">Normal</string>

@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.limcore.vpn.ui.OrbMorph
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -223,6 +225,30 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
                 Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** Settings → Meme settings: the "hmm" face in delay tests and on the Quick Settings tile. */
+@Composable
+fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged: () -> Unit) {
+    val pingFace by settings.memePingFace.state.collectAsStateWithLifecycle()
+    val tileFace by settings.memeTileFace.state.collectAsStateWithLifecycle()
+    SettingsPage(stringResource(R.string.meme_settings), onBack) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            OrbMorph(active = true, icon = null, size = 96.dp, dots = 120, dotScale = 1.6f, face = pingFace)
+        }
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.meme_ping_face), pingFace) { settings.memePingFace.set(it) }
+        }
+        HintText(stringResource(R.string.meme_ping_face_hint))
+        Spacer(Modifier.height(16.dp))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.meme_tile_face), tileFace) {
+                settings.memeTileFace.set(it)
+                onTileChanged()
+            }
+        }
+        HintText(stringResource(R.string.meme_tile_face_hint))
     }
 }
 
