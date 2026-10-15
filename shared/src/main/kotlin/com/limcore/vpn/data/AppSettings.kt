@@ -125,6 +125,12 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** Show current speed in the VPN notification. */
     val speedInNotification = boolPref("speed_in_notification", false)
 
+    // Meme settings (Android): the thinking emoji instead of the orb, the "hmm" face instead of the shield.
+    /** Delay tests show the thinking emoji (a GIF) instead of the orb. */
+    val memePingFace = boolPref("meme_ping_face", false)
+    /** The Quick Settings tile shows the "hmm" face instead of the shield. */
+    val memeTileFace = boolPref("meme_tile_face", false)
+
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.
      * false (default, like Happ): hev-socks5-tunnel feeds Xray's local SOCKS inbound.

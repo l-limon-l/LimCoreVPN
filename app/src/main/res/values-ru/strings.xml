@@ -59,6 +59,11 @@
     <string name="interface_settings">Настройки интерфейса</string>
     <string name="speed_in_notification">Отображение скорости</string>
     <string name="speed_in_notification_hint">Скорость в уведомлении и в значке.</string>
+    <string name="meme_settings">Мем-настройки</string>
+    <string name="meme_ping_face">🤔 при проверке задержки</string>
+    <string name="meme_ping_face_hint">Пока идёт замер, вместо шара крутится задумчивый смайлик.</string>
+    <string name="meme_tile_face">Лицо «хмм» на плитке быстрых настроек</string>
+    <string name="meme_tile_face_hint">Выключено: на плитке щит.</string>
     <string name="font_size">Размер шрифта</string>
     <string name="font_small">Маленький</string>
     <string name="font_normal">Нормальный</string>

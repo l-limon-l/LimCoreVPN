@@ -12,6 +12,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
+import com.limcore.vpn.app
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,7 +60,8 @@ class VpnTileService : TileService() {
     private fun update(status: VpnStatus) {
         val tile = qsTile ?: return
         // Refresh already-added tiles too: System UI can retain the previous icon on upgrade.
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_qs_smirk)
+        val face = app.settings.memeTileFace.value
+        tile.icon = Icon.createWithResource(this, if (face) R.drawable.ic_qs_smirk else R.drawable.ic_qs_shield)
         tile.state = when (status.state) {
             VpnState.CONNECTED -> Tile.STATE_ACTIVE
             VpnState.CONNECTING -> Tile.STATE_ACTIVE
