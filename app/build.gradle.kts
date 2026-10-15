@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to github.com/l-limon-l/LimCore-Android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 22
-        versionName = "2.1.6"
+        versionCode = 23
+        versionName = "2.1.7"
 
         externalNativeBuild {
             ndkBuild {

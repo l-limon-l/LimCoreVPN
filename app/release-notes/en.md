@@ -1,1 +1,2 @@
-- Redrew the LimCore Quick Settings icon as the squinting "hmm" face with hands at the chin.
+- Fixed network packets ending up in the Xray log after reconnecting.
+- Lower CPU use: with the screen off the app updates traffic and the notification less often; the Xray log level is warning by default.
