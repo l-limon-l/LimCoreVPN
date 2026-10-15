@@ -1,1 +1,2 @@
-- The notification icon is the new LimCore logo.
+- New "Meme settings": 🤔 instead of the orb in delay tests and the "hmm" face on the Quick Settings tile.
+- The tile shows the shield again by default.
