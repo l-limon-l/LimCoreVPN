@@ -12,6 +12,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.os.SystemClock
 import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
@@ -248,22 +249,37 @@ class LimVpnService : VpnService() {
         trafficJob = scope.launch {
             var lastUp = Libcore.uplinkTotal()
             var lastDown = Libcore.downlinkTotal()
+            var lastTick = SystemClock.elapsedRealtime()
+            var lastFlush = lastTick
             var ticks = 0
+            val power = getSystemService(PowerManager::class.java)
             while (isActive) {
-                delay(1000)
-                if (++ticks % 30 == 0) {
+                // With the screen off nobody sees the speed: wake up rarely and leave the
+                // notification alone (redrawing it every second kept the CPU busy).
+                val screenOn = power?.isInteractive != false
+                delay(if (screenOn) 1000 else 10_000)
+                ticks++
+                val now = SystemClock.elapsedRealtime()
+                val seconds = ((now - lastTick) / 1000.0).coerceAtLeast(1.0)
+                lastTick = now
+                if (now - lastFlush >= 30_000) {
+                    lastFlush = now
                     AppLog.capXrayLogs()
                     app.stats.flush()
                 }
                 val up = Libcore.uplinkTotal()
                 val down = Libcore.downlinkTotal()
-                val traffic = Traffic(download = down - lastDown, upload = up - lastUp)
+                app.stats.add(up - lastUp, down - lastDown)
+                val traffic = Traffic(
+                    download = ((down - lastDown) / seconds).toLong(),
+                    upload = ((up - lastUp) / seconds).toLong(),
+                )
                 lastUp = up
                 lastDown = down
                 VpnController.traffic.value = traffic
                 VpnController.session.value = TrafficAmount(upload = up, download = down)
                 VpnController.direct.value = directTags.sumOf { Libcore.outboundTotal(it) }
-                app.stats.add(traffic.upload, traffic.download)
+                if (!screenOn && ticks > 1) continue
                 if (app.settings.speedInNotification.value) {
                     notificationManager.notify(
                         NOTIFICATION_ID,
