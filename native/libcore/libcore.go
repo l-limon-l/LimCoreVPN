@@ -40,11 +40,14 @@ type connection struct {
 	xray     *core.Instance
 	stats    trafficStats
 	failover *failover
+	tunFd    int32 // the core's own copy of the VPN descriptor, or ≤ 0
 }
 
 func (s *connection) close() error {
 	s.failover.stop()
-	return s.xray.Close()
+	err := s.xray.Close()
+	retireTunFd(s.tunFd)
+	return err
 }
 
 // Start starts Xray with configJSON, replacing a running instance.
@@ -56,11 +59,16 @@ func Start(configJSON string, tunFd int32) error {
 		_ = current.close()
 		current = nil
 	}
-	inst, err := startXray(configJSON, tunFd)
+	fd, err := dupTunFd(tunFd)
 	if err != nil {
 		return err
 	}
-	s := &connection{xray: inst, failover: startFailover(inst, configJSON)}
+	inst, err := startXray(configJSON, fd)
+	if err != nil {
+		retireTunFd(fd)
+		return err
+	}
+	s := &connection{xray: inst, failover: startFailover(inst, configJSON), tunFd: fd}
 	s.stats.bind(inst)
 	current = s
 	return nil
