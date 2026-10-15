@@ -87,11 +87,11 @@ fun ThinkingOrb(
 
 const val ORB_PERIOD_MS = 4800
 
-// The thinking emoji of the meme settings: a GIF's 20 frames (1 s) in a 5 × 4 sheet,
-// res/drawable-nodpi/meme_think.webp, its black background cut out.
-private const val MEME_FRAMES = 20
-private const val MEME_COLUMNS = 5
-private const val MEME_PERIOD_MS = 1000
+// The thinking emoji of the meme settings: 30 frames (1.2 s, 25 fps, with alpha) in a
+// 6 × 5 sheet of 192 px cells, res/drawable-nodpi/meme_think.webp.
+private const val MEME_FRAMES = 30
+private const val MEME_COLUMNS = 6
+private const val MEME_PERIOD_MS = 1200
 
 /** Geometry of [ThinkingOrb], kept free of Android so it can be tested. */
 object OrbMath {
