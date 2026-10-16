@@ -13,6 +13,9 @@ on:
       - '.github/workflows/linux.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -67,6 +70,7 @@ jobs:
         run: linux/package.sh
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LimCore-AppImage
           path: linux/build/LimCore-*.AppImage
@@ -77,6 +81,7 @@ jobs:
         run: linux/packages.sh
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LimCore-packages
           path: |
@@ -93,10 +98,21 @@ jobs:
         run: corepack enable && decky/build.sh
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LimCore-decky
           path: decky/out/LimCore-decky.zip
           if-no-files-found: error
+
+      # The same files as the "test-build-linux" pre-release of this private repository (release files
+      # don't count against the Actions storage quota); tools/publish-linux-release.sh can take them from there.
+      - name: Build release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-build-linux --yes --cleanup-tag || true
+          gh release create test-build-linux linux/build/LimCore-*.AppImage linux/build/LimCore-*.deb linux/build/LimCore-*.rpm             decky/out/LimCore-decky.zip --prerelease --target "$GITHUB_SHA" --title "Linux build (${GITHUB_REF_NAME})"             --notes "Built from ${GITHUB_SHA}. Not a release."
 
       - uses: actions/upload-artifact@v4
         if: failure()

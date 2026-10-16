@@ -4,13 +4,17 @@
 # windows/CMakeLists.txt (project(LimCore VERSION ...)) first. Needs what windows\package.ps1
 # needs (MSVC, Qt 6.8, Go; see CLAUDE.md). Run from Git Bash.
 #
-#   tools/publish-desktop-release.sh <notes-ru.md> <notes-en.md> [path to the LimCore-Desktop clone]
+#   tools/publish-desktop-release.sh <notes-ru.md> <notes-en.md> [path to the LimCore-Desktop clone] [installer]
+#
+# With [installer] (e.g. the one CI built for this commit: gh release download test-build) nothing is
+# built here, so no MSVC/Qt/Go is needed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NOTES_RU="$1"
 NOTES_EN="$2"
 REPO="${3:-$ROOT/../LimCore-Desktop}"
+PREBUILT="${4:-}"
 
 [ -d "$REPO/.git" ] || git clone https://github.com/l-limon-l/LimCore-Desktop "$REPO"
 # A brand-new repository has no main branch yet.
@@ -24,8 +28,12 @@ done
 [ -n "$PYTHON" ] || { echo "Python 3 not found" >&2; exit 1; }
 
 VERSION=$(grep -m1 -o 'project(LimCore VERSION [0-9.]*' "$ROOT/windows/CMakeLists.txt" | awk '{print $3}')
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/windows/package.ps1")"
-EXE="$ROOT/windows/build/installer/LimCore-Setup-$VERSION.exe"
+if [ -n "$PREBUILT" ]; then
+    EXE="$PREBUILT"
+else
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/windows/package.ps1")"
+    EXE="$ROOT/windows/build/installer/LimCore-Setup-$VERSION.exe"
+fi
 [ -f "$EXE" ] || { echo "no installer at $EXE" >&2; exit 1; }
 
 # One installer under a fixed name: update.json points at it, older ones stay in git history.

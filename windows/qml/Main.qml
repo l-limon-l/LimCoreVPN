@@ -82,6 +82,12 @@ ApplicationWindow {
         property: "tooltip"
         value: App.connection.state === 2 /* Connected */ ? "LimCore — " + App.connection.profileName : "LimCore"
     }
+    // The tray's shield turns green while connected.
+    Binding {
+        target: Tray
+        property: "connected"
+        value: App.connection.state === 2 /* Connected */
+    }
 
     onClosing: (close) => {
         // Closing hides the window to the tray unless that's turned off. Game Mode has no

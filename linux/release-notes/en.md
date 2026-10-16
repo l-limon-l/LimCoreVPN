@@ -1,0 +1,7 @@
+- TUN provider choice, as in Happ: Xray TUN, Sing-box or tun2proxy, in the mode menu on the main screen and in the advanced settings. A subscription provider can set it (tun-type, tun-mode).
+- AntiFilter (byedpi): DPI bypass in front of the server connection, in the main settings next to fragmentation (system proxy mode for now).
+- QR codes from pictures: the "QR code" type in the add window, and the Paste buttons take a screenshot with a QR code.
+- A warning when the computer's date and time are wrong, which keeps VMess and REALITY servers from connecting.
+- Ctrl + mouse wheel changes the interface scale.
+- The tray icon is a shield: green while connected, white otherwise.
+- Subscription providers can set the connection mode (tun-enable, proxy-enable) and the Linux app list (per-app-proxy-mode-linux, per-app-proxy-list-linux-add/-set).
