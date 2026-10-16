@@ -12,6 +12,9 @@ on:
         description: Release notes (en)
         required: true
 
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -48,6 +51,16 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             unzip -l app/build/outputs/apk/release/app-universal-release.apk | grep -q "lib/$abi/libbyedpi.so" || { echo "libbyedpi.so missing for $abi"; exit 1; }
           done
+
+      # Without PUBLISH_TOKEN the APKs are published by hand (tools/publish-release.sh with
+      # APK_DIR): they wait in the "android-release" pre-release of this private repository
+      # (release files don't count against the Actions storage quota).
+      - name: Release APKs pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-release --yes --cleanup-tag || true
+          gh release create android-release app/build/outputs/apk/release/*.apk --prerelease --target "$GITHUB_SHA"             --title "Android release APKs" --notes "Built from ${GITHUB_SHA}. Published with tools/publish-release.sh."
 
       # Publication uses the APKs on this runner; the optional archive must not block it.
       - uses: actions/upload-artifact@v4
