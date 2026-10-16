@@ -9,6 +9,9 @@ Rectangle {
     readonly property string mode: App.settings.desktop_tunnel_mode
     readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
     readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
+    readonly property string provider: App.settings.desktop_tun_provider || "XRAY"
+    readonly property var providers: [["XRAY", "Xray TUN"], ["SINGBOX", "Sing-box"], ["TUN2PROXY", "tun2proxy"]]
+    function providerName(p) { return p === "SINGBOX" ? "Sing-box" : p === "TUN2PROXY" ? "tun2proxy" : "Xray TUN" }
 
     implicitHeight: Theme.controlHeight
     radius: Theme.controlRadius
@@ -35,7 +38,7 @@ Rectangle {
         // Happ: "TUN" stands out, the provider follows it.
         LText {
             visible: box.mode === "TUN"
-            text: " - Xray TUN"
+            text: " - " + box.providerName(box.provider)
             color: Theme.inkMuted
         }
     }
@@ -72,12 +75,22 @@ Rectangle {
             text: "TUN"
             font.weight: Font.Bold
         }
-        MenuEntry {
-            text: "Xray TUN"
-            selected: box.usesTun
-            onTriggered: {
-                menu.close()
-                App.setTunnelMode(!box.usesTun, box.setsProxy)
+        // Happ's TUN providers: picking the one in use turns the TUN off, another one switches to it (and the TUN on).
+        Repeater {
+            model: box.providers
+            MenuEntry {
+                required property var modelData
+                text: modelData[1]
+                selected: box.usesTun && box.provider === modelData[0]
+                onTriggered: {
+                    menu.close()
+                    if (box.usesTun && box.provider === modelData[0]) {
+                        App.setTunnelMode(false, box.setsProxy)
+                    } else {
+                        App.settings.desktop_tun_provider = modelData[0]
+                        if (!box.usesTun) App.setTunnelMode(true, box.setsProxy)
+                    }
+                }
             }
         }
         MenuEntry {

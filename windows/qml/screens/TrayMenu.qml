@@ -27,6 +27,8 @@ Window {
     readonly property string mode: App.settings.desktop_tunnel_mode
     readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
     readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
+    readonly property string providerName: App.settings.desktop_tun_provider === "SINGBOX" ? "Sing-box"
+                                         : App.settings.desktop_tun_provider === "TUN2PROXY" ? "tun2proxy" : "Xray TUN"
     property var groups: []
     property var servers: []
     /** The subscription whose servers are shown; empty on the first level. */
@@ -177,7 +179,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     font.pixelSize: 11
                     color: Theme.inkMuted
-                    text: ({ TUN: "TUN - Xray TUN", MIXED: Theme.tr("Смешанный", "Mixed"), SYSTEM_PROXY: Theme.tr("Прокси", "Proxy") })[menu.mode]
+                    text: ({ TUN: "TUN - " + menu.providerName, MIXED: Theme.tr("Смешанный", "Mixed"), SYSTEM_PROXY: Theme.tr("Прокси", "Proxy") })[menu.mode]
                           || Theme.tr("Только локальный прокси", "Local proxy only")
                 }
             }
@@ -300,7 +302,7 @@ Window {
                         anchors.margins: 3
                         spacing: 3
                         Repeater {
-                            model: [[Theme.tr("Прокси", "Proxy"), "proxy"], ["Xray TUN", "tun"]]
+                            model: [[Theme.tr("Прокси", "Proxy"), "proxy"], [menu.providerName, "tun"]]
                             Rectangle {
                                 required property var modelData
                                 readonly property bool on: modelData[1] === "proxy" ? menu.setsProxy : menu.usesTun
