@@ -40,6 +40,24 @@ QString withPerApp(const QString &configJson, const QString &mode, const QString
 /** The tun inbound without its IPv6 address and route, for a Linux system with IPv6 turned off. */
 QString withoutTunIpv6(const QString &configJson);
 
+/** A TUN another program makes (Happ's tun-type): the options the core hands to it. */
+struct TunProvider {
+    QString provider;  // singbox | tun2proxy
+    QString stack;     // system | gvisor | mixed
+    int mtu = 1500;
+    QString dns;
+    QString excludedRoutes;
+    QString perAppMode;  // sing-box only
+    QStringList perAppApps;
+};
+inline const QString TunProviderKey = QStringLiteral("limcoreTun");
+/**
+ * A config whose SOCKS inbound "tun-in" the core puts behind sing-box or tun2proxy
+ * (cmd/limcore-core/tunprovider.go): limcoreTun carries the tunnel's options; IPv6 is routed in
+ * and, with [ipv4Only], dropped by Xray as with its own TUN.
+ */
+QString withTunProvider(const QString &configJson, const TunProvider &tun, bool ipv4Only);
+
 }  // namespace DesktopConfig
 
 /**

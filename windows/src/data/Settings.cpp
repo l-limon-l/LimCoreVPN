@@ -55,6 +55,9 @@ QVariantMap defaults()
         {QStringLiteral("desktop_bypass_local"), true},
         {QStringLiteral("desktop_proxy_exceptions"), QString()},
         {QStringLiteral("desktop_tun_dns"), true},
+        // Who makes the TUN: Xray itself (XRAY), or SINGBOX / TUN2PROXY in front of Xray; sing-box's stack.
+        {QStringLiteral("desktop_tun_provider"), QStringLiteral("XRAY")},
+        {QStringLiteral("desktop_tun_stack"), QStringLiteral("SYSTEM")},
         {QStringLiteral("local_dns"), false},
         {QStringLiteral("local_dns_port"), 10853},
         {QStringLiteral("dns_from_json"), false},

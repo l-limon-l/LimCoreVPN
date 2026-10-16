@@ -159,6 +159,9 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
         const bool useTun = tun.value_or(false), useProxy = proxy.value_or(false);
         if (useTun || useProxy) update("desktop_tunnel_mode", QVariant(useTun && useProxy ? QStringLiteral("MIXED") : useTun ? QStringLiteral("TUN") : QStringLiteral("SYSTEM_PROXY")), true);
     }
+    // Happ desktop's tun-type ("default" is Happ's own TUN: Xray's here) and tun-mode (sing-box's stack).
+    update("desktop_tun_provider", choice("tun-type", {{"default", "XRAY"}, {"xray", "XRAY"}, {"singbox", "SINGBOX"}, {"tun2proxy", "TUN2PROXY"}}), true);
+    update("desktop_tun_stack", choice("tun-mode", {{"system", "SYSTEM"}, {"gvisor", "GVISOR"}, {"mixed", "MIXED"}}), true);
     auto split = [](const QString &v, const QString &separators) {
         QStringList r;
         QString current;

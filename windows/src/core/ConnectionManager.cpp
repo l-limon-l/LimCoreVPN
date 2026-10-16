@@ -15,6 +15,8 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QSet>
+#include <QTcpServer>
+#include <QUuid>
 
 namespace limcore {
 
@@ -119,6 +121,31 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
         inbounds << inbound;
     }
     config.insert(QStringLiteral("inbounds"), inbounds);
+    if (ipv4Only) config = withIpv6Blocked(config);
+    return compact(config);
+}
+
+QString withTunProvider(const QString &configJson, const TunProvider &tun, bool ipv4Only)
+{
+    QJsonObject config = parse(configJson);
+    QJsonArray excluded;
+    for (const QString &line : tun.excludedRoutes.split(QLatin1Char('\n')))
+        if (auto cidr = Cidr::parse(line.trimmed())) excluded << cidr->toString();
+    QStringList apps;
+    for (const QString &app : tun.perAppApps)
+        if (!app.trimmed().isEmpty()) apps << app.trimmed();
+    QJsonObject options{
+        {QStringLiteral("provider"), tun.provider},
+        {QStringLiteral("stack"), tun.stack},
+        {QStringLiteral("name"), TunName},
+        {QStringLiteral("address"), QJsonArray{TunAddress4, TunAddress6}},
+        {QStringLiteral("mtu"), tun.mtu},
+        {QStringLiteral("dns"), tun.dns},
+        {QStringLiteral("excluded"), excluded},
+    };
+    if (tun.provider == QLatin1String("singbox") && !apps.isEmpty())
+        options.insert(QStringLiteral("perApp"), QJsonObject{{QStringLiteral("mode"), tun.perAppMode}, {QStringLiteral("apps"), QJsonArray::fromStringList(apps)}});
+    config.insert(TunProviderKey, options);
     if (ipv4Only) config = withIpv6Blocked(config);
     return compact(config);
 }
@@ -439,7 +466,19 @@ QString ConnectionManager::tunDnsServer() const
 
 QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
 {
-    const LocalInbound inbound = mode.usesTun() ? LocalInbound::tun() : m_options.proxyModeInbound(&profile);
+    // TUN by another program (sing-box, tun2proxy): Xray takes its traffic on a loopback SOCKS
+    // inbound with a one-time account, as the Android app does behind hev.
+    const QString provider = m_settings.text(QStringLiteral("desktop_tun_provider"));
+    const bool external = mode.usesTun() && (provider == QLatin1String("SINGBOX") || provider == QLatin1String("TUN2PROXY"));
+    LocalInbound inbound = mode.usesTun() ? LocalInbound::tun() : m_options.proxyModeInbound(&profile);
+    if (external) {
+        QTcpServer probe;
+        probe.listen(QHostAddress::LocalHost, 0);
+        const int port = probe.serverPort();
+        probe.close();
+        auto token = [] { return QUuid::createUuid().toString(QUuid::Id128).left(16); };
+        inbound = LocalInbound::socks(port, token(), token());
+    }
     ConfigTweaks tweaks = m_options.configTweaks(&profile);
     if (mode.setsSystemProxy()) {
         // WinINet can't authenticate to a proxy: while the system proxy is on, the HTTP inbound
@@ -450,7 +489,21 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     }
     QString config = XrayConfigBuilder::applyTweaks(XrayConfigBuilder::build(profile, inbound), tweaks);
     const QString ipMode = m_settings.text(QStringLiteral("ip_mode"));
-    if (mode.usesTun()) {
+    if (external) {
+        const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
+        DesktopConfig::TunProvider tun;
+        tun.provider = provider == QLatin1String("SINGBOX") ? QStringLiteral("singbox") : QStringLiteral("tun2proxy");
+        tun.stack = m_settings.text(QStringLiteral("desktop_tun_stack")).toLower();
+        tun.mtu = mtu > 0 ? mtu : XrayConfigBuilder::TunMtu;
+        tun.dns = tunDnsServer();
+        tun.excludedRoutes = m_settings.text(QStringLiteral("excluded_routes"));
+        // Behind a TUN of its own Xray sees one SOCKS client, not the apps: sing-box picks them by process.
+        tun.perAppMode = m_settings.text(QStringLiteral("per_app_mode"));
+        tun.perAppApps = m_settings.list(QStringLiteral("per_app_packages"));
+        if (tun.provider == QLatin1String("tun2proxy") && tun.perAppMode != QLatin1String("OFF") && !tun.perAppApps.isEmpty())
+            AppLog::i(QStringLiteral("per-app proxy isn't available with tun2proxy; choose sing-box or Xray TUN"), AppLog::Tag::Tun);
+        config = DesktopConfig::withTunProvider(config, tun, ipMode == QLatin1String("IPV4"));
+    } else if (mode.usesTun()) {
         const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
         config = DesktopConfig::withWindowsTun(config, mtu > 0 ? mtu : XrayConfigBuilder::TunMtu,
                                                m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer() : QString(),
@@ -460,7 +513,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     if (mode.usesTun() && !ipv6Enabled()) config = DesktopConfig::withoutTunIpv6(config);
 #endif
     if (ipMode == QLatin1String("IPV6")) config = XrayConfigBuilder::preferIpv6(config);
-    config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
+    if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
     const QString logs = AppPaths::logsDir();
     return XrayConfigBuilder::withLogs(config, logs + QStringLiteral("/xray-error.log"), logs + QStringLiteral("/xray-access.log"),
                                        m_settings.text(QStringLiteral("core_log_level")));

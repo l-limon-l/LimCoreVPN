@@ -148,7 +148,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         // Routing profiles reconnect on their own, only when the active one changes.
         static const QSet<QString> restartKeys{
             QStringLiteral("desktop_tunnel_mode"), QStringLiteral("desktop_bypass_local"), QStringLiteral("desktop_proxy_exceptions"),
-            QStringLiteral("desktop_tun_dns"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
+            QStringLiteral("desktop_tun_dns"), QStringLiteral("desktop_tun_provider"), QStringLiteral("desktop_tun_stack"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
             QStringLiteral("sniffing"), QStringLiteral("resolve_server"), QStringLiteral("resolve_dns_domain"), QStringLiteral("resolve_dns_ip"),
             QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("ip_mode"),
             QStringLiteral("vpn_mtu"), QStringLiteral("vpn_dns"), QStringLiteral("excluded_routes"), QStringLiteral("local_proxy"),

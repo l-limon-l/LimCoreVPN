@@ -352,6 +352,44 @@ private slots:
         QCOMPARE(Settings(file).text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("SYSTEM_PROXY"));
     }
 
+    void tunProviderOptionsGoToTheCore()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("SINGBOX"));
+        setup.settings->set(QStringLiteral("desktop_tun_stack"), QStringLiteral("GVISOR"));
+        setup.settings->set(QStringLiteral("excluded_routes"), QStringLiteral("10.0.0.0/8\nnot a route\n192.168.1.0/24"));
+        setup.settings->set(QStringLiteral("per_app_mode"), QStringLiteral("BYPASS"));
+        setup.settings->set(QStringLiteral("per_app_packages"), QStringList{QStringLiteral("game.exe")});
+        setup.settings->set(QStringLiteral("ip_mode"), QStringLiteral("IPV4"));
+        const auto config = setup.build(TunnelMode::Tun);
+        // Xray listens on a loopback SOCKS inbound with an account; no tun inbound of its own.
+        const auto in = single(inbounds(config), QStringLiteral("tag"), QStringLiteral("tun-in"));
+        QCOMPARE(s(in[QStringLiteral("protocol")]), QStringLiteral("socks"));
+        QCOMPARE(s(in[QStringLiteral("listen")]), QStringLiteral("127.0.0.1"));
+        QVERIFY(in[QStringLiteral("port")].toInt() > 0);
+        QCOMPARE(arr(obj(in[QStringLiteral("settings")])[QStringLiteral("accounts")]).size(), 1);
+        const auto options = obj(config[DesktopConfig::TunProviderKey]);
+        QCOMPARE(s(options[QStringLiteral("provider")]), QStringLiteral("singbox"));
+        QCOMPARE(s(options[QStringLiteral("stack")]), QStringLiteral("gvisor"));
+        QCOMPARE(s(options[QStringLiteral("name")]), DesktopConfig::TunName);
+        QCOMPARE(arr(options[QStringLiteral("excluded")]).size(), 2);
+        QCOMPARE(strings(obj(options[QStringLiteral("perApp")])[QStringLiteral("apps")]), QStringList{QStringLiteral("game.exe")});
+        // Per-app goes to sing-box, not to Xray's process rules (Xray sees one SOCKS client).
+        for (const auto &r : rules(config)) QVERIFY(!r.contains(QStringLiteral("process")));
+        // IPv4 only: Xray drops what the provider routes in over IPv6.
+        QVERIFY(hasOutbound(config, DesktopConfig::Block6Tag));
+
+        setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("TUN2PROXY"));
+        const auto t2p = obj(setup.build(TunnelMode::Tun)[DesktopConfig::TunProviderKey]);
+        QCOMPARE(s(t2p[QStringLiteral("provider")]), QStringLiteral("tun2proxy"));
+        QVERIFY(!t2p.contains(QStringLiteral("perApp")));
+
+        setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("XRAY"));
+        const auto own = setup.build(TunnelMode::Tun);
+        QVERIFY(!own.contains(DesktopConfig::TunProviderKey));
+        QCOMPARE(s(single(inbounds(own), QStringLiteral("tag"), QStringLiteral("tun-in"))[QStringLiteral("protocol")]), QStringLiteral("tun"));
+    }
+
     void desktopProviderHeaders()
     {
         QTemporaryDir dir;
@@ -380,6 +418,11 @@ private slots:
         QCOMPARE(settings.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("TUN"));
         ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-enable"), QStringLiteral("1")}, {QStringLiteral("proxy-enable"), QStringLiteral("1")}});
         QCOMPARE(settings.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("MIXED"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-type"), QStringLiteral("singbox")}, {QStringLiteral("tun-mode"), QStringLiteral("gvisor")}});
+        QCOMPARE(settings.text(QStringLiteral("desktop_tun_provider")), QStringLiteral("SINGBOX"));
+        QCOMPARE(settings.text(QStringLiteral("desktop_tun_stack")), QStringLiteral("GVISOR"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-type"), QStringLiteral("default")}});
+        QCOMPARE(settings.text(QStringLiteral("desktop_tun_provider")), QStringLiteral("XRAY"));
     }
 
     void systemProxyBypassList()

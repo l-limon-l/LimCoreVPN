@@ -213,13 +213,14 @@ func prepareByedpi(configJSON string) (string, error) {
 		return "", err
 	}
 	bind := ""
-	if hasTunInbound(config) {
+	if _, provider := config[tunKey]; provider || hasTunInbound(config) {
 		if runtime.GOOS != "windows" {
 			return "", errors.New("byedpi works in TUN mode on Windows only for now; use the system proxy mode")
 		}
 		// byedpi's own connections must leave through the network, not the tunnel: bound to the
 		// physical adapter's address (Windows' strong host model keeps them on that adapter).
 		// A running tunnel would answer for the internet itself, so it goes first.
+		stopTunProvider()
 		if libcore.IsRunning() {
 			_ = libcore.Stop()
 		}
@@ -262,6 +263,23 @@ func checkByedpiConfig(configJSON string) (string, error) {
 	pointAtByedpi(config, 1080)
 	out, err := json.Marshal(config)
 	return string(out), err
+}
+
+// withoutKey drops a top-level key of a JSON object (the app's own keys Xray doesn't know).
+func withoutKey(configJSON, key string) string {
+	var config map[string]any
+	if json.Unmarshal([]byte(configJSON), &config) != nil {
+		return configJSON
+	}
+	if _, ok := config[key]; !ok {
+		return configJSON
+	}
+	delete(config, key)
+	out, err := json.Marshal(config)
+	if err != nil {
+		return configJSON
+	}
+	return string(out)
 }
 
 func hasTunInbound(config map[string]any) bool {
@@ -329,7 +347,7 @@ func ensureByedpi(line string, args []string, bind string) (int, error) {
 	}
 	cmd := exec.Command(exe, full...)
 	cmd.Dir = filepath.Dir(exe)
-	configureByedpiProcess(cmd)
+	configureSidecar(cmd)
 	output, err := cmd.StdoutPipe()
 	if err != nil {
 		return 0, err
@@ -338,7 +356,7 @@ func ensureByedpi(line string, args []string, bind string) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("byedpi: %w", err)
 	}
-	afterByedpiStart(cmd)
+	afterSidecarStart(cmd)
 	done := make(chan struct{})
 	var tail tailBuffer
 	go func() {
