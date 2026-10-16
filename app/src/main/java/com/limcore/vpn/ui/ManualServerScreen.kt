@@ -195,6 +195,11 @@ private fun ProtocolFields(server: ManualServer, update: ((ManualServer) -> Manu
             }
             ManualServer.HYSTERIA -> {
                 FieldRow(stringResource(R.string.password), server.secret, ascii = true) { v -> update { it.copy(secret = v) } }
+                // Happ's "Obfs password", "Port Hopping", "Port Hopping Interval", "UDP idle timeout".
+                FieldRow(stringResource(R.string.manual_obfs_password), server.obfsPassword, ascii = true) { v -> update { it.copy(obfsPassword = v) } }
+                FieldRow(stringResource(R.string.manual_port_hopping), server.hopPorts, placeholder = "20000-50000", ascii = true) { v -> update { it.copy(hopPorts = v) } }
+                FieldRow(stringResource(R.string.manual_hop_interval), server.hopInterval, placeholder = "30", ascii = true) { v -> update { it.copy(hopInterval = v) } }
+                FieldRow(stringResource(R.string.manual_udp_idle_timeout), server.udpIdleTimeout, placeholder = "2–600", number = true) { v -> update { it.copy(udpIdleTimeout = v) } }
             }
         }
     }

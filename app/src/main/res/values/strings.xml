@@ -561,4 +561,16 @@
     <string name="promo_website">Visit the website</string>
     <string name="meme_connected_face">😎 on the connection button</string>
     <string name="meme_connected_face_hint">Show an animated emoji instead of the shield while the VPN is connected.</string>
+    <string name="clock_title">Wrong date and time</string>
+    <string name="clock_text">This device's clock is %1$d min off from the subscription servers' time, so VMess and REALITY servers refuse the connection. Turn on automatic date and time.</string>
+    <string name="clock_settings">Time settings</string>
+    <string name="clock_never">Don't show again</string>
+    <string name="clock_close">Close</string>
+    <string name="manual_obfs_password">Obfs password (Salamander)</string>
+    <string name="manual_port_hopping">Port hopping</string>
+    <string name="manual_hop_interval">Hopping interval, s</string>
+    <string name="manual_udp_idle_timeout">UDP idle timeout, s</string>
+    <string name="insecure_retry_title">Certificate error</string>
+    <string name="insecure_retry_text">The subscription server\'s certificate didn\'t pass the check. Download it anyway, without checking the certificate?</string>
+    <string name="insecure_retry">Download anyway</string>
 </resources>

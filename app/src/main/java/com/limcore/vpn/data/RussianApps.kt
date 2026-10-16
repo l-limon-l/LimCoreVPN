@@ -52,6 +52,29 @@ class RussianApps(private val context: Context, private val settings: AppSetting
         }
     }
 
+    /**
+     * The default: per-app proxy in "bypass" with the Russian apps on the device, so they see the home
+     * IP from the first connection. Set once (on an untouched per-app setting); afterwards Russian apps
+     * installed later join while the mode is "bypass". An app the user took off the list stays off.
+     */
+    suspend fun applyDefaults() = withContext(Dispatchers.IO) {
+        val installed = runCatching { context.packageManager.getInstalledApplications(0).map { it.packageName } }.getOrDefault(emptyList())
+        val russian = installed.filter { isRussian(it) }.toSet()
+        if (!settings.ruAppsDefaultApplied.value) {
+            if (settings.perAppMode.value == PerAppMode.OFF && settings.perAppPackages.value.isEmpty() && russian.isNotEmpty()) {
+                settings.perAppMode.set(PerAppMode.BYPASS)
+            }
+            settings.ruAppsDefaultApplied.set(true)
+        }
+        val known = settings.ruAppsAutoAdded.value
+        val fresh = russian - known
+        if (fresh.isNotEmpty() && settings.perAppMode.value == PerAppMode.BYPASS) {
+            settings.perAppPackages.set(settings.perAppPackages.value + fresh)
+            AppLog.i("per-app bypass: added ${fresh.size} Russian app(s)")
+        }
+        settings.ruAppsAutoAdded.set(known + russian)
+    }
+
     fun isRussian(packageName: String, list: RussianAppList = _remote.value) =
         BUILT_IN_PREFIXES.any { matches(packageName, it) } || packageName in BUILT_IN_PACKAGES ||
             list.prefixes.any { matches(packageName, it) } || packageName in list.packages

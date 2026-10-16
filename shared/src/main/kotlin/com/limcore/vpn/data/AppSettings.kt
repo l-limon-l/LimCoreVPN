@@ -171,6 +171,15 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
         write = { putStringSet("per_app_packages", it) },
     )
 
+    /** Russian apps once put in the per-app list by default: removed by the user, they aren't added again. */
+    val ruAppsAutoAdded = Pref(
+        read = { prefs.getStringSet("ru_apps_auto_added", null).orEmpty().toSet() },
+        write = { putStringSet("ru_apps_auto_added", it) },
+    )
+
+    /** The per-app "bypass with the Russian apps" default was applied (once; switching it off stays off). */
+    val ruAppsDefaultApplied = boolPref("ru_apps_default_applied", false)
+
     /** Packages already sent (or declined) as Russian app suggestions, not offered again. */
     val ruAppsSuggested = Pref(
         read = { prefs.getStringSet("ru_apps_suggested", null).orEmpty().toSet() },
@@ -335,6 +344,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** User-Agent for downloading geo files of routing profiles (a [GeoUserAgents.all] key). */
     val geoUserAgent = stringPref("geo_user_agent", geoUserAgentDefault)
+
+    /** Warn when subscription servers' time shows the system clock is wrong. */
+    val clockWarning = boolPref("clock_warning", true)
 
     /** Reconnect after the device boots or the app updates if the VPN was on. */
     val autostart = boolPref("autostart", false)

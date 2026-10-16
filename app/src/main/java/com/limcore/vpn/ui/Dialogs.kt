@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +37,22 @@ fun TextInputDialog(
         confirmEnabled = text.isNotBlank(),
         multiline = multiline,
         mono = multiline,
+    )
+}
+
+@Composable
+fun ClockDialog(minutes: Int, onSettings: () -> Unit, onNever: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.clock_title)) },
+        text = { Text(stringResource(R.string.clock_text, minutes)) },
+        confirmButton = { TextButton(onClick = onSettings) { Text(stringResource(R.string.clock_settings)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onNever) { Text(stringResource(R.string.clock_never)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.clock_close)) }
+            }
+        },
     )
 }
 

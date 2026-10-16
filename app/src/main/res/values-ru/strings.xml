@@ -573,4 +573,16 @@
     <string name="promo_website">Посетите сайт</string>
     <string name="meme_connected_face">😎 на кнопке подключения</string>
     <string name="meme_connected_face_hint">При включённом VPN вместо щита показывается анимированный смайлик.</string>
+    <string name="clock_title">Неверные дата и время</string>
+    <string name="clock_text">Часы устройства расходятся с временем серверов подписки на %1$d мин. Из-за этого серверы VMess и REALITY отклоняют подключение. Включите автоматическую дату и время.</string>
+    <string name="clock_settings">Настройки времени</string>
+    <string name="clock_never">Больше не показывать</string>
+    <string name="clock_close">Закрыть</string>
+    <string name="manual_obfs_password">Пароль obfs (Salamander)</string>
+    <string name="manual_port_hopping">Перескок портов</string>
+    <string name="manual_hop_interval">Интервал перескока, с</string>
+    <string name="manual_udp_idle_timeout">Тайм-аут простоя UDP, с</string>
+    <string name="insecure_retry_title">Ошибка сертификата</string>
+    <string name="insecure_retry_text">Сертификат сервера подписки не прошёл проверку. Загрузить её без проверки сертификата?</string>
+    <string name="insecure_retry">Загрузить</string>
 </resources>

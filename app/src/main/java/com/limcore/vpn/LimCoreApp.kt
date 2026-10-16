@@ -4,29 +4,31 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppUpdater
 import com.limcore.vpn.data.ConnectionOptions
-import com.limcore.vpn.data.Promo
-import com.limcore.vpn.data.RussianApps
-import com.limcore.vpn.data.Profile
-import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.Platform
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.ProfileRepository
+import com.limcore.vpn.data.Promo
 import com.limcore.vpn.data.RoutingProfile
+import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionFetcher
+import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
-import com.limcore.vpn.data.SubscriptionFetcher
-import com.limcore.vpn.data.SubscriptionUpdater
-import com.limcore.vpn.data.TrafficStats
-import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.xray.LocalInbound
 import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class LimCoreApp : Application() {
 
@@ -46,6 +48,9 @@ class LimCoreApp : Application() {
 
     /** How Settings shape server configs (shared with the desktop app). */
     lateinit var options: ConnectionOptions
+
+    /** Minutes the system clock is off from subscription servers' time; 0 while it's right. */
+    val clockSkewMinutes = MutableStateFlow(0)
         private set
 
     /** Work that outlives screens (geo file downloads). */
@@ -60,7 +65,10 @@ class LimCoreApp : Application() {
         updater = AppUpdater(this, settings)
         russianApps = RussianApps(this, settings, updater)
         promo = Promo(this, updater)
-        repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this))
+        repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this).also { fetcher ->
+            // Over 3 minutes off: VMess and REALITY refuse the client; the main screen says so.
+            fetcher.onServerClock = { skew -> clockSkewMinutes.value = if (abs(skew) > 180) (abs(skew) / 60).toInt() else 0 }
+        })
         repository.onProviderHeaders = ::applyProviderHeaders
         options = ConnectionOptions(settings, repository)
         options.onRoutingProfileChanged = ::fetchGeoFiles

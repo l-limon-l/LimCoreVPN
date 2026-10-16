@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.net.ssl.SSLException
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -132,10 +133,34 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun groupIds() = data.value.subscriptions.map { it.id }.toSet() + MANUAL_GROUP
 
+    /** A subscription whose server's certificate failed: offered again without the check (Happ asks the same). */
+    private val _insecureOffer = MutableStateFlow<Pair<String, Subscription?>?>(null)
+    val insecureOffer: StateFlow<Pair<String, Subscription?>?> = _insecureOffer.asStateFlow()
+
     /** [options] are the choices of the add sheet (name, hide settings, insecure TLS…). */
     fun addSubscription(url: String, options: Subscription? = null) = launchWithErrors {
-        val subscription = repository.addSubscription(url.trim(), options)
+        val subscription = try {
+            repository.addSubscription(url.trim(), options)
+        } catch (e: Exception) {
+            if (options?.allowInsecure != true && generateSequence<Throwable>(e) { it.cause }.any { it is SSLException }) {
+                AppLog.e("subscription TLS failed", e)
+                _insecureOffer.value = url to options
+                return@launchWithErrors
+            }
+            throw e
+        }
         pingGroup(subscription.id)
+    }
+
+    /** The user agreed: the same subscription with "Allow insecure" on. */
+    fun retryInsecure() {
+        val (url, options) = _insecureOffer.value ?: return
+        _insecureOffer.value = null
+        addSubscription(url, (options ?: Subscription(id = "", url = url, name = "")).copy(allowInsecure = true))
+    }
+
+    fun dismissInsecure() {
+        _insecureOffer.value = null
     }
 
     fun updateSubscription(subscriptionId: String, change: (Subscription) -> Subscription) =
