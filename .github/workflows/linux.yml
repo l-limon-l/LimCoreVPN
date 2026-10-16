@@ -53,6 +53,12 @@ jobs:
       - name: Build and unit tests
         env:
           LIMCORE_QT: ${{ env.QT_ROOT_DIR }}
+          # A live subscription (repository secrets): tst_coreclient downloads and delay-tests it.
+          LIMCORE_TEST_SUBSCRIPTION: ${{ secrets.LIMCORE_TEST_SUBSCRIPTION }}
+          LIMCORE_TEST_HWID: ${{ secrets.LIMCORE_TEST_HWID }}
+          LIMCORE_TEST_OS: ${{ secrets.LIMCORE_TEST_OS }}
+          LIMCORE_TEST_OS_VERSION: ${{ secrets.LIMCORE_TEST_OS_VERSION }}
+          LIMCORE_TEST_MODEL: ${{ secrets.LIMCORE_TEST_MODEL }}
         run: linux/build.sh Release --tests
 
       - name: AppImage

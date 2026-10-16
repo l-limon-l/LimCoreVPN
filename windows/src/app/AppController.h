@@ -54,6 +54,8 @@ class AppController : public QObject {
     Q_PROPERTY(QString interceptor READ interceptor NOTIFY interceptorChanged)
     /** Its programs for the conflict dialog ("zapret (winws.exe)"). */
     Q_PROPERTY(QStringList interceptorPrograms READ interceptorPrograms NOTIFY interceptorChanged)
+    /** Minutes the system clock is off from subscription servers' time; 0 while it's right. */
+    Q_PROPERTY(int clockSkewMinutes READ clockSkewMinutes NOTIFY clockSkewChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedName READ selectedName NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedFlag READ selectedFlag NOTIFY selectionChanged)
@@ -130,6 +132,7 @@ public:
     Q_INVOKABLE void showMessage(const QString &text, int ms = 3500);
     QString interceptor() const { return m_interceptor; }
     QStringList interceptorPrograms() const { return m_interceptorPrograms; }
+    int clockSkewMinutes() const { return m_clockSkewMinutes; }
     /** Stops the bypass (its service or process; through the LimCore service, which has the rights). */
     Q_INVOKABLE void stopInterceptors();
     Q_INVOKABLE void consumeMessage();
@@ -209,7 +212,10 @@ public:
     Q_INVOKABLE QString randomHwid() const;
     Q_INVOKABLE bool validDeviceValue(const QString &value) const;
 
+    /** The clipboard's text or, for a picture (a screenshot), the QR codes in it, one per line. */
     Q_INVOKABLE QString clipboardText() const;
+    /** The QR codes in an image file the user picked, one per line; empty (and a message) if there's none. */
+    Q_INVOKABLE QString qrFromFile(const QUrl &file);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void openUrl(const QString &url);
     /** The last part of a log: "app", "core", "access", "service", "console". */
@@ -229,6 +235,10 @@ public:
     /** Asks the window to show itself (a second launch, a tray click). */
     Q_INVOKABLE void requestShow() { emit showRequested(); }
     Q_INVOKABLE void quit();
+    /** Starts the app again once this one has quit (a setting that applies on start); a connection comes back. */
+    Q_INVOKABLE void restart();
+    /** The argument restart() starts the app with, before the old process id. */
+    static inline const QString RestartArg = QStringLiteral("--restart-after");
     /** Dark or light native title bar (DWMWA_USE_IMMERSIVE_DARK_MODE) to match the app theme. */
     Q_INVOKABLE void setDarkTitleBar(QWindow *window, bool dark);
     /** Whether Windows apps use the dark theme (for the "system" theme). */
@@ -249,6 +259,11 @@ signals:
     void interceptorChanged();
     /** A bypass was found on opening the app or connecting: the window asks to unload it, as Happ does. */
     void interceptorFound();
+    void clockSkewChanged();
+    /** Ctrl+wheel over the window: +1 bigger, -1 smaller (the window steps the interface scale). */
+    void zoomRequested(int direction);
+    /** The clock turned out wrong (once per run, unless the user turned the warning off): the window says so, as Happ does. */
+    void clockSkewFound();
     void selectionChanged();
     void deviceChanged();
     void serviceBusyChanged();
@@ -302,6 +317,9 @@ private:
     QStringList m_interceptorPrograms;
     void checkInterceptors();
     void setInterceptor(const QString &name, const QStringList &programs = {});
+    int m_clockSkewMinutes = 0;
+    bool m_clockWarned = false;
+    void onServerClock(qint64 skewSeconds);
     QTimer m_updateTimer;
     QTimer m_promoTimer;
     QTimer m_pingSortTimer;

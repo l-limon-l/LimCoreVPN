@@ -2,6 +2,7 @@
 
 #include "core/AppPaths.h"
 #include "core/Lang.h"
+#include "core/QrReader.h"
 #include "data/DeepLink.h"
 #include "parser/ShareLinkParser.h"
 #include "parser/ShareUrl.h"
@@ -21,6 +22,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocale>
+#include <QMimeData>
 #include <QNetworkInterface>
 #include <QRandomGenerator>
 #include <QProcess>
@@ -116,6 +118,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         emit hasDataChanged();
     });
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
+    connect(m_repository.get(), &ProfileRepository::serverClock, this, &AppController::onServerClock);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
     // Like Happ, a DPI bypass (zapret, GoodbyeDPI) is pointed out on opening the app and on
@@ -247,6 +250,27 @@ void AppController::quit()
     emit quitRequested();
 }
 
+void AppController::restart()
+{
+    if (m_testMode) return AppLog::i(QStringLiteral("self-test: would restart"));
+    // The new one waits for this one to quit: it holds the single-instance socket and the service connection.
+    QProcess next;
+    const QString appImage = WindowsSystem::appImage();
+    next.setProgram(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
+    next.setArguments({RestartArg, QString::number(QCoreApplication::applicationPid())});
+#ifndef Q_OS_WIN
+    // Without this run's AppImage variables, as the updater does.
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (const char *name : {"APPIMAGE", "APPDIR", "ARGV0", "OWD", "LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH"})
+        env.remove(QLatin1String(name));
+    next.setProcessEnvironment(env);
+#endif
+    next.setWorkingDirectory(QDir::homePath());
+    if (!next.startDetached()) return showMessage(Lang::t(QStringLiteral("Не удалось перезапустить приложение"), QStringLiteral("Couldn't restart the app")));
+    m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());
+    emit quitRequested();
+}
+
 void AppController::setHeadless(bool on)
 {
     m_headless = on;
@@ -280,6 +304,22 @@ void AppController::setInterceptor(const QString &name, const QStringList &progr
     m_interceptor = name;
     m_interceptorPrograms = programs;
     emit interceptorChanged();
+}
+
+void AppController::onServerClock(qint64 skewSeconds)
+{
+    // VMess and REALITY refuse clients whose clock is off by about two minutes or more.
+    constexpr qint64 Limit = 180;
+    const int minutes = qAbs(skewSeconds) > Limit ? int(qAbs(skewSeconds) / 60) : 0;
+    if (minutes == m_clockSkewMinutes) return;
+    m_clockSkewMinutes = minutes;
+    emit clockSkewChanged();
+    if (minutes == 0) return;
+    AppLog::i(QStringLiteral("the system clock is %1 s %2 the server's time").arg(qAbs(skewSeconds)).arg(skewSeconds > 0 ? QStringLiteral("ahead of") : QStringLiteral("behind")),
+              AppLog::Tag::Init);
+    if (m_clockWarned || !m_settings->flag(QStringLiteral("clock_warning"))) return;
+    m_clockWarned = true;
+    emit clockSkewFound();
 }
 
 void AppController::stopInterceptors()
@@ -1068,7 +1108,24 @@ bool AppController::validDeviceValue(const QString &value) const { return Device
 
 // ---- Desktop helpers ----
 
-QString AppController::clipboardText() const { return m_testMode ? m_testClipboard : QGuiApplication::clipboard()->text(); }
+QString AppController::clipboardText() const
+{
+    if (m_testMode) return m_testClipboard;
+    const QClipboard *clipboard = QGuiApplication::clipboard();
+    const QString text = clipboard->text();
+    if (!text.trimmed().isEmpty()) return text;
+    // A screenshot of a QR code (Win+Shift+S) instead of text.
+    const QMimeData *mime = clipboard->mimeData();
+    if (mime && mime->hasImage()) return QrReader::read(clipboard->image()).join(QLatin1Char('\n'));
+    return text;
+}
+
+QString AppController::qrFromFile(const QUrl &file)
+{
+    const QStringList codes = QrReader::readFile(file.isLocalFile() ? file.toLocalFile() : file.toString());
+    if (codes.isEmpty()) showMessage(Lang::t(QStringLiteral("QR-код на картинке не найден"), QStringLiteral("No QR code found in the picture")));
+    return codes.join(QLatin1Char('\n'));
+}
 
 void AppController::copyText(const QString &text)
 {

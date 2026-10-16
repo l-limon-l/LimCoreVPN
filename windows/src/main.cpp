@@ -20,6 +20,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QWheelEvent>
 
 #include <memory>
 #include <QFontDatabase>
@@ -31,6 +32,7 @@
 #else
 #include "ControlServer.h"
 #include <QSocketNotifier>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -57,6 +59,50 @@ void useScratchData()
     for (const char *name : {"profiles.json", "settings.json", "traffic.json"})
         QFile::copy(real + QLatin1Char('/') + QLatin1String(name), scratch + QStringLiteral("/LimCore/") + QLatin1String(name));
     qputenv("APPDATA", QFile::encodeName(QDir::toNativeSeparators(scratch)));
+}
+
+/** Ctrl+wheel anywhere in the window, before lists scroll with it: AppController::zoomRequested. */
+class ZoomWheel : public QObject {
+public:
+    explicit ZoomWheel(AppController *controller) : QObject(controller), m_controller(controller) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() != QEvent::Wheel) return QObject::eventFilter(watched, event);
+        auto *wheel = static_cast<QWheelEvent *>(event);
+        if (!(wheel->modifiers() & Qt::ControlModifier)) return false;
+        // Touchpads send many small steps: one zoom step per notch's worth of them.
+        m_accumulated += wheel->angleDelta().y();
+        while (qAbs(m_accumulated) >= 120) {
+            const int direction = m_accumulated > 0 ? 1 : -1;
+            m_accumulated -= direction * 120;
+            emit m_controller->zoomRequested(direction);
+        }
+        return true;
+    }
+
+private:
+    AppController *m_controller;
+    int m_accumulated = 0;
+};
+
+/** AppController::restart(): waits (up to 15 s) for the old process to quit, then takes those arguments out. */
+void waitForRestartedApp(QStringList &args)
+{
+    const int i = args.indexOf(AppController::RestartArg);
+    if (i < 0) return;
+    const qint64 pid = args.value(i + 1).toLongLong();
+    args.remove(i, qMin<qsizetype>(2, args.size() - i));
+    if (pid <= 0) return;
+#ifdef Q_OS_WIN
+    if (HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, DWORD(pid))) {
+        WaitForSingleObject(process, 15000);
+        CloseHandle(process);
+    }
+#else
+    for (int n = 0; n < 150 && kill(pid_t(pid), 0) == 0; ++n) QThread::msleep(100);
+#endif
 }
 
 /** Settings that apply before the interface exists: its scale and graphics backend. */
@@ -242,6 +288,7 @@ int main(int argc, char *argv[])
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);
+    waitForRestartedApp(args);
 #ifndef Q_OS_WIN
     if (args.contains(QStringLiteral("--headless"))) return runHeadless(argc, argv);
     // The AppImage is its own installer: run from a download (anywhere but its installed
@@ -319,6 +366,7 @@ int main(int argc, char *argv[])
         // The filter first: attach() makes Windows recompute the frame, which it answers.
         app.installNativeEventFilter(&chrome);
         chrome.attach(window);
+        window->installEventFilter(new ZoomWheel(&controller));
     }
 
     if (!selfTest.isEmpty()) {

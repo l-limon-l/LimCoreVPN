@@ -128,6 +128,8 @@ QVariantMap defaults()
         {QStringLiteral("autostart"), false},
         {QStringLiteral("was_connected"), false},
         {QStringLiteral("update_check"), true},
+        // Warn when subscription servers' time shows the system clock is wrong.
+        {QStringLiteral("clock_warning"), true},
         // An update closed the app while connected: connect again when it's back.
         {QStringLiteral("resume_after_update"), false},
     };
