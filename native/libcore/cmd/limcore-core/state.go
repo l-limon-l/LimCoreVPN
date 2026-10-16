@@ -1,5 +1,7 @@
 package main
 
+import "github.com/l-limon-l/limcorevpn/native/libcore"
+
 // Platform hooks around start and stop (the Linux service points the system DNS at the
 // tunnel). prepareStart changes the config before the core starts; the others run after the
 // core changed.
@@ -12,3 +14,9 @@ var (
 func started(config string) { onStarted(config) }
 
 func stopped() { onStopped() }
+
+// stopCore stops Xray and the byedpi it dialed through.
+func stopCore() error {
+	stopByedpi()
+	return libcore.Stop()
+}

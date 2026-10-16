@@ -157,7 +157,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             QStringLiteral("http_password"), QStringLiteral("allow_lan"),
         };
         if (restartKeys.contains(key) || key.startsWith(QLatin1String("fragment_")) || key.startsWith(QLatin1String("noise_"))
-            || key.startsWith(QLatin1String("mux")))
+            || key.startsWith(QLatin1String("mux")) || key.startsWith(QLatin1String("byedpi")))
             m_connection->reconnectIfActive();
     });
 

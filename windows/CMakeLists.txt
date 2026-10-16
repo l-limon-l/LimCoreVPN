@@ -268,7 +268,8 @@ if(NOT WIN32)
     # The AppImage's tree (../linux/package.sh): the core apart from the binaries linuxdeploy
     # rewrites (a static Go program must stay as it is).
     install(TARGETS LimCore RUNTIME DESTINATION bin)
-    install(FILES "${LIMCORE_CORE_EXE}" DESTINATION share/limcore PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    install(FILES "${LIMCORE_CORE_EXE}" "${LIMCORE_RESOURCES_DIR}/ciadpi" DESTINATION share/limcore
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     install(FILES "${LIMCORE_RESOURCES_DIR}/geoip.dat" "${LIMCORE_RESOURCES_DIR}/geosite.dat" DESTINATION share/limcore)
 endif()
 

@@ -473,7 +473,9 @@ void ConnectionManager::startStats(const QString &config)
     // Proxied: everything that isn't direct, blocked or DNS.
     for (const auto &o : objects(parse(config).value(QStringLiteral("outbounds")))) {
         const QString protocol = str(o, "protocol");
-        if (protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole") && protocol != QLatin1String("dns") && !str(o, "tag").isEmpty())
+        // byedpi's outbound carries the proxy outbounds' own bytes (their dialerProxy): counted once, there.
+        if (protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole") && protocol != QLatin1String("dns") && !str(o, "tag").isEmpty()
+            && str(o, "tag") != XrayConfigBuilder::ByedpiTag)
             m_proxyTags << str(o, "tag");
     }
     m_lastStats.reset();

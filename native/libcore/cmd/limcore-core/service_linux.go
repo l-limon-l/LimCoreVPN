@@ -110,7 +110,7 @@ func runService() error {
 		logf("service stopping (%v)", sig)
 		_ = listener.Close()
 		if libcore.IsRunning() {
-			_ = libcore.Stop()
+			_ = stopCore()
 			restoreDNS()
 		}
 		os.Exit(0)
@@ -152,7 +152,7 @@ func watchdog() {
 		if libcore.IsRunning() && holders.Load() == 0 && idle > watchdogTimeout {
 			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
 			stopped()
-			_ = libcore.Stop()
+			_ = stopCore()
 		}
 	}
 }
@@ -171,7 +171,7 @@ func hold(conn *net.UnixConn, id int64) {
 	if holders.Add(-1) == 0 && libcore.IsRunning() {
 		logf("the app is gone; stopping the tunnel")
 		stopped()
-		_ = libcore.Stop()
+		_ = stopCore()
 	}
 }
 
@@ -477,6 +477,12 @@ func install(srcDir, uid string) (err error) {
 		}
 		if err := copyFile(filepath.Join(srcDir, name), filepath.Join(dir, name), mode); err != nil {
 			return fmt.Errorf("copy %s: %w", name, err)
+		}
+	}
+	// byedpi, when the build has it (see byedpi.go).
+	if _, err := os.Stat(filepath.Join(srcDir, "ciadpi")); err == nil {
+		if err := copyFile(filepath.Join(srcDir, "ciadpi"), filepath.Join(dir, "ciadpi"), 0o755); err != nil {
+			return fmt.Errorf("copy ciadpi: %w", err)
 		}
 	}
 	exe := filepath.Join(dir, "limcore-core")

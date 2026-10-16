@@ -211,6 +211,24 @@ commit for all of them.
   resources\ and core\) into %TEMP% and opens the same window with `--uninstall <folder>` (`Setup::removal`);
   /SILENT uninstalls without a window. Keep the window size
   and logo spot in SetupWindow.qml and SetupStub.cpp (kWidth/kHeight/kLogoTop) equal.
+  Clock check: every subscription answer's `Date` header goes through
+  `ProfileRepository::clockSkewSeconds`; over 3 minutes off, `ClockDialog` says the system clock is
+  wrong (VMess/REALITY refuse such clients), once per run, off with setting `clock_warning`.
+  Ctrl+wheel (`ZoomWheel` event filter in main.cpp → `App.zoomRequested`, `screens/ZoomOverlay`)
+  steps `desktop_ui_scale` and offers `App.restart()`: the new process (`--restart-after <pid>`)
+  waits for this one to quit, `resume_after_update` reconnects. QR codes: `core/QrReader` (quirc,
+  ISC, fetched by CMake with a SHA-256) reads image files (Add → QR code) and clipboard pictures
+  (`clipboardText()` falls back to them, so every Paste button takes screenshots).
+  byedpi ("AntiFilter" in Happ, settings `byedpi`/`byedpi_args`): ciadpi from byedpi's releases
+  (CoreFiles.cmake, SHA-256) sits next to the core; the config carries `limcoreByedpi` (the args)
+  and a socks outbound `limcore-byedpi` the proxy outbounds dial through (instead of the fragment
+  helper); the core (`cmd/limcore-core/byedpi.go`) checks the args against a whitelist (no file
+  options: the service is SYSTEM), runs ciadpi on a free loopback port (in TUN on Windows bound to
+  the physical adapter's address, `--conn-ip`), fills in the port and stops it with the tunnel
+  (`stopCore`). Linux TUN isn't supported yet (the core says so).
+  Desktop provider headers: `per-app-proxy-mode-windows|linux`, `per-app-proxy-list-<os>-add|-set`
+  (the plain per-app ones are Android package ids and are ignored here), `tun-enable`/`proxy-enable`.
+  Happ Desktop notes: `docs/happ-spec/`.
   Promo cards (`core/Promo`, `screens/PromoRow`, `components/PromoBadge`): promo.json from the public
   repo github.com/l-limon-l/LimCore-Promo, shared with Android (format:
   `docs/promo-repo/README.md`), cached in `%APPDATA%\LimCore\promo`, shown above the server list.

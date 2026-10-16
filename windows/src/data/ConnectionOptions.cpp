@@ -61,6 +61,8 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     t.sniffing = forDelayTest || m_settings.flag(QStringLiteral("sniffing"));
     if (!forDelayTest && m_settings.flag(QStringLiteral("local_dns"))) t.localDnsPort = m_settings.number(QStringLiteral("local_dns_port"));
     if (forDelayTest) return t;
+    // byedpi runs with the connection (the core starts it), so delay tests go without it.
+    if (m_settings.flag(QStringLiteral("byedpi"))) t.byedpiArgs = m_settings.text(QStringLiteral("byedpi_args")).trimmed();
     // As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own);
     // only the profile's geo files are used for it (ConnectionManager::prepareAssets).
     if (profile && profile->isJson()) {

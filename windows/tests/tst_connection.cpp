@@ -1,6 +1,7 @@
 // Ipv4RoutesTest, TrafficStatsTest, the ServerResolver part of VpnTweaksTest and the desktop
 // app's DesktopConfigTest of the Kotlin apps: the configs the Windows app hands to the core.
 #include "core/ConnectionManager.h"
+#include "data/ProviderHeaders.h"
 #include "parser/ShareLinkParser.h"
 #include "system/SystemProxy.h"
 #include "vpn/Ipv4Routes.h"
@@ -349,6 +350,36 @@ private slots:
         QCOMPARE(reloaded.text(QStringLiteral("desktop_proxy_exceptions")), QStringLiteral("*.example.com"));
         reloaded.set(QStringLiteral("desktop_tunnel_mode"), QStringLiteral("SYSTEM_PROXY"));
         QCOMPARE(Settings(file).text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("SYSTEM_PROXY"));
+    }
+
+    void desktopProviderHeaders()
+    {
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+#ifdef Q_OS_WIN
+        const QString system = QStringLiteral("windows");
+#else
+        const QString system = QStringLiteral("linux");
+#endif
+        // Android's per-app headers (package ids) don't touch the desktop list.
+        QVERIFY(!ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("per-app-proxy-mode"), QStringLiteral("on")},
+                                                              {QStringLiteral("per-app-proxy-list"), QStringLiteral("com.whatsapp")}}));
+        QCOMPARE(settings.text(QStringLiteral("per_app_mode")), QStringLiteral("OFF"));
+        QVERIFY(settings.list(QStringLiteral("per_app_packages")).isEmpty());
+
+        QVERIFY(ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("per-app-proxy-mode-") + system, QStringLiteral("bypass")},
+                                                             {QStringLiteral("per-app-proxy-list-") + system + QStringLiteral("-add"), QStringLiteral("game.exe, launcher.exe")}}));
+        QCOMPARE(settings.text(QStringLiteral("per_app_mode")), QStringLiteral("BYPASS"));
+        QCOMPARE(settings.list(QStringLiteral("per_app_packages")), (QStringList{QStringLiteral("game.exe"), QStringLiteral("launcher.exe")}));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("per-app-proxy-list-") + system + QStringLiteral("-set"), QStringLiteral("only.exe")}});
+        QCOMPARE(settings.list(QStringLiteral("per_app_packages")), QStringList{QStringLiteral("only.exe")});
+
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("proxy-enable"), QStringLiteral("1")}});
+        QCOMPARE(settings.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("SYSTEM_PROXY"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-enable"), QStringLiteral("true")}});
+        QCOMPARE(settings.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("TUN"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-enable"), QStringLiteral("1")}, {QStringLiteral("proxy-enable"), QStringLiteral("1")}});
+        QCOMPARE(settings.text(QStringLiteral("desktop_tunnel_mode")), QStringLiteral("MIXED"));
     }
 
     void systemProxyBypassList()
