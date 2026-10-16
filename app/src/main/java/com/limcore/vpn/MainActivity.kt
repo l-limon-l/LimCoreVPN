@@ -47,6 +47,7 @@ import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.sortedFor
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.ui.ClockDialog
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.GroupAction
 import com.limcore.vpn.ui.GroupActionsSheet
@@ -193,6 +194,35 @@ class MainActivity : ComponentActivity() {
         // App updates (checked in onStart and hourly while on screen); the dialog shows over any screen.
         val updateState by app.updater.state.collectAsStateWithLifecycle()
         UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss)
+        // A wrong system clock (subscription servers' Date header): once per run, as Happ warns.
+        val clockSkew by app.clockSkewMinutes.collectAsStateWithLifecycle()
+        val clockWarning by app.settings.clockWarning.state.collectAsStateWithLifecycle()
+        var clockShown by rememberSaveable { mutableStateOf(false) }
+        if (clockSkew > 0 && clockWarning && !clockShown) {
+            ClockDialog(
+                minutes = clockSkew,
+                onSettings = {
+                    clockShown = true
+                    runCatching { startActivity(Intent(android.provider.Settings.ACTION_DATE_SETTINGS)) }
+                },
+                onNever = {
+                    clockShown = true
+                    app.settings.clockWarning.set(false)
+                },
+                onDismiss = { clockShown = true },
+            )
+        }
+        // A subscription whose TLS failed: offered again without the certificate check, as Happ does.
+        val insecureOffer by viewModel.insecureOffer.collectAsStateWithLifecycle()
+        if (insecureOffer != null) {
+            ConfirmDialog(
+                title = stringResource(R.string.insecure_retry_title),
+                text = stringResource(R.string.insecure_retry_text),
+                confirmLabel = R.string.insecure_retry,
+                onConfirm = viewModel::retryInsecure,
+                onDismiss = viewModel::dismissInsecure,
+            )
+        }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(lifecycle) {
             // Only while started: the system's install confirmation can't open from the background.
@@ -208,6 +238,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             // The current list first, so apps already added to it aren't offered.
             app.russianApps.refresh()
+            app.russianApps.applyDefaults()
             ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
         // The promo cards (promo.json in the LimCore-Promo repository): on every return to the app

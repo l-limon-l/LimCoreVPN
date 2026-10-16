@@ -50,6 +50,30 @@ class ManualServerTest {
     }
 
     @Test
+    fun hysteriaObfsAndPortHoppingAreUdpMasks() {
+        val stream = proxy(
+            ManualServer(
+                protocol = ManualServer.HYSTERIA, address = "203.0.113.17", secret = "secret", sni = "example.com",
+                obfsPassword = "obfs", hopPorts = "20000-50000, 443", hopInterval = "25-35", udpIdleTimeout = "60",
+            ),
+        ).obj("streamSettings")
+        assertEquals("60", stream.obj("hysteriaSettings").str("udpIdleTimeout"))
+        val udp = stream.obj("finalmask")["udp"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("salamander", "udphop"), udp.map { it.str("type") })
+        assertEquals("obfs", udp[0].obj("settings").str("password"))
+        val hop = udp[1].obj("settings")
+        assertEquals("20000-50000,443", hop.str("remotePorts"))
+        assertEquals("25-35", hop.str("interval"))
+        assertEquals("intervalRemote", hop.str("mode"))
+        try {
+            proxy(ManualServer(protocol = ManualServer.HYSTERIA, address = "a.example", secret = "s", udpIdleTimeout = "1"))
+            fail("an idle timeout under 2 s passed")
+        } catch (e: ManualServer.InvalidException) {
+            assertEquals(ManualServer.Problem.NUMBER, e.problem)
+        }
+    }
+
+    @Test
     fun hysteriaIsQuicWithTls() {
         val outbound = proxy(SAMPLES.getValue("hysteria"))
         val stream = outbound.obj("streamSettings")

@@ -38,6 +38,12 @@ data class ManualServer(
     val reserved: String = "",
     val wgMtu: String = "1420",
     val allowedIps: String = "0.0.0.0/0, ::/0",
+    // Hysteria2: Salamander obfuscation, port hopping ("20000-50000", "443,8443") every [hopInterval]
+    // seconds ("30" or "25-35"), how long an idle UDP session lives (2…600 s).
+    val obfsPassword: String = "",
+    val hopPorts: String = "",
+    val hopInterval: String = "30",
+    val udpIdleTimeout: String = "",
     // Transport.
     val network: String = "tcp",
     val headerType: String = "none",
@@ -250,6 +256,7 @@ data class ManualServer(
             HYSTERIA -> putJsonObject("hysteriaSettings") {
                 put("version", 2)
                 put("auth", required(secret))
+                number(udpIdleTimeout)?.let { if (it !in 2..600) fail(Problem.NUMBER) else put("udpIdleTimeout", it) }
             }
         }
         finalMask(network)?.let { put("finalmask", it) }
@@ -261,6 +268,7 @@ data class ManualServer(
      */
     private fun finalMask(network: String): JsonObject? {
         val typed = if (finalMask.isNotBlank()) jsonObject(finalMask) else null
+        if (network == HYSTERIA) return hysteriaMasks(typed)
         if (network != "kcp" || headerType == "none") return typed
         val kcpHeader = buildJsonObject {
             put("type", "mkcp-legacy")
@@ -270,6 +278,27 @@ data class ManualServer(
             }
         }
         val udp = listOf(kcpHeader) + ((typed?.get("udp") as? JsonArray).orEmpty())
+        return JsonObject((typed ?: JsonObject(emptyMap())) + ("udp" to JsonArray(udp)))
+    }
+
+    /** Hysteria2's obfuscation and port hopping are Xray UDP masks ("salamander", "udphop"), before any typed ones. */
+    private fun hysteriaMasks(typed: JsonObject?): JsonObject? {
+        val masks = buildList {
+            if (obfsPassword.isNotBlank()) add(buildJsonObject {
+                put("type", "salamander")
+                putJsonObject("settings") { put("password", obfsPassword.trim()) }
+            })
+            if (hopPorts.isNotBlank()) add(buildJsonObject {
+                put("type", "udphop")
+                putJsonObject("settings") {
+                    put("mode", "intervalRemote")
+                    put("remotePorts", hopPorts.replace(" ", ""))
+                    put("interval", hopInterval.trim().ifEmpty { "30" })
+                }
+            })
+        }
+        if (masks.isEmpty()) return typed
+        val udp = masks + ((typed?.get("udp") as? JsonArray).orEmpty())
         return JsonObject((typed ?: JsonObject(emptyMap())) + ("udp" to JsonArray(udp)))
     }
 

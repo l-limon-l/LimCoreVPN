@@ -5,6 +5,8 @@ import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -20,6 +22,9 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
 
     /** The device as it really is. */
     val device: DeviceIdentity by lazy(realDevice)
+
+    /** Every answer's Date header: how many seconds the local clock is ahead of the server's. */
+    @Volatile var onServerClock: ((skewSeconds: Long) -> Unit)? = null
 
     /** Request options of one subscription. */
     data class Options(
@@ -51,6 +56,8 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
             connection.setRequestProperty("x-ver-os", device.osVersion)
             connection.setRequestProperty("x-device-model", device.model)
             val code = connection.responseCode
+            // A wrong system clock breaks VMess and REALITY: any answer says what time it is.
+            connection.getHeaderField("Date")?.let { clockSkewSeconds(it, System.currentTimeMillis()) }?.let { onServerClock?.invoke(it) }
             check(code in 200..299) { "HTTP $code" }
             val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
             val headers = connection.headerFields
@@ -88,6 +95,10 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
          * agent gets bare share links. So we present ourselves as Happ-compatible.
          */
         val USER_AGENT get() = "Happ/$HAPP_COMPAT_VERSION LimCore/${Platform.appVersion}"
+
+        /** How far [nowMs] is ahead of an HTTP Date header ("Fri, 16 Oct 2026 15:00:00 GMT"), in seconds; null if unreadable. */
+        fun clockSkewSeconds(dateHeader: String, nowMs: Long): Long? =
+            runCatching { nowMs / 1000 - ZonedDateTime.parse(dateHeader.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() }.getOrNull()
 
         /** A stable 16-hex-digit HWID derived from a platform device id. */
         fun hwidOf(deviceId: String): String =
