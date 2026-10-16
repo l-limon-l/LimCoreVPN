@@ -233,6 +233,7 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
 fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged: () -> Unit) {
     val pingFace by settings.memePingFace.state.collectAsStateWithLifecycle()
     val tileFace by settings.memeTileFace.state.collectAsStateWithLifecycle()
+    val connectedFace by settings.memeConnectedFace.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.meme_settings), onBack) {
         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
             OrbMorph(active = true, icon = null, size = 96.dp, dots = 120, dotScale = 1.6f, face = pingFace)
@@ -249,6 +250,13 @@ fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged:
             }
         }
         HintText(stringResource(R.string.meme_tile_face_hint))
+        Spacer(Modifier.height(16.dp))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.meme_connected_face), connectedFace) {
+                settings.memeConnectedFace.set(it)
+            }
+        }
+        HintText(stringResource(R.string.meme_connected_face_hint))
     }
 }
 

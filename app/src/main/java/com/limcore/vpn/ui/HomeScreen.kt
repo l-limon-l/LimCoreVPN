@@ -1,5 +1,9 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.limcore.vpn.app
+
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -399,6 +403,7 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
 @Composable
 private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val memeConnectedFace by LocalContext.current.app.settings.memeConnectedFace.state.collectAsStateWithLifecycle()
     val connected = state == VpnState.CONNECTED
     val connecting = state == VpnState.CONNECTING
     val fill by animateColorAsState(if (connected) colors.primary else colors.surfaceContainerHigh, tween(400), label = "fill")
@@ -463,12 +468,18 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 if (gradient != null) Modifier.fillMaxSize().background(gradient, alpha = glow) else Modifier,
                 contentAlignment = Alignment.Center,
             ) {
-                // Power turns into a shield with a tick once the tunnel is up.
-                MorphIcon(
-                    if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
-                    contentDescription = stringResource(if (connected) R.string.disconnect else R.string.connect),
-                    size = 60.dp,
-                )
+                if (connected && memeConnectedFace) {
+                    ConnectedMeme(
+                        Modifier.size(100.dp),
+                        contentDescription = stringResource(R.string.disconnect),
+                    )
+                } else {
+                    MorphIcon(
+                        if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
+                        contentDescription = stringResource(if (connected) R.string.disconnect else R.string.connect),
+                        size = 60.dp,
+                    )
+                }
             }
         }
     }

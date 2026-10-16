@@ -1,2 +1,1 @@
-- The previous app icon and the shield in the notification are back.
-- 🤔 in the meme settings spins more smoothly.
+- Meme settings can now show an animated 😎 emoji instead of the shield on the button while the VPN is connected.
