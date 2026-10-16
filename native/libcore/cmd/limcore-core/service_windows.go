@@ -102,6 +102,8 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			status <- svc.Status{State: svc.StopPending}
 			logf("service stopping (%v)", req.Cmd)
 			_ = stopCore()
+			// The split tunnel driver goes back to its loaded state before anyone may unload it.
+			resetSplitTunnel()
 			return false, 0
 		}
 	}
@@ -229,6 +231,13 @@ func install(srcDir string) (err error) {
 			return fmt.Errorf("copy %s: %w", name, err)
 		}
 	}
+	// The split tunnel driver (splittunnel_windows.go): a loaded driver's file can't be replaced, and
+	// the same file needn't be, so only a different one is copied and a failure is only logged.
+	if src := filepath.Join(srcDir, splitDriverFile); fileExists(src) && !sameFile(src, filepath.Join(dir, splitDriverFile)) {
+		if err := copyFile(src, filepath.Join(dir, splitDriverFile)); err != nil {
+			logf("copy %s: %v (the loaded driver keeps it; it's replaced after a restart)", splitDriverFile, err)
+		}
+	}
 	exe := filepath.Join(dir, "limcore-core.exe")
 	s, err := m.OpenService(serviceName)
 	if err == nil {
@@ -277,6 +286,8 @@ func uninstall() error {
 	stopService(s)
 	err = s.Delete()
 	s.Close()
+	// The split tunnel driver holds its file while loaded.
+	removeSplitDriverService()
 	// Only the service's own copy: the app itself may be installed next to it, in Program Files\LimCore.
 	_ = os.RemoveAll(installDir())
 	return err

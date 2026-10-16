@@ -129,6 +129,17 @@ add_custom_command(
 )
 add_custom_target(limcore_core ALL DEPENDS "${LIMCORE_CORE_EXE}")
 
+# Mullvad's split tunnel driver (signed, MPL-2.0/GPL-3.0, third_party/mullvad-split-tunnel): the
+# service drives it for "direct for the selected apps" (cmd/limcore-core/splittunnel_windows.go).
+if(WIN32)
+    set(split_driver "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mullvad-split-tunnel/mullvad-split-tunnel.sys")
+    file(SHA256 "${split_driver}" have)
+    if(NOT have STREQUAL 10cf25bbcfe51fd663a1fec88a98e9b858f3a579589bb2ec496b66e4fdd1b201)
+        message(FATAL_ERROR "mullvad-split-tunnel.sys: checksum mismatch (${have})")
+    endif()
+    file(COPY_FILE "${split_driver}" "${LIMCORE_RESOURCES_DIR}/mullvad-split-tunnel.sys" ONLY_IF_DIFFERENT)
+endif()
+
 # TUN providers besides Xray's own (Happ's tun-type; cmd/limcore-core/tunprovider.go).
 # sing-box (GPL-3.0): built from its tagged module with only what a tun in front of Xray needs
 # (gVisor for the gvisor/mixed stacks), the release's link flags; go.sum pins the sources.

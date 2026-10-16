@@ -68,6 +68,8 @@ QVariantMap defaults()
         {QStringLiteral("core_log_level"), QStringLiteral("info")},
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
         {QStringLiteral("per_app_packages"), QStringList()},
+        // Windows, "direct for the selected apps" in TUN: Mullvad's split tunnel driver moves them out of the tunnel.
+        {QStringLiteral("per_app_driver"), false},
         {QStringLiteral("fragment_enabled"), false},
         {QStringLiteral("fragment_packets"), QStringLiteral("tlshello")},
         {QStringLiteral("fragment_length"), QStringLiteral("50-100")},

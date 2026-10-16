@@ -59,6 +59,13 @@ jobs:
           LIMCORE_TEST_MODEL: ${{ secrets.LIMCORE_TEST_MODEL }}
         run: windows\build.ps1 -Config Release
 
+      - name: Self-test report
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^(FAIL|fail)' windows/build/Release/selftest.txt | head -100 || true
+          echo "-----"; tail -40 windows/build/Release/selftest.txt || true
+
       - name: Installer
         env:
           LIMCORE_QT: ${{ env.QT_ROOT_DIR }}

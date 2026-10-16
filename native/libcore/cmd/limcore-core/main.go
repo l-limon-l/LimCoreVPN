@@ -140,6 +140,7 @@ func dispatch(req request) (any, error) {
 		if config, err = prepareByedpi(config); err != nil {
 			return nil, err
 		}
+		config, splitApps, splitTunnel := takeSplitOptions(config)
 		config, plan, err := prepareTunProvider(config)
 		if err != nil {
 			stopByedpi()
@@ -155,6 +156,16 @@ func dispatch(req request) (any, error) {
 				_ = stopCore()
 				return nil, err
 			}
+		}
+		// The driver needs administrator rights: the service only. Its failure leaves Xray's
+		// process rules in charge, so the connection stays.
+		if serviceMode && len(splitApps) > 0 {
+			if err := engageSplitTunnel(splitApps, splitTunnel); err != nil {
+				logf("split tunnel: %v", err)
+				fmt.Fprintln(os.Stderr, "split tunnel:", err)
+			}
+		} else {
+			disengageSplitTunnel()
 		}
 		started(config)
 		return nil, nil
@@ -173,7 +184,7 @@ func dispatch(req request) (any, error) {
 		if config, err = checkByedpiConfig(config); err != nil {
 			return nil, err
 		}
-		config = withoutKey(config, tunKey)
+		config = withoutKey(withoutKey(config, tunKey), splitKey)
 		return nil, libcore.CheckConfig(config)
 	case "stats":
 		outbounds := make(map[string]int64, len(req.Tags))
