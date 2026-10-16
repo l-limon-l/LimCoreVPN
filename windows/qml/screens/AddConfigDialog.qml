@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import LimCore
 
 // Happ's "Добавить конфигурацию" window, opened by the rail's plus and "Добавить URL": a
@@ -29,6 +30,20 @@ Popup {
         editId = id
         editInfo = App.subscriptionInfo(id)
         open()
+    }
+    /** A QR code's text: a subscription address fills the subscription form, share links the configuration. */
+    function useQr(text) {
+        text = text.trim()
+        if (!text.length) return
+        const first = text.split("\n")[0].trim()
+        if (first.startsWith("https://") || first.startsWith("http://")) {
+            type = "subscription"
+            urlField.input.text = first
+        } else {
+            type = text.startsWith("{") || text.startsWith("[") ? "json" : "config"
+            if (type === "json") jsonArea.text = text
+            else configArea.text = text
+        }
     }
     function submit() {
         if (!canAdd) return
@@ -103,9 +118,10 @@ Popup {
             Dropdown {
                 visible: !dialog.editing
                 width: parent.width
-                options: ["subscription", "config", "json"]
+                options: ["subscription", "config", "json", "qr"]
                 current: dialog.type
-                labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : v === "config" ? Theme.tr("Конфигурация", "Configuration") : "JSON"
+                labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : v === "config" ? Theme.tr("Конфигурация", "Configuration")
+                                                     : v === "qr" ? Theme.tr("QR-код", "QR code") : "JSON"
                 onPicked: (v) => dialog.type = v
             }
 
@@ -245,6 +261,35 @@ Popup {
                                    "A full Xray config (an object or an array). Don't change parameters you aren't sure about, especially routes and ports.")
                 }
             }
+            // Happ's "QR-Code": a picture with the code; what it holds goes to the matching form.
+            Column {
+                width: parent.width
+                visible: dialog.type === "qr"
+                spacing: 12
+                Item { width: 1; height: 6 }
+                SecondaryButton {
+                    text: Theme.tr("Выбрать изображение с QR-кодом", "Select an image with a QR code")
+                    icon: "Image"
+                    onClicked: qrPicker.open()
+                }
+                SecondaryButton {
+                    text: Theme.tr("Вставить снимок экрана из буфера", "Paste a screenshot from the clipboard")
+                    icon: "Clipboard"
+                    onClicked: {
+                        const text = App.clipboardText().trim()
+                        if (text.length) dialog.useQr(text)
+                        else App.showMessage(Theme.tr("В буфере нет QR-кода", "No QR code in the clipboard"))
+                    }
+                }
+                LText {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    color: Theme.inkMuted
+                    text: Theme.tr("Код может быть на снимке экрана целиком: его найдёт сам LimCore. Ссылка на подписку откроется в форме подписки, ссылки серверов — в конфигурации.",
+                                   "The code may be anywhere in a screenshot: LimCore finds it. A subscription link opens in the subscription form, server links in the configuration.")
+                }
+            }
             Item { width: 1; height: 20 }
             PrimaryButton {
                 anchors.right: parent.right
@@ -254,6 +299,13 @@ Popup {
                 onClicked: dialog.submit()
             }
         }
+    }
+
+    FileDialog {
+        id: qrPicker
+        title: Theme.tr("Выберите изображение с QR-кодом", "Select an image with a QR code")
+        nameFilters: [Theme.tr("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"), Theme.tr("Все файлы (*)", "All files (*)")]
+        onAccepted: dialog.useQr(App.qrFromFile(selectedFile))
     }
 
     component FieldLabel: LText {

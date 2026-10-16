@@ -1,8 +1,11 @@
 // SubscriptionParserTest of the Kotlin apps, plus profiles.json round trips.
 #include "data/Models.h"
+#include "data/ProfileRepository.h"
 #include "parser/SubscriptionParser.h"
 
+#include <QDateTime>
 #include <QJsonDocument>
+#include <QTimeZone>
 #include <QTest>
 
 using namespace limcore;
@@ -23,6 +26,17 @@ class Subscriptions : public QObject {
     }
 
 private slots:
+    void readsClockSkewFromDateHeader()
+    {
+        const qint64 server = QDateTime(QDate(2026, 10, 16), QTime(15, 0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+        QCOMPARE(ProfileRepository::clockSkewSeconds("Fri, 16 Oct 2026 15:00:00 GMT", server), std::optional<qint64>(0));
+        QCOMPARE(ProfileRepository::clockSkewSeconds("Fri, 16 Oct 2026 14:50:00 GMT", server), std::optional<qint64>(600));
+        QCOMPARE(ProfileRepository::clockSkewSeconds("Fri, 16 Oct 2026 15:05:30 GMT", server), std::optional<qint64>(-330));
+        QCOMPARE(ProfileRepository::clockSkewSeconds("Fri, 16 Oct 2026 18:00:00 +0300", server), std::optional<qint64>(0));
+        QVERIFY(!ProfileRepository::clockSkewSeconds("", server));
+        QVERIFY(!ProfileRepository::clockSkewSeconds("yesterday", server));
+    }
+
     void parsesBase64Subscription()
     {
         QCOMPARE(names(SubscriptionParser::parse(QString::fromLatin1(links.toUtf8().toBase64()))), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));

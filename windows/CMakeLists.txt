@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.5.9 LANGUAGES CXX)
+project(LimCore VERSION 2.5.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,6 +44,7 @@ add_library(limcore_logic STATIC
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
     src/core/Promo.h src/core/Promo.cpp
+    src/core/QrReader.h src/core/QrReader.cpp
     src/system/WindowsSystem.h
     src/system/SystemProxy.h
     src/system/SingleInstance.h src/system/SingleInstance.cpp
@@ -62,7 +63,26 @@ else()
     target_link_libraries(limcore_logic PUBLIC Qt6::Gui)
 endif()
 target_include_directories(limcore_logic PUBLIC src)
-target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Network Qt6::Qml)
+target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
+
+# quirc (ISC, github.com/dlbeer/quirc): reads QR codes from pictures (core/QrReader), pinned by SHA-256.
+include(FetchContent)
+FetchContent_Declare(quirc
+    URL https://github.com/dlbeer/quirc/archive/refs/tags/v1.2.tar.gz
+    URL_HASH SHA256=73c12ea33d337ec38fb81218c7674f57dba7ec0570bddd5c7f7a977c0deb64c5
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(quirc)
+if(NOT quirc_POPULATED)
+    FetchContent_Populate(quirc)
+endif()
+add_library(quirc STATIC
+    ${quirc_SOURCE_DIR}/lib/decode.c ${quirc_SOURCE_DIR}/lib/identify.c
+    ${quirc_SOURCE_DIR}/lib/quirc.c ${quirc_SOURCE_DIR}/lib/version_db.c)
+target_include_directories(quirc PUBLIC ${quirc_SOURCE_DIR}/lib)
+if(MSVC)
+    target_compile_definitions(quirc PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+target_link_libraries(limcore_logic PRIVATE quirc)
 target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
 
 # Lucide icons, their morphing and the orb: drawn by C++ for QML, tested on their own.
@@ -217,6 +237,8 @@ qt_add_qml_module(LimCore
         qml/screens/AddConfigDialog.qml
         qml/screens/UpdateDialog.qml
         qml/screens/ConflictDialog.qml
+        qml/screens/ClockDialog.qml
+        qml/screens/ZoomOverlay.qml
         qml/screens/ServerEditorDialog.qml
         qml/screens/TrayMenu.qml
         qml/setup/SetupWindow.qml

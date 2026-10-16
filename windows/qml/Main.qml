@@ -245,6 +245,7 @@ ApplicationWindow {
 
     // zapret or GoodbyeDPI found on opening or connecting: unload them.
     ConflictDialog {}
+    ClockDialog {}
 
     AddConfigDialog {
         id: addDialog
@@ -274,6 +275,9 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
     }
+
+    // Ctrl+wheel: the interface scale.
+    ZoomOverlay {}
 
     // LIMCORE_GRAB: a picture of every screen, one after another.
     Timer {

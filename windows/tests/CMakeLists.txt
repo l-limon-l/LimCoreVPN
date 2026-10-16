@@ -11,6 +11,8 @@ limcore_test(tst_configbuilder)
 limcore_test(tst_routing)
 limcore_test(tst_connection)
 limcore_test(tst_promo)
+limcore_test(tst_qr)
+target_compile_definitions(tst_qr PRIVATE LIMCORE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 # The core client against the real limcore-core.exe (built by the limcore_core target).
 limcore_test(tst_coreclient)

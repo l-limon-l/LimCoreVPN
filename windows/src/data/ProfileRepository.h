@@ -62,10 +62,14 @@ public:
     static QString userAgent();
     /** A stable 16-hex-digit HWID derived from a machine id. */
     static QString hwidOf(const QString &deviceId);
+    /** How far the local clock is ahead of a server's HTTP Date header, in seconds; empty if it can't be read. */
+    static std::optional<qint64> clockSkewSeconds(const QByteArray &dateHeader, qint64 nowMs);
 
 signals:
     void dataChanged();
     void refreshingChanged();
+    /** A subscription server answered; skew is clockSkewSeconds() of its Date header. */
+    void serverClock(qint64 skewSeconds);
 
 private:
     struct FetchOptions {

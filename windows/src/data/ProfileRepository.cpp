@@ -7,9 +7,11 @@
 #include <QDateTime>
 #include <QFile>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QNetworkReply>
 #include <QSaveFile>
 #include <QSslConfiguration>
+#include <QTimeZone>
 #include <QTimer>
 #include <QUuid>
 
@@ -31,6 +33,18 @@ QString ProfileRepository::userAgent()
 QString ProfileRepository::hwidOf(const QString &deviceId)
 {
     return QString::fromLatin1(QCryptographicHash::hash(deviceId.toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
+}
+
+std::optional<qint64> ProfileRepository::clockSkewSeconds(const QByteArray &dateHeader, qint64 nowMs)
+{
+    // RFC 9110 IMF-fixdate: "Sun, 06 Nov 1994 08:49:37 GMT".
+    const QString text = QString::fromLatin1(dateHeader).trimmed();
+    if (text.isEmpty()) return std::nullopt;
+    QDateTime server = QLocale::c().toDateTime(text, QStringLiteral("ddd, dd MMM yyyy HH:mm:ss 'GMT'"));
+    if (server.isValid()) server.setTimeZone(QTimeZone::UTC);
+    else server = QDateTime::fromString(text, Qt::RFC2822Date);
+    if (!server.isValid()) return std::nullopt;
+    return nowMs / 1000 - server.toSecsSinceEpoch();
 }
 
 ProfileRepository::ProfileRepository(const QString &file, const DeviceIdentity &realDevice, QObject *parent)
@@ -85,9 +99,12 @@ void ProfileRepository::fetch(const QString &url, const FetchOptions &options, F
     QNetworkReply *reply = m_network.get(request);
     // "Allow insecure": the user explicitly trusts this subscription's server whatever its certificate.
     if (options.allowInsecure) reply->ignoreSslErrors();
-    connect(reply, &QNetworkReply::finished, this, [reply, done] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
         reply->deleteLater();
         const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // Any answer carries the server's time: a wrong system clock breaks VMess and REALITY.
+        if (code > 0)
+            if (const auto skew = clockSkewSeconds(reply->rawHeader("Date"), QDateTime::currentMSecsSinceEpoch())) emit serverClock(*skew);
         if (reply->error() != QNetworkReply::NoError && code == 0) {
             done({}, {}, reply->errorString());
             return;
