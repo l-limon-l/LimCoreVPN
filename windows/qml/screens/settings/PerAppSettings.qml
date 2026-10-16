@@ -48,6 +48,18 @@ Page {
         }
     }
 
+    // Windows, "direct" in TUN: Mullvad's split tunnel driver (as in Happ) takes the apps out of the tunnel.
+    Group {
+        visible: Qt.platform.os === "windows" && page.s.per_app_mode === "BYPASS"
+        SwitchRow {
+            title: Theme.tr("Через драйвер ядра", "Through the kernel driver")
+            subtitle: Theme.tr("Трафик выбранных программ вообще не заходит в туннель: меньше задержка, игры и UDP работают как без VPN. Только в режиме TUN и только для программ, выбранных по пути. Не работает одновременно с Happ или Mullvad VPN.",
+                               "The apps' traffic never enters the tunnel: lower latency, games and UDP work as without the VPN. TUN mode only, for apps chosen by path. Doesn't work alongside Happ or Mullvad VPN.")
+            checked: page.s.per_app_driver
+            onToggled: (v) => page.s.per_app_driver = v
+        }
+    }
+
     SectionLabel {
         text: Theme.tr("Выбранные приложения", "Selected apps")
         IconButton {

@@ -480,3 +480,31 @@ func tun2proxyArgs(plan *tunPlan) []string {
 	}
 	return args
 }
+
+const splitKey = "limcoreSplit"
+
+// takeSplitOptions reads and removes limcoreSplit: {"apps": [full paths], "tunnel": adapter name},
+// the programs the split tunnel driver sends around the tunnel (splittunnel_windows.go).
+func takeSplitOptions(configJSON string) (string, []string, string) {
+	var config map[string]any
+	if json.Unmarshal([]byte(configJSON), &config) != nil {
+		return configJSON, nil, ""
+	}
+	raw, ok := config[splitKey].(map[string]any)
+	if !ok {
+		return configJSON, nil, ""
+	}
+	var entries []string
+	if list, ok := raw["apps"].([]any); ok {
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				entries = append(entries, s)
+			}
+		}
+	}
+	tunnel, _ := raw["tunnel"].(string)
+	if !tunNamePattern.MatchString(tunnel) {
+		tunnel = ""
+	}
+	return withoutKey(configJSON, splitKey), splitApps(entries), tunnel
+}

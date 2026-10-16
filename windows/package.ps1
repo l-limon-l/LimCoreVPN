@@ -21,7 +21,7 @@ New-Item -ItemType Directory -Force "$stage\resources" | Out-Null
 Copy-Item "$release\LimCore.exe" $stage
 # The stub without an app is the uninstaller.
 Copy-Item "$release\LimCore-Setup-stub.exe" "$stage\Uninstall.exe"
-foreach ($f in "limcore-core.exe", "wintun.dll", "ciadpi.exe", "sing-box.exe", "tun2proxy-bin.exe", "geoip.dat", "geosite.dat") { Copy-Item "$release\resources\$f" "$stage\resources" }
+foreach ($f in "limcore-core.exe", "wintun.dll", "ciadpi.exe", "sing-box.exe", "tun2proxy-bin.exe", "mullvad-split-tunnel.sys", "geoip.dat", "geosite.dat") { Copy-Item "$release\resources\$f" "$stage\resources" }
 
 # Qt's libraries, plugins and the QML modules the interface imports. Its warnings go to stderr,
 # which Windows PowerShell would turn into errors.

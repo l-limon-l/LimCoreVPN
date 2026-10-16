@@ -514,6 +514,17 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
 #endif
     if (ipMode == QLatin1String("IPV6")) config = XrayConfigBuilder::preferIpv6(config);
     if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
+#ifdef Q_OS_WIN
+    // The driver takes the programs given by path out of the tunnel; the rules above stay as the fallback.
+    if (mode.usesTun() && m_settings.flag(QStringLiteral("per_app_driver")) && m_settings.text(QStringLiteral("per_app_mode")) == QLatin1String("BYPASS")) {
+        QJsonObject withSplit = parse(config);
+        withSplit.insert(QStringLiteral("limcoreSplit"), QJsonObject{
+            {QStringLiteral("apps"), QJsonArray::fromStringList(m_settings.list(QStringLiteral("per_app_packages")))},
+            {QStringLiteral("tunnel"), DesktopConfig::TunName},
+        });
+        config = compact(withSplit);
+    }
+#endif
     const QString logs = AppPaths::logsDir();
     return XrayConfigBuilder::withLogs(config, logs + QStringLiteral("/xray-error.log"), logs + QStringLiteral("/xray-access.log"),
                                        m_settings.text(QStringLiteral("core_log_level")));
