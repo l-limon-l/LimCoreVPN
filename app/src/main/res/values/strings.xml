@@ -20,7 +20,7 @@
     <string name="add_subscription">Add subscription</string>
     <string name="paste_clipboard">Paste from clipboard</string>
     <string name="manual_input">Manual input</string>
-    <string name="manual_input_hint">vless://, vmess://, trojan://, ss:// links or Xray JSON</string>
+    <string name="manual_input_hint">vless://, vmess://, trojan://, ss://, hysteria2:// links or Xray JSON</string>
     <string name="from_clipboard">From clipboard</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <plurals name="imported">
@@ -30,6 +30,13 @@
 
     <string name="subscriptions">Subscriptions</string>
     <string name="my_servers">My servers</string>
+    <string name="receive_from_phone">Send from phone</string>
+    <string name="receive_hint">Scan the code with a phone on the same Wi-Fi, or open %1$s, and paste a subscription link there.</string>
+    <string name="receive_no_network">Connect this device to Wi-Fi or Ethernet first.</string>
+    <string name="create_group">Create config group</string>
+    <string name="group_name">Group name</string>
+    <string name="rename">Rename</string>
+    <string name="move_to_group">Move to group</string>
     <string name="collapse">Collapse</string>
     <string name="expand">Expand</string>
     <string name="auto_update_every">Auto-update - %1$d h</string>
@@ -95,6 +102,10 @@
 
     <string name="fragment">Enable fragmentation</string>
     <string name="fragment_hint">Splits the start of each connection to make it harder to detect. Applies to all servers.</string>
+    <string name="byedpi">AntiFilter (byedpi)</string>
+    <string name="byedpi_hint">Gets past DPI on the way to the server: byedpi splits and fakes the first packets. Replaces fragmentation while on.</string>
+    <string name="byedpi_args">byedpi arguments</string>
+    <string name="byedpi_args_hint">byedpi command line, e.g. --disorder 1 --auto=torst --tlsrec 1+s</string>
     <string name="fragment_packets">Packets to fragment</string>
     <string name="fragment_length">Fragment length (min-max)</string>
     <string name="fragment_interval">Fragment delay (min-max)</string>

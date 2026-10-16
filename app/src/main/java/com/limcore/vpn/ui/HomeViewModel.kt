@@ -218,6 +218,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteProfile(profileId: String) = repository.deleteProfile(profileId)
 
+    fun createGroup(name: String) = repository.createGroup(name)
+
+    fun renameGroup(groupId: String, name: String) = repository.renameGroup(groupId, name)
+
+    fun deleteGroup(groupId: String) = repository.deleteGroup(groupId)
+
+    fun moveToGroup(profileId: String, groupId: String?) = repository.moveToGroup(profileId, groupId)
+
     /** Profiles whose delay test is running; a new request for them is ignored. */
     private val testing = mutableSetOf<String>()
 
@@ -240,10 +248,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Measures latency of every server of a subscription (or of the manual group). */
+    /** Measures latency of every server of a subscription, a config group or the other hand-added servers. */
     fun pingGroup(groupId: String): List<Job> {
+        val groupIds = data.value.groups.map { it.id }.toSet()
         val profiles = data.value.profiles
-            .filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
+            .filter { (it.subscriptionId ?: it.groupId?.takeIf { g -> g in groupIds } ?: MANUAL_GROUP) == groupId }
             .filter { testing.add(it.id) }
         if (profiles.isEmpty()) return emptyList()
         _pings.update { pings -> pings + profiles.associate { it.id to null } }

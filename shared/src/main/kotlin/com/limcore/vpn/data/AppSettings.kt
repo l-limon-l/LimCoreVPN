@@ -217,6 +217,14 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
         },
     )
 
+    /**
+     * byedpi ("AntiFilter" in Happ): a local proxy that splits and fakes the first packets of
+     * connections to servers so DPI doesn't recognise them; its command line, by default the
+     * example from byedpi's README.
+     */
+    val byedpi = boolPref("byedpi", false)
+    val byedpiArgs = stringPref("byedpi_args", DEFAULT_BYEDPI_ARGS)
+
     /** Multiplex connections to servers that support it (not with XTLS Vision). */
     val mux = Pref(
         read = {
@@ -412,6 +420,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     )
 
     companion object {
+        const val DEFAULT_BYEDPI_ARGS = "--disorder 1 --auto=torst --tlsrec 1+s"
         const val DEFAULT_PING_URL = "https://www.gstatic.com/generate_204"
         val LOG_LEVELS = listOf("none", "error", "warning", "info", "debug")
     }

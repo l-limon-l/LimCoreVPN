@@ -11,6 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
+import android.app.UiModeManager
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -51,6 +54,9 @@ import com.limcore.vpn.ui.ClockDialog
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.GroupAction
 import com.limcore.vpn.ui.GroupActionsSheet
+import com.limcore.vpn.ui.displayName
+import com.limcore.vpn.ui.GroupPickerSheet
+import com.limcore.vpn.ui.ReceiveFromPhoneDialog
 import com.limcore.vpn.ui.QrCodec
 import com.limcore.vpn.ui.QrDialog
 import com.limcore.vpn.ui.ScannerScreen
@@ -118,7 +124,7 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    private enum class Dialog { ADD_SUBSCRIPTION, PASTE_CONFIG }
+    private enum class Dialog { ADD_SUBSCRIPTION, PASTE_CONFIG, RECEIVE }
 
     /** Pages opened from the home screen: "server:<id>", "sub-settings:<id>", "sub-routing:<id>". */
     private data class Page(val kind: String, val id: String) {
@@ -141,6 +147,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Phones stay in portrait (the manifest); a TV screen is landscape only.
+        if (getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         appliedLanguage = app.settings.language.value
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -473,6 +483,11 @@ class MainActivity : ComponentActivity() {
         var serverMenuId by rememberSaveable { mutableStateOf<String?>(null) }
         var qrProfileId by rememberSaveable { mutableStateOf<String?>(null) }
         var profileToDelete by remember { mutableStateOf<Profile?>(null) }
+        // Config group name dialog: "" for a new group, otherwise the id of the group being renamed.
+        var groupNameFor by rememberSaveable { mutableStateOf<String?>(null) }
+        var moveProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+        // A server waiting for the group being created from the picker.
+        var pendingMoveId by rememberSaveable { mutableStateOf<String?>(null) }
 
         val connectRequest by viewModel.connectRequest.collectAsStateWithLifecycle()
         LaunchedEffect(connectRequest) {
@@ -497,7 +512,11 @@ class MainActivity : ComponentActivity() {
             data.subscriptions.sortedByDescending { it.pinned }.forEach { sub ->
                 add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }.sortedFor(sub.sort ?: subscriptionSort, pings)))
             }
-            val manual = data.profiles.filter { it.subscriptionId == null }
+            val groupIds = data.groups.map { it.id }.toSet()
+            data.groups.forEach { group ->
+                add(ServerGroup(group.id, null, data.profiles.filter { it.subscriptionId == null && it.groupId == group.id }, configGroup = group))
+            }
+            val manual = data.profiles.filter { it.subscriptionId == null && it.groupId !in groupIds }
             if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
         }
 
@@ -526,6 +545,8 @@ class MainActivity : ComponentActivity() {
                 onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
                 onPasteClipboard = ::importClipboard,
                 onManualInput = { onOpenPage(Page(Page.MANUAL, "")) },
+                onCreateGroup = { groupNameFor = "" },
+                onReceiveFromPhone = { dialog = Dialog.RECEIVE },
                 onPasteConfig = { dialog = Dialog.PASTE_CONFIG },
                 onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
                 onImportFile = { openFile.launch(arrayOf("*/*")) },
@@ -556,6 +577,13 @@ class MainActivity : ComponentActivity() {
                 },
                 onDismiss = { dialog = null },
             )
+            Dialog.RECEIVE -> ReceiveFromPhoneDialog(
+                onText = {
+                    dialog = null
+                    handleText(it)
+                },
+                onDismiss = { dialog = null },
+            )
             null -> Unit
         }
 
@@ -569,7 +597,7 @@ class MainActivity : ComponentActivity() {
                         GroupAction.UPDATE -> viewModel.refresh(group.id)
                         GroupAction.PING -> viewModel.pingGroup(group.id)
                         GroupAction.SETTINGS -> onOpenPage(Page(Page.SUB_SETTINGS, group.id))
-                        GroupAction.EDIT -> editSubscriptionId = group.id
+                        GroupAction.EDIT -> if (group.configGroup != null) groupNameFor = group.id else editSubscriptionId = group.id
                         GroupAction.PIN -> viewModel.togglePin(group.id)
                         GroupAction.DELETE -> groupToDelete = group
                     }
@@ -602,6 +630,7 @@ class MainActivity : ComponentActivity() {
                         ServerAction.COPY_JSON -> copyToClipboard(XrayConfigBuilder.editableJson(profile))
                         ServerAction.QR -> qrProfileId = profile.id
                         ServerAction.EDIT -> onOpenPage(Page(Page.SERVER, profile.id))
+                        ServerAction.MOVE -> moveProfileId = profile.id
                         ServerAction.DELETE -> profileToDelete = profile
                     }
                 },
@@ -634,17 +663,63 @@ class MainActivity : ComponentActivity() {
             ConfirmDialog(
                 title = stringResource(
                     R.string.delete_group_confirm,
-                    group.subscription?.title ?: stringResource(R.string.my_servers),
+                    group.displayName(),
                 ),
                 onConfirm = {
                     groupToDelete = null
                     if (group.subscription != null) {
                         viewModel.deleteSubscription(group.id)
+                    } else if (group.configGroup != null) {
+                        viewModel.deleteGroup(group.id)
                     } else {
                         group.profiles.forEach { viewModel.deleteProfile(it.id) }
                     }
                 },
                 onDismiss = { groupToDelete = null },
+            )
+        }
+
+        data.profiles.firstOrNull { it.id == moveProfileId }?.let { profile ->
+            GroupPickerSheet(
+                groups = data.groups,
+                current = profile.groupId?.takeIf { id -> data.groups.any { it.id == id } },
+                onPick = { groupId ->
+                    moveProfileId = null
+                    viewModel.moveToGroup(profile.id, groupId)
+                },
+                onCreate = {
+                    pendingMoveId = profile.id
+                    moveProfileId = null
+                    groupNameFor = ""
+                },
+                onDismiss = { moveProfileId = null },
+            )
+        }
+
+        groupNameFor?.let { target ->
+            val renaming = data.groups.firstOrNull { it.id == target }
+            TextInputDialog(
+                title = if (renaming != null) R.string.rename else R.string.create_group,
+                label = R.string.group_name,
+                multiline = false,
+                initial = renaming?.name.orEmpty(),
+                confirmLabel = R.string.save,
+                onConfirm = { name ->
+                    groupNameFor = null
+                    val moving = pendingMoveId
+                    pendingMoveId = null
+                    if (name.isBlank()) return@TextInputDialog
+                    if (renaming != null) {
+                        viewModel.renameGroup(renaming.id, name)
+                    } else {
+                        val group = viewModel.createGroup(name)
+                        moving?.let { viewModel.moveToGroup(it, group.id) }
+                    }
+                },
+                onDismiss = {
+                    groupNameFor = null
+                    pendingMoveId = null
+                },
             )
         }
     }

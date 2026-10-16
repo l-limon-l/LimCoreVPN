@@ -162,6 +162,33 @@ class ProfileRepository(
         )
     }
 
+    /** A new, empty config group. */
+    fun createGroup(name: String): ConfigGroup {
+        val group = ConfigGroup(UUID.randomUUID().toString(), name.trim())
+        mutate { it.copy(groups = it.groups + group) }
+        return group
+    }
+
+    fun renameGroup(groupId: String, name: String) = mutate { d ->
+        d.copy(groups = d.groups.map { if (it.id == groupId) it.copy(name = name.trim()) else it })
+    }
+
+    /** Deletes a config group with its servers. */
+    fun deleteGroup(groupId: String) = mutate { d ->
+        val profiles = d.profiles.filterNot { it.subscriptionId == null && it.groupId == groupId }
+        d.copy(
+            groups = d.groups.filterNot { it.id == groupId },
+            profiles = profiles,
+            selectedProfileId = d.selectedProfileId.takeIf { id -> profiles.any { it.id == id } } ?: profiles.firstOrNull()?.id,
+        )
+    }
+
+    /** Moves a hand-added server into a config group (null: back to "My servers"). */
+    fun moveToGroup(profileId: String, groupId: String?) = mutate { d ->
+        val target = groupId?.takeIf { id -> d.groups.any { it.id == id } }
+        d.copy(profiles = d.profiles.map { if (it.id == profileId && it.subscriptionId == null) it.copy(groupId = target) else it })
+    }
+
     /**
      * Imports pasted text: a subscription URL, share links or Xray JSON.
      * Returns the number of servers added.

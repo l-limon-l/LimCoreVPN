@@ -96,7 +96,11 @@ class LimVpnService : VpnService() {
                     xrayTun -> LocalInbound.Tun
                     else -> newSocksInbound()
                 }
-                val tweaks = app.configTweaks(profile)
+                Byedpi.stop()
+                val tweaks = app.configTweaks(profile).let { base ->
+                    if (!app.settings.byedpi.value) return@let base
+                    base.copy(byedpiPort = Byedpi.start(this@LimVpnService, app.settings.byedpiArgs.value))
+                }
                 CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
                 if (app.settings.resolveServer.value) built = resolveServers(built)
@@ -323,6 +327,7 @@ class LimVpnService : VpnService() {
     private fun closeTunnel() {
         runCatching { HevTunnel.stop() }
         runCatching { Libcore.stop() }
+        runCatching { Byedpi.stop() }
         // Neither hev nor Xray owns the descriptor; close it only after both have stopped.
         tun?.close()
         tun = null
