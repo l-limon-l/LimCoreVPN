@@ -91,12 +91,26 @@ object SubscriptionParser {
         if (text.startsWith("[") || text.startsWith("{")) {
             parseXrayJson(text)?.let { return it }
         }
-        val lines = if (text.lines().any(ShareLinkParser::isShareLink)) text else decodeBase64OrNull(text) ?: text
+        val lines = if (text.lines().any(::isLink)) text else decodeBase64OrNull(text) ?: text
         return lines.lines()
             .map { it.trim() }
-            .filter(ShareLinkParser::isShareLink)
-            .mapNotNull { ShareLinkParser.parse(it) }
-            .map(ImportedServer::Link)
+            .filter(::isLink)
+            .mapNotNull { line ->
+                if (Hysteria2Link.isLink(line)) {
+                    hysteria2(line)
+                } else {
+                    ShareLinkParser.parse(line)?.let(ImportedServer::Link)
+                }
+            }
+    }
+
+    private fun isLink(line: String) = ShareLinkParser.isShareLink(line) || Hysteria2Link.isLink(line)
+
+    /** hysteria2:// links are kept as the Xray JSON of the server they describe. */
+    private fun hysteria2(link: String): ImportedServer? {
+        val server = Hysteria2Link.parse(link) ?: return null
+        val config = runCatching { server.toConfig() }.getOrNull() ?: return null
+        return parseXrayJson(config)?.firstOrNull()
     }
 
     private fun parseXrayJson(text: String): List<ImportedServer>? {

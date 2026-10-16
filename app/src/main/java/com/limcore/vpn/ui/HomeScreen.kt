@@ -115,6 +115,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
+import com.limcore.vpn.data.ConfigGroup
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.PromoCard
 import com.limcore.vpn.data.forLanguage
@@ -128,8 +129,17 @@ import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.vpn.VpnStatus
 
-/** A block of servers on the home screen: one subscription or the hand-added servers. */
-data class ServerGroup(val id: String, val subscription: Subscription?, val profiles: List<Profile>)
+/** A block of servers on the home screen: one subscription, a config group or the other hand-added servers. */
+data class ServerGroup(
+    val id: String,
+    val subscription: Subscription?,
+    val profiles: List<Profile>,
+    val configGroup: ConfigGroup? = null,
+)
+
+/** The title of a group: the subscription's, the config group's name or "My servers". */
+@Composable
+fun ServerGroup.displayName(): String = subscription?.title ?: configGroup?.name ?: stringResource(R.string.my_servers)
 
 class HomeActions(
     val onToggleVpn: () -> Unit,
@@ -145,6 +155,9 @@ class HomeActions(
     val onAddSubscription: () -> Unit,
     val onPasteClipboard: () -> Unit,
     val onManualInput: () -> Unit,
+    val onCreateGroup: () -> Unit,
+    /** "Send from phone": a QR code with a local web page for pasting links (for TVs). */
+    val onReceiveFromPhone: () -> Unit,
     val onPasteConfig: () -> Unit,
     val onScanQr: () -> Unit,
     val onImportFile: () -> Unit,
@@ -304,6 +317,16 @@ private fun TopBar(actions: HomeActions) {
                 MenuItem(LucideIcons.FileText, R.string.choose_file) {
                     menuOpen = false
                     actions.onImportFile()
+                }
+                HorizontalDivider()
+                MenuItem(LucideIcons.Monitor, R.string.receive_from_phone) {
+                    menuOpen = false
+                    actions.onReceiveFromPhone()
+                }
+                HorizontalDivider()
+                MenuItem(LucideIcons.FolderPlus, R.string.create_group) {
+                    menuOpen = false
+                    actions.onCreateGroup()
                 }
             }
         }
@@ -567,7 +590,7 @@ private fun GroupCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        subscription?.title ?: stringResource(R.string.my_servers),
+                        group.displayName(),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

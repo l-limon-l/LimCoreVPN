@@ -10,7 +10,7 @@ class SubscriptionParserTest {
     private val links = listOf(
         "vless://uuid@a.example.com:443?security=tls&type=tcp#A",
         "trojan://pw@b.example.com:443#B",
-        "hysteria2://pw@c.example.com:443#Unsupported",
+        "tuic://pw@c.example.com:443#Unsupported",
     ).joinToString("\n")
 
     @Test

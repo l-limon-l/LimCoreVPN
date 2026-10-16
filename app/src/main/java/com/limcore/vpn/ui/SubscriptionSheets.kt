@@ -65,7 +65,7 @@ fun GroupActionsSheet(group: ServerGroup, onAction: (GroupAction) -> Unit, onDis
     ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
-                subscription?.title ?: stringResource(R.string.my_servers),
+                group.displayName(),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -78,6 +78,7 @@ fun GroupActionsSheet(group: ServerGroup, onAction: (GroupAction) -> Unit, onDis
                     add(Triple(GroupAction.UPDATE, LucideIcons.Refresh, R.string.update_subscription))
                 }
                 add(Triple(GroupAction.PING, LucideIcons.Gauge, R.string.test_ping))
+                if (group.configGroup != null) add(Triple(GroupAction.EDIT, LucideIcons.Pencil, R.string.rename))
                 if (subscription != null) {
                     add(Triple(GroupAction.SETTINGS, LucideIcons.Sliders, R.string.settings))
                     add(Triple(GroupAction.EDIT, LucideIcons.Pencil, R.string.edit))

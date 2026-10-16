@@ -60,6 +60,8 @@ data class Profile(
     val description: String = "",
     /** Protocol summary of a JSON config's first proxy outbound. */
     val transport: String = "",
+    /** The user's config group ([ConfigGroup]) of a server added by hand; null: "My servers". */
+    val groupId: String? = null,
 ) {
     val isBalancer: Boolean
         get() = xrayJson != null && "\"balancers\"" in xrayJson
@@ -198,10 +200,15 @@ fun List<Profile>.sortedFor(sort: ServerSort, pings: Map<String, Long?>): List<P
     ServerSort.PING -> sortedBy { p -> pings[p.id]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
 }
 
+/** A named group the user keeps hand-added servers in (Happ's "config group"). */
+@Serializable
+data class ConfigGroup(val id: String, val name: String)
+
 /** Everything the app persists. */
 @Serializable
 data class StoredData(
     val subscriptions: List<Subscription> = emptyList(),
     val profiles: List<Profile> = emptyList(),
     val selectedProfileId: String? = null,
+    val groups: List<ConfigGroup> = emptyList(),
 )

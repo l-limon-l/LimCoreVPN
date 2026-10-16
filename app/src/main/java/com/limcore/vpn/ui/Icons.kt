@@ -16,6 +16,13 @@ object LucideIcons {
     fun pathsOf(icon: ImageVector): List<String> = paths[icon].orEmpty()
 
     val Plus = icon("M5 12h14", "M12 5v14")
+    val Folder = icon(
+        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+    )
+    val FolderPlus = icon(
+        "M12 10v6", "M9 13h6",
+        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+    )
     val Power = icon("M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04")
     val Zap = icon(
         "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 " +

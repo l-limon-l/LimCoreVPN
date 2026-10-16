@@ -20,7 +20,7 @@
     <string name="add_subscription">Добавить подписку</string>
     <string name="paste_clipboard">Вставить из буфера обмена</string>
     <string name="manual_input">Ручной ввод</string>
-    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss:// или Xray JSON</string>
+    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss://, hysteria2:// или Xray JSON</string>
     <string name="from_clipboard">Из буфера</string>
     <string name="clipboard_empty">Буфер обмена пуст</string>
     <plurals name="imported">
@@ -32,6 +32,13 @@
 
     <string name="subscriptions">Подписки</string>
     <string name="my_servers">Мои серверы</string>
+    <string name="receive_from_phone">Отправить с телефона</string>
+    <string name="receive_hint">Отсканируйте код телефоном в той же сети Wi-Fi или откройте %1$s и вставьте туда ссылку на подписку.</string>
+    <string name="receive_no_network">Сначала подключите устройство к Wi-Fi или Ethernet.</string>
+    <string name="create_group">Создать группу конфигов</string>
+    <string name="group_name">Название группы</string>
+    <string name="rename">Переименовать</string>
+    <string name="move_to_group">Переместить в группу</string>
     <string name="collapse">Свернуть</string>
     <string name="expand">Развернуть</string>
     <string name="auto_update_every">Автообновление - %1$d ч.</string>
@@ -99,6 +106,10 @@
 
     <string name="fragment">Использовать фрагментирование</string>
     <string name="fragment_hint">Делит начало соединения на части, чтобы его сложнее было распознать. Для всех серверов.</string>
+    <string name="byedpi">AntiFilter (byedpi)</string>
+    <string name="byedpi_hint">Обход DPI по пути к серверу: byedpi делит и подменяет первые пакеты. Пока включён, заменяет фрагментацию.</string>
+    <string name="byedpi_args">Аргументы byedpi</string>
+    <string name="byedpi_args_hint">Командная строка byedpi, например --disorder 1 --auto=torst --tlsrec 1+s</string>
     <string name="fragment_packets">Фрагментирование пакетов</string>
     <string name="fragment_length">Длина фрагмента (от - до)</string>
     <string name="fragment_interval">Задержка фрагмента (мин-макс)</string>
