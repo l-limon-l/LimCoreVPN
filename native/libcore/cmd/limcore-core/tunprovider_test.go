@@ -108,7 +108,7 @@ func TestTun2proxyArgs(t *testing.T) {
 	plan := &tunPlan{socks: socksAccount{port: 34567, user: "u1", password: "p@ss"}}
 	plan.options = tunOptions{Provider: "tun2proxy", Name: "LimCore", DNS: "9.9.9.9", Excluded: []string{"10.0.0.0/8", "1.2.3.4/32"}}
 	args := strings.Join(tun2proxyArgs(plan), " ")
-	for _, want := range []string{"--setup", "--proxy socks5://u1:p%40ss@127.0.0.1:34567", "--tun LimCore", "--dns virtual",
+	for _, want := range []string{"--setup", "--proxy socks5://u1:p%40ss@127.0.0.1:34567", "--tun LimCore", "--dns over-tcp",
 		"--dns-addr 9.9.9.9", "--bypass 10.0.0.0/8 --bypass 1.2.3.4/32"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %q", want, args)

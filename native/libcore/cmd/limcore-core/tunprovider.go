@@ -312,7 +312,10 @@ func startTunProvider(plan *tunPlan) error {
 			line := scanner.Text()
 			tail.add(line)
 			fmt.Fprintf(os.Stderr, "[%s] %s\n", label, line)
-			logf("%s: %s", label, line)
+			// Info lines name every connection and domain: not for the service's log.
+			if !strings.Contains(line, " INFO ") && !strings.Contains(line, "INFO  ") {
+				logf("%s: %s", label, line)
+			}
 			// sing-box: "sing-box started"; tun2proxy logs its proxy and DNS once the device is up.
 			if strings.Contains(line, "started") || strings.Contains(line, "Proxy ") {
 				select {
@@ -471,8 +474,9 @@ func tun2proxyArgs(plan *tunPlan) []string {
 	}
 	args := []string{
 		"--setup", "--proxy", proxy.String(), "--tun", o.Name,
-		// Virtual DNS: apps get placeholder addresses and Xray the real domains (routing, sniffing).
-		"--dns", "virtual", "--dns-addr", dns, "--ipv6-enabled",
+		// DNS over TCP through the proxy: real answers. ("virtual" hands out placeholder addresses, and
+		// Xray's own lookups through the system, e.g. its DoH server's name, would get them too.)
+		"--dns", "over-tcp", "--dns-addr", dns, "--ipv6-enabled",
 		"--exit-on-fatal-error", "--verbosity", "info",
 	}
 	for _, cidr := range o.Excluded {
