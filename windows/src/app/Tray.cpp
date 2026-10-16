@@ -1,7 +1,11 @@
 #include "app/Tray.h"
 
+#include "ui/Icons.h"
+
 #include <QCursor>
 #include <QGuiApplication>
+#include <QPainter>
+#include <QPainterPath>
 #include <QScreen>
 #include <QTimer>
 
@@ -13,7 +17,6 @@ namespace limcore {
 
 Tray::Tray(QObject *parent) : QObject(parent)
 {
-    const QString iconFile = QStringLiteral(":/qt/qml/LimCore/resources/limcore.png");
 #ifdef Q_OS_LINUX
     // Panels with status notifier items: LimCore's own one gets where the icon was clicked,
     // which QSystemTrayIcon keeps to itself. Plasma opens the menu on a right click; GNOME's
@@ -21,7 +24,7 @@ Tray::Tray(QObject *parent) : QObject(parent)
     // Without such a panel (an XEmbed tray) QSystemTrayIcon stays.
     if (StatusNotifierItem::hostAvailable()) {
         m_item = new StatusNotifierItem(this);
-        m_item->setIcon(QImage(iconFile));
+        m_item->setIcon(shield(false, 64));
         m_item->setToolTip(m_tooltip);
         connect(m_item, &StatusNotifierItem::activated, this, [this](QPoint) { emit openRequested(); });
         connect(m_item, &StatusNotifierItem::contextMenuRequested, this, [this](QPoint at) {
@@ -32,7 +35,7 @@ Tray::Tray(QObject *parent) : QObject(parent)
     }
 #endif
     if (!m_item) {
-        m_icon.setIcon(QIcon(iconFile));
+        applyIcon();
         m_icon.setToolTip(m_tooltip);
         connect(&m_icon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
             if (reason == QSystemTrayIcon::Context) emit menuRequested(cursor());
@@ -44,6 +47,54 @@ Tray::Tray(QObject *parent) : QObject(parent)
     // check it without clicking the taskbar.
     if (qEnvironmentVariable("LIMCORE_DEBUG_TRAY_MENU") == QLatin1String("1"))
         QTimer::singleShot(1500, this, [this] { emit menuRequested(cursor()); });
+}
+
+QImage Tray::shield(bool connected, int size)
+{
+    // Lucide's shield (24×24 units), filled: green while connected, white (with a dark rim so it
+    // shows on a light taskbar too) while not.
+    QPainterPath path;
+    for (const QString &svg : Icons::paths().value(QStringLiteral("Shield"))) {
+        for (const auto &contour : Icons::contours(svg)) {
+            if (contour.isEmpty()) continue;
+            path.moveTo(contour.first());
+            for (qsizetype i = 1; i < contour.size(); ++i) path.lineTo(contour[i]);
+            path.closeSubpath();
+        }
+    }
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    // The shape spans x 4…20, y 2…22: scaled to fill the icon with a small margin.
+    const qreal scale = size / 21.0;
+    p.translate(size / 2.0, size / 2.0);
+    p.scale(scale, scale);
+    p.translate(-12, -12);
+    const QColor fill = connected ? QColor(0x22, 0xc5, 0x5e) : QColor(0xff, 0xff, 0xff);
+    const QColor rim = connected ? QColor(0x15, 0x80, 0x3d) : QColor(0, 0, 0, 150);
+    p.setPen(QPen(rim, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(fill);
+    p.drawPath(path);
+    return image;
+}
+
+void Tray::setConnected(bool connected)
+{
+    if (connected == m_connected) return;
+    m_connected = connected;
+    applyIcon();
+    emit connectedChanged();
+}
+
+void Tray::applyIcon()
+{
+#ifdef Q_OS_LINUX
+    if (m_item) return m_item->setIcon(shield(m_connected, 64));
+#endif
+    QIcon icon;
+    for (int size : {16, 20, 24, 32, 40, 48, 64}) icon.addPixmap(QPixmap::fromImage(shield(m_connected, size)));
+    m_icon.setIcon(icon);
 }
 
 void Tray::setTooltip(const QString &tooltip)
