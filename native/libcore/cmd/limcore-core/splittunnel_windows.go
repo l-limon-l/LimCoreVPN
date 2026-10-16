@@ -40,6 +40,7 @@ const (
 	splitDriverFile  = "mullvad-split-tunnel.sys"
 
 	processNameNative = 1 // QueryFullProcessImageName gives NT paths (\Device\HarddiskVolumeN\…)
+	volumeNameNT      = 2 // GetFinalPathNameByHandle: the same NT form
 )
 
 func splitIoctl(function, method uint32) uint32 { return 0x8000<<16 | function<<2 | method }
@@ -476,7 +477,7 @@ func ntPath(path string) (string, error) {
 	}
 	defer windows.CloseHandle(h)
 	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), windows.VOLUME_NAME_NT)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), volumeNameNT)
 	if err != nil {
 		return "", err
 	}
