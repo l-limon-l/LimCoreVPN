@@ -88,12 +88,12 @@ func serveStdio() {
 			}
 		}
 		if err == io.EOF {
-			_ = libcore.Stop()
+			_ = stopCore()
 			return
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "stdin:", err)
-			_ = libcore.Stop()
+			_ = stopCore()
 			os.Exit(1)
 		}
 	}
@@ -137,6 +137,9 @@ func dispatch(req request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if config, err = prepareByedpi(config); err != nil {
+			return nil, err
+		}
 		config = prepareStart(config)
 		if err := libcore.Start(config, 0); err != nil {
 			return nil, err
@@ -149,10 +152,13 @@ func dispatch(req request) (any, error) {
 		return stopAllInterceptors()
 	case "stop":
 		stopped()
-		return nil, libcore.Stop()
+		return nil, stopCore()
 	case "check":
 		config, err := serviceConfig(req.Config)
 		if err != nil {
+			return nil, err
+		}
+		if config, err = checkByedpiConfig(config); err != nil {
 			return nil, err
 		}
 		return nil, libcore.CheckConfig(config)

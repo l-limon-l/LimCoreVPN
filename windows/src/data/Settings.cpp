@@ -74,6 +74,9 @@ QVariantMap defaults()
         {QStringLiteral("noise_type"), QStringLiteral("rand")},
         {QStringLiteral("noise_packet"), QStringLiteral("10-20")},
         {QStringLiteral("noise_delay"), QStringLiteral("10-16")},
+        // byedpi ("AntiFilter" in Happ): its command line; the example from byedpi's README.
+        {QStringLiteral("byedpi"), false},
+        {QStringLiteral("byedpi_args"), QStringLiteral("--disorder 1 --auto=torst --tlsrec 1+s")},
         {QStringLiteral("mux"), false},
         {QStringLiteral("mux_concurrency"), 8},
         {QStringLiteral("mux_xudp"), 16},

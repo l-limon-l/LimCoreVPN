@@ -141,7 +141,24 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     update("noise_packet", textVariant(text("noises-packet") ? text("noises-packet") : text("noises-rand")), true);
     update("noise_delay", textVariant(text("noises-delay")), true);
 
-    update("per_app_mode", choice("per-app-proxy-mode", {{"off", "OFF"}, {"on", "ON"}, {"bypass", "BYPASS"}}), true);
+    // Desktop per-app headers carry the system's name (Happ: per-app-proxy-mode-windows, …-list-windows-add/-set);
+    // the plain ones are Android package ids and mean nothing here.
+#ifdef Q_OS_WIN
+    const QString system = QStringLiteral("windows");
+#else
+    const QString system = QStringLiteral("linux");
+#endif
+    const QByteArray perAppMode = ("per-app-proxy-mode-" + system).toLatin1();
+    const QByteArray perAppSet = ("per-app-proxy-list-" + system + "-set").toLatin1();
+    const QByteArray perAppAdd = ("per-app-proxy-list-" + system + "-add").toLatin1();
+    update("per_app_mode", choice(perAppMode.constData(), {{"off", "OFF"}, {"on", "ON"}, {"bypass", "BYPASS"}}), true);
+
+    // Happ desktop: tun-enable / proxy-enable pick how traffic reaches the core (both: TUN and the system proxy).
+    const auto tun = boolean("tun-enable"), proxy = boolean("proxy-enable");
+    if (tun || proxy) {
+        const bool useTun = tun.value_or(false), useProxy = proxy.value_or(false);
+        if (useTun || useProxy) update("desktop_tunnel_mode", QVariant(useTun && useProxy ? QStringLiteral("MIXED") : useTun ? QStringLiteral("TUN") : QStringLiteral("SYSTEM_PROXY")), true);
+    }
     auto split = [](const QString &v, const QString &separators) {
         QStringList r;
         QString current;
@@ -156,9 +173,9 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
         if (!current.trimmed().isEmpty()) r << current.trimmed();
         return r;
     };
-    if (const auto set = text("per-app-proxy-list-set")) {
+    if (const auto set = text(perAppSet.constData())) {
         update("per_app_packages", QVariant(split(*set, QStringLiteral(","))), true);
-    } else if (const auto add = text("per-app-proxy-list")) {
+    } else if (const auto add = text(perAppAdd.constData())) {
         QStringList apps = settings.list(QStringLiteral("per_app_packages"));
         for (const QString &a : split(*add, QStringLiteral(",")))
             if (!apps.contains(a)) apps << a;

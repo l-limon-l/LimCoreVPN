@@ -101,7 +101,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 		case svc.Stop, svc.Shutdown:
 			status <- svc.Status{State: svc.StopPending}
 			logf("service stopping (%v)", req.Cmd)
-			_ = libcore.Stop()
+			_ = stopCore()
 			return false, 0
 		}
 	}
@@ -113,7 +113,7 @@ func watchdog() {
 		idle := time.Since(time.Unix(0, lastRequest.Load()))
 		if libcore.IsRunning() && idle > watchdogTimeout {
 			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
-			_ = libcore.Stop()
+			_ = stopCore()
 		}
 	}
 }
@@ -218,6 +218,12 @@ func install(srcDir string) (err error) {
 	for _, name := range serviceFiles {
 		if err := copyFile(filepath.Join(srcDir, name), filepath.Join(dir, name)); err != nil {
 			return fmt.Errorf("copy %s: %w", name, err)
+		}
+	}
+	// byedpi, when the build has it (see byedpi.go).
+	if _, err := os.Stat(filepath.Join(srcDir, "ciadpi.exe")); err == nil {
+		if err := copyFile(filepath.Join(srcDir, "ciadpi.exe"), filepath.Join(dir, "ciadpi.exe")); err != nil {
+			return fmt.Errorf("copy ciadpi.exe: %w", err)
 		}
 	}
 	exe := filepath.Join(dir, "limcore-core.exe")

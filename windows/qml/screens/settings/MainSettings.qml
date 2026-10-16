@@ -81,6 +81,31 @@ Page {
             }
         }
         RowDivider {}
+        // Happ's AntiFilter: byedpi in front of the server connection; it replaces the fragmentation above.
+        SwitchRow {
+            title: "AntiFilter (byedpi)"
+            subtitle: page.s.byedpi && page.s.fragment_enabled ? Theme.tr("Вместо фрагментации Xray", "Instead of Xray's fragmentation") : ""
+            checked: page.s.byedpi
+            onToggled: (v) => page.set("byedpi", v)
+        }
+        Unfold {
+            shown: page.s.byedpi
+            RowDivider {}
+            TextRow {
+                title: Theme.tr("Параметры byedpi", "byedpi options")
+                fieldWidth: 300
+                value: page.s.byedpi_args
+                onEdited: (v) => page.set("byedpi_args", v.trim())
+            }
+            Hint {
+                leftPadding: 16
+                rightPadding: 16
+                bottomPadding: 12
+                text: Theme.tr("Соединение с сервером идёт через byedpi: он делит, переставляет и подделывает первые пакеты, чтобы DPI не узнал протокол. Параметры — как в командной строке byedpi (--split, --disorder, --fake, --tlsrec, --auto…). Файлы не принимаются: данные указываются после двоеточия (--fake-data :…). На Linux работает в режиме системного прокси.",
+                               "The connection to the server goes through byedpi, which splits, reorders and fakes its first packets so DPI doesn't recognise the protocol. Options as on byedpi's command line (--split, --disorder, --fake, --tlsrec, --auto…). Files aren't accepted: give data after a colon (--fake-data :…). On Linux it works in the system proxy mode.")
+            }
+        }
+        RowDivider {}
         SwitchRow { title: Theme.tr("Включить мультиплексор", "Multiplexing (mux)"); checked: page.s.mux; onToggled: (v) => page.set("mux", v) }
         Unfold {
             shown: page.s.mux
