@@ -145,9 +145,11 @@ object SubscriptionParser {
 
     private fun transportOf(outbound: JsonObject): String {
         val stream = outbound["streamSettings"] as? JsonObject
+        val protocol = outbound.string("protocol")
         return listOfNotNull(
-            outbound.string("protocol")?.uppercase(),
-            (stream?.string("network") ?: "tcp").uppercase().takeIf { outbound.string("protocol") != "shadowsocks" },
+            // Hysteria is its own transport: "HYSTERIA2 / TLS", not "HYSTERIA / HYSTERIA / TLS".
+            if (protocol == "hysteria") "HYSTERIA2" else protocol?.uppercase(),
+            (stream?.string("network") ?: "tcp").uppercase().takeIf { protocol != "shadowsocks" && protocol != "hysteria" },
             stream?.string("security")?.takeIf { it != "none" && it.isNotEmpty() }?.uppercase(),
         ).joinToString(" / ")
     }

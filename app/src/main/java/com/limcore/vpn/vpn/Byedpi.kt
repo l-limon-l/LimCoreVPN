@@ -1,6 +1,7 @@
 package com.limcore.vpn.vpn
 
 import android.content.Context
+import com.limcore.vpn.R
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -25,7 +26,7 @@ object Byedpi {
     fun start(context: Context, args: String): Int {
         stop()
         val binary = File(context.applicationInfo.nativeLibraryDir, "libbyedpi.so")
-        check(binary.exists()) { "byedpi is missing from this build" }
+        check(binary.exists()) { context.getString(R.string.byedpi_failed) }
         val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
         // Ours go last: getopt keeps the last value, so the listening address can't be moved.
         val command = listOf(binary.path) + splitArgs(args) + listOf("--ip", "127.0.0.1", "--port", port.toString())
@@ -39,7 +40,10 @@ object Byedpi {
         }
         // Wait until it listens (or has quit on bad arguments).
         repeat(50) {
-            if (!started.isAlive) error("byedpi exited (${started.exitValue()}): check the AntiFilter arguments")
+            if (!started.isAlive) {
+                AppLog.i("byedpi exited with ${started.exitValue()}")
+                error(context.getString(R.string.byedpi_failed))
+            }
             val listening = runCatching {
                 Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
             }.isSuccess
@@ -47,7 +51,7 @@ object Byedpi {
             Thread.sleep(40)
         }
         stop()
-        error("byedpi did not start")
+        error(context.getString(R.string.byedpi_failed))
     }
 
     @Synchronized

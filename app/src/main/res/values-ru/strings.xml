@@ -110,6 +110,7 @@
     <string name="byedpi_hint">Обход DPI по пути к серверу: byedpi делит и подменяет первые пакеты. Пока включён, заменяет фрагментацию.</string>
     <string name="byedpi_args">Аргументы byedpi</string>
     <string name="byedpi_args_hint">Командная строка byedpi, например --disorder 1 --auto=torst --tlsrec 1+s</string>
+    <string name="byedpi_failed">AntiFilter не запустился: проверьте аргументы byedpi.</string>
     <string name="fragment_packets">Фрагментирование пакетов</string>
     <string name="fragment_length">Длина фрагмента (от - до)</string>
     <string name="fragment_interval">Задержка фрагмента (мин-макс)</string>

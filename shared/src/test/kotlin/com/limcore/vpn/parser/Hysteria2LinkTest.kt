@@ -47,6 +47,7 @@ class Hysteria2LinkTest {
         assertEquals("H", hy.name)
         assertEquals("h.example.com", hy.address)
         assertEquals(8443, hy.port)
+        assertEquals("HYSTERIA2 / TLS", hy.transport)
         val outbound = Json.parseToJsonElement(hy.json).jsonObject["outbounds"]!!.jsonArray[0].jsonObject
         assertEquals("hysteria", outbound["protocol"]!!.jsonPrimitive.content)
         val mask = outbound["streamSettings"]!!.jsonObject["finalmask"]!!.jsonObject["udp"]!!.jsonArray[0].jsonObject
