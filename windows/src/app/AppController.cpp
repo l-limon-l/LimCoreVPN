@@ -255,8 +255,13 @@ void AppController::restart()
     if (m_testMode) return AppLog::i(QStringLiteral("self-test: would restart"));
     // The new one waits for this one to quit: it holds the single-instance socket and the service connection.
     QProcess next;
+#ifdef Q_OS_WIN
+    next.setProgram(QCoreApplication::applicationFilePath());
+#else
+    // The AppImage itself, not the program inside its mount (gone once this one quits).
     const QString appImage = WindowsSystem::appImage();
     next.setProgram(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
+#endif
     next.setArguments({RestartArg, QString::number(QCoreApplication::applicationPid())});
 #ifndef Q_OS_WIN
     // Without this run's AppImage variables, as the updater does.
