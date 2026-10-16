@@ -140,9 +140,21 @@ func dispatch(req request) (any, error) {
 		if config, err = prepareByedpi(config); err != nil {
 			return nil, err
 		}
+		config, plan, err := prepareTunProvider(config)
+		if err != nil {
+			stopByedpi()
+			return nil, err
+		}
 		config = prepareStart(config)
 		if err := libcore.Start(config, 0); err != nil {
+			stopByedpi()
 			return nil, err
+		}
+		if plan != nil {
+			if err := startTunProvider(plan); err != nil {
+				_ = stopCore()
+				return nil, err
+			}
 		}
 		started(config)
 		return nil, nil
@@ -161,6 +173,7 @@ func dispatch(req request) (any, error) {
 		if config, err = checkByedpiConfig(config); err != nil {
 			return nil, err
 		}
+		config = withoutKey(config, tunKey)
 		return nil, libcore.CheckConfig(config)
 	case "stats":
 		outbounds := make(map[string]int64, len(req.Tags))

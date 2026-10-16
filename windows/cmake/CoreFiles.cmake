@@ -128,3 +128,51 @@ add_custom_command(
     VERBATIM
 )
 add_custom_target(limcore_core ALL DEPENDS "${LIMCORE_CORE_EXE}")
+
+# TUN providers besides Xray's own (Happ's tun-type; cmd/limcore-core/tunprovider.go).
+# sing-box (GPL-3.0): built from its tagged module with only what a tun in front of Xray needs
+# (gVisor for the gvisor/mixed stacks), the release's link flags; go.sum pins the sources.
+set(SINGBOX_VERSION 1.14.3)
+if(WIN32)
+    set(LIMCORE_SINGBOX_EXE "${LIMCORE_RESOURCES_DIR}/sing-box.exe")
+    set(singbox_built "${LIMCORE_DOWNLOADS}/singbox-bin/sing-box.exe")
+else()
+    set(LIMCORE_SINGBOX_EXE "${LIMCORE_RESOURCES_DIR}/sing-box")
+    set(singbox_built "${LIMCORE_DOWNLOADS}/singbox-bin/sing-box")
+endif()
+add_custom_command(
+    OUTPUT "${LIMCORE_SINGBOX_EXE}"
+    COMMAND ${CMAKE_COMMAND} -E env GOBIN=${LIMCORE_DOWNLOADS}/singbox-bin CGO_ENABLED=0 GOTOOLCHAIN=${go_toolchain}
+        "${LIMCORE_GO_EXE}" install -trimpath -tags with_gvisor,badlinkname,tfogo_checklinkname0
+        "-ldflags=-X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION} -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid="
+        github.com/sagernet/sing-box/cmd/sing-box@v${SINGBOX_VERSION}
+    COMMAND ${CMAKE_COMMAND} -E copy "${singbox_built}" "${LIMCORE_SINGBOX_EXE}"
+    WORKING_DIRECTORY "${LIMCORE_DOWNLOADS}"
+    COMMENT "Building sing-box ${SINGBOX_VERSION}"
+    VERBATIM
+)
+add_custom_target(limcore_singbox ALL DEPENDS "${LIMCORE_SINGBOX_EXE}")
+
+# tun2proxy (MIT, github.com/tun2proxy/tun2proxy): the project's release build, checked by SHA-256
+# (static musl on Linux, so it runs on any distribution); on Windows it uses the wintun.dll above.
+set(TUN2PROXY_VERSION 0.8.4)
+if(WIN32)
+    set(tun2proxy_archive tun2proxy-x86_64-pc-windows-msvc.zip)
+    set(tun2proxy_sha256 c84fbacb444db4205ea91c00c5e261b5b3d8b598866168e54488f3f707691853)
+    set(tun2proxy_member tun2proxy-bin.exe)
+else()
+    set(tun2proxy_archive tun2proxy-x86_64-unknown-linux-musl.zip)
+    set(tun2proxy_sha256 34a0fd19390f438da786c14223358d89f3d959ee61acefc35ceb8a693697fbce)
+    set(tun2proxy_member tun2proxy-bin)
+endif()
+set(LIMCORE_TUN2PROXY_EXE "${LIMCORE_RESOURCES_DIR}/${tun2proxy_member}")
+limcore_fetch("https://github.com/tun2proxy/tun2proxy/releases/download/v${TUN2PROXY_VERSION}/${tun2proxy_archive}"
+    "${LIMCORE_DOWNLOADS}/tun2proxy-${TUN2PROXY_VERSION}.zip" ${tun2proxy_sha256})
+if(NOT EXISTS "${LIMCORE_TUN2PROXY_EXE}" OR "${LIMCORE_DOWNLOADS}/tun2proxy-${TUN2PROXY_VERSION}.zip" IS_NEWER_THAN "${LIMCORE_TUN2PROXY_EXE}")
+    file(REMOVE_RECURSE "${LIMCORE_DOWNLOADS}/tun2proxy")
+    file(ARCHIVE_EXTRACT INPUT "${LIMCORE_DOWNLOADS}/tun2proxy-${TUN2PROXY_VERSION}.zip" DESTINATION "${LIMCORE_DOWNLOADS}/tun2proxy" PATTERNS "${tun2proxy_member}")
+    file(COPY_FILE "${LIMCORE_DOWNLOADS}/tun2proxy/${tun2proxy_member}" "${LIMCORE_TUN2PROXY_EXE}")
+    if(NOT WIN32)
+        file(CHMOD "${LIMCORE_TUN2PROXY_EXE}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    endif()
+endif()

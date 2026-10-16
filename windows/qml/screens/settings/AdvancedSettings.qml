@@ -72,7 +72,27 @@ Page {
         Unfold {
             shown: page.usesTun
             RowDivider {}
-            DropdownRow { title: Theme.tr("Провайдер TUN", "TUN provider"); options: ["Xray TUN"]; current: "Xray TUN" }
+            // Happ's tun-type: Xray's own tun inbound, or sing-box / tun2proxy in front of Xray's SOCKS inbound.
+            DropdownRow {
+                title: Theme.tr("Провайдер TUN", "TUN provider")
+                subtitle: page.s.desktop_tun_provider === "TUN2PROXY" && page.s.per_app_mode !== "OFF"
+                          ? Theme.tr("Прокси для приложений с tun2proxy не работает", "Per-app proxy doesn't work with tun2proxy") : ""
+                options: ["XRAY", "SINGBOX", "TUN2PROXY"]
+                current: page.s.desktop_tun_provider
+                labelOf: (v) => v === "SINGBOX" ? "Sing-box" : v === "TUN2PROXY" ? "tun2proxy" : "Xray TUN"
+                onPicked: (v) => page.set("desktop_tun_provider", v)
+            }
+            Unfold {
+                shown: page.s.desktop_tun_provider === "SINGBOX"
+                RowDivider {}
+                DropdownRow {
+                    title: Theme.tr("Режим TUN", "TUN mode")
+                    options: ["SYSTEM", "GVISOR", "MIXED"]
+                    current: page.s.desktop_tun_stack
+                    labelOf: (v) => v === "GVISOR" ? "gVisor" : v === "MIXED" ? "Mixed" : "System"
+                    onPicked: (v) => page.set("desktop_tun_stack", v)
+                }
+            }
             RowDivider {}
             SwitchRow { title: Theme.tr("Включить DNS для TUN", "DNS for the TUN"); checked: page.s.desktop_tun_dns; onToggled: (v) => page.set("desktop_tun_dns", v) }
             Unfold {

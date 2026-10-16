@@ -9,18 +9,19 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// byedpiJob: a job object that kills byedpi when the core goes away, even if it crashed.
-var byedpiJob struct {
+// sidecarJob: a job object that kills the helper programs (byedpi, sing-box, tun2proxy) when the
+// core goes away, even if it crashed.
+var sidecarJob struct {
 	sync.Once
 	handle windows.Handle
 }
 
-func configureByedpiProcess(cmd *exec.Cmd) {
+func configureSidecar(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
-func afterByedpiStart(cmd *exec.Cmd) {
-	byedpiJob.Do(func() {
+func afterSidecarStart(cmd *exec.Cmd) {
+	sidecarJob.Do(func() {
 		job, err := windows.CreateJobObject(nil, nil)
 		if err != nil {
 			return
@@ -32,9 +33,9 @@ func afterByedpiStart(cmd *exec.Cmd) {
 			_ = windows.CloseHandle(job)
 			return
 		}
-		byedpiJob.handle = job
+		sidecarJob.handle = job
 	})
-	if byedpiJob.handle == 0 {
+	if sidecarJob.handle == 0 {
 		return
 	}
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
@@ -42,7 +43,7 @@ func afterByedpiStart(cmd *exec.Cmd) {
 		return
 	}
 	defer windows.CloseHandle(process)
-	if err := windows.AssignProcessToJobObject(byedpiJob.handle, process); err != nil {
-		logf("byedpi: job object: %v", err)
+	if err := windows.AssignProcessToJobObject(sidecarJob.handle, process); err != nil {
+		logf("job object: %v", err)
 	}
 }

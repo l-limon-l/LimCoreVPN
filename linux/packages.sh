@@ -29,7 +29,7 @@ cp -r "$appdir/usr/." "$stage/lib/"
 rm -rf "$stage/lib/share/applications" "$stage/lib/share/icons" "$stage/lib/share/metainfo"
 find "$stage/lib" -type d -exec chmod 755 {} +
 find "$stage/lib" -type f -exec chmod 644 {} +
-chmod 755 "$stage/lib/bin/limcore" "$stage/lib/share/limcore/limcore-core" "$stage/lib/share/limcore/ciadpi"
+chmod 755 "$stage/lib/bin/limcore" "$stage/lib/share/limcore/limcore-core" "$stage/lib/share/limcore/ciadpi" "$stage/lib/share/limcore/sing-box" "$stage/lib/share/limcore/tun2proxy-bin"
 find "$stage/lib" -type f -name '*.so*' -exec chmod 755 {} +
 cp "$here/package/postinstall.sh" "$here/package/preremove.sh" "$here/package/limcore.desktop" "$stage/"
 cp "$repo/windows/resources/limcore.png" "$stage/limcore.png"

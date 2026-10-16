@@ -1,0 +1,482 @@
+package main
+
+// TUN providers other than Xray's own tun inbound (Happ's tun-type: singbox, tun2proxy). The app
+// then builds a config whose main inbound is SOCKS ("tun-in" on 127.0.0.1 with a random account)
+// and adds "limcoreTun" with the tunnel's options. The core:
+//   - binds every outbound that dials on its own to the physical adapter (sockopt.interface), so
+//     Xray's connections never come back through the tunnel;
+//   - starts Xray, then the provider: sing-box with a tun inbound (auto_route, strict_route, DNS
+//     hijacked and sent through the proxy, per-app rules by process) or tun2proxy (--setup,
+//     virtual DNS so Xray sees domains, excluded routes as --bypass);
+//   - stops the provider with the core (stopCore).
+// Everything that reaches the provider's command line or config is checked first: the service
+// runs it as SYSTEM/root.
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/l-limon-l/limcorevpn/native/libcore"
+)
+
+const tunKey = "limcoreTun"
+
+type tunOptions struct {
+	Provider string   `json:"provider"` // singbox | tun2proxy
+	Stack    string   `json:"stack"`    // system | gvisor | mixed (sing-box)
+	Name     string   `json:"name"`
+	Address  []string `json:"address"` // CIDRs of the adapter
+	MTU      int      `json:"mtu"`
+	DNS      string   `json:"dns"`      // asked through the proxy; empty: 1.1.1.1
+	Excluded []string `json:"excluded"` // CIDRs that bypass the tunnel
+	PerApp   struct {
+		Mode string   `json:"mode"` // OFF | BYPASS | ON
+		Apps []string `json:"apps"` // executable names or full paths
+	} `json:"perApp"`
+}
+
+// tunPlan: what startTunProvider runs once Xray listens.
+type tunPlan struct {
+	options  tunOptions
+	socks    socksAccount
+	physical string // adapter name
+}
+
+type socksAccount struct {
+	port           int
+	user, password string
+}
+
+var tunNamePattern = regexp.MustCompile(`^[A-Za-z0-9 _-]{1,32}$`)
+
+func (o *tunOptions) check() error {
+	switch o.Provider {
+	case "singbox", "tun2proxy":
+	default:
+		return fmt.Errorf("unknown TUN provider %q", o.Provider)
+	}
+	switch o.Stack {
+	case "", "system", "gvisor", "mixed":
+	default:
+		return fmt.Errorf("unknown TUN stack %q", o.Stack)
+	}
+	if !tunNamePattern.MatchString(o.Name) {
+		return fmt.Errorf("bad TUN name %q", o.Name)
+	}
+	if len(o.Address) == 0 {
+		return errors.New("the TUN has no address")
+	}
+	for _, a := range append(append([]string{}, o.Address...), o.Excluded...) {
+		if _, err := netip.ParsePrefix(a); err != nil {
+			return fmt.Errorf("bad CIDR %q", a)
+		}
+	}
+	if o.DNS != "" {
+		if _, err := netip.ParseAddr(o.DNS); err != nil {
+			return fmt.Errorf("bad DNS address %q", o.DNS)
+		}
+	}
+	if o.MTU < 576 || o.MTU > 65535 {
+		o.MTU = 1500
+	}
+	switch o.PerApp.Mode {
+	case "", "OFF", "BYPASS", "ON":
+	default:
+		return fmt.Errorf("unknown per-app mode %q", o.PerApp.Mode)
+	}
+	for _, app := range o.PerApp.Apps {
+		if strings.ContainsAny(app, "\x00\r\n") {
+			return errors.New("bad app name")
+		}
+	}
+	return nil
+}
+
+// prepareTunProvider reads and removes limcoreTun, binds the outbounds and returns the config for
+// Xray with the plan for after its start; nil plan: Xray's own TUN (or none).
+func prepareTunProvider(configJSON string) (string, *tunPlan, error) {
+	var config map[string]any
+	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
+		return "", nil, err
+	}
+	raw, wanted := config[tunKey]
+	if !wanted {
+		stopTunProvider()
+		return configJSON, nil, nil
+	}
+	delete(config, tunKey)
+	encoded, _ := json.Marshal(raw)
+	var options tunOptions
+	if err := json.Unmarshal(encoded, &options); err != nil {
+		return "", nil, fmt.Errorf("%s: %w", tunKey, err)
+	}
+	if err := options.check(); err != nil {
+		return "", nil, err
+	}
+	socks, err := tunSocksInbound(config)
+	if err != nil {
+		return "", nil, err
+	}
+	// The old tunnel would answer for the internet itself: down first, then find the adapter.
+	stopTunProvider()
+	if libcore.IsRunning() {
+		_ = libcore.Stop()
+	}
+	name, err := physicalInterface()
+	if err != nil {
+		return "", nil, fmt.Errorf("no network adapter for the tunnel to leave through: %w", err)
+	}
+	bindOutbounds(config, name)
+	out, err := json.Marshal(config)
+	if err != nil {
+		return "", nil, err
+	}
+	return string(out), &tunPlan{options: options, socks: socks, physical: name}, nil
+}
+
+// tunSocksInbound is Xray's SOCKS inbound "tun-in" the provider sends everything to.
+func tunSocksInbound(config map[string]any) (socksAccount, error) {
+	inbounds, _ := config["inbounds"].([]any)
+	for _, v := range inbounds {
+		inbound, ok := v.(map[string]any)
+		if !ok || inbound["tag"] != "tun-in" || inbound["protocol"] != "socks" {
+			continue
+		}
+		var account socksAccount
+		switch port := inbound["port"].(type) {
+		case float64:
+			account.port = int(port)
+		case string:
+			account.port, _ = strconv.Atoi(port)
+		}
+		if account.port <= 0 || account.port > 65535 {
+			return account, errors.New("the tun-in SOCKS inbound has no port")
+		}
+		if settings, ok := inbound["settings"].(map[string]any); ok {
+			if accounts, ok := settings["accounts"].([]any); ok && len(accounts) > 0 {
+				if a, ok := accounts[0].(map[string]any); ok {
+					account.user, _ = a["user"].(string)
+					account.password, _ = a["pass"].(string)
+				}
+			}
+		}
+		return account, nil
+	}
+	return socksAccount{}, errors.New("the config has no tun-in SOCKS inbound for the tunnel")
+}
+
+// bindOutbounds puts sockopt.interface on every outbound that opens its own connections (not the
+// ones dialing through another outbound, not the local byedpi hop, not blackholes).
+func bindOutbounds(config map[string]any, iface string) {
+	outbounds, _ := config["outbounds"].([]any)
+	for _, v := range outbounds {
+		outbound, ok := v.(map[string]any)
+		if !ok || outbound["tag"] == byedpiTag || outbound["protocol"] == "blackhole" {
+			continue
+		}
+		stream, _ := outbound["streamSettings"].(map[string]any)
+		if stream == nil {
+			stream = map[string]any{}
+		}
+		sockopt, _ := stream["sockopt"].(map[string]any)
+		if sockopt == nil {
+			sockopt = map[string]any{}
+		}
+		if proxy, _ := sockopt["dialerProxy"].(string); proxy != "" {
+			continue
+		}
+		sockopt["interface"] = iface
+		stream["sockopt"] = sockopt
+		outbound["streamSettings"] = stream
+	}
+}
+
+// physicalInterface is the adapter the system uses for the internet (asked with no tunnel up).
+func physicalInterface() (string, error) {
+	address, err := physicalAddress()
+	if err != nil {
+		return "", err
+	}
+	ip := net.ParseIP(address)
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return "", err
+	}
+	for _, i := range interfaces {
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return i.Name, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("no adapter has %s", address)
+}
+
+var tunProvider struct {
+	sync.Mutex
+	cmd    *exec.Cmd
+	done   chan struct{}
+	config string // sing-box's config file, removed on stop
+}
+
+func helperExecutable(base string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	name := base
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(filepath.Dir(self), name)
+	if _, err := os.Stat(path); err != nil {
+		return "", fmt.Errorf("%s isn't installed next to the core", name)
+	}
+	return path, nil
+}
+
+// startTunProvider runs sing-box or tun2proxy for a plan; Xray already listens on its SOCKS port.
+func startTunProvider(plan *tunPlan) error {
+	tunProvider.Lock()
+	defer tunProvider.Unlock()
+	stopTunProviderLocked()
+	var cmd *exec.Cmd
+	configFile := ""
+	switch plan.options.Provider {
+	case "singbox":
+		exe, err := helperExecutable("sing-box")
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(singBoxConfig(plan))
+		if err != nil {
+			return err
+		}
+		f, err := os.CreateTemp(helperDataDir(), "sing-box-*.json")
+		if err != nil {
+			return err
+		}
+		configFile = f.Name()
+		_, werr := f.Write(body)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			_ = os.Remove(configFile)
+			return werr
+		}
+		cmd = exec.Command(exe, "run", "-c", configFile, "--disable-color")
+	case "tun2proxy":
+		exe, err := helperExecutable("tun2proxy-bin")
+		if err != nil {
+			return err
+		}
+		cmd = exec.Command(exe, tun2proxyArgs(plan)...)
+	}
+	cmd.Dir = filepath.Dir(cmd.Path)
+	configureSidecar(cmd)
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		if configFile != "" {
+			_ = os.Remove(configFile)
+		}
+		return fmt.Errorf("%s: %w", plan.options.Provider, err)
+	}
+	afterSidecarStart(cmd)
+	done := make(chan struct{})
+	ready := make(chan struct{}, 1)
+	var tail tailBuffer
+	label := plan.options.Provider
+	go func() {
+		scanner := bufio.NewScanner(output)
+		for scanner.Scan() {
+			line := scanner.Text()
+			tail.add(line)
+			fmt.Fprintf(os.Stderr, "[%s] %s\n", label, line)
+			logf("%s: %s", label, line)
+			// sing-box: "sing-box started"; tun2proxy logs its proxy and DNS once the device is up.
+			if strings.Contains(line, "started") || strings.Contains(line, "Proxy ") {
+				select {
+				case ready <- struct{}{}:
+				default:
+				}
+			}
+		}
+		_ = cmd.Wait()
+		close(done)
+	}()
+	// Up once it says so (or after a few quiet seconds still running); a bad setup quits at once.
+	select {
+	case <-ready:
+	case <-time.After(6 * time.Second):
+	case <-done:
+		if configFile != "" {
+			_ = os.Remove(configFile)
+		}
+		return fmt.Errorf("%s quit: %s", label, tail.String())
+	}
+	tunProvider.cmd, tunProvider.done, tunProvider.config = cmd, done, configFile
+	logf("%s started (via %s)", label, plan.physical)
+	return nil
+}
+
+func stopTunProvider() {
+	tunProvider.Lock()
+	defer tunProvider.Unlock()
+	stopTunProviderLocked()
+}
+
+func stopTunProviderLocked() {
+	if tunProvider.cmd == nil {
+		return
+	}
+	_ = tunProvider.cmd.Process.Kill()
+	select {
+	case <-tunProvider.done:
+	case <-time.After(5 * time.Second):
+	}
+	if tunProvider.config != "" {
+		_ = os.Remove(tunProvider.config)
+	}
+	tunProvider.cmd, tunProvider.done, tunProvider.config = nil, nil, ""
+}
+
+// helperDataDir: the service's own directory (not a folder other users can write to), else temp.
+func helperDataDir() string {
+	if serviceLogDir != "" {
+		return filepath.Dir(serviceLogDir)
+	}
+	return os.TempDir()
+}
+
+// coreProcesses go straight out: Xray, byedpi and the provider itself.
+func coreProcesses() []string {
+	names := []string{"limcore-core", "ciadpi", "sing-box"}
+	if runtime.GOOS == "windows" {
+		for i, n := range names {
+			names[i] = n + ".exe"
+		}
+	}
+	return names
+}
+
+func singBoxConfig(plan *tunPlan) map[string]any {
+	o := plan.options
+	dns := o.DNS
+	if dns == "" {
+		dns = "1.1.1.1"
+	}
+	stack := o.Stack
+	if stack == "" {
+		stack = "system"
+	}
+	tun := map[string]any{
+		"type":           "tun",
+		"tag":            "tun-in",
+		"interface_name": o.Name,
+		"address":        o.Address,
+		"mtu":            o.MTU,
+		"auto_route":     true,
+		"strict_route":   true,
+		"stack":          stack,
+	}
+	if len(o.Excluded) > 0 {
+		tun["route_exclude_address"] = o.Excluded
+	}
+	proxy := map[string]any{
+		"type":        "socks",
+		"tag":         "proxy",
+		"server":      "127.0.0.1",
+		"server_port": plan.socks.port,
+		"version":     "5",
+	}
+	if plan.socks.user != "" {
+		proxy["username"] = plan.socks.user
+		proxy["password"] = plan.socks.password
+	}
+	rules := []any{
+		map[string]any{"process_name": coreProcesses(), "outbound": "direct"},
+		map[string]any{"action": "sniff"},
+		map[string]any{"protocol": "dns", "action": "hijack-dns"},
+	}
+	final := "proxy"
+	if mode := o.PerApp.Mode; mode == "BYPASS" || mode == "ON" {
+		var names, paths []string
+		for _, app := range o.PerApp.Apps {
+			if strings.ContainsAny(app, `/\`) {
+				paths = append(paths, app)
+			} else if app != "" {
+				names = append(names, app)
+			}
+		}
+		target := "direct"
+		if mode == "ON" {
+			target = "proxy"
+			final = "direct"
+		}
+		if len(names) > 0 {
+			rules = append(rules, map[string]any{"process_name": names, "outbound": target})
+		}
+		if len(paths) > 0 {
+			rules = append(rules, map[string]any{"process_path": paths, "outbound": target})
+		}
+	}
+	return map[string]any{
+		"log": map[string]any{"level": "info", "timestamp": true},
+		"dns": map[string]any{
+			"servers": []any{map[string]any{"type": "tcp", "tag": "dns-proxy", "server": dns, "detour": "proxy"}},
+		},
+		"inbounds": []any{tun},
+		"outbounds": []any{
+			proxy,
+			map[string]any{"type": "direct", "tag": "direct", "bind_interface": plan.physical},
+		},
+		"route": map[string]any{
+			"rules":                   rules,
+			"final":                   final,
+			"auto_detect_interface":   true,
+			"default_domain_resolver": "dns-proxy",
+		},
+	}
+}
+
+func tun2proxyArgs(plan *tunPlan) []string {
+	o := plan.options
+	proxy := url.URL{Scheme: "socks5", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(plan.socks.port))}
+	if plan.socks.user != "" {
+		proxy.User = url.UserPassword(plan.socks.user, plan.socks.password)
+	}
+	dns := o.DNS
+	if dns == "" {
+		dns = "1.1.1.1"
+	}
+	args := []string{
+		"--setup", "--proxy", proxy.String(), "--tun", o.Name,
+		// Virtual DNS: apps get placeholder addresses and Xray the real domains (routing, sniffing).
+		"--dns", "virtual", "--dns-addr", dns, "--ipv6-enabled",
+		"--exit-on-fatal-error", "--verbosity", "info",
+	}
+	for _, cidr := range o.Excluded {
+		args = append(args, "--bypass", cidr)
+	}
+	return args
+}

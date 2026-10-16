@@ -479,10 +479,13 @@ func install(srcDir, uid string) (err error) {
 			return fmt.Errorf("copy %s: %w", name, err)
 		}
 	}
-	// byedpi, when the build has it (see byedpi.go).
-	if _, err := os.Stat(filepath.Join(srcDir, "ciadpi")); err == nil {
-		if err := copyFile(filepath.Join(srcDir, "ciadpi"), filepath.Join(dir, "ciadpi"), 0o755); err != nil {
-			return fmt.Errorf("copy ciadpi: %w", err)
+	// Helpers, when the build has them: byedpi (byedpi.go), the TUN providers (tunprovider.go).
+	for _, name := range []string{"ciadpi", "sing-box", "tun2proxy-bin"} {
+		if _, err := os.Stat(filepath.Join(srcDir, name)); err != nil {
+			continue
+		}
+		if err := copyFile(filepath.Join(srcDir, name), filepath.Join(dir, name), 0o755); err != nil {
+			return fmt.Errorf("copy %s: %w", name, err)
 		}
 	}
 	exe := filepath.Join(dir, "limcore-core")
