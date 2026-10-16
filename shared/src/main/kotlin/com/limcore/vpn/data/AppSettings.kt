@@ -130,6 +130,8 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val memePingFace = boolPref("meme_ping_face", false)
     /** The Quick Settings tile shows the "hmm" face instead of the shield. */
     val memeTileFace = boolPref("meme_tile_face", false)
+    /** Animate the connected VPN button instead of showing the shield. */
+    val memeConnectedFace = boolPref("meme_connected_face", false)
 
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.

@@ -559,4 +559,6 @@
     <string name="promo_vk">Join on VK</string>
     <string name="promo_youtube">Subscribe on YouTube</string>
     <string name="promo_website">Visit the website</string>
+    <string name="meme_connected_face">😎 on the connection button</string>
+    <string name="meme_connected_face_hint">Show an animated emoji instead of the shield while the VPN is connected.</string>
 </resources>

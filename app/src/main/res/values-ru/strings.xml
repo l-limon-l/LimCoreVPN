@@ -571,4 +571,6 @@
     <string name="promo_vk">Вступайте в группу ВКонтакте</string>
     <string name="promo_youtube">Подпишитесь на YouTube-канал</string>
     <string name="promo_website">Посетите сайт</string>
+    <string name="meme_connected_face">😎 на кнопке подключения</string>
+    <string name="meme_connected_face_hint">При включённом VPN вместо щита показывается анимированный смайлик.</string>
 </resources>
