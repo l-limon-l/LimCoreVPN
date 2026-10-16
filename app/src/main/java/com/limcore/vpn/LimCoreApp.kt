@@ -51,7 +51,6 @@ class LimCoreApp : Application() {
 
     /** Minutes the system clock is off from subscription servers' time; 0 while it's right. */
     val clockSkewMinutes = MutableStateFlow(0)
-        private set
 
     /** Work that outlives screens (geo file downloads). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
