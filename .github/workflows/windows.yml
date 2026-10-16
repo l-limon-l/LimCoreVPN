@@ -1,0 +1,72 @@
+name: Windows
+
+# The Windows app (windows/, C++ / Qt 6 / QML): the build, its unit tests (incl. the real core in
+# tst_coreclient) and the installer. Runs on every branch so work in progress gets checked too.
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - 'native/libcore/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'native/libcore/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/libcore/go.mod
+          cache-dependency-path: native/libcore/go.sum
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          dir: ${{ runner.temp }}
+          cache: true
+
+      - name: Ninja
+        run: choco install ninja --no-progress -y
+
+      - name: Go tests (the service)
+        working-directory: native/libcore
+        run: go vet ./cmd/limcore-core/ ; if ($?) { go test ./cmd/limcore-core/ }
+
+      - name: Build and unit tests
+        env:
+          LIMCORE_QT: ${{ env.QT_ROOT_DIR }}
+        run: windows\build.ps1 -Config Release
+
+      - name: Installer
+        env:
+          LIMCORE_QT: ${{ env.QT_ROOT_DIR }}
+        run: windows\package.ps1 -NoBuild
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LimCore-Setup
+          path: windows/build/installer/*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-logs
+          path: windows/build/Release/Testing/
+          if-no-files-found: ignore
