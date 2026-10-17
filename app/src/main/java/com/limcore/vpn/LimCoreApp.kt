@@ -57,6 +57,9 @@ class LimCoreApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The crash screen's process shows a report and nothing else.
+        if (CrashReporter.isCrashProcess()) return
+        CrashReporter.install(this)
         Platform.appVersion = BuildConfig.VERSION_NAME
         AppLog.init(this)
         settings = AppSettings(this)

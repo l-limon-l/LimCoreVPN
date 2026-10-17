@@ -64,6 +64,15 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Why the app crashed (CrashReporter), in a process of its own. -->
+        <activity
+            android:name=".CrashActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":crash"
+            android:taskAffinity="com.limcore.vpn.crash"
+            android:theme="@android:style/Theme.DeviceDefault" />
+
         <!-- happ:// and limcore:// links: add, routing/add|onadd, connect, disconnect, toggle
              (also *_without_ui), open, close. -->
         <activity

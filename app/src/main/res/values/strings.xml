@@ -588,4 +588,10 @@
     <string name="insecure_retry_title">Certificate error</string>
     <string name="insecure_retry_text">The subscription server\'s certificate didn\'t pass the check. Download it anyway, without checking the certificate?</string>
     <string name="insecure_retry">Download anyway</string>
+    <string name="crash_title">LimCore crashed</string>
+    <string name="crash_hint">Copy the report or share it with the developer, it says what went wrong.</string>
+    <string name="crash_copy">Copy</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_close">Close</string>
+    <string name="crash_copied">Copied</string>
 </resources>

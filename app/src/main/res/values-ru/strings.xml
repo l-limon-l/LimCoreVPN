@@ -600,4 +600,10 @@
     <string name="insecure_retry_title">Ошибка сертификата</string>
     <string name="insecure_retry_text">Сертификат сервера подписки не прошёл проверку. Загрузить её без проверки сертификата?</string>
     <string name="insecure_retry">Загрузить</string>
+    <string name="crash_title">LimCore упал</string>
+    <string name="crash_hint">Скопируйте отчёт или отправьте его разработчику: в нём написано, что пошло не так.</string>
+    <string name="crash_copy">Копировать</string>
+    <string name="crash_share">Отправить</string>
+    <string name="crash_close">Закрыть</string>
+    <string name="crash_copied">Скопировано</string>
 </resources>
