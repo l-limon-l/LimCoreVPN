@@ -1,2 +1,1 @@
-- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis.
-- When the app crashes it shows an error report that can be copied or sent to the developer.
+- Fixed: the app closed right after start when the subscription provider turns on the delay test on open.

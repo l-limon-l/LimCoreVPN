@@ -53,27 +53,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value
-            val onOpen = data.value.subscriptions.filter { everyOnOpen || it.updateOnOpen }.map { it.id }.toSet()
-            if (onOpen.isNotEmpty()) {
-                _refreshing.value = onOpen
-                try {
-                    SubscriptionUpdater.updateDue(application) { it.id in onOpen }
-                } finally {
-                    _refreshing.value = emptySet()
-                }
-            }
-            // Providers can ask for fresh delays whenever the app is opened.
-            val pingAll = application.app.settings.pingOnOpen.value
-            data.value.subscriptions.filter { pingAll || it.pingOnOpen }.forEach { pingGroup(it.id) }
-            if (pingAll && data.value.profiles.any { it.subscriptionId == null }) pingGroup(MANUAL_GROUP)
-            autoConnect()
-            SubscriptionUpdater.notifyExpiring(application)
-        }
-    }
-
     /** Set when a subscription asks to connect on open; the activity starts the VPN (it holds the permission flow). */
     private val _connectRequest = MutableStateFlow(false)
     val connectRequest: StateFlow<Boolean> = _connectRequest.asStateFlow()
@@ -228,6 +207,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Profiles whose delay test is running; a new request for them is ignored. */
     private val testing = mutableSetOf<String>()
+
+    // After every property: viewModelScope runs on Main.immediate, so until its first suspension
+    // this coroutine runs inside the constructor (with nothing to refresh, straight into pingGroup).
+    init {
+        viewModelScope.launch {
+            val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value
+            val onOpen = data.value.subscriptions.filter { everyOnOpen || it.updateOnOpen }.map { it.id }.toSet()
+            if (onOpen.isNotEmpty()) {
+                _refreshing.value = onOpen
+                try {
+                    SubscriptionUpdater.updateDue(application) { it.id in onOpen }
+                } finally {
+                    _refreshing.value = emptySet()
+                }
+            }
+            // Providers can ask for fresh delays whenever the app is opened.
+            val pingAll = application.app.settings.pingOnOpen.value
+            data.value.subscriptions.filter { pingAll || it.pingOnOpen }.forEach { pingGroup(it.id) }
+            if (pingAll && data.value.profiles.any { it.subscriptionId == null }) pingGroup(MANUAL_GROUP)
+            autoConnect()
+            SubscriptionUpdater.notifyExpiring(application)
+        }
+    }
 
     /** Measures one server (swipe on its row). */
     fun pingProfile(profile: Profile) {
