@@ -1,1 +1,1 @@
-- Fixed the LimCore Quick Settings tile not turning the VPN on on some phones (OnePlus with Android 16).
+- Fixed the VPN not turning on from the Quick Settings tile or a link when no server was selected: it now connects to the first one.
