@@ -1,1 +1,1 @@
-- Fixed the VPN not turning on from the Quick Settings tile or a link when no server was selected: it now connects to the first one.
+- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis.

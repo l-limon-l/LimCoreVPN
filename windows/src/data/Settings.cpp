@@ -62,6 +62,7 @@ QVariantMap defaults()
         {QStringLiteral("local_dns_port"), 10853},
         {QStringLiteral("dns_from_json"), false},
         {QStringLiteral("sniffing"), true},
+        {QStringLiteral("torrent_bypass"), true},
         {QStringLiteral("resolve_server"), false},
         {QStringLiteral("resolve_dns_domain"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
         {QStringLiteral("resolve_dns_ip"), QStringLiteral("1.1.1.1")},

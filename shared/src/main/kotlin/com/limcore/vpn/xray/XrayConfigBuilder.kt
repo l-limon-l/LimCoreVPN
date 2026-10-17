@@ -57,6 +57,10 @@ data class ConfigTweaks(
     val localDnsPort: Int? = null,
     /** byedpi ("AntiFilter") listening on this loopback port: proxy outbounds dial through it instead of the fragment helper. */
     val byedpiPort: Int? = null,
+    /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
+    val torrentBypass: Boolean = false,
+    /** With [torrentBypass], these processes (torrent clients) go direct too; desktop only. */
+    val torrentProcesses: List<String> = emptyList(),
 )
 
 /** Builds the Xray JSON config the VPN service runs. */
@@ -95,7 +99,7 @@ object XrayConfigBuilder {
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
         if (!tweaks.fragment.active && !tweaks.mux.enabled && tweaks.localProxy == null && tweaks.routing == null &&
-            tweaks.sniffing && tweaks.localDnsPort == null && tweaks.byedpiPort == null
+            tweaks.sniffing && tweaks.localDnsPort == null && tweaks.byedpiPort == null && !tweaks.torrentBypass
         ) {
             return configJson
         }
@@ -128,6 +132,7 @@ object XrayConfigBuilder {
         }
         var result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
         tweaks.routing?.takeUnless { it.isEmpty }?.let { result = withRouting(result, it) }
+        if (tweaks.torrentBypass) result = withTorrentBypass(result, tweaks.torrentProcesses)
         tweaks.localDnsPort?.let { result = withLocalDns(result, it) }
         tweaks.localProxy?.let { result = withLocalProxy(result, it) }
         if (!tweaks.sniffing) result = withoutSniffing(result)
@@ -314,6 +319,63 @@ object XrayConfigBuilder {
         if (dns != null) changes["dns"] = dns
         return JsonObject(config + changes)
     }
+
+    /** Common BitTorrent ports (as in the OpenWrt app): DHT and peers that sniffing doesn't recognize. */
+    const val TORRENT_PORTS = "6881-6889,51413"
+
+    /**
+     * Torrents go direct: sniffed BitTorrent (TCP and uTP), its usual ports and the given
+     * client processes. The rules come right after the config's DNS rules, ahead of its own
+     * (a provider's "bittorrent → proxy/block") and of a routing profile's.
+     */
+    private fun withTorrentBypass(config: JsonObject, processes: List<String>): JsonObject {
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
+        val rules = (routing["rules"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val dnsTags = outbounds.filter { it.string("protocol") == "dns" }.mapNotNull { it.string("tag") }.toSet()
+        val leading = rules.takeWhile { it.string("outboundTag") in dnsTags || PROFILE_DNS_TAG in it.inboundTags() }
+        val added = buildList {
+            if (processes.isNotEmpty()) {
+                add(
+                    buildJsonObject {
+                        putJsonArray("process") { processes.forEach { add(it) } }
+                        put("outboundTag", ROUTING_DIRECT_TAG)
+                    },
+                )
+            }
+            add(
+                buildJsonObject {
+                    putJsonArray("protocol") { add("bittorrent") }
+                    put("outboundTag", ROUTING_DIRECT_TAG)
+                },
+            )
+            add(
+                buildJsonObject {
+                    put("port", TORRENT_PORTS)
+                    put("outboundTag", ROUTING_DIRECT_TAG)
+                },
+            )
+        }
+        val direct = if (outbounds.any { it.string("tag") == ROUTING_DIRECT_TAG }) {
+            emptyList()
+        } else {
+            listOf(
+                buildJsonObject {
+                    put("tag", ROUTING_DIRECT_TAG)
+                    put("protocol", "freedom")
+                },
+            )
+        }
+        return JsonObject(
+            config + mapOf(
+                "routing" to JsonObject(routing + ("rules" to JsonArray(leading + added + rules.drop(leading.size)))),
+                "outbounds" to JsonArray(outbounds + direct),
+            ),
+        )
+    }
+
+    private fun JsonObject.inboundTags(): List<String> =
+        (this["inboundTag"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
     const val PROFILE_DNS_TAG = "limcore-dns"
 

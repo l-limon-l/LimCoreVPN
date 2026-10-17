@@ -56,6 +56,10 @@ struct ConfigTweaks {
     std::optional<int> localDnsPort;
     /** byedpi ("AntiFilter") arguments: proxy outbounds dial through it instead of the fragment helper. */
     std::optional<QString> byedpiArgs;
+    /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
+    bool torrentBypass = false;
+    /** With torrentBypass, these processes (torrent clients) go direct too. */
+    QStringList torrentProcesses;
 };
 
 /** Builds the Xray JSON config the core runs. */
@@ -72,6 +76,8 @@ inline const QString LocalDnsTag = QStringLiteral("dns-in");
 inline const QString RoutingDirectTag = QStringLiteral("limcore-direct");
 inline const QString RoutingBlockTag = QStringLiteral("limcore-block");
 inline const QString ProfileDnsTag = QStringLiteral("limcore-dns");
+/** Common BitTorrent ports (as in the OpenWrt app): DHT and peers that sniffing doesn't recognize. */
+inline const QString TorrentPorts = QStringLiteral("6881-6889,51413");
 inline const QString LocalSocksTag = QStringLiteral("local-socks");
 inline const QString LocalHttpTag = QStringLiteral("local-http");
 constexpr int TunMtu = 1500;

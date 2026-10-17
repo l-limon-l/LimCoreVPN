@@ -53,6 +53,25 @@ TunnelMode TunnelMode::fromName(const QString &name)
     return {Tun};
 }
 
+namespace {
+
+/** Torrent clients that go direct with "Bypass torrents" (Xray process rules: exe names). */
+const QStringList TorrentClients = [] {
+    QStringList names{
+        QStringLiteral("qbittorrent"), QStringLiteral("utorrent"), QStringLiteral("bittorrent"), QStringLiteral("utweb"),
+        QStringLiteral("transmission-qt"), QStringLiteral("transmission-gtk"), QStringLiteral("transmission-daemon"),
+        QStringLiteral("deluge"), QStringLiteral("deluged"), QStringLiteral("ktorrent"), QStringLiteral("tixati"),
+        QStringLiteral("biglybt"), QStringLiteral("vuze"), QStringLiteral("frostwire"), QStringLiteral("aria2c"),
+        QStringLiteral("fdm"), QStringLiteral("motrix"), QStringLiteral("picotorrent"), QStringLiteral("fragments"),
+    };
+#ifdef Q_OS_WIN
+    for (QString &name : names) name += QStringLiteral(".exe");
+#endif
+    return names;
+}();
+
+}  // namespace
+
 ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDelayTest)
 {
     ConfigTweaks t;
@@ -61,6 +80,10 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     t.sniffing = forDelayTest || m_settings.flag(QStringLiteral("sniffing"));
     if (!forDelayTest && m_settings.flag(QStringLiteral("local_dns"))) t.localDnsPort = m_settings.number(QStringLiteral("local_dns_port"));
     if (forDelayTest) return t;
+    if (m_settings.flag(QStringLiteral("torrent_bypass"))) {
+        t.torrentBypass = true;
+        t.torrentProcesses = TorrentClients;
+    }
     // byedpi runs with the connection (the core starts it), so delay tests go without it.
     if (m_settings.flag(QStringLiteral("byedpi"))) t.byedpiArgs = m_settings.text(QStringLiteral("byedpi_args")).trimmed();
     // As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own);

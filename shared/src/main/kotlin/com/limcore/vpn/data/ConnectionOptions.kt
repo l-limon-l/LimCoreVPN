@@ -17,6 +17,9 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
     /** A routing profile was added or changed: its own geo files (if any) should be downloaded. */
     var onRoutingProfileChanged: (RoutingProfile) -> Unit = {}
 
+    /** Torrent clients' process names that go direct with "Bypass torrents" (set by the desktop apps). */
+    var torrentProcesses: List<String> = emptyList()
+
     val proxyMode: Boolean get() = settings.connectionMode.value == ConnectionMode.PROXY
 
     /**
@@ -29,6 +32,8 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         fragment = settings.fragment.value,
         mux = settings.mux.value,
         sniffing = forDelayTest || settings.sniffing.value,
+        torrentBypass = !forDelayTest && settings.torrentBypass.value,
+        torrentProcesses = torrentProcesses,
         localDnsPort = if (!forDelayTest && settings.localDns.value) settings.localDnsPort.value else null,
         routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
         localProxy = if (forDelayTest) {

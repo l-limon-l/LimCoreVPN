@@ -67,6 +67,7 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     val localDnsPort by settings.localDnsPort.state.collectAsStateWithLifecycle()
     val dnsFromJson by settings.dnsFromJson.state.collectAsStateWithLifecycle()
     val sniffing by settings.sniffing.state.collectAsStateWithLifecycle()
+    val torrentBypass by settings.torrentBypass.state.collectAsStateWithLifecycle()
     val mode by settings.connectionMode.state.collectAsStateWithLifecycle()
     val resolve by settings.resolveServer.state.collectAsStateWithLifecycle()
     val resolveDomain by settings.resolveDnsDomain.state.collectAsStateWithLifecycle()
@@ -102,6 +103,10 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
             }
             SwitchRow(stringResource(R.string.sniffing), sniffing) {
                 settings.sniffing.set(it)
+                onChanged()
+            }
+            SwitchRow(stringResource(R.string.torrent_bypass), torrentBypass, stringResource(R.string.torrent_bypass_hint)) {
+                settings.torrentBypass.set(it)
                 onChanged()
             }
             ChoiceRow(

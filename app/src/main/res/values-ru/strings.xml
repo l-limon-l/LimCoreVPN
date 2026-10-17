@@ -356,6 +356,8 @@
     <string name="local_dns_port">Локальный порт DNS</string>
     <string name="dns_from_json">Использовать DNS из JSON</string>
     <string name="sniffing">Анализ пакетов</string>
+    <string name="torrent_bypass">Торренты в обход VPN</string>
+    <string name="torrent_bypass_hint">BitTorrent идёт напрямую, мимо сервера: провайдер VPN не видит торренты. Определяется анализом пакетов и по стандартным портам</string>
     <string name="resolve_server">Включить резолвинг сервера</string>
     <string name="resolve_dns_domain">DNS domain</string>
     <string name="resolve_dns_ip">DNS ip</string>

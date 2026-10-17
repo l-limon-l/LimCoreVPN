@@ -31,6 +31,12 @@ Page {
         }
         RowDivider {}
         SwitchRow { title: Theme.tr("Анализ пакетов", "Packet sniffing"); checked: page.s.sniffing; onToggled: (v) => page.set("sniffing", v) }
+        SwitchRow {
+            title: Theme.tr("Торренты в обход VPN", "Bypass torrents")
+            subtitle: Theme.tr("BitTorrent идёт напрямую, мимо сервера: провайдер VPN не видит торренты", "BitTorrent goes direct, not through the server, so the VPN provider doesn't see torrents")
+            checked: page.s.torrent_bypass
+            onToggled: (v) => page.set("torrent_bypass", v)
+        }
         RowDivider {}
         SwitchRow {
             title: Theme.tr("Автозапуск", "Launch at login")

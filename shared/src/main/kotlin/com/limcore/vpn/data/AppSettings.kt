@@ -151,6 +151,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** Sniffing of the tunnel inbound (domains from TLS/HTTP for routing). */
     val sniffing = boolPref("sniffing", true)
 
+    /** BitTorrent goes direct, not through the server (providers warn about or limit torrents). */
+    val torrentBypass = boolPref("torrent_bypass", true)
+
     /** Resolve server domains over DoH before connecting (against poisoned system DNS). */
     val resolveServer = boolPref("resolve_server", false)
     val resolveDnsDomain = stringPref("resolve_dns_domain", "https://cloudflare-dns.com/dns-query")
@@ -370,7 +373,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
     val connectionOptions: List<Pref<*>> = listOf(
-        xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing,
+        xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing, torrentBypass,
         resolveServer, resolveDnsDomain, resolveDnsIp, liveUpdates, coreLogLevel,
         perAppMode, perAppPackages, fragment, mux, ipMode,
         localSocks, localSocksPort, socksAuth, socksUser, socksPassword,

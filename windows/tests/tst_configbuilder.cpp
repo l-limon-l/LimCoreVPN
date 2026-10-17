@@ -306,6 +306,25 @@ private slots:
         QCOMPARE(s(obj(tun[QStringLiteral("sniffing")])[QStringLiteral("enabled")]), QStringLiteral("false"));
     }
 
+    void torrentBypassGoesDirectAheadOfTheConfigsOwnRulesButAfterItsDnsOnes()
+    {
+        const QString json = QStringLiteral(
+            R"({"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"dns-out","protocol":"dns"},{"tag":"block","protocol":"blackhole"}],)"
+            R"("routing":{"rules":[{"port":"53","outboundTag":"dns-out"},{"protocol":["bittorrent"],"outboundTag":"block"},{"network":"tcp,udp","outboundTag":"proxy"}]}})");
+        ConfigTweaks tweaks;
+        tweaks.torrentBypass = true;
+        tweaks.torrentProcesses = {QStringLiteral("qbittorrent.exe")};
+        const auto config = parse(X::applyTweaks(json, tweaks));
+        const auto rules = arr(obj(config[QStringLiteral("routing")])[QStringLiteral("rules")]);
+        QCOMPARE(tags(rules, QStringLiteral("outboundTag")),
+                 (QStringList{QStringLiteral("dns-out"), X::RoutingDirectTag, X::RoutingDirectTag, X::RoutingDirectTag, QStringLiteral("block"), QStringLiteral("proxy")}));
+        QCOMPARE(tags(arr(obj(rules[1])[QStringLiteral("process")])), QStringList{QStringLiteral("qbittorrent.exe")});
+        QCOMPARE(tags(arr(obj(rules[2])[QStringLiteral("protocol")])), QStringList{QStringLiteral("bittorrent")});
+        QCOMPARE(s(obj(rules[3])[QStringLiteral("port")]), X::TorrentPorts);
+        QVERIFY(tags(arr(config[QStringLiteral("outbounds")])).contains(X::RoutingDirectTag));
+        QCOMPARE(X::applyTweaks(json, ConfigTweaks{}), json);
+    }
+
     void dnsFromJsonTakesTheFirstIpServer()
     {
         QCOMPARE(X::jsonDnsServer(QStringLiteral("{\"dns\":{\"servers\":[\"https://dns.google/dns-query\",\"tcp://8.8.8.8:53\"]}}")), QStringLiteral("8.8.8.8"));

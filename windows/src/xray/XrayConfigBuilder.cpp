@@ -407,6 +407,47 @@ QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
     return config;
 }
 
+/**
+ * Torrents go direct: sniffed BitTorrent (TCP and uTP), its usual ports and the given client
+ * processes. The rules come right after the config's DNS rules, ahead of its own (a provider's
+ * "bittorrent → proxy/block") and of a routing profile's.
+ */
+QJsonObject withTorrentBypass(QJsonObject config, const QStringList &processes)
+{
+    const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
+    QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+    const QJsonArray rules = routing.value(QStringLiteral("rules")).toArray();
+    QSet<QString> dnsTags;
+    bool hasDirect = false;
+    for (const auto &v : outbounds) {
+        const QJsonObject o = v.toObject();
+        if (str(o, QStringLiteral("protocol")) == QLatin1String("dns") && hasString(o, QStringLiteral("tag"))) dnsTags.insert(str(o, QStringLiteral("tag")));
+        hasDirect = hasDirect || str(o, QStringLiteral("tag")) == RoutingDirectTag;
+    }
+    int leading = 0;
+    while (leading < rules.size()) {
+        const QJsonObject r = rules.at(leading).toObject();
+        const bool dns = (hasString(r, QStringLiteral("outboundTag")) && dnsTags.contains(str(r, QStringLiteral("outboundTag"))))
+            || r.value(QStringLiteral("inboundTag")).toArray().contains(ProfileDnsTag);
+        if (!dns) break;
+        ++leading;
+    }
+    QJsonArray newRules;
+    for (int i = 0; i < leading; ++i) newRules.append(rules.at(i));
+    if (!processes.isEmpty()) newRules.append(QJsonObject{{QStringLiteral("process"), strings(processes)}, {QStringLiteral("outboundTag"), RoutingDirectTag}});
+    newRules.append(QJsonObject{{QStringLiteral("protocol"), QJsonArray{QStringLiteral("bittorrent")}}, {QStringLiteral("outboundTag"), RoutingDirectTag}});
+    newRules.append(QJsonObject{{QStringLiteral("port"), TorrentPorts}, {QStringLiteral("outboundTag"), RoutingDirectTag}});
+    for (int i = leading; i < rules.size(); ++i) newRules.append(rules.at(i));
+    routing.insert(QStringLiteral("rules"), newRules);
+    config.insert(QStringLiteral("routing"), routing);
+    if (!hasDirect) {
+        QJsonArray all = outbounds;
+        all.append(QJsonObject{{QStringLiteral("tag"), RoutingDirectTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")}});
+        config.insert(QStringLiteral("outbounds"), all);
+    }
+    return config;
+}
+
 /** Adds the local proxy inbounds; rules written for the tun apply to them as well. */
 QJsonObject withLocalProxy(QJsonObject config, const LocalProxy &proxy)
 {
@@ -550,7 +591,7 @@ QString build(const Profile &profile, const LocalInbound &inbound)
 QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
 {
     if (!tweaks.fragment.active() && !tweaks.mux.enabled && !tweaks.localProxy && !tweaks.routing && tweaks.sniffing && !tweaks.localDnsPort
-        && !tweaks.byedpiArgs)
+        && !tweaks.byedpiArgs && !tweaks.torrentBypass)
         return configJson;
     QJsonObject config = parse(configJson);
     const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
@@ -588,6 +629,7 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
     }
     config.insert(QStringLiteral("outbounds"), tweaked);
     if (tweaks.routing && !tweaks.routing->isEmpty()) config = withRouting(config, *tweaks.routing);
+    if (tweaks.torrentBypass) config = withTorrentBypass(config, tweaks.torrentProcesses);
     if (tweaks.localDnsPort) config = withLocalDns(config, *tweaks.localDnsPort);
     if (tweaks.localProxy) config = withLocalProxy(config, *tweaks.localProxy);
     if (!tweaks.sniffing) config = withoutSniffing(config);

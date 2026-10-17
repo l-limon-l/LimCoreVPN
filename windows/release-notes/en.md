@@ -1,8 +1,1 @@
-- TUN provider choice, as in Happ: Xray TUN, Sing-box or tun2proxy, in the mode menu on the main screen and in the advanced settings. A subscription provider can set it (tun-type, tun-mode).
-- "Direct connection for selected apps" through the kernel driver, as in Happ: those programs' traffic never enters the tunnel. Per-app proxy settings → Through the kernel driver.
-- AntiFilter (byedpi): DPI bypass in front of the server connection, in the main settings next to fragmentation.
-- QR codes from pictures: the "QR code" type in the add window, and the Paste buttons take a screenshot with a QR code.
-- A warning when the computer's date and time are wrong, which keeps VMess and REALITY servers from connecting.
-- Ctrl + mouse wheel changes the interface scale.
-- The tray icon is a shield: green while connected, white otherwise.
-- Subscription providers can set the connection mode (tun-enable, proxy-enable) and the Windows app list (per-app-proxy-mode-windows, per-app-proxy-list-windows-add/-set).
+- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis.

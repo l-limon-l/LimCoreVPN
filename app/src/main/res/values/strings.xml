@@ -352,6 +352,8 @@
     <string name="local_dns_port">Local DNS port</string>
     <string name="dns_from_json">Use DNS from JSON</string>
     <string name="sniffing">Packet analysis</string>
+    <string name="torrent_bypass">Bypass torrents</string>
+    <string name="torrent_bypass_hint">BitTorrent goes direct, not through the server, so the VPN provider doesn\'t see torrents. Recognized by packet analysis and the usual ports</string>
     <string name="resolve_server">Resolve server</string>
     <string name="resolve_dns_domain">DNS domain</string>
     <string name="resolve_dns_ip">DNS IP</string>

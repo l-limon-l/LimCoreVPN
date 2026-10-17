@@ -32,6 +32,21 @@ class VpnTweaksTest {
     }
 
     @Test
+    fun `torrent bypass goes direct ahead of the config's own rules but after its dns ones`() {
+        val json = """{"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"dns-out","protocol":"dns"},{"tag":"block","protocol":"blackhole"}],
+            "routing":{"rules":[{"port":"53","outboundTag":"dns-out"},{"protocol":["bittorrent"],"outboundTag":"block"},{"network":"tcp,udp","outboundTag":"proxy"}]}}"""
+        val config = parse(XrayConfigBuilder.applyTweaks(json, ConfigTweaks(torrentBypass = true, torrentProcesses = listOf("qbittorrent.exe"))))
+        val rules = config["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("dns-out", "limcore-direct", "limcore-direct", "limcore-direct", "block", "proxy"), rules.map { it["outboundTag"]!!.jsonPrimitive.content })
+        assertEquals("qbittorrent.exe", rules[1]["process"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals("bittorrent", rules[2]["protocol"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals(XrayConfigBuilder.TORRENT_PORTS, rules[3]["port"]!!.jsonPrimitive.content)
+        val direct = config["outbounds"]!!.jsonArray.map { it.jsonObject }.single { it["tag"]!!.jsonPrimitive.content == "limcore-direct" }
+        assertEquals("freedom", direct["protocol"]!!.jsonPrimitive.content)
+        assertEquals(json, XrayConfigBuilder.applyTweaks(json, ConfigTweaks()))
+    }
+
+    @Test
     fun `dns from json takes the first ip server`() {
         assertEquals("8.8.8.8", XrayConfigBuilder.jsonDnsServer("""{"dns":{"servers":["https://dns.google/dns-query","tcp://8.8.8.8:53"]}}"""))
         assertEquals("1.1.1.1", XrayConfigBuilder.jsonDnsServer("""{"dns":{"servers":[{"address":"1.1.1.1","domains":["x"]}]}}"""))
