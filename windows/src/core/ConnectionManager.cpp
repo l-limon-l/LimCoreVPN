@@ -480,6 +480,8 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         inbound = LocalInbound::socks(port, token(), token());
     }
     ConfigTweaks tweaks = m_options.configTweaks(&profile);
+    // Behind sing-box or tun2proxy Xray sees one SOCKS client, so process rules can't match torrent clients.
+    if (external) tweaks.torrentProcesses.clear();
     if (mode.setsSystemProxy()) {
         // WinINet can't authenticate to a proxy: while the system proxy is on, the HTTP inbound
         // it points at runs without authorization (as in Happ).
