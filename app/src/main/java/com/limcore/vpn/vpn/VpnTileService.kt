@@ -7,9 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.limcore.vpn.DeepLinkActivity
 import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
@@ -17,7 +19,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Quick Settings tile that connects/disconnects the selected server. */
 class VpnTileService : TileService() {
@@ -37,18 +41,53 @@ class VpnTileService : TileService() {
     override fun onClick() {
         if (VpnController.statusFlow.value.state != VpnState.DISCONNECTED) {
             LimVpnService.stop(this)
-        } else if (!needsVpnConsent()) {
-            LimVpnService.start(this)
-        } else {
+        } else if (needsVpnConsent()) {
             // The system VPN consent dialog needs an activity.
             openApp()
+        } else if (isLocked) {
+            unlockAndRun { connect() }
+        } else {
+            connect()
         }
     }
 
+    /**
+     * Starts the VPN right from the tile, which keeps the shade open. Some firmware (OxygenOS 16
+     * on a OnePlus 15) refuses or silently drops a foreground service started from a tile:
+     * then the invisible [DeepLinkActivity] starts it, as an activity always may.
+     */
+    private fun connect() {
+        val before = VpnController.statusFlow.value
+        val started = runCatching { LimVpnService.start(this) }
+            .onFailure { AppLog.e("tile: the VPN service didn't start, connecting through an activity", it) }
+            .isSuccess
+        if (!started) {
+            connectThroughActivity()
+            return
+        }
+        CoroutineScope(Dispatchers.Main).launch {
+            val reacted = withTimeoutOrNull(START_TIMEOUT_MS) {
+                VpnController.statusFlow.first { it != before }
+            }
+            if (reacted == null) {
+                AppLog.i("tile: the VPN service didn't start in ${START_TIMEOUT_MS / 1000} s, connecting through an activity")
+                connectThroughActivity()
+            }
+        }
+    }
+
+    private fun connectThroughActivity() {
+        val intent = Intent(this, DeepLinkActivity::class.java)
+            .setData(Uri.parse("limcore://connect_without_ui"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { launch(intent) }.onFailure { AppLog.e("tile: connecting through an activity", it) }
+    }
+
+    private fun openApp() = launch(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     // Before Android 14 the Intent overload is the only one available.
     @SuppressLint("StartActivityAndCollapseDeprecated")
-    private fun openApp() {
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun launch(intent: Intent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         } else {
@@ -72,6 +111,8 @@ class VpnTileService : TileService() {
     }
 
     companion object {
+        private const val START_TIMEOUT_MS = 2000L
+
         /** Asks the system to refresh the tile after the VPN state changed. */
         fun refresh(context: Context) {
             requestListeningState(context, ComponentName(context, VpnTileService::class.java))
