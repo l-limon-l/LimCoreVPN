@@ -475,6 +475,7 @@
     <string name="update_install">Обновить</string>
     <string name="update_retry">Повторить</string>
     <string name="update_close">Закрыть</string>
+    <string name="update_hide">Скрыть</string>
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
     <string name="send">Отправить</string>
     <string name="no_thanks">Не надо</string>

@@ -471,6 +471,7 @@
     <string name="update_install">Update</string>
     <string name="update_retry">Try again</string>
     <string name="update_close">Close</string>
+    <string name="update_hide">Hide</string>
     <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="send">Send</string>
     <string name="no_thanks">No, thanks</string>

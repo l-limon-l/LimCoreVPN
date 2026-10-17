@@ -203,7 +203,10 @@ class MainActivity : ComponentActivity() {
         }
         // App updates (checked in onStart and hourly while on screen); the dialog shows over any screen.
         val updateState by app.updater.state.collectAsStateWithLifecycle()
-        UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss)
+        val updateHidden by app.updater.hidden.collectAsStateWithLifecycle()
+        if (!(updateHidden && updateState is UpdateState.Downloading)) {
+            UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss, onHide = app.updater::hide)
+        }
         // A wrong system clock (subscription servers' Date header): once per run, as Happ warns.
         val clockSkew by app.clockSkewMinutes.collectAsStateWithLifecycle()
         val clockWarning by app.settings.clockWarning.state.collectAsStateWithLifecycle()

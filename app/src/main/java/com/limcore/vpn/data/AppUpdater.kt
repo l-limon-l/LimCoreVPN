@@ -73,6 +73,11 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
 
+    private val _hidden = MutableStateFlow(false)
+
+    /** The user hid the download dialog (a slow connection); the download goes on and About shows it. */
+    val hidden: StateFlow<Boolean> = _hidden.asStateFlow()
+
     /** A version whose install failed or was cancelled: not retried on its own until the app restarts. */
     private var postponed = 0
 
@@ -114,6 +119,14 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         _state.value = UpdateState.Idle
     }
 
+    fun hide() {
+        if (_state.value is UpdateState.Downloading) _hidden.value = true
+    }
+
+    fun show() {
+        _hidden.value = false
+    }
+
     /** Retries a failed or cancelled install. */
     fun install(manifest: UpdateManifest, apk: UpdateApk) {
         if (job?.isActive == true) return
@@ -122,6 +135,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     private suspend fun downloadAndInstall(manifest: UpdateManifest, apk: UpdateApk) {
         try {
+            _hidden.value = false
             _state.value = UpdateState.Downloading(manifest, apk, 0f)
             val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
             _state.value = UpdateState.Installing(manifest, apk)

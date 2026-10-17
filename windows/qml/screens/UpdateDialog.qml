@@ -3,13 +3,17 @@ import QtQuick.Controls.Basic
 import LimCore
 
 // Updates install by themselves (AppController): while a new version downloads, this window
-// shows what changed and how far along it is. It can't be put off; only a failed download
-// can be closed (the next hourly check tries again) or retried.
+// shows what changed and how far along it is. It can't be put off, but on a slow connection it
+// can be hidden while the download goes on (About shows the progress); the installer then
+// restarts the app as usual. A failed download shows again and can be closed (the next hourly
+// check tries again) or retried.
 Dialog {
     id: dialog
     readonly property var updater: App.updater
     readonly property bool busy: updater.state === "downloading"
     readonly property bool failed: updater.state === "failed" && opened
+    // Hidden by the user until this download ends.
+    property bool hidden: false
     readonly property string notes: (Theme.ru ? updater.notes.ru : updater.notes.en) || updater.notes.en || ""
 
     title: Theme.tr("Обновление ", "Update ") + updater.version
@@ -18,7 +22,11 @@ Dialog {
 
     Connections {
         target: dialog.updater
-        function onChanged() { if (dialog.busy && !dialog.opened) dialog.open() }
+        function onChanged() {
+            if (dialog.updater.state === "failed" && dialog.hidden && !dialog.opened) dialog.open()
+            if (!dialog.busy) dialog.hidden = false
+            if (dialog.busy && !dialog.opened && !dialog.hidden) dialog.open()
+        }
     }
 
     LText {
@@ -77,6 +85,14 @@ Dialog {
     }
 
     buttons: [
+        TextAction {
+            visible: dialog.busy
+            text: Theme.tr("Скрыть", "Hide")
+            onClicked: {
+                dialog.hidden = true
+                dialog.close()
+            }
+        },
         TextAction {
             visible: dialog.failed
             text: Theme.tr("Закрыть", "Close")

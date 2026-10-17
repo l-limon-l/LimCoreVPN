@@ -342,12 +342,16 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBac
             SwitchRow(stringResource(R.string.update_auto_check), autoCheck) { settings.updateCheck.set(it) }
             NavigationRow(
                 stringResource(R.string.update_check_now),
-                when (updateState) {
+                when (val state = updateState) {
                     UpdateState.Checking -> stringResource(R.string.update_checking)
                     UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
+                    is UpdateState.Downloading -> stringResource(R.string.update_downloading, (state.progress * 100).toInt())
                     else -> null
                 },
-            ) { updater.check(manual = true) }
+            ) {
+                // A hidden download: the row brings its dialog back.
+                if (updateState is UpdateState.Downloading) updater.show() else updater.check(manual = true)
+            }
             NavigationRow(stringResource(R.string.update_all_versions)) { uriHandler.openUri(AppUpdater.PAGE) }
         }
         HintText(stringResource(R.string.update_hint))
