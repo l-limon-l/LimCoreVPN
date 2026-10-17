@@ -45,7 +45,7 @@ class DeepLinkActivity : Activity() {
             LimVpnService.stop(this)
             return true
         }
-        if (needsVpnConsent() || app.repository.selectedProfile == null) return false
+        if (needsVpnConsent() || app.repository.data.value.profiles.isEmpty()) return false
         LimVpnService.start(this)
         return true
     }

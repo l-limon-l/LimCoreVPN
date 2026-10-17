@@ -70,7 +70,10 @@ class LimVpnService : VpnService() {
             return START_NOT_STICKY
         }
         // No action: started by the app or by the system (always-on VPN).
+        // No server selected (a fresh install that only added a subscription, or a selection
+        // restored from a backup naming a server gone since): take the first one.
         val profile = app.repository.selectedProfile
+            ?: app.repository.data.value.profiles.firstOrNull()?.also { app.repository.select(it.id) }
         startForegroundCompat(profile?.name)
         if (profile == null) {
             fail(getString(R.string.error_no_profile))

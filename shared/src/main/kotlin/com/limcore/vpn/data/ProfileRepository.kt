@@ -131,7 +131,9 @@ class ProfileRepository(
             }
             val selectedName = oldProfiles.firstOrNull { it.id == d.selectedProfileId }?.name
             val selection = when {
-                selectedName == null -> d.selectedProfileId ?: newProfiles.firstOrNull()?.id
+                // A selection left pointing at a server that's gone (restored backup data) counts as none.
+                selectedName == null -> d.selectedProfileId?.takeIf { id -> d.profiles.any { it.id == id } }
+                    ?: newProfiles.firstOrNull()?.id
                 else -> newProfiles.firstOrNull { it.name == selectedName }?.id ?: newProfiles.first().id
             }
             d.copy(
