@@ -1,1 +1,1 @@
-- Meme settings can now show an animated 😎 emoji instead of the shield on the button while the VPN is connected.
+- Fixed the LimCore Quick Settings tile not turning the VPN on on some phones (OnePlus with Android 16).
