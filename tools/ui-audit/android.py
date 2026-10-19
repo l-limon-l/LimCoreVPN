@@ -60,24 +60,40 @@ def screenshot(name, xml=None):
     (OUT / f'{stem}.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
     (OUT / f'{stem}.xml').write_bytes(ET.tostring(xml if xml is not None else tree(), encoding='utf-8'))
 
-def find(labels, root=None):
+def find(labels, root=None, actionable=False):
     if isinstance(labels, str):
         labels = [labels]
-    for n in (root if root is not None else tree()).iter('node'):
+    root = root if root is not None else tree()
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for n in root.iter('node'):
         if n.get('text') in labels or n.get('content-desc') in labels:
             b = bounds(n)
             if len(b) == 4 and b[2] > b[0] and b[3] > b[1]:
+                if actionable:
+                    current = n
+                    while current is not None and current.get('clickable') != 'true':
+                        current = parents.get(current)
+                    if current is None or current.get('enabled') != 'true':
+                        continue
                 return n
     return None
 
 def click_label(labels, scroll=0):
     for _ in range(scroll + 1):
-        node = find(labels)
+        node = find(labels, actionable=True)
         if node is not None:
             tap(node)
             return
         swipe()
     raise AssertionError(f'Missing UI item: {labels}')
+
+def is_switch(node):
+    # Compose release builds expose custom switch roles as checkable android.view.View.
+    # Radio rows use the whole card width; a switch has a square 48 dp touch target.
+    rect = bounds(node)
+    return (node.get('checkable') == 'true' and node.get('enabled') == 'true'
+            and len(rect) == 4 and 100 <= rect[3] - rect[1] <= 1.2 * (rect[2] - rect[0])
+            and rect[2] - rect[0] < 300 and rect[3] < 1800)
 
 def page(name, test_controls=True):
     seen = set()
@@ -89,21 +105,21 @@ def page(name, test_controls=True):
         seen.add(signature)
         screenshot(f'{name}-{page_index}', root)
         if test_controls:
-            switches = [n for n in root.iter('node') if n.get('class') == 'android.widget.Switch' and n.get('enabled') == 'true']
+            switches = [n for n in root.iter('node') if is_switch(n)]
             for node in switches:
                 # Bounds and labels can change when a switch expands a section: find it anew.
                 original = node.get('checked')
                 rect = node.get('bounds')
-                current = next((n for n in tree().iter('node') if n.get('class') == 'android.widget.Switch' and n.get('bounds') == rect), None)
+                current = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
                 if current is None:
                     continue
                 original = current.get('checked')
                 tap(current)
-                after = next((n for n in tree().iter('node') if n.get('class') == 'android.widget.Switch' and n.get('bounds') == rect), None)
+                after = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
                 assert after is not None and after.get('checked') != original, f'{name}: switch did not toggle at {rect}'
                 screenshot(f'{name}-switch-on')
                 tap(after)
-                restored = next((n for n in tree().iter('node') if n.get('class') == 'android.widget.Switch' and n.get('bounds') == rect), None)
+                restored = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
                 assert restored is not None and restored.get('checked') == original, f'{name}: switch did not restore'
                 note(f'PASS {name}: switch toggles and restores at {rect}')
         previous = ET.tostring(tree())
