@@ -18,6 +18,7 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: 120 } }
 
     Row {
+        width: Math.min(implicitWidth, Math.max(0, button.width - 32))
         anchors.centerIn: parent
         spacing: 10
         MorphIcon {
@@ -29,6 +30,7 @@ Rectangle {
         }
         LText {
             id: label
+            width: Math.max(0, Math.min(implicitWidth, button.width - 32 - (button.icon.length ? 26 : 0)))
             text: button.text
             font.pixelSize: 14
         }
