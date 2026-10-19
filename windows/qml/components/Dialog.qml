@@ -9,10 +9,12 @@ Popup {
     default property alias content: body.data
     property alias buttons: buttonsRow.data
     property int cardWidth: 460
+    readonly property real maxCardHeight: parent ? Math.max(0, parent.height - 32) : 600
 
     parent: Overlay.overlay
     anchors.centerIn: parent
-    width: cardWidth
+    width: Math.min(cardWidth, parent ? Math.max(0, parent.width - 32) : cardWidth)
+    height: Math.min(maxCardHeight, contentColumn.implicitHeight + topPadding + bottomPadding)
     modal: true
     focus: true
     padding: 24
@@ -26,21 +28,38 @@ Popup {
         border.width: 1
     }
     contentItem: Column {
+        id: contentColumn
         spacing: 16
         LText {
+            id: heading
             width: parent.width
             text: dialog.title
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
             font.pixelSize: 20
             font.weight: Font.DemiBold
             visible: text.length > 0
         }
-        Column {
-            id: body
+        Flickable {
             width: parent.width
-            spacing: 8
+            height: Math.min(body.implicitHeight, Math.max(0, dialog.maxCardHeight - dialog.topPadding - dialog.bottomPadding
+                             - (heading.visible ? heading.implicitHeight + contentColumn.spacing : 0)
+                             - (buttonsRow.visible ? buttonsRow.implicitHeight + contentColumn.spacing : 0)))
+            contentWidth: width
+            contentHeight: body.implicitHeight
+            clip: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            Column {
+                id: body
+                width: parent.width
+                spacing: 8
+            }
         }
         Row {
             id: buttonsRow
+            visible: children.length > 0
             anchors.right: parent.right
             spacing: 8
         }

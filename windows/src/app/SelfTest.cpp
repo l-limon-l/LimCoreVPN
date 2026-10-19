@@ -110,6 +110,12 @@ QList<QPointer<QQuickItem>> SelfTest::openPopups() const
 
 void SelfTest::closePopups()
 {
+    for (QQuickItem *popup : openPopups()) {
+        const QPointF pos = popup->mapToScene(QPointF());
+        if (pos.x() < -1 || pos.y() < -1 || pos.x() + popup->width() > m_window->width() + 1
+            || pos.y() + popup->height() > m_window->height() + 1)
+            fail(QStringLiteral("Окна"), QStringLiteral("a popup extends beyond the window"));
+    }
     for (int i = 0; i < 5 && !openPopups().isEmpty(); ++i) {
         QTest::keyClick(m_window, Qt::Key_Escape);
         settle(250);

@@ -56,9 +56,44 @@ void useScratchData()
     const QString scratch = QDir::tempPath() + QStringLiteral("/limcore-selftest");
     QDir(scratch).removeRecursively();
     QDir().mkpath(scratch + QStringLiteral("/LimCore"));
-    for (const char *name : {"profiles.json", "settings.json", "traffic.json"})
-        QFile::copy(real + QLatin1Char('/') + QLatin1String(name), scratch + QStringLiteral("/LimCore/") + QLatin1String(name));
     qputenv("APPDATA", QFile::encodeName(QDir::toNativeSeparators(scratch)));
+    if (!qEnvironmentVariableIsEmpty("LIMCORE_SELFTEST")) {
+        // CI has no installed profiles. Exercise the populated UI with deterministic local
+        // fixtures, independently of the developer's data, language and theme.
+        StoredData data;
+        Subscription sub;
+        sub.id = QStringLiteral("ui-subscription");
+        sub.name = QStringLiteral("Тестовая подписка");
+        sub.url = QStringLiteral("http://127.0.0.1:9/ui-subscription");
+        sub.autoUpdate = false;
+        data.subscriptions << sub;
+        for (int i = 0; i < 3; ++i) {
+            Profile profile;
+            profile.id = QStringLiteral("ui-server-%1").arg(i);
+            profile.name = i == 0 ? QStringLiteral("DE — Тестовый сервер") : i == 1 ? QStringLiteral("NL — Второй сервер") : QStringLiteral("Сервер добавлен вручную");
+            if (i < 2) profile.subscriptionId = sub.id;
+            Outbound outbound;
+            outbound.address = QStringLiteral("127.0.0.1");
+            outbound.port = 9;
+            outbound.credential = QStringLiteral("11111111-1111-4111-8111-111111111111");
+            profile.outbound = outbound;
+            profile.address = outbound.address;
+            profile.port = outbound.port;
+            data.profiles << profile;
+        }
+        data.selectedProfileId = data.profiles.first().id;
+        auto write = [&](const QString &name, const QJsonObject &object) {
+            QFile file(scratch + QStringLiteral("/LimCore/") + name);
+            if (file.open(QIODevice::WriteOnly)) file.write(QJsonDocument(object).toJson());
+        };
+        write(QStringLiteral("profiles.json"), data.toJson());
+        write(QStringLiteral("settings.json"), {{QStringLiteral("language"), QStringLiteral("RUSSIAN")},
+                                               {QStringLiteral("theme"), QStringLiteral("DARK")},
+                                               {QStringLiteral("desktop_onboarded"), true}});
+    } else {
+        for (const char *name : {"profiles.json", "settings.json", "traffic.json"})
+            QFile::copy(real + QLatin1Char('/') + QLatin1String(name), scratch + QStringLiteral("/LimCore/") + QLatin1String(name));
+    }
 }
 
 /** Ctrl+wheel anywhere in the window, before lists scroll with it: AppController::zoomRequested. */

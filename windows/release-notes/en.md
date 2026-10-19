@@ -2,3 +2,4 @@
 - Fixed radio indicator alignment and wrapping of long labels.
 - Added Android's meme settings: animations in delay tests and connection buttons, and the Hmm face in the system tray.
 - Added spacing above the kernel driver setting.
+- Tall dialogs scroll within the window, keeping their titles and buttons accessible.
