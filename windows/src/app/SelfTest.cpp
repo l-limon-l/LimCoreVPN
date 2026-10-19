@@ -480,7 +480,9 @@ void SelfTest::finalChecks()
                 const auto entries = find("MenuEntry", openPopups().last().data());
                 click(entries.last());
                 settle(400);
-                if (QQuickItem *yes = buttonWithText(QStringLiteral("Удалить"))) click(yes);
+                QQuickItem *yes = buttonWithText(QStringLiteral("Удалить"));
+                if (!yes) yes = buttonWithText(QStringLiteral("Delete"));
+                if (yes) click(yes);
                 settle(600);
             }
         }
