@@ -68,7 +68,7 @@ Item {
         anchors.bottomMargin: page.scroll ? 14 : 0
         anchors.left: parent.left
         anchors.right: parent.right
-        layer.enabled: page.scroll
+        layer.enabled: page.scroll && GraphicsInfo.api !== GraphicsInfo.Software
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: viewportShape

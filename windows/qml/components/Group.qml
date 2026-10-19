@@ -15,7 +15,9 @@ Item {
         width: parent.width
     }
 
-    layer.enabled: true
+    // Shader masks cannot render on Qt Quick's software backend.
+    clip: true
+    layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
     layer.effect: MultiEffect {
         maskEnabled: true
         maskSource: shape

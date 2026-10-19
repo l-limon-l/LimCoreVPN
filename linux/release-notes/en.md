@@ -2,3 +2,4 @@
 - Fixed radio indicator alignment and wrapping of long labels.
 - Added Android's meme settings: animations in delay tests and connection buttons, and the Hmm face in the system tray.
 - Tall dialogs scroll within the window, keeping their titles and buttons accessible.
+- Fixed missing cards, lists and gradient labels when rendering without hardware acceleration.

@@ -111,7 +111,8 @@ Page {
             id: listClip
             anchors.fill: parent
             visible: !App.servers.empty
-            layer.enabled: true
+            clip: true
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: listShape

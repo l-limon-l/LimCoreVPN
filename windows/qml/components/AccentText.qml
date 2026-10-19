@@ -9,6 +9,7 @@ Item {
     property alias font: label.font
     property color color: Theme.ink
     property bool gradient: Theme.accentGradient
+    readonly property bool masked: gradient && GraphicsInfo.api !== GraphicsInfo.Software
     property color from: Theme.primary
     property color to: Theme.tertiary
     implicitWidth: label.implicitWidth
@@ -17,16 +18,16 @@ Item {
     LText {
         id: label
         width: Math.min(implicitWidth, root.width)
-        color: root.gradient ? "black" : root.color
-        visible: !root.gradient
+        color: root.masked ? "black" : root.gradient ? root.from : root.color
+        visible: !root.masked
         // The gradient's mask, drawn at twice the size so the letters' edges stay smooth.
-        layer.enabled: root.gradient
+        layer.enabled: root.masked
         layer.smooth: true
         layer.mipmap: true
         layer.textureSize: Qt.size(Math.ceil(width * 2 * Screen.devicePixelRatio), Math.ceil(height * 2 * Screen.devicePixelRatio))
     }
     Rectangle {
-        visible: root.gradient
+        visible: root.masked
         width: label.width
         height: label.height
         gradient: Gradient {
