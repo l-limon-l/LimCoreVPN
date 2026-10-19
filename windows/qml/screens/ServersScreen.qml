@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import LimCore
 
 // Keep both panels usable when zoom or a small window leaves too little space side by side.
@@ -11,6 +12,7 @@ Flickable {
     interactive: compact
     boundsBehavior: Flickable.StopAtBounds
     clip: true
+    ScrollBar.vertical: ScrollBar { policy: screen.compact ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
     Rectangle {
         anchors.fill: list

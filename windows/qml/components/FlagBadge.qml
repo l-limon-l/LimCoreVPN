@@ -12,6 +12,7 @@ Item {
 
     FlagIcon {
         id: flag
+        textureSize: Qt.size(Math.ceil(width * Theme.uiScale), Math.ceil(height * Theme.uiScale))
         anchors.fill: parent
         code: badge.code
         visible: valid

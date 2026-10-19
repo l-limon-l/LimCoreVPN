@@ -166,6 +166,7 @@ qt_add_qml_module(LimCore
         qml/Palette.js
         qml/components/MemeSprite.qml
         qml/components/PingIcon.qml
+        qml/components/MorphIcon.qml
         qml/screens/settings/MemeSettings.qml
         qml/components/Page.qml
         qml/components/SectionLabel.qml

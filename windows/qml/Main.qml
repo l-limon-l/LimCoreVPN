@@ -111,6 +111,20 @@ ApplicationWindow {
     Overlay.overlay.transform: Scale { xScale: Theme.uiScale; yScale: Theme.uiScale }
     Binding { target: window.Overlay.overlay; property: "width"; value: window.width / Theme.uiScale }
     Binding { target: window.Overlay.overlay; property: "height"; value: window.height / Theme.uiScale }
+    // Qt resets the overlay to the physical window size when it is first shown or resized.
+    // Keep its logical bounds in sync as well as its transform.
+    Connections {
+        id: overlayGeometry
+        target: window.Overlay.overlay
+        function onWidthChanged() {
+            const wanted = window.width / Theme.uiScale
+            if (Math.abs(target.width - wanted) > 0.01) target.width = wanted
+        }
+        function onHeightChanged() {
+            const wanted = window.height / Theme.uiScale
+            if (Math.abs(target.height - wanted) > 0.01) target.height = wanted
+        }
+    }
 
     Item {
         id: uiViewport
@@ -270,6 +284,7 @@ ApplicationWindow {
 
     AddConfigDialog {
         id: addDialog
+        objectName: "addConfigDialog"
         onAddSubscription: (url, name, hide, insecure) => {
             window.go("servers")
             App.addSubscription(url, name, hide, insecure)

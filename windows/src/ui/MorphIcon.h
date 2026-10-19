@@ -19,7 +19,7 @@ namespace limcore {
  */
 class MorphIcon : public QQuickPaintedItem {
     Q_OBJECT
-    QML_ELEMENT
+    QML_NAMED_ELEMENT(PaintedMorphIcon)
     Q_PROPERTY(QString icon READ icon WRITE setIcon NOTIFY iconChanged)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     /** The orb instead of the icon. */

@@ -50,6 +50,7 @@ QPainterPath polyline(const QList<QPointF> &points, qreal unit, QPointF origin)
 MorphIcon::MorphIcon(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     setAntialiasing(true);
+    connect(this, &QQuickPaintedItem::textureSizeChanged, this, [this] { update(); });
     m_timer.setInterval(16);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &MorphIcon::tick);

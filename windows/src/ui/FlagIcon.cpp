@@ -30,6 +30,7 @@ QSvgRenderer *rendererFor(const QString &code)
 FlagIcon::FlagIcon(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     setAntialiasing(true);
+    connect(this, &QQuickPaintedItem::textureSizeChanged, this, [this] { update(); });
 }
 
 void FlagIcon::setCode(const QString &code)

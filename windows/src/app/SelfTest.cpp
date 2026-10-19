@@ -682,6 +682,20 @@ void SelfTest::checkScale()
             if (openPopups().isEmpty()) fail(where, QStringLiteral("%1%: dropdown does not open").arg(scale));
             closePopups();
         }
+        if (QObject *add = m_window->findChild<QObject *>(QStringLiteral("addConfigDialog"))) {
+            QMetaObject::invokeMethod(add, "openAdd");
+            settle(400);
+            const auto popups = openPopups();
+            if (popups.isEmpty()) fail(where, QStringLiteral("%1%: add dialog does not open").arg(scale));
+            else {
+                const QRectF rect = popups.last()->mapRectToScene(popups.last()->boundingRect());
+                if (qAbs(rect.center().x() - m_window->width() / 2.) > 2
+                    || qAbs(rect.center().y() - m_window->height() / 2.) > 2)
+                    fail(where, QStringLiteral("%1%: add dialog is not centered").arg(scale));
+                else pass(where, QStringLiteral("%1%: add dialog stays centered").arg(scale));
+            }
+            closePopups();
+        }
         m_window->grabWindow().save(m_reportPath + QStringLiteral(".%1.png").arg(scale));
         if (!m_window->grabWindow().isNull()) pass(where, QStringLiteral("%1% renders a frame").arg(scale));
         else fail(where, QStringLiteral("%1% produces no frame").arg(scale));
