@@ -282,11 +282,13 @@ Popup {
                 spacing: 12
                 Item { width: 1; height: 6 }
                 SecondaryButton {
+                    width: Math.min(implicitWidth, parent.width)
                     text: Theme.tr("Выбрать изображение с QR-кодом", "Select an image with a QR code")
                     icon: "Image"
                     onClicked: qrPicker.open()
                 }
                 SecondaryButton {
+                    width: Math.min(implicitWidth, parent.width)
                     text: Theme.tr("Вставить снимок экрана из буфера", "Paste a screenshot from the clipboard")
                     icon: "Clipboard"
                     onClicked: {

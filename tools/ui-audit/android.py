@@ -95,9 +95,23 @@ def is_switch(node):
             and len(rect) == 4 and 100 <= rect[3] - rect[1] <= 1.2 * (rect[2] - rect[0])
             and rect[2] - rect[0] < 300 and rect[3] < 1800)
 
+def switch_key(node, root):
+    parents = {child: parent for parent in root.iter() for child in parent}
+    current = parents.get(node)
+    while current is not None:
+        labels = [n.get('text') for n in current.iter('node') if n.get('text')]
+        if labels:
+            return labels[0]
+        current = parents.get(current)
+    raise AssertionError('Cannot identify the switch row')
+
+def locate_switch(key):
+    root = tree()
+    return next((n for n in root.iter('node') if is_switch(n) and switch_key(n, root) == key), None)
+
 def page(name, test_controls=True):
     seen = set()
-    for page_index in range(12):
+    for page_index in range(16):
         root = tree()
         signature = ET.tostring(root)
         if signature in seen:
@@ -105,23 +119,20 @@ def page(name, test_controls=True):
         seen.add(signature)
         screenshot(f'{name}-{page_index}', root)
         if test_controls:
-            switches = [n for n in root.iter('node') if is_switch(n)]
-            for node in switches:
-                # Bounds and labels can change when a switch expands a section: find it anew.
-                original = node.get('checked')
-                rect = node.get('bounds')
-                current = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
+            keys = [switch_key(n, root) for n in root.iter('node') if is_switch(n)]
+            for key in keys:
+                current = locate_switch(key)
                 if current is None:
                     continue
                 original = current.get('checked')
                 tap(current)
-                after = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
-                assert after is not None and after.get('checked') != original, f'{name}: switch did not toggle at {rect}'
+                after = locate_switch(key)
+                assert after is not None and after.get('checked') != original, f'{name}: switch did not toggle: {key}'
                 screenshot(f'{name}-switch-on')
                 tap(after)
-                restored = next((n for n in tree().iter('node') if is_switch(n) and n.get('bounds') == rect), None)
-                assert restored is not None and restored.get('checked') == original, f'{name}: switch did not restore'
-                note(f'PASS {name}: switch toggles and restores at {rect}')
+                restored = locate_switch(key)
+                assert restored is not None and restored.get('checked') == original, f'{name}: switch did not restore: {key}'
+                note(f'PASS {name}: switch toggles and restores: {key}')
         previous = ET.tostring(tree())
         swipe()
         if ET.tostring(tree()) == previous:

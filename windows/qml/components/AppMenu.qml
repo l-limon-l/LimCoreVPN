@@ -9,7 +9,9 @@ Popup {
     default property alias entries: column.data
     property int minWidth: 180
     padding: 4
-    implicitWidth: Math.max(minWidth, column.implicitWidth + 8)
+    implicitWidth: Math.min(Math.max(minWidth, column.implicitWidth + 8), Overlay.overlay ? Overlay.overlay.width - 16 : 10000)
+    implicitHeight: column.implicitHeight + topPadding + bottomPadding
+    height: Math.min(implicitHeight, Overlay.overlay ? Overlay.overlay.height - 16 : implicitHeight)
     y: parent ? parent.height + 4 : 0
     modal: false
     // Kept inside the window: near the bottom edge the menu moves up instead of being cut off.
@@ -31,9 +33,17 @@ Popup {
         border.color: Theme.outlineVariant
         border.width: 1
     }
-    contentItem: Column {
-        id: column
-        width: menu.availableWidth
+    contentItem: Flickable {
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+        Column {
+            id: column
+            width: menu.availableWidth
+        }
     }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 }

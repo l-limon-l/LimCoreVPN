@@ -47,10 +47,12 @@ Page {
     }
 
     Row {
+        id: reportHint
+        width: parent.width
         spacing: 8
-        height: 28
+        height: Math.max(28, reportLabel.implicitHeight)
         MorphIcon { width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter; icon: "Info"; color: Theme.inkMuted }
-        LText { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr("Нажмите Ctrl+R, чтобы создать отчёт", "Press Ctrl+R to create a report"); color: Theme.inkMuted }
+        LText { id: reportLabel; width: parent.width - 24; wrapMode: Text.Wrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr("Нажмите Ctrl+R, чтобы создать отчёт", "Press Ctrl+R to create a report"); color: Theme.inkMuted }
     }
     Item { width: 1; height: 8 }
     // Tabs in a pill strip; the pill under the chosen one slides over to the next choice.
@@ -157,7 +159,7 @@ Page {
     Item { width: 1; height: 10 }
     Rectangle {
         width: parent.width
-        height: parent.height - 28 - 8 - 42 - 10 - 20
+        height: Math.max(0, parent.height - reportHint.height - 8 - 42 - 10 - 20)
         radius: Theme.cardRadius
         color: Theme.tile
         clip: true

@@ -724,6 +724,28 @@ void SelfTest::checkScale()
     m_app->settings()->set(key, 75);
     wheel(-240);
     if (m_app->settings()->number(key) != 75) fail(where, QStringLiteral("wheel exceeds minimum scale"));
+    // A tall context menu at the minimum window size must scroll to its last action.
+    const QSize size = m_window->size();
+    const QVariant logLevel = m_app->settings()->get(QStringLiteral("core_log_level"));
+    m_window->resize(900, 600);
+    m_app->settings()->set(key, 200);
+    go(QStringLiteral("logs"));
+    if (auto *more = find("IconButton").value(0)) {
+        click(more);
+        settle(250);
+        const auto popups = openPopups();
+        if (!popups.isEmpty()) {
+            const auto entries = find("MenuEntry", popups.last());
+            if (!entries.isEmpty()) click(entries.last());
+        }
+        settle(200);
+        if (m_app->settings()->text(QStringLiteral("core_log_level")) == QLatin1String("debug"))
+            pass(where, QStringLiteral("the last menu action is reachable at 200% in a 900x600 window"));
+        else fail(where, QStringLiteral("a tall menu clips its last action"));
+        closePopups();
+    } else fail(where, QStringLiteral("no log menu at 200%"));
+    m_app->settings()->set(QStringLiteral("core_log_level"), logLevel);
+    m_window->resize(size);
     m_app->settings()->set(key, original);
     settle(1500);
     if (openPopups().isEmpty()) pass(where, QStringLiteral("no restart confirmation after wheel scaling"));
