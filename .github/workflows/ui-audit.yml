@@ -1,0 +1,58 @@
+name: Android UI audit
+on:
+  workflow_dispatch:
+    inputs:
+      apk_sha256:
+        description: SHA-256 of the release APK in the private ui-audit-android release
+        required: true
+permissions:
+  contents: write
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the exact candidate APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_SHA256: ${{ inputs.apk_sha256 }}
+        run: |
+          gh release download ui-audit-android -p LimCore-ui-audit.apk -D "$RUNNER_TEMP"
+          printf '%s  %s\n' "$APK_SHA256" "$RUNNER_TEMP/LimCore-ui-audit.apk" | sha256sum -c -
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          tag: aosp_atd
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2560M
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: python tools/ui-audit/android.py "$RUNNER_TEMP/LimCore-ui-audit.apk" "$RUNNER_TEMP/android-ui-audit"
+      - name: Keep the UI report and screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          base = Path(os.environ['RUNNER_TEMP'])
+          folder = base / 'android-ui-audit'
+          folder.mkdir(exist_ok=True)
+          shutil.make_archive(str(base / 'android-ui-audit'), 'zip', folder)
+          PY
+          gh release upload ui-audit-android "$RUNNER_TEMP/android-ui-audit.zip" --clobber
+          if [ -f "$RUNNER_TEMP/android-ui-audit/report.txt" ]; then
+            cat "$RUNNER_TEMP/android-ui-audit/report.txt" >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              printf '::error title=Android UI audit::%s\n' "${line//%/%25}"
+            done < <(grep '^FAIL' "$RUNNER_TEMP/android-ui-audit/report.txt" || true)
+          fi

@@ -180,6 +180,7 @@ Dialog {
         border.color: "white"
         Rectangle {
             anchors.centerIn: parent
+            anchors.alignWhenCentered: false
             width: parent.width + 3; height: width
             radius: width / 2
             color: "transparent"

@@ -4,6 +4,7 @@
 
 #include <QFile>
 #include <QFont>
+#include <QImage>
 #include <QSet>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -345,6 +346,27 @@ void SelfTest::flows(const QString &route)
     }
     if (route == QLatin1String("perApp")) {
         go(QStringLiteral("settings"), route);
+#ifdef Q_OS_WIN
+        // This switch only appears after selecting bypass; the initial page pass cannot see it.
+        m_app->settings()->set(QStringLiteral("per_app_mode"), QStringLiteral("BYPASS"));
+        settle();
+        const auto driverRows = find("SwitchRow");
+        if (driverRows.isEmpty()) fail(QStringLiteral("Настройки/perApp"), QStringLiteral("the kernel driver switch is missing in bypass mode"));
+        else {
+            const bool driverBefore = m_app->settings()->flag(QStringLiteral("per_app_driver"));
+            click(driverRows.first());
+            settle();
+            if (m_app->settings()->flag(QStringLiteral("per_app_driver")) == driverBefore)
+                fail(QStringLiteral("Настройки/perApp"), QStringLiteral("the kernel driver switch does nothing"));
+            else pass(QStringLiteral("Настройки/perApp"), QStringLiteral("the kernel driver switch works"));
+            click(driverRows.first());
+            settle();
+            const auto groups = find("Group");
+            if (groups.size() < 2 || groups[1]->y() - groups[0]->y() - groups[0]->height() < 11.99)
+                fail(QStringLiteral("Настройки/perApp"), QStringLiteral("the kernel driver card has no spacing"));
+            else pass(QStringLiteral("Настройки/perApp"), QStringLiteral("the kernel driver card is separated from the routing modes"));
+        }
+#endif
         const QStringList before = m_app->settings()->list(QStringLiteral("per_app_packages"));
         for (QQuickItem *row : find("AppRow"))
             if (row->property("name").toString().startsWith(QStringLiteral("Добавить"))) click(row);
@@ -469,6 +491,23 @@ void SelfTest::finalChecks()
 
 void SelfTest::checkPage(const QString &where)
 {
+    // A live item tree is not enough: unsupported shader masks can hide whole cards.
+    // Probe a blank part of a visible row in the rendered frame, including on the CPU backend.
+    auto renderedRows = find("SwitchRow");
+    renderedRows.append(find("RadioRow"));
+    for (QQuickItem *row : renderedRows) {
+        const QPointF at = row->mapToScene(QPointF(row->width() - 4, row->height() / 2));
+        if (at.x() < 0 || at.y() < 0 || at.x() >= m_window->width() || at.y() >= m_window->height()) continue;
+        const QImage frame = m_window->grabWindow();
+        if (frame.isNull()) { fail(where, QStringLiteral("the rendered frame is unavailable")); break; }
+        const qreal scale = frame.width() / qreal(m_window->width());
+        const QColor expected = row->property("color").value<QColor>();
+        const QColor actual = frame.pixelColor(int(at.x() * scale), int(at.y() * scale));
+        if (qAbs(expected.red() - actual.red()) > 4 || qAbs(expected.green() - actual.green()) > 4 || qAbs(expected.blue() - actual.blue()) > 4)
+            fail(where, QStringLiteral("the card isn't rendered (%1 instead of %2)").arg(actual.name(), expected.name()));
+        else pass(where, QStringLiteral("the card is visible in the rendered frame"));
+        break;
+    }
     // Switches: each flips, and back. What a switch unfolds is checked while it's on.
     for (int i = 0;; ++i) {
         auto rows = find("SwitchRow");
