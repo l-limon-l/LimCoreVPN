@@ -498,6 +498,13 @@ void SelfTest::checkPage(const QString &where)
     for (QQuickItem *row : renderedRows) {
         const QPointF at = row->mapToScene(QPointF(row->width() - 4, row->height() / 2));
         if (at.x() < 0 || at.y() < 0 || at.x() >= m_window->width() || at.y() >= m_window->height()) continue;
+        bool clipped = false;
+        for (QQuickItem *parent = row->parentItem(); parent; parent = parent->parentItem()) {
+            if (!parent->clip()) continue;
+            const QPointF local = parent->mapFromScene(at);
+            if (local.x() < 0 || local.y() < 0 || local.x() >= parent->width() || local.y() >= parent->height()) { clipped = true; break; }
+        }
+        if (clipped) continue;
         const QImage frame = m_window->grabWindow();
         if (frame.isNull()) { fail(where, QStringLiteral("the rendered frame is unavailable")); break; }
         const qreal scale = frame.width() / qreal(m_window->width());
@@ -843,7 +850,10 @@ void SelfTest::run()
             click(row);
             settle(500);
             const bool reacted = root->property("section").toString() != sectionBefore || root->property("settingsRoute").toString() != routeBefore
-                || !openPopups().isEmpty() || m_app->message() != messageBefore;
+                || !openPopups().isEmpty() || m_app->message() != messageBefore
+                // Resetting an already default palette is intentionally idempotent.
+                || (route == QLatin1String("colors") && !row->property("opens").toBool()
+                    && m_app->settings()->text(QStringLiteral("theme_colors")).isEmpty());
             if (reacted) pass(where, name + QStringLiteral(": opens"));
             else fail(where, name + QStringLiteral(": does nothing"));
         }

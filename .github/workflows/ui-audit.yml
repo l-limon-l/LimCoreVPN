@@ -1,5 +1,10 @@
 name: Android UI audit
 on:
+  push:
+    branches: [work]
+    paths:
+      - '.github/workflows/ui-audit.yml'
+      - 'tools/ui-audit/**'
   workflow_dispatch:
     inputs:
       apk_sha256:
@@ -18,7 +23,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APK_SHA256: ${{ inputs.apk_sha256 }}
         run: |
-          gh release download ui-audit-android -p LimCore-ui-audit.apk -D "$RUNNER_TEMP"
+          gh api 'repos/l-limon-l/LimCoreVPN/contents/LimCore-ui-audit.apk?ref=ui-audit-apk' -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/LimCore-ui-audit.apk"
+          if [ -z "$APK_SHA256" ]; then APK_SHA256=$(cat tools/ui-audit/candidate.sha256); fi
           printf '%s  %s\n' "$APK_SHA256" "$RUNNER_TEMP/LimCore-ui-audit.apk" | sha256sum -c -
       - name: Enable KVM
         run: |
@@ -49,6 +55,7 @@ jobs:
           folder.mkdir(exist_ok=True)
           shutil.make_archive(str(base / 'android-ui-audit'), 'zip', folder)
           PY
+          gh release view ui-audit-android >/dev/null 2>&1 || gh release create ui-audit-android --prerelease --target "$GITHUB_SHA" --title "Android UI audit" --notes "Release candidate verification; not a public release."
           gh release upload ui-audit-android "$RUNNER_TEMP/android-ui-audit.zip" --clobber
           if [ -f "$RUNNER_TEMP/android-ui-audit/report.txt" ]; then
             cat "$RUNNER_TEMP/android-ui-audit/report.txt" >> "$GITHUB_STEP_SUMMARY"
