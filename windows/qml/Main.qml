@@ -28,7 +28,7 @@ ApplicationWindow {
     readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
     property string section: "servers"
     // Under the app's own title strip, or a panel gap below the system's caption.
-    readonly property int topInset: Chrome.systemFrame ? Theme.panelGap : Chrome.titleHeight
+    readonly property real topInset: Chrome.systemFrame ? Theme.panelGap : Chrome.titleHeight / Theme.uiScale
     property string settingsRoute: "main"
     property int direction: 1
     // The full-window paste card greets only the very first launch.
@@ -105,6 +105,20 @@ ApplicationWindow {
         sequence: "Ctrl+R"
         onActivated: App.createReport()
     }
+
+    // Keep layout coordinates logical while Qt continues to handle the system's display DPI.
+    // Popups live in a separate overlay, so give it the same transform and logical bounds.
+    Overlay.overlay.transform: Scale { xScale: Theme.uiScale; yScale: Theme.uiScale }
+    Binding { target: window.Overlay.overlay; property: "width"; value: window.width / Theme.uiScale }
+    Binding { target: window.Overlay.overlay; property: "height"; value: window.height / Theme.uiScale }
+
+    Item {
+        id: uiViewport
+        objectName: "uiViewport"
+        width: window.width / Theme.uiScale
+        height: window.height / Theme.uiScale
+        scale: Theme.uiScale
+        transformOrigin: Item.TopLeft
 
     Item {
         id: appLayer
@@ -335,6 +349,8 @@ ApplicationWindow {
             window.settingsRoute = route
         }
     }
+
+    } // uiViewport
 
     // Above everything in the window, the onboarding card included.
     TitleBar {

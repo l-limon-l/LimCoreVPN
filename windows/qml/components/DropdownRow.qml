@@ -11,6 +11,7 @@ SettingRow {
 
     Dropdown {
         id: dropdown
+        width: Math.min(implicitWidth, Math.max(0, row.width - 32))
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         enabled: row.enabled
         onPicked: (v) => row.picked(v)

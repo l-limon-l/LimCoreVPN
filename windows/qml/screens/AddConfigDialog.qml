@@ -56,7 +56,7 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(720, parent.width * 0.82)
-    height: Math.min(parent.height - 40, content.implicitHeight + 48)
+    height: Math.min(parent.height - 40, content.implicitHeight + 48 + footer.height + 20)
     modal: true
     focus: true
     padding: 0
@@ -88,6 +88,16 @@ Popup {
 
     contentItem: Item {
         Keys.onReturnPressed: if (dialog.type === "subscription") dialog.submit()
+        Flickable {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: footer.top
+            contentWidth: width
+            contentHeight: content.implicitHeight + 48
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: ScrollBar {}
         Column {
             id: content
             x: 32
@@ -97,9 +107,13 @@ Popup {
 
             Item {
                 width: parent.width
-                height: 36
+                height: Math.max(36, heading.implicitHeight)
                 LText {
+                    id: heading
                     anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 44
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                     text: dialog.editing ? Theme.tr("Редактирование подписки", "Edit subscription") : Theme.tr("Добавить конфигурацию", "Add configuration")
                     font.pixelSize: 22
                     font.weight: Font.DemiBold
@@ -290,9 +304,18 @@ Popup {
                                    "The code may be anywhere in a screenshot: LimCore finds it. A subscription link opens in the subscription form, server links in the configuration.")
                 }
             }
-            Item { width: 1; height: 20 }
+        }
+        }
+        Item {
+            id: footer
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 56
             PrimaryButton {
                 anchors.right: parent.right
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
                 width: 140
                 text: dialog.editing ? Theme.tr("Сохранить", "Save") : Theme.tr("Добавить", "Add")
                 enabled: dialog.canAdd
@@ -329,7 +352,7 @@ Popup {
                 anchors.left: parent.left
                 anchors.right: switchRow.left
                 anchors.verticalCenter: parent.verticalCenter
-                LText { width: parent.width; text: option.title; font.pixelSize: 14; font.weight: Font.DemiBold; color: option.enabled ? Theme.ink : Theme.inkMuted }
+                LText { width: parent.width; text: option.title; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 14; font.weight: Font.DemiBold; color: option.enabled ? Theme.ink : Theme.inkMuted }
                 LText { width: parent.width; text: option.subtitle; color: Theme.inkMuted; wrapMode: Text.Wrap; elide: Text.ElideNone }
             }
             Row {

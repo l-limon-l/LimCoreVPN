@@ -1,19 +1,18 @@
 import QtQuick
 import LimCore
 
-// Ctrl+wheel steps the interface scale (Settings → Interface's choices). The scale is Qt's, fixed when the app starts,
-// so the new value shows in a chip and, once the wheel rests, the app offers to restart with it.
+// Ctrl+wheel applies the same live scale as Settings → Interface.
 Item {
     id: zoom
     anchors.fill: parent
 
     readonly property var steps: [75, 90, 100, 110, 125, 150, 175, 200]
-    property int pending: App.settings.desktop_ui_scale
+    readonly property int current: App.settings.desktop_ui_scale
 
     function step(direction) {
-        let i = steps.indexOf(pending)
+        let i = steps.indexOf(current)
         if (i < 0) i = steps.indexOf(100)
-        pending = steps[Math.max(0, Math.min(steps.length - 1, i + direction))]
+        App.settings.desktop_ui_scale = steps[Math.max(0, Math.min(steps.length - 1, i + direction))]
         chip.opacity = 1
         rest.restart()
     }
@@ -26,12 +25,7 @@ Item {
     Timer {
         id: rest
         interval: 1200
-        onTriggered: {
-            chip.opacity = 0
-            if (zoom.pending === App.settings.desktop_ui_scale) return
-            confirm.chosen = zoom.pending
-            confirm.open()
-        }
+        onTriggered: chip.opacity = 0
     }
 
     Rectangle {
@@ -47,25 +41,11 @@ Item {
         LText {
             id: label
             anchors.centerIn: parent
-            text: zoom.pending + "%"
+            text: zoom.current + "%"
             color: Theme.inverseInk
             font.pixelSize: 22
             font.weight: Font.DemiBold
         }
     }
 
-    ConfirmDialog {
-        id: confirm
-        property int chosen: 100
-        title: Theme.tr("Масштаб %1%", "Scale %1%").arg(confirm.chosen)
-        text: Theme.tr("Новый масштаб применится после перезапуска LimCore. Подключение восстановится само.",
-                       "The new scale applies once LimCore restarts. The connection comes back by itself.")
-        confirmText: Theme.tr("Перезапустить", "Restart")
-        onConfirmed: {
-            App.settings.desktop_ui_scale = confirm.chosen
-            App.restart()
-        }
-        // Cancelled: the wheel starts again from the scale in use.
-        onClosed: zoom.pending = App.settings.desktop_ui_scale
-    }
 }

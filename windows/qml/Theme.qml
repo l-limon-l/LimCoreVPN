@@ -7,6 +7,8 @@ import "Palette.js" as Palette
 QtObject {
     id: theme
 
+    readonly property real uiScale: Math.max(50, Math.min(300, Number(App.settings.desktop_ui_scale) || 100)) / 100
+
     readonly property string themeSetting: App.settings.theme
     property bool systemDark: App.systemDark()
     readonly property bool dark: themeSetting === "DARK" || (themeSetting === "SYSTEM" && systemDark)

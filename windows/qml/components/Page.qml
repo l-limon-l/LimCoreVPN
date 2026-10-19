@@ -17,19 +17,20 @@ Item {
     readonly property real contentWidth: width - 56
     signal parentClicked()
 
-    Row {
+    Item {
         id: header
         x: 28
         y: 22
         width: parent.width - 56
-        height: 40
-        spacing: 0
+        readonly property bool stacked: width < 700 && parentLabel.visible
+        height: Math.max(40, titleLabel.y + titleLabel.implicitHeight, actionsRow.implicitHeight)
         LText {
             id: parentLabel
             visible: page.parentTitle.length > 0
-            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, header.stacked ? header.width : header.width / 2)
+            y: header.stacked ? 0 : 4
             text: page.parentTitle
-            font.pixelSize: 26
+            font.pixelSize: header.stacked ? 14 : 26
             font.weight: Font.DemiBold
             MouseArea {
                 anchors.fill: parent
@@ -38,23 +39,30 @@ Item {
             }
         }
         LText {
-            visible: page.parentTitle.length > 0
-            anchors.verticalCenter: parent.verticalCenter
+            id: separator
+            visible: parentLabel.visible && !header.stacked
+            x: parentLabel.width
+            y: 4
             text: "  ›  "
             font.pixelSize: 24
             color: Theme.inkMuted
         }
         LText {
-            anchors.verticalCenter: parent.verticalCenter
-            width: header.width - (parentLabel.visible ? parentLabel.width + 40 : 0) - actionsRow.width
+            id: titleLabel
+            x: parentLabel.visible && !header.stacked ? parentLabel.width + separator.implicitWidth : 0
+            y: header.stacked ? parentLabel.height + 6 : 4
+            width: Math.max(0, header.width - x - actionsRow.width)
             text: page.title
             font.pixelSize: 26
             font.weight: Font.DemiBold
-            color: page.parentTitle.length > 0 ? Theme.inkMuted : Theme.ink
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            color: parentLabel.visible ? Theme.inkMuted : Theme.ink
         }
         Row {
             id: actionsRow
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: parent.right
+            anchors.top: parent.top
             spacing: 4
         }
     }
@@ -69,6 +77,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         layer.enabled: page.scroll && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: viewportShape
@@ -81,6 +90,7 @@ Item {
             anchors.fill: parent
             visible: false
             layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
             Rectangle {
                 x: 28
                 width: parent.width - 56

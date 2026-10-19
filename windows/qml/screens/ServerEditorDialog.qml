@@ -68,8 +68,12 @@ Popup {
         Item {
             id: top
             width: parent.width
-            height: 36
+            height: Math.max(36, heading.implicitHeight)
             LText {
+                id: heading
+                width: parent.width - 40
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
                 anchors.verticalCenter: parent.verticalCenter
                 text: Theme.tr("Редактирование конфигурации сервера", "Edit server configuration")
                 font.pixelSize: 20

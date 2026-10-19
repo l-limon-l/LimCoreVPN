@@ -1,10 +1,16 @@
 import QtQuick
 import LimCore
 
-// Happ's main screen: the server list on the left, the connection panel on the right.
-Item {
+// Keep both panels usable when zoom or a small window leaves too little space side by side.
+Flickable {
     id: screen
     signal addClicked()
+    readonly property bool compact: width < 760 || height < 540
+    contentWidth: width
+    contentHeight: compact ? panel.height + Theme.panelGap + list.height : height
+    interactive: compact
+    boundsBehavior: Flickable.StopAtBounds
+    clip: true
 
     Rectangle {
         anchors.fill: list
@@ -13,17 +19,17 @@ Item {
     }
     ServerList {
         id: list
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: (parent.width - Theme.panelGap) * 1 / 1.9
+        x: 0
+        y: screen.compact ? panel.height + Theme.panelGap : 0
+        width: screen.compact ? screen.width : (screen.width - Theme.panelGap) / 1.9
+        height: screen.compact ? Math.max(320, screen.height) : screen.height
         onAddClicked: screen.addClicked()
     }
     ConnectionPanel {
-        anchors.left: list.right
-        anchors.leftMargin: Theme.panelGap
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
+        id: panel
+        x: screen.compact ? 0 : list.width + Theme.panelGap
+        y: 0
+        width: screen.compact ? screen.width : screen.width - x
+        height: screen.compact ? 540 : screen.height
     }
 }

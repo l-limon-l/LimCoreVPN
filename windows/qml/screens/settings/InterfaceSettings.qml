@@ -17,7 +17,7 @@ Page {
             onPicked: (v) => page.s.desktop_ui_scale = v
         }
     }
-    Hint { text: Theme.tr("Применяется после перезапуска программы. Быстро сменить масштаб: Ctrl + колесо мыши.", "Applies after a restart. Ctrl + mouse wheel changes it quickly.") }
+    Hint { text: Theme.tr("Масштаб применяется сразу. Быстро сменить масштаб: Ctrl + колесо мыши.", "Applies immediately. Ctrl + mouse wheel changes it quickly.") }
 
     SectionLabel { text: Theme.tr("Выберите графический бэкенд", "Graphics backend") }
     Group {

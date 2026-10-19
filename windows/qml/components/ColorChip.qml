@@ -15,6 +15,7 @@ Item {
         color: "white"
         visible: chip.color.a < 1
         layer.enabled: visible
+        layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
         Canvas {
             anchors.fill: parent
             onPaint: {

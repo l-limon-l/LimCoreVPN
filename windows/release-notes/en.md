@@ -4,3 +4,4 @@
 - Added spacing above the kernel driver setting.
 - Tall dialogs scroll within the window, keeping their titles and buttons accessible.
 - Fixed missing cards, lists and gradient labels when rendering without hardware acceleration.
+- Interface scaling from settings and Ctrl + mouse wheel applies immediately, without restarting.

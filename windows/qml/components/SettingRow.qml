@@ -16,7 +16,9 @@ Rectangle {
     signal disabledClicked()
 
     width: parent ? parent.width : 0
-    implicitHeight: Math.max(Theme.rowHeight, texts.implicitHeight + 12)
+    readonly property bool stacked: controlsRow.implicitWidth > 0 && width < controlsRow.implicitWidth + 220
+    implicitHeight: Math.max(Theme.rowHeight, texts.implicitHeight + 16
+                            + (stacked ? controlsRow.implicitHeight + 8 : 0))
     color: mouse.containsMouse && clickable && enabled ? Theme.tileHover : Theme.tile
     Behavior on color { ColorAnimation { duration: 160 } }
 
@@ -32,9 +34,11 @@ Rectangle {
         id: texts
         anchors.left: parent.left
         anchors.leftMargin: 16
-        anchors.right: controlsRow.left
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: row.stacked ? parent.right : controlsRow.left
+        anchors.rightMargin: row.stacked ? 16 : 12
+        anchors.top: row.stacked ? parent.top : undefined
+        anchors.topMargin: 8
+        anchors.verticalCenter: row.stacked ? undefined : parent.verticalCenter
         spacing: 2
         LText {
             width: parent.width
@@ -58,7 +62,9 @@ Rectangle {
         id: controlsRow
         anchors.right: parent.right
         anchors.rightMargin: 16
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: row.stacked ? texts.bottom : undefined
+        anchors.topMargin: 8
+        anchors.verticalCenter: row.stacked ? undefined : parent.verticalCenter
         spacing: 8
     }
 }

@@ -10,6 +10,7 @@
 #include <QQuickItem>
 #include <QTest>
 #include <QTimer>
+#include <QWheelEvent>
 
 namespace limcore {
 
@@ -112,9 +113,9 @@ QList<QPointer<QQuickItem>> SelfTest::openPopups() const
 void SelfTest::closePopups()
 {
     for (QQuickItem *popup : openPopups()) {
-        const QPointF pos = popup->mapToScene(QPointF());
-        if (pos.x() < -1 || pos.y() < -1 || pos.x() + popup->width() > m_window->width() + 1
-            || pos.y() + popup->height() > m_window->height() + 1)
+        const QRectF rect = popup->mapRectToScene(popup->boundingRect());
+        if (rect.left() < -1 || rect.top() < -1 || rect.right() > m_window->width() + 1
+            || rect.bottom() > m_window->height() + 1)
             fail(QStringLiteral("Окна"), QStringLiteral("a popup extends beyond the window"));
     }
     for (int i = 0; i < 5 && !openPopups().isEmpty(); ++i) {
@@ -656,8 +657,69 @@ void SelfTest::checkMenus(const QString &where)
     }
 }
 
+void SelfTest::checkScale()
+{
+    const QString key = QStringLiteral("desktop_ui_scale");
+    const QString where = QStringLiteral("Масштаб");
+    const QVariant original = m_app->settings()->value(key);
+    auto *viewport = m_window->findChild<QQuickItem *>(QStringLiteral("uiViewport"));
+    if (!viewport) return fail(where, QStringLiteral("no scalable viewport"));
+    m_window->requestActivate();
+    settle(250);
+    go(QStringLiteral("settings"), QStringLiteral("interface"));
+    for (int scale : {75, 90, 100, 110, 125, 150, 175, 200}) {
+        m_app->settings()->set(key, scale);
+        settle(250);
+        const qreal factor = scale / 100.0;
+        const QRectF rect = viewport->mapRectToScene(viewport->boundingRect());
+        if (qAbs(viewport->scale() - factor) > .001 || qAbs(rect.width() - m_window->width()) > 1
+            || qAbs(rect.height() - m_window->height()) > 1)
+            fail(where, QStringLiteral("%1% does not immediately fill the window").arg(scale));
+        else pass(where, QStringLiteral("%1% immediately rescales the layout").arg(scale));
+        if (auto *dropdown = find("Dropdown").value(0)) {
+            click(dropdown);
+            settle(200);
+            if (openPopups().isEmpty()) fail(where, QStringLiteral("%1%: dropdown does not open").arg(scale));
+            closePopups();
+        }
+        m_window->grabWindow().save(m_reportPath + QStringLiteral(".%1.png").arg(scale));
+        if (!m_window->grabWindow().isNull()) pass(where, QStringLiteral("%1% renders a frame").arg(scale));
+        else fail(where, QStringLiteral("%1% produces no frame").arg(scale));
+    }
+    m_app->settings()->set(key, 100);
+    auto wheel = [&](int delta, Qt::KeyboardModifiers modifiers = Qt::ControlModifier) {
+        const QPointF at(m_window->width() / 2., m_window->height() / 2.);
+        QWheelEvent event(at, m_window->mapToGlobal(at.toPoint()), QPoint(), QPoint(0, delta),
+                          Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(m_window, &event);
+        settle(100);
+    };
+    wheel(60);
+    if (m_app->settings()->number(key) != 100) fail(where, QStringLiteral("a partial wheel notch changes scale"));
+    wheel(60);
+    if (m_app->settings()->number(key) == 110 && qAbs(viewport->scale() - 1.1) < .001)
+        pass(where, QStringLiteral("Ctrl+wheel applies immediately and accumulates partial notches"));
+    else fail(where, QStringLiteral("Ctrl+wheel does not immediately apply 110%"));
+    wheel(-120);
+    wheel(120, Qt::NoModifier);
+    if (m_app->settings()->number(key) == 100) pass(where, QStringLiteral("Ctrl+wheel reverses; ordinary scrolling preserves scale"));
+    else fail(where, QStringLiteral("wheel scaling does not restore 100%"));
+    m_app->settings()->set(key, 200);
+    wheel(240);
+    if (m_app->settings()->number(key) != 200) fail(where, QStringLiteral("wheel exceeds maximum scale"));
+    m_app->settings()->set(key, 75);
+    wheel(-240);
+    if (m_app->settings()->number(key) != 75) fail(where, QStringLiteral("wheel exceeds minimum scale"));
+    m_app->settings()->set(key, original);
+    settle(1500);
+    if (openPopups().isEmpty()) pass(where, QStringLiteral("no restart confirmation after wheel scaling"));
+    else fail(where, QStringLiteral("wheel scaling opens a confirmation"));
+}
+
 void SelfTest::run()
 {
+    checkScale();
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_SCALE_ONLY")) return finish();
     QObject *root = m_window;
 
     // ---- Servers ----
@@ -1020,6 +1082,11 @@ void SelfTest::run()
     }
 
     finalChecks();
+    finish();
+}
+
+void SelfTest::finish()
+{
     for (const QString &message : std::as_const(g_messages)) fail(QStringLiteral("QML"), message);
     m_report.prepend(QStringLiteral("passed %1, failed %2").arg(m_passed).arg(m_failed));
     QFile f(m_reportPath);

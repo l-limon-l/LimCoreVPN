@@ -24,7 +24,7 @@ Item {
         layer.enabled: root.masked
         layer.smooth: true
         layer.mipmap: true
-        layer.textureSize: Qt.size(Math.ceil(width * 2 * Screen.devicePixelRatio), Math.ceil(height * 2 * Screen.devicePixelRatio))
+        layer.textureSize: Qt.size(Math.ceil(width * 2 * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * 2 * Theme.uiScale * Screen.devicePixelRatio))
     }
     Rectangle {
         visible: root.masked
@@ -36,6 +36,7 @@ Item {
             GradientStop { position: 1; color: root.to }
         }
         layer.enabled: visible
+        layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: label

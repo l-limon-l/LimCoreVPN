@@ -106,7 +106,11 @@ protected:
     {
         if (event->type() != QEvent::Wheel) return QObject::eventFilter(watched, event);
         auto *wheel = static_cast<QWheelEvent *>(event);
-        if (!(wheel->modifiers() & Qt::ControlModifier)) return false;
+        if (!(wheel->modifiers() & Qt::ControlModifier)) {
+            m_accumulated = 0;
+            return false;
+        }
+        if (wheel->phase() == Qt::ScrollBegin) m_accumulated = 0;
         // Touchpads send many small steps: one zoom step per notch's worth of them.
         m_accumulated += wheel->angleDelta().y();
         while (qAbs(m_accumulated) >= 120) {
@@ -140,14 +144,12 @@ void waitForRestartedApp(QStringList &args)
 #endif
 }
 
-/** Settings that apply before the interface exists: its scale and graphics backend. */
+/** Graphics backend selection must happen before the interface exists. */
 void applyStartupSettings()
 {
     QFile f(AppPaths::dataDir() + QStringLiteral("/settings.json"));
     if (!f.open(QIODevice::ReadOnly)) return;
     const QJsonObject s = QJsonDocument::fromJson(f.readAll()).object();
-    const int scale = s.value(QStringLiteral("desktop_ui_scale")).toInt(100);
-    if (scale != 100 && scale >= 50 && scale <= 300) qputenv("QT_SCALE_FACTOR", QByteArray::number(scale / 100.0));
     const QString api = s.value(QStringLiteral("desktop_render_api")).toString();
 #ifdef Q_OS_WIN
     if (api == QLatin1String("DIRECT3D")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);

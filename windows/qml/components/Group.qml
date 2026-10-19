@@ -18,6 +18,7 @@ Item {
     // Shader masks cannot render on Qt Quick's software backend.
     clip: true
     layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+    layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
     layer.effect: MultiEffect {
         maskEnabled: true
         maskSource: shape
@@ -29,6 +30,7 @@ Item {
         anchors.fill: parent
         visible: false
         layer.enabled: true
+        layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
         layer.smooth: true
         radius: Theme.cardRadius
         color: "black"

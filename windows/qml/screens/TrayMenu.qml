@@ -17,7 +17,7 @@ Window {
     // Its own window, not a dialog of the main one (window managers put those over their parent).
     transientParent: null
     color: "transparent"
-    width: 300
+    width: 300 * Theme.uiScale
     height: 200
 
     readonly property var connection: App.connection
@@ -52,12 +52,13 @@ Window {
     // The card sits at its bottom; a click on the empty part above closes the menu.
     function place() {
         const area = Tray.workArea(anchor)
-        const h = Math.min(640, area.height)
+        const h = Math.min(640 * Theme.uiScale, area.height)
+        const w = Math.min(300 * Theme.uiScale, area.width)
         downwards = anchor.y < area.y + area.height / 3
-        const left = Math.max(area.x, Math.min(anchor.x - width + 8, area.x + area.width - width))
+        const left = Math.max(area.x, Math.min(anchor.x - w + 8, area.x + area.width - w))
         const top = downwards ? Math.max(area.y, Math.min(anchor.y + 4, area.y + area.height - h))
                               : Math.max(area.y, Math.min(anchor.y - h - 4, area.y + area.height - h))
-        Tray.setGeometry(menu, Qt.rect(left, top, width, h))
+        Tray.setGeometry(menu, Qt.rect(left, top, w, h))
     }
     // Closing: the card is cleared first and the window hides a frame later, so the next opening
     // doesn't flash what was on screen when it closed.
@@ -112,6 +113,17 @@ Window {
     }
     Timer { running: menu.visible && menu.connected; repeat: true; interval: 1000; triggeredOnStart: true; onTriggered: menu.now = Date.now() }
 
+    Connections {
+        target: Theme
+        function onUiScaleChanged() { if (menu.visible) menu.place() }
+    }
+
+    Item {
+        width: menu.width / Theme.uiScale
+        height: menu.height / Theme.uiScale
+        scale: Theme.uiScale
+        transformOrigin: Item.TopLeft
+
     MouseArea {
         anchors.fill: parent
         onClicked: menu.dismiss()
@@ -122,10 +134,10 @@ Window {
         x: 6
         // Sits at the bottom of the window (the menu grows up from the tray) and eases to its new
         // height; what doesn't fit yet is clipped.
-        y: menu.downwards ? 6 : menu.height - height - 6
+        y: menu.downwards ? 6 : parent.height - height - 6
         width: parent.width - 12
         readonly property real wanted: column.implicitHeight + 20
-        height: wanted
+        height: Math.min(wanted, parent.height - 12)
         clip: true
         Behavior on height {
             enabled: menu.visible
@@ -136,12 +148,19 @@ Window {
         border.color: Theme.outlineVariant
         transformOrigin: menu.downwards ? Item.TopRight : Item.BottomRight
 
-        // Pinned to the bottom of the card: while the card eases to a new height the top edge moves
-        // and what is near the tray stays put (no empty band under the last row).
+        // At large scales the whole card can scroll, keeping its bottom actions reachable.
+        Flickable {
+            anchors.fill: parent
+            contentWidth: width
+            contentHeight: column.implicitHeight + 20
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+
         Column {
             id: column
             x: 10
-            y: menu.downwards ? 10 : card.height - implicitHeight - 10
+            y: 10
             width: parent.width - 20
             spacing: 0
 
@@ -414,7 +433,10 @@ Window {
             }
             TrayRow { width: parent.width; icon: "X"; text: Theme.tr("Выход", "Exit"); danger: true; onClicked: App.quit() }
         }
+        } // scrollable card content
     }
+
+    } // scaled viewport
 
     component TrayRow: Rectangle {
         id: trayRow

@@ -113,6 +113,7 @@ Page {
             visible: !App.servers.empty
             clip: true
             layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+            layer.textureSize: Qt.size(Math.ceil(width * Theme.uiScale * Screen.devicePixelRatio), Math.ceil(height * Theme.uiScale * Screen.devicePixelRatio))
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: listShape

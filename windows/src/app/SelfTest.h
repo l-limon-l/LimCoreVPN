@@ -36,6 +36,8 @@ private slots:
 
 private:
     void run();
+    void checkScale();
+    void finish();
     void checkPage(const QString &where);
     void checkMenus(const QString &where);
     void checkDropdown(QQuickItem *dropdown, const QString &where);
