@@ -115,8 +115,17 @@ def page(name, test_controls=True):
     note(f'PASS {name}: opens, renders and scrolls')
 
 def seed():
-    adb('root')
+    # adbd closes its transport while restarting as root; some versions return exit 1.
+    adb('root', check=False)
     adb('wait-for-device')
+    for attempt in range(5):
+        if adb('shell', 'id', '-u', check=False).strip() == '0':
+            break
+        adb('root', check=False)
+        time.sleep(2)
+        adb('wait-for-device')
+    else:
+        raise AssertionError('The disposable emulator must allow root for seeding test data')
     adb('shell', 'am', 'force-stop', PACKAGE)
     data = {'subscriptions': [{'id':'ui-sub','name':'UI test subscription','url':'http://127.0.0.1:9/ui','autoUpdate':False}], 'profiles':[], 'selectedProfileId':'ui-0'}
     for i in range(3):
