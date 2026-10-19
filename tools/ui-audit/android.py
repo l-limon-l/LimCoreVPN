@@ -138,7 +138,19 @@ def seed():
     adb('shell', 'chown', '-R', f'{uid}:{uid}', f'/data/user/0/{PACKAGE}/files', f'/data/user/0/{PACKAGE}/shared_prefs')
     adb('shell', 'restorecon', '-RF', f'/data/user/0/{PACKAGE}')
     adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
-    time.sleep(3)
+    time.sleep(5)
+    # ATD's launcher can show its own ANR after first boot; dismiss that system dialog.
+    # Do not dismiss LimCore errors: they must fail the audit.
+    for _ in range(3):
+        root = tree()
+        launcher = find(["Quickstep isn't responding", "Launcher isn't responding"], root)
+        if launcher is None:
+            break
+        close = find('Close app', root)
+        assert close is not None, 'Cannot dismiss the emulator launcher ANR'
+        tap(close)
+        adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+        time.sleep(3)
 
 try:
     adb('install', '-r', '-g', APK, timeout=180)
