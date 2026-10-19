@@ -340,12 +340,19 @@ Window {
                         MorphIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 22; height: 22
+                            visible: !(menu.connected && App.settings.meme_connected_face)
                             icon: menu.connected ? "ShieldCheck" : "Power"
                             iconFraction: 0.8
                             active: menu.busy
                             dots: 60
                             dotScale: 2.2
                             color: menu.connected ? Theme.pingGood : Theme.inkOnPrimary
+                        }
+                        MemeSprite {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22
+                            connectedFace: true
+                            visible: menu.connected && App.settings.meme_connected_face
                         }
                         LText {
                             anchors.verticalCenter: parent.verticalCenter
@@ -464,7 +471,7 @@ Window {
             readonly property bool measured: trayRow.pingId.length > 0 && (App.pingRevision, App.pingOf(trayRow.pingId)) !== undefined
             width: measured ? Math.max(18, pingPill.width) : 0
             height: 18
-            MorphIcon {
+            PingIcon {
                 anchors.centerIn: parent
                 width: 18; height: 18
                 dots: 48

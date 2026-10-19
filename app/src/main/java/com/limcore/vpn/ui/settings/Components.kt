@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.AppSwitch
 import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.LocalGradients
 import androidx.compose.material3.LocalTextStyle
@@ -15,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,7 +48,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kotlin.math.roundToInt
@@ -290,11 +289,9 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
     RowContainer({ onChange(!checked) }) {
         RowTitle(title, subtitle, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Switch(
+        AppSwitch(
             checked = checked,
             onCheckedChange = onChange,
-            // ✕ flows into ✓ as the switch turns on.
-            thumbContent = { MorphIcon(if (checked) LucideIcons.Check else LucideIcons.X, null, size = SwitchDefaults.IconSize) },
         )
     }
 }

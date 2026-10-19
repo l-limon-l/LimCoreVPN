@@ -49,7 +49,13 @@ Page {
     }
 
     // Windows, "direct" in TUN: Mullvad's split tunnel driver (as in Happ) takes the apps out of the tunnel.
+    Item {
+        width: parent.width
+        height: 12
+        visible: driverGroup.visible
+    }
     Group {
+        id: driverGroup
         visible: Qt.platform.os === "windows" && page.s.per_app_mode === "BYPASS"
         SwitchRow {
             title: Theme.tr("Через драйвер ядра", "Through the kernel driver")

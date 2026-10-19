@@ -34,6 +34,8 @@ Page {
         NavRow { title: Theme.tr("Цвета", "Colors"); onClicked: page.navigate("colors") }
         RowDivider {}
         NavRow { title: Theme.tr("Настройки интерфейса", "Interface settings"); onClicked: page.navigate("interface") }
+        RowDivider {}
+        NavRow { title: Theme.tr("Мем-настройки", "Meme settings"); onClicked: page.navigate("meme") }
     }
 
     SectionLabel { text: Theme.tr("Настройки туннеля", "Tunnel") }

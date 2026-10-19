@@ -162,7 +162,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(20, selectedPing.width)
                 height: 20
-                MorphIcon {
+                PingIcon {
                     anchors.centerIn: parent
                     width: 20; height: 20
                     dots: 60

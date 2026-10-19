@@ -7,7 +7,13 @@ Rectangle {
     property string title
     property string subtitle
     property bool selected: false
-    property bool enabled: true
+    activeFocusOnTab: true
+    Accessible.role: Accessible.RadioButton
+    Accessible.name: title
+    Accessible.checkable: true
+    Accessible.checked: selected
+    Accessible.onPressAction: { if (row.enabled) row.clicked() }
+    Keys.onSpacePressed: { if (row.enabled) row.clicked() }
     default property alias trailing: trailingRow.data
     signal clicked()
 
@@ -26,6 +32,7 @@ Rectangle {
     }
     Rectangle {
         id: ring
+        objectName: "radioRing"
         x: 16
         anchors.verticalCenter: parent.verticalCenter
         width: 18; height: 18; radius: 9
@@ -33,7 +40,9 @@ Rectangle {
         border.width: 1.5
         border.color: row.selected ? Theme.primary : Theme.alpha(Theme.outline, row.enabled ? 1 : 0.4)
         Rectangle {
+            objectName: "radioDot"
             anchors.centerIn: parent
+            anchors.alignWhenCentered: false
             width: row.selected ? 9 : 0
             height: width
             radius: width / 2
@@ -51,6 +60,8 @@ Rectangle {
         LText {
             width: parent.width
             text: row.title
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
             font.pixelSize: 14
             color: row.enabled ? Theme.ink : Theme.inkMuted
         }

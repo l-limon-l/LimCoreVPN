@@ -474,6 +474,17 @@ void SelfTest::checkPage(const QString &where)
             continue;
         }
         const bool before = row->property("checked").toBool();
+        auto checkThumb = [&] {
+            QQuickItem *sw = find("LSwitch", row).value(0);
+            QQuickItem *thumb = sw ? sw->findChild<QQuickItem *>(QStringLiteral("switchThumb")) : nullptr;
+            if (!thumb) return fail(where, name + QStringLiteral(": missing switch thumb"));
+            const qreal cy = thumb->y() + thumb->height() / 2;
+            const qreal cx = thumb->x() + thumb->width() / 2;
+            const qreal expectedX = row->property("checked").toBool() ? sw->width() - sw->height() / 2 : sw->height() / 2;
+            if (qAbs(cy - sw->height() / 2) > 0.01 || qAbs(cx - expectedX) > 0.01)
+                fail(where, name + QStringLiteral(": switch thumb is off centre"));
+        };
+        checkThumb();
         QSet<QQuickItem *> visibleBefore;
         for (const char *type : {"Dropdown", "NumberRow", "SwitchRow", "TextRow"})
             for (QQuickItem *item : find(type)) visibleBefore.insert(item);
@@ -482,6 +493,7 @@ void SelfTest::checkPage(const QString &where)
         if (!row) { fail(where, name + QStringLiteral(": vanished after a click")); continue; }
         const bool after = row->property("checked").toBool();
         if (after == before) { fail(where, name + QStringLiteral(": the switch didn't change")); continue; }
+        checkThumb();
         if (!before) {
             // Rows it unfolded.
             int unfolded = 0;
@@ -524,7 +536,14 @@ void SelfTest::checkPage(const QString &where)
         click(row);
         settle();
         if (row && !row->property("selected").toBool()) fail(where, name + QStringLiteral(": not chosen after a click"));
-        else pass(where, name + QStringLiteral(": chosen"));
+        else if (row) {
+            auto *ring = row->findChild<QQuickItem *>(QStringLiteral("radioRing"));
+            auto *dot = row->findChild<QQuickItem *>(QStringLiteral("radioDot"));
+            if (!ring || !dot || qAbs(dot->x() + dot->width() / 2 - ring->width() / 2) > 0.01
+                || qAbs(dot->y() + dot->height() / 2 - ring->height() / 2) > 0.01)
+                fail(where, name + QStringLiteral(": radio dot is off centre"));
+            else pass(where, name + QStringLiteral(": chosen, dot centred"));
+        }
     }
     // Dropdowns: every choice.
     for (int i = 0;; ++i) {
@@ -755,7 +774,7 @@ void SelfTest::run()
     }
 
     // ---- Settings: every page, every element ----
-    const QStringList routes{QStringLiteral("main"), QStringLiteral("interface"), QStringLiteral("routing"), QStringLiteral("perApp"),
+    const QStringList routes{QStringLiteral("main"), QStringLiteral("interface"), QStringLiteral("colors"), QStringLiteral("meme"), QStringLiteral("routing"), QStringLiteral("perApp"),
                              QStringLiteral("inbounds"), QStringLiteral("advanced"), QStringLiteral("subscriptions"), QStringLiteral("ping"),
                              QStringLiteral("reset"), QStringLiteral("urlSchemes"), QStringLiteral("excludedRoutes"), QStringLiteral("routingEdit:")};
     for (const QString &route : routes) {

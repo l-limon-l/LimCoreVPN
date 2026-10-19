@@ -1,1 +1,3 @@
-- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis.
+- Updated switches: plain circular thumbs, smaller when turned off.
+- Fixed radio indicator alignment and wrapping of long labels.
+- Added Android's meme settings: animations in delay tests and connection buttons, and the Hmm face in the system tray.

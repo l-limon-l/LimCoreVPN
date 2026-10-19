@@ -1,1 +1,2 @@
-- Fixed: the app closed right after start when the subscription provider turns on the delay test on open.
+- Updated switches: plain circular thumbs, smaller when turned off.
+- Fixed radio indicator alignment and wrapping of long labels.

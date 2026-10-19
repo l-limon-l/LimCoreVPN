@@ -105,6 +105,7 @@ Item {
         MorphIcon {
             anchors.centerIn: parent
             width: 76; height: 76
+            visible: !(button.connected && App.settings.meme_connected_face)
             icon: button.connected ? "ShieldCheck" : "Power"
             iconFraction: 0.74
             active: button.busy
@@ -112,6 +113,12 @@ Item {
             dotScale: 1.4
             color: button.connected ? (button.accent ? Theme.inkOnPrimary : Theme.pingGood) : Theme.inkMuted
             Behavior on color { ColorAnimation { duration: 400 } }
+        }
+        MemeSprite {
+            anchors.centerIn: parent
+            width: 76; height: 76
+            connectedFace: true
+            visible: button.connected && App.settings.meme_connected_face
         }
         MouseArea {
             id: press

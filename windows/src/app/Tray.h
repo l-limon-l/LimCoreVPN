@@ -20,11 +20,15 @@ class Tray : public QObject {
     /** The icon: a white shield while disconnected, a green one while connected. */
     Q_PROPERTY(bool connected READ connected WRITE setConnected NOTIFY connectedChanged)
 
+    Q_PROPERTY(bool memeFace READ memeFace WRITE setMemeFace NOTIFY memeFaceChanged)
+
 public:
     explicit Tray(QObject *parent = nullptr);
 
     QString tooltip() const { return m_tooltip; }
     void setTooltip(const QString &tooltip);
+    bool memeFace() const { return m_memeFace; }
+    void setMemeFace(bool enabled);
     bool connected() const { return m_connected; }
     void setConnected(bool connected);
     /** The tray shield at [size] px. */
@@ -40,6 +44,7 @@ public:
 signals:
     void tooltipChanged();
     void connectedChanged();
+    void memeFaceChanged();
     void openRequested();
     void menuRequested(QPoint at);
 
@@ -47,6 +52,8 @@ private:
     QSystemTrayIcon m_icon;
     QString m_tooltip = QStringLiteral("LimCore");
     bool m_connected = false;
+    bool m_memeFace = false;
+    QImage iconImage(int size) const;
     void applyIcon();
     /** Linux: LimCore's own tray item, which knows where it was clicked (null without a panel for it). */
     StatusNotifierItem *m_item = nullptr;

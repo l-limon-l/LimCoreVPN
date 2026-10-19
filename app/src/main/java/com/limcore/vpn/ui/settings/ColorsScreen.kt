@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.ui.AppSwitch
 import kotlin.math.roundToInt
 import androidx.compose.material3.Slider
 import com.limcore.vpn.ui.theme.gradientLine
@@ -34,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -345,7 +345,7 @@ private fun PalettePreview(palette: ThemePalette, scheme: ColorScheme, ping: Pin
                 ) { Icon(LucideIcons.ShieldCheck, null, Modifier.size(20.dp), tint = scheme.onPrimary) }
                 Button(onClick = {}) { Text(stringResource(R.string.connect)) }
                 Spacer(Modifier.weight(1f))
-                Switch(checked = true, onCheckedChange = null)
+                AppSwitch(checked = true, onCheckedChange = null)
             }
         }
     }

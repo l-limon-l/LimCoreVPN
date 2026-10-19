@@ -32,6 +32,7 @@ Item {
             case "inbounds": return inboundsPage
             case "advanced": return advancedPage
             case "subscriptions": return subscriptionsPage
+            case "meme": return memePage
             case "ping": return pingPage
             case "reset": return resetPage
             case "urlSchemes": return urlSchemesPage
@@ -69,6 +70,7 @@ Item {
     Component { id: inboundsPage; InboundsSettings { onParentClicked: screen.navigate("main") } }
     Component { id: advancedPage; AdvancedSettings { onParentClicked: screen.navigate("main"); onNavigate: (r) => screen.navigate(r) } }
     Component { id: subscriptionsPage; SubscriptionSettings { onParentClicked: screen.navigate("main") } }
+    Component { id: memePage; MemeSettings { onParentClicked: screen.navigate("main") } }
     Component { id: pingPage; PingSettings { onParentClicked: screen.navigate("main") } }
     Component { id: resetPage; ResetSettings { onParentClicked: screen.navigate("main") } }
     Component { id: urlSchemesPage; UrlSchemesSettings { onParentClicked: screen.navigate("main") } }

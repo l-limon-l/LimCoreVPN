@@ -180,15 +180,15 @@ Page {
                     // A switch, on.
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 44; height: 24
-                        radius: 12
+                        width: 32; height: 18
+                        radius: 9
                         color: page.scheme.PRIMARY
                         Rectangle {
-                            x: parent.width - width - 3
+                            x: parent.width - width - 2
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 18; height: 18
-                            radius: 9
-                            color: page.scheme.ON_PRIMARY
+                            width: 14; height: 14
+                            radius: 7
+                            color: page.scheme.SURFACE_CONTAINER_LOW
                         }
                     }
                 }

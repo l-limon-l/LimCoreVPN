@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -292,7 +291,7 @@ private fun OptionRow(title: Int, hint: Int?, checked: Boolean, onChange: (Boole
                 )
             }
             Spacer(Modifier.weight(1f))
-            Switch(checked = checked, onCheckedChange = onChange)
+            AppSwitch(checked = checked, onCheckedChange = onChange)
         }
         if (showHint && hint != null) {
             Text(

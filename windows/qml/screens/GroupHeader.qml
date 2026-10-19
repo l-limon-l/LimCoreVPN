@@ -143,7 +143,7 @@ Item {
                         enabled: !header.pinging
                         tooltip: Theme.tr("Тест пинга", "Ping test")
                         onClicked: App.pingGroup(header.groupId)
-                        MorphIcon {
+                        PingIcon {
                             anchors.centerIn: parent
                             width: 20; height: 20
                             icon: "Gauge"

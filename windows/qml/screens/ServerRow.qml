@@ -85,7 +85,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(28, label.width)
             height: 24
-            MorphIcon {
+            PingIcon {
                 anchors.centerIn: parent
                 width: 22; height: 22
                 dots: 60

@@ -82,6 +82,7 @@ ApplicationWindow {
         property: "tooltip"
         value: App.connection.state === 2 /* Connected */ ? "LimCore — " + App.connection.profileName : "LimCore"
     }
+    Binding { target: Tray; property: "memeFace"; value: App.settings.meme_tile_face }
     // The tray's shield turns green while connected.
     Binding {
         target: Tray
@@ -290,7 +291,8 @@ ApplicationWindow {
         id: grabTour
         property var steps: [
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
-            ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
+            ["settings", "interface"], ["settings", "meme"], ["settings", "urlSchemes"], ["settings", "reset"],
+            ["settings", "excludedRoutes"], ["settings", "routingEdit:"], ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
             ["settings", "colors"], ["mix", "main"], ["mix", "colors"],
             ["add", "main"], ["tray", "main"], ["light", "main"]
         ]

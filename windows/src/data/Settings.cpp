@@ -50,6 +50,10 @@ QVariantMap defaults()
         // The system's title bar and frame instead of LimCore's own.
         {QStringLiteral("desktop_system_frame"), false},
         {QStringLiteral("desktop_start_minimized"), true},
+        // Meme settings, shared with Android.
+        {QStringLiteral("meme_ping_face"), false},
+        {QStringLiteral("meme_tile_face"), false},
+        {QStringLiteral("meme_connected_face"), false},
         // Connection
         {QStringLiteral("desktop_tunnel_mode"), QStringLiteral("TUN")},
         {QStringLiteral("desktop_bypass_local"), true},

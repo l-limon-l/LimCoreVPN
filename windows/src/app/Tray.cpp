@@ -8,6 +8,7 @@
 #include <QPainterPath>
 #include <QScreen>
 #include <QTimer>
+#include <QSvgRenderer>
 
 #ifdef Q_OS_LINUX
 #include "StatusNotifierItem.h"
@@ -87,13 +88,34 @@ void Tray::setConnected(bool connected)
     emit connectedChanged();
 }
 
+void Tray::setMemeFace(bool enabled)
+{
+    if (m_memeFace == enabled) return;
+    m_memeFace = enabled;
+    applyIcon();
+    emit memeFaceChanged();
+}
+
+QImage Tray::iconImage(int size) const
+{
+    if (!m_memeFace) return shield(m_connected, size);
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    QSvgRenderer face(QStringLiteral(":/qt/qml/LimCore/resources/memes/smirk.svg"));
+    face.render(&painter);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(image.rect(), m_connected ? QColor(0x22, 0xc5, 0x5e) : QColor(Qt::white));
+    return image;
+}
+
 void Tray::applyIcon()
 {
 #ifdef Q_OS_LINUX
-    if (m_item) return m_item->setIcon(shield(m_connected, 64));
+    if (m_item) return m_item->setIcon(iconImage(64));
 #endif
     QIcon icon;
-    for (int size : {16, 20, 24, 32, 40, 48, 64}) icon.addPixmap(QPixmap::fromImage(shield(m_connected, size)));
+    for (int size : {16, 20, 24, 32, 40, 48, 64}) icon.addPixmap(QPixmap::fromImage(iconImage(size)));
     m_icon.setIcon(icon);
 }
 

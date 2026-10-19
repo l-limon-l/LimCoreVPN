@@ -54,7 +54,7 @@ Page {
             tooltip: Theme.tr("Тест пинга всех серверов", "Test all servers")
             enabled: !page.anyPinging
             onClicked: App.pingAll()
-            MorphIcon {
+            PingIcon {
                 anchors.centerIn: parent
                 width: 22; height: 22
                 icon: "Gauge"

@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import androidx.compose.foundation.selection.selectable
 import com.limcore.vpn.ui.theme.appBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -207,19 +208,13 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // An empty circle flows into a circle with a tick.
-        MorphIcon(
-            if (selected) LucideIcons.CircleCheck else LucideIcons.Circle,
-            null,
-            size = 22.dp,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        androidx.compose.material3.RadioButton(selected = selected, onClick = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp)
             if (subtitle != null) {
                 Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

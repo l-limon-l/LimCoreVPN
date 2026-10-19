@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.6.2 LANGUAGES C CXX)
+project(LimCore VERSION 2.6.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -164,6 +164,9 @@ qt_add_qml_module(LimCore
         qml/Theme.qml
         qml/Format.js
         qml/Palette.js
+        qml/components/MemeSprite.qml
+        qml/components/PingIcon.qml
+        qml/screens/settings/MemeSettings.qml
         qml/components/Page.qml
         qml/components/SectionLabel.qml
         qml/components/Group.qml
@@ -245,6 +248,9 @@ qt_add_qml_module(LimCore
     RESOURCES
         ${flag_files}
         ${promo_files}
+        resources/memes/think.png
+        resources/memes/connected.png
+        resources/memes/smirk.svg
         resources/limcore.png
 )
 
