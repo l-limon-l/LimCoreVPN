@@ -6,6 +6,19 @@ PROFILE="${1:-android}"
 case "$PROFILE" in android|linux|openwrt) ;; *) echo 'Usage: setup-agent.sh android|linux|openwrt' >&2; exit 2 ;; esac
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || { echo 'Use a Linux x86_64 environment for this setup.' >&2; exit 1; }
 source "$ROOT/scripts/agent-env.sh"
+if [[ "$PROFILE" == android && "${LIMCORE_RETAINED_ENV:-}" == 1 ]]; then
+    # The saved platform installer owns toolchains, proxy CA/trust and shared caches.
+    # Never replace it with apt/opt installations or discard incremental build outputs.
+    for directory in "$ANDROID_HOME/platforms/android-36" "$ANDROID_HOME/build-tools/36.0.0" "$ANDROID_NDK_HOME"; do
+        [[ -d "$directory" ]] || { echo "Retained dependency missing: $directory. Rerun the saved environment installer." >&2; exit 1; }
+    done
+    [[ -s "$LIMCORE_KEYSTORE" ]] || { echo 'Existing release keystore missing; do not generate a replacement.' >&2; exit 1; }
+    java -version
+    javac -version
+    go version
+    echo 'Using the retained Android environment; no toolchain installation or application build started.'
+    exit 0
+fi
 if [[ "$PROFILE" == linux ]]; then
     . /etc/os-release
     [[ "$ID" == ubuntu && "$VERSION_ID" == 22.04 ]] || {

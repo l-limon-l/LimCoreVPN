@@ -6,7 +6,7 @@ cd "$ROOT"
 mkdir -p "$LIMCORE_STATE"
 case "${1:-android}" in
     android)
-        ./gradlew --no-daemon :app:clean :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
+        ./gradlew --no-daemon --max-workers=3 -Plimcore.android=true :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest :shared:test
         APK="$ROOT/app/build/outputs/apk/release/app-release.apk"
         [[ $(find app/build/outputs/apk/release -name '*.apk' | wc -l) == 1 ]]
         for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -24,7 +24,10 @@ case "${1:-android}" in
         apksigner verify --verbose --print-certs "$APK" > "$LIMCORE_STATE/apk-signature.txt"
         ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$LIMCORE_STATE/apk-signature.txt")
         [[ "$ACTUAL" == "$EXPECTED" ]] || { echo 'Signing certificate mismatch' >&2; exit 1; }
-        (cd native/libcore && go vet ./... && go test ./...)
+        GO_REPORT="${LIMCORE_ENV_ROOT:-$LIMCORE_STATE}/go-tests-task.jsonl"
+        echo "Go test results: $GO_REPORT"
+        (cd native/libcore && go vet ./...)
+        (cd native/libcore && go test -count=1 -json ./...) > "$GO_REPORT"
         sha256sum "$APK"
         ;;
     linux)
