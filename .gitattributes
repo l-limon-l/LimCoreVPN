@@ -1,2 +1,6 @@
 *.sys binary
 *.png binary
+
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf

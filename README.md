@@ -17,38 +17,24 @@ Android-клиент для Xray-core (аналог Happ): подписки с X
 | `shared/` | общий Kotlin-код Android и `desktop/` | — |
 | `native/` | Go-ядро на Xray-core для всех клиентов, hev-socks5-tunnel | — |
 
-`openwrt/` с остальными кода не делит. Каждое изменение в нём workflow `OpenWrt` отправляет
-в `main` публичного LimCoreWRT, откуда роутеры берут `install.sh`, релизы и ключ подписи;
-там же собираются и выпускаются пакеты, когда поднят `PKG_VERSION` в `openwrt/Makefile`.
-Для этого в секретах нужен `PUBLISH_TOKEN` с правом записи в LimCoreWRT.
+`openwrt/` с остальными кода не делит. Исходники находятся здесь, а установочные
+файлы, update.json и публичный ключ — в LimCoreWRT. Выпуск выполняется агентом
+по команде владельца через tools/publish-openwrt-release.sh.
 
-## Сборка
+## Сборка в сессиях ИИ
 
-Нужны JDK 17+, Go и Android SDK + NDK:
+GitHub Actions отключены. Полная настройка Codex/Claude, подписи APK, команды
+Android/Linux/Windows/OpenWrt и публикация: [docs/agent-builds.md](docs/agent-builds.md).
 
 ```bash
-./scripts/setup-android-sdk.sh --ndk      # SDK в /opt/android-sdk (или $ANDROID_HOME)
-export ANDROID_HOME=/opt/android-sdk
-./gradlew assembleDebug                   # собирает Go-ядро (gomobile) и APK
+bash scripts/setup-agent.sh android
+bash scripts/build-agent.sh android
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk` — один universal для `arm64-v8a`,
-`armeabi-v7a` и `x86_64`. Релиз: `./gradlew assembleRelease` →
-`app/build/outputs/apk/release/app-release.apk`.
-CI проверяет сборку, lint и тесты без загрузки копии APK в Actions artifacts.
-Workflow Release сохраняет единственный APK в prerelease `android-release`, а
-`tools/publish-release.sh` публикует его как `apk/LimCore-universal.apk`.
-Отчёты сохраняются только при ошибках, на один день. Дубликаты установщиков Windows,
-Linux и OpenWrt в Actions artifacts не загружаются; передача OpenWrt core между
-заданиями использует artifacts со сроком хранения один день.
-
-Репозитории с установщиками LimCore-Android, LimCore-Desktop и LimCore-Linux хранят
-только текущий снимок файлов. Скрипты публикации сохраняют полный CHANGELOG, но
-не накапливают прежние бинарники в Git-истории; push защищён `--force-with-lease`.
-Старый клон после очистки истории нужно клонировать заново. Исходники LimCoreVPN
-сохраняют обычную историю коммитов.
-
-Подробности об устройстве проекта — в [CLAUDE.md](CLAUDE.md), дизайн — в `docs/design/`.
+Результат — один подписанный universal APK: `app/build/outputs/apk/release/app-release.apk`.
+Используются прежние ключи из приватного `signing/`. При старте сессии приложение
+не собирается и не публикуется. Публикационные репозитории Android/Desktop/Linux
+хранят один текущий снимок и полный CHANGELOG без истории старых установщиков.
 
 ## Рекламные карточки
 

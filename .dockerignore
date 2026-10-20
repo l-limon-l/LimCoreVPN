@@ -1,0 +1,6 @@
+.git
+.build-env
+signing
+docs/promo
+**/build
+**/.gradle
