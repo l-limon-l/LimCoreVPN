@@ -1,8 +1,2 @@
-- Updated switches: plain circular thumbs, smaller when turned off.
-- Fixed radio indicator alignment and wrapping of long labels.
-- Added Android's meme settings: animations in delay tests and connection buttons, and the Hmm face in the system tray.
-- Added spacing above the kernel driver setting.
-- Tall dialogs scroll within the window, keeping their titles and buttons accessible.
-- Fixed missing cards, lists and gradient labels when rendering without hardware acceleration.
-- Interface scaling from settings and Ctrl + mouse wheel applies immediately, without restarting.
-- Large scales use vertically stacked panels, wrapping settings rows and scrollable forms and menus.
+- Fixed TLS disconnects for cached IPv6 destinations in IPv4 mode. Recognized domains connect over IPv4; unidentified IPv6 destinations remain blocked.
+- Diagnostic ZIPs include all available app and service logs in full: every recorded level, connection logs and rotated files, without filtering or truncation.

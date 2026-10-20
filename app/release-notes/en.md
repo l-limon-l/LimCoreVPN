@@ -1,2 +1,2 @@
-- Updated switches: plain circular thumbs, smaller when turned off.
-- Fixed radio indicator alignment and wrapping of long labels.
+- Fixed cached IPv6 destinations in IPv4 mode: recognized domains connect over IPv4 without a TLS disconnect.
+- Sharing logs now sends a ZIP containing all available log files in full, including connection logs and crash reports, without filtering or truncation.
