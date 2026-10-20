@@ -72,6 +72,9 @@ QJsonObject withDirectRules(QJsonObject config, const QList<QJsonObject> &added,
 
 QJsonObject withIpv6Blocked(QJsonObject config)
 {
+    // The native dispatcher restores sniffed names for cached IPv6 destinations
+    // and resolves them as IPv4. Unidentified IPv6 literals remain blocked below.
+    config.insert(QStringLiteral("limcoreIPv4Only"), true);
     QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
     QJsonArray rules = routing.value(QStringLiteral("rules")).toArray();
     rules.prepend(QJsonObject{
@@ -515,6 +518,11 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     if (mode.usesTun() && !ipv6Enabled()) config = DesktopConfig::withoutTunIpv6(config);
 #endif
     if (ipMode == QLatin1String("IPV6")) config = XrayConfigBuilder::preferIpv6(config);
+    if (ipMode == QLatin1String("IPV4")) {
+        QJsonObject runtime = parse(config);
+        runtime.insert(QStringLiteral("limcoreIPv4Only"), true);
+        config = compact(runtime);
+    }
     if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
 #ifdef Q_OS_WIN
     // The driver takes the programs given by path out of the tunnel; the rules above stay as the fallback.

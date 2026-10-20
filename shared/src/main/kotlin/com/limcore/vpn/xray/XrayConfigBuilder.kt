@@ -65,6 +65,12 @@ data class ConfigTweaks(
 
 /** Builds the Xray JSON config the VPN service runs. */
 object XrayConfigBuilder {
+    /** Runtime IP policy, interpreted by the native core without modifying subscriptions. */
+    fun ipv4Only(configJson: String): String {
+        val config = Json.parseToJsonElement(configJson).jsonObject
+        return JsonObject(config + ("limcoreIPv4Only" to JsonPrimitive(true))).toString()
+    }
+
 
     /** Must match libcore.TunInboundTag: traffic stats are read from this inbound. */
     const val TUN_TAG = "tun-in"

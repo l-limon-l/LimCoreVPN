@@ -405,8 +405,19 @@ class MainActivity : ComponentActivity() {
                         toast(getString(R.string.copied))
                     },
                     onShare = {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                        startActivity(Intent.createChooser(send, getString(R.string.share)))
+                        scope.launch {
+                            runCatching {
+                                val report = withContext(Dispatchers.IO) { AppLog.createReport(this@MainActivity) }
+                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.reports", report)
+                                val send = Intent(Intent.ACTION_SEND).setType("application/zip")
+                                    .putExtra(Intent.EXTRA_STREAM, uri)
+                                    .apply {
+                                        clipData = ClipData.newRawUri("LimCore logs", uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                startActivity(Intent.createChooser(send, getString(R.string.share)))
+                            }.onFailure { toast(getString(R.string.logs_export_failed)) }
+                        }
                     },
                     onClear = {
                         AppLog.clear()

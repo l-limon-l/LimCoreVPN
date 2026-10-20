@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package limcore.ipv4dispatch;
+option go_package = "github.com/l-limon-l/limcorevpn/native/libcore/ipv4dispatch";
+
+// Wraps the standard Xray dispatcher without changing its routing configuration.
+message Config {
+  bytes dispatcher_config = 1;
+}

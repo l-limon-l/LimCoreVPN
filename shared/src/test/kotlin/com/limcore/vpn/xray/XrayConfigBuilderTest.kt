@@ -11,6 +11,15 @@ import org.junit.Test
 
 class XrayConfigBuilderTest {
 
+    @Test
+    fun `IPv4 policy marks a runtime copy without changing the subscription`() {
+        val original = """{"dns":{"queryStrategy":"UseIP"},"outbounds":[]}"""
+        val runtime = parse(XrayConfigBuilder.ipv4Only(original))
+        assertEquals("true", runtime["limcoreIPv4Only"]!!.jsonPrimitive.content)
+        assertEquals(parse(original)["dns"], runtime["dns"])
+        assertTrue("limcoreIPv4Only" !in parse(original))
+    }
+
     private fun parse(json: String) = Json.parseToJsonElement(json).jsonObject
 
     @Test

@@ -1,6 +1,7 @@
 package com.limcore.vpn.vpn
 
 import android.content.Context
+import com.limcore.vpn.data.LogArchive
 import java.io.File
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
@@ -27,6 +28,16 @@ object AppLog {
     val xrayErrorLog get() = file("xray-error.log")
     val xrayAccessLog get() = file("xray-access.log")
     val hevLog get() = file("hev.log")
+
+    /** Share the files themselves, not the truncated text displayed on the Logs screen. */
+    fun createReport(context: Context): File {
+        val reports = File(context.cacheDir, "reports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
+        return File(reports, "LimCore-report-$stamp.zip").also { output ->
+            LogArchive.write(output, "LimCore ${com.limcore.vpn.BuildConfig.VERSION_NAME}\nAndroid ${android.os.Build.VERSION.RELEASE}\n",
+                mapOf("app" to checkNotNull(dir), "crash.txt" to File(context.filesDir, "crash.txt")))
+        }
+    }
 
     @Synchronized
     fun i(message: String) = write("I", message)

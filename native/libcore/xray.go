@@ -21,7 +21,15 @@ const (
 )
 
 func loadXrayConfig(configJSON string) (*core.Config, error) {
-	return serial.LoadJSONConfig(strings.NewReader(configJSON))
+	prepared, ipv4Only, err := prepareIPv4(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := serial.LoadJSONConfig(strings.NewReader(prepared))
+	if err == nil && ipv4Only {
+		wrapIPv4Dispatcher(cfg)
+	}
+	return cfg, err
 }
 
 func startXray(configJSON string, tunFd int32) (*core.Instance, error) {

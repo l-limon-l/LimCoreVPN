@@ -37,6 +37,7 @@ add_library(limcore_logic STATIC
     src/vpn/Ipv4Routes.h src/vpn/Ipv4Routes.cpp
     src/core/AppPaths.h src/core/AppPaths.cpp
     src/core/AppLog.h src/core/AppLog.cpp
+    src/core/LogArchive.h src/core/LogArchive.cpp
     src/core/Lang.h src/core/Lang.cpp
     src/core/CoreClient.h src/core/CoreClient.cpp
     src/core/ServiceManager.h
@@ -64,6 +65,7 @@ else()
 endif()
 target_include_directories(limcore_logic PUBLIC src)
 target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
+target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate)
 
 # quirc (ISC, github.com/dlbeer/quirc): reads QR codes from pictures (core/QrReader), pinned by SHA-256.
 include(FetchContent)

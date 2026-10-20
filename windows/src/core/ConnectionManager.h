@@ -28,7 +28,8 @@ inline const QString PerAppDirectTag = QStringLiteral("limcore-app-direct");
 /**
  * Xray's tun inbound on Windows (Wintun): it gives the adapter an address, DNS and system
  * routes, and binds outbounds to the physical interface so the core's own connections don't
- * loop back into the tunnel. IPv6 is routed in too and, with [ipv4Only], dropped, so it can't
+ * loop back into the tunnel. IPv6 is routed in too; with [ipv4Only], sniffed names use IPv4
+ * and unidentified IPv6 literals are blocked, so traffic can't
  * leak around the tunnel. An empty [dns] announces none.
  */
 QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only);
@@ -54,7 +55,7 @@ inline const QString TunProviderKey = QStringLiteral("limcoreTun");
 /**
  * A config whose SOCKS inbound "tun-in" the core puts behind sing-box or tun2proxy
  * (cmd/limcore-core/tunprovider.go): limcoreTun carries the tunnel's options; IPv6 is routed in
- * and, with [ipv4Only], dropped by Xray as with its own TUN.
+ * and, with [ipv4Only], handled by Xray's IPv4 policy as with its own TUN.
  */
 QString withTunProvider(const QString &configJson, const TunProvider &tun, bool ipv4Only);
 

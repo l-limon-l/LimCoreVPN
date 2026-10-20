@@ -203,6 +203,7 @@ private slots:
         // IPv4 only: IPv6 is routed into the tunnel and dropped, so it can't leak around it.
         QCOMPARE(s(rules(config).first()[QStringLiteral("outboundTag")]), DesktopConfig::Block6Tag);
         QVERIFY(hasOutbound(config, DesktopConfig::Block6Tag));
+        QVERIFY(config[QStringLiteral("limcoreIPv4Only")].toBool());
     }
 
     void ipv6ModePrefersIpv6ForDirectConnections()
@@ -370,6 +371,7 @@ private slots:
         QCOMPARE(arr(obj(in[QStringLiteral("settings")])[QStringLiteral("accounts")]).size(), 1);
         const auto options = obj(config[DesktopConfig::TunProviderKey]);
         QCOMPARE(s(options[QStringLiteral("provider")]), QStringLiteral("singbox"));
+        QVERIFY(config[QStringLiteral("limcoreIPv4Only")].toBool());
         QCOMPARE(s(options[QStringLiteral("stack")]), QStringLiteral("gvisor"));
         QCOMPARE(s(options[QStringLiteral("name")]), DesktopConfig::TunName);
         QCOMPARE(arr(options[QStringLiteral("excluded")]).size(), 2);

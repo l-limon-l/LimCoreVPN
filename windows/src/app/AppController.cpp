@@ -1,6 +1,7 @@
 #include "app/AppController.h"
 
 #include "core/AppPaths.h"
+#include "core/LogArchive.h"
 #include "core/Lang.h"
 #include "core/QrReader.h"
 #include "data/DeepLink.h"
@@ -32,7 +33,6 @@
 #include <QSet>
 #include <QUrl>
 #include <QUuid>
-#include <private/qzipwriter_p.h>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -1210,22 +1210,14 @@ QString AppController::reportSummary() const
 void AppController::createReport()
 {
     if (m_testMode) return showMessage(QStringLiteral("self-test: would create a report"));
-    // Server configs, credentials and the connection log (the sites that were visited) stay out of it.
+    // Export full files, without the viewer's tail limits or level filters.
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (dir.isEmpty() || !QFileInfo(dir).isDir()) dir = AppPaths::dataDir();
     const QString path = dir + QStringLiteral("/LimCore-report-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral(".zip");
-    QZipWriter zip(path);
-    if (zip.status() != QZipWriter::NoError) return showMessage(Lang::t(QStringLiteral("Отчёт не сохранён"), QStringLiteral("The report wasn't saved")));
-    zip.addFile(QStringLiteral("summary.txt"), reportSummary().toUtf8());
-    zip.addFile(QStringLiteral("app.log"), tail(AppPaths::logsDir() + QStringLiteral("/app.log"), 2'000'000).toUtf8());
-    // At "info" Xray's log names every site that was opened; only its warnings and errors go in.
-    QStringList warnings;
-    for (const QString &line : tail(m_core->logsDir() + QStringLiteral("/xray-error.log"), 8'000'000).split(QLatin1Char('\n')))
-        if (line.contains(QLatin1String("[Warning]")) || line.contains(QLatin1String("[Error]"))) warnings << line;
-    zip.addFile(QStringLiteral("xray-warnings.log"), warnings.mid(qMax<qsizetype>(0, warnings.size() - 5000)).join(QLatin1Char('\n')).toUtf8());
-    zip.addFile(QStringLiteral("service.log"), readLog(QStringLiteral("service")).toUtf8());
-    zip.addFile(QStringLiteral("core-console.log"), readLog(QStringLiteral("console")).toUtf8());
-    zip.close();
+    QString error;
+    if (!writeLogArchive(path, reportSummary(), {{QStringLiteral("app"), AppPaths::logsDir()},
+                                               {QStringLiteral("service"), AppPaths::serviceLogsDir()}}, &error))
+        return showMessage(Lang::t(QStringLiteral("Отчёт не сохранён: %1"), QStringLiteral("The report wasn't saved: %1")).arg(error));
     AppLog::i(QStringLiteral("report saved: ") + QDir::toNativeSeparators(path));
     showMessage(Lang::t(QStringLiteral("Отчёт сохранён: %1"), QStringLiteral("Report saved: %1")).arg(QFileInfo(path).fileName()));
 #ifdef Q_OS_WIN

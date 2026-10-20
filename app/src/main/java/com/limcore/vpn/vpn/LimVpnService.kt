@@ -108,6 +108,7 @@ class LimVpnService : VpnService() {
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
                 if (app.settings.resolveServer.value) built = resolveServers(built)
                 if (app.settings.ipMode.value == IpMode.IPV6) built = XrayConfigBuilder.preferIpv6(built)
+                if (app.settings.ipMode.value == IpMode.IPV4) built = XrayConfigBuilder.ipv4Only(built)
                 val config = XrayConfigBuilder.withLogs(
                     built,
                     errorLog = AppLog.xrayErrorLog.absolutePath,

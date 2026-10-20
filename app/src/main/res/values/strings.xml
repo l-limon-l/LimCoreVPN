@@ -131,6 +131,7 @@
     <string name="autostart">Auto-start application</string>
 
     <string name="logs">Logs</string>
+    <string name="logs_export_failed">Could not export logs</string>
     <string name="logs_empty">Nothing yet. Connect or test ping, then refresh.</string>
     <string name="reset_settings">Reset settings</string>
     <string name="reset_settings_confirm">Reset settings?</string>
