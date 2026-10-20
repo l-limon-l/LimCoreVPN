@@ -5368,3 +5368,9 @@ msgstr "Выбрать"
 #: htdocs/luci-static/resources/limcore/node-selection.js
 msgid "Move"
 msgstr "Перенести"
+
+msgid "Anonymous statistics"
+msgstr "Анонимная статистика"
+
+msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions."
+msgstr "Раз в день: случайный ID установки, версии LimCore и OpenWrt, архитектура процессора и режим маршрутизации. Без адресов, узлов и подписок."

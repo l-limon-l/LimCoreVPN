@@ -3875,3 +3875,9 @@ msgstr ""
 
 msgid "Resolves the domains that go direct, without the proxy.<br><b>Comss</b> (unblocking DNS) also makes services that refuse Russian addresses work — on every device, without the tunnel.<br><b>WAN DNS</b> uses the resolver the ISP gave the router: closest, fastest and right about domestic CDNs, but the ISP sees every direct name.<br>An encrypted address can be typed in too (https:// for DoH, tls:// for DoT).<br>Whichever server you pick sees every direct lookup on your network."
 msgstr ""
+
+msgid "Anonymous statistics"
+msgstr ""
+
+msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions."
+msgstr ""

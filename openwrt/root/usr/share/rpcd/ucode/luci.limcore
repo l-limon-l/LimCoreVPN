@@ -2592,6 +2592,28 @@ ${workers}
 		}
 	},
 
+	telemetry_set: {
+		args: { enabled: false },
+		call: function(req) {
+			const enabled = (req.args?.enabled === true);
+			const uci = cursor();
+			uci.load('limcore');
+			uci.set('limcore', 'config', 'telemetry', enabled ? '1' : '0');
+			uci.commit('limcore');
+
+			/* The same line init.d writes on start; the minute is spread by the clock there too. */
+			const CRONTAB = '/etc/crontabs/root';
+			const lines = filter(split(readfile(CRONTAB) || '', '\n'),
+				(l) => length(l) && index(l, '#limcore_telemetry') < 0);
+			if (enabled && access('/usr/bin/limcore-telemetry'))
+				push(lines, `${time() % 60} * * * * /usr/bin/limcore-telemetry #limcore_telemetry`);
+			writefile(CRONTAB, join('\n', lines) + '\n');
+			system('/etc/init.d/cron restart >/dev/null 2>&1');
+
+			return { result: true, enabled };
+		}
+	},
+
 	app_update: {
 		call: function(req) {
 			if (!access(UPDATE_BIN))

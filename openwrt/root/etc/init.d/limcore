@@ -40,7 +40,7 @@ infra_state() {
 		 pin_auto_return pin_auto_return_margin main_urltest_interval \
 		 byedpi_enabled byedpi_cmd_opts byedpi_block_quic \
 		 zapret_enabled zapret_qnum zapret_cmd_opts \
-		 app_auto_update app_auto_update_days app_auto_update_hour; do
+		 app_auto_update app_auto_update_days app_auto_update_hour telemetry; do
 		config_get v "config" "$o" ""
 		echo "$o=$v"
 	done
@@ -386,6 +386,16 @@ start_service() {
 		/etc/init.d/cron restart >"/dev/null" 2>&1
 	fi
 
+	# Anonymous usage ping (limcore-telemetry): hourly, it sends once a day itself. On unless
+	# config.telemetry is 0; the minute comes from the clock so routers don't all call at :00.
+	local telemetry
+	config_get_bool telemetry "config" "telemetry" "1"
+	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
+	if [ "$telemetry" = "1" ] && [ -x /usr/bin/limcore-telemetry ]; then
+		echo -e "$(( $(date +%s) % 60 )) * * * * /usr/bin/limcore-telemetry #${CONF}_telemetry" >> "/etc/crontabs/root"
+		/etc/init.d/cron restart >"/dev/null" 2>&1
+	fi
+
 	infra_state > "$RUN_DIR/infra.state"
 	log "$(basename $PROG) started."
 }
@@ -394,6 +404,7 @@ stop_service() {
 	rm -f "$RUN_DIR/infra.state"
 	sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
 	sed -i "/#${CONF}_appupdate/d" "/etc/crontabs/root" 2>"/dev/null"
+	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
 	/etc/init.d/cron restart >"/dev/null" 2>&1
 
 	# Load config

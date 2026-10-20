@@ -1,0 +1,43 @@
+#!/bin/sh
+# LimCore anonymous usage ping (the apps' daily ping, tools/telemetry in the LimCoreVPN repo).
+# Cron runs it hourly (init.d, #limcore_telemetry); it sends at most once a UTC day: a random
+# install id, the LimCore and OpenWrt versions, the CPU architecture, LuCI's language and the
+# routing mode. Nothing else: no addresses, nodes or subscriptions. Off with
+# `uci set limcore.config.telemetry=0` (or the switch on the status page).
+
+# The deployed worker, the same as Telemetry.ENDPOINT in the apps. Empty: nothing is sent.
+ENDPOINT=""
+
+[ -n "$ENDPOINT" ] || exit 0
+[ "$(uci -q get limcore.config.telemetry)" = "0" ] && exit 0
+
+# /tmp: lost on reboot (one extra ping, which the server counts once a day anyway), no flash writes.
+STAMP="/tmp/limcore-telemetry.day"
+today="$(date -u +%Y-%m-%d)"
+[ "$(cat "$STAMP" 2>/dev/null)" = "$today" ] && exit 0
+
+id="$(uci -q get limcore.config.telemetry_id)"
+if ! echo "$id" | grep -qE '^[0-9a-f]{32}$'; then
+	id="$(hexdump -n 16 -e '16/1 "%02x"' /dev/urandom 2>/dev/null)"
+	[ -n "$id" ] || id="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+	echo "$id" | grep -qE '^[0-9a-f]{32}$' || exit 0
+	uci set limcore.config.telemetry_id="$id"
+	uci commit limcore
+fi
+
+# JSON string values: only characters that need no escaping.
+clean() { echo "$1" | tr -cd 'A-Za-z0-9 ._()/+-' | cut -c1-80; }
+
+version="$(apk list -I luci-app-limcore 2>/dev/null | head -1 | sed -n 's/^luci-app-limcore-\([^ ]*\).*/\1/p')"
+[ -n "$version" ] || version="$(opkg list-installed luci-app-limcore 2>/dev/null | head -1 | sed -n 's/^luci-app-limcore *- *\([^ ]*\).*/\1/p')"
+[ -f /etc/openwrt_release ] && . /etc/openwrt_release
+os="OpenWrt ${DISTRIB_RELEASE:-?} ${DISTRIB_TARGET:-}"
+lang="$(uci -q get luci.main.lang)"
+mode="$(uci -q get limcore.config.routing_mode)"
+
+body="{\"id\":\"$id\",\"platform\":\"openwrt\",\"version\":\"$(clean "$version")\",\"os\":\"$(clean "$os")\",\"arch\":\"$(clean "$DISTRIB_ARCH")\",\"lang\":\"$(clean "$lang")\",\"mode\":\"$(clean "$mode")\"}"
+
+# The worker reads the body as JSON whatever the content type says.
+if wget -q -O /dev/null --timeout=20 --post-data="$body" "${ENDPOINT%/}/v1/ping" 2>/dev/null; then
+	echo "$today" > "$STAMP"
+fi
