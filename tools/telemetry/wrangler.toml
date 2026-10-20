@@ -11,7 +11,7 @@ crons = ["17 6 * * *"]
 binding = "DB"
 database_name = "limcore-telemetry"
 # Printed by `npx wrangler d1 create limcore-telemetry`.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "a8f5f0cd-f277-41b6-a677-10e720f6088e"
 
 [observability]
 enabled = true

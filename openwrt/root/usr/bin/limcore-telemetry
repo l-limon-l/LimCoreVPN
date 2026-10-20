@@ -6,7 +6,7 @@
 # `uci set limcore.config.telemetry=0` (or the switch on the status page).
 
 # The deployed worker, the same as Telemetry.ENDPOINT in the apps. Empty: nothing is sent.
-ENDPOINT=""
+ENDPOINT="https://limcore-telemetry.example.workers.dev"
 
 [ -n "$ENDPOINT" ] || exit 0
 [ "$(uci -q get limcore.config.telemetry)" = "0" ] && exit 0
