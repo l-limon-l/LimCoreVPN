@@ -78,7 +78,7 @@ jobs:
           NOTES_EN: ${{ inputs.notes_en }}
         run: |
           if [ -z "$PUBLISH_TOKEN" ]; then
-            echo "No PUBLISH_TOKEN secret: the APKs are only in the apk-release artifact."
+            echo "No PUBLISH_TOKEN secret: the APKs are saved in the android-release pre-release."
             exit 0
           fi
           git config --global user.name "l_limon_l"

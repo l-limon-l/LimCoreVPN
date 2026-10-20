@@ -10,6 +10,10 @@ build/
 .cxx
 .kotlin/
 
+# Python tools and tests
+__pycache__/
+*.pyc
+
 # Signing
 *.jks
 *.keystore

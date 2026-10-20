@@ -1,0 +1,38 @@
+name: Actions cleanup
+
+# workflow_run starts after the build is completed, so its run (including its
+# artifacts and logs) can be deleted. Installers must already exist in Releases.
+on:
+  workflow_run:
+    workflows: [Release, Windows, Linux]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: actions-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Always use trusted main, never code from the triggering branch or an artifact.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Test cleanup safety checks
+        run: python3 -m unittest discover -s tools/tests -p 'test_*.py'
+      - name: Verify saved installers and remove completed Actions data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 tools/cleanup-actions.py --source-run "$SOURCE_RUN_ID" --current-run "$GITHUB_RUN_ID" --apply

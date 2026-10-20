@@ -81,10 +81,10 @@ jobs:
           LIMCORE_QT: ${{ env.QT_ROOT_DIR }}
         run: windows\package.ps1 -NoBuild
 
-      # Work in progress outside main: the installer also goes to the "test-build" pre-release of
-      # this private repository (release files don't count against the Actions storage quota).
+      # Save installers from main too before Actions data can be cleaned up. Release
+      # assets don't count against the Actions artifact quota.
       - name: Test build release
-        if: always() && hashFiles('windows/build/installer/*.exe') != '' && github.ref != 'refs/heads/main' && github.event_name != 'pull_request'
+        if: always() && hashFiles('windows/build/installer/*.exe') != '' && github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
