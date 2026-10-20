@@ -17,25 +17,24 @@ Android-клиент для Xray-core (аналог Happ): подписки с X
 | `shared/` | общий Kotlin-код Android и `desktop/` | — |
 | `native/` | Go-ядро на Xray-core для всех клиентов, hev-socks5-tunnel | — |
 
-`openwrt/` с остальными кода не делит. Каждое изменение в нём workflow `OpenWrt` отправляет
-в `main` публичного LimCoreWRT, откуда роутеры берут `install.sh`, релизы и ключ подписи;
-там же собираются и выпускаются пакеты, когда поднят `PKG_VERSION` в `openwrt/Makefile`.
-Для этого в секретах нужен `PUBLISH_TOKEN` с правом записи в LimCoreWRT.
+`openwrt/` с остальными кода не делит. Исходники находятся здесь, а установочные
+файлы, update.json и публичный ключ — в LimCoreWRT. Выпуск выполняется агентом
+по команде владельца через tools/publish-openwrt-release.sh.
 
-## Сборка
+## Сборка в сессиях ИИ
 
-Нужны JDK 17+, Go и Android SDK + NDK:
+GitHub Actions отключены. Полная настройка Codex/Claude, подписи APK, команды
+Android/Linux/Windows/OpenWrt и публикация: [docs/agent-builds.md](docs/agent-builds.md).
 
 ```bash
-./scripts/setup-android-sdk.sh --ndk      # SDK в /opt/android-sdk (или $ANDROID_HOME)
-export ANDROID_HOME=/opt/android-sdk
-./gradlew assembleDebug                   # собирает Go-ядро (gomobile) и APK
+bash scripts/setup-agent.sh android
+bash scripts/build-agent.sh android
 ```
 
-APK: `app/build/outputs/apk/debug/` — отдельно под `arm64-v8a`, `armeabi-v7a`, `x86_64` и universal.
-CI (GitHub Actions) собирает APK на каждый push/PR — артефакт `apk-debug`.
-
-Подробности об устройстве проекта — в [CLAUDE.md](CLAUDE.md), дизайн — в `docs/design/`.
+Результат — один подписанный universal APK: `app/build/outputs/apk/release/app-release.apk`.
+Используются прежние ключи из приватного `signing/`. При старте сессии приложение
+не собирается и не публикуется. Публикационные репозитории Android/Desktop/Linux
+хранят один текущий снимок и полный CHANGELOG без истории старых установщиков.
 
 ## Рекламные карточки
 

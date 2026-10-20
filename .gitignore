@@ -29,5 +29,12 @@ keystore.properties
 # Local Codex files and editor settings
 /.codex/
 /.codex-remote-attachments/
-/AGENTS.md
 /.vscode/
+
+# Agent toolchains, caches and generated keys
+/.build-env/
+/openwrt/core/out/
+/openwrt/core/sing-box-extended/.fpm
+/openwrt/build/*.apk
+/openwrt/build/*.ipk
+/openwrt/build/LimCoreWRT.pub
