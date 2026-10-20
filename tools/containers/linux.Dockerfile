@@ -20,5 +20,7 @@ ENV GOTOOLCHAIN=go1.27.1 LIMCORE_QT=/opt/limcore-qt/6.8.3/gcc_64
 COPY scripts/install-go.sh /tmp/install-go.sh
 RUN bash /tmp/install-go.sh && rm /tmp/install-go.sh
 ENV PATH=/opt/limcore-go/bin:$PATH
+# Ubuntu 22.04 ships CMake 3.22; the project needs 3.24+.
+RUN /opt/aqt/bin/pip install 'cmake==3.31.6' && ln -sf /opt/aqt/bin/cmake /usr/local/bin/cmake
 WORKDIR /src
 CMD ["bash", "scripts/build-agent.sh", "linux"]
