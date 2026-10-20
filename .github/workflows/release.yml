@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the signed release APKs; with the PUBLISH_TOKEN secret (a token that can push to
+# Builds the signed universal APK; with the PUBLISH_TOKEN secret (a token that can push to
 # l-limon-l/LimCore-Android) it also publishes them there via tools/publish-release.sh.
 on:
   workflow_dispatch:
@@ -43,33 +43,24 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build release APKs
+      - name: Build universal release APK
         run: ./gradlew assembleRelease
 
       - name: Check native executables in the APK
         run: |
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            unzip -l app/build/outputs/apk/release/app-universal-release.apk | grep -q "lib/$abi/libbyedpi.so" || { echo "libbyedpi.so missing for $abi"; exit 1; }
+            unzip -l app/build/outputs/apk/release/app-release.apk | grep -q "lib/$abi/libbyedpi.so" || { echo "libbyedpi.so missing for $abi"; exit 1; }
           done
 
-      # Without PUBLISH_TOKEN the APKs are published by hand (tools/publish-release.sh with
-      # APK_DIR): they wait in the "android-release" pre-release of this private repository
+      # Without PUBLISH_TOKEN publish the universal APK by hand (tools/publish-release.sh
+      # with APK_DIR): it waits in the "android-release" pre-release of this private repository
       # (release files don't count against the Actions storage quota).
-      - name: Release APKs pre-release
+      - name: Universal APK pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-release --yes --cleanup-tag || true
-          gh release create android-release app/build/outputs/apk/release/*.apk --prerelease --target "$GITHUB_SHA"             --title "Android release APKs" --notes "Built from ${GITHUB_SHA}. Published with tools/publish-release.sh."
-
-      # Publication uses the APKs on this runner; the optional archive must not block it.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: apk-release
-          retention-days: 1
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          gh release create android-release app/build/outputs/apk/release/app-release.apk --prerelease --target "$GITHUB_SHA"             --title "Android universal APK" --notes "Built from ${GITHUB_SHA}. Published with tools/publish-release.sh."
 
       - name: Publish to LimCore-Android
         env:
@@ -83,7 +74,7 @@ jobs:
           fi
           git config --global user.name "l_limon_l"
           git config --global user.email "231210146+l-limon-l@users.noreply.github.com"
-          git clone "https://x-access-token:$PUBLISH_TOKEN@github.com/l-limon-l/LimCore-Android" "$RUNNER_TEMP/public"
+          git clone --depth 1 "https://x-access-token:$PUBLISH_TOKEN@github.com/l-limon-l/LimCore-Android" "$RUNNER_TEMP/public"
           printf '%s\n' "$NOTES_RU" > "$RUNNER_TEMP/notes-ru.md"
           printf '%s\n' "$NOTES_EN" > "$RUNNER_TEMP/notes-en.md"
           APK_DIR=app/build/outputs/apk/release tools/publish-release.sh \

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       apk_sha256:
-        description: SHA-256 of the published x86_64 release APK
+        description: SHA-256 of the published universal release APK
         required: true
       routes:
         description: Optional comma-separated routes for a focused continuation of the same APK audit
@@ -26,7 +26,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APK_SHA256: ${{ inputs.apk_sha256 }}
         run: |
-          gh api 'repos/l-limon-l/LimCore-Android/contents/apk/LimCore-x86_64.apk?ref=main' -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/LimCore-ui-audit.apk"
+          gh api 'repos/l-limon-l/LimCore-Android/contents/apk/LimCore-universal.apk?ref=main' -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/LimCore-ui-audit.apk"
           if [ -z "$APK_SHA256" ]; then APK_SHA256=$(cat tools/ui-audit/candidate.sha256); fi
           printf '%s  %s\n' "$APK_SHA256" "$RUNNER_TEMP/LimCore-ui-audit.apk" | sha256sum -c -
       - name: Enable KVM

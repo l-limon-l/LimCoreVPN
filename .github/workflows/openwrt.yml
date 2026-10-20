@@ -97,21 +97,6 @@ jobs:
           fakeroot bash build-ipk.sh ipk release legacy
           ls -l *.apk *.ipk
 
-      # A short-lived download for manual inspection. Publication below uses the local
-      # build output, so an exhausted Actions artifact quota cannot block a release.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LimCoreWRT-packages
-          retention-days: 1
-          path: |
-            openwrt/build/*.apk
-            openwrt/build/*.ipk
-            openwrt/build/LimCoreWRT.pub
-          if-no-files-found: error
-
-      # Publish the exact packages just built and signed on this runner. PUBLISH_KEY
-      # is a write deploy key for LimCoreWRT only; it is exposed only to this step.
       - name: Publish a new version
         env:
           PUBLISH_KEY: ${{ secrets.PUBLISH_KEY }}

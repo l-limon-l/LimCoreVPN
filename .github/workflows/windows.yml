@@ -93,18 +93,10 @@ jobs:
           gh release create test-build windows/build/installer/*.exe --prerelease --target "$GITHUB_SHA"             --title "Test build (${GITHUB_REF_NAME})" --notes "Built from ${GITHUB_SHA}. Not a release."
 
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LimCore-Setup
-          path: windows/build/installer/*.exe
-          if-no-files-found: error
-          retention-days: 3
-
-      - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         continue-on-error: true
         with:
           name: windows-test-logs
           path: windows/build/Release/Testing/
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 1

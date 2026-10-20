@@ -24,6 +24,9 @@ android {
         versionCode = 36
         versionName = "2.2.8"
 
+        // One APK containing all supported architectures; no per-ABI outputs.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+
         externalNativeBuild {
             ndkBuild {
                 // hev-socks5-tunnel registers its JNI methods on this class.
@@ -64,15 +67,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-        }
-    }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
         }
     }
 

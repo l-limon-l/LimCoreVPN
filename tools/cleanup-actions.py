@@ -8,8 +8,7 @@ import subprocess
 
 REPOSITORY = "l-limon-l/LimCoreVPN"
 RELEASES = {
-    "Release": ("android-release", ("app-arm64-v8a-release.apk", "app-armeabi-v7a-release.apk",
-                                     "app-x86_64-release.apk", "app-universal-release.apk")),
+    "Release": ("android-release", ("app-release.apk",)),
     "Windows": ("test-build", (".exe",)),
     "Linux": ("test-build-linux", (".AppImage", ".deb", ".rpm", "LimCore-decky.zip")),
 }

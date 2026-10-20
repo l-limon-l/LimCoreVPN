@@ -97,6 +97,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: core-${{ matrix.arch }}${{ matrix.goarm }}${{ matrix.gomips }}${{ matrix.go386 }}
           path: openwrt/core/sing-box-extended/dist/*_openwrt_*
           if-no-files-found: error

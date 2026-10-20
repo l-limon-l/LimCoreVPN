@@ -69,27 +69,9 @@ jobs:
           LIMCORE_QT: ${{ env.QT_ROOT_DIR }}
         run: linux/package.sh
 
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LimCore-AppImage
-          path: linux/build/LimCore-*.AppImage
-          if-no-files-found: error
-
-      # The same AppDir as a .deb and an .rpm (linux/packages.sh, nfpm).
       - name: Packages
         run: linux/packages.sh
 
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LimCore-packages
-          path: |
-            linux/build/LimCore-*.deb
-            linux/build/LimCore-*.rpm
-          if-no-files-found: error
-
-      # The Decky Loader plugin (decky/): LimCore in the Steam Deck's Quick Access menu.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -97,15 +79,6 @@ jobs:
       - name: Decky plugin
         run: corepack enable && decky/build.sh
 
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LimCore-decky
-          path: decky/out/LimCore-decky.zip
-          if-no-files-found: error
-
-      # The same files as the "test-build-linux" pre-release of this private repository (release files
-      # don't count against the Actions storage quota); tools/publish-linux-release.sh can take them from there.
       - name: Build release
         if: github.event_name != 'pull_request'
         env:
@@ -117,6 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
+          retention-days: 1
           name: test-logs
           path: linux/build/Release/Testing/
           if-no-files-found: ignore

@@ -32,8 +32,15 @@ export ANDROID_HOME=/opt/android-sdk
 ./gradlew assembleDebug                   # собирает Go-ядро (gomobile) и APK
 ```
 
-APK: `app/build/outputs/apk/debug/` — отдельно под `arm64-v8a`, `armeabi-v7a`, `x86_64` и universal.
-CI (GitHub Actions) собирает APK на каждый push/PR — артефакт `apk-debug`.
+APK: `app/build/outputs/apk/debug/app-debug.apk` — один universal для `arm64-v8a`,
+`armeabi-v7a` и `x86_64`. Релиз: `./gradlew assembleRelease` →
+`app/build/outputs/apk/release/app-release.apk`.
+CI проверяет сборку, lint и тесты без загрузки копии APK в Actions artifacts.
+Workflow Release сохраняет единственный APK в prerelease `android-release`, а
+`tools/publish-release.sh` публикует его как `apk/LimCore-universal.apk`.
+Отчёты сохраняются только при ошибках, на один день. Дубликаты установщиков Windows,
+Linux и OpenWrt в Actions artifacts не загружаются; передача OpenWrt core между
+заданиями использует artifacts со сроком хранения один день.
 
 Подробности об устройстве проекта — в [CLAUDE.md](CLAUDE.md), дизайн — в `docs/design/`.
 
