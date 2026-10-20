@@ -9,11 +9,12 @@ import android.content.Intent
 import android.widget.RemoteViews
 import androidx.core.net.toUri
 import com.limcore.vpn.DeepLinkActivity
+import com.limcore.vpn.WidgetServerActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.withAppLanguage
 
-/** Home-screen widget like Happ's: one tap connects or disconnects, it shows the state and server. */
+/** Home-screen widget: power toggles the VPN; the server label opens a picker. */
 class ToggleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -50,7 +51,7 @@ class ToggleWidget : AppWidgetProvider() {
                 ),
             )
             val profile = status.profileName ?: base.app.repository.selectedProfile?.name.orEmpty()
-            views.setTextViewText(R.id.widget_profile, profile)
+            views.setTextViewText(R.id.widget_profile, profile.ifEmpty { context.getString(R.string.error_no_profile) })
             val toggle = PendingIntent.getActivity(
                 context,
                 0,
@@ -58,7 +59,13 @@ class ToggleWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            views.setOnClickPendingIntent(R.id.widget_root, toggle)
+            views.setOnClickPendingIntent(R.id.widget_button, toggle)
+            val picker = PendingIntent.getActivity(
+                context, 1,
+                Intent(context, WidgetServerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            views.setOnClickPendingIntent(R.id.widget_server_picker, picker)
             manager.updateAppWidget(ids, views)
         }
     }

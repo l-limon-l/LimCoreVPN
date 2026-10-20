@@ -91,6 +91,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".WidgetServerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LimCoreVPN.WidgetPicker" />
+
         <receiver
             android:name=".vpn.ToggleWidget"
             android:exported="false"

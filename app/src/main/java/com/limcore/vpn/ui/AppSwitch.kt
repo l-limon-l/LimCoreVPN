@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -11,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,15 +33,16 @@ fun AppSwitch(
     val track by animateColorAsState(if (checked) colors.primary else colors.outline, tween(180), label = "switchTrack")
     val input = if (onCheckedChange != null) Modifier.toggleable(
         value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange,
+        interactionSource = remember { MutableInteractionSource() }, indication = null,
     ) else Modifier
     Box(modifier.then(input).minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(32.dp, 18.dp)) {
+        Canvas(Modifier.size(40.dp, 24.dp)) {
             val alpha = if (enabled) 1f else 0.4f
             drawRoundRect(track.copy(alpha = track.alpha * alpha), cornerRadius = CornerRadius(size.height / 2))
             drawCircle(
                 colors.surfaceContainerLow.copy(alpha = alpha),
-                radius = (5 + 2 * progress).dp.toPx(),
-                center = Offset((9 + 14 * progress).dp.toPx(), size.height / 2),
+                radius = (7 + 2 * progress).dp.toPx(),
+                center = Offset((12 + 16 * progress).dp.toPx(), size.height / 2),
             )
         }
     }

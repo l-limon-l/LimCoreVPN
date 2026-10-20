@@ -21,6 +21,7 @@ import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
+import com.limcore.vpn.vpn.ToggleWidget
 import com.limcore.vpn.xray.LocalInbound
 import java.io.File
 import kotlin.math.abs
@@ -28,7 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LimCoreApp : Application() {
 
@@ -72,6 +75,11 @@ class LimCoreApp : Application() {
             fetcher.onServerClock = { skew -> clockSkewMinutes.value = if (abs(skew) > 180) (abs(skew) / 60).toInt() else 0 }
         })
         repository.onProviderHeaders = ::applyProviderHeaders
+        scope.launch {
+            repository.data.collectLatest {
+                withContext(Dispatchers.Main) { ToggleWidget.refresh(this@LimCoreApp) }
+            }
+        }
         options = ConnectionOptions(settings, repository)
         options.onRoutingProfileChanged = ::fetchGeoFiles
         repository.defaults = options::subscriptionDefaults

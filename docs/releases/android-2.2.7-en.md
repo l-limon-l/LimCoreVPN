@@ -1,0 +1,2 @@
+- Enlarged switches and removed the square touch highlight.
+- Added server selection by tapping the server name in the widget.
