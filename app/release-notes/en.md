@@ -1,2 +1,3 @@
-- Fixed cached IPv6 destinations in IPv4 mode: recognized domains connect over IPv4 without a TLS disconnect.
-- Sharing logs now sends a ZIP containing all available log files in full, including connection logs and crash reports, without filtering or truncation.
+- Anonymous statistics: once a day the app sends a random install ID, app and OS versions and the number of failed connections — no server addresses, subscriptions or traffic content. Turn it off with the "Anonymous statistics" switch in Settings.
+- Error reports: after a crash the app offers to send a report. In Settings choose "Ask", "Send automatically" or "Don't send"; nothing is sent without your consent.
+- Logs now have a "Send to the developer" button: personal data is scrubbed from the logs and you get a support code.

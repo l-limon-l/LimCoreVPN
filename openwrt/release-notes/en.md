@@ -1,3 +1,2 @@
-- Node multiselect: checkboxes, select all in the current folder, bulk delay and speed checks, move to a folder, and deletion with confirmation.
-- Flags in the node list, overview, and Best node dialog use a local SVG sprite independently of Windows emoji fonts and the LuCI theme.
-- Removed the duplicate flag font and consolidated flag images into one file to reduce router storage overhead.
+- Anonymous statistics: once a day the router sends an anonymous ping (version, architecture, OpenWrt version, mode) — no server addresses, subscriptions or traffic.
+- A statistics switch on the Status page lets you turn it off at any time.

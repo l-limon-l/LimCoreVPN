@@ -1,2 +1,3 @@
-- Fixed TLS disconnects for cached IPv6 destinations in IPv4 mode. Recognized domains connect over IPv4; unidentified IPv6 destinations remain blocked.
-- Diagnostic ZIPs include all available app and service logs in full: every recorded level, connection logs and rotated files, without filtering or truncation.
+- Anonymous statistics: once a day the app sends a random install ID, app and OS versions and the number of failed connections — no server addresses, subscriptions or traffic content. Turn it off with the "Anonymous statistics" switch in Settings.
+- Error reports: after a crash the app offers to send a report. In Settings choose "Ask", "Send automatically" or "Don't send"; nothing is sent without your consent.
+- Logs now have a "Send to the developer" button: personal data is scrubbed from the logs and you get a support code.
