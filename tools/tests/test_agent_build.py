@@ -74,6 +74,26 @@ class AgentBuildTest(unittest.TestCase):
         self.candidate(omit='lib/x86_64/libgojni.so')
         self.assertNotEqual(self.build().returncode,0)
 
+    def test_retained_activation_preserves_java_proxy_and_caches(self):
+        activation=self.repo/'activate.sh'
+        activation.write_text('''export LIMCORE_ENV_ROOT=/retained
+export JAVA_HOME=/retained/jdk
+export ANDROID_HOME=/retained/sdk
+export ANDROID_NDK_HOME=/retained/sdk/ndk/28.2.13676358
+export GRADLE_USER_HOME=/retained/gradle
+export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/retained/java-cacerts -Dhttps.proxyHost=example.invalid"
+export GOFLAGS="-mod=readonly -p=3 -buildvcs=false"
+''',newline='\n')
+        env=dict(self.env,LIMCORE_ENV_ACTIVATE=activation.as_posix())
+        result=subprocess.run([BASH,'-c','source "$1"; printf "%s\\n" "$JAVA_HOME" "$ANDROID_HOME" "$GRADLE_USER_HOME" "$JAVA_TOOL_OPTIONS" "$GOFLAGS" "$LIMCORE_STATE"',
+                               'verify',(self.repo/'scripts/agent-env.sh').as_posix()],
+                              env=env,capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.splitlines(),[
+            '/retained/jdk','/retained/sdk','/retained/gradle',
+            '-Djavax.net.ssl.trustStore=/retained/java-cacerts -Dhttps.proxyHost=example.invalid',
+            '-mod=readonly -p=3 -buildvcs=false','/retained/task-state'])
+
 
 if __name__ == '__main__':
     unittest.main()
