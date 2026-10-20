@@ -1,6 +1,7 @@
 #include "app/AppController.h"
 
 #include "core/AppPaths.h"
+#include "core/CrashGuard.h"
 #include "core/LogArchive.h"
 #include "core/Lang.h"
 #include "core/QrReader.h"
@@ -77,6 +78,17 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_updater = std::make_unique<Updater>();
     m_promo = std::make_unique<Promo>(data + QStringLiteral("/promo"));
     m_servers = std::make_unique<ServerListModel>(*m_repository, *m_settings);
+    m_pendingCrash = CrashGuard::install(data, version());
+    m_telemetry = std::make_unique<Telemetry>(*m_settings, data + QStringLiteral("/telemetry-queue.json"), [this] {
+#ifdef Q_OS_WIN
+        const QString platform = QStringLiteral("windows");
+#else
+        // The Decky plugin's LimCore in a Steam Deck's Game Mode counts on its own.
+        const QString platform = m_headless ? QStringLiteral("decky") : QStringLiteral("linux");
+#endif
+        return Telemetry::ClientInfo{platform, version(), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(),
+                                     Lang::russian() ? QStringLiteral("ru") : QStringLiteral("en"), m_realDevice.model};
+    });
 
     m_repository->defaults = [this] { return m_options->subscriptionDefaults(); };
     m_repository->onProviderHeaders = [this](const Subscription &subscription, const SubscriptionMeta &meta, bool first) {
@@ -161,6 +173,17 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             m_connection->reconnectIfActive();
     });
 
+    // Telemetry: a failed connection is counted (anonymous classes) and, if allowed, reported with the logs' tail.
+    connect(m_connection.get(), &ConnectionManager::connectFailed, this, [this](const QString &error, const QString &mode) {
+        if (m_testMode) return;
+        m_telemetry->countError(error);
+        const QString log = readLog(QStringLiteral("app")).right(16 * 1024) + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(32 * 1024);
+        m_telemetry->reportError(QStringLiteral("[%1] %2").arg(mode, error), withoutHwid(log), Telemetry::classify(error));
+    });
+    // The daily ping, checked hourly: the app often runs for days.
+    m_telemetryTimer.setInterval(60 * 60 * 1000);
+    connect(&m_telemetryTimer, &QTimer::timeout, this, &AppController::pingTelemetry);
+
     m_messageTimer.setSingleShot(true);
     m_messageTimer.setInterval(3500);
     connect(&m_messageTimer, &QTimer::timeout, this, &AppController::consumeMessage);
@@ -229,6 +252,16 @@ void AppController::start()
         });
     });
     m_updateTimer.start();
+    if (!m_testMode) {
+        if (!m_pendingCrash.isEmpty()) {
+            const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
+            if (reports == QLatin1String("ALWAYS")) sendCrashReport(false);
+            else if (reports == QLatin1String("NEVER") || m_headless) declineCrashReport();
+            else emit crashPendingChanged();
+        }
+        pingTelemetry();
+        m_telemetryTimer.start();
+    }
     // Not headless (the Decky plugin's): an update would quit it and take the VPN down mid-game.
     if (m_settings->flag(QStringLiteral("update_check")) && !m_headless) m_updater->check();
     if (!m_testMode) {
@@ -239,6 +272,7 @@ void AppController::start()
 
 void AppController::shutdown()
 {
+    CrashGuard::cleanExit();
     m_connection->shutdown();
     m_traffic->flush();
     m_core->shutdown();
@@ -1205,6 +1239,54 @@ QString AppController::reportSummary() const
         lines << QStringLiteral("  - %1: %2 servers, updated %3").arg(sub.title()).arg(count).arg(updated);
     }
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+QString AppController::withoutHwid(QString text) const
+{
+    for (const QString &hwid : {m_realDevice.hwid, m_settings->text(QStringLiteral("device_hwid"))})
+        if (hwid.size() >= 6) text.replace(hwid, QStringLiteral("<hwid>"), Qt::CaseInsensitive);
+    return text;
+}
+
+QString AppController::telemetryMode() const
+{
+    return m_options->tunnelMode().name();
+}
+
+void AppController::pingTelemetry()
+{
+    m_telemetry->pingIfDue(telemetryMode());
+}
+
+void AppController::sendCrashReport(bool always)
+{
+    if (always) m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+    // The previous run's app.log ends where it crashed; this run's lines are at the very end.
+    m_telemetry->reportCrash(m_pendingCrash, withoutHwid(tail(AppPaths::logsDir() + QStringLiteral("/app.log"), 48 * 1024)), QStringLiteral("native"), true);
+    declineCrashReport();
+}
+
+void AppController::declineCrashReport()
+{
+    m_pendingCrash.clear();
+    emit crashPendingChanged();
+}
+
+void AppController::sendLogs(const QString &note)
+{
+    if (m_testMode) return emit logsSent(QStringLiteral("TEST-CODE"), {});
+    // Subscription titles stay out (they can name a person); the rest of the summary is settings.
+    QStringList summary;
+    for (const QString &line : reportSummary().split(QLatin1Char('\n')))
+        if (!line.startsWith(QLatin1String("  - "))) summary << line;
+    QString logs = summary.join(QLatin1Char('\n'));
+    for (const auto &[name, which] : {std::pair{"app", "app"}, {"core", "core"}, {"service", "service"}, {"console", "console"}, {"connections", "access"}})
+        logs += QStringLiteral("\n== %1\n").arg(QLatin1String(name)) + readLog(QLatin1String(which));
+    m_telemetry->sendLogs(withoutHwid(logs), note, [this](const QString &code, const QString &error) {
+        if (!code.isEmpty()) AppLog::i(QStringLiteral("logs sent to the developer, code ") + code);
+        else AppLog::e(QStringLiteral("logs not sent: ") + error);
+        emit logsSent(code, error);
+    });
 }
 
 void AppController::createReport()

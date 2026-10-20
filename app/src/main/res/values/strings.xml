@@ -595,4 +595,25 @@
     <string name="crash_share">Share</string>
     <string name="crash_close">Close</string>
     <string name="crash_copied">Copied</string>
+    <string name="crash_send">Report</string>
+    <string name="crash_sent">Report sent</string>
+    <string name="crash_ask_title">LimCore crashed last time</string>
+    <string name="crash_ask_text">Send the report to the developer? It holds the error, the app and Android versions, the phone model and the end of the log. Addresses, links, server names and keys are removed.</string>
+    <string name="crash_ask_send">Send</string>
+    <string name="crash_ask_always">Always</string>
+    <string name="crash_ask_no">Don\'t send</string>
+    <string name="logs_send">Send to the developer</string>
+    <string name="logs_send_title">Send logs to the developer</string>
+    <string name="logs_send_note">What went wrong (optional)</string>
+    <string name="logs_send_text">Addresses, links, server names, keys and ids are removed before sending. You\'ll get a code to give to support.</string>
+    <string name="logs_send_confirm">Send</string>
+    <string name="logs_send_failed">Not sent: %1$s</string>
+    <string name="logs_sent_title">Logs sent</string>
+    <string name="logs_sent_text">Give this code to support: it finds your logs.</string>
+    <string name="telemetry_usage">Anonymous statistics</string>
+    <string name="telemetry_usage_hint">Once a day: a random install id, app and Android versions, and how many connections failed, without addresses or names</string>
+    <string name="telemetry_errors">Error reports</string>
+    <string name="telemetry_errors_ask">Ask</string>
+    <string name="telemetry_errors_always">Send automatically</string>
+    <string name="telemetry_errors_never">Don\'t send</string>
 </resources>

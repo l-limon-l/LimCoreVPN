@@ -2,7 +2,9 @@ package com.limcore.vpn
 
 import android.app.Application
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.AppTelemetry
 import com.limcore.vpn.data.AppUpdater
+import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.ConnectionOptions
 import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.Platform
@@ -16,6 +18,7 @@ import com.limcore.vpn.data.SubscriptionFetcher
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.telemetry.Telemetry
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
@@ -48,6 +51,11 @@ class LimCoreApp : Application() {
         private set
     lateinit var promo: Promo
         private set
+    lateinit var telemetry: Telemetry
+        private set
+
+    /** A crash report from the last run waiting for the user's answer (error reports set to "Ask"). */
+    val pendingCrash = MutableStateFlow<String?>(null)
 
     /** How Settings shape server configs (shared with the desktop app). */
     lateinit var options: ConnectionOptions
@@ -94,7 +102,45 @@ class LimCoreApp : Application() {
             settings.pingResult.set(com.limcore.vpn.data.PingResult.TIME)
             settings.pingResultReset.set(true)
         }
+        telemetry = AppTelemetry(this, settings)
+        scope.launch {
+            handleCrash()
+            pingTelemetry()
+        }
         SubscriptionUpdater.schedule(this)
+    }
+
+    /** The daily usage ping (if due) and reports that waited for the network. */
+    fun pingTelemetry() {
+        val mode = when {
+            proxyMode -> "proxy"
+            settings.xrayTun.value -> "xray-tun"
+            else -> "vpn"
+        }
+        runCatching { telemetry.pingIfDue(mode) }.onFailure { AppLog.e("telemetry", it) }
+    }
+
+    /** A crash of the last run: sent, dropped or offered to the user, as Settings say. */
+    private fun handleCrash() {
+        val file = CrashReporter.pending(this)
+        val report = runCatching { file.readText() }.getOrNull() ?: return
+        when (settings.telemetryErrors.value) {
+            ErrorReports.ALWAYS -> sendCrash(report)
+            ErrorReports.NEVER -> file.delete()
+            ErrorReports.ASK -> pendingCrash.value = report
+        }
+    }
+
+    /** Sends [report] (the user agreed or always does) with the end of the app log. */
+    fun sendCrash(report: String) {
+        pendingCrash.value = null
+        telemetry.reportCrash(report, log = AppLog.tail(AppLog.appLog, 32 * 1024), userChose = true)
+        CrashReporter.pending(this).delete()
+    }
+
+    fun declineCrash() {
+        CrashReporter.pending(this).delete()
+        pendingCrash.value = null
     }
 }
 

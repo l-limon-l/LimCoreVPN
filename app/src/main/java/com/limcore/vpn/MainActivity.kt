@@ -52,6 +52,9 @@ import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.ui.ClockDialog
 import com.limcore.vpn.ui.ConfirmDialog
+import com.limcore.vpn.ui.CrashReportDialog
+import com.limcore.vpn.ui.SendLogsDialog
+import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.ui.GroupAction
 import com.limcore.vpn.ui.GroupActionsSheet
 import com.limcore.vpn.ui.displayName
@@ -225,6 +228,19 @@ class MainActivity : ComponentActivity() {
                 onDismiss = { clockShown = true },
             )
         }
+        // The last run crashed and error reports are set to "Ask".
+        val pendingCrash by app.pendingCrash.collectAsStateWithLifecycle()
+        val crashScope = rememberCoroutineScope()
+        pendingCrash?.let { report ->
+            CrashReportDialog(
+                onSend = { crashScope.launch(Dispatchers.IO) { app.sendCrash(report) } },
+                onAlways = {
+                    app.settings.telemetryErrors.set(ErrorReports.ALWAYS)
+                    crashScope.launch(Dispatchers.IO) { app.sendCrash(report) }
+                },
+                onDecline = app::declineCrash,
+            )
+        }
         // A subscription whose TLS failed: offered again without the certificate check, as Happ does.
         val insecureOffer by viewModel.insecureOffer.collectAsStateWithLifecycle()
         if (insecureOffer != null) {
@@ -392,6 +408,7 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
+                var sendingLogs by rememberSaveable { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 val reload: () -> Unit = { scope.launch { text = withContext(Dispatchers.IO) { readLogs() } } }
                 LaunchedEffect(Unit) { reload() }
@@ -423,7 +440,18 @@ class MainActivity : ComponentActivity() {
                         AppLog.clear()
                         reload()
                     },
+                    onSendToDeveloper = { sendingLogs = true }.takeIf { app.telemetry.enabled },
                 )
+                if (sendingLogs) {
+                    SendLogsDialog(
+                        send = { note -> app.telemetry.sendLogs(logsForDeveloper(), note) },
+                        onCopy = { code ->
+                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", code))
+                            toast(getString(R.string.copied))
+                        },
+                        onDismiss = { sendingLogs = false },
+                    )
+                }
             }
             SettingsRoute.MAIN -> Unit
         }
@@ -806,6 +834,19 @@ class MainActivity : ComponentActivity() {
             appliedLanguage = language
             recreate()
         }
+    }
+
+    /** What goes to the developer: a header and larger tails than the screen shows (scrubbed by Telemetry). */
+    private fun logsForDeveloper(): String = buildString {
+        append("LimCore ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Xray ")
+        append(runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"))
+        append("\nAndroid ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
+        append("mode ${if (app.proxyMode) "proxy" else if (app.settings.xrayTun.value) "xray-tun" else "vpn"}, log level ${app.settings.coreLogLevel.value}\n")
+        append("\n== app\n").append(AppLog.tail(AppLog.appLog, 256 * 1024))
+        append("\n== xray errors\n").append(AppLog.tail(AppLog.xrayErrorLog, 384 * 1024))
+        append("\n== hev-socks5-tunnel\n").append(AppLog.tail(AppLog.hevLog, 64 * 1024))
+        append("\n== xray connections\n").append(AppLog.tail(AppLog.xrayAccessLog, 192 * 1024))
+        CrashReporter.file(this@MainActivity).takeIf { it.exists() }?.let { append("\n== last crash\n").append(it.readText()) }
     }
 
     private fun readLogs(): String = buildString {

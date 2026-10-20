@@ -45,6 +45,9 @@ add_library(limcore_logic STATIC
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
     src/core/Promo.h src/core/Promo.cpp
+    src/core/Scrubber.h src/core/Scrubber.cpp
+    src/core/Telemetry.h src/core/Telemetry.cpp
+    src/core/CrashGuard.h src/core/CrashGuard.cpp
     src/core/QrReader.h src/core/QrReader.cpp
     src/system/WindowsSystem.h
     src/system/SystemProxy.h
@@ -244,6 +247,8 @@ qt_add_qml_module(LimCore
         qml/screens/UpdateDialog.qml
         qml/screens/ConflictDialog.qml
         qml/screens/ClockDialog.qml
+        qml/screens/CrashReportDialog.qml
+        qml/screens/SendLogsDialog.qml
         qml/screens/ZoomOverlay.qml
         qml/screens/ServerEditorDialog.qml
         qml/screens/TrayMenu.qml

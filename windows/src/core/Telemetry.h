@@ -1,0 +1,90 @@
+#pragma once
+
+#include "data/Settings.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QString>
+#include <functional>
+
+namespace limcore {
+
+/**
+ * Usage numbers and error reports for the developer, sent to the LimCore telemetry worker
+ * (tools/telemetry); the Kotlin Telemetry, ported. What goes out:
+ *  - a ping once a UTC day while the app runs (setting telemetry_usage, on by default): a random
+ *    install id, platform, version, OS, CPU, language, tunnel mode, and how many connection errors
+ *    of each class (classify) happened since the last ping — no texts;
+ *  - crash and error reports with a log excerpt, only as telemetry_errors (ASK/ALWAYS/NEVER) allows;
+ *  - logs the user sends from the Logs screen (they get a code to tell support).
+ * Texts are scrubbed first (core/Scrubber). Reports that couldn't be sent wait in the queue file.
+ */
+class Telemetry : public QObject {
+    Q_OBJECT
+
+public:
+    /**
+     * The deployed worker (tools/telemetry/README.md). Empty: telemetry is off. Keep it equal to
+     * Telemetry.ENDPOINT in shared/src/main/kotlin/com/limcore/vpn/telemetry/Telemetry.kt.
+     */
+    static inline const QString Endpoint = QString();
+    static constexpr int MaxLogs = 1'000'000;
+
+    struct ClientInfo {
+        /** windows, linux or decky (the plugin's headless LimCore). */
+        QString platform, version, os, arch, lang, device;
+    };
+    /** Posts JSON; [done] gets the status (0 when it didn't get through) and the answer. */
+    using Transport = std::function<void(const QString &url, const QByteArray &json, std::function<void(int status, const QByteArray &answer)> done)>;
+
+    Telemetry(Settings &settings, const QString &queueFile, std::function<ClientInfo()> info, QObject *parent = nullptr);
+
+    /** Tests: another server and transport, and a clock. */
+    void setEndpoint(const QString &endpoint) { m_endpoint = endpoint; }
+    void setTransport(Transport transport) { m_transport = std::move(transport); }
+    void setClock(std::function<QDateTime()> clock) { m_clock = std::move(clock); }
+
+    bool enabled() const { return !m_endpoint.isEmpty(); }
+    /** Made on first use and kept, also through a settings reset. */
+    QString installId();
+
+    /** Sends the daily ping if it's due and allowed, then the reports that waited. */
+    void pingIfDue(const QString &mode);
+    /** Counts a failed connection by its class (for the next ping); nothing of [message] is kept. */
+    void countError(const QString &message);
+    /** A failed connection worth a report: sent only with telemetry_errors ALWAYS. */
+    void reportError(const QString &message, const QString &log, const QString &code = {});
+    /** A crash: sent with ALWAYS, or when [userChose] to send this one. */
+    void reportCrash(const QString &stack, const QString &log, const QString &code = QStringLiteral("uncaught"), bool userChose = false);
+    /** Sends logs with the user's note; [done] gets the code for support or an error. */
+    void sendLogs(const QString &logs, const QString &note, std::function<void(const QString &code, const QString &error)> done);
+    /** Sends the reports that waited; ones the server refused (4xx) are dropped too. */
+    void flush();
+
+    /** The class of a connection error message, the same as Telemetry.classify in Kotlin. */
+    static QString classify(const QString &message);
+
+private:
+    QJsonObject common(bool withDevice);
+    void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log);
+    void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done);
+    QJsonObject errorCounts() const;
+    QList<QJsonObject> readQueue() const;
+    void writeQueue(const QList<QJsonObject> &items) const;
+    void enqueue(const QString &path, const QByteArray &body);
+
+    Settings &m_settings;
+    QString m_queueFile;
+    std::function<ClientInfo()> m_info;
+    QString m_endpoint = Endpoint;
+    Transport m_transport;
+    std::function<QDateTime()> m_clock = [] { return QDateTime::currentDateTimeUtc(); };
+    QNetworkAccessManager m_network;
+    bool m_pinging = false;
+    bool m_flushing = false;
+};
+
+}  // namespace limcore

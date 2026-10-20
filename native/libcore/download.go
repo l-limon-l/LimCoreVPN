@@ -78,6 +78,29 @@ func PostForm(url string, body string, timeoutMs int32) (int32, error) {
 	return int32(resp.StatusCode), nil
 }
 
+// Post sends body with contentType to url through the running core, like PostForm, and returns
+// the response body (up to 64 KiB). A status other than 2xx is the error "HTTP <code>".
+func Post(url string, contentType string, body string, timeoutMs int32) (string, error) {
+	client, err := coreClient(timeoutMs)
+	if err != nil {
+		return "", err
+	}
+	defer client.CloseIdleConnections()
+	resp, err := client.Post(url, contentType, strings.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return string(answer), nil
+}
+
 // coreClient is an HTTP client whose connections are dialled through the running core,
 // routed as if they came from the tun inbound.
 func coreClient(timeoutMs int32) (*http.Client, error) {

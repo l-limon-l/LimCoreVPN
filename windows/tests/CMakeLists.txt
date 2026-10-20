@@ -13,6 +13,8 @@ limcore_test(tst_connection)
 limcore_test(tst_logarchive)
 target_link_libraries(tst_logarchive PRIVATE Qt6::CorePrivate)
 limcore_test(tst_promo)
+limcore_test(tst_telemetry)
+target_compile_definitions(tst_telemetry PRIVATE LIMCORE_SCRUB_CASES="${CMAKE_CURRENT_SOURCE_DIR}/../../tools/telemetry/scrub-cases.json")
 limcore_test(tst_qr)
 target_compile_definitions(tst_qr PRIVATE LIMCORE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 

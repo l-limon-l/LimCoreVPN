@@ -3,6 +3,7 @@ package libcore
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -48,5 +49,34 @@ func TestDownloadThroughCore(t *testing.T) {
 	defer Stop()
 	if _, err := Download(server.URL, path, 3000); err == nil {
 		t.Fatal("download ignored the core's routing")
+	}
+}
+
+// Post goes through the core too, and gives the answer or the HTTP status as an error.
+func TestPostThroughCore(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Header.Get("Content-Type") != "application/json" || string(body) != `{"a":1}` {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":"K7M2-Q9XA"}`))
+	}))
+	defer server.Close()
+
+	if _, err := Post(server.URL, "application/json", `{"a":1}`, 5000); err == nil {
+		t.Fatal("post without a running core should fail")
+	}
+	Setup(t.TempDir())
+	if err := Start(socksConfig(freePort(t)), 0); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+	answer, err := Post(server.URL, "application/json", `{"a":1}`, 5000)
+	if err != nil || answer != `{"code":"K7M2-Q9XA"}` {
+		t.Fatalf("got %q, %v", answer, err)
+	}
+	if _, err := Post(server.URL, "text/plain", "x", 5000); err == nil || err.Error() != "HTTP 429" {
+		t.Fatalf("want HTTP 429, got %v", err)
 	}
 }

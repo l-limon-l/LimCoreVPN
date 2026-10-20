@@ -167,6 +167,28 @@ Page {
         RowDivider {}
         NavRow { title: Theme.tr("Создать отчёт", "Create a report"); subtitle: Theme.tr("Логи и сводка в zip в папке «Загрузки»", "Logs and a summary in a zip in Downloads"); onClicked: App.createReport() }
         RowDivider {}
+        // Telemetry (core/Telemetry), only in builds that have a server for it.
+        Unfold {
+            shown: App.telemetryEnabled
+            SwitchRow {
+                title: Theme.tr("Анонимная статистика", "Anonymous statistics")
+                subtitle: Theme.tr("Раз в день: случайный ID установки, версии приложения и системы и сколько подключений не удалось, без адресов и имён",
+                                   "Once a day: a random install id, app and system versions, and how many connections failed, without addresses or names")
+                checked: page.s.telemetry_usage
+                onToggled: (v) => page.set("telemetry_usage", v)
+            }
+            RowDivider {}
+            DropdownRow {
+                title: Theme.tr("Отчёты об ошибках", "Error reports")
+                subtitle: Theme.tr("Падения и ошибки подключения с концом лога, без адресов, ссылок и ключей",
+                                   "Crashes and connection errors with the end of the log, without addresses, links or keys")
+                options: ["ASK", "ALWAYS", "NEVER"]
+                current: page.s.telemetry_errors
+                labelOf: (v) => v === "ASK" ? Theme.tr("Спрашивать", "Ask") : v === "ALWAYS" ? Theme.tr("Отправлять сами", "Send automatically") : Theme.tr("Не отправлять", "Don't send")
+                onPicked: (v) => page.set("telemetry_errors", v)
+            }
+            RowDivider {}
+        }
         NavRow { title: Theme.tr("Сброс", "Reset"); danger: true; onClicked: page.navigate("reset") }
     }
 

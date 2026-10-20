@@ -7,6 +7,7 @@
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
 #include "core/Promo.h"
+#include "core/Telemetry.h"
 #include "core/Updater.h"
 #include "data/ConnectionOptions.h"
 #include "data/ProfileRepository.h"
@@ -73,6 +74,10 @@ class AppController : public QObject {
     Q_PROPERTY(QStringList autoCredentials READ autoCredentials NOTIFY autoCredentialsChanged)
     Q_PROPERTY(QStringList autoHttpCredentials READ autoHttpCredentials NOTIFY autoCredentialsChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY hasDataChanged)
+    /** Telemetry is set up in this build (Telemetry::Endpoint): its settings and "Send to the developer" show. */
+    Q_PROPERTY(bool telemetryEnabled READ telemetryEnabled CONSTANT)
+    /** The last run crashed and error reports are set to "Ask": the window offers to send this. */
+    Q_PROPERTY(bool crashPending READ crashPending NOTIFY crashPendingChanged)
 
 public:
     explicit AppController(bool autostarted, QObject *parent = nullptr);
@@ -110,6 +115,13 @@ public:
     QStringList autoCredentials();
     QStringList autoHttpCredentials();
     bool hasData() const;
+    bool telemetryEnabled() const { return m_telemetry->enabled(); }
+    bool crashPending() const { return !m_pendingCrash.isEmpty(); }
+    /** Sends the last run's crash report; [always] also sets error reports to "Send automatically". */
+    Q_INVOKABLE void sendCrashReport(bool always);
+    Q_INVOKABLE void declineCrashReport();
+    /** Sends the logs (scrubbed) to the developer; logsSent answers with the code for support. */
+    Q_INVOKABLE void sendLogs(const QString &note);
 
     /**
      * The self-test (LIMCORE_SELFTEST): actions that leave the app — UAC, the browser, Explorer,
@@ -278,6 +290,8 @@ signals:
     void editRequested(const QString &profileId);
     void subscriptionRequested(const QString &id, const QString &what);
     void quitRequested();
+    void crashPendingChanged();
+    void logsSent(const QString &code, const QString &error);
 
 private:
     /** Shows [path] in the file manager (Linux). */
@@ -288,6 +302,10 @@ private:
     void backgroundUpdates();
     void refreshQuietly(const QString &subscriptionId, bool background);
     QString reportSummary() const;
+    /** What "Send to the developer" and error reports carry, without this PC's HWID. */
+    QString withoutHwid(QString text) const;
+    QString telemetryMode() const;
+    void pingTelemetry();
 
     bool m_autostarted;
     bool m_testMode = false;
@@ -305,6 +323,10 @@ private:
     std::unique_ptr<Updater> m_updater;
     std::unique_ptr<Promo> m_promo;
     std::unique_ptr<ServerListModel> m_servers;
+    std::unique_ptr<Telemetry> m_telemetry;
+    /** The previous run's crash report (CrashGuard), until sent or declined. */
+    QString m_pendingCrash;
+    QTimer m_telemetryTimer;
     DeviceIdentity m_realDevice;
 
     QVariantMap m_pings;

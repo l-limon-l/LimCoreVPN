@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.AppTelemetry
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -54,6 +56,18 @@ class CrashActivity : Activity() {
                     startActivity(Intent.createChooser(send, null))
                 },
             )
+            addView(
+                button(R.string.crash_send) {
+                    isEnabled = false
+                    val settings = AppSettings(this@CrashActivity)
+                    Thread {
+                        // Straight to the server: the core isn't running in this process.
+                        AppTelemetry(this@CrashActivity, settings).reportCrash(report, userChose = true)
+                        CrashReporter.pending(this@CrashActivity).delete()
+                        runOnUiThread { Toast.makeText(this@CrashActivity, R.string.crash_sent, Toast.LENGTH_SHORT).show() }
+                    }.start()
+                },
+            )
             addView(button(R.string.crash_close) { finishAndRemoveTask() })
         }
         setContentView(
@@ -79,6 +93,9 @@ object CrashReporter {
 
     fun file(context: Context) = File(context.filesDir, "crash.txt")
 
+    /** A crash not yet sent or declined: offered on the next start (see LimCoreApp.handleCrash). */
+    fun pending(context: Context) = File(context.filesDir, "crash-pending.txt")
+
     /** True in the ":crash" process, where the app itself must not start. */
     fun isCrashProcess(): Boolean = runCatching {
         File("/proc/self/cmdline").readText().trimEnd('\u0000').endsWith(":crash")
@@ -95,6 +112,7 @@ object CrashReporter {
                     append(error.stackTraceToString())
                 }
                 file(context).writeText(report)
+                pending(context).writeText(report)
                 context.startActivity(
                     Intent(context, CrashActivity::class.java)
                         .putExtra(CrashActivity.EXTRA_REPORT, report)

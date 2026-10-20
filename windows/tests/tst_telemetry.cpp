@@ -1,0 +1,210 @@
+// Telemetry and Scrubber: the Kotlin TelemetryTest, ported.
+#include "core/CrashGuard.h"
+#include "core/Scrubber.h"
+#include "core/Telemetry.h"
+#include "data/Settings.h"
+
+#include <QElapsedTimer>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace limcore;
+
+class TelemetryTest : public QObject {
+    Q_OBJECT
+
+    struct Request {
+        QString path;
+        QJsonObject body;
+    };
+
+    QTemporaryDir m_dir;
+    std::unique_ptr<Settings> m_settings;
+    std::unique_ptr<Telemetry> m_telemetry;
+    QList<Request> m_requests;
+    int m_status = 204;
+    QDateTime m_now;
+
+    QString queueFile() const { return m_dir.filePath(QStringLiteral("queue.json")); }
+
+private slots:
+    void init()
+    {
+        QFile::remove(m_dir.filePath(QStringLiteral("settings.json")));
+        QFile::remove(queueFile());
+        m_settings = std::make_unique<Settings>(m_dir.filePath(QStringLiteral("settings.json")));
+        m_requests.clear();
+        m_status = 204;
+        m_now = QDateTime(QDate(2026, 10, 20), QTime(10, 0), QTimeZone::UTC);
+        m_telemetry = std::make_unique<Telemetry>(*m_settings, queueFile(), [] {
+            return Telemetry::ClientInfo{QStringLiteral("windows"), QStringLiteral("2.6.4"), QStringLiteral("Windows 11"),
+                                         QStringLiteral("x86_64"), QStringLiteral("ru"), QStringLiteral("ASUS X")};
+        });
+        m_telemetry->setEndpoint(QStringLiteral("https://t.example/"));
+        m_telemetry->setClock([this] { return m_now; });
+        m_telemetry->setTransport([this](const QString &url, const QByteArray &json, std::function<void(int, const QByteArray &)> done) {
+            if (m_status == 0) return done(0, {});
+            m_requests << Request{url.mid(QStringLiteral("https://t.example").size()), QJsonDocument::fromJson(json).object()};
+            done(m_status, url.endsWith(QLatin1String("/v1/logs")) ? QByteArray(R"({"code":"K7M2-Q9XA"})") : QByteArray());
+        });
+    }
+
+    void scrubsLikeTheWorker()
+    {
+        QFile f(QStringLiteral(LIMCORE_SCRUB_CASES));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonArray cases = QJsonDocument::fromJson(f.readAll()).array();
+        QVERIFY(cases.size() > 10);
+        for (const QJsonValue &c : cases) {
+            const QString in = c[QStringLiteral("in")].toString();
+            QCOMPARE(scrub(in), c[QStringLiteral("out")].toString());
+        }
+    }
+
+    /** Logs go up to 1 MB: no rule may backtrack quadratically on long runs without spaces. */
+    void scrubIsFastOnLongRuns()
+    {
+        const QString input = QStringList{QString(300'000, QLatin1Char('x')), QStringLiteral("a.").repeated(100'000), QStringLiteral("1:").repeated(100'000),
+                                          QStringLiteral("a@").repeated(50'000), QStringLiteral("1.").repeated(100'000)}.join(QLatin1Char(' '));
+        QElapsedTimer timer;
+        timer.start();
+        scrub(input);
+        QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
+    }
+
+    void pingsOncePerDayWithErrorCounts()
+    {
+        m_telemetry->countError(QStringLiteral("dial tcp 1.2.3.4:443: i/o timeout"));
+        m_telemetry->countError(QStringLiteral("context deadline exceeded"));
+        m_telemetry->countError(QStringLiteral("lookup x: no such host"));
+        m_telemetry->pingIfDue(QStringLiteral("tun"));
+        m_telemetry->pingIfDue(QStringLiteral("tun"));
+        QCOMPARE(m_requests.size(), 1);
+        const QJsonObject body = m_requests[0].body;
+        QCOMPARE(m_requests[0].path, QStringLiteral("/v1/ping"));
+        QCOMPARE(body[QStringLiteral("mode")].toString(), QStringLiteral("tun"));
+        QVERIFY(!body.contains(QStringLiteral("device")));
+        QCOMPARE(body[QStringLiteral("errors")].toObject(), (QJsonObject{{QStringLiteral("timeout"), 2}, {QStringLiteral("dns"), 1}}));
+        QCOMPARE(body[QStringLiteral("id")].toString().size(), 32);
+        QCOMPARE(m_settings->text(QStringLiteral("telemetry_error_counts")), QString());
+
+        m_now = m_now.addDays(1);
+        m_telemetry->pingIfDue(QStringLiteral("proxy"));
+        QCOMPARE(m_requests.size(), 2);
+        QVERIFY(!m_requests[1].body.contains(QStringLiteral("errors")));
+    }
+
+    void nothingWithUsageOffOrWithoutEndpoint()
+    {
+        m_settings->set(QStringLiteral("telemetry_usage"), false);
+        m_telemetry->countError(QStringLiteral("timeout"));
+        m_telemetry->pingIfDue(QStringLiteral("tun"));
+        QVERIFY(m_requests.isEmpty());
+        m_settings->set(QStringLiteral("telemetry_usage"), true);
+        m_telemetry->setEndpoint({});
+        m_telemetry->pingIfDue(QStringLiteral("tun"));
+        m_telemetry->reportCrash(QStringLiteral("x"), {}, QStringLiteral("uncaught"), true);
+        QVERIFY(m_requests.isEmpty());
+    }
+
+    void reportsFollowTheUsersChoice()
+    {
+        m_telemetry->reportError(QStringLiteral("dial tcp 8.8.4.4:443: connection refused"), {});
+        m_telemetry->reportCrash(QStringLiteral("boom"), {});
+        QVERIFY(m_requests.isEmpty());
+
+        m_telemetry->reportCrash(QStringLiteral("exception at sub.example.com"), QStringLiteral("from 1.2.3.4"), QStringLiteral("native"), true);
+        QCOMPARE(m_requests.size(), 1);
+        const QJsonObject crash = m_requests[0].body;
+        QCOMPARE(crash[QStringLiteral("kind")].toString(), QStringLiteral("crash"));
+        QCOMPARE(crash[QStringLiteral("code")].toString(), QStringLiteral("native"));
+        QCOMPARE(crash[QStringLiteral("stack")].toString(), QStringLiteral("exception at <host>"));
+        QCOMPARE(crash[QStringLiteral("log")].toString(), QStringLiteral("from <ip>"));
+        QCOMPARE(crash[QStringLiteral("device")].toString(), QStringLiteral("ASUS X"));
+
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+        m_telemetry->reportError(QStringLiteral("dial tcp 8.8.4.4:443: connection refused"), {});
+        QCOMPARE(m_requests.last().body[QStringLiteral("code")].toString(), QStringLiteral("refused"));
+        QCOMPARE(m_requests.last().body[QStringLiteral("message")].toString(), QStringLiteral("dial tcp <ip>:443: connection refused"));
+
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("NEVER"));
+        m_telemetry->reportError(QStringLiteral("x"), {});
+        QCOMPARE(m_requests.size(), 2);
+    }
+
+    void reportsWaitForTheNetwork()
+    {
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+        m_status = 0;
+        m_telemetry->reportCrash(QStringLiteral("one"), {});
+        m_telemetry->reportError(QStringLiteral("timeout"), {});
+        QVERIFY(QFile::exists(queueFile()));
+        m_status = 204;
+        m_telemetry->pingIfDue(QStringLiteral("tun"));
+        QStringList paths;
+        for (const auto &r : m_requests) paths << r.path;
+        QCOMPARE(paths, (QStringList{QStringLiteral("/v1/ping"), QStringLiteral("/v1/event"), QStringLiteral("/v1/event")}));
+        QVERIFY(!QFile::exists(queueFile()));
+    }
+
+    void logsComeBackWithACode()
+    {
+        QString code, error;
+        m_telemetry->sendLogs(QStringLiteral("connect sub.example.com"), QStringLiteral("  не работает "), [&](const QString &c, const QString &e) {
+            code = c;
+            error = e;
+        });
+        QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
+        QCOMPARE(m_requests[0].body[QStringLiteral("logs")].toString(), QStringLiteral("connect <host>"));
+        QCOMPARE(m_requests[0].body[QStringLiteral("note")].toString(), QStringLiteral("не работает"));
+        m_status = 429;
+        m_telemetry->sendLogs(QStringLiteral("x"), {}, [&](const QString &c, const QString &e) {
+            code = c;
+            error = e;
+        });
+        QCOMPARE(error, QStringLiteral("too many logs sent today"));
+    }
+
+    void installIdSurvivesReset()
+    {
+        const QString id = m_telemetry->installId();
+        m_settings->reset();
+        QCOMPARE(m_telemetry->installId(), id);
+    }
+
+    void classifiesConnectionErrors()
+    {
+        QCOMPARE(Telemetry::classify(QStringLiteral("dial tcp: i/o timeout")), QStringLiteral("timeout"));
+        QCOMPARE(Telemetry::classify(QStringLiteral("wintun: failed to create adapter")), QStringLiteral("tun"));
+        QCOMPARE(Telemetry::classify(QStringLiteral("Access is denied.")), QStringLiteral("permission"));
+        QCOMPARE(Telemetry::classify(QStringLiteral("REALITY: processed invalid connection")), QStringLiteral("tls"));
+        QCOMPARE(Telemetry::classify(QStringLiteral("something odd")), QStringLiteral("other"));
+    }
+
+    void crashGuardTellsAKillFromACrash()
+    {
+        QTemporaryDir dir;
+        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
+        // Killed: only the header is left, which isn't a crash.
+        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
+        QFile marker(dir.filePath(QStringLiteral("running.txt")));
+        QVERIFY(marker.open(QIODevice::Append));
+        marker.write("signal SIGSEGV\n#0 LimCore+0x10\n");
+        marker.close();
+        const QString report = CrashGuard::install(dir.path(), QStringLiteral("1.0"));
+        QVERIFY(report.startsWith(QStringLiteral("LimCore 1.0 on ")));
+        QVERIFY(report.contains(QStringLiteral("signal SIGSEGV")));
+        CrashGuard::cleanExit();
+        QVERIFY(!marker.exists());
+        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
+        CrashGuard::cleanExit();
+    }
+};
+
+QTEST_GUILESS_MAIN(TelemetryTest)
+#include "tst_telemetry.moc"

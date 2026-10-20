@@ -155,6 +155,7 @@ class LimVpnService : VpnService() {
             } catch (e: Throwable) {
                 // Also native load failures (UnsatisfiedLinkError), which are Errors.
                 AppLog.e("connect ${profile.name}", e)
+                reportFailure(e)
                 fail(e.message ?: e.toString())
             }
         }
@@ -301,6 +302,16 @@ class LimVpnService : VpnService() {
                     notificationManager.notify(NOTIFICATION_ID, buildNotification(profileName, getString(R.string.status_connected)))
                 }
             }
+        }
+    }
+
+    /** A failed connection, counted for the usage ping and reported if the user allows. */
+    private fun reportFailure(error: Throwable) {
+        val message = error.message ?: error.toString()
+        app.scope.launch {
+            app.telemetry.countError(message)
+            val log = AppLog.tail(AppLog.appLog, 16 * 1024) + "\n== xray errors\n" + AppLog.tail(AppLog.xrayErrorLog, 32 * 1024)
+            app.telemetry.reportError(message, log)
         }
     }
 

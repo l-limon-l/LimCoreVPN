@@ -61,6 +61,9 @@ enum class InboundAuth {
     DISABLED,
 }
 
+/** Whether crash and error reports (with a log excerpt) are sent. */
+enum class ErrorReports { ASK, ALWAYS, NEVER }
+
 /** Show delays as numbers or as a colored mark only. */
 enum class PingResult { TIME, ICON }
 
@@ -371,6 +374,16 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** An update is being installed over a running connection: reconnect once it's in. */
     val reconnectAfterUpdate = boolPref("update_reconnect", false)
 
+    // Telemetry (see telemetry/Telemetry): an anonymous daily "in use" ping, and error reports.
+    val telemetryUsage = boolPref("telemetry_usage", true)
+    val telemetryErrors = enumPref("telemetry_errors", ErrorReports.ASK)
+    /** Random id of this installation (32 hex digits); kept through a settings reset. */
+    val telemetryId = stringPref("telemetry_id", "")
+    /** UTC day (yyyy-MM-dd) of the last ping the server took. */
+    val telemetryLastPing = stringPref("telemetry_last_ping", "")
+    /** Connection error classes since the last ping, {"timeout": 2}: sent with it, then cleared. */
+    val telemetryErrorCounts = stringPref("telemetry_error_counts", "")
+
     /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
     val connectionOptions: List<Pref<*>> = listOf(
         xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing, torrentBypass,
@@ -382,8 +395,10 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     )
 
     fun reset() {
+        val id = telemetryId.value
         prefs.edit { clear() }
         all.forEach { it.reload() }
+        if (id.isNotEmpty()) telemetryId.set(id)
     }
 
     inner class Pref<T>(

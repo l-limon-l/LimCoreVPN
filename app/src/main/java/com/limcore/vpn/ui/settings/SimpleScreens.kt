@@ -431,6 +431,8 @@ fun LogsScreen(
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onClear: () -> Unit,
+    /** Sends the logs to the developer; null when telemetry is off in this build. */
+    onSendToDeveloper: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -441,7 +443,8 @@ fun LogsScreen(
         ScreenTopBar(stringResource(R.string.logs), onBack) {
             ActionIcon(LucideIcons.Refresh, R.string.refresh, onRefresh)
             ActionIcon(LucideIcons.Copy, R.string.copy, onCopy)
-            ActionIcon(LucideIcons.Send, R.string.share, onShare)
+            if (onSendToDeveloper != null) ActionIcon(LucideIcons.Send, R.string.logs_send, onSendToDeveloper)
+            ActionIcon(LucideIcons.Share, R.string.share, onShare)
             ActionIcon(LucideIcons.Trash, R.string.clear, onClear)
         }
         SelectionContainer(

@@ -26,6 +26,8 @@ import com.limcore.vpn.data.MuxSettings
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.ThemeMode
+import com.limcore.vpn.data.ErrorReports
+import com.limcore.vpn.telemetry.Telemetry
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.morph.MorphIcon
@@ -71,6 +73,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val logLevel by settings.coreLogLevel.state.collectAsStateWithLifecycle()
+    val usageStats by settings.telemetryUsage.state.collectAsStateWithLifecycle()
+    val errorReports by settings.telemetryErrors.state.collectAsStateWithLifecycle()
     val language by settings.language.state.collectAsStateWithLifecycle()
     val theme by settings.theme.state.collectAsStateWithLifecycle()
     val perAppMode by settings.perAppMode.state.collectAsStateWithLifecycle()
@@ -268,6 +272,18 @@ fun SettingsScreen(
                     onSettingsChanged()
                 },
             )
+            if (Telemetry.ENDPOINT.isNotBlank()) {
+                SwitchRow(stringResource(R.string.telemetry_usage), usageStats, stringResource(R.string.telemetry_usage_hint)) {
+                    settings.telemetryUsage.set(it)
+                }
+                ChoiceRow(
+                    title = stringResource(R.string.telemetry_errors),
+                    options = ErrorReports.entries,
+                    selected = errorReports,
+                    label = { errorReportsLabel(it) },
+                    onSelect = settings.telemetryErrors::set,
+                )
+            }
             NavigationRow(stringResource(R.string.reset_title), danger = true) { onOpen(SettingsRoute.RESET) }
         }
 
@@ -377,6 +393,15 @@ fun ResetScreen(onBack: () -> Unit, onResetSettings: () -> Unit, onFullReset: ()
         )
     }
 }
+
+@Composable
+fun errorReportsLabel(mode: ErrorReports) = stringResource(
+    when (mode) {
+        ErrorReports.ASK -> R.string.telemetry_errors_ask
+        ErrorReports.ALWAYS -> R.string.telemetry_errors_always
+        ErrorReports.NEVER -> R.string.telemetry_errors_never
+    },
+)
 
 @Composable
 fun themeLabel(mode: ThemeMode) = stringResource(

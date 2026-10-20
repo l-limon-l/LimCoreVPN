@@ -131,6 +131,12 @@ Page {
                 id: menu
                 x: more.width - width
                 MenuEntry { text: Theme.tr("Создать отчёт", "Create a report"); icon: "FileDown"; onTriggered: { menu.close(); App.createReport() } }
+                MenuEntry {
+                    visible: App.telemetryEnabled
+                    text: Theme.tr("Отправить разработчику", "Send to the developer")
+                    icon: "Send"
+                    onTriggered: { menu.close(); sendLogs.open() }
+                }
                 MenuEntry { text: Theme.tr("Копировать", "Copy"); icon: "Copy"; onTriggered: { menu.close(); App.copyText(page.text) } }
                 MenuEntry {
                     text: Theme.tr("Очистить логи", "Clear logs")
@@ -192,4 +198,6 @@ Page {
             }
         }
     }
+
+    SendLogsDialog { id: sendLogs }
 }

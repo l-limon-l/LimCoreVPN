@@ -71,6 +71,12 @@ QVariantMap defaults()
         {QStringLiteral("resolve_dns_domain"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
         {QStringLiteral("resolve_dns_ip"), QStringLiteral("1.1.1.1")},
         {QStringLiteral("core_log_level"), QStringLiteral("info")},
+        // Telemetry (core/Telemetry): the daily usage ping and error reports.
+        {QStringLiteral("telemetry_usage"), true},
+        {QStringLiteral("telemetry_errors"), QStringLiteral("ASK")},
+        {QStringLiteral("telemetry_id"), QString()},
+        {QStringLiteral("telemetry_last_ping"), QString()},
+        {QStringLiteral("telemetry_error_counts"), QString()},
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
         {QStringLiteral("per_app_packages"), QStringList()},
         // Windows, "direct for the selected apps" in TUN: Mullvad's split tunnel driver moves them out of the tunnel.
@@ -199,6 +205,8 @@ void Settings::reset(bool keepRouting)
     const QVariant routing = value(QStringLiteral("routing"));
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) {
         if (keepRouting && it.key() == QLatin1String("routing")) continue;
+        // The install stays the same install.
+        if (it.key() == QLatin1String("telemetry_id")) continue;
         if (value(it.key()) != it.value()) {
             insert(it.key(), it.value());
             emit changed(it.key());

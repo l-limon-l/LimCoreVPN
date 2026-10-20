@@ -403,6 +403,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                           QStringLiteral("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
                                          "Turn it off and connect again."))
                 : error;
+            emit connectFailed(error, mode.name());
             setStatus(State::Disconnected, {}, std::nullopt, 0, message);
             return finished();
         }

@@ -104,6 +104,8 @@ object SubscriptionUpdater {
             val updated = updateDue(applicationContext)
             if (applicationContext.app.settings.subscriptionUpdateNotifications.value) notifyUpdated(applicationContext, updated)
             notifyExpiring(applicationContext)
+            // Counts users whose VPN runs from autostart without opening the app.
+            applicationContext.app.pingTelemetry()
             return Result.success()
         }
     }

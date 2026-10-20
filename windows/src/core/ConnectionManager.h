@@ -118,6 +118,8 @@ public:
 signals:
     void statusChanged();
     void trafficChanged();
+    /** Connecting failed: the core's own [error] (untranslated) in [mode], for telemetry. */
+    void connectFailed(const QString &error, const QString &mode);
 
 private:
     using Step = std::function<void(std::function<void()> finished)>;
