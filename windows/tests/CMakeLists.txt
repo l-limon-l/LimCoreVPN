@@ -10,6 +10,16 @@ limcore_test(tst_subscriptions)
 limcore_test(tst_configbuilder)
 limcore_test(tst_routing)
 limcore_test(tst_connection)
+if(NOT WIN32)
+    limcore_test(tst_controlserver)
+    target_sources(tst_controlserver PRIVATE
+        ../src/app/AppController.h ../src/app/AppController.cpp
+        ../src/app/ServerListModel.h ../src/app/ServerListModel.cpp
+        ../../linux/src/AppControllerLinux.cpp
+        ../../linux/src/ControlServer.h ../../linux/src/ControlServer.cpp)
+    target_link_libraries(tst_controlserver PRIVATE Qt6::Quick)
+    set_tests_properties(tst_controlserver PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
 limcore_test(tst_logarchive)
 target_link_libraries(tst_logarchive PRIVATE Qt6::CorePrivate)
 limcore_test(tst_promo)

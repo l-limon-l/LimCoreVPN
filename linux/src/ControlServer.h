@@ -18,6 +18,10 @@ class AppController;
  * servers     → {selectedId, groups: [{id, title, servers: [{id, name, flag, ping}]}]}
  * select {id} · connect {id?} · disconnect · toggle · ping {group?} · refresh ·
  * stopInterceptors (stops zapret through the service) → state
+ * processes → {processes: [{name, path, app}]}
+ * setPerApp {mode: OFF|BYPASS|ON, apps: [name or path]} → state (reconnects when active)
+ * checkUpdate · installUpdate · updateService → state (updates are explicit, service needs polkit)
+ * state also includes version, perApp, updater and service status for the plugin's tabs.
  * handover    → a headless LimCore quits and leaves the connection to the window that asked
  *               (it reconnects on start, like after an update)
  *
@@ -36,9 +40,11 @@ public:
     bool listen();
 
 private:
+    friend class ControlServerTest;
     QJsonObject handle(const QJsonObject &request);
     QJsonObject state() const;
     QJsonObject servers() const;
+    QJsonObject perApp() const;
 
     AppController *m_app;
     QLocalServer m_server;

@@ -9,13 +9,52 @@ closed. A LimCore that already runs (the window in Desktop Mode) is used instead
 import asyncio
 import json
 import os
+from pathlib import Path
+import re
 import time
+import urllib.request
 
 import decky
 
 CONTROL_TIMEOUT = 5
 # A headless LimCore nobody asks about and that isn't connected quits after this long.
 IDLE_SECONDS = 120
+RELEASE_BASE = "https://raw.githubusercontent.com/l-limon-l/LimCore-Linux/main/"
+
+
+def plugin_version():
+    return json.loads(Path(__file__).with_name("package.json").read_text())["version"]
+
+
+def plugin_release(manifest, current):
+    """Only the published LimCore plugin ZIP may be sent to Decky's installer."""
+    asset = manifest.get("decky")
+    if not isinstance(asset, dict):
+        return {"state": "unavailable", "current": current}
+    version = asset.get("version", "")
+    checksum = asset.get("sha256", "")
+    if (not re.fullmatch(r"\d+\.\d+\.\d+", version)
+            or asset.get("file") != "decky/LimCore-decky.zip"
+            or not re.fullmatch(r"[a-fA-F0-9]{64}", checksum)):
+        raise ValueError("Invalid Decky update manifest")
+    installed = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+][\w.+-]+)?", current)
+    if not installed:
+        raise ValueError("Invalid installed plugin version")
+    checksum = checksum.lower()
+    newer = tuple(map(int, version.split("."))) > tuple(map(int, installed.groups()))
+    return {"state": "available" if newer else "upToDate", "current": current,
+            "version": version, "sha256": checksum,
+            "url": RELEASE_BASE + asset["file"] + "?sha256=" + checksum}
+
+
+def check_plugin_release():
+    request = urllib.request.Request(RELEASE_BASE + "update.json?t=" + str(int(time.time())),
+                                     headers={"User-Agent": "LimCore-Decky/" + plugin_version()})
+    with urllib.request.urlopen(request, timeout=25) as response:
+        body = response.read(1024 * 1024 + 1)
+    if len(body) > 1024 * 1024:
+        raise ValueError("Update manifest is too large")
+    return plugin_release(json.loads(body), plugin_version())
 
 
 def control_path():
@@ -53,14 +92,20 @@ class Plugin:
         self.process = None
         self.last_request = time.monotonic()
         self.starting = asyncio.Lock()
+        self.update_task = None
+        self.plugin_update = {"state": "idle", "current": plugin_version()}
         self.idle_task = asyncio.get_event_loop().create_task(self._watch_idle())
         decky.logger.info("LimCore plugin loaded, control socket %s", control_path())
 
     async def _unload(self):
         self.idle_task.cancel()
+        if self.update_task:
+            self.update_task.cancel()
         await self._stop_headless()
 
     async def _uninstall(self):
+        if self.update_task:
+            self.update_task.cancel()
         await self._stop_headless()
 
     # Called from the Quick Access panel.
@@ -98,15 +143,70 @@ class Plugin:
     async def stop_interceptors(self):
         return await self._request({"method": "stopInterceptors"})
 
+    async def get_processes(self):
+        return await self._request({"method": "processes"})
+
+    async def set_per_app(self, mode, apps):
+        return await self._request({"method": "setPerApp", "mode": mode, "apps": apps})
+
+    async def check_update(self):
+        return await self._request({"method": "checkUpdate"})
+
+    async def install_update(self):
+        state = await self._request({"method": "installUpdate"})
+        if state.get("headless") and not self.update_task:
+            self.update_task = asyncio.create_task(self._watch_update())
+        return state
+
+    async def update_service(self):
+        return await self._request({"method": "updateService"})
+
+    async def get_plugin_update(self):
+        return self.plugin_update
+
+    async def check_plugin_update(self):
+        if self.plugin_update["state"] == "checking":
+            return self.plugin_update
+        self.plugin_update = {"state": "checking", "current": plugin_version()}
+        try:
+            self.plugin_update = await asyncio.to_thread(check_plugin_release)
+        except Exception as error:  # noqa: BLE001 — shown in the panel
+            self.plugin_update = {"state": "failed", "current": plugin_version(), "error": str(error)}
+        return self.plugin_update
+
     # LimCore.
 
     async def _request(self, request):
         self.last_request = time.monotonic()
         try:
-            return await ask(request)
+            reply = await ask(request)
         except (OSError, asyncio.TimeoutError, ConnectionError):
             await self._start_headless()
-            return await ask(request)
+            reply = await ask(request)
+        if "error" in reply and "state" not in reply:
+            raise RuntimeError(reply["error"])
+        return reply
+
+    async def _watch_update(self):
+        """Own the new headless child's stdin too; never spawn a Game Mode window."""
+        try:
+            deadline = time.monotonic() + 15 * 60
+            while time.monotonic() < deadline:
+                await asyncio.sleep(1)
+                self.last_request = time.monotonic()
+                try:
+                    state = await ask({"method": "state"})
+                except (OSError, asyncio.TimeoutError, ConnectionError):
+                    if self.process and self.process.returncode is None:
+                        continue
+                    await self._start_headless()
+                    return
+                if state.get("updater", {}).get("state") == "failed":
+                    return
+        except Exception as error:  # noqa: BLE001
+            decky.logger.error("restarting after update: %s", error)
+        finally:
+            self.update_task = None
 
     async def _answers(self):
         try:
@@ -175,10 +275,13 @@ class Plugin:
                 continue
             if time.monotonic() - self.last_request < IDLE_SECONDS:
                 continue
+            if self.update_task:
+                continue
             try:
                 state = await ask({"method": "state"})
             except Exception:  # noqa: BLE001
                 continue
-            if state.get("headless") and state.get("state") == "disconnected":
+            updating = state.get("updater", {}).get("state") in ("checking", "downloading")
+            if not updating and state.get("headless") and state.get("state") == "disconnected":
                 decky.logger.info("LimCore idle and disconnected: stopping it")
                 await self._stop_headless()

@@ -141,6 +141,10 @@ void Updater::install()
         QFile versionFile(QFileInfo(target).absolutePath() + QStringLiteral("/version"));
         if (versionFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) versionFile.write(version().toUtf8());
         AppLog::i(QStringLiteral("update %1 installed, restarting").arg(this->version()), AppLog::Tag::Init);
+        if (m_restartExternally) {
+            emit quitRequested();
+            return;
+        }
         // Started once this one has quit (it holds the single-instance socket), without the
         // AppImage's variables of this run.
         QProcess restart;
@@ -192,6 +196,10 @@ void Updater::installPackage(const QString &path)
             return setState(QStringLiteral("failed"), code == 126 ? QStringLiteral("no password given") : output.section(QLatin1Char('\n'), -1));
         }
         AppLog::i(QStringLiteral("update %1 installed, restarting").arg(version()), AppLog::Tag::Init);
+        if (m_restartExternally) {
+            emit quitRequested();
+            return;
+        }
         if (!QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("sleep 2; exec /usr/bin/limcore")}, QDir::homePath()))
             return setState(QStringLiteral("failed"), QStringLiteral("can't restart"));
         emit quitRequested();

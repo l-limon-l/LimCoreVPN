@@ -6,28 +6,14 @@ import {
   PanelSection,
   PanelSectionRow,
   ToggleField,
+  Tabs,
   staticClasses,
 } from "@decky/ui";
 import { callable, definePlugin } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
-
-// LimCore's answers (linux/src/ControlServer.h), plus what the backend adds.
-interface State {
-  available: boolean;
-  running?: boolean;
-  state?: "disconnected" | "connecting" | "connected" | "disconnecting";
-  server?: string;
-  selectedId?: string;
-  error?: string;
-  needsService?: boolean;
-  since?: number;
-  down?: number;
-  up?: number;
-  ru?: boolean;
-  hasServers?: boolean;
-  /** A DPI bypass (zapret) running while connected; it breaks the VPN. */
-  interceptor?: string;
-}
+import { State, tr } from "./api";
+import { PerAppPanel } from "./PerAppPanel";
+import { UpdatesPanel } from "./UpdatesPanel";
 
 interface Server {
   id: string;
@@ -49,9 +35,6 @@ const select = callable<[serverId: string], State>("select");
 const ping = callable<[], State>("ping");
 const refresh = callable<[], State>("refresh");
 const stopInterceptors = callable<[], State>("stop_interceptors");
-
-/** Russian if LimCore is in Russian (its own language setting), else English. */
-const tr = (state: State | undefined, ru: string, en: string) => (state?.ru ? ru : en);
 
 /** "de" → 🇩🇪 (regional indicator letters). */
 function flagEmoji(code: string): string {
@@ -87,6 +70,8 @@ function Content() {
   const [state, setState] = useState<State>();
   const [servers, setServers] = useState<Servers>();
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("vpn");
+  const [actionError, setActionError] = useState("");
   const alive = useRef(true);
 
   const load = async (withServers: boolean) => {
@@ -117,13 +102,19 @@ function Content() {
 
   const run = async (action: () => Promise<State>, reloadServers = false) => {
     setBusy(true);
+    setActionError("");
     try {
-      setState({ ...(await action()), available: true, running: true });
-      if (reloadServers) setServers(await getServers());
+      const next = await action();
+      if (!alive.current) return;
+      setState({ ...next, available: true, running: true });
+      if (reloadServers) {
+        const list = await getServers();
+        if (alive.current) setServers(list);
+      }
     } catch (error) {
-      setState((s) => ({ ...(s ?? { available: true }), error: String(error) }));
+      if (alive.current) setActionError(String(error));
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   };
 
@@ -148,6 +139,7 @@ function Content() {
   }
 
   const on = state.state === "connected" || state.state === "connecting";
+  const displayState = { ...state, error: actionError || state.error };
   const statusText =
     state.state === "connected"
       ? tr(state, "Подключено", "Connected")
@@ -168,7 +160,7 @@ function Content() {
     else options.push(...entries);
   }
 
-  return (
+  const vpn = (
     <>
       <PanelSection>
         <PanelSectionRow>
@@ -206,9 +198,9 @@ function Content() {
             </PanelSectionRow>
           </>
         )}
-        {state.error && (
+        {displayState.error && (
           <PanelSectionRow>
-            <Field description={state.error} focusable={false} />
+            <Field description={displayState.error} focusable={false} />
           </PanelSectionRow>
         )}
       </PanelSection>
@@ -249,6 +241,11 @@ function Content() {
       </PanelSection>
     </>
   );
+  return <Tabs activeTab={tab} onShowTab={setTab} tabs={[
+    { id: "vpn", title: "VPN", content: vpn },
+    { id: "apps", title: tr(state, "Приложения", "Apps"), content: <PerAppPanel state={displayState} busy={busy} run={run} /> },
+    { id: "updates", title: tr(state, "Обновления", "Updates"), content: <UpdatesPanel state={displayState} busy={busy} run={run} /> },
+  ]} />;
 }
 
 function ShieldIcon() {

@@ -1,1 +1,2 @@
+- Decky plugin: controller-friendly tabs, switching between normal routing and saved app rules, and client/plugin update controls. Service status is shown; updating it requires a password in Desktop Mode.
 - Fixed TLS disconnects when downloading Flathub apps and updates in IPv4+IPv6 mode: recognized domains reach the proxy instead of unreachable IPv6 addresses.
