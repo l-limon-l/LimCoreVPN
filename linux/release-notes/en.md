@@ -1,2 +1,1 @@
 - Fixed TLS disconnects when downloading Flathub apps and updates in IPv4+IPv6 mode: recognized domains reach the proxy instead of unreachable IPv6 addresses.
-- After updating, update the LimCore service and reconnect the VPN.
