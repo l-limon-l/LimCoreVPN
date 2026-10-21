@@ -50,6 +50,7 @@ export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean;
       "Choose Xray or sing-box in the client's TUN settings to use app rules.")} /></PanelSectionRow>}
     <PanelSectionRow><DropdownItem
       label={tr(state, "Для выбранных приложений", "Selected apps")}
+      layout="below" childrenContainerWidth="max"
       selectedOption={saved.lastMode} disabled={disabled || !saved.supported || saved.mode === "OFF"}
       rgOptions={[
         { data: "BYPASS", label: tr(state, "В обход VPN", "Bypass VPN") },
@@ -72,6 +73,7 @@ export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean;
       {tr(state, "Из запущенных приложений…", "From running apps…")}</ButtonItem></PanelSectionRow>
     {processes.length > 0 && <PanelSectionRow><DropdownItem
       label={tr(state, "Добавить приложение", "Add an app")}
+      layout="below" childrenContainerWidth="max"
       strDefaultLabel={tr(state, "Выберите программу", "Choose a program")}
       selectedOption={undefined}
       disabled={disabled} rgOptions={processes.map((p) => ({ data: p.path, label: p.name + (p.app ? "" : " · " + p.path) }))}
