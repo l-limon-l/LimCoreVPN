@@ -21,16 +21,15 @@ await require("esbuild").build({
 });
 writeFileSync(resolve(out, "index.html"), `<!doctype html><meta charset="utf-8"><style>
   * { box-sizing: border-box; } body { margin: 0; background: #101822; color: #d6d9df; font: 14px Arial, sans-serif; }
-  #qam { position: absolute; right: 0; top: 96px; width: 300px; }
+  #qam { position: absolute; right: 0; top: 96px; bottom: 40px; width: 300px; overflow-y: auto; overflow-x: hidden; }
   #plugin { height: 100%; padding-top: 16px; }
   .fixture-native-tabs { display: flex; flex-direction: column; height: 100%; }
-  .fixture-native-header { display: flex; align-items: center; flex: 0 0 auto; padding: 6px; gap: 4px; background: #172537; }
+  .fixture-native-header { display: flex; align-items: center; flex: 0 0 auto; padding: 6px; gap: 4px; }
   .fixture-native-header [role=tablist] { flex: 1; }
-  .fixture-native-header kbd { flex: 0 0 24px; }
-  .fixture-native-header button { font-weight: bold; text-transform: uppercase; width: auto; margin: 0; }
+  .fixture-native-header button { width: auto; }
   .fixture-native-header [aria-selected=true] { background: #476c99; }
   .fixture-native-body { flex: 1; min-height: 0; overflow: hidden; }
-  .fixture-native-body > [role=tabpanel] { height: 100%; }
+  .fixture-native-body > [role=tabpanel] { height: 100%; overflow-y: auto; overflow-x: hidden; }
   section { padding: 8px 16px; } h3 { font-size: 13px; color: #9eafc6; margin: 8px 0; }
   .fixture-row { margin-bottom: 14px; } .fixture-label { font-size: 14px; }
   .fixture-description { font-size: 12px; color: #b7c7da; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

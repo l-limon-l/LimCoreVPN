@@ -1,6 +1,14 @@
 """Backend checks without Decky Loader, a real VPN, or external network access."""
 import importlib.util
 import logging
+import json
+import ssl
+import subprocess
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -39,6 +47,52 @@ class ManifestTests(unittest.TestCase):
                         {"sha256": ""}, {"sha256": "z" * 64}, {"version": "next"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 backend.plugin_release(self.manifest(**changes), "1.1.0")
+
+
+class PluginTLSTests(unittest.TestCase):
+    def test_embedded_python_uses_system_ca_and_still_rejects_invalid_tls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cert = str(Path(directory) / "ca.pem")
+            key = str(Path(directory) / "key.pem")
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
+                            "-addext", "subjectAltName=DNS:localhost"],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(ManifestTests().manifest()).encode())
+
+                def log_message(self, *_):
+                    pass
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_tls.load_cert_chain(cert, key)
+            server.socket = server_tls.wrap_socket(server.socket, server_side=True)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            url = f"https://localhost:{server.server_port}/"
+            try:
+                # An embedded Python with no usable default CA store fails first.
+                with self.assertRaises(urllib.error.URLError):
+                    urllib.request.urlopen(url, context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), timeout=3)
+                with patch.object(backend, "SYSTEM_CA_FILES", (cert,)), \
+                        patch.object(backend.ssl, "create_default_context", side_effect=lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)), \
+                        patch.object(backend, "RELEASE_BASE", url):
+                    context = backend.plugin_tls_context()
+                    self.assertTrue(context.check_hostname)
+                    self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+                    self.assertEqual(backend.check_plugin_release()["state"], "available")
+                    # Loading trust must not disable hostname verification.
+                    with self.assertRaises(urllib.error.URLError):
+                        urllib.request.urlopen(url.replace("localhost", "127.0.0.1"), context=context, timeout=3)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
 
 
 class BackendTests(unittest.IsolatedAsyncioTestCase):
