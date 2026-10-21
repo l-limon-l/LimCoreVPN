@@ -210,7 +210,7 @@ class Telemetry(
          * The deployed worker (tools/telemetry/README.md), e.g. "https://limcore-telemetry.<account>.workers.dev".
          * Empty: telemetry is off. Keep it equal to Telemetry::Endpoint in windows/src/core/Telemetry.h.
          */
-        const val ENDPOINT = "https://limcore-telemetry.example.workers.dev"
+        const val ENDPOINT = "https://stats.limcore.org"
 
         const val MAX_LOGS = 1_000_000
         private const val MAX_QUEUE = 20

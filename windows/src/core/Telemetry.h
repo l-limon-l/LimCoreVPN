@@ -30,7 +30,7 @@ public:
      * The deployed worker (tools/telemetry/README.md). Empty: telemetry is off. Keep it equal to
      * Telemetry.ENDPOINT in shared/src/main/kotlin/com/limcore/vpn/telemetry/Telemetry.kt.
      */
-    static inline const QString Endpoint = QStringLiteral("https://limcore-telemetry.example.workers.dev");
+    static inline const QString Endpoint = QStringLiteral("https://stats.limcore.org");
     static constexpr int MaxLogs = 1'000'000;
 
     struct ClientInfo {

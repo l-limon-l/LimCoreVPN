@@ -3,6 +3,9 @@ name = "limcore-telemetry"
 main = "src/index.js"
 compatibility_date = "2026-09-01"
 
+# Public address (the old limcore-telemetry.<account>.workers.dev stays up for released versions).
+routes = [{ pattern = "stats.limcore.org", custom_domain = true }]
+
 # Cleanup of old data and the daily Telegram summary (UTC).
 [triggers]
 crons = ["17 6 * * *"]
