@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import time
 import urllib.request
 
@@ -47,10 +48,27 @@ def plugin_release(manifest, current):
             "url": RELEASE_BASE + asset["file"] + "?sha256=" + checksum}
 
 
+# Decky's embedded Python can have OpenSSL defaults pointing at its build host.
+# Add the host OS trust store while keeping Python/env trust and TLS verification.
+SYSTEM_CA_FILES = (
+    "/etc/ssl/certs/ca-certificates.crt",  # SteamOS / Arch / Debian
+    "/etc/ssl/cert.pem",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+)
+
+
+def plugin_tls_context():
+    context = ssl.create_default_context()
+    for path in SYSTEM_CA_FILES:
+        if os.path.isfile(path):
+            context.load_verify_locations(cafile=path)
+    return context
+
+
 def check_plugin_release():
     request = urllib.request.Request(RELEASE_BASE + "update.json?t=" + str(int(time.time())),
                                      headers={"User-Agent": "LimCore-Decky/" + plugin_version()})
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=25, context=plugin_tls_context()) as response:
         body = response.read(1024 * 1024 + 1)
     if len(body) > 1024 * 1024:
         raise ValueError("Update manifest is too large")

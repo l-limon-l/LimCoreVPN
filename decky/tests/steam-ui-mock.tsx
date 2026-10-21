@@ -37,7 +37,8 @@ export const Focusable = forwardRef<HTMLDivElement, any>(({
   onButtonDown, onActivate, focusClassName, "flow-children": flow, children, ...props
 }, ref) => {
   const element = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () => element.current!);
+  // Steam refs are navigation handles, not a guaranteed DOM HTMLElement.
+  useImperativeHandle(ref, () => ({} as HTMLDivElement));
   useEffect(() => {
     const node = element.current!;
     const listener = (event: Event) => onButtonDown?.(event);

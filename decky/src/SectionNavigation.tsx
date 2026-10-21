@@ -19,16 +19,17 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
   label: string;
 }) {
   const [prefix] = useState(() => `limcore-tabs-${nextNavigationId++}`);
-  const buttons = useRef(new Map<string, HTMLDivElement>());
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
   const selectedIndex = Math.max(0, sections.findIndex((section) => section.id === activeSection));
   const selected = sections[selectedIndex];
   const show = (index: number) => {
     const next = sections[(index + sections.length) % sections.length];
     // Move focus out of the old content before it unmounts. This also brings
     // the header back into view after switching from the bottom of a long page.
-    buttons.current.get(next.id)?.focus();
-    buttons.current.get(next.id)?.scrollIntoView({ block: "nearest" });
     onShowSection(next.id);
+    const button = buttons.current.get(next.id);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest" });
   };
   const onButtonDown = (event: GamepadEvent) => {
     const button = event.detail.button;
@@ -44,7 +45,8 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
       .limcore-tab-header { display: flex; align-items: center; gap: 8px; }
       .limcore-tab-header kbd { padding: 2px 5px; border: 1px solid currentColor; border-radius: 3px; font: inherit; }
       .limcore-tab-row { display: flex; flex: 1; justify-content: center; gap: 4px; min-width: 0; }
-      .limcore-tab { display: flex; align-items: center; justify-content: center; flex: 0 1 52px; min-width: 0; box-sizing: border-box; padding: 9px 6px; border-radius: 3px; background: #283643; color: #dcdedf; font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+      .limcore-tab-focus { flex: 0 1 52px; min-width: 0; border-radius: 3px; }
+      .limcore-tab { border: 0; width: 100%; display: flex; align-items: center; justify-content: center; min-width: 0; box-sizing: border-box; padding: 9px 6px; border-radius: 3px; background: #283643; color: #dcdedf; font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
       .limcore-tab svg { display: block; width: 20px; height: 20px; }
       .limcore-tab[aria-selected="true"] { background: #1a9fff; color: #fff; }
       .limcore-tab:focus-visible, .limcore-tab-focused { outline: 2px solid #fff; outline-offset: 1px; }
@@ -62,6 +64,11 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
         <Focusable className="limcore-tab-row" role="tablist" aria-label={label} flow-children="horizontal">
           {sections.map((section, index) => <Focusable
             key={section.id}
+            className="limcore-tab-focus"
+            focusClassName="limcore-tab-focused"
+            onActivate={() => show(index)}
+          ><button
+            type="button"
             ref={(element) => { if (element) buttons.current.set(section.id, element); else buttons.current.delete(section.id); }}
             id={`${prefix}-tab-${section.id}`}
             role="tab"
@@ -71,8 +78,6 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
             aria-controls={`${prefix}-panel-${section.id}`}
             tabIndex={selected.id === section.id ? 0 : -1}
             className="limcore-tab"
-            focusClassName="limcore-tab-focused"
-            onActivate={() => show(index)}
             onClick={() => show(index)}
             onKeyDown={(event) => {
               let target: number;
@@ -86,7 +91,7 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
               event.stopPropagation();
               show(target);
             }}
-          ><span aria-hidden="true">{section.icon}</span></Focusable>)}
+          ><span aria-hidden="true">{section.icon}</span></button></Focusable>)}
         </Focusable>
         <kbd aria-hidden="true">R1</kbd></div>
       </PanelSectionRow>
