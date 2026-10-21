@@ -21,13 +21,13 @@ const (
 )
 
 func loadXrayConfig(configJSON string) (*core.Config, error) {
-	prepared, ipv4Only, err := prepareIPv4(configJSON)
+	prepared, restoreIPv6Names, err := prepareIPPolicy(configJSON)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := serial.LoadJSONConfig(strings.NewReader(prepared))
-	if err == nil && ipv4Only {
-		wrapIPv4Dispatcher(cfg)
+	if err == nil && restoreIPv6Names {
+		wrapIPv6NameDispatcher(cfg)
 	}
 	return cfg, err
 }

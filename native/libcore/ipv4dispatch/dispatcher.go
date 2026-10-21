@@ -1,4 +1,4 @@
-// Package ipv4dispatch handles cached IPv6 destinations in an IPv4-only tunnel.
+// Package ipv4dispatch restores sniffed names for IPv6 tunnel destinations.
 package ipv4dispatch
 
 import (
@@ -19,8 +19,16 @@ type ipv4Dispatcher struct{ routing.Dispatcher }
 // the actual destination. The IPv6 block rule then wins, after TCP has already been
 // accepted, and curl reports a TLS EOF instead of trying IPv4. Only IPv6 destinations
 // need their sniffed name restored; IPv4 literals and ordinary DNS requests stay intact.
+// Dual-stack tunnels use the same adjustment without an IPv6 block or IPv4-only
+// resolution: the proxy can choose a reachable address for the recognized name.
 func ipv4Context(ctx context.Context, dest net.Destination) context.Context {
 	if !dest.IsValid() || !dest.Address.Family().IsIPv6() {
+		return ctx
+	}
+	// Keep local IPv6 targets literal: replacing a LAN address with a name
+	// could resolve to a different host at the proxy.
+	ip := dest.Address.IP()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return ctx
 	}
 	content := session.ContentFromContext(ctx)

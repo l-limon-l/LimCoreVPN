@@ -517,6 +517,14 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     }
 #ifdef Q_OS_LINUX
     if (mode.usesTun() && !ipv6Enabled()) config = DesktopConfig::withoutTunIpv6(config);
+    if (mode.usesTun() && ipMode == QLatin1String("IPV4_IPV6")) {
+        // TUN accepts TCP before TLS sniffing, so an unreachable IPv6 target at
+        // the proxy becomes a TLS EOF, too late for the app's Happy Eyeballs.
+        // Restore recognized IPv6 names; the proxy can then resolve either family.
+        QJsonObject runtime = parse(config);
+        runtime.insert(QStringLiteral("limcoreRestoreIPv6Names"), true);
+        config = compact(runtime);
+    }
 #endif
     if (ipMode == QLatin1String("IPV6")) config = XrayConfigBuilder::preferIpv6(config);
     if (ipMode == QLatin1String("IPV4")) {
