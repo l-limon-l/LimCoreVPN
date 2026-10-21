@@ -1,6 +1,6 @@
 // A small DOM adapter for browser layout checks; Steam's gamepad components are
 // injected by Steam itself and cannot be imported in standalone Chromium.
-import { ReactNode } from "react";
+import { ReactNode, forwardRef, useEffect, useRef, useImperativeHandle } from "react";
 
 export const staticClasses = { Title: "fixture-title" };
 export const gamepadDialogClasses = { FieldDescription: "fixture-description", FieldLabel: "fixture-label" };
@@ -29,3 +29,25 @@ export const DropdownItem = ({ label, rgOptions, selectedOption, strDefaultLabel
 };
 export const showModal = () => undefined;
 export const ConfirmModal = () => null;
+
+// Bridge a DOM event into the same scoped callback used by Steam Focusable.
+// This exercises our handler; it does not emulate Steam's focus engine.
+export const GamepadButton = { BUMPER_LEFT: 5, BUMPER_RIGHT: 6 };
+export const Focusable = forwardRef<HTMLDivElement, any>(({
+  onButtonDown, onActivate, focusClassName, "flow-children": flow, children, ...props
+}, ref) => {
+  const element = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => element.current!);
+  useEffect(() => {
+    const node = element.current!;
+    const listener = (event: Event) => onButtonDown?.(event);
+    const activate = (event: Event) => onActivate?.(event);
+    node.addEventListener("fixture-gamepad", listener);
+    node.addEventListener("fixture-activate", activate);
+    return () => {
+      node.removeEventListener("fixture-gamepad", listener);
+      node.removeEventListener("fixture-activate", activate);
+    };
+  }, [onButtonDown, onActivate]);
+  return <div ref={element} {...props}>{children}</div>;
+});
