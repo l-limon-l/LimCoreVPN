@@ -242,6 +242,26 @@ private slots:
         for (const auto &r : rules(config)) QVERIFY(s(r[QStringLiteral("outboundTag")]) != DesktopConfig::Block6Tag);
     }
 
+    void dualStackRestoresIpv6NamesOnlyForLinuxTun()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("ip_mode"), QStringLiteral("IPV4_IPV6"));
+        for (const auto mode : {TunnelMode::Tun, TunnelMode::Mixed, TunnelMode::SystemProxy, TunnelMode::ProxyOnly}) {
+            const auto config = setup.build(mode);
+#ifdef Q_OS_LINUX
+            const bool expected = mode == TunnelMode::Tun || mode == TunnelMode::Mixed;
+#else
+            const bool expected = false;
+#endif
+            QCOMPARE(config[QStringLiteral("limcoreRestoreIPv6Names")].toBool(), expected);
+            QVERIFY(!config[QStringLiteral("limcoreIPv4Only")].toBool());
+        }
+        for (const auto &ipMode : {QStringLiteral("IPV4"), QStringLiteral("IPV6")}) {
+            setup.settings->set(QStringLiteral("ip_mode"), ipMode);
+            QVERIFY(!setup.build(TunnelMode::Tun)[QStringLiteral("limcoreRestoreIPv6Names")].toBool());
+        }
+    }
+
     void systemProxyModeServesSocksAndAnHttpInboundWithoutAuthorization()
     {
         Setup setup;

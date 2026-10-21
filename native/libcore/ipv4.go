@@ -9,15 +9,17 @@ import (
 	"github.com/xtls/xray-core/core"
 )
 
-// prepareIPv4 applies the app's IP-family policy to the running config, never to
+// prepareIPPolicy applies the app's IP-family policy to the running config, never to
 // the stored subscription. Recognize the old desktop block tag too, so an updated
-// service fixes clients which still emit the earlier config format.
-func prepareIPv4(raw string) (string, bool, error) {
+// service fixes clients which still emit the earlier config format. The returned
+// bool enables name restoration in the dispatcher, including dual-stack mode.
+func prepareIPPolicy(raw string) (string, bool, error) {
 	var config map[string]any
 	if err := json.Unmarshal([]byte(raw), &config); err != nil {
 		return raw, false, err
 	}
 	enabled, _ := config["limcoreIPv4Only"].(bool)
+	restoreNames, _ := config["limcoreRestoreIPv6Names"].(bool)
 	outbounds, _ := config["outbounds"].([]any)
 	for _, value := range outbounds {
 		if out, ok := value.(map[string]any); ok && out["tag"] == "limcore-block6" && out["protocol"] == "blackhole" {
@@ -25,9 +27,18 @@ func prepareIPv4(raw string) (string, bool, error) {
 		}
 	}
 	if !enabled {
+		if restoreNames {
+			// Dual-stack TUN: let the outbound resolve a sniffed name instead of
+			// pinning the request to an IPv6 literal the proxy cannot reach.
+			// Keep DNS strategies and both address families intact.
+			delete(config, "limcoreRestoreIPv6Names")
+			encoded, err := json.Marshal(config)
+			return string(encoded), true, err
+		}
 		return raw, false, nil
 	}
 	delete(config, "limcoreIPv4Only")
+	delete(config, "limcoreRestoreIPv6Names")
 	// Android normally excludes IPv6 at VpnService level. Keep the same guard
 	// for its local SOCKS/HTTP inputs and for externally supplied runtime configs.
 	var tags []any
@@ -91,7 +102,7 @@ func objectField(parent map[string]any, key string) map[string]any {
 	return obj
 }
 
-func wrapIPv4Dispatcher(config *core.Config) {
+func wrapIPv6NameDispatcher(config *core.Config) {
 	for i, app := range config.App {
 		if app.Type == serial.GetMessageType(&dispatcher.Config{}) {
 			config.App[i] = serial.ToTypedMessage(&ipv4dispatch.Config{DispatcherConfig: app.Value})

@@ -116,7 +116,7 @@ func TestIPv4TunnelRestoresCachedIPv6TLSName(t *testing.T) {
 
 func TestIPv4PolicyDoesNotAlterDualStackConfigs(t *testing.T) {
 	raw := `{"dns":{"queryStrategy":"UseIPv6"},"outbounds":[{"protocol":"freedom"}]}`
-	got, enabled, err := prepareIPv4(raw)
+	got, enabled, err := prepareIPPolicy(raw)
 	if err != nil || enabled || got != raw {
 		t.Fatalf("dual-stack config changed: %s, %t, %v", got, enabled, err)
 	}

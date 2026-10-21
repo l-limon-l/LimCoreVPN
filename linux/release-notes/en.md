@@ -1,3 +1,2 @@
-- Anonymous statistics: once a day the app sends a random install ID, app and OS versions and the number of failed connections — no server addresses, subscriptions or traffic content. Turn it off with the "Anonymous statistics" switch in Settings.
-- Error reports: after a crash the app offers to send a report. In Settings choose "Ask", "Send automatically" or "Don't send"; nothing is sent without your consent.
-- Logs now have a "Send to the developer" button: personal data is scrubbed from the logs and you get a support code.
+- Fixed TLS disconnects when downloading Flathub apps and updates in IPv4+IPv6 mode: recognized domains reach the proxy instead of unreachable IPv6 addresses.
+- After updating, update the LimCore service and reconnect the VPN.
