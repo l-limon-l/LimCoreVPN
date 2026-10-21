@@ -1,10 +1,19 @@
 // Adapted from Decky LSFG-VK src/styles.ts (BSD-3-Clause).
 // Copyright (c) 2025, Kurt Himebauch (JSON Derulo).
+import { gamepadTabbedPageClasses } from "@decky/ui";
+
 export const tabStyles = `
   .limcore-native-tabs > div > div:first-child {
     background: #0D141C;
     box-shadow: none;
     backdrop-filter: none;
+  }
+  /* Steam adds a blurred black ::before when the header is pinned/scrolled.
+     Removing the element's own shadow does not remove this separate layer. */
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabHeaderRowWrapper}::before,
+  .limcore-native-tabs > div > div:first-child::before {
+    content: none !important;
+    display: none !important;
   }
   .limcore-native-tabs [role="tabpanel"] {
     padding-left: 8px !important;

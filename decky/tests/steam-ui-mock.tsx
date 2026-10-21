@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 
 export const staticClasses = { Title: "fixture-title" };
 export const gamepadDialogClasses = { FieldDescription: "fixture-description", FieldLabel: "fixture-label" };
+export const gamepadTabbedPageClasses = { TabHeaderRowWrapper: "fixture-native-header" };
 export const PanelSection = ({ title, children }: { title?: string; children?: ReactNode }) =>
   <section>{title && <h3>{title}</h3>}{children}</section>;
 export const PanelSectionRow = ({ children }: { children?: ReactNode }) => <div className="fixture-row">{children}</div>;

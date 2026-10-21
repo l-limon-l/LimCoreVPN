@@ -47,11 +47,27 @@ try:
         page.get_by_role('tab', name='VPN', exact=True).wait_for(state='attached')
         page.locator('#qam').evaluate("e => e.style.transform = ''")
         assert_content(page)
+        # Check the real failure mode: native shadow is on ::before, not the
+        # header element. An equivalent Steam header outside LimCore stays intact.
+        native_backdrop = page.evaluate('''() => {
+            const root = document.createElement('div');
+            root.className = 'fixture-native-tabs';
+            const header = document.createElement('div');
+            header.className = 'fixture-native-header fixture-native-scrolled';
+            root.append(header); document.body.append(root);
+            const content = getComputedStyle(header, '::before').content;
+            root.remove(); return content;
+        }''')
+        assert native_backdrop not in ('none', 'normal'), native_backdrop
         for height in (800, 480):
             page.set_viewport_size({'width': 1280, 'height': height})
             for index in range(3):
                 page.get_by_role('tab').nth(index).click()
                 assert_content(page)
+                header_element = page.locator('.fixture-native-header')
+                header_element.evaluate("e => e.classList.add('fixture-native-scrolled')")
+                assert header_element.evaluate("e => getComputedStyle(e, '::before').content") == 'none'
+                assert header_element.evaluate("e => getComputedStyle(e, '::before').display") == 'none'
             panel = page.get_by_role('tabpanel')
             header = page.get_by_role('tablist').bounding_box()
             panel.evaluate('(e) => e.scrollTop = e.scrollHeight')
@@ -85,6 +101,6 @@ try:
         page.screenshot(path=sys.argv[1] + '/tabs.png')
         assert not errors, errors
         browser.close()
-    print('PASS: native tab shell, offscreen mount, reopen, icon bounds, footer clearance, fixed header, focus styles, long text, legacy client, English, reduced motion')
+    print('PASS: scoped native backdrop removal, native tab shell, offscreen mount, reopen, icon bounds, footer clearance, fixed header, focus styles, long text, legacy client, English, reduced motion')
 finally:
     server.shutdown()

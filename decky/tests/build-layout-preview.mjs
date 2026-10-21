@@ -25,6 +25,12 @@ writeFileSync(resolve(out, "index.html"), `<!doctype html><meta charset="utf-8">
   #plugin { height: 100%; padding-top: 16px; }
   .fixture-native-tabs { display: flex; flex-direction: column; height: 100%; }
   .fixture-native-header { display: flex; align-items: center; flex: 0 0 auto; padding: 6px; gap: 4px; }
+  /* Native Steam's scrolled header paints a separate backdrop pseudo-element. */
+  .fixture-native-tabs .fixture-native-header.fixture-native-scrolled::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    box-shadow: 0px 4px 8px rgba(0,0,0,0.5);
+    backdrop-filter: blur(100px); background: rgba(0,0,0,0.5);
+  }
   .fixture-native-header [role=tablist] { flex: 1; }
   .fixture-native-header button { width: auto; }
   .fixture-native-header [aria-selected=true] { background: #476c99; }
