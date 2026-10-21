@@ -27,12 +27,5 @@ export const DropdownItem = ({ label, rgOptions, selectedOption, strDefaultLabel
     <option value="">{strDefaultLabel}</option>{options.map((option) => <option key={option.data} value={option.data}>{option.label}</option>)}
   </select></label>;
 };
-export const Tabs = ({ tabs, activeTab, onShowTab }: { tabs: { id: string; title: ReactNode; content: ReactNode }[]; activeTab: string; onShowTab: (id: string) => void }) =>
-  <div className="fixture-native-tabs">
-    <div className="fixture-native-header"><kbd>L1</kbd><div role="tablist">
-      {tabs.map((tab) => <button key={tab.id} role="tab" aria-selected={activeTab === tab.id} onClick={() => onShowTab(tab.id)}>{tab.title}</button>)}
-    </div><kbd>R1</kbd></div>
-    <div className="fixture-native-body"><div role="tabpanel">{tabs.find((tab) => tab.id === activeTab)?.content}</div></div>
-  </div>;
 export const showModal = () => undefined;
 export const ConfirmModal = () => null;

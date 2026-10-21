@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { State, tr } from "./api";
 import { PerAppPanel } from "./PerAppPanel";
 import { UpdatesPanel } from "./UpdatesPanel";
-import { QamTabs } from "./QamTabs";
+import { SectionNavigation } from "./SectionNavigation";
 
 interface Server {
   id: string;
@@ -243,24 +243,11 @@ function Content() {
       </PanelSection>
     </>
   );
-  return <QamTabs activeTab={tab} onShowTab={setTab} tabs={[
-    { id: "vpn", label: "VPN", icon: <ShieldIcon />, content: vpn },
-    { id: "apps", label: tr(state, "Приложения", "Apps"), icon: <AppsIcon />, content: <PerAppPanel state={displayState} busy={busy} run={run} /> },
-    { id: "updates", label: tr(state, "Обновления", "Updates"), icon: <UpdatesIcon />, content: <UpdatesPanel state={displayState} busy={busy} run={run} /> },
+  return <SectionNavigation activeSection={tab} onShowSection={setTab} label={tr(state, "Раздел", "Section")} sections={[
+    { id: "vpn", label: "VPN", content: vpn },
+    { id: "apps", label: tr(state, "Приложения", "Apps"), content: <PerAppPanel state={displayState} busy={busy} run={run} /> },
+    { id: "updates", label: tr(state, "Обновления", "Updates"), content: <UpdatesPanel state={displayState} busy={busy} run={run} /> },
   ]} />;
-}
-
-function AppsIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-    <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
-    <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
-  </svg>;
-}
-
-function UpdatesIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
-  </svg>;
 }
 
 function ShieldIcon() {
