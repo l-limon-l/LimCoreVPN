@@ -78,6 +78,7 @@ QVariantMap defaults()
         {QStringLiteral("telemetry_last_ping"), QString()},
         {QStringLiteral("telemetry_error_counts"), QString()},
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
+        {QStringLiteral("per_app_last_mode"), QStringLiteral("BYPASS")},
         {QStringLiteral("per_app_packages"), QStringList()},
         // Windows, "direct for the selected apps" in TUN: Mullvad's split tunnel driver moves them out of the tunnel.
         {QStringLiteral("per_app_driver"), false},

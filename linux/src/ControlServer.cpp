@@ -2,6 +2,7 @@
 
 #include "app/AppController.h"
 #include "core/Lang.h"
+#include "system/WindowsSystem.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -83,6 +84,49 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
     const QString id = request.value(QStringLiteral("id")).toString();
     if (method == QLatin1String("state")) return state();
     if (method == QLatin1String("servers")) return servers();
+    if (method == QLatin1String("processes"))
+        return {{QStringLiteral("processes"), QJsonArray::fromVariantList(m_app->runningProcesses())}};
+    if (method == QLatin1String("setPerApp")) {
+        const QString mode = request.value(QStringLiteral("mode")).toString();
+        const QJsonValue values = request.value(QStringLiteral("apps"));
+        if ((mode != QLatin1String("OFF") && mode != QLatin1String("BYPASS") && mode != QLatin1String("ON"))
+            || !values.isArray() || values.toArray().size() > 500)
+            return {{QStringLiteral("error"), QStringLiteral("invalid per-app settings")}};
+        if (mode != QLatin1String("OFF") && !perApp().value(QStringLiteral("supported")).toBool())
+            return {{QStringLiteral("error"), Lang::t(QStringLiteral("Выберите Xray или sing-box в настройках TUN"),
+                                                     QStringLiteral("Choose Xray or sing-box in the TUN settings"))}};
+        QStringList apps;
+        for (const QJsonValue &value : values.toArray()) {
+            const QString app = value.toString().trimmed();
+            if (!value.isString() || app.isEmpty() || app.size() > 4096 || app.contains(QChar::Null)
+                || app.contains(QLatin1Char('\n')) || app.contains(QLatin1Char('\r')))
+                return {{QStringLiteral("error"), QStringLiteral("invalid app name or path")}};
+            if (!apps.contains(app)) apps << app;
+        }
+        m_app->settings()->set(QStringLiteral("per_app_packages"), apps);
+        m_app->settings()->set(QStringLiteral("per_app_mode"), mode);
+        return state();
+    }
+    if (method == QLatin1String("checkUpdate")) {
+        m_app->updater()->check();
+        return state();
+    }
+    if (method == QLatin1String("installUpdate")) {
+        if (!WindowsSystem::systemPackage().isEmpty() && WindowsSystem::gameMode())
+            return {{QStringLiteral("error"), Lang::t(QStringLiteral("Обновите системный пакет в режиме рабочего стола: нужен пароль"),
+                                                     QStringLiteral("Update the system package in Desktop Mode: a password is required"))}};
+        if (m_app->updater()->state() != QLatin1String("available"))
+            return {{QStringLiteral("error"), QStringLiteral("check for an available update first")}};
+        m_app->updater()->install();
+        return state();
+    }
+    if (method == QLatin1String("updateService")) {
+        if (WindowsSystem::gameMode())
+            return {{QStringLiteral("error"), Lang::t(QStringLiteral("Обновите службу в режиме рабочего стола: в игровом режиме нет запроса пароля"),
+                                                     QStringLiteral("Update the service in Desktop Mode: Game Mode cannot ask for a password"))}};
+        m_app->installService();
+        return state();
+    }
     if (method == QLatin1String("select")) {
         if (!id.isEmpty()) m_app->select(id);
     } else if (method == QLatin1String("connect")) {
@@ -139,7 +183,34 @@ QJsonObject ControlServer::state() const
         {QStringLiteral("ru"), Lang::russian()},
         {QStringLiteral("hasServers"), m_app->hasData()},
         {QStringLiteral("interceptor"), m_app->interceptor()},
+        {QStringLiteral("version"), QStringLiteral(LIMCORE_VERSION)},
+        {QStringLiteral("perApp"), perApp()},
+        {QStringLiteral("updater"), QJsonObject{
+            {QStringLiteral("state"), m_app->updater()->state()},
+            {QStringLiteral("version"), m_app->updater()->version()},
+            {QStringLiteral("progress"), m_app->updater()->progress()},
+            {QStringLiteral("error"), m_app->updater()->error()},
+            {QStringLiteral("notes"), QJsonObject::fromVariantMap(m_app->updater()->notes())},
+            {QStringLiteral("canInstall"), WindowsSystem::systemPackage().isEmpty() || !WindowsSystem::gameMode()},
+        }},
+        {QStringLiteral("service"), QJsonObject{
+            {QStringLiteral("state"), int(m_app->service()->state())},
+            {QStringLiteral("busy"), m_app->service()->busy()},
+            {QStringLiteral("error"), m_app->service()->lastError()},
+            {QStringLiteral("canInstall"), !WindowsSystem::gameMode()},
+        }},
     };
+}
+
+QJsonObject ControlServer::perApp() const
+{
+    const Settings *settings = m_app->settings();
+    const QString mode = settings->text(QStringLiteral("per_app_mode"));
+    QString last = mode == QLatin1String("OFF") ? settings->text(QStringLiteral("per_app_last_mode")) : mode;
+    if (last != QLatin1String("ON")) last = QStringLiteral("BYPASS");
+    return {{QStringLiteral("mode"), mode}, {QStringLiteral("lastMode"), last},
+            {QStringLiteral("apps"), QJsonArray::fromStringList(settings->list(QStringLiteral("per_app_packages")))},
+            {QStringLiteral("supported"), settings->text(QStringLiteral("desktop_tun_provider")) != QLatin1String("TUN2PROXY")}};
 }
 
 QJsonObject ControlServer::servers() const

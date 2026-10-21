@@ -1,0 +1,112 @@
+"""Backend checks without Decky Loader, a real VPN, or external network access."""
+import importlib.util
+import logging
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+
+sys.modules.setdefault("decky", SimpleNamespace(logger=logging.getLogger("decky-test")))
+spec = importlib.util.spec_from_file_location("limcore_decky", Path(__file__).with_name("main.py"))
+backend = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(backend)
+
+
+class ManifestTests(unittest.TestCase):
+    def manifest(self, **changes):
+        return {"decky": {"version": "1.2.0", "file": "decky/LimCore-decky.zip",
+                          "sha256": "ab" * 32, **changes}}
+
+    def test_checked_update_uses_fixed_repository_and_hash(self):
+        result = backend.plugin_release(self.manifest(), "1.1.0")
+        self.assertEqual(result["state"], "available")
+        self.assertTrue(result["url"].startswith(backend.RELEASE_BASE + "decky/LimCore-decky.zip?sha256="))
+        self.assertEqual(result["sha256"], "ab" * 32)
+
+    def test_no_downgrades_or_same_version_updates(self):
+        for current in ("1.2.0", "1.10.0", "2.0.0"):
+            self.assertEqual(backend.plugin_release(self.manifest(), current)["state"], "upToDate")
+
+    def test_old_release_has_no_plugin_update(self):
+        self.assertEqual(backend.plugin_release({}, "1.1.0")["state"], "unavailable")
+
+    def test_store_testing_versions_can_check_for_updates(self):
+        self.assertEqual(backend.plugin_release(self.manifest(), "1.1.0-abc123")["state"], "available")
+
+    def test_rejects_foreign_paths_and_missing_checksum(self):
+        for changes in ({"file": "https://example.com/evil.zip"}, {"file": "../main.py"},
+                        {"sha256": ""}, {"sha256": "z" * 64}, {"version": "next"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                backend.plugin_release(self.manifest(**changes), "1.1.0")
+
+
+class BackendTests(unittest.IsolatedAsyncioTestCase):
+    def plugin(self):
+        plugin = backend.Plugin()
+        plugin.last_request = 0
+        plugin.process = None
+        plugin.update_task = None
+        plugin._start_headless = AsyncMock()
+        return plugin
+
+    async def test_app_settings_go_through_the_client(self):
+        plugin = self.plugin()
+        state = {"state": "connected", "perApp": {"mode": "BYPASS", "apps": ["game.exe"]}}
+        with patch.object(backend, "ask", AsyncMock(return_value=state)) as ask:
+            self.assertEqual(await plugin.set_per_app("BYPASS", ["game.exe"]), state)
+            ask.assert_awaited_once_with({"method": "setPerApp", "mode": "BYPASS", "apps": ["game.exe"]})
+
+    async def test_rpc_errors_are_not_reported_as_success(self):
+        plugin = self.plugin()
+        with patch.object(backend, "ask", AsyncMock(return_value={"error": "invalid per-app settings"})):
+            with self.assertRaisesRegex(RuntimeError, "invalid per-app"):
+                await plugin.set_per_app("invalid", [])
+        plugin._start_headless.assert_not_awaited()
+
+    async def test_connection_error_in_state_is_preserved(self):
+        state = {"state": "disconnected", "error": "connection failed"}
+        with patch.object(backend, "ask", AsyncMock(return_value=state)):
+            self.assertEqual(await self.plugin()._request({"method": "state"}), state)
+
+    async def test_restarts_missing_headless_before_request(self):
+        plugin = self.plugin()
+        with patch.object(backend, "ask", AsyncMock(side_effect=[ConnectionError(), {"state": "disconnected"}])):
+            await plugin._request({"method": "state"})
+        plugin._start_headless.assert_awaited_once()
+
+    async def test_update_failure_keeps_the_running_client(self):
+        plugin = self.plugin()
+        with patch.object(backend, "ask", AsyncMock(return_value={"updater": {"state": "failed"}})), \
+                patch.object(backend.asyncio, "sleep", AsyncMock()):
+            await plugin._watch_update()
+        plugin._start_headless.assert_not_awaited()
+        self.assertIsNone(plugin.update_task)
+
+    async def test_update_exit_restarts_under_plugin_ownership(self):
+        plugin = self.plugin()
+        plugin.process = SimpleNamespace(returncode=0)
+        with patch.object(backend, "ask", AsyncMock(side_effect=ConnectionError())), \
+                patch.object(backend.asyncio, "sleep", AsyncMock()):
+            await plugin._watch_update()
+        plugin._start_headless.assert_awaited_once()
+        self.assertIsNone(plugin.update_task)
+
+    async def test_rejected_install_does_not_start_restart_monitor(self):
+        plugin = self.plugin()
+        with patch.object(backend, "ask", AsyncMock(return_value={"error": "no available update"})):
+            with self.assertRaises(RuntimeError):
+                await plugin.install_update()
+        self.assertIsNone(plugin.update_task)
+
+    async def test_manifest_fetch_failure_is_visible(self):
+        plugin = self.plugin()
+        plugin.plugin_update = {"state": "idle"}
+        with patch.object(backend, "check_plugin_release", side_effect=OSError("network unavailable")):
+            result = await plugin.check_plugin_update()
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("network unavailable", result["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

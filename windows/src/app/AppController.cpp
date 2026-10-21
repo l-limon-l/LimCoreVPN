@@ -151,9 +151,17 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());
         quit();
     });
-    connect(m_settings.get(), &Settings::changed, this, [this](const QString &key) {
+    connect(m_settings.get(), &Settings::changed, this,
+            [this, previousPerAppMode = m_settings->text(QStringLiteral("per_app_mode"))](const QString &key) mutable {
         if (key == QLatin1String("routing")) emit routingChanged();
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
+        if (key == QLatin1String("per_app_mode")) {
+            const QString mode = m_settings->text(key);
+            const QString remember = mode == QLatin1String("OFF") ? previousPerAppMode : mode;
+            if (remember == QLatin1String("ON") || remember == QLatin1String("BYPASS"))
+                m_settings->set(QStringLiteral("per_app_last_mode"), remember);
+            previousPerAppMode = mode;
+        }
         if (key.startsWith(QLatin1String("device_"))) emit deviceChanged();
         if (key == QLatin1String("auto_proxy_user") || key == QLatin1String("auto_http_user")) emit autoCredentialsChanged();
         // Settings that go into the running config: a connection that's up restarts with them.
@@ -313,6 +321,7 @@ void AppController::restart()
 void AppController::setHeadless(bool on)
 {
     m_headless = on;
+    m_updater->setRestartExternally(on);
     m_options->forceTunnelMode(on ? std::optional<TunnelMode>(TunnelMode{TunnelMode::Tun}) : std::nullopt);
 }
 
