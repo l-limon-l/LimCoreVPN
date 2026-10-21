@@ -35,8 +35,7 @@ Developer → Install plugin from ZIP. Native control-API tests are in
 
 ## Native tab navigation
 
-The QAM tab shell and styles are adapted from Decky LSFG-VK under BSD-3-Clause;
-see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Steam's native `Tabs` handles
+Steam's native `Tabs` handles
 L1/R1, touch, gamepad focus and tab transitions. LimCore does not synthesize bumper
 events or call DOM focus methods on Steam component refs.
 

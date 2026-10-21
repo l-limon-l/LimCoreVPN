@@ -1,7 +1,6 @@
 // QAM tab shell adapted from Decky LSFG-VK (BSD-3-Clause),
 // Copyright (c) 2025, Kurt Himebauch (JSON Derulo).
 // Upstream: e744826869cdf8711373a9a655e423fd8e79e654
-// See ../licenses/decky-lsfg-vk.LICENSE and ../THIRD_PARTY_NOTICES.md.
 import { Tabs, gamepadDialogClasses } from "@decky/ui";
 import { FocusEvent, ReactNode, useState } from "react";
 import { tabStyles } from "./tabStyles";

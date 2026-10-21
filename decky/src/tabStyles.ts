@@ -1,6 +1,5 @@
 // Adapted from Decky LSFG-VK src/styles.ts (BSD-3-Clause).
 // Copyright (c) 2025, Kurt Himebauch (JSON Derulo).
-// See ../licenses/decky-lsfg-vk.LICENSE and ../THIRD_PARTY_NOTICES.md.
 export const tabStyles = `
   .limcore-native-tabs > div > div:first-child {
     background: #0D141C;
