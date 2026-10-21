@@ -86,7 +86,7 @@ export function UpdatesPanel({ state, busy, run }: { state: State; busy: boolean
       </>}
     </PanelSection>
     <PanelSection title={tr(state, "Decky-плагин", "Decky plugin")}>
-      <PanelSectionRow><Field label={plugin?.current ?? "LimCore"} description={status(plugin?.state)} /></PanelSectionRow>
+      <PanelSectionRow><Field label={plugin?.current ?? "LimCore"} description={plugin?.state === "failed" ? tr(state, "Не удалось проверить обновление", "Update check failed") : status(plugin?.state)} /></PanelSectionRow>
       {(error || plugin?.error) && <PanelSectionRow><Field description={error || plugin?.error} /></PanelSectionRow>}
       <PanelSectionRow><ButtonItem layout="below" disabled={disabled} onClick={checkPlugin}>
         {tr(state, "Проверить обновление плагина", "Check plugin update")}</ButtonItem></PanelSectionRow>

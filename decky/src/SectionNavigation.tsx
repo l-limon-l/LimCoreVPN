@@ -41,14 +41,17 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
   return <Focusable className="limcore-sections" onButtonDown={onButtonDown}>
     <style>{`
       .limcore-sections { min-width: 0; width: 100%; }
-      .limcore-section-content { min-width: 0; padding-bottom: 24px; overflow-wrap: anywhere; }
+      .limcore-section-content { min-width: 0; padding-bottom: 24px; overflow-wrap: anywhere; animation: limcore-panel-appear 120ms ease-out; }
+      @keyframes limcore-panel-appear { from { opacity: 0.4; } to { opacity: 1; } }
       .limcore-tab-header { display: flex; align-items: center; gap: 8px; }
-      .limcore-tab-header kbd { padding: 2px 5px; border: 1px solid currentColor; border-radius: 3px; font: inherit; }
+      .limcore-tab-header kbd { padding: 2px 5px; border: 0; border-radius: 3px; background: #c6cbd1; color: #18222d; font-family: inherit; font-size: 11px; line-height: 16px; }
       .limcore-tab-row { display: flex; flex: 1; justify-content: center; gap: 4px; min-width: 0; }
-      .limcore-tab-focus { flex: 0 1 52px; min-width: 0; border-radius: 3px; }
-      .limcore-tab { border: 0; width: 100%; display: flex; align-items: center; justify-content: center; min-width: 0; box-sizing: border-box; padding: 9px 6px; border-radius: 3px; background: #283643; color: #dcdedf; font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+      .limcore-tab-focus { flex: 0 1 42px; min-width: 0; border-radius: 7px; }
+      .limcore-tab { border: 0; width: 100%; display: flex; align-items: center; justify-content: center; min-width: 0; box-sizing: border-box; padding: 9px 6px; border-radius: 7px; background: transparent; color: #b8bec5; transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease; font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
       .limcore-tab svg { display: block; width: 20px; height: 20px; }
-      .limcore-tab[aria-selected="true"] { background: #1a9fff; color: #fff; }
+      .limcore-tab[aria-selected="true"] { background: rgba(255,255,255,0.14); color: #fff; box-shadow: inset 0 -2px #66c0f4; }
+      .limcore-tab:hover { background: rgba(255,255,255,0.1); color: #fff; }
+      @media (prefers-reduced-motion: reduce) { .limcore-tab { transition: none; } .limcore-section-content { animation: none; } }
       .limcore-tab:focus-visible, .limcore-tab-focused { outline: 2px solid #fff; outline-offset: 1px; }
       .limcore-sections .${gamepadDialogClasses.FieldDescription},
       .limcore-sections .${gamepadDialogClasses.FieldLabel} {
