@@ -36,7 +36,18 @@ export const tabStyles = `
     width: 18px;
     height: 18px;
   }
-  .limcore-native-tab-icon { display: inline-flex; align-items: center; }
+  /* Give the native title capsule room around the SVG, not just its text baseline. */
+  .limcore-native-tab-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 30px;
+    min-height: 28px;
+    padding: 5px 6px;
+    line-height: 0;
+    vertical-align: middle;
+  }
   .limcore-native-tab-label {
     position: absolute;
     width: 1px;
