@@ -1,6 +1,6 @@
 // A small DOM adapter for browser layout checks; Steam's gamepad components are
 // injected by Steam itself and cannot be imported in standalone Chromium.
-import { ReactNode, forwardRef, useEffect, useRef, useImperativeHandle } from "react";
+import { ReactNode } from "react";
 
 export const staticClasses = { Title: "fixture-title" };
 export const gamepadDialogClasses = { FieldDescription: "fixture-description", FieldLabel: "fixture-label" };
@@ -30,25 +30,19 @@ export const DropdownItem = ({ label, rgOptions, selectedOption, strDefaultLabel
 export const showModal = () => undefined;
 export const ConfirmModal = () => null;
 
-// Bridge a DOM event into the same scoped callback used by Steam Focusable.
-// This exercises our handler; it does not emulate Steam's focus engine.
-export const GamepadButton = { BUMPER_LEFT: 5, BUMPER_RIGHT: 6 };
-export const Focusable = forwardRef<HTMLDivElement, any>(({
-  onButtonDown, onActivate, focusClassName, "flow-children": flow, children, ...props
-}, ref) => {
-  const element = useRef<HTMLDivElement>(null);
-  // Steam refs are navigation handles, not a guaranteed DOM HTMLElement.
-  useImperativeHandle(ref, () => ({} as HTMLDivElement));
-  useEffect(() => {
-    const node = element.current!;
-    const listener = (event: Event) => onButtonDown?.(event);
-    const activate = (event: Event) => onActivate?.(event);
-    node.addEventListener("fixture-gamepad", listener);
-    node.addEventListener("fixture-activate", activate);
-    return () => {
-      node.removeEventListener("fixture-gamepad", listener);
-      node.removeEventListener("fixture-activate", activate);
-    };
-  }, [onButtonDown, onActivate]);
-  return <div ref={element} {...props}>{children}</div>;
-});
+// Only the DOM shape needed by the QAM shell. This deliberately does not
+// simulate Steam's bumper handling, navigation engine or transition animation.
+export const Tabs = ({ tabs, activeTab, onShowTab }: {
+  tabs: { id: string; title: ReactNode; content: ReactNode }[];
+  activeTab: string; onShowTab: (id: string) => void;
+}) => <div className="fixture-native-tabs">
+  <div className="fixture-native-header"><kbd>L1</kbd>
+    <div role="tablist" aria-orientation="horizontal">{tabs.map((tab) =>
+      <button key={tab.id} role="tab" aria-selected={activeTab === tab.id}
+        onClick={() => onShowTab(tab.id)}>{tab.title}</button>)}
+    </div><kbd>R1</kbd>
+  </div>
+  <div className="fixture-native-body"><div role="tabpanel" key={activeTab}>
+    {tabs.find((tab) => tab.id === activeTab)?.content}
+  </div></div>
+</div>;

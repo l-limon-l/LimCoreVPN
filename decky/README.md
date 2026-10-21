@@ -32,3 +32,14 @@ The ZIP is `decky/out/LimCore-decky.zip`. Install through Decky Settings →
 Developer → Install plugin from ZIP. Native control-API tests are in
 `windows/tests/tst_controlserver.cpp` and run on Linux.
 
+
+## Native tab navigation
+
+The QAM tab shell and styles are adapted from Decky LSFG-VK under BSD-3-Clause;
+see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Steam's native `Tabs` handles
+L1/R1, touch, gamepad focus and tab transitions. LimCore does not synthesize bumper
+events or call DOM focus methods on Steam component refs.
+
+Browser layout checks use a small native-tabs DOM adapter. They validate the
+shell, scrolling, long content and focus-dependent styles, not Steam's controller
+engine or animations. Those require testing in Steam Deck Game Mode.
