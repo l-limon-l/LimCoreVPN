@@ -2,9 +2,14 @@
 name = "limcore-telemetry"
 main = "src/index.js"
 compatibility_date = "2026-09-01"
+workers_dev = true
 
 # Public address (the old limcore-telemetry.<account>.workers.dev stays up for released versions).
 routes = [{ pattern = "stats.limcore.org", custom_domain = true }]
+
+# Telegram links always use this address, including requests from old clients.
+[vars]
+PUBLIC_URL = "https://stats.limcore.org"
 
 # Cleanup of old data and the daily Telegram summary (UTC).
 [triggers]

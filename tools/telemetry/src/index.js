@@ -238,7 +238,7 @@ async function event(data, request, env, ctx) {
   ]);
   if (!before || before.status === "resolved") {
     const what = before ? "Reopened" : "New";
-    ctx.waitUntil(notify(env, `${what} ${kind} on ${c.platform} ${c.version}\n${title}\n${dashboardUrl(request, `/issue/${fp}`)}`));
+    ctx.waitUntil(notify(env, `${what} ${kind} on ${c.platform} ${c.version}\n${title}\n${dashboardUrl(request, env, `/issue/${fp}`)}`));
   }
   return new Response(null, { status: 204 });
 }
@@ -276,12 +276,12 @@ async function logs(data, request, env, ctx) {
     code = null;
   }
   if (!code) throw new HttpError(500, "no free code");
-  ctx.waitUntil(notify(env, `Logs ${code} from ${c.platform} ${c.version} (${c.os})${note ? `\n${note}` : ""}\n${dashboardUrl(request, `/logs/${code}`)}`));
+  ctx.waitUntil(notify(env, `Logs ${code} from ${c.platform} ${c.version} (${c.os})${note ? `\n${note}` : ""}\n${dashboardUrl(request, env, `/logs/${code}`)}`));
   return Response.json({ code });
 }
 
-function dashboardUrl(request, path) {
-  return new URL(path, request.url).toString();
+function dashboardUrl(request, env, path) {
+  return new URL(path, env.PUBLIC_URL || request.url).toString();
 }
 
 async function notify(env, text) {
