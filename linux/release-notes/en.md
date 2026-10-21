@@ -1,1 +1,1 @@
-- Decky plugin: controller-friendly tabs, switching between normal routing and saved app rules, and update controls for the client and the plugin itself.
+- Decky plugin: fixed tab sizing and scrolling in the Steam Deck Quick Access menu.
