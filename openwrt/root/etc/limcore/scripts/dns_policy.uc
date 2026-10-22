@@ -61,7 +61,20 @@ export function protect_dns(config, enabled, preferred, dpi_only) {
 	const boot_backup = unique('lc-dns-bootstrap-backup');
 	push(servers, https(boot_primary, '1.1.1.1', direct));
 	push(servers, https(boot_backup, '8.8.8.8', direct));
-	push(servers, { type: 'fallback', tag: bootstrap, servers: [boot_primary, boot_backup], strategy: 'sequential', timeout: '6s' });
+	let boot = [boot_primary, boot_backup];
+	/* Some providers block DoH to the well-known resolvers outright. The WAN's own DNS stays the
+	 * last resort for the VPN servers' names only (what it saw before this policy), so the tunnel
+	 * still comes up there; everything else keeps going through the VPN. */
+	for (let i = 0; i < length(previous); i++) {
+		const old = previous[i];
+		if (old.tag === 'default-dns' && index(['udp', 'tcp', 'tls', 'https'], old.type) >= 0 && old.server) {
+			const wan = unique('lc-dns-bootstrap-wan');
+			push(servers, { ...old, tag: wan, detour: direct });
+			push(boot, wan);
+			break;
+		}
+	}
+	push(servers, { type: 'fallback', tag: bootstrap, servers: boot, strategy: 'sequential', timeout: '6s' });
 	function pool(detour, tag) {
 		if (pools[detour]) return pools[detour];
 		const primary = unique('lc-dns-vpn-primary');

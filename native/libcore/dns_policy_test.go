@@ -283,3 +283,28 @@ func (c dnsPacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
 }
 
 func (c dnsPacketConn) WriteTo(b []byte, _ net.Addr) (int, error) { return c.Write(b) }
+
+func TestDNSPolicyAndroidBootstrapFallsBackToSystemForEndpointsOnly(t *testing.T) {
+	saved := dnsBootstrapSystemFallback
+	dnsBootstrapSystemFallback = true
+	defer func() { dnsBootstrapSystemFallback = saved }()
+	config := policyObject(t, `{"limcoreDnsThroughVpn":true,"inbounds":[{"tag":"tun-in","protocol":"socks","listen":"127.0.0.1","port":0}],
+	"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"vpn.example","port":443,"users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]}}]}`)
+	servers := config["dns"].(map[string]any)["servers"].([]any)
+	if len(servers) != 5 {
+		t.Fatalf("servers = %v", servers)
+	}
+	for _, value := range servers[:2] {
+		if value.(map[string]any)["timeoutMs"] != float64(dnsBootstrapTimeoutMs) {
+			t.Fatalf("bootstrap without a timeout: %v", value)
+		}
+	}
+	system := servers[2].(map[string]any)
+	if system["address"] != "localhost" || system["skipFallback"] != true || !reflect.DeepEqual(system["domains"], []any{"full:vpn.example"}) {
+		t.Fatalf("system resolver not limited to the VPN endpoints: %v", system)
+	}
+	sockopt := config["outbounds"].([]any)[0].(map[string]any)["streamSettings"].(map[string]any)["sockopt"].(map[string]any)
+	if sockopt["domainStrategy"] != "ForceIPv4v6" {
+		t.Fatalf("endpoint strategy = %v", sockopt["domainStrategy"])
+	}
+}

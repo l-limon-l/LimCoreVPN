@@ -1,2 +1,1 @@
-- Anonymous statistics: once a day the router sends an anonymous ping (version, architecture, OpenWrt version, mode) — no server addresses, subscriptions or traffic.
-- A statistics switch on the Status page lets you turn it off at any time.
+- DNS through VPN: DNS queries of the network's devices travel inside the tunnel and can't be intercepted on the way. On by default, turned off in LimCore's settings.

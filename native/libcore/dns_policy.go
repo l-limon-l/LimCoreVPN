@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -11,6 +12,15 @@ import (
 // DNS protection is a runtime policy: stored subscriptions remain untouched. Keep
 // it here so Android, Qt and Compose use the same rules, after per-app routing.
 const dnsPolicyKey = "limcoreDnsThroughVpn"
+
+// dnsBootstrapSystemFallback: on Android the app (and so the core) is outside the tunnel, so the
+// system resolver can still find the VPN servers when both DoH bootstraps are blocked (as they
+// are on some Russian networks) instead of the connection failing. Only the servers' own names go
+// there. On desktops the system resolver points into the tunnel itself, so there is no fallback.
+var dnsBootstrapSystemFallback = runtime.GOOS == "android"
+
+// dnsBootstrapTimeoutMs bounds each DoH bootstrap attempt, so a blocked one doesn't stall connecting.
+const dnsBootstrapTimeoutMs = 3000
 
 func prepareDNSPolicy(raw string) (string, error) {
 	var config map[string]any
@@ -71,12 +81,14 @@ func prepareDNSPolicy(raw string) (string, error) {
 		if first == "" {
 			first = tag
 		}
-		// Resolve transport endpoints with the scoped bootstrap below. ForceIP
+		// Resolve transport endpoints with the scoped bootstrap below. Force*
 		// prevents an unsuccessful lookup falling back to the OS resolver.
 		sockopt := objectField(objectField(out, "streamSettings"), "sockopt")
+		// IPv4 first: Xray picks a random address among both families with plain ForceIP, and a
+		// network with broken IPv6 then fails every other connection to the server.
 		strategy, _ := sockopt["domainStrategy"].(string)
 		if !strings.HasPrefix(strategy, "Force") {
-			sockopt["domainStrategy"] = "ForceIP"
+			sockopt["domainStrategy"] = "ForceIPv4v6"
 		}
 	}
 	if first == "" {
@@ -193,7 +205,11 @@ func prepareDNSPolicy(raw string) (string, error) {
 		// The tunnel cannot resolve its own endpoints through itself. Use only
 		// encrypted, certificate-checked, IP-addressed DoH for these exact names.
 		for _, address := range []string{"https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"} {
-			servers = append(servers, map[string]any{"address": address, "domains": domains, "skipFallback": true})
+			servers = append(servers, map[string]any{"address": address, "domains": domains, "skipFallback": true,
+				"timeoutMs": dnsBootstrapTimeoutMs})
+		}
+		if dnsBootstrapSystemFallback {
+			servers = append(servers, map[string]any{"address": "localhost", "domains": domains, "skipFallback": true})
 		}
 	}
 	servers = append(servers, "tcp://1.1.1.1", "tcp://8.8.8.8")

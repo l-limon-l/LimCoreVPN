@@ -38,7 +38,11 @@ test('all resolvers and backups use a VPN; only encrypted bootstrap goes direct'
   const servers = byTag(config);
   for (const server of config.dns.servers) {
     if (server.type === 'fallback') continue;
-    if (server.detour === 'direct-out') {
+    if (server.detour === 'direct-out' && server.tag === 'lc-dns-bootstrap-wan') {
+      // The WAN resolver is only the bootstrap's last resort (VPN server names), never a general one.
+      assert.deepEqual(plain(servers['lc-dns-bootstrap'].servers.slice(-1)), ['lc-dns-bootstrap-wan']);
+      assert.equal(config.dns.servers.filter(s => (s.servers || []).includes(server.tag)).length, 1);
+    } else if (server.detour === 'direct-out') {
       assert.equal(server.type, 'https');
       assert.match(server.server, /^(1\.1\.1\.1|8\.8\.8\.8)$/);
       assert.equal(server.tls.enabled, true);
