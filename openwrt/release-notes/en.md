@@ -1,1 +1,1 @@
-- Fixed: logs from the Support page did not reach the developer on some Russian networks.
+- Anonymous statistics take the country from the router's time zone rather than its address.

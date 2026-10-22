@@ -1,1 +1,2 @@
-- Fixed: logs ("Send to the developer" in Logs) and crash reports did not reach the developer on some Russian networks.
+- Fixed: Ping result → Icon was reset to Time on every subscription update. How the delay shows is now up to you.
+- Anonymous statistics take the country from the SIM card and time zone, not from the VPN server's address.

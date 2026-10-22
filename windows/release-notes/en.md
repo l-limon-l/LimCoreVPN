@@ -1,1 +1,2 @@
-- Fixed: logs ("Send to the developer" in Logs) and crash reports did not reach the developer on some Russian networks.
+- Fixed: Ping result → Icon had no effect: a coloured quality dot now shows instead of the time, and a subscription update no longer resets the choice.
+- Anonymous statistics take the country from the time zone, not from the VPN server's address.
