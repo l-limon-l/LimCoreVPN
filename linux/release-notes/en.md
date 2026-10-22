@@ -1,1 +1,3 @@
-- Decky plugin: fixed tab sizing and scrolling in the Steam Deck Quick Access menu.
+- DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in "Advanced settings".
+- Decky plugin: a chosen file or program is added to the app list and saved at once.
+- Decky plugin: the dark band under the tabs is gone.

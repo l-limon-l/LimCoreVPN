@@ -1,6 +1,6 @@
 import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow, TextField, ToggleField } from "@decky/ui";
 import { callable, FileSelectionType, openFilePicker } from "@decky/api";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AppMode, Run, State, tr } from "./api";
 
 interface Process { name: string; path: string; app: boolean }
@@ -9,23 +9,30 @@ const setPerApp = callable<[mode: AppMode, apps: string[]], State>("set_per_app"
 
 export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean; run: Run }) {
   const saved = state.perApp;
-  const savedApps = JSON.stringify(saved?.apps ?? []);
-  const [apps, setApps] = useState<string[]>(saved?.apps ?? []);
   const [entry, setEntry] = useState("");
   const [processes, setProcesses] = useState<Process[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => setApps(JSON.parse(savedApps) as string[]), [savedApps]);
+  const apps = saved?.apps ?? [];
+  // Every change is saved at once: the file picker closes the Quick Access menu, and a list kept
+  // only in this panel was lost with it (the picked file never reached LimCore).
+  const save = (next: string[]) => {
+    if (!saved) return;
+    return run(() => setPerApp(saved.mode, next));
+  };
   const add = (value: string) => {
     const app = value.trim();
-    if (app && !apps.includes(app)) setApps([...apps, app]);
     setEntry("");
+    if (!app || apps.includes(app)) return;
+    // Not run(): after the file picker this panel is gone, and the request must still be sent.
+    if (!saved) return;
+    setPerApp(saved.mode, [...apps, app]).then((next) => { if (next.error) setError(next.error); }, (e) => setError(String(e)));
   };
   const pick = async (file: boolean) => {
     setLoading(true);
     setError("");
     try {
-      if (file) add((await openFilePicker(FileSelectionType.FILE, "/home", true, false)).path);
+      if (file) add((await openFilePicker(FileSelectionType.FILE, "/home", true, false)).realpath);
       else setProcesses((await getProcesses()).processes);
     } catch (e) {
       // The loader rejects its picker promise when the user cancels it.
@@ -61,7 +68,7 @@ export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean;
     {apps.length === 0 && <PanelSectionRow><Field description={tr(state, "Список пока пуст", "No apps selected yet")} /></PanelSectionRow>}
     {apps.map((app) => <PanelSectionRow key={app}><ButtonItem
       layout="below" disabled={disabled} description={app}
-      onClick={() => setApps(apps.filter((item) => item !== app))}
+      onClick={() => save(apps.filter((item) => item !== app))}
     >{tr(state, "Удалить: ", "Remove: ")}{app.split("/").pop()}</ButtonItem></PanelSectionRow>)}
     <PanelSectionRow><TextField label={tr(state, "Имя или путь программы", "Program name or path")}
       value={entry} disabled={disabled} onChange={(e) => setEntry(e.target.value)} /></PanelSectionRow>
@@ -79,9 +86,6 @@ export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean;
       disabled={disabled} rgOptions={processes.map((p) => ({ data: p.path, label: p.name + (p.app ? "" : " · " + p.path) }))}
       onChange={(option) => add(option.data as string)}
     /></PanelSectionRow>}
-    <PanelSectionRow><ButtonItem layout="below" disabled={disabled || savedApps === JSON.stringify(apps)}
-      onClick={() => run(() => setPerApp(saved.mode, apps))}>
-      {tr(state, "Сохранить список", "Save app list")}</ButtonItem></PanelSectionRow>
     <PanelSectionRow><Field focusable={false} description={tr(state,
       "Можно указать имя исполняемого файла или полный путь. Отключение своих правил не удаляет список.",
       "Use an executable name or its full path. Turning custom rules off keeps the list.")} /></PanelSectionRow>

@@ -3,10 +3,20 @@
 import { gamepadTabbedPageClasses } from "@decky/ui";
 
 export const tabStyles = `
-  .limcore-native-tabs > div > div:first-child {
-    background: #0D141C;
-    box-shadow: none;
-    backdrop-filter: none;
+  /* The header shows the QAM's own background: LSFG-VK's flat #0D141C drew a dark band across
+     the Quick Access menu's gradient. Content scrolling under it is masked off instead
+     (SectionNavigation measures where the header ends). */
+  .limcore-native-tabs > div > div:first-child,
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabHeaderRowWrapper} {
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabContentsScroll} {
+    -webkit-mask-image: linear-gradient(to bottom, transparent var(--limcore-header-bottom, 0px),
+      #000 calc(var(--limcore-header-bottom, 0px) + 8px));
+    mask-image: linear-gradient(to bottom, transparent var(--limcore-header-bottom, 0px),
+      #000 calc(var(--limcore-header-bottom, 0px) + 8px));
   }
   /* Steam adds a blurred black ::before when the header is pinned/scrolled.
      Removing the element's own shadow does not remove this separate layer. */

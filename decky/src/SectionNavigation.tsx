@@ -1,8 +1,8 @@
 // QAM tab shell adapted from Decky LSFG-VK (BSD-3-Clause),
 // Copyright (c) 2025, Kurt Himebauch (JSON Derulo).
 // Upstream: e744826869cdf8711373a9a655e423fd8e79e654
-import { Tabs, gamepadDialogClasses } from "@decky/ui";
-import { FocusEvent, ReactNode, useState } from "react";
+import { Tabs, gamepadDialogClasses, gamepadTabbedPageClasses } from "@decky/ui";
+import { FocusEvent, ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { tabStyles } from "./tabStyles";
 
 interface Section {
@@ -21,10 +21,30 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
   const [contentFocused, setContentFocused] = useState(false);
   const availableIds = new Set(sections.map(({ id }) => id));
   const selected = availableIds.has(activeSection) ? activeSection : sections[0].id;
+  const root = useRef<HTMLDivElement>(null);
+  // Where the (now transparent) header ends inside the scrolling content: Steam lets the content
+  // scroll under the header, so that strip is masked off. 0 when the header sits above it.
+  useLayoutEffect(() => {
+    const host = root.current;
+    if (!host) return;
+    const measure = () => {
+      const header = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabHeaderRowWrapper}`)
+        ?? host.querySelector<HTMLElement>(":scope > div > div:first-child");
+      const scroll = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabContentsScroll}`);
+      if (!header || !scroll) return;
+      const overlap = header.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top;
+      host.style.setProperty("--limcore-header-bottom", `${Math.max(0, Math.round(overlap))}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [selected]);
   const handleFocusCapture = (event: FocusEvent<HTMLDivElement>) => {
     setContentFocused(!(event.target as HTMLElement).closest('[role="tab"]'));
   };
   return <div
+    ref={root}
     className={`limcore-native-tabs${contentFocused ? " limcore-native-tabs--content-focused" : ""}`}
     style={{ height: "95%", width: "300px", position: "fixed", marginTop: "-12px", overflow: "hidden" }}
     onFocusCapture={handleFocusCapture}
