@@ -103,5 +103,13 @@
 			"type": "view",
 			"path": "limcore/diagnostics"
 		}
+	},
+	"admin/services/limcore/system/support": {
+		"title": "Support",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "limcore/support"
+		}
 	}
 }

@@ -5,6 +5,7 @@ DNS policy checks (no browser required):
 ```sh
 node --test openwrt/tests/dns-policy.test.cjs
 ucode openwrt/tests/dns-policy.uc
+ucode openwrt/tests/scrub.uc
 ```
 
 The second command executes the production policy in the real ucode runtime.

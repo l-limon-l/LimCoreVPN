@@ -2614,6 +2614,22 @@ ${workers}
 		}
 	},
 
+	/* "Send logs to the developer" (System tools → Support): scrubbed logs, answered with a code. */
+	telemetry_send_logs: {
+		args: { note: '' },
+		call: function(req) {
+			const note = substr(`${req.args?.note ?? ''}`, 0, 2000);
+			const fd = popen(`ucode /etc/limcore/scripts/send_logs.uc ${shellquote(note)} 2>/dev/null`);
+			const out = fd ? fd.read('all') : '';
+			if (fd) fd.close();
+			try {
+				return json(out) || { result: false, error: 'no answer' };
+			} catch (e) {
+				return { result: false, error: 'could not send the logs' };
+			}
+		}
+	},
+
 	app_update: {
 		call: function(req) {
 			if (!access(UPDATE_BIN))

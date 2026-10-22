@@ -742,24 +742,6 @@ return view.extend({
 		o.depends('app_auto_update', '1');
 		o.onchange = function(ev, section_id, value) { saveAutoUpdate('hour', value); };
 
-		/* The anonymous daily ping (limcore-telemetry). Saved at once, like auto-update. */
-		o = s.option(form.Flag, 'telemetry', _('Anonymous statistics'),
-			_('Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions.'));
-		o.default = o.enabled;
-		o.rmempty = false;
-		const callTelemetrySet = rpc.declare({
-			object: 'luci.limcore',
-			method: 'telemetry_set',
-			params: ['enabled'],
-			expect: { '': {} }
-		});
-		o.onchange = function(ev, section_id, value) {
-			return L.resolveDefault(callTelemetrySet(value === '1'), {}).then((ret) => {
-				if (!ret.result)
-					ui.addNotification(null, E('p', _('Could not save: %s').format(ret.error || _('no answer from the router'))), 'error');
-			});
-		};
-
 		o = s.option(form.DummyValue, '_core_singbox');
 		o.default = buildCoreCard(coreInfo);
 

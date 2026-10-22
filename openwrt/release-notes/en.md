@@ -1,1 +1,2 @@
 - DNS through VPN: DNS queries of the network's devices travel inside the tunnel and can't be intercepted on the way. On by default, turned off in LimCore's settings.
+- New page System tools → Support: send logs to the developer and get a support code (personal data is removed from them), and the anonymous statistics switch, moved here from Core and updates.

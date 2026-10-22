@@ -5380,3 +5380,33 @@ msgstr "Анонимная статистика"
 
 msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions."
 msgstr "Раз в день: случайный ID установки, версии LimCore и OpenWrt, архитектура процессора и режим маршрутизации. Без адресов, узлов и подписок."
+
+msgid "Support"
+msgstr "Поддержка"
+
+msgid "Statistics"
+msgstr "Статистика"
+
+msgid "Logs to the developer"
+msgstr "Логи разработчику"
+
+msgid "What happened (optional)"
+msgstr "Что случилось (необязательно)"
+
+msgid "Send logs"
+msgstr "Отправить логи"
+
+msgid "Sending…"
+msgstr "Отправка…"
+
+msgid "Logs sent. Give this code to support:"
+msgstr "Логи отправлены. Назовите этот код в поддержке:"
+
+msgid "Not sent: %s"
+msgstr "Не отправлено: %s"
+
+msgid "LimCore's logs from the router go to the developer. Server addresses, keys, links and other personal data are removed from them first."
+msgstr "Логи LimCore с роутера уходят разработчику. Адреса серверов, ключи, ссылки и другие личные данные из них предварительно удаляются."
+
+msgid "Statistics that help improve LimCore, and logs for the developer when something goes wrong."
+msgstr "Статистика, которая помогает улучшать LimCore, и логи для разработчика, если что-то пошло не так."
