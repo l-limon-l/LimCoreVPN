@@ -1,5 +1,6 @@
 package com.limcore.vpn.data
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -81,6 +82,14 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     /** A version whose install failed or was cancelled: not retried on its own until the app restarts. */
     private var postponed = 0
 
+    /** The install session waiting for the user, and the system confirmation it asked to show. */
+    private var sessionId = -1
+    private var confirm: Intent? = null
+    private var confirmShown = false
+
+    /** MainActivity is on screen: only then may the confirmation open (no activity starts from the background). */
+    private var resumed = false
+
     /** Every time the app comes to the screen and every hour while it's open, quietly. */
     fun checkOnOpen() {
         if (_state.value != UpdateState.Idle) return
@@ -149,8 +158,55 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
     }
 
+    /**
+     * From [UpdateInstallReceiver]: the system wants the user to confirm. Opened at once while the
+     * app is on screen; if it was minimized meanwhile (the start would be silently refused and the
+     * dialog would wait forever), it opens when the app comes back.
+     */
+    fun onPendingUserAction(context: Context, intent: Intent) {
+        confirm = intent
+        confirmShown = false
+        if (resumed) showConfirm(context)
+    }
+
+    fun onResume(activity: Activity) {
+        resumed = true
+        if (_state.value !is UpdateState.Installing) return
+        // The installer was closed without an answer (some systems report nothing then): retry is offered.
+        if (sessionId >= 0 && context.packageManager.packageInstaller.getSessionInfo(sessionId) == null) {
+            onInstallFailed(context.getString(com.limcore.vpn.R.string.update_cancelled))
+            return
+        }
+        if (!confirmShown) showConfirm(activity)
+    }
+
+    fun onPause() {
+        resumed = false
+    }
+
+    /** The dialog's "Install" while waiting: opens the system confirmation again (it was minimized or swiped away). */
+    fun reopenInstaller(activity: Activity) {
+        if (_state.value is UpdateState.Installing) showConfirm(activity)
+    }
+
+    /** Gives up the waiting install; it can be retried. */
+    fun cancelInstall() {
+        if (_state.value !is UpdateState.Installing) return
+        runCatching { if (sessionId >= 0) context.packageManager.packageInstaller.abandonSession(sessionId) }
+        onInstallFailed(context.getString(com.limcore.vpn.R.string.update_cancelled))
+    }
+
+    private fun showConfirm(context: Context) {
+        val intent = confirm ?: return
+        val start = Intent(intent)
+        if (context !is Activity) start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        confirmShown = runCatching { context.startActivity(start) }.isSuccess
+    }
+
     /** From [UpdateInstallReceiver] when the system installer gives up. */
     fun onInstallFailed(message: String) {
+        sessionId = -1
+        confirm = null
         settings.reconnectAfterUpdate.set(false)
         val current = _state.value
         _state.value = if (current is UpdateState.Installing) {
@@ -253,6 +309,9 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             setAppPackageName(context.packageName)
         }
         val sessionId = installer.createSession(params)
+        this.sessionId = sessionId
+        confirm = null
+        confirmShown = false
         installer.openSession(sessionId).use { session ->
             session.openWrite("LimCore.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }

@@ -128,6 +128,13 @@
     <string name="ping_mode">Режим (via Proxy)</string>
     <string name="ping_mode_hint">Default — один запрос. Double — два, берётся лучший. KeepAlive — два по одному соединению: чистое время ответа.</string>
     <string name="ping_url_hint">Запрашивается через сервер. Должен быть быстрым и всегда доступным.</string>
+    <string name="gestures">Жесты</string>
+    <string name="swipe_right">Свайп вправо</string>
+    <string name="swipe_left">Свайп влево</string>
+    <string name="swipe_edit">Изменить</string>
+    <string name="swipe_menu">Меню</string>
+    <string name="swipe_none">Ничего</string>
+    <string name="gestures_hint">Что делает свайп по серверу в списке.</string>
     <string name="ping_result">Результат пинга</string>
     <string name="ping_result_time">Время</string>
     <string name="ping_result_icon">Значок</string>
@@ -481,6 +488,9 @@
     <string name="update_retry">Повторить</string>
     <string name="update_close">Закрыть</string>
     <string name="update_hide">Скрыть</string>
+    <string name="update_open_installer">Установить</string>
+    <string name="update_cancel">Отмена</string>
+    <string name="update_cancelled">установка отменена</string>
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
     <string name="send">Отправить</string>
     <string name="no_thanks">Не надо</string>

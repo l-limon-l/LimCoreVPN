@@ -124,6 +124,13 @@
     <string name="ping_mode">Mode (via Proxy)</string>
     <string name="ping_mode_hint">Default: one request. Double: two, the best counts. KeepAlive: two over one connection, the pure response time.</string>
     <string name="ping_url_hint">Requested through the server. Should be fast and always up.</string>
+    <string name="gestures">Gestures</string>
+    <string name="swipe_right">Swipe right</string>
+    <string name="swipe_left">Swipe left</string>
+    <string name="swipe_edit">Edit</string>
+    <string name="swipe_menu">Menu</string>
+    <string name="swipe_none">Nothing</string>
+    <string name="gestures_hint">What swiping a server in the list does.</string>
     <string name="ping_result">Ping result</string>
     <string name="ping_result_time">Time</string>
     <string name="ping_result_icon">Icon</string>
@@ -477,6 +484,9 @@
     <string name="update_retry">Try again</string>
     <string name="update_close">Close</string>
     <string name="update_hide">Hide</string>
+    <string name="update_open_installer">Install</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_cancelled">the install was cancelled</string>
     <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="send">Send</string>
     <string name="no_thanks">No, thanks</string>

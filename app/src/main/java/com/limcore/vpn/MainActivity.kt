@@ -15,6 +15,7 @@ import android.app.UiModeManager
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.KeyEvent
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -185,6 +186,21 @@ class MainActivity : ComponentActivity() {
         app.updater.checkOnOpen()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // An update's install confirmation that couldn't open while the app was minimized.
+        app.updater.onResume(this)
+    }
+
+    override fun onPause() {
+        app.updater.onPause()
+        super.onPause()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyUp(keyCode, event)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleDeepLink(intent)
@@ -208,7 +224,14 @@ class MainActivity : ComponentActivity() {
         val updateState by app.updater.state.collectAsStateWithLifecycle()
         val updateHidden by app.updater.hidden.collectAsStateWithLifecycle()
         if (!(updateHidden && updateState is UpdateState.Downloading)) {
-            UpdateDialog(state = updateState, onRetry = app.updater::install, onClose = app.updater::dismiss, onHide = app.updater::hide)
+            UpdateDialog(
+                state = updateState,
+                onRetry = app.updater::install,
+                onClose = app.updater::dismiss,
+                onHide = app.updater::hide,
+                onReopen = { app.updater.reopenInstaller(this@MainActivity) },
+                onCancel = app.updater::cancelInstall,
+            )
         }
         // A wrong system clock (subscription servers' Date header): once per run, as Happ warns.
         val clockSkew by app.clockSkewMinutes.collectAsStateWithLifecycle()
@@ -517,6 +540,8 @@ class MainActivity : ComponentActivity() {
         val justUpdated by viewModel.justUpdated.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
         val pingResult by app.settings.pingResult.state.collectAsStateWithLifecycle()
+        val swipeRight by app.settings.swipeRight.state.collectAsStateWithLifecycle()
+        val swipeLeft by app.settings.swipeLeft.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
         var dialog by rememberSaveable { mutableStateOf<Dialog?>(null) }
         var groupToDelete by remember { mutableStateOf<ServerGroup?>(null) }
@@ -570,6 +595,8 @@ class MainActivity : ComponentActivity() {
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
             pingAsIcon = pingResult == PingResult.ICON,
+            swipeRight = swipeRight,
+            swipeLeft = swipeLeft,
             collapsible = subscriptionsCollapse,
             collapsed = collapsed,
             refreshing = refreshing,
@@ -913,3 +940,10 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
 /** How often an open app looks for a new version, as the Windows app does. */
 private const val UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000L
 private const val PROMO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+
+/**
+ * The call and camera keys nothing handles go to the system's fallback handler, which on Android 12
+ * broadcasts CLOSE_SYSTEM_DIALOGS from the app and crashes it with a SecurityException (seen with a
+ * keyboard/emulator CALL key). A VPN app has no use for them: handled here, they never get there.
+ */
+fun isCallKey(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_CALL || keyCode == KeyEvent.KEYCODE_CAMERA

@@ -15,6 +15,10 @@ class WidgetServerActivity : Activity() {
         super.attachBaseContext(newBase.withAppLanguage())
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyUp(keyCode, event)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val data = app.repository.data.value

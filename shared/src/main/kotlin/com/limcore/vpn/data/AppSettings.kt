@@ -67,6 +67,9 @@ enum class ErrorReports { ASK, ALWAYS, NEVER }
 /** Show delays as numbers or as a colored mark only. */
 enum class PingResult { TIME, ICON }
 
+/** What a swipe on a server does (Settings → Interface → Gestures). */
+enum class SwipeAction { PING, DELETE, EDIT, MENU, NONE }
+
 /** Xray "fragment" of the TLS ClientHello (and optional UDP noise) against DPI. */
 data class FragmentSettings(
     val enabled: Boolean = false,
@@ -167,6 +170,10 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** Android 16 Live Updates: the connection notification is promoted to the status bar chip. */
     val liveUpdates = boolPref("live_updates", false)
+
+    /** Swipes on a server row; Happ's defaults: right measures the delay, left deletes. */
+    val swipeRight = enumPref("swipe_right", SwipeAction.PING)
+    val swipeLeft = enumPref("swipe_left", SwipeAction.DELETE)
 
     /**
      * Xray log level written to the Logs screen (one of [LOG_LEVELS]). Warning by default:

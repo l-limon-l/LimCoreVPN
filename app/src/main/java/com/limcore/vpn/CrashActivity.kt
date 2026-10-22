@@ -27,6 +27,10 @@ import kotlin.system.exitProcess
  */
 class CrashActivity : Activity() {
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = isCallKey(keyCode) || super.onKeyUp(keyCode, event)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val report = intent.getStringExtra(EXTRA_REPORT) ?: CrashReporter.file(this).takeIf { it.exists() }?.readText().orEmpty()

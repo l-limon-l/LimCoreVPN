@@ -26,7 +26,8 @@ import com.limcore.vpn.data.UpdateState
 /**
  * A new version installing by itself: its notes and the download progress; the system asks to
  * confirm the install. The download can be hidden (a slow connection) and goes on, shown in
- * About. Only a failed or cancelled install can be retried or closed.
+ * About. While the system confirmation waits it can be opened again or given up; a failed or
+ * cancelled install can be retried or closed.
  */
 @Composable
 fun UpdateDialog(
@@ -34,6 +35,8 @@ fun UpdateDialog(
     onRetry: (UpdateManifest, UpdateApk) -> Unit,
     onClose: () -> Unit,
     onHide: () -> Unit,
+    onReopen: () -> Unit = {},
+    onCancel: () -> Unit = {},
 ) {
     val (manifest, apk) = when (state) {
         is UpdateState.Downloading -> state.manifest to state.apk
@@ -89,11 +92,18 @@ fun UpdateDialog(
             }
         },
         confirmButton = {
+            // The system confirmation may have been minimized or swiped away: open it again.
+            if (state is UpdateState.Installing) {
+                TextButton(onClick = onReopen) { Text(stringResource(R.string.update_open_installer)) }
+            }
             if (!busy) {
                 TextButton(onClick = { onRetry(manifest, apk) }) { Text(stringResource(R.string.update_retry)) }
             }
         },
         dismissButton = {
+            if (state is UpdateState.Installing) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.update_cancel)) }
+            }
             if (state is UpdateState.Downloading) {
                 TextButton(onClick = onHide) { Text(stringResource(R.string.update_hide)) }
             }

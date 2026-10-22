@@ -45,6 +45,8 @@ import com.limcore.vpn.R
 import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.ui.InputDialog
 import androidx.compose.ui.platform.LocalUriHandler
+import com.limcore.vpn.data.SwipeAction
+import com.limcore.vpn.ui.swipeActionLabel
 import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.data.AppUpdater
 import androidx.compose.material3.AlertDialog
@@ -89,6 +91,8 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
     val liveUpdates by settings.liveUpdates.state.collectAsStateWithLifecycle()
+    val swipeRight by settings.swipeRight.state.collectAsStateWithLifecycle()
+    val swipeLeft by settings.swipeLeft.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.interface_settings), onBack) {
         SectionTitle(stringResource(R.string.interface_settings))
         SettingsGroup {
@@ -116,6 +120,25 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                 settings.liveUpdates.set(it)
             }
         }
+
+        SectionTitle(stringResource(R.string.gestures))
+        SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.swipe_right),
+                options = SwipeAction.entries,
+                selected = swipeRight,
+                label = { stringResource(swipeActionLabel(it)) },
+                onSelect = { settings.swipeRight.set(it) },
+            )
+            ChoiceRow(
+                title = stringResource(R.string.swipe_left),
+                options = SwipeAction.entries,
+                selected = swipeLeft,
+                label = { stringResource(swipeActionLabel(it)) },
+                onSelect = { settings.swipeLeft.set(it) },
+            )
+        }
+        HintText(stringResource(R.string.gestures_hint))
     }
 }
 

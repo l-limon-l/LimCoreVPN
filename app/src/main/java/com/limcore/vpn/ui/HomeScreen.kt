@@ -97,6 +97,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -115,6 +116,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
+import com.limcore.vpn.data.SwipeAction
 import com.limcore.vpn.data.ConfigGroup
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.PromoCard
@@ -173,6 +175,9 @@ class HomeActions(
 /** Settings → Ping → result shown as a colored mark only. */
 private val LocalPingAsIcon = staticCompositionLocalOf { false }
 
+/** Settings → Interface → what swiping a server right and left does. */
+private val LocalSwipes = staticCompositionLocalOf { SwipeAction.PING to SwipeAction.DELETE }
+
 /**
  * Home screen laid out like Happ: settings and add buttons on top, the power button
  * pinned under them, and only the subscription list scrolls below.
@@ -186,6 +191,9 @@ fun HomeScreen(
     selected: Profile?,
     pings: Map<String, Long?>,
     pingAsIcon: Boolean,
+    /** Settings → Interface → gestures: right and left swipes on a server. */
+    swipeRight: SwipeAction = SwipeAction.PING,
+    swipeLeft: SwipeAction = SwipeAction.DELETE,
     /** Settings → Subscriptions → Collapsing subscriptions. */
     collapsible: Boolean,
     collapsed: Set<String>,
@@ -238,7 +246,7 @@ fun HomeScreen(
                 PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
             }
             val listState = rememberLazyListState()
-            CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon) {
+            CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon, LocalSwipes provides (swipeRight to swipeLeft)) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -664,17 +672,27 @@ private fun GroupCard(
             Column(Modifier.padding(top = 6.dp)) {
                 group.profiles.forEachIndexed { index, profile ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
+                    val onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) })
+                    val onMenu = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) })
+                    val (swipeRight, swipeLeft) = LocalSwipes.current
+                    fun swipe(action: SwipeAction): (() -> Unit)? = when (action) {
+                        SwipeAction.PING -> ({ actions.onPingProfile(profile) })
+                        SwipeAction.DELETE -> ({ actions.onDeleteProfile(profile) })
+                        SwipeAction.EDIT -> onEdit
+                        SwipeAction.MENU -> onMenu
+                        SwipeAction.NONE -> null
+                    }
                     SwipeActions(
-                        onPing = { actions.onPingProfile(profile) },
-                        onDelete = { actions.onDeleteProfile(profile) },
+                        right = swipe(swipeRight)?.let { swipeRight to it },
+                        left = swipe(swipeLeft)?.let { swipeLeft to it },
                     ) {
                         ServerRow(
                             profile = profile,
                             selected = profile.id == selectedId,
                             ping = pings[profile.id],
                             pingRequested = pings.containsKey(profile.id),
-                            onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) }),
-                            onLongClick = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) }),
+                            onEdit = onEdit,
+                            onLongClick = onMenu,
                             onClick = { actions.onSelect(profile) },
                         )
                     }
@@ -837,40 +855,56 @@ private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
 }
 
 /**
- * Happ's swipes on a server: drag it right past the threshold and let go to measure its
- * delay, drag it left to delete it. The row springs back either way; a tick marks the
- * moment the action is armed.
+ * Happ's swipes on a server: drag it right or left past the threshold and let go to run the
+ * action set for that side in Settings → Interface (by default right measures its delay, left
+ * deletes it). A side without an action doesn't move. The row springs back either way; a tick
+ * marks the moment the action is armed.
  */
 @Composable
-private fun SwipeActions(onPing: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeActions(
+    right: Pair<SwipeAction, () -> Unit>?,
+    left: Pair<SwipeAction, () -> Unit>?,
+    content: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
     val threshold = with(density) { 88.dp.toPx() }
     val haptics = LocalHapticFeedback.current
     var offset by remember { mutableFloatStateOf(0f) }
     var armed by remember { mutableStateOf(false) }
     val ping = LocalPingColors.current
+    val colors = MaterialTheme.colorScheme
+    val currentRight by rememberUpdatedState(right)
+    val currentLeft by rememberUpdatedState(left)
     val dragState = rememberDraggableState { delta ->
         // Follows the finger 1:1 up to the threshold, then with resistance.
         val next = offset + if (abs(offset) > threshold) delta * 0.35f else delta
-        offset = next.coerceIn(-threshold * 1.6f, threshold * 1.6f)
-        val nowArmed = abs(offset) >= threshold
+        val max = if (currentRight != null) threshold * 1.6f else 0f
+        val min = if (currentLeft != null) -threshold * 1.6f else 0f
+        offset = next.coerceIn(min, max)
+        val nowArmed = offset != 0f && abs(offset) >= threshold
         if (nowArmed && !armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         armed = nowArmed
     }
     Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        if (offset != 0f) {
-            val toPing = offset > 0
-            val color = if (toPing) ping.good else ping.bad
+        val side = if (offset > 0) right else if (offset < 0) left else null
+        if (side != null) {
+            val action = side.first
+            val color = when (action) {
+                SwipeAction.PING -> ping.good
+                SwipeAction.DELETE -> ping.bad
+                else -> colors.primary
+            }
+            val tint = if (action == SwipeAction.PING || action == SwipeAction.DELETE) Color.White else colors.onPrimary
             Box(
                 Modifier
                     .matchParentSize()
                     .background(color.copy(alpha = if (armed) 1f else 0.55f)),
-                contentAlignment = if (toPing) Alignment.CenterStart else Alignment.CenterEnd,
+                contentAlignment = if (offset > 0) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 Icon(
-                    if (toPing) LucideIcons.Gauge else LucideIcons.Trash,
-                    stringResource(if (toPing) R.string.test_ping else R.string.delete),
-                    tint = Color.White,
+                    swipeIcon(action),
+                    stringResource(swipeActionLabel(action)),
+                    tint = tint,
                     modifier = Modifier
                         .padding(horizontal = 28.dp)
                         .size(24.dp)
@@ -883,11 +917,12 @@ private fun SwipeActions(onPing: () -> Unit, onDelete: () -> Unit, content: @Com
                 .offset { IntOffset(offset.roundToInt(), 0) }
                 .draggable(
                     orientation = Orientation.Horizontal,
+                    enabled = right != null || left != null,
                     state = dragState,
                     onDragStopped = {
                         val action = when {
-                            offset >= threshold -> onPing
-                            offset <= -threshold -> onDelete
+                            offset >= threshold -> currentRight?.second
+                            offset <= -threshold -> currentLeft?.second
                             else -> null
                         }
                         armed = false
@@ -897,6 +932,23 @@ private fun SwipeActions(onPing: () -> Unit, onDelete: () -> Unit, content: @Com
                 ),
         ) { content() }
     }
+}
+
+private fun swipeIcon(action: SwipeAction) = when (action) {
+    SwipeAction.PING -> LucideIcons.Gauge
+    SwipeAction.DELETE -> LucideIcons.Trash
+    SwipeAction.EDIT -> LucideIcons.Pencil
+    SwipeAction.MENU -> LucideIcons.MoreVertical
+    SwipeAction.NONE -> LucideIcons.X
+}
+
+/** The name of a swipe action, in the gesture settings too. */
+fun swipeActionLabel(action: SwipeAction) = when (action) {
+    SwipeAction.PING -> R.string.test_ping
+    SwipeAction.DELETE -> R.string.delete
+    SwipeAction.EDIT -> R.string.swipe_edit
+    SwipeAction.MENU -> R.string.swipe_menu
+    SwipeAction.NONE -> R.string.swipe_none
 }
 
 @Composable
