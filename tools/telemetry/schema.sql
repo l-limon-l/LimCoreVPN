@@ -86,3 +86,16 @@ CREATE TABLE IF NOT EXISTS logs (
   body TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS logs_install ON logs (id, at);
+
+-- Pieces of a logs upload (POST /v1/logs/part) until all of them have arrived.
+CREATE TABLE IF NOT EXISTS log_parts (
+  upload TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  id TEXT NOT NULL,
+  note TEXT,
+  data TEXT NOT NULL,
+  PRIMARY KEY (upload, n)
+);
+CREATE INDEX IF NOT EXISTS log_parts_at ON log_parts (at);

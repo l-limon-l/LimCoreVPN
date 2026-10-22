@@ -17,7 +17,10 @@ import { renderIssue, renderLogs, renderOverview } from "./dashboard.js";
 
 import { PLATFORMS } from "./platforms.js";
 const KINDS = ["crash", "error"];
-const LIMITS = { ping: 4_000, event: 200_000, logs: 1_500_000 };
+const LIMITS = { ping: 4_000, event: 200_000, logs: 1_500_000, part: 16_000 };
+// Logs also come in parts (POST /v1/logs/part): some Russian networks cut a connection to Cloudflare
+// after 16-20 KB, so the apps send zlib-compressed logs in pieces of ~9 KB, one connection each.
+const MAX_PARTS = 40;
 const EVENTS_PER_DAY = 30;
 const LOGS_PER_DAY = 5;
 const RETENTION_DAYS = { events: 90, logs: 30, active: 400, errors: 180 };
@@ -51,6 +54,7 @@ async function route(request, env, ctx) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "POST" && path === "/v1/ping") return ping(await body(request, LIMITS.ping), request, env);
   if (request.method === "POST" && path === "/v1/event") return event(await body(request, LIMITS.event), request, env, ctx);
+  if (request.method === "POST" && path === "/v1/logs/part") return logsPart(await body(request, LIMITS.part), request, env, ctx);
   if (request.method === "POST" && path === "/v1/logs") return logs(await body(request, LIMITS.logs), request, env, ctx);
   if (path.startsWith("/v1/")) throw new HttpError(404, "not found");
 
@@ -262,6 +266,10 @@ async function logs(data, request, env, ctx) {
   const text = scrub(str(data.logs, LIMITS.logs));
   if (!text) throw new HttpError(400, "no logs");
   const note = scrub(str(data.note, 2_000));
+  return storeLogs(c, text, note, request, env, ctx);
+}
+
+async function storeLogs(c, text, note, request, env, ctx) {
   const at = now();
   if ((await sentToday(env, "logs", c.id, at)) >= LOGS_PER_DAY) throw new HttpError(429, "too many logs today");
   await touch(env, c, at);
@@ -278,6 +286,63 @@ async function logs(data, request, env, ctx) {
   if (!code) throw new HttpError(500, "no free code");
   ctx.waitUntil(notify(env, `Logs ${code} from ${c.platform} ${c.version} (${c.os})${note ? `\n${note}` : ""}\n${dashboardUrl(request, env, `/logs/${code}`)}`));
   return Response.json({ code });
+}
+
+/** One piece of zlib-compressed logs (base64); the last piece to arrive completes the upload. */
+async function logsPart(data, request, env, ctx) {
+  const c = common(data, request);
+  const upload = str(data.upload, 64).toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(upload)) throw new HttpError(400, "bad upload");
+  const n = data.n;
+  const total = data.total;
+  if (!Number.isInteger(n) || !Number.isInteger(total) || total < 1 || total > MAX_PARTS || n < 0 || n >= total) {
+    throw new HttpError(400, "bad part");
+  }
+  const chunk = str(data.data, LIMITS.part);
+  if (!chunk || !/^[A-Za-z0-9+/]+={0,2}$/.test(chunk)) throw new HttpError(400, "bad data");
+  const note = scrub(str(data.note, 2_000));
+  const at = now();
+  if ((await sentToday(env, "logs", c.id, at)) >= LOGS_PER_DAY) throw new HttpError(429, "too many logs today");
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO log_parts (upload, n, total, at, id, note, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).bind(upload, n, total, at, c.id, note, chunk).run();
+  const { results } = await env.DB.prepare("SELECT n, total, note, data FROM log_parts WHERE upload = ? AND id = ? ORDER BY n")
+    .bind(upload, c.id).all();
+  if (results.length !== total || results.some((row, i) => row.n !== i || row.total !== total)) {
+    return Response.json({ received: results.length, total });
+  }
+  // Whoever deletes the pieces assembles the upload; a concurrent last piece finds nothing left.
+  const removed = await env.DB.prepare("DELETE FROM log_parts WHERE upload = ? AND id = ?").bind(upload, c.id).run();
+  if (removed.meta.changes < total) return Response.json({ received: total, total });
+  let text;
+  try {
+    text = scrub(await inflate(results.map((row) => row.data)));
+  } catch {
+    throw new HttpError(400, "bad logs");
+  }
+  if (!text) throw new HttpError(400, "no logs");
+  return storeLogs(c, text, results[0].note || "", request, env, ctx);
+}
+
+/** base64 pieces -> one zlib stream -> text, refusing more than LIMITS.logs of output. */
+async function inflate(pieces) {
+  // Each piece is decoded on its own, so the apps may cut anywhere (padding inside a piece is fine).
+  const bytes = Uint8Array.from(pieces.flatMap((piece) => [...atob(piece)].map((ch) => ch.charCodeAt(0))));
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > LIMITS.logs * 4) {
+      await reader.cancel();
+      throw new Error("too large");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return (text + decoder.decode()).slice(-LIMITS.logs);
 }
 
 function dashboardUrl(request, env, path) {
@@ -305,6 +370,7 @@ export async function cleanUp(env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM events WHERE at < ?").bind(daysAgo(RETENTION_DAYS.events)),
     env.DB.prepare("DELETE FROM logs WHERE at < ?").bind(daysAgo(RETENTION_DAYS.logs)),
+    env.DB.prepare("DELETE FROM log_parts WHERE at < ?").bind(daysAgo(1)),
     env.DB.prepare("DELETE FROM active WHERE day < ?").bind(daysAgo(RETENTION_DAYS.active).slice(0, 10)),
     env.DB.prepare("DELETE FROM error_counts WHERE day < ?").bind(daysAgo(RETENTION_DAYS.errors).slice(0, 10)),
     env.DB.prepare("DELETE FROM issues WHERE last_seen < ? AND fingerprint NOT IN (SELECT fingerprint FROM events)").bind(daysAgo(RETENTION_DAYS.events)),

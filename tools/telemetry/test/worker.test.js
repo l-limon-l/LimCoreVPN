@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import worker, { cleanUp, fingerprint, frames, normalizeCode } from "../src/index.js";
 
@@ -194,4 +195,66 @@ test("old data is removed", async () => {
   await cleanUp(env);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM logs").get().n, 0);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM active").get().n, 0);
+});
+
+/** What the apps send: zlib, cut in pieces, base64 each. */
+function parts(text, size = 40) {
+  const bytes = deflateSync(Buffer.from(text, "utf8"));
+  const out = [];
+  for (let i = 0; i < bytes.length; i += size) out.push(bytes.subarray(i, i + size).toString("base64"));
+  return out;
+}
+const UPLOAD = "f".repeat(32);
+const piece = (data, n, total, extra = {}) => ({ ...base, upload: UPLOAD, n, total, data, ...extra });
+
+test("logs in parts are put together when the last piece arrives", async () => {
+  const { call, sent, env } = setup();
+  const text = Array.from({ length: 200 }, (_, i) => `line ${i}: connect to sub.example.com failed`).join("\n");
+  const chunks = parts(text);
+  assert.ok(chunks.length > 3);
+  for (let n = 0; n < chunks.length - 1; n++) {
+    const response = await call("v1/logs/part", piece(chunks[n], n, chunks.length, n === 0 ? { note: "частями" } : {}));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).code, undefined);
+  }
+  assert.equal(sent.length, 0);
+  const last = await call("v1/logs/part", piece(chunks.at(-1), chunks.length - 1, chunks.length));
+  const { code } = await last.json();
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.match(sent[0].body.text, new RegExp(code));
+  assert.match(sent[0].body.text, /частями/);
+  const raw = await call(`logs/${code}?raw=1`, undefined, auth);
+  assert.equal(await raw.text(), text.replaceAll("sub.example.com", "<host>"));
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM log_parts").get().n, 0);
+});
+
+test("parts may come in any order and be sent twice", async () => {
+  const { call } = setup();
+  const chunks = parts("x ".repeat(300));
+  const order = chunks.map((_, i) => i).reverse();
+  let code;
+  for (const n of [order[0], order[0], ...order.slice(1)]) {
+    const answer = await (await call("v1/logs/part", piece(chunks[n], n, chunks.length))).json();
+    if (answer.code) code = answer.code;
+  }
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+});
+
+test("broken parts are refused", async () => {
+  const { call, env } = setup();
+  const [only] = parts("hello");
+  assert.equal((await call("v1/logs/part", piece(only, 0, 1, { upload: "short" }))).status, 400);
+  assert.equal((await call("v1/logs/part", piece(only, 1, 1))).status, 400);
+  assert.equal((await call("v1/logs/part", piece(only, 0, 999))).status, 400);
+  assert.equal((await call("v1/logs/part", piece("not base64!", 0, 1))).status, 400);
+  assert.equal((await call("v1/logs/part", piece(Buffer.from("not zlib").toString("base64"), 0, 1))).status, 400);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM logs").get().n, 0);
+});
+
+test("a compression bomb is refused", async () => {
+  const { call, env } = setup();
+  const bomb = deflateSync(Buffer.alloc(8_000_000)).toString("base64");
+  assert.ok(bomb.length < 16_000);
+  assert.equal((await call("v1/logs/part", piece(bomb, 0, 1))).status, 400);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM logs").get().n, 0);
 });
