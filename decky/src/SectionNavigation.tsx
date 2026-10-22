@@ -32,13 +32,18 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
         ?? host.querySelector<HTMLElement>(":scope > div > div:first-child");
       const scroll = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabContentsScroll}`);
       if (!header || !scroll) return;
-      const overlap = header.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top;
+      // Never more than the header itself: mid-transition the panel can sit far off its place,
+      // and a larger mask blanked the whole tab.
+      const headerBox = header.getBoundingClientRect();
+      const overlap = Math.min(headerBox.height, headerBox.bottom - scroll.getBoundingClientRect().top);
       host.style.setProperty("--limcore-header-bottom", `${Math.max(0, Math.round(overlap))}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(host);
-    return () => observer.disconnect();
+    // Once more after Steam has placed the new tab.
+    const later = setTimeout(measure, 350);
+    return () => { observer.disconnect(); clearTimeout(later); };
   }, [selected]);
   const handleFocusCapture = (event: FocusEvent<HTMLDivElement>) => {
     setContentFocused(!(event.target as HTMLElement).closest('[role="tab"]'));

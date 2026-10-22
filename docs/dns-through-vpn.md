@@ -1,7 +1,9 @@
 # DNS через VPN
 
-Настройка `dns_through_vpn` включена по умолчанию в Android, Compose Desktop,
-Qt Windows/Linux и OpenWrt. Выключение возвращает исходные настройки DNS
+Настройка `dns_through_vpn` есть в Android, Compose Desktop, Qt Windows/Linux и
+OpenWrt и с Android 2.3.1 / Linux 2.6.10 / OpenWrt 2.3.4 по умолчанию выключена
+(в Android 2.3.0 и Linux 2.6.9 была включена; Qt-клиент выключает её один раз,
+`dns_through_vpn_off_v1`, на OpenWrt включена только при `'1'`). Выключение возвращает исходные настройки DNS
 подписки/профиля. Исходные подписки и пользовательские JSON не перезаписываются.
 FakeDNS для этой защиты не требуется и автоматически не включается.
 

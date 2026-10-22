@@ -1,1 +1,1 @@
-- DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in "Advanced settings".
+- DNS through VPN: DNS queries can travel inside the tunnel and not be intercepted on the way. Off by default, turned on in "Advanced settings".

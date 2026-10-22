@@ -372,7 +372,7 @@ const SettingsView = view.extend({
 
 		o = s.taboption('dns_main', form.Flag, 'dns_through_vpn', _('DNS through VPN'),
 			_('Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS.'));
-		o.default = '1';
+		o.default = '0';
 		o.rmempty = false;
 
 		o = s.taboption('dns_main', form.Value, 'dns_server', _('DNS server'),

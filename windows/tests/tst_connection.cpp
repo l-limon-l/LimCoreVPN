@@ -1,6 +1,7 @@
 // Ipv4RoutesTest, TrafficStatsTest, the ServerResolver part of VpnTweaksTest and the desktop
 // app's DesktopConfigTest of the Kotlin apps: the configs the Windows app hands to the core.
 #include "core/ConnectionManager.h"
+#include "data/Settings.h"
 #include "data/ProviderHeaders.h"
 #include "parser/ShareLinkParser.h"
 #include "system/SystemProxy.h"
@@ -235,9 +236,27 @@ private slots:
         QVERIFY(!obj(tun[QStringLiteral("settings")]).contains(QStringLiteral("dns")));
     }
 
+    void dnsThroughVpnFromVersion269IsTurnedOffOnce()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("settings.json"));
+        auto write = [&](const QByteArray &json) {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(json);
+        };
+        write(R"({"dns_through_vpn":true,"sniffing":true})");
+        QVERIFY(!Settings(file).flag(QStringLiteral("dns_through_vpn")));
+        // Turned on again afterwards: it stays on.
+        Settings(file).set(QStringLiteral("dns_through_vpn"), true);
+        QVERIFY(Settings(file).flag(QStringLiteral("dns_through_vpn")));
+    }
+
     void protectedDnsOverridesDisabledAdapterDnsAndExcludedRoute()
     {
         Setup setup;
+        QVERIFY(!setup.settings->flag(QStringLiteral("dns_through_vpn")));  // off unless turned on
+        setup.settings->set(QStringLiteral("dns_through_vpn"), true);
         setup.settings->set(QStringLiteral("desktop_tun_dns"), false);
         setup.settings->set(QStringLiteral("excluded_routes"), QStringLiteral("1.0.0.0/8"));
         const auto config = setup.build(TunnelMode::Tun);

@@ -151,8 +151,8 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val localDns = boolPref("local_dns", false)
     val localDnsPort = intPref("local_dns_port", 10853)
 
-    /** Override subscription DNS at runtime; never fall back to a direct resolver. */
-    val dnsThroughVpn = boolPref("dns_through_vpn", true)
+    /** Override subscription DNS at runtime; never fall back to a direct resolver. Off unless turned on. */
+    val dnsThroughVpn = boolPref("dns_through_vpn", false)
 
     /** The VPN interface announces the first DNS server of a JSON config instead of [vpnDns]. */
     val dnsFromJson = boolPref("dns_from_json", false)

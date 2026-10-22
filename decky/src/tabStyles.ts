@@ -38,12 +38,35 @@ export const tabStyles = `
     flex-wrap: nowrap;
     justify-content: center;
   }
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabsRowScroll} {
+    overflow: hidden !important;
+    scroll-behavior: auto !important;
+  }
+  /* Steam cross-fades and slides the old and new tab: in the narrow menu both showed at once
+     (doubled titles and numbers) or neither did (an empty panel). The new tab just appears. */
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.ContentTransition},
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.ContentTransition} > *,
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.Enter},
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.EnterActive} {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.Exit},
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.ExitActive} {
+    display: none !important;
+  }
   .limcore-native-tabs [role="tab"] {
     flex: 0 1 auto;
     min-width: 0;
     box-sizing: border-box;
-    padding-left: 6px !important;
-    padding-right: 6px !important;
+    /* Four tabs and the L1/R1 glyphs must fit 300px: an overflowing row scrolled sideways on
+       every switch, pushing L1 and the first icon out of view. */
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
     display: flex !important;
     align-items: center;
     justify-content: center;
@@ -60,9 +83,9 @@ export const tabStyles = `
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    min-width: 30px;
+    min-width: 28px;
     min-height: 28px;
-    padding: 5px 6px;
+    padding: 5px 5px;
     line-height: 0;
     vertical-align: middle;
   }

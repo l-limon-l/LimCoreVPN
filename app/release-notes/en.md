@@ -1,4 +1,1 @@
-- DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in "VPN settings".
-- Server list gestures can be set: what swiping right and left does (ping, delete, edit, menu or nothing) — in Settings → Interface settings → Gestures.
-- Fixed: minimizing the app during an update no longer leaves it stuck at "Waiting for the installer" — the install continues when you come back, and the update window has "Install" and "Cancel" buttons.
-- Fixed: a crash when the call key was pressed on a keyboard or emulator.
+- "DNS through VPN" is now off by default, so nothing changes for those who don't need it. Turn it on in "VPN settings".

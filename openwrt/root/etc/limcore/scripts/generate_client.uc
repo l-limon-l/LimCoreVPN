@@ -2470,7 +2470,7 @@ if (main_node === 'urltest' && !config.experimental.cache_file)
 	config.experimental.cache_file = { enabled: true, path: RUN_DIR + '/cache.db' };
 /* Experimental end */
 
-protect_dns(config, uci.get(uciconfig, ucimain, 'dns_through_vpn') !== '0',
+protect_dns(config, uci.get(uciconfig, ucimain, 'dns_through_vpn') === '1',
 	!isEmpty(main_node) ? 'main-out' : config.route.final,
 	main_node === 'byedpi-out' || main_node === 'zapret-out');
 

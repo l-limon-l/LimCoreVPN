@@ -64,7 +64,9 @@ QVariantMap defaults()
         {QStringLiteral("desktop_tun_stack"), QStringLiteral("SYSTEM")},
         {QStringLiteral("local_dns"), false},
         {QStringLiteral("local_dns_port"), 10853},
-        {QStringLiteral("dns_through_vpn"), true},
+        {QStringLiteral("dns_through_vpn"), false},
+        // 2.6.9 shipped DNS through VPN on and saved it with every setting: turned off once.
+        {QStringLiteral("dns_through_vpn_off_v1"), false},
         {QStringLiteral("dns_from_json"), false},
         {QStringLiteral("sniffing"), true},
         {QStringLiteral("torrent_bypass"), true},
@@ -178,6 +180,11 @@ Settings::Settings(const QString &file, QObject *parent)
     QFile f(file);
     if (f.open(QIODevice::ReadOnly)) stored = QJsonDocument::fromJson(f.readAll()).object();
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) insert(it.key(), fromJson(stored.value(it.key()), it.value()));
+    if (!value(QStringLiteral("dns_through_vpn_off_v1")).toBool()) {
+        insert(QStringLiteral("dns_through_vpn"), false);
+        insert(QStringLiteral("dns_through_vpn_off_v1"), true);
+        if (!stored.isEmpty()) save();
+    }
 }
 
 void Settings::set(const QString &key, const QVariant &v)
