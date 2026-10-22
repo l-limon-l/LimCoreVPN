@@ -56,8 +56,8 @@ export function FeedbackPanel({ state, busy, run }: { state: State; busy: boolea
     </PanelSection>
     <PanelSection title={tr(state, "Статистика", "Statistics")}>
       <PanelSectionRow><ToggleField label={tr(state, "Анонимная статистика", "Anonymous statistics")}
-        description={tr(state, "Раз в день: случайный ID установки, версии и число неудачных подключений.",
-          "Once a day: a random install ID, versions and the number of failed connections.")}
+        description={tr(state, "Раз в день: случайный ID установки, версии, страна (по часовому поясу) и число неудачных подключений.",
+          "Once a day: a random install ID, versions, the country (from the time zone) and the number of failed connections.")}
         checked={telemetry.usage} disabled={disabled} onChange={(on) => run(() => setTelemetry(on, ""))} /></PanelSectionRow>
       <PanelSectionRow><DropdownItem label={tr(state, "Отчёты об ошибках", "Error reports")} layout="below" childrenContainerWidth="max"
         selectedOption={telemetry.errors} disabled={disabled} rgOptions={reports}

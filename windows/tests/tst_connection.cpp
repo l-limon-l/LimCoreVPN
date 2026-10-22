@@ -483,6 +483,10 @@ private slots:
         QCOMPARE(settings.text(QStringLiteral("desktop_tun_stack")), QStringLiteral("GVISOR"));
         ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-type"), QStringLiteral("default")}});
         QCOMPARE(settings.text(QStringLiteral("desktop_tun_provider")), QStringLiteral("XRAY"));
+        // How a delay shows is the user's choice: a provider's ping-result no longer resets it.
+        settings.set(QStringLiteral("ping_result"), QStringLiteral("ICON"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("ping-result"), QStringLiteral("time")}});
+        QCOMPARE(settings.text(QStringLiteral("ping_result")), QStringLiteral("ICON"));
     }
 
     void systemProxyBypassList()

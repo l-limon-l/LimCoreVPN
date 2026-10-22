@@ -43,6 +43,11 @@ public:
     struct ClientInfo {
         /** windows, linux or decky (the plugin's headless LimCore). */
         QString platform, version, os, arch, lang, device;
+        /**
+         * The IANA time zone ("Europe/Moscow"); empty: the system's. The server reads the user's
+         * country from it, as the request's own address is often the VPN server's.
+         */
+        QString timeZone;
     };
     /** Posts JSON; [done] gets the status (0 when it didn't get through) and the answer. */
     using Transport = std::function<void(const QString &url, const QByteArray &json, std::function<void(int status, const QByteArray &answer)> done)>;

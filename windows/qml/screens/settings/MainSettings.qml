@@ -172,8 +172,8 @@ Page {
             shown: App.telemetryEnabled
             SwitchRow {
                 title: Theme.tr("Анонимная статистика", "Anonymous statistics")
-                subtitle: Theme.tr("Раз в день: случайный ID установки, версии приложения и системы и сколько подключений не удалось, без адресов и имён",
-                                   "Once a day: a random install id, app and system versions, and how many connections failed, without addresses or names")
+                subtitle: Theme.tr("Раз в день: случайный ID установки, версии приложения и системы, страна (по часовому поясу) и сколько подключений не удалось, без адресов и имён",
+                                   "Once a day: a random install id, app and system versions, the country (from the time zone), and how many connections failed, without addresses or names")
                 checked: page.s.telemetry_usage
                 onToggled: (v) => page.set("telemetry_usage", v)
             }

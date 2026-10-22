@@ -3879,5 +3879,5 @@ msgstr ""
 msgid "Anonymous statistics"
 msgstr ""
 
-msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions."
+msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture, the routing mode and the time zone (for the country). No addresses, nodes or subscriptions."
 msgstr ""

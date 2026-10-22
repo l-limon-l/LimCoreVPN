@@ -2,7 +2,7 @@ package com.limcore.vpn.telemetry
 
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ErrorReports
-import com.limcore.vpn.data.KeyValueStore
+import com.limcore.vpn.data.MemoryStore
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -23,24 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TelemetryTest {
-
-    private class MemoryStore : KeyValueStore {
-        val values = mutableMapOf<String, Any>()
-        override fun getBoolean(key: String, default: Boolean) = values[key] as? Boolean ?: default
-        override fun getInt(key: String, default: Int) = values[key] as? Int ?: default
-        override fun getString(key: String, default: String?) = values[key] as? String ?: default
-        @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(key: String, default: Set<String>?) = values[key] as? Set<String> ?: default
-        override fun edit(block: KeyValueStore.Editor.() -> Unit) {
-            object : KeyValueStore.Editor {
-                override fun putBoolean(key: String, value: Boolean) { values[key] = value }
-                override fun putInt(key: String, value: Int) { values[key] = value }
-                override fun putString(key: String, value: String) { values[key] = value }
-                override fun putStringSet(key: String, value: Set<String>) { values[key] = value }
-                override fun clear() = values.clear()
-            }.block()
-        }
-    }
 
     private class FakeServer : TelemetryTransport {
         val requests = mutableListOf<Pair<String, JsonObject>>()
@@ -65,7 +47,7 @@ class TelemetryTest {
     private var now = Instant.parse("2026-10-20T10:00:00Z")
     private val telemetry = Telemetry(
         settings, server, File(dir, "queue.json"),
-        info = { ClientInfo("android", "2.2.8", "Android 14", "arm64-v8a", "ru", "Pixel 7") },
+        info = { ClientInfo("android", "2.2.8", "Android 14", "arm64-v8a", "ru", "Pixel 7", timeZone = "Europe/Moscow", country = "ru") },
         endpoint = "https://t.example/", clock = { now },
     )
 
@@ -195,6 +177,14 @@ class TelemetryTest {
         assertEquals("K7M2-Q9XA", telemetry.sendLogs("hello", ""))
         server.down = true
         assertEquals("no connection to the server", runCatching { telemetry.sendLogs("hello", "") }.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun requestsSayTheTimeZoneAndTheDevicesCountry() {
+        telemetry.reportCrash("java.lang.Error: boom", userChose = true)
+        val body = server.requests.single().second
+        assertEquals("Europe/Moscow", body.str("tz"))
+        assertEquals("RU", body.str("cc"))
     }
 
     @Test

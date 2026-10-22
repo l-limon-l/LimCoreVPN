@@ -69,14 +69,9 @@ object ProviderHeaders {
             if (affectsTunnel) tunnelChanged = true
         }
 
-        // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
-        settings.pingResult.update(
-            when (text("ping-result")) {
-                "time" -> PingResult.TIME
-                "icon" -> PingResult.ICON
-                else -> null
-            },
-        )
+        // subscriptions-collapse and ping-result are ignored: how subscriptions fold and how a delay
+        // shows (time or icon) are the user's choices, and applying ping-result on every update
+        // undid the user's "Icon".
         settings.pingType.update(
             when (text("ping-type")) {
                 "proxy" -> PingType.PROXY_GET

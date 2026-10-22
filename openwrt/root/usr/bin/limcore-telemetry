@@ -1,8 +1,8 @@
 #!/bin/sh
 # LimCore anonymous usage ping (the apps' daily ping, tools/telemetry in the LimCoreVPN repo).
 # Cron runs it hourly (init.d, #limcore_telemetry); it sends at most once a UTC day: a random
-# install id, the LimCore and OpenWrt versions, the CPU architecture, LuCI's language and the
-# routing mode. Nothing else: no addresses, nodes or subscriptions. Off with
+# install id, the LimCore and OpenWrt versions, the CPU architecture, LuCI's language, the
+# routing mode and the time zone (for the country). Nothing else: no addresses, nodes or subscriptions. Off with
 # `uci set limcore.config.telemetry=0` (or the switch on the status page).
 
 # The deployed worker, the same as Telemetry.ENDPOINT in the apps. Empty: nothing is sent.
@@ -40,8 +40,11 @@ version="$(apk list -I luci-app-limcore 2>/dev/null | head -1 | sed -n 's/^luci-
 os="OpenWrt ${DISTRIB_RELEASE:-?} ${DISTRIB_TARGET:-}"
 lang="$(uci -q get luci.main.lang)"
 mode="$(uci -q get limcore.config.routing_mode)"
+# The IANA zone ("Europe/Moscow"), from which the server reads the country; often unset (UTC),
+# then it falls back to the router's address.
+tz="$(uci -q get system.@system[0].zonename)"
 
-body="{\"id\":\"$id\",\"platform\":\"openwrt\",\"version\":\"$(clean "$version")\",\"os\":\"$(clean "$os")\",\"arch\":\"$(clean "$DISTRIB_ARCH")\",\"lang\":\"$(clean "$lang")\",\"mode\":\"$(clean "$mode")\"}"
+body="{\"id\":\"$id\",\"platform\":\"openwrt\",\"version\":\"$(clean "$version")\",\"os\":\"$(clean "$os")\",\"arch\":\"$(clean "$DISTRIB_ARCH")\",\"lang\":\"$(clean "$lang")\",\"mode\":\"$(clean "$mode")\",\"tz\":\"$(clean "$tz")\"}"
 
 # The worker reads the body as JSON whatever the content type says.
 if wget -q -O /dev/null --timeout=20 --post-data="$body" "${ENDPOINT%/}/v1/ping" 2>/dev/null; then

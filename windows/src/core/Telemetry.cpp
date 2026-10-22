@@ -8,6 +8,7 @@
 #include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QSaveFile>
+#include <QTimeZone>
 #include <QUuid>
 #include <memory>
 
@@ -69,6 +70,8 @@ QJsonObject Telemetry::common(bool withDevice)
         {QStringLiteral("id"), installId()}, {QStringLiteral("platform"), c.platform}, {QStringLiteral("version"), c.version},
         {QStringLiteral("os"), c.os}, {QStringLiteral("arch"), c.arch}, {QStringLiteral("lang"), c.lang},
     };
+    const QString tz = c.timeZone.isEmpty() ? QString::fromUtf8(QTimeZone::systemTimeZoneId()) : c.timeZone;
+    if (!tz.isEmpty()) o.insert(QStringLiteral("tz"), tz);
     if (withDevice && !c.device.isEmpty()) o.insert(QStringLiteral("device"), c.device);
     return o;
 }

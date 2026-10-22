@@ -2,6 +2,7 @@ package com.limcore.vpn.data
 
 import android.content.Context
 import android.os.Build
+import android.telephony.TelephonyManager
 import com.limcore.vpn.BuildConfig
 import com.limcore.vpn.telemetry.ClientInfo
 import com.limcore.vpn.telemetry.Telemetry
@@ -29,6 +30,7 @@ fun AppTelemetry(context: Context, settings: AppSettings) = Telemetry(
             arch = Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
             lang = settings.language.value.tag ?: Locale.getDefault().language,
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
+            country = deviceCountry(context),
         )
     },
 )
@@ -64,3 +66,9 @@ private object AndroidTransport : TelemetryTransport {
         }
     }
 }
+
+/** The SIM's country, else the mobile network's ("" without either): neither depends on the VPN. */
+private fun deviceCountry(context: Context): String = runCatching {
+    val telephony = context.getSystemService(TelephonyManager::class.java) ?: return ""
+    telephony.simCountryIso.orEmpty().ifEmpty { telephony.networkCountryIso.orEmpty() }
+}.getOrDefault("").takeIf { it.length == 2 }.orEmpty()

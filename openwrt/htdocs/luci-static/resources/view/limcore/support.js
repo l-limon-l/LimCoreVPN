@@ -71,7 +71,7 @@ return view.extend({
 
 		/* Saved at once, like auto-update (the cron line goes with it). */
 		let o = s.option(form.Flag, 'telemetry', _('Anonymous statistics'),
-			_('Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture and the routing mode. No addresses, nodes or subscriptions.'));
+			_('Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture, the routing mode and the time zone (for the country). No addresses, nodes or subscriptions.'));
 		o.default = o.enabled;
 		o.rmempty = false;
 		o.onchange = function(ev, section_id, value) {

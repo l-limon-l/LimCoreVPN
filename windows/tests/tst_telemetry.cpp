@@ -57,7 +57,7 @@ private slots:
         m_now = QDateTime(QDate(2026, 10, 20), QTime(10, 0), QTimeZone::UTC);
         m_telemetry = std::make_unique<Telemetry>(*m_settings, queueFile(), [] {
             return Telemetry::ClientInfo{QStringLiteral("windows"), QStringLiteral("2.6.4"), QStringLiteral("Windows 11"),
-                                         QStringLiteral("x86_64"), QStringLiteral("ru"), QStringLiteral("ASUS X")};
+                                         QStringLiteral("x86_64"), QStringLiteral("ru"), QStringLiteral("ASUS X"), QStringLiteral("Europe/Moscow")};
         });
         m_telemetry->setEndpoint(QStringLiteral("https://t.example/"));
         m_telemetry->setClock([this] { return m_now; });
@@ -236,6 +236,15 @@ private slots:
         m_telemetry->reportCrash(QStringLiteral("frame\n").repeated(20'000), QStringLiteral("log line\n").repeated(20'000));
         QCOMPARE(m_requests.size(), 1);
         QVERIFY(QJsonDocument(m_requests[0].body).toJson(QJsonDocument::Compact).size() < 11'500);
+    }
+
+    void requestsSayTheTimeZone()
+    {
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+        m_telemetry->reportCrash(QStringLiteral("boom"), {});
+        QCOMPARE(m_requests.size(), 1);
+        QCOMPARE(m_requests[0].body[QStringLiteral("tz")].toString(), QStringLiteral("Europe/Moscow"));
+        QVERIFY(!m_requests[0].body.contains(QStringLiteral("cc")));
     }
 
     void installIdSurvivesReset()

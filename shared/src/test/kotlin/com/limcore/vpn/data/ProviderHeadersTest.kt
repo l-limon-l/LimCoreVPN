@@ -92,4 +92,12 @@ class ProviderHeadersTest {
         assertNull(soon.copy(expire = (now + 10 * day) / 1000).expiryWarningDays(now))
         assertEquals(0L, soon.copy(expire = (now - day) / 1000).expiryWarningDays(now))
     }
+
+    @Test
+    fun `a provider's ping-result doesn't override the user's choice`() {
+        val settings = AppSettings(MemoryStore())
+        settings.pingResult.set(PingResult.ICON)
+        ProviderHeaders.applyAppSettings(settings, mapOf("ping-result" to "time"))
+        assertEquals(PingResult.ICON, settings.pingResult.value)
+    }
 }

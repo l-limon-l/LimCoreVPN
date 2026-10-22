@@ -132,6 +132,7 @@ export function send_logs(note) {
 		arch: clean(field('DISTRIB_ARCH')),
 		lang: clean(trim(run('uci -q get luci.main.lang'))),
 		device: clean(readfile('/tmp/sysinfo/model')),
+		tz: clean(trim(run('uci -q get system.@system[0].zonename'))),
 	};
 	const raw = '/tmp/limcore-logs.txt';
 	writefile(raw, scrub(collect()));

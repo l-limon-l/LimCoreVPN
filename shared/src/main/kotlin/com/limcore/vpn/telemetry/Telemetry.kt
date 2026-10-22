@@ -31,6 +31,13 @@ data class ClientInfo(
     val arch: String,
     val lang: String,
     val device: String = "",
+    /**
+     * The device's IANA time zone ("Europe/Moscow") and, where the device knows one, its country
+     * (Android: SIM, else mobile network). The server reads the user's country from them: the
+     * request's own address is often the VPN server's.
+     */
+    val timeZone: String = java.util.TimeZone.getDefault().id,
+    val country: String = "",
 )
 
 /** Posts [json] to [url] and returns the status code and the response body; throws when it can't. */
@@ -82,6 +89,8 @@ class Telemetry(
         put("os", c.os)
         put("arch", c.arch)
         put("lang", c.lang)
+        if (c.timeZone.isNotEmpty()) put("tz", c.timeZone)
+        if (c.country.length == 2) put("cc", c.country.uppercase())
         if (withDevice && c.device.isNotEmpty()) put("device", c.device)
     }
 

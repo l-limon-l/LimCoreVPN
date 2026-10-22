@@ -80,8 +80,9 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     auto asVariant = [](const std::optional<bool> &b) { return b ? std::optional<QVariant>(*b) : std::nullopt; };
     auto textVariant = [](const std::optional<QString> &t) { return t ? std::optional<QVariant>(*t) : std::nullopt; };
 
-    // subscriptions-collapse is ignored: Happ lets the user collapse subscriptions regardless.
-    update("ping_result", choice("ping-result", {{"time", "TIME"}, {"icon", "ICON"}}), false);
+    // subscriptions-collapse and ping-result are ignored: how subscriptions fold and how a delay
+    // shows (time or icon) are the user's choices, and applying ping-result on every update
+    // undid the user's "Icon".
     update("ping_type", choice("ping-type", {{"proxy", "PROXY_GET"}, {"proxy-head", "PROXY_HEAD"}, {"tcp", "TCP"}, {"icmp", "ICMP"}}), false);
     update("ping_mode", choice("proxy-ping-mode", {{"default", "SINGLE"}, {"double", "DOUBLE"}, {"keepalive", "KEEP_ALIVE"}}), false);
     if (const auto url = text("check-url-via-proxy"); url && url->startsWith(QLatin1String("http"))) update("ping_url", QVariant(*url), false);
