@@ -37,7 +37,7 @@ case "$PROFILE" in
         libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0
         libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 libwayland-client0
         libwayland-cursor0 libwayland-egl1) ;;
-    openwrt) common+=(fakeroot libssl-dev lua5.1 meson ninja-build openssl wget ruby ruby-dev) ;;
+    openwrt) common+=(fakeroot libssl-dev lua5.1 meson ninja-build openssl wget) ;;
 esac
 "${admin[@]}" apt-get install -y --no-install-recommends "${common[@]}"
 "${admin[@]}" bash "$ROOT/scripts/install-go.sh"
@@ -65,7 +65,6 @@ case "$PROFILE" in
         (cd native/libcore && go mod download)
         ;;
     openwrt)
-        command -v fpm >/dev/null || "${admin[@]}" gem install fpm --version 1.17.0 --no-document
         if ! command -v apk >/dev/null; then
             [[ -d "$LIMCORE_STATE/apk-tools/.git" ]] || git clone https://github.com/alpinelinux/apk-tools "$LIMCORE_STATE/apk-tools"
             git -C "$LIMCORE_STATE/apk-tools" checkout b5a31c0d865342ad80be10d68f1bb3d3ad9b0866

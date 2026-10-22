@@ -149,27 +149,10 @@ function reclaimable_kb() {
 }
 
 const CORE_BINARY = '/usr/bin/sing-box';
-/* LimCore's own build of shtorm-7/sing-box-extended (source in LimCoreVPN openwrt/core):
- * the same core plus AmneziaWG 3.1's random_trailers / disable_cookies and the wireguard-go
- * handshake fix they need. Its packages are assets of a core-<version> release of LimCoreWRT;
- * core.json beside update.json names them per OpenWrt arch with size and sha256. */
-const WRT_RAW = 'https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main';
-
-function core_manifest() {
-	const dest = '/tmp/limcore-core.json';
-	let rc = system(`wget -qO ${dest} --timeout=12 ${shellquote(WRT_RAW + '/core.json')} 2>/dev/null`, 30000);
-	if (rc !== 0) {
-		const base = gh_mirror_base();
-		if (base)
-			rc = system(`wget -qO ${dest} --timeout=12 ${shellquote(base + '/l-limon-l/LimCoreWRT/raw/main/core.json')} 2>/dev/null`, 30000);
-	}
-	let m = null;
-	if (rc === 0)
-		try { m = json(readfile(dest) || ''); } catch(e) { m = null; }
-	system(`rm -f ${dest}`);
-	if (rc !== 0) return { error: 'could not fetch core.json from LimCoreWRT' };
-	return (m?.version && m?.tag && type(m?.files) === 'object') ? { data: m } : { error: 'invalid core.json' };
-}
+/* shtorm-7/sing-box-extended's own OpenWrt packages (it carries AmneziaWG 3.1's
+ * random_trailers / disable_cookies and the wireguard-go handshake fix since 2.7.3).
+ * The release API gives every asset's size and sha256 digest. */
+const RELEASE_API = 'https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest';
 
 function github_api(url) {
 	const fd = popen('wget -qO- --timeout=10 ' + shellquote(url) + ' 2>/dev/null');
@@ -179,6 +162,17 @@ function github_api(url) {
 	let data;
 	try { data = json(raw); } catch(e) { data = null; }
 	return data ? { data } : { error: 'invalid JSON from GitHub API' };
+}
+
+/* The latest release, retried once: api.github.com is on the blocked-domain list and its
+ * request through the proxy now and then misses the deadline. */
+function latest_release() {
+	let api;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		api = github_api(RELEASE_API);
+		if (api.data?.tag_name) return api;
+	}
+	return api.error ? api : { error: 'could not read the latest release from GitHub' };
 }
 
 function core_version() {
@@ -221,8 +215,8 @@ if (action === 'info') {
 	};
 
 } else if (action === 'check_remote') {
-	const mf = core_manifest();
-	result = mf.error ? { error: mf.error } : { tag: mf.data.tag, version: mf.data.version };
+	const api = latest_release();
+	result = api.error ? { error: api.error } : { tag: api.data.tag_name, version: replace(api.data.tag_name, /^v/, '') };
 
 } else if (action === 'prepare_install') {
 	const pkg_manager = detect_pkg_manager();
@@ -254,21 +248,27 @@ if (action === 'info') {
 					const held = reclaim_kb ? ` (${reclaim_kb} KB more will be freed by stopping the running core)` : '';
 					result = { error: `Not enough overlay space: ${overlay_free_kb} KB free${held}, sing-box-extended needs ~${need} KB.` };
 				} else {
-					const mf = core_manifest();
-					const f = mf.data?.files?.[arch]?.[substr(ext, 1)];
-					if (mf.error) {
-						result = { error: mf.error };
-					} else if (!f?.file) {
-						result = { error: `no package found for arch ${arch} in core.json` };
+					const api = latest_release();
+					/* The exact arch: a substring match took arm_cortex-a7_neon-vfpv4's
+					 * package for arm_cortex-a7. */
+					const suffix = `_openwrt_${arch}${ext}`;
+					let f = null;
+					for (let a in (api.data?.assets || []))
+						if (substr(a?.name || '', -length(suffix)) === suffix) { f = a; break; }
+					if (api.error) {
+						result = { error: api.error };
+					} else if (!f?.browser_download_url) {
+						result = { error: `no package found for arch ${arch} in the latest release` };
 					} else {
+						const digest = match(f.digest || '', /^sha256:([0-9a-f]{64})$/);
 						result = {
 							pkg_manager, arch,
-							dl_url: `https://github.com/l-limon-l/LimCoreWRT/releases/download/${mf.data.tag}/${f.file}`,
+							dl_url: f.browser_download_url,
 							/* expected byte count and hash — download_pkg verifies both, so a
 							 * truncated or altered transfer can never reach apk/opkg */
 							dl_size: int(f.size) || 0,
-							sha256: f.sha256,
-							version: mf.data.version,
+							sha256: digest ? digest[1] : '',
+							version: replace(api.data.tag_name, /^v/, ''),
 							tmp_path: `/tmp/sing-box-extended${ext}`
 						};
 					}
@@ -313,7 +313,7 @@ if (action === 'info') {
 			}
 			if (want_sha && sha !== want_sha) {
 				system(`rm -f ${shellquote(tmp_path)}`);
-				result = { result: false, error: 'download does not match the sha256 in core.json' };
+				result = { result: false, error: 'download does not match the sha256 of the release' };
 			} else {
 				result = { result: true, size: got };
 			}

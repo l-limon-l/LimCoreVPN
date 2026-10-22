@@ -1,3 +1,1 @@
-- Fixed: on OpenWrt 25.12, VPN didn't start after the update to 2.3.4 ("failed to generate client config").
-- Fixed: "Send logs" on System tools → Support didn't send the logs.
-- Fixed: the diagnostics report showed the router's HWID, the VLESS encryption key and node hosts; they are hidden now.
+- The sing-box-extended core now comes from shtorm-7's official releases and is updated to 1.14.3-extended-2.7.3: fixes for connections through server groups, xhttp, UDP and needless CPU load. Updated in "Core and updates".
