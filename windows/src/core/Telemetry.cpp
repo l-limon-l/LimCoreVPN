@@ -8,6 +8,7 @@
 #include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QSaveFile>
+#include <QUuid>
 #include <memory>
 
 namespace limcore {
@@ -16,6 +17,11 @@ namespace {
 
 constexpr int MaxQueue = 20;
 constexpr int MaxErrorClasses = 20;
+constexpr int PartTries = 3;
+// A report is kept under ~11 KB, as a blocked network cuts a request to Cloudflare after 16-20 KB;
+// the full logs go with "Send to the developer" (sendLogs), in pieces.
+constexpr int EventStack = 5'000;
+constexpr int EventLog = 3'000;
 
 bool ok(int status) { return status >= 200 && status <= 299; }
 /** Sent, or refused for good: either way it doesn't wait in the queue. */
@@ -31,6 +37,10 @@ Telemetry::Telemetry(Settings &settings, const QString &queueFile, std::function
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("LimCore/") + QStringLiteral(LIMCORE_VERSION));
         request.setTransferTimeout(30'000);
+        // A connection for each request: a blocked network counts the bytes of a connection, and
+        // HTTP/2 would carry every piece of the logs over one.
+        request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        request.setRawHeader("Connection", "close");
         QNetworkReply *reply = m_network.post(request, json);
         connect(reply, &QNetworkReply::finished, this, [reply, done] {
             reply->deleteLater();
@@ -134,8 +144,8 @@ void Telemetry::submit(const QString &kind, const QString &code, const QString &
     body.insert(QStringLiteral("kind"), kind);
     body.insert(QStringLiteral("code"), code);
     if (!message.isEmpty()) body.insert(QStringLiteral("message"), scrub(message.left(2'000)));
-    if (!stack.isEmpty()) body.insert(QStringLiteral("stack"), scrub(stack.left(60'000)));
-    if (!log.isEmpty()) body.insert(QStringLiteral("log"), scrub(log.right(100'000)));
+    if (!stack.isEmpty()) body.insert(QStringLiteral("stack"), scrub(stack.left(EventStack)));
+    if (!log.isEmpty()) body.insert(QStringLiteral("log"), scrub(log.right(EventLog)));
     const QByteArray json = QJsonDocument(body).toJson(QJsonDocument::Compact);
     post(QStringLiteral("/v1/event"), json, [this, json](int status, const QByteArray &) {
         if (!settled(status)) enqueue(QStringLiteral("/v1/event"), json);
@@ -145,13 +155,40 @@ void Telemetry::submit(const QString &kind, const QString &code, const QString &
 void Telemetry::sendLogs(const QString &logs, const QString &note, std::function<void(const QString &, const QString &)> done)
 {
     if (!enabled()) return done({}, QStringLiteral("telemetry is not configured in this build"));
-    QJsonObject body = common(true);
-    body.insert(QStringLiteral("logs"), scrub(logs.right(MaxLogs)));
-    if (!note.trimmed().isEmpty()) body.insert(QStringLiteral("note"), scrub(note.trimmed().left(2'000)));
-    post(QStringLiteral("/v1/logs"), QJsonDocument(body).toJson(QJsonDocument::Compact), [done](int status, const QByteArray &answer) {
+    QString text = scrub(logs.right(MaxLogs));
+    // qCompress: a 4-byte length, then a zlib stream (what the worker inflates).
+    QByteArray packed = qCompress(text.toUtf8()).mid(4);
+    while (packed.size() > MaxParts * PartBytes) {
+        text = text.right(text.size() * 3 / 4);
+        packed = qCompress(text.toUtf8()).mid(4);
+    }
+    const QString upload = QUuid::createUuid().toString(QUuid::Id128);
+    const int total = int((packed.size() + PartBytes - 1) / PartBytes);
+    auto parts = std::make_shared<QList<QByteArray>>();
+    for (int n = 0; n < total; ++n) {
+        QJsonObject body = common(true);
+        body.insert(QStringLiteral("upload"), upload);
+        body.insert(QStringLiteral("n"), n);
+        body.insert(QStringLiteral("total"), total);
+        body.insert(QStringLiteral("data"), QString::fromLatin1(packed.mid(qsizetype(n) * PartBytes, PartBytes).toBase64()));
+        if (n == 0 && !note.trimmed().isEmpty()) body.insert(QStringLiteral("note"), scrub(note.trimmed().left(2'000)));
+        parts->append(QJsonDocument(body).toJson(QJsonDocument::Compact));
+    }
+    sendPart(parts, 0, 0, std::move(done));
+}
+
+/** One piece after another; a piece that didn't get through is tried again (the worker keeps it once). */
+void Telemetry::sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt,
+                         std::function<void(const QString &, const QString &)> done)
+{
+    post(QStringLiteral("/v1/logs/part"), parts->at(n), [this, parts, n, attempt, done](int status, const QByteArray &answer) {
         if (status == 429) return done({}, QStringLiteral("too many logs sent today"));
-        if (status == 0) return done({}, QStringLiteral("no connection to the server"));
-        if (!ok(status)) return done({}, QStringLiteral("server answered %1").arg(status));
+        if (status >= 400 && status <= 499) return done({}, QStringLiteral("server answered %1").arg(status));
+        if (!ok(status)) {
+            if (attempt + 1 < PartTries) return sendPart(parts, n, attempt + 1, done);
+            return done({}, status == 0 ? QStringLiteral("no connection to the server") : QStringLiteral("server answered %1").arg(status));
+        }
+        if (n + 1 < parts->size()) return sendPart(parts, n + 1, 0, done);
         const QString code = QJsonDocument::fromJson(answer).object().value(QStringLiteral("code")).toString();
         if (code.isEmpty()) return done({}, QStringLiteral("bad answer from the server"));
         done(code, {});

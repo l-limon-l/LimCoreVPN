@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include <memory>
 
 namespace limcore {
 
@@ -32,6 +33,12 @@ public:
      */
     static inline const QString Endpoint = QStringLiteral("https://stats.limcore.org");
     static constexpr int MaxLogs = 1'000'000;
+    /**
+     * Logs go zlib-compressed in pieces of PartBytes (~8 KB of base64), a connection for each, to
+     * /v1/logs/part: some Russian networks cut a connection to Cloudflare after 16-20 KB.
+     */
+    static constexpr int PartBytes = 6'000;
+    static constexpr int MaxParts = 40;
 
     struct ClientInfo {
         /** windows, linux or decky (the plugin's headless LimCore). */
@@ -71,6 +78,8 @@ private:
     QJsonObject common(bool withDevice);
     void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log);
     void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done);
+    void sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt,
+                  std::function<void(const QString &code, const QString &error)> done);
     QJsonObject errorCounts() const;
     QList<QJsonObject> readQueue() const;
     void writeQueue(const QList<QJsonObject> &items) const;

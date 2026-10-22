@@ -9,6 +9,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -31,6 +33,17 @@ class TelemetryTest : public QObject {
     QDateTime m_now;
 
     QString queueFile() const { return m_dir.filePath(QStringLiteral("queue.json")); }
+    int m_failFirst = 0;
+
+    /** The logs the worker would put together from the pieces it got. */
+    QString assembled() const
+    {
+        QByteArray packed;
+        for (const Request &r : m_requests)
+            if (r.path == QLatin1String("/v1/logs/part")) packed += QByteArray::fromBase64(r.body[QStringLiteral("data")].toString().toLatin1());
+        // qUncompress wants qCompress's 4-byte length in front; a small one only means it grows its buffer.
+        return QString::fromUtf8(qUncompress(QByteArray("\x00\x00\x10\x00", 4) + packed));
+    }
 
 private slots:
     void init()
@@ -40,6 +53,7 @@ private slots:
         m_settings = std::make_unique<Settings>(m_dir.filePath(QStringLiteral("settings.json")));
         m_requests.clear();
         m_status = 204;
+        m_failFirst = 0;
         m_now = QDateTime(QDate(2026, 10, 20), QTime(10, 0), QTimeZone::UTC);
         m_telemetry = std::make_unique<Telemetry>(*m_settings, queueFile(), [] {
             return Telemetry::ClientInfo{QStringLiteral("windows"), QStringLiteral("2.6.4"), QStringLiteral("Windows 11"),
@@ -49,8 +63,14 @@ private slots:
         m_telemetry->setClock([this] { return m_now; });
         m_telemetry->setTransport([this](const QString &url, const QByteArray &json, std::function<void(int, const QByteArray &)> done) {
             if (m_status == 0) return done(0, {});
+            if (m_failFirst > 0) {
+                --m_failFirst;
+                return done(0, {});
+            }
             m_requests << Request{url.mid(QStringLiteral("https://t.example").size()), QJsonDocument::fromJson(json).object()};
-            done(m_status, url.endsWith(QLatin1String("/v1/logs")) ? QByteArray(R"({"code":"K7M2-Q9XA"})") : QByteArray());
+            const QJsonObject body = m_requests.last().body;
+            const bool last = url.endsWith(QLatin1String("/v1/logs/part")) && body[QStringLiteral("n")].toInt() == body[QStringLiteral("total")].toInt() - 1;
+            done(m_status, last ? QByteArray(R"({"code":"K7M2-Q9XA"})") : QByteArray());
         });
     }
 
@@ -160,14 +180,62 @@ private slots:
             error = e;
         });
         QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
-        QCOMPARE(m_requests[0].body[QStringLiteral("logs")].toString(), QStringLiteral("connect <host>"));
+        QCOMPARE(assembled(), QStringLiteral("connect <host>"));
         QCOMPARE(m_requests[0].body[QStringLiteral("note")].toString(), QStringLiteral("не работает"));
+        m_requests.clear();
         m_status = 429;
         m_telemetry->sendLogs(QStringLiteral("x"), {}, [&](const QString &c, const QString &e) {
             code = c;
             error = e;
         });
         QCOMPARE(error, QStringLiteral("too many logs sent today"));
+    }
+
+    void logsGoInSmallPiecesOnTheirOwn()
+    {
+        // Random short words compress badly: well over 10 pieces, and nothing the scrubber touches.
+        QRandomGenerator random(7);
+        QStringList words;
+        for (int i = 0; i < 30'000; ++i) {
+            QString w;
+            for (int k = 0, n = 3 + random.bounded(5); k < n; ++k) w += QChar(u'a' + random.bounded(26));
+            words << w;
+        }
+        const QString text = words.join(QLatin1Char(' '));
+        QString code;
+        m_telemetry->sendLogs(text, {}, [&](const QString &c, const QString &) { code = c; });
+        QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
+        QVERIFY(m_requests.size() > 10);
+        QSet<QString> uploads;
+        for (int i = 0; i < m_requests.size(); ++i) {
+            const QJsonObject body = m_requests[i].body;
+            QCOMPARE(m_requests[i].path, QStringLiteral("/v1/logs/part"));
+            QCOMPARE(body[QStringLiteral("n")].toInt(), i);
+            QCOMPARE(body[QStringLiteral("total")].toInt(), m_requests.size());
+            QVERIFY(QJsonDocument(body).toJson(QJsonDocument::Compact).size() < 9'500);
+            uploads << body[QStringLiteral("upload")].toString();
+        }
+        QCOMPARE(uploads.size(), 1);
+        QCOMPARE(assembled(), text);
+    }
+
+    void aPieceThatDidNotGetThroughIsTriedAgain()
+    {
+        QString code, error;
+        m_failFirst = 2;
+        m_telemetry->sendLogs(QStringLiteral("hello"), {}, [&](const QString &c, const QString &) { code = c; });
+        QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
+        m_status = 0;
+        m_telemetry->sendLogs(QStringLiteral("hello"), {}, [&](const QString &, const QString &e) { error = e; });
+        QCOMPARE(error, QStringLiteral("no connection to the server"));
+    }
+
+    void reportsStaySmall()
+    {
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+        m_telemetry->reportCrash(QStringLiteral("frame\n").repeated(20'000), QStringLiteral("log line\n").repeated(20'000));
+        QCOMPARE(m_requests.size(), 1);
+        QVERIFY(QJsonDocument(m_requests[0].body).toJson(QJsonDocument::Compact).size() < 11'500);
     }
 
     void installIdSurvivesReset()
