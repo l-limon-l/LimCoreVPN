@@ -26,7 +26,16 @@ export interface State {
     canInstall: boolean;
   };
   service?: { state: number; busy: boolean; error: string; canInstall: boolean };
+  telemetry?: {
+    enabled: boolean;
+    usage: boolean;
+    errors: ErrorReports;
+    crashPending: boolean;
+    logs: { state: "idle" | "sending" | "sent" | "failed"; code?: string; error?: string };
+  };
 }
+
+export type ErrorReports = "ASK" | "ALWAYS" | "NEVER";
 
 export type Run = (action: () => Promise<State>, reloadServers?: boolean) => Promise<void>;
 export const tr = (state: State | undefined, ru: string, en: string) => (state?.ru ? ru : en);

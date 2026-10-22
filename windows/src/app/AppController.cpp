@@ -265,7 +265,8 @@ void AppController::start()
         if (!m_pendingCrash.isEmpty()) {
             const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
             if (reports == QLatin1String("ALWAYS")) sendCrashReport(false);
-            else if (reports == QLatin1String("NEVER") || m_headless) declineCrashReport();
+            // Headless (the Decky plugin's LimCore): the plugin asks, through the control socket.
+            else if (reports == QLatin1String("NEVER")) declineCrashReport();
             else emit crashPendingChanged();
         }
         pingTelemetry();
@@ -1282,7 +1283,7 @@ void AppController::declineCrashReport()
     emit crashPendingChanged();
 }
 
-void AppController::sendLogs(const QString &note)
+void AppController::sendLogs(const QString &note, const QString &extra)
 {
     if (m_testMode) return emit logsSent(QStringLiteral("TEST-CODE"), {});
     // Subscription titles stay out (they can name a person); the rest of the summary is settings.
@@ -1292,11 +1293,18 @@ void AppController::sendLogs(const QString &note)
     QString logs = summary.join(QLatin1Char('\n'));
     for (const auto &[name, which] : {std::pair{"app", "app"}, {"core", "core"}, {"service", "service"}, {"console", "console"}, {"connections", "access"}})
         logs += QStringLiteral("\n== %1\n").arg(QLatin1String(name)) + readLog(QLatin1String(which));
+    if (!extra.isEmpty()) logs += QLatin1Char('\n') + extra;
     m_telemetry->sendLogs(withoutHwid(logs), note, [this](const QString &code, const QString &error) {
         if (!code.isEmpty()) AppLog::i(QStringLiteral("logs sent to the developer, code ") + code);
         else AppLog::e(QStringLiteral("logs not sent: ") + error);
         emit logsSent(code, error);
     });
+}
+
+void AppController::reportPluginError(const QString &message, const QString &stack, const QString &log)
+{
+    if (m_testMode) return;
+    m_telemetry->reportCrash(message.left(500) + QLatin1Char('\n') + stack, withoutHwid(log), QStringLiteral("decky-plugin"), false);
 }
 
 void AppController::createReport()

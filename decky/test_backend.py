@@ -1,5 +1,7 @@
 """Backend checks without Decky Loader, a real VPN, or external network access."""
 import importlib.util
+import time
+import os
 import logging
 import json
 import ssl
@@ -110,6 +112,35 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(backend, "ask", AsyncMock(return_value=state)) as ask:
             self.assertEqual(await plugin.set_per_app("BYPASS", ["game.exe"]), state)
             ask.assert_awaited_once_with({"method": "setPerApp", "mode": "BYPASS", "apps": ["game.exe"]})
+
+    async def test_logs_carry_the_plugin_logs_newest_first(self):
+        plugin = self.plugin()
+        with tempfile.TemporaryDirectory() as logs:
+            for name, text, age in (("old.log", "old line", 100), ("plugin.log", "x" * 50 + "recent line", 0)):
+                path = os.path.join(logs, name)
+                with open(path, "w") as f:
+                    f.write(text)
+                os.utime(path, (time.time() - age, time.time() - age))
+            with patch.object(backend.decky, "DECKY_PLUGIN_LOG_DIR", logs, create=True), \
+                    patch.object(backend, "ask", AsyncMock(return_value={"state": "connected"})) as ask:
+                await plugin.send_logs("note")
+            request = ask.await_args.args[0]
+            self.assertEqual((request["method"], request["note"]), ("sendLogs", "note"))
+            self.assertLess(request["extra"].index("plugin.log"), request["extra"].index("old.log"))
+            self.assertIn("recent line", request["extra"])
+            self.assertTrue(backend.plugin_logs(logs, 20).endswith("recent line"))
+
+    async def test_plugin_error_reports_never_raise(self):
+        plugin = self.plugin()
+        with patch.object(backend.decky, "DECKY_PLUGIN_LOG_DIR", "/nonexistent", create=True), \
+                patch.object(backend, "ask", AsyncMock(return_value={"error": "unknown method pluginError"})):
+            self.assertEqual(await plugin.report_error("boom", "at x"), {})
+
+    async def test_telemetry_settings_are_validated_by_the_client(self):
+        plugin = self.plugin()
+        with patch.object(backend, "ask", AsyncMock(return_value={"state": "connected"})) as ask:
+            await plugin.set_telemetry(False, "")
+            ask.assert_awaited_once_with({"method": "setTelemetry", "errors": "", "usage": False})
 
     async def test_rpc_errors_are_not_reported_as_success(self):
         plugin = self.plugin()

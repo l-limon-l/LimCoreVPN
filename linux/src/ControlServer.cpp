@@ -31,6 +31,11 @@ QString stateName(ConnectionManager::State state)
 
 ControlServer::ControlServer(AppController *app, QObject *parent) : QObject(parent), m_app(app)
 {
+    connect(m_app, &AppController::logsSent, this, [this](const QString &code, const QString &error) {
+        if (m_logs.value(QStringLiteral("state")).toString() != QLatin1String("sending")) return;
+        m_logs = code.isEmpty() ? QJsonObject{{QStringLiteral("state"), QStringLiteral("failed")}, {QStringLiteral("error"), error}}
+                                : QJsonObject{{QStringLiteral("state"), QStringLiteral("sent")}, {QStringLiteral("code"), code}};
+    });
     connect(&m_server, &QLocalServer::newConnection, this, [this] {
         while (QLocalSocket *socket = m_server.nextPendingConnection()) {
             connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
@@ -105,6 +110,39 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
         }
         m_app->settings()->set(QStringLiteral("per_app_packages"), apps);
         m_app->settings()->set(QStringLiteral("per_app_mode"), mode);
+        return state();
+    }
+    if (method == QLatin1String("setTelemetry")) {
+        if (request.value(QStringLiteral("usage")).isBool())
+            m_app->settings()->set(QStringLiteral("telemetry_usage"), request.value(QStringLiteral("usage")).toBool());
+        const QString errors = request.value(QStringLiteral("errors")).toString();
+        if (errors == QLatin1String("ASK") || errors == QLatin1String("ALWAYS") || errors == QLatin1String("NEVER"))
+            m_app->settings()->set(QStringLiteral("telemetry_errors"), errors);
+        else if (!errors.isEmpty())
+            return {{QStringLiteral("error"), QStringLiteral("invalid error reports setting")}};
+        return state();
+    }
+    if (method == QLatin1String("sendLogs")) {
+        if (!m_app->telemetryEnabled()) return {{QStringLiteral("error"), QStringLiteral("telemetry is not configured in this build")}};
+        if (m_logs.value(QStringLiteral("state")).toString() == QLatin1String("sending")) return state();
+        m_logs = {{QStringLiteral("state"), QStringLiteral("sending")}};
+        // The plugin's own log is capped: LimCore's logs matter more and share the upload's limit.
+        m_app->sendLogs(request.value(QStringLiteral("note")).toString().left(2'000),
+                        request.value(QStringLiteral("extra")).toString().right(128 * 1024));
+        return state();
+    }
+    if (method == QLatin1String("crashReport")) {
+        const QString action = request.value(QStringLiteral("action")).toString();
+        if (!m_app->crashPending()) return state();
+        if (action == QLatin1String("send") || action == QLatin1String("always")) m_app->sendCrashReport(action == QLatin1String("always"));
+        else if (action == QLatin1String("decline")) m_app->declineCrashReport();
+        else return {{QStringLiteral("error"), QStringLiteral("invalid crash report action")}};
+        return state();
+    }
+    if (method == QLatin1String("pluginError")) {
+        m_app->reportPluginError(request.value(QStringLiteral("message")).toString().left(2'000),
+                                 request.value(QStringLiteral("stack")).toString().left(30'000),
+                                 request.value(QStringLiteral("log")).toString().right(64 * 1024));
         return state();
     }
     if (method == QLatin1String("checkUpdate")) {
@@ -185,6 +223,13 @@ QJsonObject ControlServer::state() const
         {QStringLiteral("interceptor"), m_app->interceptor()},
         {QStringLiteral("version"), QStringLiteral(LIMCORE_VERSION)},
         {QStringLiteral("perApp"), perApp()},
+        {QStringLiteral("telemetry"), QJsonObject{
+            {QStringLiteral("enabled"), m_app->telemetryEnabled()},
+            {QStringLiteral("usage"), m_app->settings()->flag(QStringLiteral("telemetry_usage"))},
+            {QStringLiteral("errors"), m_app->settings()->text(QStringLiteral("telemetry_errors"))},
+            {QStringLiteral("crashPending"), m_app->crashPending()},
+            {QStringLiteral("logs"), m_logs},
+        }},
         {QStringLiteral("updater"), QJsonObject{
             {QStringLiteral("state"), m_app->updater()->state()},
             {QStringLiteral("version"), m_app->updater()->version()},

@@ -65,6 +65,9 @@ export function PerAppPanel({ state, busy, run }: { state: State; busy: boolean;
       ]}
       onChange={(option) => run(() => setPerApp(option.data as AppMode, saved.apps))}
     /></PanelSectionRow>
+    {saved.mode === "ON" && apps.some((app) => app.split("/").pop() === "steam") && <PanelSectionRow><Field focusable={false} description={tr(state,
+      "Steam идёт через VPN, а запущенные из него игры — напрямую: друзья могут не подключиться к вашей игре. Для сетевой игры уберите steam из списка или добавьте и игру.",
+      "Steam uses the VPN while the games it starts go direct: friends may fail to join your game. For online play remove steam from the list or add the game too.")} /></PanelSectionRow>}
     {apps.length === 0 && <PanelSectionRow><Field description={tr(state, "Список пока пуст", "No apps selected yet")} /></PanelSectionRow>}
     {apps.map((app) => <PanelSectionRow key={app}><ButtonItem
       layout="below" disabled={disabled} description={app}

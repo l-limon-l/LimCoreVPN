@@ -120,8 +120,13 @@ public:
     /** Sends the last run's crash report; [always] also sets error reports to "Send automatically". */
     Q_INVOKABLE void sendCrashReport(bool always);
     Q_INVOKABLE void declineCrashReport();
-    /** Sends the logs (scrubbed) to the developer; logsSent answers with the code for support. */
-    Q_INVOKABLE void sendLogs(const QString &note);
+    /**
+     * Sends the logs (scrubbed) to the developer; logsSent answers with the code for support.
+     * [extra] is appended as is (the Decky plugin's own logs).
+     */
+    Q_INVOKABLE void sendLogs(const QString &note, const QString &extra = QString());
+    /** An error in the Decky plugin itself, sent like a crash when error reports are "Send automatically". */
+    void reportPluginError(const QString &message, const QString &stack, const QString &log);
 
     /**
      * The self-test (LIMCORE_SELFTEST): actions that leave the app — UAC, the browser, Explorer,

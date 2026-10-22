@@ -75,6 +75,34 @@ def check_plugin_release():
     return plugin_release(json.loads(body), plugin_version())
 
 
+# What "Send logs" adds of the plugin's own: its log and the headless LimCore's console.
+PLUGIN_LOG_LIMIT = 96 * 1024
+
+
+def plugin_logs(directory, limit=PLUGIN_LOG_LIMIT):
+    """The tails of the plugin's log files, newest first, within [limit] bytes in all."""
+    try:
+        files = sorted((entry for entry in os.scandir(directory) if entry.is_file() and entry.name.endswith(".log")),
+                       key=lambda entry: entry.stat().st_mtime, reverse=True)
+    except OSError:
+        return ""
+    parts = []
+    left = limit
+    for entry in files[:4]:
+        if left <= 0:
+            break
+        try:
+            with open(entry.path, "rb") as log:
+                size = log.seek(0, os.SEEK_END)
+                log.seek(max(0, size - left))
+                text = log.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        left -= len(text)
+        parts.append(f"== decky {entry.name}\n{text}")
+    return "\n".join(parts)
+
+
 def control_path():
     runtime = f"/run/user/{os.getuid()}"
     if os.path.isdir(runtime):
@@ -160,6 +188,32 @@ class Plugin:
 
     async def stop_interceptors(self):
         return await self._request({"method": "stopInterceptors"})
+
+    # Feedback: LimCore's telemetry (same install id, consent settings and scrubbing as the app).
+
+    async def set_telemetry(self, usage=None, errors=""):
+        request = {"method": "setTelemetry", "errors": errors or ""}
+        if isinstance(usage, bool):
+            request["usage"] = usage
+        return await self._request(request)
+
+    async def send_logs(self, note=""):
+        extra = f"== decky plugin {plugin_version()}\n" + plugin_logs(decky.DECKY_PLUGIN_LOG_DIR)
+        return await self._request({"method": "sendLogs", "note": str(note)[:2000], "extra": extra})
+
+    async def crash_report(self, action):
+        return await self._request({"method": "crashReport", "action": action})
+
+    async def report_error(self, message, stack=""):
+        """An error in the plugin's panel; LimCore sends it only if error reports are automatic."""
+        decky.logger.error("panel: %s", message)
+        try:
+            return await self._request({"method": "pluginError", "message": f"[plugin {plugin_version()}] {message}"[:2000],
+                                        "stack": str(stack)[:30000],
+                                        "log": plugin_logs(decky.DECKY_PLUGIN_LOG_DIR, 32 * 1024)})
+        except Exception as error:  # noqa: BLE001 — reporting must never break the panel
+            decky.logger.error("error report: %s", error)
+            return {}
 
     async def get_processes(self):
         return await self._request({"method": "processes"})

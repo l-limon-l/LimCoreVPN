@@ -21,7 +21,12 @@ class AppController;
  * processes → {processes: [{name, path, app}]}
  * setPerApp {mode: OFF|BYPASS|ON, apps: [name or path]} → state (reconnects when active)
  * checkUpdate · installUpdate · updateService → state (updates are explicit, service needs polkit)
- * state also includes version, perApp, updater and service status for the plugin's tabs.
+ * state also includes version, perApp, updater and service status for the plugin's tabs, and
+ * telemetry {enabled, usage, errors: ASK|ALWAYS|NEVER, crashPending, logs {state, code, error}}.
+ * setTelemetry {usage?, errors?} → state
+ * sendLogs {note, extra} → state; logs.state goes sending → sent (with the support code) | failed
+ * crashReport {action: send|always|decline} → state (the last run's crash, when errors are ASK)
+ * pluginError {message, stack, log} → state (sent only when errors are ALWAYS)
  * handover    → a headless LimCore quits and leaves the connection to the window that asked
  *               (it reconnects on start, like after an update)
  *
@@ -48,6 +53,8 @@ private:
 
     AppController *m_app;
     QLocalServer m_server;
+    /** The last "send logs" from the plugin: idle, sending, sent or failed. */
+    QJsonObject m_logs{{QStringLiteral("state"), QStringLiteral("idle")}};
 };
 
 }  // namespace limcore

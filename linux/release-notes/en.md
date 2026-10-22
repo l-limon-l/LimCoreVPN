@@ -1,3 +1,5 @@
 - DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in "Advanced settings".
 - Decky plugin: a chosen file or program is added to the app list and saved at once.
 - Decky plugin: the dark band under the tabs is gone.
+- Decky plugin: a new Support tab — send logs to the developer and get a support code, anonymous statistics and error reports. After a LimCore crash the plugin offers to send a report.
+- Decky plugin: a warning when Steam is in the list in "Only these use VPN" mode — the games it starts go direct, and friends may fail to join.

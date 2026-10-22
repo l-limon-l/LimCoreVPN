@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { State, tr } from "./api";
 import { PerAppPanel } from "./PerAppPanel";
 import { UpdatesPanel } from "./UpdatesPanel";
+import { CrashPrompt, FeedbackPanel, PanelErrorBoundary } from "./FeedbackPanel";
 import { SectionNavigation } from "./SectionNavigation";
 
 interface Server {
@@ -162,6 +163,7 @@ function Content() {
 
   const vpn = (
     <>
+      <CrashPrompt state={displayState} busy={busy} run={run} />
       <PanelSection>
         <PanelSectionRow>
           <ToggleField
@@ -247,6 +249,7 @@ function Content() {
     { id: "vpn", label: "VPN", icon: <ShieldIcon />, content: vpn },
     { id: "apps", label: tr(state, "Приложения", "Apps"), icon: <AppsIcon />, content: <PerAppPanel state={displayState} busy={busy} run={run} /> },
     { id: "updates", label: tr(state, "Обновления", "Updates"), icon: <UpdatesIcon />, content: <UpdatesPanel state={displayState} busy={busy} run={run} /> },
+    { id: "support", label: tr(state, "Поддержка", "Support"), icon: <SupportIcon />, content: <FeedbackPanel state={displayState} busy={busy} run={run} /> },
   ]} />;
 }
 
@@ -263,6 +266,12 @@ function UpdatesIcon() {
   </svg>;
 }
 
+function SupportIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /><path d="M12 8v4" /><path d="M12 16h.01" />
+  </svg>;
+}
+
 function ShieldIcon() {
   return (
     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -274,6 +283,6 @@ function ShieldIcon() {
 export default definePlugin(() => ({
   name: "LimCore",
   titleView: <div className={staticClasses.Title}>LimCore</div>,
-  content: <Content />,
+  content: <PanelErrorBoundary><Content /></PanelErrorBoundary>,
   icon: <ShieldIcon />,
 }));

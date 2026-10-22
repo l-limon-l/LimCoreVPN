@@ -83,6 +83,29 @@ private slots:
         QCOMPARE(m_app->settings()->list(QStringLiteral("per_app_packages")), QStringList{QStringLiteral("steam")});
     }
 
+    void pluginSetsTelemetryAndSendsLogs()
+    {
+        auto ask = [this](const QJsonObject &request) { return m_control->handle(request); };
+        auto telemetry = [this] { return m_control->state().value(QStringLiteral("telemetry")).toObject(); };
+        QCOMPARE(telemetry().value(QStringLiteral("errors")).toString(), QStringLiteral("ASK"));
+        QVERIFY(ask({{QStringLiteral("method"), QStringLiteral("setTelemetry")}, {QStringLiteral("usage"), false},
+                     {QStringLiteral("errors"), QStringLiteral("NEVER")}}).contains(QStringLiteral("state")));
+        QCOMPARE(telemetry().value(QStringLiteral("usage")).toBool(), false);
+        QCOMPARE(m_app->settings()->text(QStringLiteral("telemetry_errors")), QStringLiteral("NEVER"));
+        QVERIFY(ask({{QStringLiteral("method"), QStringLiteral("setTelemetry")}, {QStringLiteral("errors"), QStringLiteral("SOMETIMES")}})
+                    .contains(QStringLiteral("error")));
+        QCOMPARE(m_app->settings()->text(QStringLiteral("telemetry_errors")), QStringLiteral("NEVER"));
+        if (!m_app->telemetryEnabled()) QSKIP("telemetry endpoint is empty in this build");
+        // In test mode the upload answers at once with a fixed code.
+        ask({{QStringLiteral("method"), QStringLiteral("sendLogs")}, {QStringLiteral("note"), QStringLiteral("lag")},
+             {QStringLiteral("extra"), QStringLiteral("== decky plugin")}});
+        const QJsonObject logs = telemetry().value(QStringLiteral("logs")).toObject();
+        QCOMPARE(logs.value(QStringLiteral("state")).toString(), QStringLiteral("sent"));
+        QCOMPARE(logs.value(QStringLiteral("code")).toString(), QStringLiteral("TEST-CODE"));
+        QVERIFY(ask({{QStringLiteral("method"), QStringLiteral("crashReport")}, {QStringLiteral("action"), QStringLiteral("send")}})
+                    .contains(QStringLiteral("state")));
+    }
+
     void updateCannotInstallWithoutAReleaseOrGameModePassword()
     {
         const auto reply = m_control->handle({{QStringLiteral("method"), QStringLiteral("installUpdate")}});
