@@ -1,2 +1,1 @@
-- "DNS through VPN" is now off by default, so nothing changes for those who don't need it. Turn it on in "Advanced settings".
-- Decky plugin: tabs no longer double up or go blank when switching, and the tab row no longer shifts.
+- Fixed: logs ("Send to the developer" in Logs) and crash reports did not reach the developer on some Russian networks.

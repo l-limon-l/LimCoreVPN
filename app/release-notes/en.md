@@ -1,1 +1,1 @@
-- "DNS through VPN" is now off by default, so nothing changes for those who don't need it. Turn it on in "VPN settings".
+- Fixed: logs ("Send to the developer" in Logs) and crash reports did not reach the developer on some Russian networks.

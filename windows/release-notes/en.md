@@ -1,1 +1,1 @@
-- DNS through VPN: DNS queries can travel inside the tunnel and not be intercepted on the way. Off by default, turned on in "Advanced settings".
+- Fixed: logs ("Send to the developer" in Logs) and crash reports did not reach the developer on some Russian networks.
