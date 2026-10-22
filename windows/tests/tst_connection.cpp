@@ -12,6 +12,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QSysInfo>
+#include <QFile>
 #include <algorithm>
 #include <memory>
 
@@ -198,8 +200,11 @@ private slots:
         QCOMPARE(s(settings[QStringLiteral("name")]), DesktopConfig::TunName);
         QCOMPARE(s(settings[QStringLiteral("autoOutboundsInterface")]), QStringLiteral("auto"));
         QCOMPARE(strings(settings[QStringLiteral("dns")]), QStringList{QStringLiteral("1.1.1.1")});
-        QCOMPARE(strings(settings[QStringLiteral("autoSystemRoutingTable")]), (QStringList{QStringLiteral("0.0.0.0/0"), QStringLiteral("::/0")}));
-        QCOMPARE(arr(settings[QStringLiteral("gateway")]).size(), 2);
+        // Linux leaves IPv6 out of the tunnel on a machine without it (as in build containers).
+        const bool ipv6 = QSysInfo::kernelType() != QLatin1String("linux") || QFile::exists(QStringLiteral("/proc/net/if_inet6"));
+        QCOMPARE(strings(settings[QStringLiteral("autoSystemRoutingTable")]),
+                 ipv6 ? (QStringList{QStringLiteral("0.0.0.0/0"), QStringLiteral("::/0")}) : QStringList{QStringLiteral("0.0.0.0/0")});
+        QCOMPARE(arr(settings[QStringLiteral("gateway")]).size(), ipv6 ? 2 : 1);
         // IPv4 only: IPv6 is routed into the tunnel and dropped, so it can't leak around it.
         QCOMPARE(s(rules(config).first()[QStringLiteral("outboundTag")]), DesktopConfig::Block6Tag);
         QVERIFY(hasOutbound(config, DesktopConfig::Block6Tag));
