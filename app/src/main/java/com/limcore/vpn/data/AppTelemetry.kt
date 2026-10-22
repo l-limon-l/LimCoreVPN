@@ -52,6 +52,8 @@ private object AndroidTransport : TelemetryTransport {
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
+            // A connection for each request: a blocked network counts bytes per connection.
+            connection.setRequestProperty("Connection", "close")
             connection.setRequestProperty("User-Agent", "LimCore/${BuildConfig.VERSION_NAME}")
             connection.outputStream.use { it.write(json.toByteArray()) }
             val status = connection.responseCode

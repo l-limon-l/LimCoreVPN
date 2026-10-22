@@ -103,6 +103,20 @@ function collect() {
 		'\n== update\n' + tail('/tmp/limcore-update.log', 16 * 1024);
 }
 
+/* Some Russian networks cut a connection to Cloudflare after 16-20 KB, so the logs go gzipped in
+ * pieces of PART bytes (~8 KB of base64), a wget (and so a connection) for each; the worker puts
+ * them together when the last one arrives and answers it with the support code. */
+const PART = 6000;
+const MAX_PARTS = 40;
+
+function post_part(file) {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const answer = run(`wget -q -T 30 -O - --post-file=${file} ${ENDPOINT}/v1/logs/part 2>/dev/null`);
+		if (answer) return answer;
+	}
+	return null;
+}
+
 /* Sends the scrubbed logs (and an optional note) to the developer; the answer is a support code. */
 export function send_logs(note) {
 	const id = trim(run('/usr/bin/limcore-telemetry id 2>/dev/null'));
@@ -111,19 +125,36 @@ export function send_logs(note) {
 	const field = (name) => match(release, regexp(name + "='([^']*)'"))?.[1] || '';
 	const version = trim(run("apk list -I luci-app-limcore 2>/dev/null | sed -n 's/^luci-app-limcore-\\([^ ]*\\).*/\\1/p' | head -1; " +
 		"opkg list-installed luci-app-limcore 2>/dev/null | sed -n 's/^luci-app-limcore *- *\\([^ ]*\\).*/\\1/p' | head -1"));
-	const body = {
+	const common = {
 		id, platform: 'openwrt',
 		version: clean(split(version, '\n')[0]),
 		os: clean('OpenWrt ' + field('DISTRIB_RELEASE') + ' ' + field('DISTRIB_TARGET')),
 		arch: clean(field('DISTRIB_ARCH')),
 		lang: clean(trim(run('uci -q get luci.main.lang'))),
 		device: clean(readfile('/tmp/sysinfo/model')),
-		logs: scrub(collect()),
-		note: scrub(substr(note || '', 0, 2000)),
 	};
+	const raw = '/tmp/limcore-logs.txt';
+	writefile(raw, scrub(collect()));
+	system(`gzip -c ${raw} > ${raw}.gz`);
+	const packed = readfile(`${raw}.gz`) || '';
+	unlink(raw);
+	unlink(`${raw}.gz`);
+	if (!length(packed)) return { result: false, error: 'could not pack the logs' };
+	const total = int((length(packed) + PART - 1) / PART);
+	if (total > MAX_PARTS) return { result: false, error: 'logs too large' };
+	const upload = replace(trim(readfile('/proc/sys/kernel/random/uuid') || ''), /-/g, '');
+	if (!match(upload, /^[0-9a-f]{32}$/)) return { result: false, error: 'no random id' };
+
 	const file = '/tmp/limcore-logs.json';
-	writefile(file, sprintf('%J', body));
-	const answer = run(`wget -q -T 30 -O - --post-file=${file} ${ENDPOINT}/v1/logs 2>/dev/null`);
+	let answer = null;
+	for (let n = 0; n < total; n++) {
+		const body = { upload, n, total, format: 'gzip', data: b64enc(substr(packed, n * PART, PART)) };
+		for (let k in common) body[k] = common[k];
+		if (n == 0 && note) body.note = scrub(substr(note, 0, 2000));
+		writefile(file, sprintf('%J', body));
+		answer = post_part(file);
+		if (!answer) break;
+	}
 	unlink(file);
 	let code = null;
 	try { code = json(answer)?.code; } catch (e) { code = null; }

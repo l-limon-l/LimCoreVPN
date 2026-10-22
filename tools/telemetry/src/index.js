@@ -300,6 +300,9 @@ async function logsPart(data, request, env, ctx) {
   }
   const chunk = str(data.data, LIMITS.part);
   if (!chunk || !/^[A-Za-z0-9+/]+={0,2}$/.test(chunk)) throw new HttpError(400, "bad data");
+  // zlib from the apps; gzip from routers, which have busybox gzip but no zlib in ucode.
+  const format = data.format === undefined ? "deflate" : data.format;
+  if (format !== "deflate" && format !== "gzip") throw new HttpError(400, "bad format");
   const note = scrub(str(data.note, 2_000));
   const at = now();
   if ((await sentToday(env, "logs", c.id, at)) >= LOGS_PER_DAY) throw new HttpError(429, "too many logs today");
@@ -316,7 +319,7 @@ async function logsPart(data, request, env, ctx) {
   if (removed.meta.changes < total) return Response.json({ received: total, total });
   let text;
   try {
-    text = scrub(await inflate(results.map((row) => row.data)));
+    text = scrub((await inflate(results.map((row) => row.data), format)).trim());
   } catch {
     throw new HttpError(400, "bad logs");
   }
@@ -324,11 +327,11 @@ async function logsPart(data, request, env, ctx) {
   return storeLogs(c, text, results[0].note || "", request, env, ctx);
 }
 
-/** base64 pieces -> one zlib stream -> text, refusing more than LIMITS.logs of output. */
-async function inflate(pieces) {
+/** base64 pieces -> one zlib or gzip stream -> text, refusing more than LIMITS.logs of output. */
+async function inflate(pieces, format) {
   // Each piece is decoded on its own, so the apps may cut anywhere (padding inside a piece is fine).
   const bytes = Uint8Array.from(pieces.flatMap((piece) => [...atob(piece)].map((ch) => ch.charCodeAt(0))));
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
   const decoder = new TextDecoder();
   let text = "";
   let size = 0;

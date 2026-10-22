@@ -3,12 +3,17 @@ package com.limcore.vpn.telemetry
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.KeyValueStore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.time.Instant
+import java.util.Base64
+import java.util.zip.InflaterInputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -41,10 +46,16 @@ class TelemetryTest {
         val requests = mutableListOf<Pair<String, JsonObject>>()
         var status = 204
         var down = false
+        var failFirst = 0
         override fun post(url: String, json: String): Pair<Int, String> {
-            if (down) throw IOException("offline")
+            if (down || failFirst > 0) {
+                failFirst--
+                throw IOException("offline")
+            }
             requests += url.substringAfter("example") to Json.parseToJsonElement(json).jsonObject
-            return status to if (url.endsWith("/v1/logs")) """{"code":"K7M2-Q9XA"}""" else ""
+            val body = requests.last().second
+            val last = url.endsWith("/v1/logs/part") && body["n"]!!.jsonPrimitive.int == body["total"]!!.jsonPrimitive.int - 1
+            return status to if (last) """{"code":"K7M2-Q9XA"}""" else ""
         }
     }
 
@@ -144,14 +155,46 @@ class TelemetryTest {
         assertFalse(File(dir, "queue.json").exists())
     }
 
+    /** The logs the worker would put together from the pieces it got. */
+    private fun assembled(): String {
+        val bytes = ByteArrayOutputStream()
+        server.requests.filter { it.first == "/v1/logs/part" }
+            .forEach { bytes.write(Base64.getDecoder().decode(it.second.str("data")!!)) }
+        return InflaterInputStream(ByteArrayInputStream(bytes.toByteArray())).readBytes().decodeToString()
+    }
+
     @Test
     fun logsComeBackWithACode() {
         assertEquals("K7M2-Q9XA", telemetry.sendLogs("x".repeat(Telemetry.MAX_LOGS + 10) + " sub.example.com", "  не работает  "))
-        val body = server.requests.single().second
-        assertEquals(Telemetry.MAX_LOGS, body.str("logs")!!.length - "<host>".length + "sub.example.com".length)
-        assertEquals("не работает", body.str("note"))
+        val logs = assembled()
+        assertEquals(Telemetry.MAX_LOGS, logs.length - "<host>".length + "sub.example.com".length)
+        assertEquals("не работает", server.requests.first().second.str("note"))
+        server.requests.clear()
         server.status = 429
         assertEquals("too many logs sent today", runCatching { telemetry.sendLogs("x", "") }.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun logsGoInSmallPiecesOnTheirOwn() {
+        // Random short words compress badly: well over 10 pieces, and nothing the scrubber touches.
+        val random = java.util.Random(7)
+        val text = (1..30_000).joinToString(" ") { (1..3 + random.nextInt(5)).map { ('a'.code + random.nextInt(26)).toChar() }.joinToString("") }
+        telemetry.sendLogs(text, "")
+        val parts = server.requests.filter { it.first == "/v1/logs/part" }
+        assertTrue(parts.size > 10)
+        assertEquals(parts.size, parts.first().second["total"]!!.jsonPrimitive.int)
+        assertEquals(parts.indices.toList(), parts.map { it.second["n"]!!.jsonPrimitive.int })
+        assertEquals(1, parts.map { it.second.str("upload") }.toSet().size)
+        assertTrue(parts.all { it.second.toString().length < 9_500 })
+        assertEquals(text, assembled())
+    }
+
+    @Test
+    fun aPieceThatDidNotGetThroughIsTriedAgain() {
+        server.failFirst = 2
+        assertEquals("K7M2-Q9XA", telemetry.sendLogs("hello", ""))
+        server.down = true
+        assertEquals("no connection to the server", runCatching { telemetry.sendLogs("hello", "") }.exceptionOrNull()?.message)
     }
 
     @Test

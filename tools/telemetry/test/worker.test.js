@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { deflateSync } from "node:zlib";
+import { deflateSync, gzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import worker, { cleanUp, fingerprint, frames, normalizeCode } from "../src/index.js";
 
@@ -257,4 +257,13 @@ test("a compression bomb is refused", async () => {
   assert.ok(bomb.length < 16_000);
   assert.equal((await call("v1/logs/part", piece(bomb, 0, 1))).status, 400);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM logs").get().n, 0);
+});
+
+test("routers send gzip", async () => {
+  const { call } = setup();
+  const data = gzipSync(Buffer.from("router log line\n".repeat(50))).toString("base64");
+  const { code } = await (await call("v1/logs/part", piece(data, 0, 1, { platform: "openwrt", format: "gzip" }))).json();
+  const raw = await call(`logs/${code}?raw=1`, undefined, auth);
+  assert.equal(await raw.text(), "router log line\n".repeat(50).trim());
+  assert.equal((await call("v1/logs/part", piece(data, 0, 1, { upload: "e".repeat(32), format: "zip" }))).status, 400);
 });

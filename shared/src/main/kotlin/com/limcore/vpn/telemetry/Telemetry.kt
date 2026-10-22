@@ -3,10 +3,14 @@ package com.limcore.vpn.telemetry
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.replaceFile
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Base64
+import java.util.UUID
+import java.util.zip.DeflaterOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -140,9 +144,11 @@ class Telemetry(
         val body = common(withDevice = true) + buildJsonObject {
             put("kind", kind)
             put("code", code)
+            // Kept under ~11 KB in all: a blocked network cuts a request to Cloudflare after 16-20 KB.
+            // The full logs go with "Send to the developer" (sendLogs), which sends them in pieces.
             if (message.isNotEmpty()) put("message", Scrubber.scrub(message.take(2_000)))
-            if (stack.isNotEmpty()) put("stack", Scrubber.scrub(stack.take(60_000)))
-            if (log.isNotEmpty()) put("log", Scrubber.scrub(log.takeLast(100_000)))
+            if (stack.isNotEmpty()) put("stack", Scrubber.scrub(stack.take(EVENT_STACK)))
+            if (log.isNotEmpty()) put("log", Scrubber.scrub(log.takeLast(EVENT_LOG)))
         }
         if (send("/v1/event", body.toString()) !in 200..499) enqueue("/v1/event", body.toString())
     }
@@ -150,18 +156,57 @@ class Telemetry(
     /**
      * Sends [logs] (already gathered by the app, trimmed to their last [MAX_LOGS] characters and
      * scrubbed here) with the user's [note]; returns the code the user gives to support.
+     *
+     * Some Russian networks cut a connection to Cloudflare after 16-20 KB, so the logs go
+     * zlib-compressed in pieces of [PART_BYTES] to /v1/logs/part, a connection for each; the worker
+     * puts them together when the last one arrives.
      */
     fun sendLogs(logs: String, note: String): String {
         if (!enabled) throw TelemetryException("telemetry is not configured in this build")
-        val body = common(withDevice = true) + buildJsonObject {
-            put("logs", Scrubber.scrub(logs.takeLast(MAX_LOGS)))
-            if (note.isNotBlank()) put("note", Scrubber.scrub(note.trim().take(2_000)))
+        var text = Scrubber.scrub(logs.takeLast(MAX_LOGS))
+        var packed = pack(text)
+        while (packed.size > MAX_PARTS * PART_BYTES) {
+            text = text.takeLast(text.length * 3 / 4)
+            packed = pack(text)
         }
-        val (status, answer) = transport.post(endpoint.trimEnd('/') + "/v1/logs", body.toString())
-        if (status == 429) throw TelemetryException("too many logs sent today")
-        if (status !in 200..299) throw TelemetryException("server answered $status")
+        val upload = UUID.randomUUID().toString().replace("-", "")
+        val total = (packed.size + PART_BYTES - 1) / PART_BYTES
+        var answer = ""
+        for (n in 0 until total) {
+            val piece = packed.copyOfRange(n * PART_BYTES, minOf(packed.size, (n + 1) * PART_BYTES))
+            val body = common(withDevice = true) + buildJsonObject {
+                put("upload", upload)
+                put("n", n)
+                put("total", total)
+                put("data", Base64.getEncoder().encodeToString(piece))
+                if (n == 0 && note.isNotBlank()) put("note", Scrubber.scrub(note.trim().take(2_000)))
+            }
+            answer = postPart(body.toString())
+        }
         return runCatching { json.parseToJsonElement(answer).jsonObject["code"]!!.jsonPrimitive.content }
             .getOrElse { throw TelemetryException("bad answer from the server") }
+    }
+
+    private fun pack(text: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        DeflaterOutputStream(out).use { it.write(text.toByteArray()) }
+        return out.toByteArray()
+    }
+
+    /** One piece, tried up to three times (a piece that was already stored is just stored again). */
+    private fun postPart(body: String): String {
+        var failure = "no connection to the server"
+        repeat(PART_TRIES) {
+            val result = runCatching { transport.post(endpoint.trimEnd('/') + "/v1/logs/part", body) }.getOrNull()
+            if (result != null) {
+                val (status, answer) = result
+                if (status == 429) throw TelemetryException("too many logs sent today")
+                if (status in 200..299) return answer
+                if (status in 400..499) throw TelemetryException("server answered $status")
+                failure = "server answered $status"
+            }
+        }
+        throw TelemetryException(failure)
     }
 
     /** Status code, or 0 when the request didn't get through. */
@@ -213,6 +258,13 @@ class Telemetry(
         const val ENDPOINT = "https://stats.limcore.org"
 
         const val MAX_LOGS = 1_000_000
+
+        /** Compressed bytes in a piece: ~8 KB of base64, far below the 16 KB a blocked network lets through. */
+        const val PART_BYTES = 6_000
+        const val MAX_PARTS = 40
+        private const val PART_TRIES = 3
+        private const val EVENT_STACK = 5_000
+        private const val EVENT_LOG = 3_000
         private const val MAX_QUEUE = 20
         private const val MAX_ERROR_CLASSES = 20
 

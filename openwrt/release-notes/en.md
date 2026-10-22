@@ -1,1 +1,1 @@
-- The sing-box-extended core now comes from shtorm-7's official releases and is updated to 1.14.3-extended-2.7.3: fixes for connections through server groups, xhttp, UDP and needless CPU load. Updated in "Core and updates".
+- Fixed: logs from the Support page did not reach the developer on some Russian networks.
