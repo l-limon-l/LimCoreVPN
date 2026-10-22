@@ -7,11 +7,11 @@ import "github.com/l-limon-l/limcorevpn/native/libcore"
 // core changed.
 var (
 	prepareStart = func(config string) string { return config }
-	onStarted    = func(config string) {}
+	onStarted    = func(config string) error { return nil }
 	onStopped    = func() {}
 )
 
-func started(config string) { onStarted(config) }
+func started(config string) error { return onStarted(config) }
 
 func stopped() { onStopped() }
 

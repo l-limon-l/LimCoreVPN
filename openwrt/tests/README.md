@@ -1,5 +1,14 @@
 # Node list browser checks
 
+DNS policy checks (no browser required):
+
+```sh
+node --test openwrt/tests/dns-policy.test.cjs
+ucode openwrt/tests/dns-policy.uc
+```
+
+The second command executes the production policy in the real ucode runtime.
+
 Run from the repository root with Node.js, Playwright and Chromium available:
 
 ```sh

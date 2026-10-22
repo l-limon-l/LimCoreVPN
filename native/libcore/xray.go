@@ -21,7 +21,11 @@ const (
 )
 
 func loadXrayConfig(configJSON string) (*core.Config, error) {
-	prepared, restoreIPv6Names, err := prepareIPPolicy(configJSON)
+	protected, err := prepareDNSPolicy(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	prepared, restoreIPv6Names, err := prepareIPPolicy(protected)
 	if err != nil {
 		return nil, err
 	}

@@ -2,10 +2,28 @@ package main
 
 import (
 	"encoding/json"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestProtectedProviderDNSCannotBeBypassed(t *testing.T) {
+	options := tunOptions{DNS: "9.9.9.9", Excluded: []string{"1.0.0.0/8", "10.0.0.0/8", "2001:db8::/32"}}
+	protectProviderDNS(&options)
+	if options.DNS != "1.1.1.1" {
+		t.Fatalf("DNS = %s", options.DNS)
+	}
+	for _, address := range []string{"1.1.1.1", "1.1.1.2", "10.1.2.3", "2001:db8::1"} {
+		found := false
+		for _, value := range options.Excluded {
+			found = found || netip.MustParsePrefix(value).Contains(netip.MustParseAddr(address))
+		}
+		if found != (address != "1.1.1.1") {
+			t.Fatalf("exclusions changed incorrectly for %s: %v", address, options.Excluded)
+		}
+	}
+}
 
 const providerConfig = `{
   "inbounds": [{"tag": "tun-in", "protocol": "socks", "listen": "127.0.0.1", "port": 34567,

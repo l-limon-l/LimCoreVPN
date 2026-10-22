@@ -370,6 +370,11 @@ const SettingsView = view.extend({
 		o.placeholder = '150';
 		o.depends('main_udp_node', 'urltest');
 
+		o = s.taboption('dns_main', form.Flag, 'dns_through_vpn', _('DNS through VPN'),
+			_('Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS.'));
+		o.default = '1';
+		o.rmempty = false;
+
 		o = s.taboption('dns_main', form.Value, 'dns_server', _('DNS server'),
 			_('Support UDP, TCP, DoH, DoQ, DoT. TCP protocol will be used if not specified.'));
 		o.value('wan', _('WAN DNS (read from interface)'));

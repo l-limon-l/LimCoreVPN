@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="dns_through_vpn">DNS through VPN</string>
+    <string name="dns_through_vpn_hint">Overrides subscription DNS. Queries and fallback DNS use the VPN; VPN server addresses use separate DoH bootstrap.</string>
     <string name="app_name">LimCore VPN</string>
     <string name="app_name_short">LimCore</string>
 

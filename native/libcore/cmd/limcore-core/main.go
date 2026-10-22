@@ -167,7 +167,11 @@ func dispatch(req request) (any, error) {
 		} else {
 			disengageSplitTunnel()
 		}
-		started(config)
+		if err := started(config); err != nil {
+			_ = stopCore()
+			stopped()
+			return nil, err
+		}
 		return nil, nil
 	case "interceptors":
 		return listInterceptors()

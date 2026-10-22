@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="dns_through_vpn">DNS через VPN</string>
+    <string name="dns_through_vpn_hint">Заменяет DNS подписки. Запросы и резервный DNS идут через VPN; адрес VPN-сервера определяется отдельно через DoH.</string>
     <string name="app_name">LimCore VPN</string>
     <string name="app_name_short">LimCore</string>
 

@@ -45,6 +45,18 @@ class ConfigBuilder : public QObject {
     Q_OBJECT
 
 private slots:
+    void protectedDnsIsRuntimePolicyAndOptOutPreservesProviderDns()
+    {
+        const QString original = QStringLiteral(R"({"dns":{"servers":["localhost"]},"outbounds":[{"tag":"proxy","protocol":"vless"}]})");
+        ConfigTweaks tweaks;
+        tweaks.dnsThroughVpn = true;
+        const auto config = parse(X::applyTweaks(original, tweaks));
+        QVERIFY(config[QStringLiteral("limcoreDnsThroughVpn")].toBool());
+        QCOMPARE(config[QStringLiteral("dns")], parse(original)[QStringLiteral("dns")]);
+        tweaks.dnsThroughVpn = false;
+        QCOMPARE(X::applyTweaks(original, tweaks), original);
+    }
+
     void buildsRealityOutboundBehindTunInbound()
     {
         const auto config = parse(X::fromOutbound(link(RealityLink)));

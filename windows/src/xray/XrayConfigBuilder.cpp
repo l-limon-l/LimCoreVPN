@@ -591,7 +591,7 @@ QString build(const Profile &profile, const LocalInbound &inbound)
 QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
 {
     if (!tweaks.fragment.active() && !tweaks.mux.enabled && !tweaks.localProxy && !tweaks.routing && tweaks.sniffing && !tweaks.localDnsPort
-        && !tweaks.byedpiArgs && !tweaks.torrentBypass)
+        && !tweaks.dnsThroughVpn && !tweaks.byedpiArgs && !tweaks.torrentBypass)
         return configJson;
     QJsonObject config = parse(configJson);
     const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
@@ -633,6 +633,7 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
     if (tweaks.localDnsPort) config = withLocalDns(config, *tweaks.localDnsPort);
     if (tweaks.localProxy) config = withLocalProxy(config, *tweaks.localProxy);
     if (!tweaks.sniffing) config = withoutSniffing(config);
+    if (tweaks.dnsThroughVpn) config.insert(QStringLiteral("limcoreDnsThroughVpn"), true);
     return text(config);
 }
 

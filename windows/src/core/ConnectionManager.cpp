@@ -104,6 +104,12 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
         if (auto cidr = Cidr::parse(line.trimmed())) excluded << *cidr;
     QJsonArray routes;
     for (const Cidr &route : Ipv4Routes::complement(excluded)) routes << route.toString();
+    // Keep the announced DNS in the tunnel even if an excluded prefix contains it.
+    if (config.value(QStringLiteral("limcoreDnsThroughVpn")).toBool()) {
+        const auto dnsHost = Cidr::parse(dns);
+        if (dnsHost && std::any_of(excluded.cbegin(), excluded.cend(), [&](const Cidr &prefix) { return dnsHost->within(prefix); }))
+            routes << dns + QStringLiteral("/32");
+    }
     routes << QStringLiteral("::/0");
     QJsonArray inbounds;
     for (const auto &v : config.value(QStringLiteral("inbounds")).toArray()) {
@@ -347,7 +353,8 @@ void ConnectionManager::connectStep(std::function<void()> finished)
 
 void ConnectionManager::startResolved(const QString &config, const Profile &profile, TunnelMode mode, std::function<void()> finished)
 {
-    if (!m_settings.flag(QStringLiteral("resolve_server"))) return startCore(config, profile.name, mode, finished);
+    if (m_settings.flag(QStringLiteral("dns_through_vpn")) || !m_settings.flag(QStringLiteral("resolve_server")))
+        return startCore(config, profile.name, mode, finished);
     // Happ's "Включить резолвинг сервера": server domains are replaced by IPs looked up over DoH.
     ServerResolver::resolve(&m_network, ServerResolver::serverDomains(config), m_settings.text(QStringLiteral("resolve_dns_domain")).trimmed(),
                             m_settings.text(QStringLiteral("resolve_dns_ip")).trimmed(),
@@ -461,6 +468,7 @@ void ConnectionManager::shutdown()
 
 QString ConnectionManager::tunDnsServer() const
 {
+    if (m_settings.flag(QStringLiteral("dns_through_vpn"))) return QStringLiteral("1.1.1.1");
     // The active routing profile's remote DNS (asked through the tunnel like everything else), else the VPN DNS, else 1.1.1.1.
     const RoutingState routing = m_settings.routing();
     if (const auto *active = routing.active(); active && isIpv4(active->remoteDnsIp)) return active->remoteDnsIp.trimmed();
@@ -512,7 +520,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     } else if (mode.usesTun()) {
         const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
         config = DesktopConfig::withWindowsTun(config, mtu > 0 ? mtu : XrayConfigBuilder::TunMtu,
-                                               m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer() : QString(),
+                                               (m_settings.flag(QStringLiteral("desktop_tun_dns")) || m_settings.flag(QStringLiteral("dns_through_vpn"))) ? tunDnsServer() : QString(),
                                                m_settings.text(QStringLiteral("excluded_routes")), ipMode == QLatin1String("IPV4"));
     }
 #ifdef Q_OS_LINUX

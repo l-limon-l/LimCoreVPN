@@ -64,6 +64,7 @@ QVariantMap defaults()
         {QStringLiteral("desktop_tun_stack"), QStringLiteral("SYSTEM")},
         {QStringLiteral("local_dns"), false},
         {QStringLiteral("local_dns_port"), 10853},
+        {QStringLiteral("dns_through_vpn"), true},
         {QStringLiteral("dns_from_json"), false},
         {QStringLiteral("sniffing"), true},
         {QStringLiteral("torrent_bypass"), true},

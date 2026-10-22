@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/l-limon-l/limcorevpn/native/libcore"
+	"go4.org/netipx"
 )
 
 const tunKey = "limcoreTun"
@@ -127,6 +128,9 @@ func prepareTunProvider(configJSON string) (string, *tunPlan, error) {
 	if err := options.check(); err != nil {
 		return "", nil, err
 	}
+	if protected, _ := config["limcoreDnsThroughVpn"].(bool); protected {
+		protectProviderDNS(&options)
+	}
 	socks, err := tunSocksInbound(config)
 	if err != nil {
 		return "", nil, err
@@ -146,6 +150,27 @@ func prepareTunProvider(configJSON string) (string, *tunPlan, error) {
 		return "", nil, err
 	}
 	return string(out), &tunPlan{options: options, socks: socks, physical: name}, nil
+}
+
+// A bypass prefix must not send the advertised DNS outside an external TUN.
+// Subtract just the DNS host, preserving the rest of the user's exclusions.
+func protectProviderDNS(options *tunOptions) {
+	options.DNS = "1.1.1.1"
+	var builder netipx.IPSetBuilder
+	for _, excluded := range options.Excluded {
+		if prefix, err := netip.ParsePrefix(excluded); err == nil {
+			builder.AddPrefix(prefix)
+		}
+	}
+	builder.Remove(netip.MustParseAddr(options.DNS))
+	set, err := builder.IPSet()
+	if err != nil {
+		return // options.check already validated every prefix.
+	}
+	options.Excluded = nil
+	for _, prefix := range set.Prefixes() {
+		options.Excluded = append(options.Excluded, prefix.String())
+	}
 }
 
 // tunSocksInbound is Xray's SOCKS inbound "tun-in" the provider sends everything to.

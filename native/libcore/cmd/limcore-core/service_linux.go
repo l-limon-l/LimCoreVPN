@@ -265,15 +265,13 @@ func prepareLogs(uid int) {
 	}
 }
 
-func linuxStarted(config string) { applyDNS(config) }
+func linuxStarted(config string) error { return applyDNS(config) }
 
 func linuxStopped() { restoreDNS() }
 
-// System DNS. Xray's tun inbound sets addresses and routes on Linux but no DNS; like on
-// Windows the tunnel's DNS server is added to the system's (systemd-resolved, per link): name
-// lookups then go into the tunnel as well as to the network's own servers, so the core's
-// lookups of its servers never wait for the tunnel they make. Without systemd-resolved the
-// system's DNS stays as it is.
+// Xray's Linux TUN sets routes but no system DNS. Protected mode uses the
+// systemd-resolved root routing domain (~.) to prefer the tunnel over ordinary
+// physical-link DNS. Endpoint bootstrap uses IP-addressed DoH in libcore.
 
 var dnsState struct {
 	sync.Mutex
@@ -315,27 +313,52 @@ func resolvectl() string {
 	return path
 }
 
-func applyDNS(config string) {
+func applyDNS(config string) error {
+	return configureDNS(config, resolvectl(), func(args ...string) ([]byte, error) {
+		return exec.Command(args[0], args[1:]...).CombinedOutput()
+	})
+}
+
+func configureDNS(config, tool string, run func(...string) ([]byte, error)) error {
 	link, server := tunDNS(config)
 	if link == "" {
-		return
+		return nil
 	}
-	tool := resolvectl()
+	var policy struct {
+		Protected bool `json:"limcoreDnsThroughVpn"`
+	}
+	_ = json.Unmarshal([]byte(config), &policy)
 	if tool == "" {
-		logf("dns: systemd-resolved isn't running, the system DNS stays as it is")
-		return
-	}
-	for _, args := range [][]string{{"dns", link, server}, {"default-route", link, "yes"}} {
-		if out, err := exec.Command(tool, args...).CombinedOutput(); err != nil {
-			logf("dns: resolvectl %s: %v %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-			return
+		if policy.Protected {
+			return fmt.Errorf("DNS through VPN requires systemd-resolved and resolvectl for the Linux Xray TUN")
 		}
+		logf("dns: systemd-resolved isn't running, the system DNS stays as it is")
+		return nil
 	}
-	_ = exec.Command(tool, "flush-caches").Run()
+	// Remember the link before changing it, so a partially failed setup is reverted.
 	dnsState.Lock()
 	dnsState.link = link
 	dnsState.Unlock()
+	for _, args := range dnsCommands(link, server, policy.Protected) {
+		if out, err := run(append([]string{tool}, args...)...); err != nil {
+			if policy.Protected {
+				return fmt.Errorf("DNS through VPN: resolvectl %s: %w %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+			}
+			logf("dns: resolvectl %s: %v %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+			return nil
+		}
+	}
+	_, _ = run(tool, "flush-caches")
 	logf("dns: %s on %s", server, link)
+	return nil
+}
+
+func dnsCommands(link, server string, protected bool) [][]string {
+	commands := [][]string{{"dns", link, server}, {"default-route", link, "yes"}}
+	if protected {
+		commands = append(commands, []string{"domain", link, "~."})
+	}
+	return commands
 }
 
 func restoreDNS() {

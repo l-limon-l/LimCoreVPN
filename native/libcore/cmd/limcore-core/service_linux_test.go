@@ -4,12 +4,50 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestProtectedDNSRoutesRootDomainToTun(t *testing.T) {
+	commands := dnsCommands("LimCore", "1.1.1.1", true)
+	want := [][]string{{"dns", "LimCore", "1.1.1.1"}, {"default-route", "LimCore", "yes"}, {"domain", "LimCore", "~."}}
+	if !reflect.DeepEqual(commands, want) {
+		t.Fatalf("commands = %v", commands)
+	}
+	if len(dnsCommands("LimCore", "1.1.1.1", false)) != 2 {
+		t.Fatal("legacy DNS behavior changed")
+	}
+}
+
+func TestProtectedDNSFailsWithoutSystemResolverOrOnPartialSetup(t *testing.T) {
+	config := `{"limcoreDnsThroughVpn":true,"inbounds":[{"protocol":"tun","settings":{"name":"LimCore","dns":["1.1.1.1"]}}]}`
+	var calls [][]string
+	run := func(args ...string) ([]byte, error) {
+		calls = append(calls, args)
+		if len(calls) == 2 {
+			return nil, errors.New("configuration failed")
+		}
+		return nil, nil
+	}
+	if err := configureDNS(config, "", run); err == nil || len(calls) != 0 {
+		t.Fatal("missing resolver accepted")
+	}
+	if err := configureDNS(config, "resolvectl", run); err == nil {
+		t.Fatal("partial DNS setup accepted")
+	}
+	dnsState.Lock()
+	link := dnsState.link
+	dnsState.link = ""
+	dnsState.Unlock()
+	if link != "LimCore" {
+		t.Fatal("partially configured link was not saved for rollback")
+	}
+}
 
 func TestTunDNS(t *testing.T) {
 	config := `{"inbounds":[{"protocol":"socks","tag":"x"},{"protocol":"tun","tag":"tun-in","settings":{"name":"LimCore","dns":[" 1.1.1.1 "]}}]}`

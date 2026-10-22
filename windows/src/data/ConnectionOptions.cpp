@@ -80,6 +80,7 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     t.sniffing = forDelayTest || m_settings.flag(QStringLiteral("sniffing"));
     if (!forDelayTest && m_settings.flag(QStringLiteral("local_dns"))) t.localDnsPort = m_settings.number(QStringLiteral("local_dns_port"));
     if (forDelayTest) return t;
+    t.dnsThroughVpn = m_settings.flag(QStringLiteral("dns_through_vpn"));
     if (m_settings.flag(QStringLiteral("torrent_bypass"))) {
         t.torrentBypass = true;
         t.torrentProcesses = TorrentClients;

@@ -35,6 +35,7 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         torrentBypass = !forDelayTest && settings.torrentBypass.value,
         torrentProcesses = torrentProcesses,
         localDnsPort = if (!forDelayTest && settings.localDns.value) settings.localDnsPort.value else null,
+        dnsThroughVpn = !forDelayTest && settings.dnsThroughVpn.value,
         routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
         localProxy = if (forDelayTest) {
             null

@@ -55,6 +55,8 @@ data class ConfigTweaks(
     val sniffing: Boolean = true,
     /** Local DNS: tunnel DNS queries go to Xray's DNS, which also listens on this port. */
     val localDnsPort: Int? = null,
+    /** Enforce DNS routing in the native core, including full JSON subscriptions. */
+    val dnsThroughVpn: Boolean = false,
     /** byedpi ("AntiFilter") listening on this loopback port: proxy outbounds dial through it instead of the fragment helper. */
     val byedpiPort: Int? = null,
     /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
@@ -105,7 +107,7 @@ object XrayConfigBuilder {
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
         if (!tweaks.fragment.active && !tweaks.mux.enabled && tweaks.localProxy == null && tweaks.routing == null &&
-            tweaks.sniffing && tweaks.localDnsPort == null && tweaks.byedpiPort == null && !tweaks.torrentBypass
+            tweaks.sniffing && tweaks.localDnsPort == null && !tweaks.dnsThroughVpn && tweaks.byedpiPort == null && !tweaks.torrentBypass
         ) {
             return configJson
         }
@@ -142,6 +144,7 @@ object XrayConfigBuilder {
         tweaks.localDnsPort?.let { result = withLocalDns(result, it) }
         tweaks.localProxy?.let { result = withLocalProxy(result, it) }
         if (!tweaks.sniffing) result = withoutSniffing(result)
+        if (tweaks.dnsThroughVpn) result = JsonObject(result + ("limcoreDnsThroughVpn" to JsonPrimitive(true)))
         return result.toString()
     }
 

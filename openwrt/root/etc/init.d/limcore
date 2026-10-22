@@ -114,7 +114,13 @@ start_service() {
 		elif [ ! -e "$RUN_DIR/core.json" ]; then
 			log "Error: client config not found. Place your config at $LC_DIR/core.json"
 			return 1
+		else
+			# Do not reapply the runtime policy to an already transformed file.
+			# Custom mode needs its original source to apply or disable protection.
+			log "Error: original custom config missing at $LC_DIR/core.json"
+			return 1
 		fi
+		ucode "$LC_DIR/scripts/protect_dns.uc" "$RUN_DIR/core.json" || return 1
 	else
 		rm -f "$RUN_DIR/core.json"
 		ucode "$LC_DIR/scripts/generate_client.uc"
@@ -490,6 +496,7 @@ soft_reload() {
 	config_get routing_mode "config" "routing_mode" "proxy_banned_ru"
 	if [ "$routing_mode" = "custom_json" ]; then
 		[ -e "$LC_DIR/core.json" ] && cp "$LC_DIR/core.json" "$next/core.json"
+		ucode "$LC_DIR/scripts/protect_dns.uc" "$next/core.json" || { rm -rf "$next"; return 1; }
 	else
 		LIMCORE_CORE_OUT="$next/core.json" ucode "$LC_DIR/scripts/generate_client.uc"
 	fi

@@ -17,6 +17,13 @@ Page {
 
     SectionLabel { text: Theme.tr("Другие настройки", "Other settings") }
     Group {
+        SwitchRow {
+            title: Theme.tr("DNS через VPN", "DNS through VPN")
+            subtitle: Theme.tr("Заменяет DNS подписки. Запросы и резервный DNS идут через VPN; адрес VPN-сервера определяется отдельно через DoH.", "Overrides subscription DNS. Queries and fallback DNS use the VPN; VPN server addresses use separate DoH bootstrap.")
+            checked: page.s.dns_through_vpn
+            onToggled: (v) => page.set("dns_through_vpn", v)
+        }
+        RowDivider {}
         SwitchRow { title: Theme.tr("Использовать локальный DNS", "Use local DNS"); checked: page.s.local_dns; onToggled: (v) => page.set("local_dns", v) }
         RowDivider {}
         SwitchRow { title: Theme.tr("Использовать DNS из JSON", "Use DNS from JSON"); checked: page.s.dns_from_json; onToggled: (v) => page.set("dns_from_json", v) }

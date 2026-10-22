@@ -65,6 +65,7 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     val routes by settings.excludedRoutes.state.collectAsStateWithLifecycle()
     val localDns by settings.localDns.state.collectAsStateWithLifecycle()
     val localDnsPort by settings.localDnsPort.state.collectAsStateWithLifecycle()
+    val dnsThroughVpn by settings.dnsThroughVpn.state.collectAsStateWithLifecycle()
     val dnsFromJson by settings.dnsFromJson.state.collectAsStateWithLifecycle()
     val sniffing by settings.sniffing.state.collectAsStateWithLifecycle()
     val torrentBypass by settings.torrentBypass.state.collectAsStateWithLifecycle()
@@ -92,6 +93,10 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     SettingsPage(stringResource(R.string.vpn_settings), onBack) {
         SectionTitle(stringResource(R.string.vpn_settings))
         SettingsGroup {
+            SwitchRow(stringResource(R.string.dns_through_vpn), dnsThroughVpn, stringResource(R.string.dns_through_vpn_hint)) {
+                settings.dnsThroughVpn.set(it)
+                onChanged()
+            }
             SwitchRow(stringResource(R.string.use_local_dns), localDns) {
                 settings.localDns.set(it)
                 onChanged()

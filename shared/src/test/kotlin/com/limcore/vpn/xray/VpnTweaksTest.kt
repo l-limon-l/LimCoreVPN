@@ -8,11 +8,46 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assume.assumeTrue
+import com.limcore.vpn.parser.ImportedServer
+import com.limcore.vpn.parser.SubscriptionParser
+import java.io.File
 
 class VpnTweaksTest {
     private fun parse(json: String) = Json.parseToJsonElement(json).jsonObject
 
     private val ws = ShareLinkParser.parse("vless://id@srv.example.com:443?type=ws&security=tls&path=%2Fws#WS")!!.outbound
+
+    /** Optional real subscription validation. Credentials stay outside the checkout. */
+    @Test
+    fun `real subscription produces protected runtime configurations`() {
+        val input = System.getenv("LIMCORE_TEST_SUBSCRIPTION_FILE")
+        val output = System.getenv("LIMCORE_TEST_CONFIG_DIR")
+        assumeTrue(input != null && output != null)
+        val servers = SubscriptionParser.parse(File(input!!).readText())
+        org.junit.Assert.assertTrue("No servers parsed", servers.isNotEmpty())
+        val directory = File(output!!).apply { mkdirs() }
+        servers.forEachIndexed { index, server ->
+            val base = when (server) {
+                is ImportedServer.Link -> XrayConfigBuilder.fromOutbound(server.parsed.outbound, LocalInbound.Socks(10808, "test", "test"))
+                is ImportedServer.XrayJson -> XrayConfigBuilder.adaptJson(server.json, LocalInbound.Socks(10808, "test", "test"))
+            }
+            for (ipv4 in listOf(false, true)) {
+                var config = XrayConfigBuilder.applyTweaks(base, ConfigTweaks(dnsThroughVpn = true))
+                if (ipv4) config = XrayConfigBuilder.ipv4Only(config)
+                File(directory, "server-$index-${if (ipv4) "ipv4" else "dual"}.json").writeText(config)
+            }
+        }
+    }
+
+    @Test
+    fun `protected dns is a runtime policy and opting out preserves provider dns`() {
+        val original = """{"dns":{"servers":["localhost"]},"outbounds":[{"tag":"proxy","protocol":"vless"}]}"""
+        val config = parse(XrayConfigBuilder.applyTweaks(original, ConfigTweaks(dnsThroughVpn = true)))
+        assertEquals("true", config["limcoreDnsThroughVpn"]!!.jsonPrimitive.content)
+        assertEquals(parse(original)["dns"], config["dns"])
+        assertEquals(original, XrayConfigBuilder.applyTweaks(original, ConfigTweaks(dnsThroughVpn = false)))
+    }
 
     @Test
     fun `local dns listens on its port and takes the tunnel's dns queries`() {

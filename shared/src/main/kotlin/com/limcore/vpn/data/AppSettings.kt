@@ -148,6 +148,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val localDns = boolPref("local_dns", false)
     val localDnsPort = intPref("local_dns_port", 10853)
 
+    /** Override subscription DNS at runtime; never fall back to a direct resolver. */
+    val dnsThroughVpn = boolPref("dns_through_vpn", true)
+
     /** The VPN interface announces the first DNS server of a JSON config instead of [vpnDns]. */
     val dnsFromJson = boolPref("dns_from_json", false)
 
@@ -386,7 +389,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** Options the running connection is built from: changing one restarts it (see LimVpnService). */
     val connectionOptions: List<Pref<*>> = listOf(
-        xrayTun, connectionMode, localDns, localDnsPort, dnsFromJson, sniffing, torrentBypass,
+        xrayTun, connectionMode, localDns, localDnsPort, dnsThroughVpn, dnsFromJson, sniffing, torrentBypass,
         resolveServer, resolveDnsDomain, resolveDnsIp, liveUpdates, coreLogLevel,
         perAppMode, perAppPackages, fragment, mux, ipMode,
         localSocks, localSocksPort, socksAuth, socksUser, socksPassword,

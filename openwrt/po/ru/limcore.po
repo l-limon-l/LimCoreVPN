@@ -8,6 +8,12 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "DNS through VPN"
+msgstr "DNS через VPN"
+
+msgid "Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS."
+msgstr "Направляет DNS и резервные резолверы через VPN. Адреса VPN-серверов определяются отдельно через зашифрованный DoH. Выключите, чтобы использовать исходную маршрутизацию DNS. В конфигурациях только с ByeDPI/Zapret DNS не меняется."
+
 #: htdocs/luci-static/resources/view/limcore/status.js:803
 msgid "%s — could not reach GitHub"
 msgstr "%s — не удалось связаться с GitHub"

@@ -11,6 +11,7 @@ import { access, readfile, stat, unlink, writefile } from 'fs';
 import { isnan } from 'math';
 import { connect } from 'ubus';
 import { cursor } from 'uci';
+import { protect_dns } from './dns_policy.uc';
 
 import {
 	isEmpty, parseURL, strToBool, strToInt, strToTime,
@@ -2468,6 +2469,10 @@ if (is_selective_mode(routing_mode) || routing_mode === 'custom') {
 if (main_node === 'urltest' && !config.experimental.cache_file)
 	config.experimental.cache_file = { enabled: true, path: RUN_DIR + '/cache.db' };
 /* Experimental end */
+
+protect_dns(config, uci.get(uciconfig, ucimain, 'dns_through_vpn') !== '0',
+	!isEmpty(main_node) ? 'main-out' : config.route.final,
+	main_node === 'byedpi-out' || main_node === 'zapret-out');
 
 /* LIMCORE_CORE_OUT: a reload writes the new config beside the running one and compares the
  * two before touching anything (init.d reload_service). */

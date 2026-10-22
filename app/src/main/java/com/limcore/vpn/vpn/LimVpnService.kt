@@ -106,7 +106,8 @@ class LimVpnService : VpnService() {
                 }
                 CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
-                if (app.settings.resolveServer.value) built = resolveServers(built)
+                // Protected mode has a scoped, IP-addressed DoH bootstrap in the core.
+                if (app.settings.resolveServer.value && !app.settings.dnsThroughVpn.value) built = resolveServers(built)
                 if (app.settings.ipMode.value == IpMode.IPV6) built = XrayConfigBuilder.preferIpv6(built)
                 if (app.settings.ipMode.value == IpMode.IPV4) built = XrayConfigBuilder.ipv4Only(built)
                 val config = XrayConfigBuilder.withLogs(
@@ -125,8 +126,9 @@ class LimVpnService : VpnService() {
                     return@launch
                 }
                 // "Use DNS from JSON": the interface announces the config's own DNS server.
-                val dns = profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
-                    ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+                val dns = if (app.settings.dnsThroughVpn.value) "1.1.1.1" else
+                    profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
+                        ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
                 // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
                 val mtu = if (xrayTun) {
                     app.settings.vpnMtu.value.takeIf { it in 68..65535 } ?: XrayConfigBuilder.TUN_MTU

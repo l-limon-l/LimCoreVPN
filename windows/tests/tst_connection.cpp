@@ -224,9 +224,23 @@ private slots:
     void tunDnsCanBeTurnedOff()
     {
         Setup setup;
+        setup.settings->set(QStringLiteral("dns_through_vpn"), false);
         setup.settings->set(QStringLiteral("desktop_tun_dns"), false);
         const auto tun = single(inbounds(setup.build(TunnelMode::Tun)), QStringLiteral("protocol"), QStringLiteral("tun"));
         QVERIFY(!obj(tun[QStringLiteral("settings")]).contains(QStringLiteral("dns")));
+    }
+
+    void protectedDnsOverridesDisabledAdapterDnsAndExcludedRoute()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("desktop_tun_dns"), false);
+        setup.settings->set(QStringLiteral("excluded_routes"), QStringLiteral("1.0.0.0/8"));
+        const auto config = setup.build(TunnelMode::Tun);
+        QVERIFY(config[QStringLiteral("limcoreDnsThroughVpn")].toBool());
+        const auto tun = obj(single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun"))[QStringLiteral("settings")]);
+        QCOMPARE(strings(tun[QStringLiteral("dns")]), QStringList{QStringLiteral("1.1.1.1")});
+        QVERIFY(strings(tun[QStringLiteral("autoSystemRoutingTable")]).contains(QStringLiteral("1.1.1.1/32")));
+        QVERIFY(!setup.options->configTweaks(nullptr, true).dnsThroughVpn);
     }
 
     void excludedRoutesAndIpv6ChangeTheTunRoutes()

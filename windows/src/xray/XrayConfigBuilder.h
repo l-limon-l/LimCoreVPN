@@ -54,6 +54,8 @@ struct ConfigTweaks {
     bool sniffing = true;
     /** Local DNS: tunnel DNS queries go to Xray's DNS, which also listens on this port. */
     std::optional<int> localDnsPort;
+    /** Enforce DNS routing in the native core, including full JSON subscriptions. */
+    bool dnsThroughVpn = false;
     /** byedpi ("AntiFilter") arguments: proxy outbounds dial through it instead of the fragment helper. */
     std::optional<QString> byedpiArgs;
     /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
