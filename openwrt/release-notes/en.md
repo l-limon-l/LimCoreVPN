@@ -1,2 +1,3 @@
-- DNS through VPN: DNS queries of the network's devices can travel inside the tunnel and not be intercepted on the way. Off by default, turned on in "DNS".
-- New page System tools → Support: send logs to the developer and get a support code (personal data is removed from them), and the anonymous statistics switch, moved here from Core and updates.
+- Fixed: on OpenWrt 25.12, VPN didn't start after the update to 2.3.4 ("failed to generate client config").
+- Fixed: "Send logs" on System tools → Support didn't send the logs.
+- Fixed: the diagnostics report showed the router's HWID, the VLESS encryption key and node hosts; they are hidden now.

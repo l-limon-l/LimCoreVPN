@@ -1288,7 +1288,7 @@ const methods = {
 					if (skip_value_body && !is_uci_line)
 						continue;
 					skip_value_body = false;
-					if (is_uci_line && match(out, /(password|private_key|pre_shared_key|uuid|token|secret|subscription_url|address|tls_sni|tls_reality_public_key|tls_reality_short_id|grouphash|username|grpc_servicename|http_path|xhttp_download_server|naive_extra_headers|ssh_priv_key|ssh_host_key)=/)) {
+					if (is_uci_line && match(out, /(password|private_key|pre_shared_key|uuid|token|secret|subscription_url|address|tls_sni|tls_reality_public_key|tls_reality_short_id|grouphash|username|grpc_servicename|http_path|http_host|ws_host|httpupgrade_host|xhttp_headers|xhttp_download_server|xhttp_download_host|xhttp_download_sni|vless_encryption|hwid|naive_extra_headers|ssh_priv_key|ssh_host_key)=/)) {
 						out = replace(out, /=.*$/, '=[REDACTED]');
 						skip_value_body = true;
 					}
@@ -2619,13 +2619,15 @@ ${workers}
 		args: { note: '' },
 		call: function(req) {
 			const note = substr(`${req.args?.note ?? ''}`, 0, 2000);
-			const fd = popen(`ucode /etc/limcore/scripts/send_logs.uc ${shellquote(note)} 2>/dev/null`);
+			const fd = popen(`ucode /etc/limcore/scripts/send_logs.uc ${shellquote(note)} 2>&1`);
 			const out = fd ? fd.read('all') : '';
 			if (fd) fd.close();
 			try {
 				return json(out) || { result: false, error: 'no answer' };
 			} catch (e) {
-				return { result: false, error: 'could not send the logs' };
+				/* The script died before answering: show its first error line, not a guess. */
+				const why = filter(split(out || '', '\n'), (l) => length(trim(l)))[0];
+				return { result: false, error: why ? substr(trim(why), 0, 200) : 'could not send the logs' };
 			}
 		}
 	},

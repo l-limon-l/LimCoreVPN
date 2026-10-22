@@ -6,7 +6,10 @@ DNS policy checks (no browser required):
 node --test openwrt/tests/dns-policy.test.cjs
 ucode openwrt/tests/dns-policy.uc
 ucode openwrt/tests/scrub.uc
+sh openwrt/tests/modules.sh
 ```
+
+`modules.sh` imports every module in ucode; run it on OpenWrt itself (25.12's ucode is stricter about `export function` than others).
 
 The second command executes the production policy in the real ucode runtime.
 

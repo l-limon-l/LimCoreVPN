@@ -59,7 +59,7 @@ export function scrub(text) {
 	text = replace(text, /(^|[^A-Za-z0-9_.-])(([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{1,62})([(A-Za-z0-9_-]|\.[A-Za-z0-9_])?/g,
 		(m, pre, host, label, inner, tail) => (tail || keep_domain(host)) ? m : pre + '<host>');
 	return text;
-}
+};
 
 const ENDPOINT = 'https://stats.limcore.org';
 
@@ -128,4 +128,4 @@ export function send_logs(note) {
 	let code = null;
 	try { code = json(answer)?.code; } catch (e) { code = null; }
 	return code ? { result: true, code } : { result: false, error: answer ? 'bad answer from the server' : 'no answer from the server (or too many logs today)' };
-}
+};

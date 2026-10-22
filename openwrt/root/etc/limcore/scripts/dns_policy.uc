@@ -120,4 +120,4 @@ export function protect_dns(config, enabled, preferred, dpi_only) {
 	config.route.default_domain_resolver = { server: protected_dns };
 	config.route.rules = [{ port: 53, action: 'hijack-dns' }, ...(config.route.rules || [])];
 	return true;
-}
+};
