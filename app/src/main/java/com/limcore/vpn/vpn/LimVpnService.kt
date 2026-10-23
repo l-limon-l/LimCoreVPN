@@ -21,7 +21,7 @@ import com.limcore.vpn.configTweaks
 import com.limcore.vpn.proxyMode
 import com.limcore.vpn.proxyModeInbound
 import com.limcore.vpn.withAppLanguage
-import com.limcore.vpn.data.GeoFiles
+import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
@@ -100,11 +100,17 @@ class LimVpnService : VpnService() {
                     else -> newSocksInbound()
                 }
                 Byedpi.stop()
+                // The routing profile's own geo files must be there before its rules are built.
+                val routing = app.options.routingFor(profile)
+                routing?.entry?.profile?.id?.let { id ->
+                    if (!app.routing.filesComplete(id) && !app.routing.ensureFiles(id)) AppLog.e("geo files of ${routing.entry.profile.name} are missing")
+                }
                 val tweaks = app.configTweaks(profile).let { base ->
                     if (!app.settings.byedpi.value) return@let base
                     base.copy(byedpiPort = Byedpi.start(this@LimVpnService, app.settings.byedpiArgs.value))
                 }
-                CoreEnvironment.useAssets(this@LimVpnService, GeoFiles.assetDir(this@LimVpnService, tweaks.routing))
+                CoreEnvironment.useAssets(this@LimVpnService, app.options.geoDirFor(profile))
+                if (routing != null) AppLog.i("routing profile: ${routing.entry.profile.name}${if (routing.restricted) " (geo files and Tunnel DNS)" else ""}")
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
                 // Protected mode has a scoped, IP-addressed DoH bootstrap in the core.
                 if (app.settings.resolveServer.value && !app.settings.dnsThroughVpn.value) built = resolveServers(built)
@@ -126,7 +132,9 @@ class LimVpnService : VpnService() {
                     return@launch
                 }
                 // "Use DNS from JSON": the interface announces the config's own DNS server.
-                val dns = if (app.settings.dnsThroughVpn.value) "1.1.1.1" else
+                // The routing profile's remote DNS (a JSON subscription's Tunnel DNS) comes first.
+                val routingDns = routing?.entry?.profile?.remoteDnsIp?.trim()?.takeIf { '/' !in it && Cidr.parse(it) != null }
+                val dns = if (app.settings.dnsThroughVpn.value) "1.1.1.1" else routingDns ?:
                     profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
                         ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
                 // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
@@ -158,6 +166,13 @@ class LimVpnService : VpnService() {
                 // Also native load failures (UnsatisfiedLinkError), which are Errors.
                 AppLog.e("connect ${profile.name}", e)
                 reportFailure(e)
+                val geo = RoutingManager.geoError(e.message ?: e.toString())
+                val active = app.options.routingFor(profile)
+                if (geo != null && active != null) {
+                    VpnController.geoFailure.value = GeoFailure(
+                        active.ownerId, active.entry.profile.name, active.entry.profile.id, geo.message, geo.missingCode,
+                    )
+                }
                 fail(e.message ?: e.toString())
             }
         }
@@ -326,6 +341,8 @@ class LimVpnService : VpnService() {
 
     private fun disconnect() {
         AppLog.i("disconnected")
+        // "Запустить" of the geo error dialog lasts until the user disconnects.
+        app.options.withoutRouting = false
         app.settings.wasConnected.set(false)
         stopCore()
         VpnController.status.value = VpnStatus()

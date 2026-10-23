@@ -97,6 +97,20 @@
                 <data android:scheme="limcore" />
                 <data android:scheme="happ" />
             </intent-filter>
+            <!-- Routing profiles in INCY's and v2RayTun's links (incy://routing/…, v2raytun://import_route/…). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="incy" android:host="routing" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="v2raytun" />
+                <data android:host="import_route" />
+            </intent-filter>
         </activity>
 
         <activity

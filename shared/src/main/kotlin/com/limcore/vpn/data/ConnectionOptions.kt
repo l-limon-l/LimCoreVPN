@@ -6,7 +6,16 @@ import com.limcore.vpn.xray.LocalInbound
 import com.limcore.vpn.xray.LocalProxy
 import com.limcore.vpn.xray.ProxyInbound
 import com.limcore.vpn.xray.XrayConfigBuilder
+import java.io.File
 import java.security.SecureRandom
+
+/** The routing profile a connection uses, and whose it is. */
+data class ActiveRouting(
+    val entry: RoutingEntry,
+    val ownerId: String,
+    /** A JSON config keeps its own routing: only the profile's geo files and Tunnel DNS are used. */
+    val restricted: Boolean,
+)
 
 /**
  * How Settings shape the config a server runs with, and what providers may change in
@@ -14,8 +23,15 @@ import java.security.SecureRandom
  */
 class ConnectionOptions(private val settings: AppSettings, private val repository: ProfileRepository) {
 
-    /** A routing profile was added or changed: its own geo files (if any) should be downloaded. */
+    /** A routing profile was added or changed: its own geo files (if any) should be downloaded (older global profiles). */
     var onRoutingProfileChanged: (RoutingProfile) -> Unit = {}
+
+    /** The owners' routing profiles (docs/happ-spec/routing.md); null: the older global profiles of settings "routing". */
+    var routing: RoutingManager? = null
+
+    /** "Запустить" in the geo error dialog: connections leave the routing profile out until the user disconnects. */
+    @Volatile
+    var withoutRouting = false
 
     /** Torrent clients' process names that go direct with "Bypass torrents" (set by the desktop apps). */
     var torrentProcesses: List<String> = emptyList()
@@ -36,7 +52,16 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         torrentProcesses = torrentProcesses,
         localDnsPort = if (!forDelayTest && settings.localDns.value) settings.localDnsPort.value else null,
         dnsThroughVpn = !forDelayTest && settings.dnsThroughVpn.value,
-        routing = if (forDelayTest) null else routingFor(profile)?.forServer(profile),
+        routing = if (forDelayTest) null else connectionRouting(profile),
+        geoipTags = if (forDelayTest) null else activeTags(profile, RoutingManager.GEOIP),
+        geositeTags = if (forDelayTest) null else activeTags(profile, RoutingManager.GEOSITE),
+        dnsQueryStrategy = if (forDelayTest || routing?.let { routingFor(profile) } == null) {
+            null
+        } else if (settings.ipMode.value == IpMode.IPV4) {
+            "UseIPv4"
+        } else {
+            "UseIP"
+        },
         localProxy = if (forDelayTest) {
             null
         } else {
@@ -87,8 +112,46 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         return settings.autoProxyUser.value to settings.autoProxyPassword.value
     }
 
-    /** The routing profile a server runs with: its subscription's, else the active one; null when its subscription turns routing off. */
-    fun routingFor(profile: Profile?): RoutingProfile? {
+    /**
+     * The routing profile [profile]'s connection uses: the selected one of its owner (its
+     * subscription, or the server list) while routing is on there and the profile's geo files
+     * have arrived. A JSON subscription's routing is on unless its provider turned it off.
+     */
+    fun routingFor(profile: Profile?): ActiveRouting? {
+        val manager = routing ?: return null
+        if (profile == null || withoutRouting) return null
+        val ownerId = ownerOf(profile)
+        val owner = manager.store.value.owner(ownerId) ?: return null
+        if (owner.providerDisabled) return null
+        if (!owner.enabled && !manager.isJsonOwner(ownerId)) return null
+        val entry = owner.selectedEntry ?: return null
+        // A new profile waits for its geo files: until then the connection goes without it.
+        if (entry.notAvailable) return null
+        return ActiveRouting(entry, ownerId, restricted = profile.xrayJson != null)
+    }
+
+    /** The folder whose geo files the connection of [profile] loads; null: the bundled ones. */
+    fun geoDirFor(profile: Profile?): File? {
+        val manager = routing
+        if (manager == null) return null
+        val active = routingFor(profile) ?: return null
+        return manager.geoDir(active.entry.profile.id).takeIf { manager.filesComplete(active.entry.profile.id) }
+    }
+
+    /** As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own). */
+    private fun connectionRouting(profile: Profile?): RoutingProfile? {
+        if (routing == null) return legacyRoutingFor(profile)?.forServer(profile)
+        return routingFor(profile)?.takeUnless { it.restricted }?.entry?.profile
+    }
+
+    private fun activeTags(profile: Profile?, file: String): Set<String>? {
+        val manager = routing ?: return null
+        val active = routingFor(profile)?.takeUnless { it.restricted } ?: return null
+        return GeoData.tagSet(File(manager.geoDir(active.entry.profile.id), file))
+    }
+
+    /** The older global profiles: the subscription's, else the active one; null when its subscription turns routing off. */
+    fun legacyRoutingFor(profile: Profile?): RoutingProfile? {
         val routing = settings.routing.value
         val subscription = profile?.subscriptionId?.let { id -> repository.data.value.subscriptions.firstOrNull { it.id == id } }
             ?: return routing.active
@@ -131,6 +194,12 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         // Like Happ, app-wide settings from a provider are taken when the subscription is added;
         // later updates don't override what the user changed since.
         var tunnelChanged = firstDownload && ProviderHeaders.applyAppSettings(settings, meta.headers)
+        routing?.let { manager ->
+            // Routing changes apply on the next connect, as the user's own.
+            val links = listOfNotNull(meta.routing?.trim()?.takeIf { it.isNotEmpty() }) + meta.routingLinks
+            manager.applyProvider(subscription.id, links, meta.routingEnabled)
+            return tunnelChanged
+        }
         val routing = meta.routing?.let { RoutingProfile.import(it.substringAfter("routing/onadd/", it)) }
         if (routing != null) {
             val state = settings.routing.value
@@ -163,7 +232,10 @@ class ConnectionOptions(private val settings: AppSettings, private val repositor
         rejectDuplicates = settings.rejectDuplicates.value,
     )
 
-    private companion object {
-        const val ALPHANUMERIC = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    companion object {
+        /** The owner of a server's routing: its subscription, or the server list. */
+        fun ownerOf(profile: Profile): String = profile.subscriptionId ?: RoutingStore.SERVER_LIST
+
+        private const val ALPHANUMERIC = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     }
 }

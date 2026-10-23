@@ -20,6 +20,17 @@ data class VpnStatus(
     val error: String? = null,
 )
 
+/** A connection Xray refused over the routing profile's geo files (spec 3.6): the geo error dialog. */
+data class GeoFailure(
+    val ownerId: String,
+    val profileName: String,
+    val profileId: String,
+    /** Xray's error. */
+    val message: String,
+    /** A geosite section a rule names that the file lacks. */
+    val missingCode: String?,
+)
+
 /** Bytes per second through the tunnel. */
 data class Traffic(val download: Long = 0, val upload: Long = 0)
 
@@ -39,6 +50,9 @@ object VpnController {
     /** Bytes through the tunnel since the current connection started. */
     internal val session = MutableStateFlow(TrafficAmount())
     val sessionFlow: StateFlow<TrafficAmount> = session.asStateFlow()
+
+    /** The last connection failed over its routing profile's geo files; cleared by the dialog. */
+    val geoFailure = MutableStateFlow<GeoFailure?>(null)
 
     /** Reconnect requests, handled (debounced) by the running service. */
     internal val reconnects = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)

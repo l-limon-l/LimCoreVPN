@@ -51,6 +51,11 @@ data class ConfigTweaks(
     val mux: MuxSettings = MuxSettings(),
     val localProxy: LocalProxy? = null,
     val routing: RoutingProfile? = null,
+    /** Tags (lower-cased) of the routing profile's own geoip/geosite files; rules naming others are dropped. Null: not read. */
+    val geoipTags: Set<String>? = null,
+    val geositeTags: Set<String>? = null,
+    /** The routing profile's DNS queryStrategy (UseIPv4 / UseIP); null keeps the config's. */
+    val dnsQueryStrategy: String? = null,
     /** Off: the tunnel inbound doesn't sniff domains. */
     val sniffing: Boolean = true,
     /** Local DNS: tunnel DNS queries go to Xray's DNS, which also listens on this port. */
@@ -139,7 +144,7 @@ object XrayConfigBuilder {
             else -> emptyList()
         }
         var result = JsonObject(config + ("outbounds" to JsonArray(tweaked + extra)))
-        tweaks.routing?.takeUnless { it.isEmpty }?.let { result = withRouting(result, it) }
+        if (tweaks.routing != null) result = withRouting(result, tweaks)
         if (tweaks.torrentBypass) result = withTorrentBypass(result, tweaks.torrentProcesses)
         tweaks.localDnsPort?.let { result = withLocalDns(result, it) }
         tweaks.localProxy?.let { result = withLocalProxy(result, it) }
@@ -230,39 +235,69 @@ object XrayConfigBuilder {
 
     const val ROUTING_DIRECT_TAG = "limcore-direct"
     const val ROUTING_BLOCK_TAG = "limcore-block"
+    /** The rule tags' prefix of the DNS servers' own rules, which stay ahead of everything the builder adds (Xray wants each tag once). */
+    const val DNS_SERVER_RULE_TAG = "limcore-dns-server"
 
     /**
-     * Puts the profile's rules in front of the server config's own (after its DNS rules),
-     * in the order block, direct, proxy. "Proxy" goes where the config sends everything
-     * else: its catch-all balancer if it has one, otherwise the first proxy outbound.
+     * A routing profile on top of a server config (spec 3.2): rules for the DNS servers' addresses,
+     * the config's own DNS rules, then every site list in the profile's route order and every IP
+     * list in that order, then the config's other rules. "Proxy" goes where the config sends
+     * everything else: its catch-all balancer if it has one, otherwise the first proxy outbound.
      */
-    private fun withRouting(config: JsonObject, profile: RoutingProfile): JsonObject {
+    private fun withRouting(config: JsonObject, tweaks: ConfigTweaks): JsonObject {
+        val profile = tweaks.routing ?: return config
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
         val rules = (routing["rules"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val catchAll = rules.lastOrNull { rule ->
             "balancerTag" in rule && rule.keys.all { it in setOf("balancerTag", "network", "type", "ruleTag") }
         }
-        val proxyTarget: Pair<String, String>? = catchAll?.string("balancerTag")?.let { "balancerTag" to it }
-            ?: outbounds.firstOrNull { it.string("protocol") in PROXY_PROTOCOLS }?.string("tag")?.let { "outboundTag" to it }
-
-        fun rule(field: String, values: List<String>, target: Pair<String, String>) = buildJsonObject {
-            putJsonArray(field) { values.forEach { add(it) } }
-            put(target.first, target.second)
+        val proxyTarget: Pair<String, String>? = if (catchAll != null) {
+            catchAll.string("balancerTag")?.let { "balancerTag" to it }
+        } else {
+            outbounds.firstOrNull { it.string("protocol") in PROXY_PROTOCOLS }?.string("tag")?.let { "outboundTag" to it }
         }
         val direct = "outboundTag" to ROUTING_DIRECT_TAG
         val block = "outboundTag" to ROUTING_BLOCK_TAG
+        fun targetOf(outbound: String) = when (outbound) {
+            RoutingProfile.PROXY -> proxyTarget
+            RoutingProfile.DIRECT -> direct
+            RoutingProfile.BLOCK -> block
+            else -> null
+        }
+        fun known(list: List<String>) = withKnownTags(list, tweaks.geoipTags, tweaks.geositeTags)
+
+        // All site lists in the route order, then all IP lists in it.
+        val order = profile.routeOrder.takeIf { it in RoutingProfile.ROUTE_ORDERS } ?: RoutingProfile.DEFAULT_ROUTE_ORDER
         val added = buildList {
-            if (profile.blockDomains.isNotEmpty()) add(rule("domain", profile.blockDomains, block))
-            if (profile.blockIps.isNotEmpty()) add(rule("ip", profile.blockIps, block))
-            if (profile.directDomains.isNotEmpty()) add(rule("domain", profile.directDomains, direct))
-            if (profile.directIps.isNotEmpty()) add(rule("ip", profile.directIps, direct))
-            if (proxyTarget != null) {
-                if (profile.proxyDomains.isNotEmpty()) add(rule("domain", profile.proxyDomains, proxyTarget))
-                if (profile.proxyIps.isNotEmpty()) add(rule("ip", profile.proxyIps, proxyTarget))
+            for (ipLists in listOf(false, true)) {
+                for (outbound in order.split('-')) {
+                    val target = targetOf(outbound) ?: continue
+                    val values = known(if (ipLists) profile.ips(outbound) else profile.sites(outbound))
+                    if (values.isEmpty()) continue
+                    add(
+                        buildJsonObject {
+                            putJsonArray(if (ipLists) "ip" else "domain") { values.forEach { add(it) } }
+                            put(target.first, target.second)
+                        },
+                    )
+                }
             }
         }
-        // DNS handling rules (port 53 / dns outbounds) must stay first.
+
+        // The DNS servers' addresses: the remote one through the proxy, the domestic one direct.
+        fun dnsRule(ip: String, type: String, target: Pair<String, String>, which: String) = buildJsonObject {
+            put("ruleTag", "$DNS_SERVER_RULE_TAG-$which")
+            putJsonArray("ip") { add(ip) }
+            put("port", if (type == RoutingProfile.DNS_DOH) "443" else "53")
+            put(target.first, target.second)
+        }
+        val dnsRules = buildList {
+            if (profile.remoteDnsIp.isNotBlank() && proxyTarget != null) add(dnsRule(profile.remoteDnsIp.trim(), profile.remoteDnsType, proxyTarget, "remote"))
+            if (profile.domesticDnsIp.isNotBlank()) add(dnsRule(profile.domesticDnsIp.trim(), profile.domesticDnsType, direct, "domestic"))
+        }
+
+        // The config's DNS handling rules (port 53 / dns outbounds) stay ahead of the profile's.
         val dnsTags = outbounds.filter { it.string("protocol") == "dns" }.mapNotNull { it.string("tag") }.toSet()
         val leading = rules.takeWhile { it.string("outboundTag") in dnsTags }
         // Happ's "Global proxy" off: whatever no rule matched goes direct.
@@ -276,57 +311,81 @@ object XrayConfigBuilder {
                 },
             )
         }
-        val dns = profileDns(config["dns"] as? JsonObject, profile)
-        // Queries of the profile's DNS: plain-UDP domestic ones leave outside the tunnel,
-        // the rest (the remote server) always goes through the proxy.
-        val dnsRules = if (dns == null) {
-            emptyList()
-        } else {
-            buildList {
-                if (profile.domesticDnsType == RoutingProfile.DNS_DOU && profile.domesticDnsIp.isNotBlank()) {
-                    add(
-                        buildJsonObject {
-                            putJsonArray("inboundTag") { add(PROFILE_DNS_TAG) }
-                            putJsonArray("ip") { add(profile.domesticDnsIp.trim()) }
-                            put("outboundTag", ROUTING_DIRECT_TAG)
-                        },
-                    )
-                }
-                if (proxyTarget != null) {
-                    add(
-                        buildJsonObject {
-                            putJsonArray("inboundTag") { add(PROFILE_DNS_TAG) }
-                            put(proxyTarget.first, proxyTarget.second)
-                        },
-                    )
-                }
-            }
-        }
         val newRules = dnsRules + leading + added + rules.drop(leading.size) + tail
 
-        val extraOutbounds = listOf(
-            buildJsonObject {
-                put("tag", ROUTING_DIRECT_TAG)
-                put("protocol", "freedom")
-            },
-            buildJsonObject {
-                put("tag", ROUTING_BLOCK_TAG)
-                put("protocol", "blackhole")
-            },
-        ).filter { extra -> outbounds.none { it.string("tag") == extra.string("tag") } }
-
+        val extraOutbounds = buildList {
+            if (outbounds.none { it.string("tag") == ROUTING_DIRECT_TAG }) {
+                add(
+                    buildJsonObject {
+                        put("tag", ROUTING_DIRECT_TAG)
+                        put("protocol", "freedom")
+                        putJsonObject("settings") { put("domainStrategy", "UseIP") }
+                    },
+                )
+            }
+            if (outbounds.none { it.string("tag") == ROUTING_BLOCK_TAG }) {
+                add(
+                    buildJsonObject {
+                        put("tag", ROUTING_BLOCK_TAG)
+                        put("protocol", "blackhole")
+                        putJsonObject("settings") { putJsonObject("response") { put("type", "http") } }
+                    },
+                )
+            }
+        }
         val newRouting = JsonObject(
             routing + mapOf(
                 "rules" to JsonArray(newRules),
-                "domainStrategy" to JsonPrimitive(profile.domainStrategy),
+                "domainStrategy" to JsonPrimitive(profile.domainStrategy.ifEmpty { "AsIs" }),
             ),
         )
-        val changes = mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
-            "routing" to newRouting,
-            "outbounds" to JsonArray(outbounds + extraOutbounds),
+        var result = JsonObject(
+            config + mapOf(
+                "routing" to newRouting,
+                "outbounds" to JsonArray(outbounds + extraOutbounds),
+                "dns" to profileDns(
+                    config["dns"] as? JsonObject,
+                    profile,
+                    known(profile.proxyDomains),
+                    known(profile.directDomains),
+                    tweaks.dnsQueryStrategy,
+                ),
+            ),
         )
-        if (dns != null) changes["dns"] = dns
-        return JsonObject(config + changes)
+        if (profile.fakeDns) result = withFakeDns(result)
+        return result
+    }
+
+    /**
+     * geoip:/geosite: rules whose tag the profile's own file lacks are dropped; plain domains, IPs
+     * and ext: files pass untouched. Null tag sets (files not read) drop nothing.
+     */
+    fun withKnownTags(rules: List<String>, geoip: Set<String>?, geosite: Set<String>?): List<String> = rules.filter { rule ->
+        val lower = rule.trim().lowercase()
+        val ip = lower.startsWith("geoip:")
+        val site = lower.startsWith("geosite:")
+        val tags = if (ip) geoip else geosite
+        if (!(ip || site) || tags == null) return@filter true
+        // geoip:!cn negates, geosite:category-ads-all@ads picks an attribute.
+        val tag = lower.substring(if (ip) 6 else 8).substringBefore('@').removePrefix("!")
+        tag in tags
+    }
+
+    /** Fake DNS (spec 3.5): the pool, and the tunnel inbound's sniffing overriding fake addresses. */
+    private fun withFakeDns(config: JsonObject): JsonObject {
+        val pool = buildJsonObject {
+            put("ipPool", "198.18.0.0/15")
+            put("poolSize", 10000)
+        }
+        val inbounds = (config["inbounds"] as? JsonArray).orEmpty().map { inbound ->
+            val obj = inbound as? JsonObject ?: return@map inbound
+            val sniffing = obj["sniffing"] as? JsonObject
+            if (obj.string("tag") != TUN_TAG || sniffing == null) return@map obj
+            val overrides = (sniffing["destOverride"] as? JsonArray).orEmpty()
+            val withFake = if (overrides.any { (it as? JsonPrimitive)?.contentOrNull == "fakedns" }) overrides else overrides + JsonPrimitive("fakedns")
+            JsonObject(obj + ("sniffing" to JsonObject(sniffing + ("destOverride" to JsonArray(withFake)))))
+        }
+        return JsonObject(config + mapOf("fakedns" to JsonArray(listOf(pool)), "inbounds" to JsonArray(inbounds)))
     }
 
     /** Common BitTorrent ports (as in the OpenWrt app): DHT and peers that sniffing doesn't recognize. */
@@ -342,7 +401,9 @@ object XrayConfigBuilder {
         val routing = config["routing"] as? JsonObject ?: JsonObject(emptyMap())
         val rules = (routing["rules"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val dnsTags = outbounds.filter { it.string("protocol") == "dns" }.mapNotNull { it.string("tag") }.toSet()
-        val leading = rules.takeWhile { it.string("outboundTag") in dnsTags || PROFILE_DNS_TAG in it.inboundTags() }
+        val leading = rules.takeWhile {
+            it.string("outboundTag") in dnsTags || PROFILE_DNS_TAG in it.inboundTags() || it.string("ruleTag")?.startsWith(DNS_SERVER_RULE_TAG) == true
+        }
         val added = buildList {
             if (processes.isNotEmpty()) {
                 add(
@@ -388,61 +449,60 @@ object XrayConfigBuilder {
 
     const val PROFILE_DNS_TAG = "limcore-dns"
 
+    /** A DNS server as Xray takes it: a DoH URL, or a plain IP on port 53; null if the profile has neither. */
+    private fun dnsServer(type: String, url: String, ip: String): JsonElement? = when {
+        type == RoutingProfile.DNS_DOH && url.isNotBlank() -> JsonPrimitive(url.trim())
+        ip.isNotBlank() -> buildJsonObject {
+            put("address", ip.trim())
+            put("port", 53)
+        }
+        else -> null
+    }
+
+    private fun withDomains(server: JsonElement, domains: List<String>): JsonObject {
+        val base = server as? JsonObject ?: buildJsonObject { put("address", (server as JsonPrimitive).content) }
+        return JsonObject(base + ("domains" to JsonArray(domains.map(::JsonPrimitive))))
+    }
+
+    private fun hostOfUrl(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')
+
     /**
-     * DNS of a routing profile: the domestic server answers for direct domains (outside
-     * the tunnel), the remote one for everything else (through the proxy). Null when the
-     * profile sets no DNS. Other DNS options of the config are kept.
+     * DNS of a routing profile (spec 3.3): the remote server for everything, again for the proxied
+     * sites, the domestic one for the direct sites; the profile's hosts plus the DoH servers' own
+     * names, so they're reached without resolving them first. Other DNS options of the config stay.
      */
-    private fun profileDns(current: JsonObject?, profile: RoutingProfile): JsonObject? {
-        if (!profile.hasDns) return null
-        fun doh(domainOrUrl: String) = domainOrUrl.trim().let { if (it.startsWith("https://")) it else "https://$it/dns-query" }
-        fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')
-        val remote = when {
-            profile.remoteDnsType == RoutingProfile.DNS_DOH && profile.remoteDnsDomain.isNotBlank() -> doh(profile.remoteDnsDomain)
-            profile.remoteDnsIp.isNotBlank() -> profile.remoteDnsIp.trim()
-            else -> null
-        }
-        val domestic = when {
-            profile.domesticDnsType == RoutingProfile.DNS_DOH && profile.domesticDnsDomain.isNotBlank() ->
-                doh(profile.domesticDnsDomain).replaceFirst("https://", "https+local://")
-            profile.domesticDnsIp.isNotBlank() -> profile.domesticDnsIp.trim()
-            else -> null
-        }
-        val directDomains = profile.directDomains.filterNot { it.startsWith("geoip:") }
+    private fun profileDns(
+        current: JsonObject?,
+        profile: RoutingProfile,
+        proxySites: List<String>,
+        directSites: List<String>,
+        queryStrategy: String?,
+    ): JsonObject {
+        val remote = dnsServer(profile.remoteDnsType, profile.remoteDnsDomain, profile.remoteDnsIp)
+        val domestic = dnsServer(profile.domesticDnsType, profile.domesticDnsDomain, profile.domesticDnsIp)
         val hosts = buildMap {
             (current?.get("hosts") as? JsonObject)?.let { putAll(it) }
             profile.dnsHosts.forEach { (host, ip) -> put(host, JsonPrimitive(ip)) }
-            // Let DoH servers be reached without resolving their own names first.
-            if (remote != null && remote.startsWith("https") && profile.remoteDnsIp.isNotBlank()) {
-                put(hostOf(remote), JsonPrimitive(profile.remoteDnsIp.trim()))
-            }
-            if (domestic != null && domestic.startsWith("https") && profile.domesticDnsIp.isNotBlank()) {
-                put(hostOf(domestic), JsonPrimitive(profile.domesticDnsIp.trim()))
+            if (remote is JsonPrimitive && profile.remoteDnsIp.isNotBlank()) put(hostOfUrl(remote.content), JsonPrimitive(profile.remoteDnsIp.trim()))
+            if (domestic is JsonPrimitive && profile.domesticDnsIp.isNotBlank()) {
+                put(hostOfUrl(domestic.content), JsonPrimitive(profile.domesticDnsIp.trim()))
             }
         }
-        val servers = buildList {
-            if (domestic != null) {
-                add(
-                    buildJsonObject {
-                        put("address", domestic)
-                        if (directDomains.isNotEmpty()) putJsonArray("domains") { directDomains.forEach { add(it) } }
-                        put("skipFallback", directDomains.isNotEmpty())
-                    },
-                )
-            }
+        var servers: List<JsonElement> = buildList {
             if (remote != null) {
-                add(JsonPrimitive(remote))
-            } else {
-                (current?.get("servers") as? JsonArray)?.let { addAll(it) }
+                add(remote)
+                if (proxySites.isNotEmpty()) add(withDomains(remote, proxySites))
             }
+            if (domestic != null && directSites.isNotEmpty()) add(withDomains(domestic, directSites))
         }
-        return JsonObject(
-            current.orEmpty() + mapOf(
-                "servers" to JsonArray(servers),
-                "hosts" to JsonObject(hosts),
-                "tag" to JsonPrimitive(PROFILE_DNS_TAG),
-            ),
+        if (servers.isEmpty()) servers = (current?.get("servers") as? JsonArray).orEmpty()
+        val changes = mutableMapOf<String, JsonElement>(
+            "servers" to JsonArray(servers),
+            "hosts" to JsonObject(hosts),
+            "tag" to JsonPrimitive(PROFILE_DNS_TAG),
         )
+        if (!queryStrategy.isNullOrEmpty()) changes["queryStrategy"] = JsonPrimitive(queryStrategy)
+        return JsonObject(current.orEmpty() + changes)
     }
 
     const val LOCAL_SOCKS_TAG = "local-socks"

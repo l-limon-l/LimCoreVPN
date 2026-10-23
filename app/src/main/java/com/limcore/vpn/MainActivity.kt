@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.RoutingStore
 import com.limcore.vpn.data.sortedFor
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
@@ -77,7 +78,9 @@ import com.limcore.vpn.xray.XrayConfigBuilder
 import androidx.lifecycle.lifecycleScope
 import com.limcore.vpn.ui.SubscriptionEditSheet
 import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
-import com.limcore.vpn.ui.settings.SubscriptionRoutingScreen
+import com.limcore.vpn.ui.settings.GeoErrorDialog
+import com.limcore.vpn.ui.settings.RoutingDialogs
+import com.limcore.vpn.ui.settings.RoutingUi
 import com.limcore.vpn.ui.HomeActions
 import com.limcore.vpn.ui.HomeScreen
 import com.limcore.vpn.ui.HomeViewModel
@@ -129,6 +132,9 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private enum class Dialog { ADD_SUBSCRIPTION, PASTE_CONFIG, RECEIVE }
+
+    /** Routing imports, their owner/replace questions and the profile to open afterwards. */
+    private val routingUi by lazy { RoutingUi(this) { toast(it) } }
 
     /** Pages opened from the home screen: "server:<id>", "sub-settings:<id>", "sub-routing:<id>". */
     private data class Page(val kind: String, val id: String) {
@@ -233,6 +239,16 @@ class MainActivity : ComponentActivity() {
                 onCancel = app.updater::cancelInstall,
             )
         }
+        // Routing dialogs (owner picker, name, replace, copy) over any screen; an import from a link
+        // opens the new profile in Settings → Routing rules.
+        RoutingDialogs(routingUi)
+        LaunchedEffect(routingUi.openRequest) {
+            if (routingUi.openRequest != null && routingUi.pagesShown == 0) {
+                pageValue = null
+                route = SettingsRoute.ROUTING
+            }
+        }
+        GeoErrorHost()
         // A wrong system clock (subscription servers' Date header): once per run, as Happ warns.
         val clockSkew by app.clockSkewMinutes.collectAsStateWithLifecycle()
         val clockWarning by app.settings.clockWarning.state.collectAsStateWithLifecycle()
@@ -410,7 +426,7 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
-            SettingsRoute.ROUTING -> RoutingScreen(settings, onBack, reconnectIfRunning) { toast(it) }
+            SettingsRoute.ROUTING -> RoutingScreen(routingUi, null, onBack)
             SettingsRoute.SUBSCRIPTIONS -> SubscriptionSettingsScreen(settings, onBack) { toast(it) }
             SettingsRoute.STATISTICS -> StatisticsScreen(app.stats, onBack)
             SettingsRoute.FAQ -> FaqScreen(onBack)
@@ -510,21 +526,17 @@ class MainActivity : ComponentActivity() {
                     onMessage = { toast(it) },
                 )
             }
-            Page.SUB_SETTINGS, Page.SUB_ROUTING -> {
+            Page.SUB_SETTINGS -> {
                 val subscription = data.subscriptions.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
-                val onChange: ((Subscription) -> Subscription) -> Unit = { viewModel.updateSubscription(subscription.id, it) }
-                if (page.kind == Page.SUB_SETTINGS) {
-                    SubscriptionPropertiesScreen(subscription, app.settings.subscriptionSendHwid.value, onBack) {
-                        onChange(it)
-                        SubscriptionUpdater.schedule(this)
-                    }
-                } else {
-                    val routing by app.settings.routing.state.collectAsStateWithLifecycle()
-                    SubscriptionRoutingScreen(subscription, routing, onBack) {
-                        onChange(it)
-                        if (app.repository.selectedProfile?.subscriptionId == subscription.id) reconnectIfRunning()
-                    }
+                SubscriptionPropertiesScreen(subscription, app.settings.subscriptionSendHwid.value, onBack) { change ->
+                    viewModel.updateSubscription(subscription.id, change)
+                    SubscriptionUpdater.schedule(this)
                 }
+            }
+            // A subscription's «Маршрутизация», or the server list's for hand-added servers.
+            Page.SUB_ROUTING -> {
+                if (page.id != RoutingStore.SERVER_LIST && data.subscriptions.none { it.id == page.id }) return LaunchedEffect(Unit) { onBack() }
+                RoutingScreen(routingUi, page.id, onBack)
             }
             else -> LaunchedEffect(Unit) { onBack() }
         }
@@ -662,7 +674,7 @@ class MainActivity : ComponentActivity() {
                 onAction = { action ->
                     menuGroupId = null
                     when (action) {
-                        GroupAction.ROUTING -> onOpenPage(Page(Page.SUB_ROUTING, group.id))
+                        GroupAction.ROUTING -> onOpenPage(Page(Page.SUB_ROUTING, group.subscription?.id ?: RoutingStore.SERVER_LIST))
                         GroupAction.UPDATE -> viewModel.refresh(group.id)
                         GroupAction.PING -> viewModel.pingGroup(group.id)
                         GroupAction.SETTINGS -> onOpenPage(Page(Page.SUB_SETTINGS, group.id))
@@ -793,6 +805,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The geo error dialog of a connection Xray refused over its routing profile's files (spec 3.6);
+     * «Запустить» connects without the profile and says how that went.
+     */
+    @Composable
+    private fun GeoErrorHost() {
+        val failure by VpnController.geoFailure.collectAsStateWithLifecycle()
+        val status by VpnController.statusFlow.collectAsStateWithLifecycle()
+        var withoutRouting by rememberSaveable { mutableStateOf(false) }
+        val connectedWithout = stringResource(R.string.rt_connected_without)
+        val failedWithout = stringResource(R.string.rt_failed_without)
+        LaunchedEffect(status.state, status.error) {
+            if (!withoutRouting) return@LaunchedEffect
+            if (status.state == VpnState.CONNECTED) {
+                withoutRouting = false
+                toast(connectedWithout)
+            } else if (status.state == VpnState.DISCONNECTED && status.error != null) {
+                withoutRouting = false
+                toast(failedWithout)
+            }
+        }
+        failure?.let { geo ->
+            GeoErrorDialog(
+                failure = geo,
+                onUpdate = { app.routing.download(geo.ownerId, geo.profileName) },
+                onStartWithout = {
+                    VpnController.geoFailure.value = null
+                    app.options.withoutRouting = true
+                    withoutRouting = true
+                    VpnController.clearError()
+                    connect()
+                },
+                onDismiss = { VpnController.geoFailure.value = null },
+            )
+        }
+    }
+
     /** Links forwarded by [DeepLinkActivity] (and launcher intents carrying one). */
     private fun handleDeepLink(intent: Intent?) {
         if (intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
@@ -808,10 +857,8 @@ class MainActivity : ComponentActivity() {
         when (val link = DeepLink.parse(text)) {
             null -> viewModel.import(text)
             is DeepLink.Add -> viewModel.import(link.payload)
-            is DeepLink.AddRouting -> {
-                val profile = app.addRoutingProfile(link.payload, link.activate)
-                toast(profile?.let { getString(R.string.routing_profile_added, it.name) } ?: getString(R.string.routing_import_failed))
-            }
+            // The owner picker asks where to put it; routing/off turns off the connection's owner.
+            is DeepLink.AddRouting -> routingUi.importText(link.link, null)
             is DeepLink.Vpn -> {
                 val disconnected = VpnController.statusFlow.value.state == VpnState.DISCONNECTED
                 when (link.action) {
@@ -821,10 +868,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             DeepLink.Open -> Unit
-            DeepLink.RoutingOff -> {
-                app.settings.routing.set(app.settings.routing.value.copy(activeId = null))
-                toast(getString(R.string.routing_off))
-            }
+            DeepLink.RoutingOff -> routingUi.importText("happ://routing/off", null)
             DeepLink.Scan -> openScanner.value = true
             is DeepLink.Close -> finish()
             DeepLink.Encrypted -> toast(getString(R.string.encrypted_link))

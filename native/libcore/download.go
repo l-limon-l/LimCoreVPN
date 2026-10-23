@@ -26,6 +26,12 @@ var downloaded atomic.Int64
 // without this its own requests (app updates) would bypass the VPN and fail where only
 // whitelisted sites are reachable directly. timeoutMs bounds the whole download.
 func Download(url string, path string, timeoutMs int32) (int64, error) {
+	return DownloadAs(url, path, "", timeoutMs)
+}
+
+// DownloadAs is Download with a User-Agent header (geo files of routing profiles are fetched
+// with the one chosen in the app's settings); an empty userAgent sends Go's default.
+func DownloadAs(url string, path string, userAgent string, timeoutMs int32) (int64, error) {
 	client, err := coreClient(timeoutMs)
 	if err != nil {
 		return 0, err
@@ -38,6 +44,9 @@ func Download(url string, path string, timeoutMs int32) (int64, error) {
 		return 0, err
 	}
 	req.Header.Set("Cache-Control", "no-cache")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err

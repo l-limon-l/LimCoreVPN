@@ -11,7 +11,7 @@ import com.limcore.vpn.data.Platform
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.Promo
-import com.limcore.vpn.data.RoutingProfile
+import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionFetcher
@@ -60,6 +60,10 @@ class LimCoreApp : Application() {
     /** How Settings shape server configs (shared with the desktop app). */
     lateinit var options: ConnectionOptions
 
+    /** Routing profiles per owner (Settings → Routing rules, each subscription's «Маршрутизация»). */
+    lateinit var routing: RoutingManager
+        internal set
+
     /** Minutes the system clock is off from subscription servers' time; 0 while it's right. */
     val clockSkewMinutes = MutableStateFlow(0)
 
@@ -89,7 +93,7 @@ class LimCoreApp : Application() {
             }
         }
         options = ConnectionOptions(settings, repository)
-        options.onRoutingProfileChanged = ::fetchGeoFiles
+        setUpRouting()
         repository.defaults = options::subscriptionDefaults
         migrateBypassLan()
         // A provider's subscriptions-collapse: 0 could turn collapsing off; it's the user's choice now.
@@ -145,19 +149,28 @@ class LimCoreApp : Application() {
 }
 
 /**
- * Imports a routing profile (Happ's routing/add payload, base64 or JSON); a profile with
- * the same name is replaced. [activate] makes it the active one. Null if unreadable.
+ * routing.json (moving the older global profiles of settings "routing" into the owners once),
+ * geo downloads into each profile's folder, toasts for failed downloads, and owners dropped
+ * with their subscriptions.
  */
-fun LimCoreApp.addRoutingProfile(payload: String, activate: Boolean): RoutingProfile? =
-    options.addRoutingProfile(payload, activate)
-
-/** Downloads a routing profile's own geo files in the background (if it has any). */
-fun LimCoreApp.fetchGeoFiles(profile: RoutingProfile) {
-    if (!profile.hasGeoFiles) return
+private fun LimCoreApp.setUpRouting() {
+    routing = RoutingManager(File(filesDir, "routing.json"), repository, scope) { GeoFiles.dir(this, it) }.apply {
+        downloader = { profile, dir, progress -> GeoFiles.download(this@setUpRouting, profile, dir, settings.geoUserAgent.value, progress) }
+        log = { AppLog.i(it) }
+        load(settings.routing.value)
+    }
+    options.routing = routing
     scope.launch {
-        runCatching { GeoFiles.download(this@fetchGeoFiles, profile, settings.geoUserAgent.value) }
-            .onSuccess { if (options.routingFor(repository.selectedProfile)?.id == profile.id) VpnController.reconnect() }
-            .onFailure { AppLog.e("geo files of ${profile.name}", it) }
+        routing.events.collect { event ->
+            if (event is RoutingManager.Event.GeoFailed) {
+                val text = withAppLanguage().getString(R.string.rt_geo_failed, event.profileName)
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(this@setUpRouting, text, android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+    scope.launch {
+        routing.checkGeoFiles()
+        repository.data.collectLatest { routing.prune() }
     }
 }
 

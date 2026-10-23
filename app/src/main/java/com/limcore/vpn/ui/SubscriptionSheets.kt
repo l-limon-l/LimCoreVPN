@@ -72,10 +72,9 @@ fun GroupActionsSheet(group: ServerGroup, onAction: (GroupAction) -> Unit, onDis
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
             )
             val actions = buildList {
-                if (subscription != null) {
-                    add(Triple(GroupAction.ROUTING, LucideIcons.Route, R.string.routing))
-                    add(Triple(GroupAction.UPDATE, LucideIcons.Refresh, R.string.update_subscription))
-                }
+                // Hand-added servers share the server list's routing («Список серверов»).
+                add(Triple(GroupAction.ROUTING, LucideIcons.Route, R.string.routing))
+                if (subscription != null) add(Triple(GroupAction.UPDATE, LucideIcons.Refresh, R.string.update_subscription))
                 add(Triple(GroupAction.PING, LucideIcons.Gauge, R.string.test_ping))
                 if (group.configGroup != null) add(Triple(GroupAction.EDIT, LucideIcons.Pencil, R.string.rename))
                 if (subscription != null) {

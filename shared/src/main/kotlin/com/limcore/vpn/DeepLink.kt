@@ -3,9 +3,10 @@ package com.limcore.vpn
 import java.net.URLDecoder
 
 /**
- * App links in Happ's format, accepted as happ://… and limcore://… (from provider pages,
+ * App links in Happ's format, accepted as happ://…, limcore://… and incy://… (from provider pages,
  * QR codes, automation apps): add/<subscription or config>, routing/add|onadd/<profile>, routing/off,
- * connect, disconnect, toggle (each also *_without_ui), open, close.
+ * connect, disconnect, toggle (each also *_without_ui), open, close; and v2RayTun's
+ * v2raytun://import_route/<routing> (read as routing/add).
  */
 sealed interface DeepLink {
     data class Add(val payload: String) : DeepLink
@@ -14,7 +15,10 @@ sealed interface DeepLink {
     data object RoutingOff : DeepLink
 
     /** [activate]: routing/onadd also makes the profile the active one. */
-    data class AddRouting(val payload: String, val activate: Boolean) : DeepLink
+    data class AddRouting(val payload: String, val activate: Boolean) : DeepLink {
+        /** The link as RoutingImport.parse reads it. */
+        val link: String get() = "happ://routing/${if (activate) "onadd" else "add"}/$payload"
+    }
 
     data class Vpn(val action: VpnAction, val withUi: Boolean) : DeepLink
 
@@ -31,7 +35,7 @@ sealed interface DeepLink {
     enum class VpnAction { CONNECT, DISCONNECT, TOGGLE }
 
     companion object {
-        val SCHEMES = setOf("happ", "limcore")
+        val SCHEMES = setOf("happ", "limcore", "incy", "v2raytun")
 
         fun parse(link: String): DeepLink? {
             val text = link.trim()
@@ -41,6 +45,9 @@ sealed interface DeepLink {
             val host = rest.substringBefore('/').substringBefore('?').lowercase()
             val payload = rest.substringAfter('/', "")
             val withUi = !host.endsWith("_without_ui")
+            if (scheme == "v2raytun") {
+                return payload.takeIf { host == "import_route" && it.isNotBlank() }?.let { AddRouting(decodeIfEncoded(it), activate = false) }
+            }
             return when (host.removeSuffix("_without_ui")) {
                 "add" -> payload.takeIf { it.isNotBlank() }?.let { Add(decodeIfEncoded(it)) }
                 "routing" -> {

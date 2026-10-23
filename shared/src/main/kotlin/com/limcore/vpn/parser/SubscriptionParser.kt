@@ -57,8 +57,10 @@ data class SubscriptionMeta(
     val autoUpdate: Boolean? = null,
     val requestTimeoutSeconds: Int? = null,
     val routingEnabled: Boolean? = null,
-    /** A routing profile to import (happ://routing/add/… or its base64/JSON). */
+    /** A routing profile to import (happ://routing/add/…, routing/off, or v2RayTun's base64). */
     val routing: String? = null,
+    /** Routing links found as lines of the body ([SubscriptionParser.routingLinks]). */
+    val routingLinks: List<String> = emptyList(),
     val expandNow: Boolean = false,
     val autoConnect: Boolean? = null,
     val autoConnectType: AutoConnectType? = null,
@@ -86,6 +88,16 @@ object SubscriptionParser {
      * Parses a subscription body or pasted text: a JSON array/object of Xray configs,
      * base64 of share links, or share links one per line.
      */
+    /** Routing links (happ://routing/…, v2raytun://import_route/…) among the body's lines, plain or base64. */
+    fun routingLinks(body: String): List<String> {
+        fun scan(text: String) = text.lines().filter { com.limcore.vpn.data.RoutingImport.isLink(it) }.map { it.trim() }
+        val text = body.trim().removePrefix(BOM)
+        val links = scan(text)
+        // A base64 list of links carries them inside.
+        if (links.isNotEmpty() || text.startsWith("{") || text.startsWith("[")) return links
+        return decodeBase64OrNull(text)?.let(::scan).orEmpty()
+    }
+
     fun parse(body: String): List<ImportedServer> {
         val text = body.trim().removePrefix(BOM)
         if (text.startsWith("[") || text.startsWith("{")) {

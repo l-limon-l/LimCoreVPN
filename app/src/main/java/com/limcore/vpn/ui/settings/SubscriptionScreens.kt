@@ -3,7 +3,6 @@ package com.limcore.vpn.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.limcore.vpn.R
-import com.limcore.vpn.data.RoutingState
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.Subscription
 
@@ -77,45 +76,6 @@ fun SubscriptionPropertiesScreen(
             ) { on ->
                 if (!subscription.hwidRequired) onChange { it.copy(sendHwid = on) }
             }
-        }
-    }
-}
-
-/** Which routing profile applies to the servers of one subscription. */
-@Composable
-fun SubscriptionRoutingScreen(
-    subscription: Subscription,
-    routing: RoutingState,
-    onBack: () -> Unit,
-    onChange: ((Subscription) -> Subscription) -> Unit,
-) {
-    SettingsPage(stringResource(R.string.routing), onBack) {
-        SectionTitle(subscription.title)
-        SettingsGroup {
-            SwitchRow(
-                stringResource(R.string.sub_routing_enable),
-                subscription.routingEnabled,
-                stringResource(R.string.sub_routing_enable_hint),
-            ) { on -> onChange { it.copy(routingEnabled = on) } }
-        }
-        ExpandableBlock(subscription.routingEnabled) {
-            SectionTitle(stringResource(R.string.sub_routing_choose))
-            SettingsGroup {
-                RadioRow(
-                    title = stringResource(R.string.sub_routing_global),
-                    selected = subscription.routingProfileId == null,
-                    subtitle = stringResource(
-                        R.string.sub_routing_global_hint,
-                        routing.active?.name ?: stringResource(R.string.routing_none),
-                    ),
-                ) { onChange { it.copy(routingProfileId = null) } }
-                routing.all.forEach { profile ->
-                    RadioRow(profile.name, subscription.routingProfileId == profile.id) {
-                        onChange { it.copy(routingProfileId = profile.id) }
-                    }
-                }
-            }
-            HintText(stringResource(R.string.sub_routing_hint))
         }
     }
 }

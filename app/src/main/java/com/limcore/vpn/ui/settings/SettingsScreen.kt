@@ -92,8 +92,6 @@ fun SettingsScreen(
     val http by settings.localHttp.state.collectAsStateWithLifecycle()
     val socksAuth by settings.socksAuth.state.collectAsStateWithLifecycle()
     val httpAuth by settings.httpAuth.state.collectAsStateWithLifecycle()
-    val routing by settings.routing.state.collectAsStateWithLifecycle()
-    val routingName = routing.active?.name ?: stringResource(R.string.routing_none)
     var editing by remember { mutableStateOf<Field?>(null) }
     val copied = stringResource(R.string.copied)
     // What was copied last: its copy mark turns into a tick for a moment.
@@ -136,9 +134,7 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_tunnel))
         SettingsGroup {
-            NavigationRow(stringResource(R.string.routing), routingName.takeIf { routing.active != null }) {
-                onOpen(SettingsRoute.ROUTING)
-            }
+            NavigationRow(stringResource(R.string.rt_title)) { onOpen(SettingsRoute.ROUTING) }
             NavigationRow(stringResource(R.string.per_app_proxy), perAppModeLabel(perAppMode).takeIf { perAppMode != PerAppMode.OFF }) {
                 onOpen(SettingsRoute.PER_APP)
             }

@@ -211,7 +211,7 @@ private fun CameraPreview(onCamera: (Camera) -> Unit, onCode: (String) -> Unit) 
 }
 
 /** Reads a QR code from a picture, downscaled so huge photos don't exhaust memory. */
-private fun decodePicture(context: android.content.Context, uri: Uri): String? {
+internal fun decodePicture(context: android.content.Context, uri: Uri): String? {
     val bitmap: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             val longest = maxOf(info.size.width, info.size.height)
