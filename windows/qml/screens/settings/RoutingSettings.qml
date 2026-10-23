@@ -62,7 +62,7 @@ Page {
         linkColor: Theme.primary
         text: Theme.tr("Правила маршрутизации обеспечивают гибкое управление трафиком с использованием настроек Proxy, Direct и Block. Подробную информацию см. в разделе <a href=\"faq\">Часто задаваемые вопросы.</a>",
                        "Routing rules give flexible control over traffic with Proxy, Direct and Block. See <a href=\"faq\">Frequently asked questions.</a> for details.")
-        onLinkActivated: App.openUrl("https://www.happ.su/main/dev-docs/routing")
+        onLinkActivated: App.openUrl("https://limcore.org/docs/routing/")
         HoverHandler { cursorShape: parent.hoveredLink.length ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
 
