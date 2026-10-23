@@ -1,1 +1,1 @@
-- The "FAQ" link in "Settings → Routing rules" now opens LimCore's routing guide.
+- Fixed: a routing profile with both remote and domestic DNS could prevent connecting.

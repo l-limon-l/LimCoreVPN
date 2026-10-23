@@ -415,16 +415,17 @@ QJsonObject withRouting(QJsonObject config, const ConfigTweaks &tweaks)
 
     // The DNS servers' addresses: the remote one through the proxy, the domestic one direct.
     QList<QJsonObject> dnsRules;
-    auto dnsRule = [&](const QString &ip, const QString &type, const QPair<QString, QString> &target) {
+    auto dnsRule = [&](const QString &which, const QString &ip, const QString &type, const QPair<QString, QString> &target) {
+        // Xray refuses two rules with one ruleTag.
         dnsRules << QJsonObject{
-            {QStringLiteral("ruleTag"), DnsServerRuleTag},
+            {QStringLiteral("ruleTag"), DnsServerRuleTag + QLatin1Char('-') + which},
             {QStringLiteral("ip"), QJsonArray{ip}},
             {QStringLiteral("port"), type == RoutingProfile::DnsDoh ? QStringLiteral("443") : QStringLiteral("53")},
             {target.first, target.second},
         };
     };
-    if (!profile.remoteDnsIp.trimmed().isEmpty() && proxyTarget) dnsRule(profile.remoteDnsIp.trimmed(), profile.remoteDnsType, *proxyTarget);
-    if (!profile.domesticDnsIp.trimmed().isEmpty()) dnsRule(profile.domesticDnsIp.trimmed(), profile.domesticDnsType, direct);
+    if (!profile.remoteDnsIp.trimmed().isEmpty() && proxyTarget) dnsRule(QStringLiteral("remote"), profile.remoteDnsIp.trimmed(), profile.remoteDnsType, *proxyTarget);
+    if (!profile.domesticDnsIp.trimmed().isEmpty()) dnsRule(QStringLiteral("domestic"), profile.domesticDnsIp.trimmed(), profile.domesticDnsType, direct);
 
     // The config's DNS handling rules (port 53 / dns outbounds) stay ahead of the profile's.
     QSet<QString> dnsTags;
@@ -486,7 +487,7 @@ QJsonObject withTorrentBypass(QJsonObject config, const QStringList &processes)
     while (leading < rules.size()) {
         const QJsonObject r = rules.at(leading).toObject();
         const bool dns = (hasString(r, QStringLiteral("outboundTag")) && dnsTags.contains(str(r, QStringLiteral("outboundTag"))))
-            || r.value(QStringLiteral("inboundTag")).toArray().contains(ProfileDnsTag) || str(r, QStringLiteral("ruleTag")) == DnsServerRuleTag;
+            || r.value(QStringLiteral("inboundTag")).toArray().contains(ProfileDnsTag) || str(r, QStringLiteral("ruleTag")).startsWith(DnsServerRuleTag);
         if (!dns) break;
         ++leading;
     }

@@ -10,6 +10,7 @@
 #include "xray/XrayConfigBuilder.h"
 
 #include <QJsonArray>
+#include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -355,6 +356,22 @@ private slots:
         const QJsonArray rules = rulesOf(config);
         QCOMPARE(rules[0].toObject()[QStringLiteral("port")].toString(), QStringLiteral("53"));
         QCOMPARE(strings(rules[1].toObject()[QStringLiteral("ip")]), QStringList{QStringLiteral("77.88.8.8")});
+    }
+
+    void dnsServerRulesHaveDistinctTags()
+    {
+        // Xray refuses a config where two rules share a ruleTag; the default profile has both DNS IPs.
+        const QJsonObject config = applied(RoutingProfile::create(QStringLiteral("t")));
+        QSet<QString> tags;
+        int dnsServerRules = 0;
+        for (const auto &v : rulesOf(config)) {
+            const QString tag = v.toObject()[QStringLiteral("ruleTag")].toString();
+            if (tag.isEmpty()) continue;
+            QVERIFY2(!tags.contains(tag), qPrintable(tag));
+            tags.insert(tag);
+            if (tag.startsWith(QLatin1String("limcore-dns-server"))) ++dnsServerRules;
+        }
+        QCOMPARE(dnsServerRules, 2);
     }
 
     void globalProxyOffSendsTheRestDirect()
