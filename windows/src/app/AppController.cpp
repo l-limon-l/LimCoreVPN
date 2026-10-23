@@ -2,6 +2,7 @@
 
 #include "core/AppPaths.h"
 #include "core/CrashGuard.h"
+#include "core/GeoData.h"
 #include "core/LogArchive.h"
 #include "core/Lang.h"
 #include "core/QrReader.h"
@@ -74,6 +75,9 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_core = std::make_unique<CoreClient>();
     m_service = std::make_unique<ServiceManager>(m_core.get());
     m_connection = std::make_unique<ConnectionManager>(*m_settings, *m_repository, *m_options, *m_traffic, *m_core);
+    m_routing = std::make_unique<RoutingManager>(data + QStringLiteral("/routing.json"), *m_settings, *m_repository, *m_core);
+    m_routing->load();
+    m_options->setRouting(&m_routing->store());
     m_pinger = std::make_unique<Pinger>(*m_settings, *m_options, *m_core);
     m_updater = std::make_unique<Updater>();
     m_promo = std::make_unique<Promo>(data + QStringLiteral("/promo"));
@@ -105,10 +109,53 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         if (!known.isEmpty()) AppLog::i(subscription.title() + QStringLiteral(": provider headers ") + known.join(QStringLiteral(", ")), AppLog::Tag::Subscription);
         if (m_options->applyProviderHeaders(subscription, meta, first)) m_connection->reconnectIfActive();
     };
-    m_options->onRoutingProfileChanged = [this](const RoutingProfile &p) {
-        AppLog::i(QStringLiteral("routing profile %1 updated").arg(p.name), AppLog::Tag::Subscription);
-        if (p.hasGeoFiles()) QMetaObject::invokeMethod(this, [this, id = p.id] { downloadGeo(id); }, Qt::QueuedConnection);
+    // A provider's routing: the header, routing lines of the body and routing-enable.
+    m_options->onProviderRouting = [this](const Subscription &subscription, const SubscriptionMeta &meta) {
+        QStringList links;
+        if (meta.routing && !meta.routing->trimmed().isEmpty()) links << meta.routing->trimmed();
+        links += meta.routingLinks;
+        m_routing->applyProvider(subscription.id, links, meta.routingEnabled);
     };
+    m_options->geoDirOf = [this](const QString &profileId) { return m_routing->geoDir(profileId); };
+    m_options->jsonOwner = [this](const QString &ownerId) { return m_routing->isJsonOwner(ownerId); };
+    m_connection->ensureGeoFiles = [this](const QString &profileId, std::function<void(bool)> done) { m_routing->ensureFiles(profileId, std::move(done)); };
+    // While connected the geo files come through the VPN, by the core's own SOCKS inbound (GitHub
+    // may be reachable only that way).
+    m_routing->downloadProxy = [this]() -> QString {
+        if (m_connection->state() != ConnectionManager::State::Connected) return {};
+        const auto account = m_options->inboundAccount(QStringLiteral("socks"), m_repository->selectedProfile());
+        QUrl proxy;
+        proxy.setScheme(QStringLiteral("socks5"));
+        proxy.setHost(QStringLiteral("127.0.0.1"));
+        proxy.setPort(m_settings->number(QStringLiteral("local_socks_port")));
+        if (!account.first.isEmpty()) {
+            proxy.setUserName(account.first);
+            proxy.setPassword(account.second);
+        }
+        return proxy.toString(QUrl::FullyEncoded);
+    };
+    connect(m_routing.get(), &RoutingManager::changed, this, [this] {
+        ++m_routingRevision;
+        emit routingChanged();
+    });
+    connect(m_routing.get(), &RoutingManager::geoChanged, this, [this] {
+        ++m_routingRevision;
+        emit routingChanged();
+        emit geoChanged();
+    });
+    connect(m_routing.get(), &RoutingManager::message, this, [this](const QString &text) { showMessage(text); });
+    connect(m_connection.get(), &ConnectionManager::geoFailed, this, [this](const QString &text) {
+        const Profile *selected = m_repository->selectedProfile();
+        const auto routing = m_options->routingFor(selected);
+        m_failedGeo = {{QStringLiteral("ownerId"), routing ? routing->ownerId : QString()},
+                       {QStringLiteral("name"), routing ? routing->entry.profile.name : QString()},
+                       {QStringLiteral("text"), text}};
+        emit routingAsked(QStringLiteral("geoError"), m_failedGeo);
+    });
+    connect(m_connection.get(), &ConnectionManager::connectedWithoutRouting, this, [this](bool ok) {
+        showMessage(ok ? Lang::t(QStringLiteral("Подключено без маршрутизации (без geo файлов)"), QStringLiteral("Connected without routing (without geo files)"))
+                       : Lang::t(QStringLiteral("Не удалось подключиться даже без маршрутизации"), QStringLiteral("Couldn't connect even without routing")));
+    });
     m_connection->serviceOutdated = [this] {
 #ifndef Q_OS_WIN
         // Updating it asks for a password, which Game Mode and the plugin's headless LimCore can't:
@@ -128,6 +175,10 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_repository.get(), &ProfileRepository::dataChanged, this, [this] {
         emit selectionChanged();
         emit hasDataChanged();
+        // A deleted subscription takes its routing profiles along; the selected server decides the profile in use.
+        m_routing->prune();
+        ++m_routingRevision;
+        emit routingChanged();
     });
     connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
     connect(m_repository.get(), &ProfileRepository::serverClock, this, &AppController::onServerClock);
@@ -153,7 +204,6 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     });
     connect(m_settings.get(), &Settings::changed, this,
             [this, previousPerAppMode = m_settings->text(QStringLiteral("per_app_mode"))](const QString &key) mutable {
-        if (key == QLatin1String("routing")) emit routingChanged();
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
         if (key == QLatin1String("per_app_mode")) {
             const QString mode = m_settings->text(key);
@@ -165,7 +215,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         if (key.startsWith(QLatin1String("device_"))) emit deviceChanged();
         if (key == QLatin1String("auto_proxy_user") || key == QLatin1String("auto_http_user")) emit autoCredentialsChanged();
         // Settings that go into the running config: a connection that's up restarts with them.
-        // Routing profiles reconnect on their own, only when the active one changes.
+        // Routing changes apply on the next connect (the routing pages say so).
         static const QSet<QString> restartKeys{
             QStringLiteral("dns_through_vpn"),
             QStringLiteral("desktop_tunnel_mode"), QStringLiteral("desktop_bypass_local"), QStringLiteral("desktop_proxy_exceptions"),
@@ -240,6 +290,7 @@ void AppController::start()
                     if (!error.isEmpty()) AppLog::e(QStringLiteral("core setup: ") + error, AppLog::Tag::Core);
                     else AppLog::i(QStringLiteral("Xray %1, assets %2").arg(m_core->xrayVersion(), QDir::toNativeSeparators(AppPaths::coreDir())), AppLog::Tag::Core);
                     updateOnStart();
+                    m_routing->checkGeoFiles();
                     if (!m_testMode) checkInterceptors();
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
                     const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
@@ -330,6 +381,7 @@ void AppController::setHeadless(bool on)
 void AppController::setTestMode(bool on)
 {
     m_testMode = on;
+    m_routing->setTestMode(on);
     // No core: a connection attempt fails at once instead of touching the network.
     if (on) m_core->setExecutable(QStringLiteral("self-test-no-core.exe"), QString());
 }
@@ -443,20 +495,10 @@ QVariantMap AppController::trafficSummary() const
             {QStringLiteral("since"), s.since}};
 }
 
-QVariantList AppController::routingProfiles() const
-{
-    QVariantList list;
-    for (const RoutingProfile &p : m_settings->routing().profiles) list << QVariantMap{{QStringLiteral("id"), p.id}, {QStringLiteral("name"), p.name}};
-    return list;
-}
-
-QString AppController::activeRoutingId() const { return m_settings->routing().activeId; }
-
 QString AppController::activeRoutingName() const
 {
-    const RoutingState state = m_settings->routing();
-    const RoutingProfile *active = state.active();
-    return active ? active->name : QString();
+    const auto routing = m_options->routingFor(m_repository->selectedProfile());
+    return routing ? routing->entry.profile.name : QString();
 }
 
 bool AppController::launchAtLogin() const { return WindowsSystem::launchAtLogin(); }
@@ -513,6 +555,11 @@ void AppController::importText(const QString &text)
 
 bool AppController::handleDeepLink(const QString &text)
 {
+    // happ://, limcore://, incy:// routing links and v2RayTun's import_route.
+    if (RoutingImport::isLink(text)) {
+        importRouting(text);
+        return true;
+    }
     const auto link = DeepLink::parse(text);
     if (!link) return false;
     switch (link->kind) {
@@ -525,19 +572,8 @@ bool AppController::handleDeepLink(const QString &text)
     case DeepLink::Kind::Disconnect:
     case DeepLink::Kind::Close: m_connection->disconnectNow(); break;
     case DeepLink::Kind::Toggle: m_connection->toggle(); break;
-    case DeepLink::Kind::AddRouting: {
-        const auto profile = m_options->addRoutingProfile(link->payload, link->activate);
-        showMessage(profile ? Lang::t(QStringLiteral("Профиль маршрутизации «%1» добавлен"), QStringLiteral("Routing profile “%1” added")).arg(profile->name) : Lang::t(QStringLiteral("Не удалось прочитать профиль маршрутизации"), QStringLiteral("Couldn't read the routing profile")));
-        if (profile) m_connection->reconnectIfActive();
-        break;
-    }
-    case DeepLink::Kind::RoutingOff: {
-        RoutingState state = m_settings->routing();
-        state.activeId.clear();
-        m_settings->setRouting(state);
-        m_connection->reconnectIfActive();
-        break;
-    }
+    case DeepLink::Kind::AddRouting:
+    case DeepLink::Kind::RoutingOff: importRouting(text); break;
     case DeepLink::Kind::Open:
     case DeepLink::Kind::Scan: emit showRequested(); break;
     case DeepLink::Kind::Encrypted: showMessage(Lang::t(QStringLiteral("Зашифрованные ссылки Happ может открыть только сам Happ"), QStringLiteral("Encrypted Happ links can only be opened by Happ itself"))); break;
@@ -883,24 +919,13 @@ QVariantMap AppController::subscriptionInfo(const QString &id) const
         {QStringLiteral("timeout"), s->requestTimeoutSeconds.value_or(0)},
         {QStringLiteral("sendHwid"), s->hwidRequired || s->sendHwid.value_or(m_settings->flag(QStringLiteral("sub_send_hwid")))},
         {QStringLiteral("hwidRequired"), s->hwidRequired},
-        {QStringLiteral("routingEnabled"), s->routingEnabled},
-        {QStringLiteral("routingProfileId"), s->routingProfileId},
-        // JSON subscriptions route on their own: their routing can't be switched (as in Happ).
-        {QStringLiteral("json"), [&] {
-             bool any = false;
-             for (const auto &p : m_repository->data().profiles)
-                 if (p.subscriptionId == id) {
-                     if (!p.isJson()) return false;
-                     any = true;
-                 }
-             return any;
-         }()},
+        // JSON subscriptions route on their own (as in Happ).
+        {QStringLiteral("json"), m_routing->isJsonOwner(id)},
     };
 }
 
 void AppController::setSubscriptionOption(const QString &id, const QString &key, const QVariant &value)
 {
-    bool routing = false;
     m_repository->updateSubscription(id, [&](Subscription &s) {
         if (key == QLatin1String("autoUpdate")) s.autoUpdate = value.toBool();
         else if (key == QLatin1String("autoUpdateHours")) s.autoUpdateHours = value.toInt();
@@ -909,11 +934,7 @@ void AppController::setSubscriptionOption(const QString &id, const QString &key,
         else if (key == QLatin1String("sort")) s.sort = value.toString().isEmpty() ? std::nullopt : serverSortFromName(value.toString());
         else if (key == QLatin1String("timeout")) s.requestTimeoutSeconds = value.toInt() > 0 ? std::optional<int>(value.toInt()) : std::nullopt;
         else if (key == QLatin1String("sendHwid")) { if (!s.hwidRequired) s.sendHwid = value.toBool(); }
-        else if (key == QLatin1String("routingEnabled")) { s.routingEnabled = value.toBool(); routing = true; }
-        else if (key == QLatin1String("routingProfileId")) { s.routingProfileId = value.toString(); routing = true; }
     });
-    // The connection uses the subscription's routing: a running one picks the change up.
-    if (routing && m_repository->selectedProfile() && m_repository->selectedProfile()->subscriptionId == id) m_connection->reconnectIfActive();
 }
 
 void AppController::editSubscription(const QString &id, const QString &title, const QString &url, bool hideSettings, bool encrypted,
@@ -932,139 +953,322 @@ void AppController::editSubscription(const QString &id, const QString &title, co
 
 // ---- Routing profiles ----
 
-QVariantMap AppController::routingProfile(const QString &id) const
+namespace {
+
+QVariantMap profileRow(const RoutingManager &routing, const RoutingOwner &owner, const RoutingEntry &e)
 {
-    RoutingProfile p;
-    // routing() is a copy: find() points into it, so it has to outlive the pointer.
-    const RoutingState state = m_settings->routing();
-    if (const RoutingProfile *found = id.isEmpty() ? nullptr : state.find(id)) p = *found;
-    QStringList hosts;
-    for (auto it = p.dnsHosts.cbegin(); it != p.dnsHosts.cend(); ++it) hosts << it.key() + QLatin1Char(' ') + it.value();
-    auto lines = [](const QStringList &l) { return l.join(QLatin1Char('\n')); };
     return {
-        {QStringLiteral("id"), p.id},
+        {QStringLiteral("name"), e.profile.name},
+        {QStringLiteral("selected"), owner.selected == e.profile.name},
+        {QStringLiteral("downloading"), routing.downloading(e.profile.id)},
+        {QStringLiteral("error"), e.geoError},
+        {QStringLiteral("notAvailable"), e.notAvailable},
+    };
+}
+
+QVariantList profileRows(const RoutingManager &routing, const RoutingOwner &owner)
+{
+    QVariantList rows;
+    for (const auto &e : owner.profiles) rows << profileRow(routing, owner, e);
+    return rows;
+}
+
+}  // namespace
+
+QVariantList AppController::routingLibrary() const
+{
+    QVariantList groups;
+    for (const QString &id : m_routing->ownersWithProfiles()) {
+        const RoutingOwner *owner = m_routing->store().owner(id);
+        groups << QVariantMap{
+            {QStringLiteral("ownerId"), id},
+            {QStringLiteral("ownerName"), m_routing->ownerName(id)},
+            {QStringLiteral("json"), m_routing->isJsonOwner(id)},
+            {QStringLiteral("profiles"), profileRows(*m_routing, *owner)},
+        };
+    }
+    return groups;
+}
+
+QVariantList AppController::routingOwnerChoices() const
+{
+    QVariantList list;
+    for (const QString &id : m_routing->ownerChoices()) list << QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), m_routing->ownerName(id)}};
+    return list;
+}
+
+QVariantMap AppController::routingOwner(const QString &ownerId) const
+{
+    const RoutingOwner *owner = m_routing->store().owner(ownerId);
+    const RoutingOwner empty{ownerId};
+    const RoutingOwner &o = owner ? *owner : empty;
+    const bool json = m_routing->isJsonOwner(ownerId);
+    return {
+        {QStringLiteral("id"), ownerId},
+        {QStringLiteral("name"), m_routing->ownerName(ownerId)},
+        {QStringLiteral("json"), json},
+        {QStringLiteral("serverList"), ownerId == RoutingStore::ServerList},
+        // A JSON subscription's switch is locked: on, unless its provider turned routing off.
+        {QStringLiteral("enabled"), json ? !o.providerDisabled && !o.profiles.isEmpty() : o.enabled && !o.providerDisabled},
+        {QStringLiteral("selected"), o.selected},
+        {QStringLiteral("ignoreProfile"), o.ignoreProfile},
+        {QStringLiteral("providerDisabled"), o.providerDisabled},
+        {QStringLiteral("profiles"), profileRows(*m_routing, o)},
+    };
+}
+
+QVariantMap AppController::routingProfileInfo(const QString &ownerId, const QString &name) const
+{
+    const RoutingEntry *e = m_routing->entry(ownerId, name);
+    if (!e) return {};
+    const RoutingProfile &p = e->profile;
+    QStringList hosts;
+    for (auto it = p.dnsHosts.cbegin(); it != p.dnsHosts.cend(); ++it) hosts << it.key() + QStringLiteral(" → ") + it.value();
+    return {
+        {QStringLiteral("exists"), true},
+        {QStringLiteral("ownerId"), ownerId},
+        {QStringLiteral("ownerName"), m_routing->ownerName(ownerId)},
         {QStringLiteral("name"), p.name},
+        {QStringLiteral("restricted"), m_routing->isJsonOwner(ownerId)},
         {QStringLiteral("globalProxy"), p.globalProxy},
+        {QStringLiteral("routeOrder"), p.routeOrder},
         {QStringLiteral("domainStrategy"), p.domainStrategy},
+        {QStringLiteral("fakeDns"), p.fakeDns},
         {QStringLiteral("remoteDnsType"), p.remoteDnsType},
         {QStringLiteral("remoteDnsDomain"), p.remoteDnsDomain},
         {QStringLiteral("remoteDnsIp"), p.remoteDnsIp},
         {QStringLiteral("domesticDnsType"), p.domesticDnsType},
         {QStringLiteral("domesticDnsDomain"), p.domesticDnsDomain},
         {QStringLiteral("domesticDnsIp"), p.domesticDnsIp},
-        {QStringLiteral("dnsHosts"), hosts.join(QLatin1Char('\n'))},
+        {QStringLiteral("dnsHosts"), hosts.join(QStringLiteral(", "))},
         {QStringLiteral("geoipUrl"), p.geoipUrl},
         {QStringLiteral("geositeUrl"), p.geositeUrl},
-        {QStringLiteral("fakeDns"), p.fakeDns},
-        {QStringLiteral("directDomains"), lines(p.directDomains)},
-        {QStringLiteral("directIps"), lines(p.directIps)},
-        {QStringLiteral("proxyDomains"), lines(p.proxyDomains)},
-        {QStringLiteral("proxyIps"), lines(p.proxyIps)},
-        {QStringLiteral("blockDomains"), lines(p.blockDomains)},
-        {QStringLiteral("blockIps"), lines(p.blockIps)},
+        {QStringLiteral("geoipTime"), double(e->geoip.time)},
+        {QStringLiteral("geoipSize"), double(e->geoip.size)},
+        {QStringLiteral("geositeTime"), double(e->geosite.time)},
+        {QStringLiteral("geositeSize"), double(e->geosite.size)},
+        {QStringLiteral("downloading"), m_routing->downloading(p.id)},
+        {QStringLiteral("progress"), m_routing->progress(p.id)},
+        {QStringLiteral("error"), e->geoError},
+        {QStringLiteral("notAvailable"), e->notAvailable},
+        {QStringLiteral("hasDefaults"), e->snapshot.has_value()},
     };
 }
 
-QString AppController::saveRoutingProfile(const QVariantMap &f)
+QString AppController::setRoutingField(const QString &ownerId, const QString &name, const QString &key, const QVariant &value)
 {
-    RoutingState state = m_settings->routing();
-    const QString id = f.value(QStringLiteral("id")).toString();
-    RoutingProfile p;
-    if (const RoutingProfile *found = id.isEmpty() ? nullptr : state.find(id)) p = *found;
-    else p.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString name = f.value(QStringLiteral("name")).toString().trimmed();
-    p.name = name.isEmpty() ? QStringLiteral("Profile") : name;
-    for (const auto &other : state.profiles)
-        if (other.id != p.id && other.name == p.name) return Lang::t(QStringLiteral("Профиль с таким названием уже есть"), QStringLiteral("A profile with this name already exists"));
-    auto list = [&](const char *key) {
-        QStringList result;
-        for (const QString &line : f.value(QLatin1String(key)).toString().split(QLatin1Char('\n')))
-            if (!line.trimmed().isEmpty()) result << line.trimmed();
-        return result;
-    };
-    auto text = [&](const char *key) { return f.value(QLatin1String(key)).toString().trimmed(); };
-    p.globalProxy = f.value(QStringLiteral("globalProxy")).toBool();
-    p.domainStrategy = text("domainStrategy");
-    p.remoteDnsType = text("remoteDnsType");
-    p.remoteDnsDomain = text("remoteDnsDomain");
-    p.remoteDnsIp = text("remoteDnsIp");
-    p.domesticDnsType = text("domesticDnsType");
-    p.domesticDnsDomain = text("domesticDnsDomain");
-    p.domesticDnsIp = text("domesticDnsIp");
-    p.geoipUrl = text("geoipUrl");
-    p.geositeUrl = text("geositeUrl");
-    p.fakeDns = f.value(QStringLiteral("fakeDns")).toBool();
-    p.dnsHosts.clear();
-    for (const QString &line : list("dnsHosts")) {
-        const QStringList parts = line.split(QRegularExpression(QStringLiteral("\\s+")));
-        if (parts.size() >= 2) p.dnsHosts.insert(parts[0], parts[1]);
+    return m_routing->setField(ownerId, name, key, value);
+}
+
+QString AppController::routingRules(const QString &ownerId, const QString &name, const QString &outbound) const
+{
+    return m_routing->rulesText(ownerId, name, outbound);
+}
+
+void AppController::saveRoutingRules(const QString &ownerId, const QString &name, const QString &outbound, const QString &text)
+{
+    m_routing->setRulesText(ownerId, name, outbound, text);
+}
+
+bool AppController::hasRoutingDefaults(const QString &ownerId, const QString &name) const
+{
+    const RoutingEntry *e = m_routing->entry(ownerId, name);
+    return e && e->snapshot;
+}
+
+QString AppController::routingDefaultRules(const QString &ownerId, const QString &name, const QString &outbound) const
+{
+    return m_routing->defaultRulesText(ownerId, name, outbound).value_or(QString());
+}
+
+QVariantMap AppController::routingTags(const QString &ownerId, const QString &name, const QString &kind) const
+{
+    const RoutingEntry *e = m_routing->entry(ownerId, name);
+    if (!e) return {{QStringLiteral("error"), Lang::t(QStringLiteral("Профиль не найден"), QStringLiteral("The profile is gone"))}};
+    const QString file = m_routing->geoDir(e->profile.id) + (kind == QLatin1String("geoip") ? QStringLiteral("/geoip.dat") : QStringLiteral("/geosite.dat"));
+    QString error;
+    const auto codes = GeoData::readFile(file, &error);
+    if (!codes) {
+        return {{QStringLiteral("error"), Lang::t(QStringLiteral("Не удалось прочитать %1: %2"), QStringLiteral("Couldn't read %1: %2"))
+                                              .arg(QFileInfo(file).fileName(), error)}};
     }
-    p.directDomains = list("directDomains");
-    p.directIps = list("directIps");
-    p.proxyDomains = list("proxyDomains");
-    p.proxyIps = list("proxyIps");
-    p.blockDomains = list("blockDomains");
-    p.blockIps = list("blockIps");
-    bool replaced = false;
-    for (auto &other : state.profiles)
-        if (other.id == p.id) {
-            other = p;
-            replaced = true;
-        }
-    if (!replaced) state.profiles << p;
-    const RoutingProfile *old = nullptr;
-    for (const auto &other : m_settings->routing().profiles)
-        if (other.id == p.id) old = &other;
-    const bool geoChangedUrls = !old || old->geoipUrl != p.geoipUrl || old->geositeUrl != p.geositeUrl;
-    m_settings->setRouting(state);
-    if (p.hasGeoFiles() && geoChangedUrls) downloadGeo(p.id);
-    else if (state.activeId == p.id) m_connection->reconnectIfActive();
+    QStringList tags = *codes;
+    tags.removeDuplicates();
+    std::sort(tags.begin(), tags.end(), [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+    return {{QStringLiteral("tags"), tags}, {QStringLiteral("error"), QString()}};
+}
+
+void AppController::toggleRoutingTag(const QString &ownerId, const QString &name, const QString &outbound, const QString &tag)
+{
+    m_routing->toggleTag(ownerId, name, outbound, tag);
+}
+
+QString AppController::createRoutingProfile(const QString &ownerId, const QString &name)
+{
+    const QString error = m_routing->create(ownerId, name);
+    if (!error.isEmpty()) return error;
+    showMessage(Lang::t(QStringLiteral("Профиль успешно добавлен"), QStringLiteral("Profile added")));
+    emit routingOpened(ownerId, name.trimmed());
     return {};
 }
 
-QString AppController::exportRouting(const QString &id, bool asLink) const
+void AppController::deleteRoutingProfile(const QString &ownerId, const QString &name) { m_routing->remove(ownerId, name); }
+
+void AppController::refreshRoutingGeo(const QString &ownerId, const QString &name) { m_routing->download(ownerId, name); }
+
+namespace {
+QString appliesOnRestart() { return Lang::t(QStringLiteral("Выбранные настройки будут применены после перезапуска TUNNEL соединения"), QStringLiteral("The chosen settings apply once the TUNNEL connection restarts")); }
+}  // namespace
+
+void AppController::selectRoutingProfile(const QString &ownerId, const QString &name)
 {
-    const RoutingState state = m_settings->routing();
-    const RoutingProfile *p = state.find(id);
-    if (!p) return {};
-    return asLink ? RoutingProfile::exportLink(*p) : RoutingProfile::exportJson(*p);
+    const RoutingOwner *owner = m_routing->store().owner(ownerId);
+    if (owner && owner->selected == name) return;
+    m_routing->select(ownerId, name);
+    if (m_connection->isUp()) showMessage(appliesOnRestart());
 }
 
-QStringList AppController::domainStrategies() const { return RoutingProfile::DomainStrategies; }
-
-QString AppController::geoState(const QString &profileId) const
+bool AppController::setRoutingEnabled(const QString &ownerId, bool enabled)
 {
-    const RoutingState state = m_settings->routing();
-    const RoutingProfile *p = state.find(profileId);
-    if (!p || !p->hasGeoFiles()) return QStringLiteral("none");
-    if (m_geoDownloads.contains(profileId)) return QStringLiteral("downloading");
-    const QString dir = AppPaths::geoDir(profileId, m_core->viaService());
-    return QFile::exists(dir + QStringLiteral("/geoip.dat")) && QFile::exists(dir + QStringLiteral("/geosite.dat")) ? QStringLiteral("ready")
-                                                                                                                  : QStringLiteral("missing");
+    if (m_routing->isJsonOwner(ownerId)) {
+        showMessage(Lang::t(QStringLiteral("Для JSON-подписок маршрутизацию нельзя включать/выключать вручную"), QStringLiteral("Routing can't be switched by hand for JSON subscriptions")), 2000);
+        return false;
+    }
+    if (!m_routing->setEnabled(ownerId, enabled)) {
+        showMessage(Lang::t(QStringLiteral("У вас нет профилей маршрутизации. Пожалуйста, добавьте один, используя меню в правом верхнем углу."),
+                            QStringLiteral("You have no routing profiles. Please add one with the menu in the top right corner.")));
+        return false;
+    }
+    if (m_connection->isUp()) showMessage(appliesOnRestart());
+    return true;
 }
 
-void AppController::downloadGeo(const QString &profileId)
+void AppController::setRoutingIgnore(const QString &ownerId, bool ignore) { m_routing->setIgnore(ownerId, ignore); }
+
+QString AppController::exportRoutingProfile(const QString &ownerId, const QString &name, bool asLink) const
 {
-    const RoutingState state = m_settings->routing();
-    const RoutingProfile *found = state.find(profileId);
-    if (!found || !found->hasGeoFiles() || m_geoDownloads.contains(profileId)) return;
-    const RoutingProfile p = *found;
-    m_geoDownloads.insert(profileId);
-    emit geoChanged();
-    showMessage(Lang::t(QStringLiteral("Загрузка geo-файлов…"), QStringLiteral("Downloading geo files…")));
-    m_core->geo(p.id, p.geoipUrl, p.geositeUrl, ConnectionOptions::geoUserAgent(m_settings->text(QStringLiteral("geo_user_agent"))),
-                AppPaths::geoDir(p.id, m_core->viaService()), AppPaths::coreDir(), [this, p](const QString &, const QString &error) {
-                    m_geoDownloads.remove(p.id);
-                    emit geoChanged();
-                    if (!error.isEmpty()) {
-                        AppLog::e(QStringLiteral("geo files of %1: %2").arg(p.name, error), AppLog::Tag::Core);
-                        return showMessage(Lang::t(QStringLiteral("Geo-файлы не загружены: "), QStringLiteral("Geo files not downloaded: ")) + error);
-                    }
-                    AppLog::i(QStringLiteral("geo files of %1 downloaded").arg(p.name), AppLog::Tag::Core);
-                    showMessage(Lang::t(QStringLiteral("Geo-файлы загружены"), QStringLiteral("Geo files downloaded")));
-                    // A connection with this profile picks them up.
-                    if (m_settings->routing().activeId == p.id) m_connection->reconnectIfActive();
-                });
+    const RoutingEntry *e = m_routing->entry(ownerId, name);
+    if (!e) return {};
+    return asLink ? RoutingProfile::exportLink(e->profile) : RoutingProfile::exportJson(e->profile);
+}
+
+void AppController::exportSelectedRouting(const QString &ownerId)
+{
+    const RoutingOwner *owner = m_routing->store().owner(ownerId);
+    const RoutingEntry *e = owner ? owner->selectedEntry() : nullptr;
+    if (!e) return showMessage(Lang::t(QStringLiteral("Экспорт невозможен, профиль не выбран"), QStringLiteral("Nothing to export: no profile is selected")));
+    copyText(RoutingProfile::exportLink(e->profile));
+    showMessage(Lang::t(QStringLiteral("Скопировано в буфер обмена"), QStringLiteral("Copied to the clipboard")));
+}
+
+void AppController::importRouting(const QString &text, const QString &ownerId)
+{
+    const RoutingImport payload = RoutingImport::parse(text);
+    if (payload.action == RoutingImport::Action::Off) {
+        // From a link the user opened: the owner of the connection's server.
+        QString owner = ownerId;
+        if (owner.isEmpty()) {
+            const Profile *selected = m_repository->selectedProfile();
+            owner = selected ? ConnectionOptions::ownerOf(*selected) : RoutingStore::ServerList;
+        }
+        m_routing->routingOff(owner, RoutingManager::Source::User);
+        showMessage(Lang::t(QStringLiteral("Маршрутизация выключена: %1"), QStringLiteral("Routing is off: %1")).arg(m_routing->ownerName(owner)));
+        return;
+    }
+    if (!payload.profile) return showMessage(payload.error);
+    m_pendingImport = payload;
+    m_pendingCopy.clear();
+    if (ownerId.isEmpty()) return emit routingAsked(QStringLiteral("owner"), {{QStringLiteral("purpose"), QStringLiteral("import")}});
+    finishRoutingImport(ownerId, false);
+}
+
+void AppController::importRoutingQr(const QUrl &file)
+{
+    const QStringList codes = QrReader::readFile(file.isLocalFile() ? file.toLocalFile() : file.toString());
+    if (codes.isEmpty()) return showMessage(Lang::t(QStringLiteral("Не удалось распознать QR-код на изображении"), QStringLiteral("Couldn't read a QR code in the image")));
+    importRouting(codes.first());
+}
+
+void AppController::chooseRoutingOwner(const QString &ownerId)
+{
+    if (m_pendingImport) finishRoutingImport(ownerId, false);
+}
+
+void AppController::finishRoutingImport(const QString &ownerId, bool replace)
+{
+    if (!m_pendingImport) return;
+    const RoutingManager::Outcome out = m_routing->import(*m_pendingImport, ownerId, RoutingManager::Source::User, replace);
+    if (out.needsConfirm) {
+        m_pendingOwner = ownerId;
+        return emit routingAsked(QStringLiteral("replace"), {});
+    }
+    const int skipped = m_pendingImport->skippedRules;
+    m_pendingImport.reset();
+    routingOutcome(out, skipped);
+}
+
+void AppController::routingOutcome(const RoutingManager::Outcome &out, int skippedRules)
+{
+    if (!out.error.isEmpty()) return showMessage(out.error);
+    QString text = out.added ? Lang::t(QStringLiteral("Профиль успешно добавлен"), QStringLiteral("Profile added"))
+                             : Lang::t(QStringLiteral("Профиль успешно обновлён"), QStringLiteral("Profile updated"));
+    // v2RayTun's rules that only name ports, networks or protocols have no place in a profile.
+    if (skippedRules > 0) text += Lang::t(QStringLiteral(" (пропущено правил: %1)"), QStringLiteral(" (rules skipped: %1)")).arg(skippedRules);
+    showMessage(text);
+    emit routingOpened(out.ownerId, out.name);
+}
+
+void AppController::confirmRoutingReplace(bool replace)
+{
+    if (!replace) {
+        m_pendingImport.reset();
+        m_pendingCopy.clear();
+        return;
+    }
+    if (m_pendingImport) return finishRoutingImport(m_pendingOwner, true);
+    if (!m_pendingCopy.isEmpty()) {
+        const QVariantMap copy = m_pendingCopy;
+        m_pendingCopy.clear();
+        routingOutcome(m_routing->copy(copy.value(QStringLiteral("fromOwner")).toString(), copy.value(QStringLiteral("fromName")).toString(),
+                                       copy.value(QStringLiteral("toOwner")).toString(), true),
+                       0);
+    }
+}
+
+QVariantList AppController::routingCopySources(const QString &ownerId) const
+{
+    QVariantList list;
+    for (const QString &id : m_routing->ownersWithProfiles()) {
+        if (id == ownerId) continue;
+        // Damaged profiles and ones whose files haven't arrived can't be copied.
+        for (const auto &e : m_routing->store().owner(id)->profiles)
+            if (!e.geoError && !e.notAvailable)
+                list << QVariantMap{{QStringLiteral("ownerId"), id}, {QStringLiteral("name"), e.profile.name},
+                                    {QStringLiteral("label"), m_routing->ownerName(id) + QStringLiteral(" / ") + e.profile.name}};
+    }
+    return list;
+}
+
+void AppController::copyRouting(const QString &fromOwner, const QString &fromName, const QString &toOwner)
+{
+    const RoutingManager::Outcome out = m_routing->copy(fromOwner, fromName, toOwner, false);
+    if (out.needsConfirm) {
+        m_pendingImport.reset();
+        m_pendingCopy = {{QStringLiteral("fromOwner"), fromOwner}, {QStringLiteral("fromName"), fromName}, {QStringLiteral("toOwner"), toOwner}};
+        return emit routingAsked(QStringLiteral("replace"), {});
+    }
+    routingOutcome(out, 0);
+}
+
+void AppController::updateFailedGeo()
+{
+    m_routing->download(m_failedGeo.value(QStringLiteral("ownerId")).toString(), m_failedGeo.value(QStringLiteral("name")).toString());
+}
+
+void AppController::connectWithoutRouting()
+{
+    m_options->setWithoutRouting(true);
+    m_connection->connectSelected();
 }
 
 bool AppController::validCidr(const QString &text) const { return Cidr::parse(text).has_value(); }
@@ -1083,36 +1287,6 @@ QStringList AppController::localAddresses() const
     return result;
 }
 
-// ---- Routing ----
-
-void AppController::setActiveRouting(const QString &id)
-{
-    RoutingState state = m_settings->routing();
-    state.activeId = id;
-    m_settings->setRouting(state);
-    m_connection->reconnectIfActive();
-}
-
-void AppController::deleteRouting(const QString &id)
-{
-    RoutingState state = m_settings->routing();
-    state.profiles.removeIf([&](const RoutingProfile &p) { return p.id == id; });
-    if (state.activeId == id) state.activeId.clear();
-    m_settings->setRouting(state);
-    m_connection->reconnectIfActive();
-}
-
-void AppController::importRouting(const QString &text)
-{
-    const QString trimmed = text.trimmed();
-    QString payload = trimmed;
-    if (trimmed.contains(QLatin1String("routing/onadd/"))) payload = after(trimmed, QStringLiteral("routing/onadd/"));
-    else if (trimmed.contains(QLatin1String("routing/add/"))) payload = after(trimmed, QStringLiteral("routing/add/"));
-    const auto profile = m_options->addRoutingProfile(payload, true);
-    showMessage(profile ? Lang::t(QStringLiteral("Профиль «%1» добавлен"), QStringLiteral("Profile “%1” added")).arg(profile->name) : Lang::t(QStringLiteral("В буфере обмена нет профиля маршрутизации"), QStringLiteral("There's no routing profile in the clipboard")));
-    if (profile) m_connection->reconnectIfActive();
-}
-
 // ---- Reset and device ----
 
 void AppController::resetUserData()
@@ -1122,6 +1296,9 @@ void AppController::resetUserData()
     for (const auto &s : subscriptions) m_repository->deleteSubscription(s.id);
     const auto profiles = m_repository->data().profiles;
     for (const auto &p : profiles) m_repository->deleteProfile(p.id);
+    QStringList owners;
+    for (const auto &o : m_routing->store().owners) owners << o.id;
+    for (const QString &id : owners) m_routing->removeOwner(id);
     m_settings->reset();
     m_pings.clear();
     ++m_pingRevision;

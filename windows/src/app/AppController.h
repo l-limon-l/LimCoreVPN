@@ -7,6 +7,7 @@
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
 #include "core/Promo.h"
+#include "core/RoutingManager.h"
 #include "core/Telemetry.h"
 #include "core/Updater.h"
 #include "data/ConnectionOptions.h"
@@ -66,9 +67,9 @@ class AppController : public QObject {
     Q_PROPERTY(bool serviceBusy READ serviceBusy NOTIFY serviceBusyChanged)
     /** Today / month / total traffic and the first day counted. */
     Q_PROPERTY(QVariantMap trafficSummary READ trafficSummary NOTIFY trafficSummaryChanged)
-    /** Routing profiles {id, name} and the active one's id. */
-    Q_PROPERTY(QVariantList routingProfiles READ routingProfiles NOTIFY routingChanged)
-    Q_PROPERTY(QString activeRoutingId READ activeRoutingId NOTIFY routingChanged)
+    /** Bumps with every change of the routing profiles, their owners and geo files (pages re-read theirs). */
+    Q_PROPERTY(int routingRevision READ routingRevision NOTIFY routingChanged)
+    /** The routing profile the selected server connects with, empty if none. */
     Q_PROPERTY(QString activeRoutingName READ activeRoutingName NOTIFY routingChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin WRITE setLaunchAtLogin NOTIFY launchAtLoginChanged)
     Q_PROPERTY(QStringList autoCredentials READ autoCredentials NOTIFY autoCredentialsChanged)
@@ -107,9 +108,9 @@ public:
     QVariantMap device() const;
     bool serviceBusy() const { return m_service->busy(); }
     QVariantMap trafficSummary() const;
-    QVariantList routingProfiles() const;
-    QString activeRoutingId() const;
+    int routingRevision() const { return m_routingRevision; }
     QString activeRoutingName() const;
+    RoutingManager *routing() const { return m_routing.get(); }
     bool launchAtLogin() const;
     void setLaunchAtLogin(bool enabled);
     QStringList autoCredentials();
@@ -185,7 +186,7 @@ public:
     /** Saves an edited server once Xray accepts its config; profileSaved(error) answers. */
     /** Opens the server editor (Happ's "Редактирование конфигурации сервера"). */
     Q_INVOKABLE void editProfile(const QString &profileId) { emit editRequested(profileId); }
-    /** Opens a subscription's window: "edit", "settings" or "routing". */
+    /** Opens a subscription's window ("edit", "settings") or its routing page ("routing"; "manual" = the server list). */
     Q_INVOKABLE void openSubscription(const QString &id, const QString &what) { emit subscriptionRequested(id, what); }
     Q_INVOKABLE void saveProfileJson(const QString &profileId, const QString &name, const QString &json);
 
@@ -196,30 +197,73 @@ public:
     /** A subscription's own options for its edit, settings and routing pages (empty if gone). */
     Q_INVOKABLE QVariantMap subscriptionInfo(const QString &id) const;
     /** One of those options: autoUpdate, autoUpdateHours, updateOnOpen, pingOnOpen, sort ("" = as in
-     *  Settings), timeout (0 = as in Settings), sendHwid, routingEnabled, routingProfileId ("" = the active one). */
+     *  Settings), timeout (0 = as in Settings), sendHwid. */
     Q_INVOKABLE void setSubscriptionOption(const QString &id, const QString &key, const QVariant &value);
     /** The edit dialog: title, URL (kept when hidden) and the download options. */
     Q_INVOKABLE void editSubscription(const QString &id, const QString &title, const QString &url, bool hideSettings, bool encrypted,
                                       bool allowInsecure, bool hwidInCookie);
 
-    /** A routing profile as editable fields (lists one item per line, hosts "host ip"); a new one for "". */
-    Q_INVOKABLE QVariantMap routingProfile(const QString &id) const;
-    /** Saves an edited or new profile; returns an error ("name taken") or "". */
-    Q_INVOKABLE QString saveRoutingProfile(const QVariantMap &fields);
-    /** Happ's JSON of a profile, or its limcore://routing/add link. */
-    Q_INVOKABLE QString exportRouting(const QString &id, bool asLink) const;
-    Q_INVOKABLE QStringList domainStrategies() const;
-    /** A profile's own geo files: "none" (it has none), "missing", "downloading" or "ready". */
-    Q_INVOKABLE QString geoState(const QString &profileId) const;
-    /** Downloads a profile's geo files (through the core, so the service gets them where it reads). */
-    Q_INVOKABLE void downloadGeo(const QString &profileId);
+    // ---- Routing profiles (docs/happ-spec/routing.md); an owner is "0" (the server list) or a subscription id ----
+    /** Owners with profiles, as the library lists them: {ownerId, ownerName, json, profiles: [{name, selected, downloading, error, notAvailable}]}. */
+    Q_INVOKABLE QVariantList routingLibrary() const;
+    /** The owner picker's choices: {id, name}, the server list first, no JSON subscriptions. */
+    Q_INVOKABLE QVariantList routingOwnerChoices() const;
+    /** One owner: {id, name, json, serverList, enabled, selected, ignoreProfile, providerDisabled, profiles}. */
+    Q_INVOKABLE QVariantMap routingOwner(const QString &ownerId) const;
+    /** A profile's fields, geo state (times, sizes, downloading, progress, error) and whether it's restricted; empty if gone. */
+    Q_INVOKABLE QVariantMap routingProfileInfo(const QString &ownerId, const QString &name) const;
+    /** Saves one field at once; returns an error to show ("" = saved). */
+    Q_INVOKABLE QString setRoutingField(const QString &ownerId, const QString &name, const QString &key, const QVariant &value);
+    /** An outbound's ("proxy", "direct", "block") rules for the list editor, and saving them. */
+    Q_INVOKABLE QString routingRules(const QString &ownerId, const QString &name, const QString &outbound) const;
+    Q_INVOKABLE void saveRoutingRules(const QString &ownerId, const QString &name, const QString &outbound, const QString &text);
+    /** The outbound's rules in the profile's default snapshot; empty if it has none. */
+    Q_INVOKABLE bool hasRoutingDefaults(const QString &ownerId, const QString &name) const;
+    Q_INVOKABLE QString routingDefaultRules(const QString &ownerId, const QString &name, const QString &outbound) const;
+    /** The tags of the profile's own geoip.dat / geosite.dat ([kind] "geoip" or "geosite"), sorted: {tags, error}. */
+    Q_INVOKABLE QVariantMap routingTags(const QString &ownerId, const QString &name, const QString &kind) const;
+    Q_INVOKABLE void toggleRoutingTag(const QString &ownerId, const QString &name, const QString &outbound, const QString &tag);
+    /** The name dialog: a new default profile; returns the error ("" = created, its editor opens). */
+    Q_INVOKABLE QString createRoutingProfile(const QString &ownerId, const QString &name);
+    Q_INVOKABLE void deleteRoutingProfile(const QString &ownerId, const QString &name);
+    Q_INVOKABLE void refreshRoutingGeo(const QString &ownerId, const QString &name);
+    Q_INVOKABLE void selectRoutingProfile(const QString &ownerId, const QString &name);
+    /** False when it can't be switched (no profiles: the page says so; JSON subscriptions). */
+    Q_INVOKABLE bool setRoutingEnabled(const QString &ownerId, bool enabled);
+    Q_INVOKABLE void setRoutingIgnore(const QString &ownerId, bool ignore);
+    /** happ://routing/add/… of a profile, or its JSON. */
+    Q_INVOKABLE QString exportRoutingProfile(const QString &ownerId, const QString &name, bool asLink = true) const;
+    /** Copies the owner's selected profile's link, or says there's none. */
+    Q_INVOKABLE void exportSelectedRouting(const QString &ownerId);
+    /**
+     * Imports a routing link or payload (clipboard, QR, a link). Without [ownerId] the owner picker
+     * asks where to put it (routingAsked "owner"), a taken name asks to replace it ("replace");
+     * then the profile's editor opens (routingOpened).
+     */
+    Q_INVOKABLE void importRouting(const QString &text, const QString &ownerId = QString());
+    /** An image with a QR code (Settings → Routing rules → QR code), imported as the clipboard is. */
+    Q_INVOKABLE void importRoutingQr(const QUrl &file);
+    /** The owner picker's answer for the import waiting for it. */
+    Q_INVOKABLE void chooseRoutingOwner(const QString &ownerId);
+    /** The replace question's answer for the import or copy waiting for it. */
+    Q_INVOKABLE void confirmRoutingReplace(bool replace);
+    /** Profiles of other owners that can be copied into [ownerId]: {ownerId, name, label}. */
+    Q_INVOKABLE QVariantList routingCopySources(const QString &ownerId) const;
+    Q_INVOKABLE void copyRouting(const QString &fromOwner, const QString &fromName, const QString &toOwner);
+    /** Pages ask the window's routing dialogs: "owner" {purpose}, "name" {ownerId}, "copy" {ownerId}. */
+    Q_INVOKABLE void askRouting(const QString &kind, const QVariantMap &args = {}) { emit routingAsked(kind, args); }
+    /** The geo error dialog: re-download the profile's files, or connect without the profile. */
+    Q_INVOKABLE void updateFailedGeo();
+    Q_INVOKABLE void connectWithoutRouting();
+    /** The owner and profile name the geo error dialog is about. */
+    Q_INVOKABLE QVariantMap failedGeoProfile() const { return m_failedGeo; }
+    Q_INVOKABLE QStringList routeOrders() const { return RoutingProfile::RouteOrders; }
+    Q_INVOKABLE QStringList domainStrategies() const { return RoutingProfile::DomainStrategies; }
+    Q_INVOKABLE bool isTestMode() const { return m_testMode; }
     /** Whether the text is an IPv4 network (10.0.0.0/8) or address. */
     Q_INVOKABLE bool validCidr(const QString &text) const;
     /** This PC's IPv4 addresses on its networks, for "Current IP" when LAN connections are allowed. */
     Q_INVOKABLE QStringList localAddresses() const;
-    Q_INVOKABLE void setActiveRouting(const QString &id);
-    Q_INVOKABLE void deleteRouting(const QString &id);
-    Q_INVOKABLE void importRouting(const QString &text);
 
     Q_INVOKABLE void resetUserData();
     Q_INVOKABLE void resetSettings();
@@ -287,6 +331,10 @@ signals:
     void trafficSummaryChanged();
     void routingChanged();
     void geoChanged();
+    /** The window's routing dialogs: "owner" {purpose}, "name" {ownerId}, "replace", "copy" {ownerId}, "geoError" {text}. */
+    void routingAsked(const QString &kind, const QVariantMap &args);
+    /** A profile was created or imported by the user: its editor opens. */
+    void routingOpened(const QString &ownerId, const QString &name);
     void launchAtLoginChanged();
     void autoCredentialsChanged();
     void hasDataChanged();
@@ -316,7 +364,6 @@ private:
     bool m_testMode = false;
     bool m_headless = false;
     QString m_testClipboard;
-    QSet<QString> m_geoDownloads;
     std::unique_ptr<Settings> m_settings;
     std::unique_ptr<TrafficStats> m_traffic;
     std::unique_ptr<ProfileRepository> m_repository;
@@ -324,6 +371,7 @@ private:
     std::unique_ptr<CoreClient> m_core;
     std::unique_ptr<ServiceManager> m_service;
     std::unique_ptr<ConnectionManager> m_connection;
+    std::unique_ptr<RoutingManager> m_routing;
     std::unique_ptr<Pinger> m_pinger;
     std::unique_ptr<Updater> m_updater;
     std::unique_ptr<Promo> m_promo;
@@ -336,6 +384,14 @@ private:
 
     QVariantMap m_pings;
     int m_pingRevision = 0;
+    int m_routingRevision = 0;
+    /** The routing import or copy waiting for the owner picker or the replace question. */
+    std::optional<RoutingImport> m_pendingImport;
+    QString m_pendingOwner;
+    QVariantMap m_pendingCopy;
+    QVariantMap m_failedGeo;
+    void finishRoutingImport(const QString &ownerId, bool replace);
+    void routingOutcome(const RoutingManager::Outcome &out, int skippedRules);
     QString m_message;
     QTimer m_messageTimer;
     /** The connection was up at the last status change (the interceptor check runs once per connection). */

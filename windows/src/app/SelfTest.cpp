@@ -135,6 +135,7 @@ QString SelfTest::label(QQuickItem *item) const
 
 bool SelfTest::click(QQuickItem *item)
 {
+    if (!item) return false;
     trace(m_reportPath, QStringLiteral("   click ") + typeOf(item) + QLatin1Char(' ') + label(item));
     // Scroll the page so the item is on screen, as a person would.
     for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
@@ -154,6 +155,7 @@ bool SelfTest::click(QQuickItem *item)
 
 bool SelfTest::rightClick(QQuickItem *item)
 {
+    if (!item) return false;
     const QPointF at = item->mapToScene(QPointF(item->width() / 3, item->height() / 2));
     QTest::mouseClick(m_window, Qt::RightButton, {}, at.toPoint());
     return true;
@@ -276,6 +278,7 @@ QQuickItem *SelfTest::buttonWithText(const QString &text, QQuickItem *root) cons
 
 void SelfTest::typeInto(QQuickItem *field, const QString &text)
 {
+    if (!field) return;
     QQuickItem *input = qvariant_cast<QQuickItem *>(field->property("input"));
     if (!input) return;
     click(input);
@@ -312,39 +315,7 @@ void SelfTest::flows(const QString &route)
         if (m_app->settings()->text(QStringLiteral("excluded_routes")).contains(QLatin1String("10.11.0.0/16"))) fail(where, QStringLiteral("removing a CIDR doesn't work"));
         else pass(where, QStringLiteral("a CIDR is removed"));
     }
-    if (route == QLatin1String("routingEdit:")) {
-        go(QStringLiteral("settings"), route);
-        const int before = int(m_app->routingProfiles().size());
-        for (QQuickItem *row : find("TextRow"))
-            if (row->property("title").toString() == QStringLiteral("Название")) typeInto(find("InlineField", row).value(0), QStringLiteral("SelfTest"));
-        QQuickItem *save = buttonWithText(QStringLiteral("Сохранить"));
-        if (!save) return fail(where, QStringLiteral("no Save button"));
-        click(save);
-        settle(600);
-        if (int(m_app->routingProfiles().size()) == before + 1) pass(where, QStringLiteral("a new routing profile is saved"));
-        else fail(where, QStringLiteral("saving a new profile doesn't add it"));
-        // Its menu on the routing page: edit, export as a link and as JSON, delete.
-        go(QStringLiteral("settings"), QStringLiteral("routing"));
-        checkMenus(QStringLiteral("Настройки/routing (with a profile)"));
-        checkPage(QStringLiteral("Настройки/routing (with a profile)"));
-        go(QStringLiteral("settings"), QStringLiteral("routing"));
-        for (QQuickItem *row : find("RadioRow"))
-            if (row->property("title").toString() == QLatin1String("SelfTest")) {
-                const auto buttons = find("IconButton", row);
-                if (buttons.isEmpty()) break;
-                click(buttons.first());
-                settle(300);
-                if (openPopups().isEmpty()) break;
-                const auto entries = find("MenuEntry", openPopups().last().data());
-                click(entries.last());  // Delete
-                settle(400);
-                if (QQuickItem *yes = buttonWithText(QStringLiteral("Удалить"))) click(yes);
-                settle(500);
-                break;
-            }
-        if (int(m_app->routingProfiles().size()) == before) pass(QStringLiteral("Настройки/routing"), QStringLiteral("a profile is deleted after confirming"));
-        else fail(QStringLiteral("Настройки/routing"), QStringLiteral("deleting a profile doesn't work"));
-    }
+    routingFlows(route);
     if (route == QLatin1String("perApp")) {
         go(QStringLiteral("settings"), route);
 #ifdef Q_OS_WIN
@@ -588,6 +559,10 @@ void SelfTest::checkPage(const QString &where)
         if (i >= rows.size()) break;
         QPointer<QQuickItem> row = rows[i];
         const QString name = label(row);
+        if (!row->property("enabled").toBool()) {
+            m_report << QStringLiteral("skip  %1 — %2: disabled").arg(where, name);
+            continue;
+        }
         click(row);
         settle();
         if (row && !row->property("selected").toBool()) fail(where, name + QStringLiteral(": not chosen after a click"));
@@ -648,8 +623,16 @@ void SelfTest::checkMenus(const QString &where)
             if (e >= entries.size()) break;
             const QString entryName = entries[e]->property("text").toString();
             const bool enabled = entries[e]->property("enabled").toBool();
+            const QString sectionBefore = m_window->property("section").toString();
+            const QString routeBefore = m_window->property("settingsRoute").toString();
             click(entries[e]);
             settle(400);
+            if (m_window->property("section").toString() != sectionBefore || m_window->property("settingsRoute").toString() != routeBefore) {
+                if (enabled) pass(where, QStringLiteral("%1 → %2: opens a page").arg(name, entryName));
+                go(sectionBefore, routeBefore);
+                button = nullptr;
+                continue;
+            }
             // A choice keeps its menu open; anything else closes it or opens something.
             if (enabled) pass(where, QStringLiteral("%1 → %2: runs").arg(name, entryName));
             closePopups();
@@ -928,8 +911,10 @@ void SelfTest::run()
     // ---- Settings: every page, every element ----
     const QStringList routes{QStringLiteral("main"), QStringLiteral("interface"), QStringLiteral("colors"), QStringLiteral("meme"), QStringLiteral("routing"), QStringLiteral("perApp"),
                              QStringLiteral("inbounds"), QStringLiteral("advanced"), QStringLiteral("subscriptions"), QStringLiteral("ping"),
-                             QStringLiteral("reset"), QStringLiteral("urlSchemes"), QStringLiteral("excludedRoutes"), QStringLiteral("routingEdit:")};
-    for (const QString &route : routes) {
+                             QStringLiteral("reset"), QStringLiteral("urlSchemes"), QStringLiteral("excludedRoutes")};
+    for (const QString &route : routes + routingRoutes()) {
+        // The routing pages' imports read the clipboard: nothing there that would open another page.
+        if (route.startsWith(QLatin1String("routing"))) m_app->copyText(QString());
         go(QStringLiteral("settings"), route);
         const QString where = QStringLiteral("Настройки/") + route;
         checkPage(where);
@@ -964,18 +949,20 @@ void SelfTest::run()
         if (route != QLatin1String("main") && !pages.isEmpty() && !pages.first()->property("parentTitle").toString().isEmpty()) {
             QMetaObject::invokeMethod(pages.first(), "parentClicked");
             settle(400);
-            if (root->property("settingsRoute").toString() != route) pass(where, QStringLiteral("breadcrumb goes back"));
+            // A subscription's routing page goes back to the servers.
+            if (root->property("settingsRoute").toString() != route || root->property("section").toString() != QLatin1String("settings"))
+                pass(where, QStringLiteral("breadcrumb goes back"));
             else fail(where, QStringLiteral("breadcrumb does nothing"));
         }
     }
 
-    // ---- Subscription windows (edit, settings, routing) ----
+    // ---- Subscription windows (edit, settings); routing is a page, see routingFlows ----
     {
         go(QStringLiteral("servers"));
         const auto subscriptions = find("GroupHeader");
         if (!subscriptions.isEmpty() && subscriptions.first()->property("isSubscription").toBool()) {
             const QString id = subscriptions.first()->property("groupId").toString();
-            for (const QString &what : {QStringLiteral("edit"), QStringLiteral("settings"), QStringLiteral("routing")}) {
+            for (const QString &what : {QStringLiteral("edit"), QStringLiteral("settings")}) {
                 go(QStringLiteral("servers"));
                 m_app->openSubscription(id, what);
                 settle(500);

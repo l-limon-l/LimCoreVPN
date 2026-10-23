@@ -220,4 +220,19 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     return m;
 }
 
+QStringList routingLinks(const QString &body)
+{
+    auto scan = [](const QString &text) {
+        QStringList links;
+        for (const QString &line : text.split(QLatin1Char('\n')))
+            if (RoutingImport::isLink(line)) links << line.trimmed();
+        return links;
+    };
+    QStringList links = scan(body);
+    // A base64 list of links carries them inside.
+    if (links.isEmpty() && !body.trimmed().startsWith(QLatin1Char('{')) && !body.trimmed().startsWith(QLatin1Char('[')))
+        if (const auto decoded = decodeBase64(QString(body).remove(QLatin1Char('\n')).remove(QLatin1Char('\r')).trimmed())) links = scan(*decoded);
+    return links;
+}
+
 }  // namespace limcore::SubscriptionParser

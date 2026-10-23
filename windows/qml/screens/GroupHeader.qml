@@ -173,7 +173,6 @@ Item {
                                 onTriggered: { menu.close(); App.pingGroup(header.groupId) }
                             }
                             MenuEntry {
-                                visible: header.isSubscription
                                 text: Theme.tr("Маршрутизация", "Routing")
                                 icon: "Route"
                                 onTriggered: { menu.close(); App.openSubscription(header.groupId, "routing") }

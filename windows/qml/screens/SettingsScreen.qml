@@ -1,5 +1,6 @@
 import QtQuick
 import LimCore
+import "../Routing.js" as Routing
 
 // Settings pages, laid out as Happ's. Going deeper slides the page in from the right over a
 // fading parent; coming back, the parent returns from the left.
@@ -12,10 +13,11 @@ Item {
     property bool forward: true
     property bool firstLoad: true
     property string lastRoute: "main"
-    // Deeper pages: routing profile editor (routingEdit:<id>) and excluded routes.
+    // Deeper pages: the routing pages (Routing.js routes) and excluded routes.
     readonly property string page: route.split(":")[0]
     readonly property string argument: route.indexOf(":") >= 0 ? route.substring(route.indexOf(":") + 1) : ""
-    readonly property var depth: ({ main: 0, routingEdit: 2, excludedRoutes: 2 })
+    readonly property var parts: Routing.parts(argument)
+    readonly property var depth: ({ main: 0, excludedRoutes: 2, routingOwner: 1, routingProfile: 2, routingRules: 3, routingList: 4, routingTags: 5 })
     function depthOf(p) { return depth[p] === undefined ? 1 : depth[p] }
 
     Loader {
@@ -23,7 +25,11 @@ Item {
         anchors.fill: parent
         sourceComponent: {
             switch (screen.page) {
-            case "routingEdit": return routingEditPage
+            case "routingProfile": return routingProfilePage
+            case "routingRules": return routingRulesPage
+            case "routingList": return routingListPage
+            case "routingTags": return routingTagsPage
+            case "routingOwner": return routingOwnerPage
             case "excludedRoutes": return excludedRoutesPage
             case "interface": return interfacePage
             case "colors": return colorsPage
@@ -63,8 +69,31 @@ Item {
     Component { id: mainPage; MainSettings { onNavigate: (r) => screen.navigate(r); onLeave: (s) => screen.leave(s) } }
     Component { id: colorsPage; ColorsSettings { onParentClicked: screen.navigate("main") } }
     Component { id: interfacePage; InterfaceSettings { onParentClicked: screen.navigate("main") } }
-    Component { id: routingPage; RoutingSettings { onParentClicked: screen.navigate("main"); onEdit: (id) => screen.navigate("routingEdit:" + id) } }
-    Component { id: routingEditPage; RoutingEditor { profileId: screen.argument; onParentClicked: screen.navigate("routing"); onDone: screen.navigate("routing") } }
+    Component { id: routingPage; RoutingSettings { onParentClicked: screen.navigate("main"); onNavigate: (r) => screen.navigate(r) } }
+    Component {
+        id: routingProfilePage
+        RoutingProfileEditor { from: screen.parts[0] || "lib"; ownerId: screen.parts[1] || ""; profileName: screen.parts[2] || ""; onNavigate: (r) => screen.navigate(r) }
+    }
+    Component {
+        id: routingRulesPage
+        RoutingRules { from: screen.parts[0] || "lib"; ownerId: screen.parts[1] || ""; profileName: screen.parts[2] || ""; onNavigate: (r) => screen.navigate(r) }
+    }
+    Component {
+        id: routingListPage
+        RoutingListEditor {
+            from: screen.parts[0] || "lib"; ownerId: screen.parts[1] || ""; profileName: screen.parts[2] || ""; outbound: screen.parts[3] || "proxy"
+            onNavigate: (r) => screen.navigate(r)
+        }
+    }
+    Component {
+        id: routingTagsPage
+        RoutingTagPicker {
+            from: screen.parts[0] || "lib"; ownerId: screen.parts[1] || ""; profileName: screen.parts[2] || ""; outbound: screen.parts[3] || "proxy"
+            kind: screen.parts[4] || "geosite"
+            onNavigate: (r) => screen.navigate(r)
+        }
+    }
+    Component { id: routingOwnerPage; RoutingOwnerPage { ownerId: screen.parts[0] || "0"; onNavigate: (r) => screen.navigate(r); onLeave: (s) => screen.leave(s) } }
     Component { id: excludedRoutesPage; ExcludedRoutes { onParentClicked: screen.navigate("advanced") } }
     Component { id: perAppPage; PerAppSettings { onParentClicked: screen.navigate("main") } }
     Component { id: inboundsPage; InboundsSettings { onParentClicked: screen.navigate("main") } }

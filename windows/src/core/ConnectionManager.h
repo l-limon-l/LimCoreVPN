@@ -100,6 +100,15 @@ public:
     std::function<bool()> isAdmin = [] { return false; };
     /** While true a pending reconnect waits (a setting is being typed in). */
     std::function<bool()> holdReconnect = [] { return false; };
+    /** The geo files of a routing profile, downloaded first if missing (RoutingManager::ensureFiles). */
+    std::function<void(const QString &profileId, std::function<void(bool ok)> done)> ensureGeoFiles = [](const QString &, std::function<void(bool)> done) { done(false); };
+
+    /**
+     * Xray's error when it can't use the geo files (failed to load / open / unmarshal geoip.dat or
+     * geosite.dat, a code not found in them, invalid wire-format data): the text the geo error
+     * dialog shows, empty for any other error.
+     */
+    static QString geoErrorText(const QString &error);
 
     Q_INVOKABLE void toggle();
     /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
@@ -120,6 +129,10 @@ signals:
     void trafficChanged();
     /** Connecting failed: the core's own [error] (untranslated) in [mode], for telemetry. */
     void connectFailed(const QString &error, const QString &mode);
+    /** Xray refused the routing profile's geo files (geoErrorText): update them, or connect without the profile. */
+    void geoFailed(const QString &text);
+    /** A connection with the routing profile left out ("Запустить") came up or failed. */
+    void connectedWithoutRouting(bool ok);
 
 private:
     using Step = std::function<void(std::function<void()> finished)>;

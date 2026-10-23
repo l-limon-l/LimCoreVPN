@@ -28,6 +28,14 @@ struct TunnelMode {
     bool operator==(const TunnelMode &) const = default;
 };
 
+/** The routing profile a connection uses, and whose it is. */
+struct ActiveRouting {
+    RoutingEntry entry;
+    QString ownerId;
+    /** A JSON config keeps its own routing: only the profile's geo files and Tunnel DNS are used. */
+    bool restricted = false;
+};
+
 /**
  * How Settings shape the config a server runs with, and what providers may change in them
  * (the Kotlin apps' ConnectionOptions).
@@ -36,8 +44,17 @@ class ConnectionOptions {
 public:
     ConnectionOptions(Settings &settings, ProfileRepository &repository) : m_settings(settings), m_repository(repository) {}
 
-    /** A routing profile was added or changed: its own geo files (if any) should be downloaded. */
-    std::function<void(const RoutingProfile &)> onRoutingProfileChanged = [](const RoutingProfile &) {};
+    /** A subscription download's routing: its header and body links (RoutingManager::applyProvider). */
+    std::function<void(const Subscription &, const SubscriptionMeta &)> onProviderRouting = [](const Subscription &, const SubscriptionMeta &) {};
+    /** The owners' routing profiles (RoutingManager); none: no routing at all. */
+    void setRouting(const RoutingStore *store) { m_routing = store; }
+    /** The folder with a profile's geo files (RoutingManager::geoDir). */
+    std::function<QString(const QString &profileId)> geoDirOf = [](const QString &) { return QString(); };
+    /** Whether an owner is a subscription of full Xray JSON configs (RoutingManager::isJsonOwner). */
+    std::function<bool(const QString &ownerId)> jsonOwner = [](const QString &) { return false; };
+    /** "Запустить" in the geo error dialog: connections leave the routing profile out until the user disconnects. */
+    void setWithoutRouting(bool on) { m_withoutRouting = on; }
+    bool withoutRouting() const { return m_withoutRouting; }
 
     TunnelMode tunnelMode() const { return m_forcedMode ? *m_forcedMode : TunnelMode::fromName(m_settings.text(QStringLiteral("desktop_tunnel_mode"))); }
     /** A mode that wins over the setting (Linux --headless: TUN, the only one Game Mode can use). */
@@ -61,18 +78,24 @@ public:
     /** The account an inbound ("socks" or "http") gets for [profile] from its authorization mode; empty = none. */
     QPair<QString, QString> inboundAccount(const QString &protocol, const Profile *profile);
 
-    /** Imports a routing profile (Happ's payload); one with the same name is replaced. */
-    std::optional<RoutingProfile> addRoutingProfile(const QString &payload, bool activate);
-    /** App-wide settings and the routing profile a provider sends; true if a connection should restart. */
+    /** App-wide settings and the routing a provider sends; true if a connection should restart. */
     bool applyProviderHeaders(const Subscription &subscription, const SubscriptionMeta &meta, bool firstDownload);
     SubscriptionDefaults subscriptionDefaults() const;
-    /** The routing profile that applies to [profile]'s connection (its subscription's or the active one). */
-    std::optional<RoutingProfile> routingFor(const Profile *profile) const;
+    /**
+     * The routing profile [profile]'s connection uses: the selected one of its owner (its
+     * subscription, or the server list) while routing is on there and the profile's geo files
+     * have arrived. JSON subscriptions are always on unless their provider turned it off.
+     */
+    std::optional<ActiveRouting> routingFor(const Profile *profile) const;
+    /** The owner of a server's routing: its subscription, or the server list. */
+    static QString ownerOf(const Profile &profile);
     /** User-Agents for geo file downloads (Happ's names), by setting key. */
     static QString geoUserAgent(const QString &key);
 
 private:
     std::optional<TunnelMode> m_forcedMode;
+    const RoutingStore *m_routing = nullptr;
+    bool m_withoutRouting = false;
 
     Settings &m_settings;
     ProfileRepository &m_repository;

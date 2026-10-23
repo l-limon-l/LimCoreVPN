@@ -1,5 +1,6 @@
 #include "data/ConnectionOptions.h"
 
+#include "core/GeoData.h"
 #include "data/ProviderHeaders.h"
 #include "parser/ShareUrl.h"
 
@@ -16,20 +17,6 @@ QString token(int length)
     QString s;
     for (int i = 0; i < length; ++i) s += Alphanumeric[QRandomGenerator::system()->bounded(int(Alphanumeric.size()))];
     return s;
-}
-
-bool sameProfile(const RoutingProfile &a, const RoutingProfile &b) { return a.toJson() == b.toJson(); }
-
-/** As in Happ, a JSON config keeps its own DNS; a routing profile's DNS applies to share links. */
-RoutingProfile forServer(RoutingProfile routing, const Profile *profile)
-{
-    if (!profile || !profile->isJson()) return routing;
-    routing.remoteDnsDomain.clear();
-    routing.remoteDnsIp.clear();
-    routing.domesticDnsDomain.clear();
-    routing.domesticDnsIp.clear();
-    routing.dnsHosts.clear();
-    return routing;
 }
 
 }  // namespace
@@ -88,10 +75,16 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
     // byedpi runs with the connection (the core starts it), so delay tests go without it.
     if (m_settings.flag(QStringLiteral("byedpi"))) t.byedpiArgs = m_settings.text(QStringLiteral("byedpi_args")).trimmed();
     // As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own);
-    // only the profile's geo files are used for it (ConnectionManager::prepareAssets).
-    if (profile && profile->isJson()) {
-    } else if (auto routing = routingFor(profile)) {
-        t.routing = forServer(*routing, profile);
+    // only the profile's geo files (ConnectionManager::prepareAssets) and Tunnel DNS are used for it.
+    if (const auto routing = routingFor(profile); routing && !routing->restricted) {
+        t.routing = routing->entry.profile;
+        const QString dir = geoDirOf(routing->entry.profile.id);
+        if (!dir.isEmpty()) {
+            t.geoipTags = GeoData::tagSet(dir + QStringLiteral("/geoip.dat"));
+            t.geositeTags = GeoData::tagSet(dir + QStringLiteral("/geosite.dat"));
+        }
+        const QString ipMode = m_settings.text(QStringLiteral("ip_mode"));
+        t.dnsQueryStrategy = ipMode == QLatin1String("IPV4") ? QStringLiteral("UseIPv4") : QStringLiteral("UseIP");
     }
     if (auto proxy = localProxy(profile)) {
         // In proxy-only mode the SOCKS inbound is the core's main inbound (see proxyModeInbound).
@@ -164,60 +157,29 @@ QPair<QString, QString> ConnectionOptions::autoProxyCredentials(const QString &p
     return {m_settings.text(userKey), m_settings.text(passwordKey)};
 }
 
-std::optional<RoutingProfile> ConnectionOptions::routingFor(const Profile *profile) const
-{
-    const RoutingState routing = m_settings.routing();
-    auto active = [&]() -> std::optional<RoutingProfile> {
-        if (const auto *p = routing.active()) return *p;
-        return std::nullopt;
-    };
-    const Subscription *subscription = profile && !profile->subscriptionId.isEmpty() ? m_repository.subscription(profile->subscriptionId) : nullptr;
-    if (!subscription) return active();
-    if (!subscription->routingEnabled) return std::nullopt;
-    if (const auto *own = subscription->routingProfileId.isEmpty() ? nullptr : routing.find(subscription->routingProfileId)) return *own;
-    return active();
-}
+QString ConnectionOptions::ownerOf(const Profile &profile) { return profile.subscriptionId.isEmpty() ? RoutingStore::ServerList : profile.subscriptionId; }
 
-std::optional<RoutingProfile> ConnectionOptions::addRoutingProfile(const QString &payload, bool activate)
+std::optional<ActiveRouting> ConnectionOptions::routingFor(const Profile *profile) const
 {
-    auto imported = RoutingProfile::import(payload);
-    if (!imported) return std::nullopt;
-    RoutingState state = m_settings.routing();
-    for (const auto &p : state.profiles)
-        if (p.name == imported->name) imported->id = p.id;
-    state.profiles.removeIf([&](const RoutingProfile &p) { return p.id == imported->id; });
-    state.profiles << *imported;
-    if (activate) state.activeId = imported->id;
-    m_settings.setRouting(state);
-    onRoutingProfileChanged(*imported);
-    return imported;
+    if (!profile || !m_routing || m_withoutRouting) return std::nullopt;
+    const QString ownerId = ownerOf(*profile);
+    const RoutingOwner *owner = m_routing->owner(ownerId);
+    if (!owner || owner->providerDisabled) return std::nullopt;
+    // A JSON subscription's routing isn't the user's switch: on unless its provider turned it off.
+    if (!owner->enabled && !jsonOwner(ownerId)) return std::nullopt;
+    const RoutingEntry *entry = owner->selectedEntry();
+    // A new profile waits for its geo files: until then the connection goes without it.
+    if (!entry || entry->notAvailable) return std::nullopt;
+    return ActiveRouting{*entry, ownerId, profile->isJson()};
 }
 
 bool ConnectionOptions::applyProviderHeaders(const Subscription &subscription, const SubscriptionMeta &meta, bool firstDownload)
 {
     // Like Happ, app-wide settings from a provider are taken when the subscription is added;
     // later updates don't override what the user changed since.
-    bool tunnelChanged = firstDownload && ProviderHeaders::applyAppSettings(m_settings, meta.headers);
-    if (!meta.routing) return tunnelChanged;
-    auto routing = RoutingProfile::import(after(*meta.routing, QStringLiteral("routing/onadd/"), *meta.routing));
-    if (!routing) return tunnelChanged;
-    RoutingState state = m_settings.routing();
-    const RoutingProfile *same = nullptr;
-    for (const auto &p : state.profiles)
-        if (p.name == routing->name) same = &p;
-    if (same) routing->id = same->id;
-    if (!same || !sameProfile(*same, *routing)) {
-        state.profiles.removeIf([&](const RoutingProfile &p) { return p.id == routing->id; });
-        state.profiles << *routing;
-        m_settings.setRouting(state);
-        onRoutingProfileChanged(*routing);
-        tunnelChanged = true;
-    }
-    if (subscription.routingProfileId != routing->id) {
-        const QString id = routing->id;
-        m_repository.updateSubscription(subscription.id, [id](Subscription &s) { s.routingProfileId = id; });
-        tunnelChanged = true;
-    }
+    const bool tunnelChanged = firstDownload && ProviderHeaders::applyAppSettings(m_settings, meta.headers);
+    // Routing changes apply on the next connect, as the user's own.
+    onProviderRouting(subscription, meta);
     return tunnelChanged;
 }
 
@@ -228,7 +190,7 @@ QString ConnectionOptions::geoUserAgent(const QString &key)
         {QStringLiteral("chrome-win"), QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36")},
         {QStringLiteral("safari-mac"), QStringLiteral("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15")},
         {QStringLiteral("safari-ios"), QStringLiteral("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1")},
-        {QStringLiteral("firefox"), QStringLiteral("Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0")},
+        {QStringLiteral("firefox"), QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:142.0) Gecko/20100101 Firefox/142.0")},
         {QStringLiteral("limcore"), QStringLiteral("LimCore/") + QStringLiteral(LIMCORE_VERSION)},
     };
     return agents.value(key, agents.value(QStringLiteral("chrome-win")));

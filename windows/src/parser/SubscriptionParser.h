@@ -1,6 +1,7 @@
 #pragma once
 
 #include "data/Models.h"
+#include "data/RoutingProfile.h"
 #include "parser/ShareLinkParser.h"
 
 #include <QList>
@@ -41,8 +42,10 @@ struct SubscriptionMeta {
     std::optional<bool> updateOnOpen, autoUpdate;
     std::optional<int> requestTimeoutSeconds;
     std::optional<bool> routingEnabled;
-    /** A routing profile to import (happ://routing/add/… or its base64/JSON). */
+    /** A routing profile to import (happ://routing/add/…, routing/off, or v2RayTun's base64). */
     std::optional<QString> routing;
+    /** Routing links found as lines of the body (routingLinks()). */
+    QStringList routingLinks;
     bool expandNow = false;
     std::optional<bool> autoConnect;
     std::optional<AutoConnectType> autoConnectType;
@@ -62,6 +65,9 @@ namespace SubscriptionParser {
  * share links, or share links one per line.
  */
 QList<ImportedServer> parse(const QString &body);
+
+/** Routing links (happ://routing/…, v2raytun://import_route/…) among the body's lines, plain or base64. */
+QStringList routingLinks(const QString &body);
 
 /** Reads metadata from response headers; names are matched case-insensitively. */
 SubscriptionMeta parseMeta(const QMap<QString, QString> &headers);

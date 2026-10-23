@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 #include <QPair>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -50,6 +51,14 @@ struct ConfigTweaks {
     MuxSettings mux;
     std::optional<LocalProxy> localProxy;
     std::optional<RoutingProfile> routing;
+    /**
+     * The tags (lower-cased) of the profile's own geoip.dat / geosite.dat: geoip:/geosite: rules
+     * naming others are dropped, so a typo or an older file can't make Xray refuse the config.
+     * Empty: the files couldn't be read and every rule stays.
+     */
+    std::optional<QSet<QString>> geoipTags, geositeTags;
+    /** The profile DNS's queryStrategy from the IP preference (UseIPv4, UseIP). */
+    QString dnsQueryStrategy;
     /** Off: the tunnel inbound doesn't sniff domains. */
     bool sniffing = true;
     /** Local DNS: tunnel DNS queries go to Xray's DNS, which also listens on this port. */

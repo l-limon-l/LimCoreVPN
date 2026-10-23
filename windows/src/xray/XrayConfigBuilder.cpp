@@ -265,65 +265,107 @@ QJsonObject withoutSniffing(QJsonObject config)
 
 QString hostOfUrl(const QString &url) { return before(before(after(url, QStringLiteral("://"), url), QStringLiteral("/")), QStringLiteral(":")); }
 
+/** The rule tag of the DNS servers' own rules, which stay ahead of everything the builder adds. */
+const QString DnsServerRuleTag = QStringLiteral("limcore-dns-server");
+
 /**
- * DNS of a routing profile: the domestic server answers for direct domains (outside the
- * tunnel), the remote one for everything else (through the proxy). Empty when the profile
- * sets no DNS. Other DNS options of the config are kept.
+ * geoip:/geosite: rules whose tag the profile's own file lacks are dropped; plain domains, IPs
+ * and ext: files pass untouched.
  */
-std::optional<QJsonObject> profileDns(const QJsonObject &current, const RoutingProfile &profile)
+QStringList withKnownTags(const QStringList &rules, const std::optional<QSet<QString>> &geoip, const std::optional<QSet<QString>> &geosite)
 {
-    if (!profile.hasDns()) return std::nullopt;
-    auto doh = [](const QString &domainOrUrl) {
-        const QString t = domainOrUrl.trimmed();
-        return t.startsWith(QLatin1String("https://")) ? t : QStringLiteral("https://") + t + QStringLiteral("/dns-query");
-    };
-    QString remote, domestic;
-    if (profile.remoteDnsType == RoutingProfile::DnsDoh && !profile.remoteDnsDomain.trimmed().isEmpty()) remote = doh(profile.remoteDnsDomain);
-    else if (!profile.remoteDnsIp.trimmed().isEmpty()) remote = profile.remoteDnsIp.trimmed();
-    if (profile.domesticDnsType == RoutingProfile::DnsDoh && !profile.domesticDnsDomain.trimmed().isEmpty()) {
-        domestic = doh(profile.domesticDnsDomain);
-        domestic.replace(0, 8, QStringLiteral("https+local://"));
-    } else if (!profile.domesticDnsIp.trimmed().isEmpty()) {
-        domestic = profile.domesticDnsIp.trimmed();
+    QStringList kept;
+    for (const QString &rule : rules) {
+        const QString lower = rule.trimmed().toLower();
+        const bool ip = lower.startsWith(QLatin1String("geoip:")), site = lower.startsWith(QLatin1String("geosite:"));
+        const auto &tags = ip ? geoip : geosite;
+        if ((ip || site) && tags) {
+            // geoip:!cn negates, geosite:category-ads-all@ads picks an attribute.
+            QString tag = before(lower.mid(ip ? 6 : 8), QStringLiteral("@"));
+            if (tag.startsWith(QLatin1Char('!'))) tag = tag.mid(1);
+            if (!tags->contains(tag)) continue;
+        }
+        kept << rule;
     }
-    QStringList directDomains;
-    for (const QString &d : profile.directDomains)
-        if (!d.startsWith(QLatin1String("geoip:"))) directDomains << d;
+    return kept;
+}
+
+/** A DNS server as Xray takes it: a DoH URL, or a plain IP on port 53; undefined if the profile has neither. */
+QJsonValue dnsServer(const QString &type, const QString &url, const QString &ip)
+{
+    if (type == RoutingProfile::DnsDoh && !url.trimmed().isEmpty()) return url.trimmed();
+    if (!ip.trimmed().isEmpty()) return QJsonObject{{QStringLiteral("address"), ip.trimmed()}, {QStringLiteral("port"), 53}};
+    return {};
+}
+
+QJsonObject withDomains(const QJsonValue &server, const QStringList &domains)
+{
+    QJsonObject o = server.isObject() ? server.toObject() : QJsonObject{{QStringLiteral("address"), server.toString()}};
+    o.insert(QStringLiteral("domains"), strings(domains));
+    return o;
+}
+
+/**
+ * DNS of a routing profile (spec 3.3): the remote server for everything, again for the proxied
+ * sites, the domestic one for the direct sites; the profile's hosts plus the DoH servers' own
+ * names, so they're reached without resolving them first. Other DNS options of the config stay.
+ */
+QJsonObject profileDns(const QJsonObject &current, const RoutingProfile &profile, const QStringList &proxySites, const QStringList &directSites,
+                       const QString &queryStrategy)
+{
+    const QJsonValue remote = dnsServer(profile.remoteDnsType, profile.remoteDnsDomain, profile.remoteDnsIp);
+    const QJsonValue domestic = dnsServer(profile.domesticDnsType, profile.domesticDnsDomain, profile.domesticDnsIp);
 
     QJsonObject hosts = current.value(QStringLiteral("hosts")).toObject();
     for (auto it = profile.dnsHosts.cbegin(); it != profile.dnsHosts.cend(); ++it) hosts.insert(it.key(), it.value());
-    // Let DoH servers be reached without resolving their own names first.
-    if (!remote.isEmpty() && remote.startsWith(QLatin1String("https")) && !profile.remoteDnsIp.trimmed().isEmpty())
-        hosts.insert(hostOfUrl(remote), profile.remoteDnsIp.trimmed());
-    if (!domestic.isEmpty() && domestic.startsWith(QLatin1String("https")) && !profile.domesticDnsIp.trimmed().isEmpty())
-        hosts.insert(hostOfUrl(domestic), profile.domesticDnsIp.trimmed());
+    if (remote.isString() && !profile.remoteDnsIp.trimmed().isEmpty()) hosts.insert(hostOfUrl(remote.toString()), profile.remoteDnsIp.trimmed());
+    if (domestic.isString() && !profile.domesticDnsIp.trimmed().isEmpty()) hosts.insert(hostOfUrl(domestic.toString()), profile.domesticDnsIp.trimmed());
 
     QJsonArray servers;
-    if (!domestic.isEmpty()) {
-        QJsonObject server{{QStringLiteral("address"), domestic}};
-        if (!directDomains.isEmpty()) server.insert(QStringLiteral("domains"), strings(directDomains));
-        server.insert(QStringLiteral("skipFallback"), !directDomains.isEmpty());
-        servers.append(server);
-    }
-    if (!remote.isEmpty()) {
+    if (!remote.isUndefined()) {
         servers.append(remote);
-    } else {
-        for (const auto &s : current.value(QStringLiteral("servers")).toArray()) servers.append(s);
+        if (!proxySites.isEmpty()) servers.append(withDomains(remote, proxySites));
     }
+    if (!domestic.isUndefined() && !directSites.isEmpty()) servers.append(withDomains(domestic, directSites));
+    if (servers.isEmpty()) servers = current.value(QStringLiteral("servers")).toArray();
+
     QJsonObject dns = current;
     dns.insert(QStringLiteral("servers"), servers);
     dns.insert(QStringLiteral("hosts"), hosts);
     dns.insert(QStringLiteral("tag"), ProfileDnsTag);
+    if (!queryStrategy.isEmpty()) dns.insert(QStringLiteral("queryStrategy"), queryStrategy);
     return dns;
 }
 
-/**
- * Puts the profile's rules in front of the server config's own (after its DNS rules), in the
- * order block, direct, proxy. "Proxy" goes where the config sends everything else: its
- * catch-all balancer if it has one, otherwise the first proxy outbound.
- */
-QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
+/** Fake DNS (spec 3.5): the pool, and the tunnel inbound's sniffing overriding fake addresses. */
+QJsonObject withFakeDns(QJsonObject config)
 {
+    config.insert(QStringLiteral("fakedns"), QJsonArray{QJsonObject{{QStringLiteral("ipPool"), QStringLiteral("198.18.0.0/15")}, {QStringLiteral("poolSize"), 10000}}});
+    QJsonArray inbounds;
+    for (const auto &v : objects(config, QStringLiteral("inbounds"))) {
+        QJsonObject inbound = v.toObject();
+        if (str(inbound, QStringLiteral("tag")) == TunTag && inbound.value(QStringLiteral("sniffing")).isObject()) {
+            QJsonObject sniffing = inbound.value(QStringLiteral("sniffing")).toObject();
+            QJsonArray overrides = sniffing.value(QStringLiteral("destOverride")).toArray();
+            if (!overrides.contains(QStringLiteral("fakedns"))) overrides.append(QStringLiteral("fakedns"));
+            sniffing.insert(QStringLiteral("destOverride"), overrides);
+            inbound.insert(QStringLiteral("sniffing"), sniffing);
+        }
+        inbounds.append(v.isObject() ? QJsonValue(inbound) : v);
+    }
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    return config;
+}
+
+/**
+ * A routing profile on top of a server config (spec 3.2): rules for the DNS servers' addresses,
+ * the config's own DNS rules, then every site list in the profile's route order and every IP
+ * list in that order, then the config's other rules. "Proxy" goes where the config sends
+ * everything else: its catch-all balancer if it has one, otherwise the first proxy outbound.
+ */
+QJsonObject withRouting(QJsonObject config, const ConfigTweaks &tweaks)
+{
+    const RoutingProfile &profile = *tweaks.routing;
     QList<QJsonObject> outbounds;
     for (const auto &v : objects(config, QStringLiteral("outbounds")))
         if (v.isObject()) outbounds << v.toObject();
@@ -349,22 +391,42 @@ QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
                 break;
             }
     }
-
-    auto rule = [](const QString &field, const QStringList &values, const QPair<QString, QString> &target) {
-        return QJsonObject{{field, strings(values)}, {target.first, target.second}};
-    };
     const auto direct = qMakePair(QStringLiteral("outboundTag"), RoutingDirectTag);
     const auto block = qMakePair(QStringLiteral("outboundTag"), RoutingBlockTag);
+    auto targetOf = [&](const QString &outbound) -> std::optional<QPair<QString, QString>> {
+        if (outbound == QLatin1String("proxy")) return proxyTarget;
+        if (outbound == QLatin1String("direct")) return direct;
+        if (outbound == QLatin1String("block")) return block;
+        return std::nullopt;
+    };
+    auto known = [&](const QStringList &list) { return withKnownTags(list, tweaks.geoipTags, tweaks.geositeTags); };
+
+    // All site lists in the route order, then all IP lists in it.
+    const QString order = RoutingProfile::RouteOrders.contains(profile.routeOrder) ? profile.routeOrder : RoutingProfile::DefaultRouteOrder;
+    const QStringList outboundOrder = order.split(QLatin1Char('-'));
     QList<QJsonObject> added;
-    if (!profile.blockDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.blockDomains, block);
-    if (!profile.blockIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.blockIps, block);
-    if (!profile.directDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.directDomains, direct);
-    if (!profile.directIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.directIps, direct);
-    if (proxyTarget) {
-        if (!profile.proxyDomains.isEmpty()) added << rule(QStringLiteral("domain"), profile.proxyDomains, *proxyTarget);
-        if (!profile.proxyIps.isEmpty()) added << rule(QStringLiteral("ip"), profile.proxyIps, *proxyTarget);
-    }
-    // DNS handling rules (port 53 / dns outbounds) must stay first.
+    for (const bool ipLists : {false, true})
+        for (const QString &outbound : outboundOrder) {
+            const auto target = targetOf(outbound);
+            const QStringList values = known(ipLists ? profile.ips(outbound) : profile.sites(outbound));
+            if (!target || values.isEmpty()) continue;
+            added << QJsonObject{{ipLists ? QStringLiteral("ip") : QStringLiteral("domain"), strings(values)}, {target->first, target->second}};
+        }
+
+    // The DNS servers' addresses: the remote one through the proxy, the domestic one direct.
+    QList<QJsonObject> dnsRules;
+    auto dnsRule = [&](const QString &ip, const QString &type, const QPair<QString, QString> &target) {
+        dnsRules << QJsonObject{
+            {QStringLiteral("ruleTag"), DnsServerRuleTag},
+            {QStringLiteral("ip"), QJsonArray{ip}},
+            {QStringLiteral("port"), type == RoutingProfile::DnsDoh ? QStringLiteral("443") : QStringLiteral("53")},
+            {target.first, target.second},
+        };
+    };
+    if (!profile.remoteDnsIp.trimmed().isEmpty() && proxyTarget) dnsRule(profile.remoteDnsIp.trimmed(), profile.remoteDnsType, *proxyTarget);
+    if (!profile.domesticDnsIp.trimmed().isEmpty()) dnsRule(profile.domesticDnsIp.trimmed(), profile.domesticDnsType, direct);
+
+    // The config's DNS handling rules (port 53 / dns outbounds) stay ahead of the profile's.
     QSet<QString> dnsTags;
     for (const auto &o : outbounds)
         if (str(o, QStringLiteral("protocol")) == QLatin1String("dns") && hasString(o, QStringLiteral("tag"))) dnsTags.insert(str(o, QStringLiteral("tag")));
@@ -372,20 +434,8 @@ QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
     while (leading < rules.size() && hasString(rules[leading], QStringLiteral("outboundTag")) && dnsTags.contains(str(rules[leading], QStringLiteral("outboundTag"))))
         ++leading;
 
-    const auto dns = profileDns(config.value(QStringLiteral("dns")).toObject(), profile);
     QJsonArray newRules;
-    if (dns) {
-        // Queries of the profile's DNS: plain-UDP domestic ones leave outside the tunnel, the
-        // rest (the remote server) always goes through the proxy.
-        if (profile.domesticDnsType == RoutingProfile::DnsDou && !profile.domesticDnsIp.trimmed().isEmpty()) {
-            newRules.append(QJsonObject{
-                {QStringLiteral("inboundTag"), QJsonArray{ProfileDnsTag}},
-                {QStringLiteral("ip"), QJsonArray{profile.domesticDnsIp.trimmed()}},
-                {QStringLiteral("outboundTag"), RoutingDirectTag},
-            });
-        }
-        if (proxyTarget) newRules.append(QJsonObject{{QStringLiteral("inboundTag"), QJsonArray{ProfileDnsTag}}, {proxyTarget->first, proxyTarget->second}});
-    }
+    for (const auto &r : dnsRules) newRules.append(r);
     for (int i = 0; i < leading; ++i) newRules.append(rules[i]);
     for (const auto &r : added) newRules.append(r);
     for (int i = leading; i < rules.size(); ++i) newRules.append(rules[i]);
@@ -394,16 +444,24 @@ QJsonObject withRouting(QJsonObject config, const RoutingProfile &profile)
 
     QJsonArray allOutbounds;
     for (const auto &o : outbounds) allOutbounds.append(o);
-    for (const auto &[tag, protocol] : {qMakePair(RoutingDirectTag, QStringLiteral("freedom")), qMakePair(RoutingBlockTag, QStringLiteral("blackhole"))}) {
-        bool exists = false;
-        for (const auto &o : outbounds) exists = exists || str(o, QStringLiteral("tag")) == tag;
-        if (!exists) allOutbounds.append(QJsonObject{{QStringLiteral("tag"), tag}, {QStringLiteral("protocol"), protocol}});
+    bool hasDirect = false, hasBlock = false;
+    for (const auto &o : outbounds) {
+        hasDirect = hasDirect || str(o, QStringLiteral("tag")) == RoutingDirectTag;
+        hasBlock = hasBlock || str(o, QStringLiteral("tag")) == RoutingBlockTag;
     }
+    if (!hasDirect)
+        allOutbounds.append(QJsonObject{{QStringLiteral("tag"), RoutingDirectTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")},
+                                        {QStringLiteral("settings"), QJsonObject{{QStringLiteral("domainStrategy"), QStringLiteral("UseIP")}}}});
+    if (!hasBlock)
+        allOutbounds.append(QJsonObject{{QStringLiteral("tag"), RoutingBlockTag}, {QStringLiteral("protocol"), QStringLiteral("blackhole")},
+                                        {QStringLiteral("settings"), QJsonObject{{QStringLiteral("response"), QJsonObject{{QStringLiteral("type"), QStringLiteral("http")}}}}}});
     routing.insert(QStringLiteral("rules"), newRules);
-    routing.insert(QStringLiteral("domainStrategy"), profile.domainStrategy);
+    routing.insert(QStringLiteral("domainStrategy"), profile.domainStrategy.isEmpty() ? QStringLiteral("AsIs") : profile.domainStrategy);
     config.insert(QStringLiteral("routing"), routing);
     config.insert(QStringLiteral("outbounds"), allOutbounds);
-    if (dns) config.insert(QStringLiteral("dns"), *dns);
+    config.insert(QStringLiteral("dns"), profileDns(config.value(QStringLiteral("dns")).toObject(), profile, known(profile.proxyDomains),
+                                                    known(profile.directDomains), tweaks.dnsQueryStrategy));
+    if (profile.fakeDns) config = withFakeDns(config);
     return config;
 }
 
@@ -428,7 +486,7 @@ QJsonObject withTorrentBypass(QJsonObject config, const QStringList &processes)
     while (leading < rules.size()) {
         const QJsonObject r = rules.at(leading).toObject();
         const bool dns = (hasString(r, QStringLiteral("outboundTag")) && dnsTags.contains(str(r, QStringLiteral("outboundTag"))))
-            || r.value(QStringLiteral("inboundTag")).toArray().contains(ProfileDnsTag);
+            || r.value(QStringLiteral("inboundTag")).toArray().contains(ProfileDnsTag) || str(r, QStringLiteral("ruleTag")) == DnsServerRuleTag;
         if (!dns) break;
         ++leading;
     }
@@ -628,7 +686,7 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
         tweaked.append(fragmentOutbound(tweaks.fragment));
     }
     config.insert(QStringLiteral("outbounds"), tweaked);
-    if (tweaks.routing && !tweaks.routing->isEmpty()) config = withRouting(config, *tweaks.routing);
+    if (tweaks.routing) config = withRouting(config, tweaks);
     if (tweaks.torrentBypass) config = withTorrentBypass(config, tweaks.torrentProcesses);
     if (tweaks.localDnsPort) config = withLocalDns(config, *tweaks.localDnsPort);
     if (tweaks.localProxy) config = withLocalProxy(config, *tweaks.localProxy);

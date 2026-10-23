@@ -294,9 +294,9 @@ void CoreClient::delay(const QString &config, const QString &url, int timeoutMs,
 }
 
 void CoreClient::geo(const QString &profileId, const QString &geoipUrl, const QString &geositeUrl, const QString &userAgent, const QString &dir,
-                     const QString &assetDir, std::function<void(const QString &, const QString &)> done)
+                     const QString &assetDir, const QString &proxy, std::function<void(const QString &, const QString &)> done)
 {
-    const QJsonObject params{
+    QJsonObject params{
         {QStringLiteral("profileId"), profileId},
         {QStringLiteral("geoipUrl"), geoipUrl},
         {QStringLiteral("geositeUrl"), geositeUrl},
@@ -304,7 +304,8 @@ void CoreClient::geo(const QString &profileId, const QString &geoipUrl, const QS
         {QStringLiteral("dir"), dir},
         {QStringLiteral("assetDir"), assetDir},
     };
-    call(QStringLiteral("geo"), params, 200'000, [done](const QJsonObject &result, const QString &error) {
+    if (!proxy.isEmpty()) params.insert(QStringLiteral("proxy"), proxy);
+    call(QStringLiteral("geo"), params, 400'000, [done](const QJsonObject &result, const QString &error) {
         done(result.value(QStringLiteral("dir")).toString(), error);
     });
 }

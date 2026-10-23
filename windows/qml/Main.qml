@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Window
 import LimCore
+import "Routing.js" as Routing
 
 // The main window, laid out as Happ's: the rail on the left, the chosen section beside it;
 // the add window, the server editor and toasts float above.
@@ -41,6 +42,10 @@ ApplicationWindow {
         }
         direction = sections.indexOf(next) > sections.indexOf(section) ? 1 : -1
         section = next
+    }
+    function openSettings(route) {
+        go("settings")
+        settingsRoute = route
     }
     function showWindow() {
         window.show()
@@ -297,13 +302,20 @@ ApplicationWindow {
     }
 
     ServerEditorDialog { id: editor }
+    RoutingDialogs {}
     SubscriptionOptionsDialog { id: subscriptionOptions }
     Connections {
         target: App
         function onEditRequested(profileId) { editor.openFor(profileId) }
         function onSubscriptionRequested(id, what) {
             if (what === "edit") addDialog.openEdit(id)
+            else if (what === "routing") window.openSettings(Routing.route("routingOwner", [id === "manual" ? "0" : id]))
             else subscriptionOptions.openFor(id, what)
+        }
+        // A profile the user just created or imported: its editor, from its owner's page if that's open.
+        function onRoutingOpened(ownerId, name) {
+            const from = window.section === "settings" && window.settingsRoute.indexOf("routingOwner:") === 0 ? "owner" : "lib"
+            window.openSettings(Routing.route("routingProfile", [from, ownerId, name]))
         }
     }
 
@@ -322,7 +334,8 @@ ApplicationWindow {
         property var steps: [
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
             ["settings", "interface"], ["settings", "meme"], ["settings", "urlSchemes"], ["settings", "reset"],
-            ["settings", "excludedRoutes"], ["settings", "routingEdit:"], ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["statistics", "main"], ["logs", "main"], ["about", "main"],
+            ["settings", "excludedRoutes"], ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["routing", "owner"], ["routing", "profile"], ["routing", "rules"], ["routing", "list"], ["routing", "tags"],
+            ["statistics", "main"], ["logs", "main"], ["about", "main"],
             ["settings", "colors"], ["mix", "main"], ["mix", "colors"],
             ["add", "main"], ["tray", "main"], ["light", "main"]
         ]
@@ -358,6 +371,20 @@ ApplicationWindow {
                 App.settings.theme_colors = '{"dark":{"base":"TINTED","seed":-488170,"seed2":-1291108,"gradientAccent":true,"gradientBackground":true},"light":{"base":"TINTED","seed":-488170,"seed2":-1291108,"gradientAccent":true,"gradientBackground":true}}'
                 window.go(route === "main" ? "servers" : "settings")
                 window.settingsRoute = route
+                return
+            }
+            // The routing pages with a profile of their own (the grab runs on a copy of the data).
+            if (section === "routing") {
+                if (route === "owner") {
+                    App.createRoutingProfile("0", "Grab")
+                    App.saveRoutingRules("0", "Grab", "proxy", "geosite:youtube\ngeosite:telegram\ngeoip:telegram")
+                    App.saveRoutingRules("0", "Grab", "direct", "geosite:category-ru\ngeoip:ru\n10.0.0.0/8")
+                    window.openSettings(Routing.route("routingOwner", ["0"]))
+                }
+                else if (route === "profile") window.openSettings(Routing.route("routingProfile", ["owner", "0", "Grab"]))
+                else if (route === "rules") window.openSettings(Routing.route("routingRules", ["owner", "0", "Grab"]))
+                else if (route === "list") window.openSettings(Routing.route("routingList", ["owner", "0", "Grab", "direct"]))
+                else window.openSettings(Routing.route("routingTags", ["owner", "0", "Grab", "direct", "geosite"]))
                 return
             }
             if (section === "light") { addDialog.close(); theme0 = App.settings.theme; App.settings.theme = Theme.dark ? "LIGHT" : "DARK"; window.go("servers"); return }

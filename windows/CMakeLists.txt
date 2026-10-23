@@ -49,6 +49,8 @@ add_library(limcore_logic STATIC
     src/core/Telemetry.h src/core/Telemetry.cpp
     src/core/CrashGuard.h src/core/CrashGuard.cpp
     src/core/QrReader.h src/core/QrReader.cpp
+    src/core/GeoData.h src/core/GeoData.cpp
+    src/core/RoutingManager.h src/core/RoutingManager.cpp
     src/system/WindowsSystem.h
     src/system/SystemProxy.h
     src/system/SingleInstance.h src/system/SingleInstance.cpp
@@ -106,7 +108,7 @@ qt_add_executable(LimCore WIN32
     src/app/WindowChrome.h
     src/app/ServerListModel.h src/app/ServerListModel.cpp
     src/app/Tray.h src/app/Tray.cpp
-    src/app/SelfTest.h src/app/SelfTest.cpp
+    src/app/SelfTest.h src/app/SelfTest.cpp src/app/SelfTestRouting.cpp
     src/app/Setup.h
 )
 if(WIN32)
@@ -169,6 +171,7 @@ qt_add_qml_module(LimCore
         qml/Theme.qml
         qml/Format.js
         qml/Palette.js
+        qml/Routing.js
         qml/components/MemeSprite.qml
         qml/components/PingIcon.qml
         qml/components/MorphIcon.qml
@@ -235,7 +238,13 @@ qt_add_qml_module(LimCore
         qml/screens/settings/PingSettings.qml
         qml/screens/settings/ResetSettings.qml
         qml/screens/settings/UrlSchemesSettings.qml
-        qml/screens/settings/RoutingEditor.qml
+        qml/screens/settings/RoutingProfileRow.qml
+        qml/screens/settings/RoutingProfileEditor.qml
+        qml/screens/settings/RoutingRules.qml
+        qml/screens/settings/RoutingListEditor.qml
+        qml/screens/settings/RoutingTagPicker.qml
+        qml/screens/settings/RoutingOwnerPage.qml
+        qml/screens/RoutingDialogs.qml
         qml/screens/settings/ExcludedRoutes.qml
         qml/screens/SubscriptionOptionsDialog.qml
         qml/screens/StatisticsScreen.qml

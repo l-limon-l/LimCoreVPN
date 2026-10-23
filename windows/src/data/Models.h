@@ -125,6 +125,7 @@ struct Subscription {
     bool updateOnOpen = false;
     std::optional<ServerSort> sort;
     std::optional<int> requestTimeoutSeconds;
+    // Routing before per-owner profiles (read once by RoutingStore::migrate; routing.json has it now).
     bool routingEnabled = true;
     QString routingProfileId;  // empty: the one active in Settings
     bool hwidRequired = false;

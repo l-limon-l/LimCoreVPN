@@ -6,9 +6,10 @@
 //
 // Methods: version, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
 // timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
-// assetDir) — a routing profile's own geo files, see geo.go; interceptors, stopInterceptors — DPI
-// bypasses that break the VPN, see interceptors.go. Requests are served concurrently, so delay
-// tests don't wait for each other. The core exits when stdin closes (the app is gone).
+// assetDir, proxy) and geoRemove(id, dir) — a routing profile's own geo files, see geo.go;
+// interceptors, stopInterceptors — DPI bypasses that break the VPN, see interceptors.go.
+// Requests are served concurrently, so delay tests don't wait for each other. The core exits
+// when stdin closes (the app is gone).
 //
 // Xray's own console output goes to stderr; stdout carries only responses.
 //
@@ -44,6 +45,7 @@ type request struct {
 	GeositeURL string   `json:"geositeUrl,omitempty"`
 	UserAgent  string   `json:"userAgent,omitempty"`
 	Dir        string   `json:"dir,omitempty"`
+	Proxy      string   `json:"proxy,omitempty"`
 }
 
 type response struct {
@@ -132,6 +134,8 @@ func dispatch(req request) (any, error) {
 		return map[string]bool{"service": serviceMode}, nil
 	case "geo":
 		return downloadGeo(req)
+	case "geoRemove":
+		return nil, removeGeo(req)
 	case "start":
 		config, err := serviceConfig(req.Config)
 		if err != nil {

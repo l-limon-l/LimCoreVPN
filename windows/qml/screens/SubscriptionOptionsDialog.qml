@@ -2,15 +2,14 @@ import QtQuick
 import QtQuick.Controls.Basic
 import LimCore
 
-// One subscription's own settings (Happ's "Settings" in its menu) or its routing ("Routing"):
-// options it keeps for itself instead of the global ones. Changes apply at once.
+// One subscription's own settings (Happ's "Settings" in its menu): options it keeps for itself
+// instead of the global ones. Changes apply at once. Its routing is a page (RoutingOwnerPage).
 Dialog {
     id: dialog
     property string subscriptionId
     property string mode: "settings"
     property var info: ({})
-    title: (mode === "routing" ? Theme.tr("Маршрутизация", "Routing") : Theme.tr("Настройки подписки", "Subscription settings"))
-           + (info.title ? " · " + info.title : "")
+    title: Theme.tr("Настройки подписки", "Subscription settings") + (info.title ? " · " + info.title : "")
     cardWidth: 600
 
     function openFor(id, which) {
@@ -87,57 +86,6 @@ Dialog {
                         enabled: dialog.info.hwidRequired !== true
                         checked: dialog.info.sendHwid === true
                         onToggled: (v) => dialog.set("sendHwid", v)
-                    }
-                }
-            }
-
-            // ---- Routing ----
-            Column {
-                width: parent.width
-                visible: dialog.mode === "routing"
-                Group {
-                    SwitchRow {
-                        title: Theme.tr("Включить маршрутизацию", "Enable routing")
-                        subtitle: dialog.info.json ? "" : Theme.tr("Профиль маршрутизации применяется к серверам этой подписки", "A routing profile applies to this subscription's servers")
-                        enabled: !dialog.info.json
-                        checked: !dialog.info.json && dialog.info.routingEnabled === true
-                        onToggled: (v) => dialog.set("routingEnabled", v)
-                        onDisabledClicked: App.showMessage(Theme.tr("Для JSON-подписок маршрутизацию нельзя включать или выключать вручную",
-                                                                    "Routing can't be switched by hand for JSON subscriptions"))
-                    }
-                }
-                Hint {
-                    visible: dialog.info.json === true
-                    text: Theme.tr("Маршрутизация LimCore не применяется к JSON-конфигурациям: у них своя. Из профиля берутся только geo-файлы, поэтому настройки здесь заблокированы.",
-                                   "LimCore's routing doesn't apply to JSON configs: they route on their own. Only the profile's geo files are used, so these options are locked.")
-                }
-                Unfold {
-                    shown: !dialog.info.json && dialog.info.routingEnabled === true
-                    SectionLabel { text: Theme.tr("Профиль", "Profile") }
-                    Group {
-                        RadioRow {
-                            title: Theme.tr("Как в настройках", "As in Settings")
-                            subtitle: Theme.tr("Сейчас: ", "Now: ") + (App.activeRoutingName.length ? App.activeRoutingName : Theme.tr("выключено", "off"))
-                            selected: !dialog.info.routingProfileId
-                            onClicked: dialog.set("routingProfileId", "")
-                        }
-                        Repeater {
-                            model: App.routingProfiles
-                            Column {
-                                required property var modelData
-                                width: parent ? parent.width : 0
-                                RowDivider {}
-                                RadioRow {
-                                    title: modelData.name
-                                    selected: dialog.info.routingProfileId === modelData.id
-                                    onClicked: dialog.set("routingProfileId", modelData.id)
-                                }
-                            }
-                        }
-                    }
-                    Hint {
-                        text: Theme.tr("Профили добавляются в Настройки → Правила маршрутизации. JSON-конфигурации сохраняют свой DNS.",
-                                       "Profiles are added in Settings → Routing rules. JSON configs keep their own DNS.")
                     }
                 }
             }

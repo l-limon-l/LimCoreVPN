@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QTcpServer>
@@ -263,8 +264,9 @@ void ConnectionManager::setStatus(State state, const QString &name, std::optiona
 
 void ConnectionManager::toggle()
 {
-    if (isUp()) disconnectNow();
-    else connectSelected();
+    if (isUp()) return disconnectNow();
+    m_options.setWithoutRouting(false);
+    connectSelected();
 }
 
 void ConnectionManager::connectSelected()
@@ -275,6 +277,7 @@ void ConnectionManager::connectSelected()
 void ConnectionManager::disconnectNow()
 {
     m_reconnectTimer.stop();
+    m_options.setWithoutRouting(false);
     enqueue([this](auto finished) { disconnectStep(finished); });
 }
 
@@ -341,13 +344,10 @@ void ConnectionManager::connectStep(std::function<void()> finished)
     stopStats();
     restoreSystemProxy();
     setStatus(State::Connecting, profile.name, mode);
-    const QString config = buildConfig(profile, mode);
-    prepareAssets(profile, [this, config, profile, mode, finished](const QString &geoError) {
-        if (!geoError.isEmpty()) {
-            // Happ runs without the profile's files in that case; so do we, and say why.
-            AppLog::e(QStringLiteral("geo files of the routing profile: ") + geoError, AppLog::Tag::Core);
-        }
-        startResolved(config, profile, mode, finished);
+    // The geo files first: the config drops rules for tags they don't have.
+    prepareAssets(profile, [this, profile, mode, finished](const QString &geoError) {
+        if (!geoError.isEmpty()) AppLog::e(QStringLiteral("geo files of the routing profile: ") + geoError, AppLog::Tag::Core);
+        startResolved(buildConfig(profile, mode), profile, mode, finished);
     });
 }
 
@@ -370,23 +370,40 @@ void ConnectionManager::startResolved(const QString &config, const Profile &prof
 void ConnectionManager::prepareAssets(const Profile &profile, std::function<void(const QString &)> then)
 {
     const auto routing = m_options.routingFor(&profile);
-    const bool service = m_core.viaService();
-    if (!routing || !routing->hasGeoFiles()) {
-        // The bundled data (the service keeps its own and ignores this folder).
-        return m_core.setup(AppPaths::coreDir(), [then](const QString &) { then({}); });
-    }
-    const QString dir = AppPaths::geoDir(routing->id, service);
-    auto use = [this, then](const QString &folder) { m_core.setup(folder, [then](const QString &e) { then(e); }); };
-    if (QFile::exists(dir + QStringLiteral("/geoip.dat")) && QFile::exists(dir + QStringLiteral("/geosite.dat"))) return use(dir);
-    AppLog::i(QStringLiteral("downloading the geo files of ") + routing->name, AppLog::Tag::Core);
-    m_core.geo(routing->id, routing->geoipUrl, routing->geositeUrl, ConnectionOptions::geoUserAgent(m_settings.text(QStringLiteral("geo_user_agent"))),
-               dir, AppPaths::coreDir(), [this, use, then](const QString &folder, const QString &error) {
-                   if (!error.isEmpty()) {
-                       m_core.setup(AppPaths::coreDir(), [then, error](const QString &) { then(error); });
-                       return;
-                   }
-                   use(folder);
-               });
+    auto bundled = [this, then](const QString &error) { m_core.setup(AppPaths::coreDir(), [then, error](const QString &) { then(error); }); };
+    // The bundled data (the service keeps its own and ignores this folder).
+    if (!routing) return bundled({});
+    const QString id = routing->entry.profile.id;
+    ensureGeoFiles(id, [this, id, bundled, then](bool ok) {
+        if (!ok) {
+            // Without its files the profile can't be used: the connection goes without it.
+            m_options.setWithoutRouting(true);
+            return bundled(QStringLiteral("not downloaded"));
+        }
+        m_core.setup(m_options.geoDirOf(id), [then](const QString &e) { then(e); });
+    });
+}
+
+QString ConnectionManager::geoErrorText(const QString &error)
+{
+    const QString lower = error.toLower();
+    static const QRegularExpression notFound(QStringLiteral("([A-Za-z0-9_.!@-]+) not found in geo"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression checkCode(QStringLiteral("failed to check code[: ]+['\"]?([A-Za-z0-9_.!@-]+)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression listNotFound(QStringLiteral("list not found in [^:]*:\\s*['\"]?([A-Za-z0-9_.!@-]+)"), QRegularExpression::CaseInsensitiveOption);
+    const bool files = lower.contains(QLatin1String("geoip.dat")) || lower.contains(QLatin1String("geosite.dat"));
+    const bool fileError = files
+        && (lower.contains(QLatin1String("failed to load")) || lower.contains(QLatin1String("failed to open")) || lower.contains(QLatin1String("empty"))
+            || lower.contains(QLatin1String("unmarshal")) || lower.contains(QLatin1String("failed to check code")) || lower.contains(QLatin1String("not found")));
+    if (!fileError && !lower.contains(QLatin1String("not found in geo")) && !lower.contains(QLatin1String("cannot parse invalid wire-format data"))) return {};
+    QString code;
+    for (const QRegularExpression *re : {&notFound, &checkCode, &listNotFound})
+        if (const auto m = re->match(error); m.hasMatch()) {
+            code = m.captured(1);
+            break;
+        }
+    if (!code.isEmpty() && !lower.contains(QLatin1String("geoip")))
+        return Lang::t(QStringLiteral("В geosite нет раздела для правила %1"), QStringLiteral("geosite has no section for the rule %1")).arg(code);
+    return error;
 }
 
 void ConnectionManager::startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished)
@@ -404,6 +421,17 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
             // Windows' "The object already exists": another VPN's adapter holds the address.
             const bool addressTaken = error.contains(QLatin1String("unable to set ips"))
                 || error.contains(QLatin1String("failed to add interface address")) || error.contains(QLatin1String("failed to add system route"));
+            // Xray refused the profile's geo files: the window offers to update them or to go without the profile.
+            if (!m_options.withoutRouting() && m_options.routingFor(m_repository.selectedProfile())) {
+                const QString geo = geoErrorText(error);
+                if (!geo.isEmpty()) {
+                    emit connectFailed(error, mode.name());
+                    setStatus(State::Disconnected);
+                    emit geoFailed(geo);
+                    return finished();
+                }
+            }
+            if (m_options.withoutRouting()) emit connectedWithoutRouting(false);
             const QString message = mode.usesTun() && addressTaken
                 ? Lang::t(QStringLiteral("Не удалось создать адаптер TUN: его адрес занят другим VPN (например, Happ в режиме TUN). "
                                          "Отключите его и подключитесь снова."),
@@ -421,6 +449,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         }
         m_settings.set(QStringLiteral("was_connected"), true);
         setStatus(State::Connected, name, mode, QDateTime::currentMSecsSinceEpoch());
+        if (m_options.withoutRouting()) emit connectedWithoutRouting(true);
         AppLog::i(QStringLiteral("connected to %1: %2 via %3").arg(name, mode.name(), m_core.viaService() ? QStringLiteral("service") : QStringLiteral("child process")),
                   AppLog::Tag::Core);
         if (mode.usesTun()) {
@@ -469,9 +498,10 @@ void ConnectionManager::shutdown()
 QString ConnectionManager::tunDnsServer() const
 {
     if (m_settings.flag(QStringLiteral("dns_through_vpn"))) return QStringLiteral("1.1.1.1");
-    // The active routing profile's remote DNS (asked through the tunnel like everything else), else the VPN DNS, else 1.1.1.1.
-    const RoutingState routing = m_settings.routing();
-    if (const auto *active = routing.active(); active && isIpv4(active->remoteDnsIp)) return active->remoteDnsIp.trimmed();
+    // The routing profile's remote DNS (a JSON subscription's Tunnel DNS; asked through the tunnel
+    // like everything else), else the VPN DNS, else 1.1.1.1.
+    if (const auto routing = m_options.routingFor(m_repository.selectedProfile()); routing && isIpv4(routing->entry.profile.remoteDnsIp))
+        return routing->entry.profile.remoteDnsIp.trimmed();
     const QString vpnDns = m_settings.text(QStringLiteral("vpn_dns"));
     return isIpv4(vpnDns) ? vpnDns.trimmed() : QStringLiteral("1.1.1.1");
 }

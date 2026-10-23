@@ -196,7 +196,8 @@ void ProfileRepository::applyDownload(const QString &subscriptionId, const QStri
         done(QStringLiteral("В подписке нет поддерживаемых серверов"));
         return;
     }
-    const SubscriptionMeta meta = SubscriptionParser::parseMeta(headers);
+    SubscriptionMeta meta = SubscriptionParser::parseMeta(headers);
+    meta.routingLinks = SubscriptionParser::routingLinks(body);
     const Subscription updated = ProviderHeaders::apply(before, meta, QDateTime::currentMSecsSinceEpoch());
     mutate([&](StoredData &d) {
         QMap<QString, QStringList> oldIds;  // name → ids, in order

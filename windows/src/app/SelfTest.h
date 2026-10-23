@@ -45,6 +45,14 @@ private:
     void checkText(QQuickItem *row, const QString &where);
     /** Whole tasks on a page: add and remove a CIDR, save a routing profile, pick a program… */
     void flows(const QString &route);
+    /** The routing pages (SelfTestRouting.cpp): profiles made, imported, edited, copied and deleted through their dialogs. */
+    void routingFlows(const QString &route);
+    /** The routing pages with the profiles routingFlows("routing") makes, for the page-by-page checks. */
+    QStringList routingRoutes() const;
+    /** Waits up to [ms] for [condition]. */
+    bool waitFor(const std::function<bool()> &condition, int ms = 3000);
+    /** A Popup (dialog) of the window by its objectName. */
+    QObject *popupNamed(const char *objectName) const;
     /** The tray menu, a reset and deleting a subscription, last as they change the most. */
     void finalChecks();
     QQuickItem *buttonWithText(const QString &text, QQuickItem *root = nullptr) const;

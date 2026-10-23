@@ -1,23 +1,18 @@
 import QtQuick
+import QtQuick.Dialogs
 import LimCore
+import "../../Routing.js" as Routing
 
-// Routing profiles in Happ's format (happ://routing/add/…, JSON or base64): the active one, and
-// in the menu adding, importing, editing and exporting them.
+// Settings → «Правила маршрутизации», Happ's library of routing profiles: adding, importing
+// (clipboard, QR code), the User-Agent of geo file downloads, then every owner's profiles (the
+// server list, then subscriptions). Profiles are selected on their owner's page, not here.
 Page {
     id: page
     title: Theme.tr("Правила маршрутизации", "Routing rules")
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
-    signal edit(string profileId)
-    // Re-reads the geo states when a download starts or ends.
-    QtObject {
-        id: geoTick
-        property int value: 0
-    }
-    Connections {
-        target: App
-        function onGeoChanged() { geoTick.value++ }
-    }
+    readonly property var library: { App.routingRevision; return App.routingLibrary() }
+    signal navigate(string route)
 
     SectionLabel {
         text: Theme.tr("Правила маршрутизации", "Routing rules")
@@ -32,12 +27,22 @@ Page {
                 MenuEntry {
                     text: Theme.tr("Добавить профиль маршрутизации", "Add a routing profile")
                     icon: "RoutePlus"
-                    onTriggered: { menu.close(); page.edit("") }
+                    onTriggered: { menu.close(); App.askRouting("owner", { purpose: "create" }) }
                 }
                 MenuEntry {
                     text: Theme.tr("Импортировать профиль из буфера обмена", "Import a profile from the clipboard")
                     icon: "RouteImport"
                     onTriggered: { menu.close(); App.importRouting(App.clipboardText()) }
+                }
+                MenuEntry {
+                    text: Theme.tr("QR-Код", "QR code")
+                    icon: "QrCode"
+                    onTriggered: {
+                        menu.close()
+                        // The self-test can't answer a system file dialog.
+                        if (App.isTestMode()) App.showMessage("self-test: would pick a QR image")
+                        else qrPicker.open()
+                    }
                 }
             }
         }
@@ -45,70 +50,45 @@ Page {
     Group {
         DropdownRow {
             title: "User Agent"
-            options: ["chrome-win", "chrome-android", "safari-mac", "safari-ios", "firefox", "limcore"]
+            options: ["chrome-win", "safari-mac", "safari-ios", "firefox", "chrome-android"]
             current: page.s.geo_user_agent
-            labelOf: (v) => ({ "chrome-android": "Chrome (Android)", "chrome-win": "Chrome (Windows)", "safari-mac": "Safari (macOS)",
-                               "safari-ios": "Safari (iOS)", "firefox": "Firefox", "limcore": "LimCore" })[v] || v
+            labelOf: (v) => ({ "chrome-win": "Chrome (Windows)", "safari-mac": "Safari (macOS)", "safari-ios": "Safari (iOS)",
+                               "firefox": "Firefox (Windows)", "chrome-android": "Chrome (Android)", "limcore": "LimCore" })[v] || v
             onPicked: (v) => page.s.geo_user_agent = v
         }
     }
     Hint {
-        text: Theme.tr("Правила маршрутизации обеспечивают гибкое управление трафиком с использованием настроек Proxy, Direct и Block. Профиль добавляется в меню справа, ссылкой limcore://routing/add/… (или happ://) либо из буфера обмена.",
-                       "Routing rules steer traffic with Proxy, Direct and Block. Add a profile from the menu on the right, with a limcore://routing/add/… (or happ://) link or from the clipboard.")
+        textFormat: Text.StyledText
+        linkColor: Theme.primary
+        text: Theme.tr("Правила маршрутизации обеспечивают гибкое управление трафиком с использованием настроек Proxy, Direct и Block. Подробную информацию см. в разделе <a href=\"faq\">Часто задаваемые вопросы.</a>",
+                       "Routing rules give flexible control over traffic with Proxy, Direct and Block. See <a href=\"faq\">Frequently asked questions.</a> for details.")
+        onLinkActivated: App.openUrl("https://www.happ.su/main/dev-docs/routing")
+        HoverHandler { cursorShape: parent.hoveredLink.length ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
 
-    SectionLabel { visible: App.routingProfiles.length > 0; text: Theme.tr("Профиль маршрутизации", "Routing profile") }
-    Group {
-        visible: App.routingProfiles.length > 0
-        RadioRow {
-            title: Theme.tr("Выключено", "Off")
-            subtitle: Theme.tr("Только маршрутизация из конфигурации сервера", "Only the server config's own routing")
-            selected: App.activeRoutingId.length === 0
-            onClicked: App.setActiveRouting("")
-        }
-        Repeater {
-            model: App.routingProfiles
-            Column {
-                id: profileRow
-                required property var modelData
-                width: parent ? parent.width : 0
-                RowDivider {}
-                RadioRow {
-                    // What its own geo files are doing, as Happ marks them.
-                    readonly property string geo: { App.routingProfiles; geoTick.value; return App.geoState(profileRow.modelData.id) }
-                    title: profileRow.modelData.name
-                    subtitle: geo === "none" ? "" : geo === "ready" ? Theme.tr("Geo-файлы: загружены", "Geo files: downloaded")
-                              : geo === "downloading" ? Theme.tr("Geo-файлы: загрузка…", "Geo files: downloading…")
-                              : Theme.tr("Geo-файлы: не загружены", "Geo files: not downloaded")
-                    selected: App.activeRoutingId === profileRow.modelData.id
-                    onClicked: App.setActiveRouting(profileRow.modelData.id)
-                    IconButton {
-                        id: rowMore
-                        icon: "MoreHorizontal"
-                        tooltip: Theme.tr("Ещё", "More")
-                        onClicked: rowMenu.toggle()
-                        AppMenu {
-                            id: rowMenu
-                            x: rowMore.width - width
-                            MenuEntry { text: Theme.tr("Изменить", "Edit"); icon: "Pencil"; onTriggered: { rowMenu.close(); page.edit(profileRow.modelData.id) } }
-                            MenuEntry {
-                                visible: App.geoState(profileRow.modelData.id) !== "none"
-                                text: Theme.tr("Скачать geo-файлы", "Download geo files")
-                                icon: "Download"
-                                onTriggered: { rowMenu.close(); App.downloadGeo(profileRow.modelData.id) }
-                            }
-                            MenuEntry {
-                                text: Theme.tr("Экспорт ссылкой", "Export as a link")
-                                icon: "Link"
-                                onTriggered: { rowMenu.close(); App.copyText(App.exportRouting(profileRow.modelData.id, true)); App.showMessage(Theme.tr("Скопировано", "Copied")) }
-                            }
-                            MenuEntry {
-                                text: Theme.tr("Экспорт в JSON", "Export as JSON")
-                                icon: "Braces"
-                                onTriggered: { rowMenu.close(); App.copyText(App.exportRouting(profileRow.modelData.id, false)); App.showMessage(Theme.tr("Скопировано", "Copied")) }
-                            }
-                            MenuDivider {}
-                            MenuEntry { text: Theme.tr("Удалить", "Delete"); icon: "Trash"; danger: true; onTriggered: { rowMenu.close(); confirm.profile = profileRow.modelData; confirm.open() } }
+    Repeater {
+        model: page.library
+        Column {
+            id: group
+            required property var modelData
+            width: parent ? parent.width : 0
+            SectionLabel { text: group.modelData.ownerName }
+            Group {
+                Repeater {
+                    model: group.modelData.profiles
+                    Column {
+                        id: entry
+                        required property var modelData
+                        required property int index
+                        width: parent ? parent.width : 0
+                        RowDivider { visible: entry.index > 0 }
+                        RoutingProfileRow {
+                            title: entry.modelData.name
+                            downloading: entry.modelData.downloading
+                            failed: entry.modelData.error
+                            deletable: !group.modelData.json && !entry.modelData.downloading
+                            onOpenRequested: page.navigate(Routing.route("routingProfile", ["lib", group.modelData.ownerId, entry.modelData.name]))
+                            onDeleteRequested: App.deleteRoutingProfile(group.modelData.ownerId, entry.modelData.name)
                         }
                     }
                 }
@@ -116,11 +96,10 @@ Page {
         }
     }
 
-    ConfirmDialog {
-        id: confirm
-        property var profile: ({})
-        title: Theme.tr("Удалить профиль?", "Delete the profile?")
-        text: profile.name || ""
-        onConfirmed: App.deleteRouting(profile.id)
+    FileDialog {
+        id: qrPicker
+        title: Theme.tr("Выберите изображение с QR-кодом", "Choose an image with a QR code")
+        nameFilters: [Theme.tr("Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp *.gif)", "Images (*.jpg *.jpeg *.png *.tif *.tiff *.bmp *.gif)")]
+        onAccepted: App.importRoutingQr(selectedFile)
     }
 }
