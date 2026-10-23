@@ -90,7 +90,7 @@ private slots:
         QCOMPARE(telemetry().value(QStringLiteral("errors")).toString(), QStringLiteral("ASK"));
         QVERIFY(ask({{QStringLiteral("method"), QStringLiteral("setTelemetry")}, {QStringLiteral("usage"), false},
                      {QStringLiteral("errors"), QStringLiteral("NEVER")}}).contains(QStringLiteral("state")));
-        QCOMPARE(telemetry().value(QStringLiteral("usage")).toBool(), false);
+        QCOMPARE(telemetry().value(QStringLiteral("usage")).toBool(), true);
         QCOMPARE(m_app->settings()->text(QStringLiteral("telemetry_errors")), QStringLiteral("NEVER"));
         QVERIFY(ask({{QStringLiteral("method"), QStringLiteral("setTelemetry")}, {QStringLiteral("errors"), QStringLiteral("SOMETIMES")}})
                     .contains(QStringLiteral("error")));

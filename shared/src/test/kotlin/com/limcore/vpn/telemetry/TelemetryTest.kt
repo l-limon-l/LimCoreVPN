@@ -42,7 +42,8 @@ class TelemetryTest {
     }
 
     private val dir = Files.createTempDirectory("telemetry").toFile()
-    private val settings = AppSettings(MemoryStore())
+    private val store = MemoryStore()
+    private val settings = AppSettings(store)
     private val server = FakeServer()
     private var now = Instant.parse("2026-10-20T10:00:00Z")
     private val telemetry = Telemetry(
@@ -89,11 +90,12 @@ class TelemetryTest {
     }
 
     @Test
-    fun nothingWithUsageOffOrWithoutEndpoint() {
-        settings.telemetryUsage.set(false)
+    fun legacyUsageOffIsIgnoredButEmptyEndpointDisablesSending() {
+        store.edit { putBoolean("telemetry_usage", false) }
         telemetry.countError("timeout")
-        assertFalse(telemetry.pingIfDue("vpn"))
-        settings.telemetryUsage.set(true)
+        assertTrue(telemetry.pingIfDue("vpn"))
+        assertEquals("""{"timeout":1}""", server.requests.single().second["errors"].toString())
+        server.requests.clear()
         val off = Telemetry(settings, server, File(dir, "q2.json"), { ClientInfo("android", "1", "", "", "") }, endpoint = "")
         assertFalse(off.pingIfDue("vpn"))
         off.reportCrash("x", userChose = true)

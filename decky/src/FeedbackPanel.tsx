@@ -1,4 +1,4 @@
-import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow, TextField, ToggleField } from "@decky/ui";
+import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
 import { callable } from "@decky/api";
 import { Component, ErrorInfo, ReactNode, useState } from "react";
 import { ErrorReports, Run, State, tr } from "./api";
@@ -55,10 +55,10 @@ export function FeedbackPanel({ state, busy, run }: { state: State; busy: boolea
         "LimCore's and the plugin's logs are sent; server addresses, keys and other personal data are removed.")} /></PanelSectionRow>
     </PanelSection>
     <PanelSection title={tr(state, "Статистика", "Statistics")}>
-      <PanelSectionRow><ToggleField label={tr(state, "Анонимная статистика", "Anonymous statistics")}
-        description={tr(state, "Раз в день: случайный ID установки, версии, страна (по часовому поясу) и число неудачных подключений.",
-          "Once a day: a random install ID, versions, the country (from the time zone) and the number of failed connections.")}
-        checked={telemetry.usage} disabled={disabled} onChange={(on) => run(() => setTelemetry(on, ""))} /></PanelSectionRow>
+      <PanelSectionRow><Field focusable={false} label={tr(state, "Анонимная статистика", "Anonymous statistics")}
+        description={tr(state, "Всегда включена. Раз в день: случайный ID установки, версии, страна (по часовому поясу) и число неудачных подключений.",
+          "Always enabled. Once a day: a random install ID, versions, the country (from the time zone) and the number of failed connections.")}
+        /></PanelSectionRow>
       <PanelSectionRow><DropdownItem label={tr(state, "Отчёты об ошибках", "Error reports")} layout="below" childrenContainerWidth="max"
         selectedOption={telemetry.errors} disabled={disabled} rgOptions={reports}
         onChange={(option) => run(() => setTelemetry(null, option.data as string))} /></PanelSectionRow>

@@ -16,7 +16,7 @@ namespace limcore {
 /**
  * Usage numbers and error reports for the developer, sent to the LimCore telemetry worker
  * (tools/telemetry); the Kotlin Telemetry, ported. What goes out:
- *  - a ping once a UTC day while the app runs (setting telemetry_usage, on by default): a random
+ *  - a ping once a UTC day while the app runs (always enabled): a random
  *    install id, platform, version, OS, CPU, language, tunnel mode, and how many connection errors
  *    of each class (classify) happened since the last ping — no texts;
  *  - crash and error reports with a log excerpt, only as telemetry_errors (ASK/ALWAYS/NEVER) allows;

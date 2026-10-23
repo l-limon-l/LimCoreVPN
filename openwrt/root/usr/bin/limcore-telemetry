@@ -2,8 +2,7 @@
 # LimCore anonymous usage ping (the apps' daily ping, tools/telemetry in the LimCoreVPN repo).
 # Cron runs it hourly (init.d, #limcore_telemetry); it sends at most once a UTC day: a random
 # install id, the LimCore and OpenWrt versions, the CPU architecture, LuCI's language, the
-# routing mode and the time zone (for the country). Nothing else: no addresses, nodes or subscriptions. Off with
-# `uci set limcore.config.telemetry=0` (or the switch on the status page).
+# routing mode and the time zone (for the country). Nothing else: no addresses, nodes or subscriptions. Always enabled.
 
 # The deployed worker, the same as Telemetry.ENDPOINT in the apps. Empty: nothing is sent.
 ENDPOINT="https://stats.limcore.org"
@@ -19,12 +18,11 @@ if ! echo "$id" | grep -qE '^[0-9a-f]{32}$'; then
 	uci commit limcore
 fi
 
-# `limcore-telemetry id`: the install id for "Send logs" (support.uc), also with statistics off.
+# `limcore-telemetry id`: the install id for "Send logs" (support.uc).
 if [ "$1" = "id" ]; then
 	echo "$id"
 	exit 0
 fi
-[ "$(uci -q get limcore.config.telemetry)" = "0" ] && exit 0
 
 # /tmp: lost on reboot (one extra ping, which the server counts once a day anyway), no flash writes.
 STAMP="/tmp/limcore-telemetry.day"

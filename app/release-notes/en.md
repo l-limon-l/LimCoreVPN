@@ -1,2 +1,1 @@
-- Fixed: Ping result → Icon was reset to Time on every subscription update. How the delay shows is now up to you.
-- Anonymous statistics take the country from the SIM card and time zone, not from the VPN server's address.
+- Updated anonymous statistics: daily reporting is now always enabled. Error report settings are unchanged.

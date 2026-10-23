@@ -10,6 +10,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QProcess>
+#include <cstdio>
+#include <cstdlib>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -119,13 +122,14 @@ private slots:
         QVERIFY(!m_requests[1].body.contains(QStringLiteral("errors")));
     }
 
-    void nothingWithUsageOffOrWithoutEndpoint()
+    void legacyUsageOffIsIgnoredButEmptyEndpointDisablesSending()
     {
         m_settings->set(QStringLiteral("telemetry_usage"), false);
         m_telemetry->countError(QStringLiteral("timeout"));
         m_telemetry->pingIfDue(QStringLiteral("tun"));
-        QVERIFY(m_requests.isEmpty());
-        m_settings->set(QStringLiteral("telemetry_usage"), true);
+        QCOMPARE(m_requests.size(), 1);
+        QCOMPARE(m_requests[0].body[QStringLiteral("errors")].toObject()[QStringLiteral("timeout")].toInt(), 1);
+        m_requests.clear();
         m_telemetry->setEndpoint({});
         m_telemetry->pingIfDue(QStringLiteral("tun"));
         m_telemetry->reportCrash(QStringLiteral("x"), {}, QStringLiteral("uncaught"), true);
@@ -266,22 +270,44 @@ private slots:
     void crashGuardTellsAKillFromACrash()
     {
         QTemporaryDir dir;
-        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
+        // Each launch owns its marker handle and message handler until process exit.
+        auto launch = [&](bool clean = false) {
+            QProcess child;
+            QStringList args{QStringLiteral("--crash-guard-fixture"), dir.path()};
+            if (clean) args << QStringLiteral("--clean");
+            child.start(QCoreApplication::applicationFilePath(), args);
+            if (!child.waitForFinished(10'000) || child.exitStatus() != QProcess::NormalExit || child.exitCode() != 0)
+                return QStringLiteral("fixture failed");
+            return QString::fromUtf8(child.readAllStandardOutput());
+        };
+        QCOMPARE(launch(), QString());
         // Killed: only the header is left, which isn't a crash.
-        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
+        QCOMPARE(launch(), QString());
         QFile marker(dir.filePath(QStringLiteral("running.txt")));
         QVERIFY(marker.open(QIODevice::Append));
         marker.write("signal SIGSEGV\n#0 LimCore+0x10\n");
         marker.close();
-        const QString report = CrashGuard::install(dir.path(), QStringLiteral("1.0"));
+        const QString report = launch(true);
         QVERIFY(report.startsWith(QStringLiteral("LimCore 1.0 on ")));
         QVERIFY(report.contains(QStringLiteral("signal SIGSEGV")));
-        CrashGuard::cleanExit();
         QVERIFY(!marker.exists());
-        QCOMPARE(CrashGuard::install(dir.path(), QStringLiteral("1.0")), QString());
-        CrashGuard::cleanExit();
+        QCOMPARE(launch(true), QString());
+        QVERIFY(!marker.exists());
     }
 };
 
-QTEST_GUILESS_MAIN(TelemetryTest)
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    if (args.size() >= 3 && args[1] == QLatin1String("--crash-guard-fixture")) {
+        const QByteArray previous = CrashGuard::install(args[2], QStringLiteral("1.0")).toUtf8();
+        std::fwrite(previous.constData(), 1, size_t(previous.size()), stdout);
+        std::fflush(stdout);
+        if (args.contains(QStringLiteral("--clean"))) CrashGuard::cleanExit();
+        std::_Exit(0); // A killed process leaves its marker, but releases native handles.
+    }
+    TelemetryTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tst_telemetry.moc"

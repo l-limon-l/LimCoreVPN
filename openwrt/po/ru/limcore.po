@@ -5407,3 +5407,6 @@ msgstr "Логи LimCore с роутера уходят разработчику
 
 msgid "Statistics that help improve LimCore, and logs for the developer when something goes wrong."
 msgstr "Статистика, которая помогает улучшать LimCore, и логи для разработчика, если что-то пошло не так."
+
+msgid "Always enabled"
+msgstr "Всегда включена"

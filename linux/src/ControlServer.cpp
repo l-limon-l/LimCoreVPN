@@ -113,8 +113,7 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
         return state();
     }
     if (method == QLatin1String("setTelemetry")) {
-        if (request.value(QStringLiteral("usage")).isBool())
-            m_app->settings()->set(QStringLiteral("telemetry_usage"), request.value(QStringLiteral("usage")).toBool());
+        // Legacy usage requests are ignored: daily statistics are always enabled.
         const QString errors = request.value(QStringLiteral("errors")).toString();
         if (errors == QLatin1String("ASK") || errors == QLatin1String("ALWAYS") || errors == QLatin1String("NEVER"))
             m_app->settings()->set(QStringLiteral("telemetry_errors"), errors);
@@ -225,7 +224,7 @@ QJsonObject ControlServer::state() const
         {QStringLiteral("perApp"), perApp()},
         {QStringLiteral("telemetry"), QJsonObject{
             {QStringLiteral("enabled"), m_app->telemetryEnabled()},
-            {QStringLiteral("usage"), m_app->settings()->flag(QStringLiteral("telemetry_usage"))},
+            {QStringLiteral("usage"), true},
             {QStringLiteral("errors"), m_app->settings()->text(QStringLiteral("telemetry_errors"))},
             {QStringLiteral("crashPending"), m_app->crashPending()},
             {QStringLiteral("logs"), m_logs},

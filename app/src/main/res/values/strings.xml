@@ -623,7 +623,7 @@
     <string name="logs_sent_title">Logs sent</string>
     <string name="logs_sent_text">Give this code to support: it finds your logs.</string>
     <string name="telemetry_usage">Anonymous statistics</string>
-    <string name="telemetry_usage_hint">Once a day: a random install id, app and Android versions, the country (from the SIM and time zone), and how many connections failed, without addresses or names</string>
+    <string name="telemetry_usage_hint">Always enabled. Once a day: a random install id, app and Android versions, the country (from the SIM and time zone), and how many connections failed, without addresses or names</string>
     <string name="telemetry_errors">Error reports</string>
     <string name="telemetry_errors_ask">Ask</string>
     <string name="telemetry_errors_always">Send automatically</string>

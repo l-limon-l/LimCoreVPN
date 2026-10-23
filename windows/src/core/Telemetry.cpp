@@ -92,7 +92,7 @@ void Telemetry::pingIfDue(const QString &mode)
 {
     if (!enabled()) return;
     const QString day = m_clock().toUTC().date().toString(Qt::ISODate);
-    if (m_pinging || !m_settings.flag(QStringLiteral("telemetry_usage")) || m_settings.text(QStringLiteral("telemetry_last_ping")) == day) {
+    if (m_pinging || m_settings.text(QStringLiteral("telemetry_last_ping")) == day) {
         flush();
         return;
     }
@@ -120,7 +120,6 @@ void Telemetry::pingIfDue(const QString &mode)
 
 void Telemetry::countError(const QString &message)
 {
-    if (!m_settings.flag(QStringLiteral("telemetry_usage"))) return;
     QJsonObject counts = errorCounts();
     const QString code = classify(message);
     if (!counts.contains(code) && counts.size() >= MaxErrorClasses) return;

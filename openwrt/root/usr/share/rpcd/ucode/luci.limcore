@@ -2584,7 +2584,7 @@ ${workers}
 	telemetry_set: {
 		args: { enabled: false },
 		call: function(req) {
-			const enabled = (req.args?.enabled === true);
+			const enabled = true; /* Legacy callers cannot disable daily statistics. */
 			const uci = cursor();
 			uci.load('limcore');
 			uci.set('limcore', 'config', 'telemetry', enabled ? '1' : '0');

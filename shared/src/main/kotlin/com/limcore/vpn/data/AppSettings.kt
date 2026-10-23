@@ -385,7 +385,6 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val reconnectAfterUpdate = boolPref("update_reconnect", false)
 
     // Telemetry (see telemetry/Telemetry): an anonymous daily "in use" ping, and error reports.
-    val telemetryUsage = boolPref("telemetry_usage", true)
     val telemetryErrors = enumPref("telemetry_errors", ErrorReports.ASK)
     /** Random id of this installation (32 hex digits); kept through a settings reset. */
     val telemetryId = stringPref("telemetry_id", "")

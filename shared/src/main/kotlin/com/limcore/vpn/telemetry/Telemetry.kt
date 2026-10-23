@@ -50,7 +50,7 @@ class TelemetryException(message: String) : Exception(message)
 /**
  * Usage numbers and error reports for the developer, sent to the LimCore telemetry worker
  * (tools/telemetry). What goes out:
- *  - a ping once a UTC day while the app is used ([AppSettings.telemetryUsage], on by default):
+ *  - a ping once a UTC day while the app is used (always enabled):
  *    a random install id, platform, version, OS, CPU, language, connection mode, and how many
  *    connection errors of each class ([classify]) happened since the last ping — no texts;
  *  - crash and error reports with a log excerpt, only as [AppSettings.telemetryErrors] allows;
@@ -102,7 +102,7 @@ class Telemetry(
         if (!enabled) return false
         var pinged = false
         val day = today()
-        if (settings.telemetryUsage.value && settings.telemetryLastPing.value != day) {
+        if (settings.telemetryLastPing.value != day) {
             val errors = errorCounts()
             val body = common(withDevice = false) + buildJsonObject {
                 put("mode", mode)
@@ -125,7 +125,6 @@ class Telemetry(
     /** Counts a failed connection by its class (for the next ping); nothing of [message] is kept. */
     @Synchronized
     fun countError(message: String) {
-        if (!settings.telemetryUsage.value) return
         val counts = errorCounts().toMutableMap()
         val code = classify(message)
         if (code !in counts && counts.size >= MAX_ERROR_CLASSES) return

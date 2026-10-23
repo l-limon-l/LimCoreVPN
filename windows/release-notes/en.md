@@ -1,2 +1,1 @@
-- Fixed: Ping result → Icon had no effect: a coloured quality dot now shows instead of the time, and a subscription update no longer resets the choice.
-- Anonymous statistics take the country from the time zone, not from the VPN server's address.
+- Updated anonymous statistics: daily reporting is now always enabled. Error report settings are unchanged.

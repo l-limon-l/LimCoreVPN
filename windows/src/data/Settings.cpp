@@ -75,7 +75,6 @@ QVariantMap defaults()
         {QStringLiteral("resolve_dns_ip"), QStringLiteral("1.1.1.1")},
         {QStringLiteral("core_log_level"), QStringLiteral("info")},
         // Telemetry (core/Telemetry): the daily usage ping and error reports.
-        {QStringLiteral("telemetry_usage"), true},
         {QStringLiteral("telemetry_errors"), QStringLiteral("ASK")},
         {QStringLiteral("telemetry_id"), QString()},
         {QStringLiteral("telemetry_last_ping"), QString()},

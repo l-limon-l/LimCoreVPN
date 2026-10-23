@@ -1,1 +1,1 @@
-- Anonymous statistics take the country from the router's time zone rather than its address.
+- Anonymous statistics are now sent daily without an off switch.

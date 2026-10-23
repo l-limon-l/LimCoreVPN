@@ -392,12 +392,10 @@ start_service() {
 		/etc/init.d/cron restart >"/dev/null" 2>&1
 	fi
 
-	# Anonymous usage ping (limcore-telemetry): hourly, it sends once a day itself. On unless
-	# config.telemetry is 0; the minute comes from the clock so routers don't all call at :00.
-	local telemetry
-	config_get_bool telemetry "config" "telemetry" "1"
+	# Anonymous usage ping: always scheduled hourly, sends once a day itself.
+	# Spread the minute so routers do not all call at :00.
 	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
-	if [ "$telemetry" = "1" ] && [ -x /usr/bin/limcore-telemetry ]; then
+	if [ -x /usr/bin/limcore-telemetry ]; then
 		echo -e "$(( $(date +%s) % 60 )) * * * * /usr/bin/limcore-telemetry #${CONF}_telemetry" >> "/etc/crontabs/root"
 		/etc/init.d/cron restart >"/dev/null" 2>&1
 	fi

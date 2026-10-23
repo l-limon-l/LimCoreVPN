@@ -9,15 +9,7 @@
 'require form';
 'require rpc';
 'require uci';
-'require ui';
 'require view';
-
-const callTelemetrySet = rpc.declare({
-	object: 'luci.limcore',
-	method: 'telemetry_set',
-	params: ['enabled'],
-	expect: { '': {} }
-});
 
 const callSendLogs = rpc.declare({
 	object: 'luci.limcore',
@@ -69,17 +61,9 @@ return view.extend({
 		let s = m.section(form.NamedSection, 'config', 'limcore', _('Statistics'));
 		s.anonymous = true;
 
-		/* Saved at once, like auto-update (the cron line goes with it). */
-		let o = s.option(form.Flag, 'telemetry', _('Anonymous statistics'),
+		let o = s.option(form.DummyValue, '_telemetry', _('Anonymous statistics'),
 			_('Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture, the routing mode and the time zone (for the country). No addresses, nodes or subscriptions.'));
-		o.default = o.enabled;
-		o.rmempty = false;
-		o.onchange = function(ev, section_id, value) {
-			return L.resolveDefault(callTelemetrySet(value === '1'), {}).then((ret) => {
-				if (!ret.result)
-					ui.addNotification(null, E('p', _('Could not save: %s').format(ret.error || _('no answer from the router'))), 'error');
-			});
-		};
+		o.cfgvalue = function() { return _('Always enabled'); };
 
 		s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
 		s.anonymous = true;

@@ -73,7 +73,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val logLevel by settings.coreLogLevel.state.collectAsStateWithLifecycle()
-    val usageStats by settings.telemetryUsage.state.collectAsStateWithLifecycle()
     val errorReports by settings.telemetryErrors.state.collectAsStateWithLifecycle()
     val language by settings.language.state.collectAsStateWithLifecycle()
     val theme by settings.theme.state.collectAsStateWithLifecycle()
@@ -273,9 +272,7 @@ fun SettingsScreen(
                 },
             )
             if (Telemetry.ENDPOINT.isNotBlank()) {
-                SwitchRow(stringResource(R.string.telemetry_usage), usageStats, stringResource(R.string.telemetry_usage_hint)) {
-                    settings.telemetryUsage.set(it)
-                }
+                NavigationRow(stringResource(R.string.telemetry_usage), subtitle = stringResource(R.string.telemetry_usage_hint))
                 ChoiceRow(
                     title = stringResource(R.string.telemetry_errors),
                     options = ErrorReports.entries,
