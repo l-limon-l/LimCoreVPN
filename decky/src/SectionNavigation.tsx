@@ -22,29 +22,27 @@ export function SectionNavigation({ sections, activeSection, onShowSection, labe
   const availableIds = new Set(sections.map(({ id }) => id));
   const selected = availableIds.has(activeSection) ? activeSection : sections[0].id;
   const root = useRef<HTMLDivElement>(null);
-  // Where the (now transparent) header ends inside the scrolling content: Steam lets the content
-  // scroll under the header, so that strip is masked off. 0 when the header sits above it.
+  // Clip the stationary content viewport once, outside Steam's animated tab layers.
+  // Measuring/masking a moving TabContentsScroll used transition transforms and
+  // could mask the incoming page using the outgoing page's position.
   useLayoutEffect(() => {
     const host = root.current;
     if (!host) return;
+    const header = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabHeaderRowWrapper}`);
+    const viewport = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabContents}`);
+    if (!header || !viewport) return;
     const measure = () => {
-      const header = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabHeaderRowWrapper}`)
-        ?? host.querySelector<HTMLElement>(":scope > div > div:first-child");
-      const scroll = host.querySelector<HTMLElement>(`.${gamepadTabbedPageClasses?.TabContentsScroll}`);
-      if (!header || !scroll) return;
-      // Never more than the header itself: mid-transition the panel can sit far off its place,
-      // and a larger mask blanked the whole tab.
       const headerBox = header.getBoundingClientRect();
-      const overlap = Math.min(headerBox.height, headerBox.bottom - scroll.getBoundingClientRect().top);
+      const overlap = Math.min(headerBox.height, headerBox.bottom - viewport.getBoundingClientRect().top);
       host.style.setProperty("--limcore-header-bottom", `${Math.max(0, Math.round(overlap))}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(host);
-    // Once more after Steam has placed the new tab.
-    const later = setTimeout(measure, 350);
-    return () => { observer.disconnect(); clearTimeout(later); };
-  }, [selected]);
+    observer.observe(header);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
   const handleFocusCapture = (event: FocusEvent<HTMLDivElement>) => {
     setContentFocused(!(event.target as HTMLElement).closest('[role="tab"]'));
   };

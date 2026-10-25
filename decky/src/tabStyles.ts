@@ -5,14 +5,14 @@ import { gamepadTabbedPageClasses } from "@decky/ui";
 export const tabStyles = `
   /* The header shows the QAM's own background: LSFG-VK's flat #0D141C drew a dark band across
      the Quick Access menu's gradient. Content scrolling under it is masked off instead
-     (SectionNavigation measures where the header ends). */
+     on the stationary viewport, outside the native animated tab layers. */
   .limcore-native-tabs > div > div:first-child,
   .limcore-native-tabs .${gamepadTabbedPageClasses?.TabHeaderRowWrapper} {
     background: transparent !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
   }
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabContentsScroll} {
+  .limcore-native-tabs .${gamepadTabbedPageClasses?.TabContents} {
     -webkit-mask-image: linear-gradient(to bottom, transparent var(--limcore-header-bottom, 0px),
       #000 calc(var(--limcore-header-bottom, 0px) + 8px));
     mask-image: linear-gradient(to bottom, transparent var(--limcore-header-bottom, 0px),
@@ -41,21 +41,6 @@ export const tabStyles = `
   .limcore-native-tabs .${gamepadTabbedPageClasses?.TabsRowScroll} {
     overflow: hidden !important;
     scroll-behavior: auto !important;
-  }
-  /* Steam cross-fades and slides the old and new tab: in the narrow menu both showed at once
-     (doubled titles and numbers) or neither did (an empty panel). The new tab just appears. */
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.ContentTransition},
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.ContentTransition} > *,
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.Enter},
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.EnterActive} {
-    animation: none !important;
-    transition: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.Exit},
-  .limcore-native-tabs .${gamepadTabbedPageClasses?.ExitActive} {
-    display: none !important;
   }
   .limcore-native-tabs [role="tab"] {
     flex: 0 1 auto;

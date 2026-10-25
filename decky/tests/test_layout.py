@@ -47,6 +47,21 @@ try:
         page.get_by_role('tab', name='VPN', exact=True).wait_for(state='attached')
         page.locator('#qam').evaluate("e => e.style.transform = ''")
         assert_content(page)
+        # The mask belongs to the fixed viewport, never an animated tab. Moving
+        # a tab layer must not change either its own mask or the viewport's mask.
+        masks = page.evaluate("""() => {
+            const viewport = document.querySelector('.fixture-native-body');
+            const panel = document.querySelector('[role=tabpanel]');
+            const before = getComputedStyle(viewport).maskImage;
+            panel.style.transform = 'translate(100px, 200px)';
+            const during = getComputedStyle(viewport).maskImage;
+            const panelMask = getComputedStyle(panel).maskImage;
+            panel.style.transform = '';
+            return {before, during, panelMask};
+        }""")
+        assert masks['before'] != 'none', masks
+        assert masks['before'] == masks['during'], masks
+        assert masks['panelMask'] == 'none', masks
         # Check the real failure mode: native shadow is on ::before, not the
         # header element. An equivalent Steam header outside LimCore stays intact.
         native_backdrop = page.evaluate('''() => {

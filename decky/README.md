@@ -41,4 +41,6 @@ events or call DOM focus methods on Steam component refs.
 
 Browser layout checks use a small native-tabs DOM adapter. They validate the
 shell, scrolling, long content and focus-dependent styles, not Steam's controller
-engine or animations. Those require testing in Steam Deck Game Mode.
+engine or animations. The content mask is on the stationary viewport so tab
+transforms cannot change its geometry; native Steam transitions remain enabled.
+Those transitions require testing in Steam Deck Game Mode.
