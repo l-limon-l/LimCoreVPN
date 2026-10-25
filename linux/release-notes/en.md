@@ -1,1 +1,1 @@
-- Fixed: a routing profile with both remote and domestic DNS could prevent connecting.
+- Decky plugin: tabs in the Steam Deck Quick Access menu switch with the native transition again, and the content mask no longer glitches.
