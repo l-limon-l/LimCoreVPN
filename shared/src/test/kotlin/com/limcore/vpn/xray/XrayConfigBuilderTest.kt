@@ -23,6 +23,19 @@ class XrayConfigBuilderTest {
     private fun parse(json: String) = Json.parseToJsonElement(json).jsonObject
 
     @Test
+    fun `pinned certificate goes into tls settings and replaces allowInsecure`() {
+        val link = "vless://uuid@199.232.78.160:443?security=tls&type=ws&sni=firefox.com&allowInsecure=1" +
+            "&pcs=CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E&vcn=edge.example.com#P"
+        val config = parse(XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound))
+        val tls = config["outbounds"]!!.jsonArray.first().jsonObject["streamSettings"]!!.jsonObject["tlsSettings"]!!.jsonObject
+        assertEquals("CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E", tls["pinnedPeerCertSha256"]!!.jsonPrimitive.content)
+        assertEquals("edge.example.com", tls["verifyPeerCertByName"]!!.jsonPrimitive.content)
+        assertEquals("firefox.com", tls["serverName"]!!.jsonPrimitive.content)
+        // This Xray rejects the whole config when allowInsecure is set.
+        assertTrue("allowInsecure" !in tls)
+    }
+
+    @Test
     fun `builds reality outbound behind tun inbound`() {
         val link = "vless://uuid@r.example.com:443?security=reality&sni=www.microsoft.com&fp=chrome" +
             "&pbk=KEY&sid=abcd&flow=xtls-rprx-vision&type=tcp#R"

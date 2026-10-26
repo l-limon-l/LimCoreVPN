@@ -1013,7 +1013,10 @@ object XrayConfigBuilder {
                 if (o.sni.isNotEmpty()) put("serverName", o.sni)
                 if (o.fingerprint.isNotEmpty()) put("fingerprint", o.fingerprint)
                 if (o.alpn.isNotEmpty()) putJsonArray("alpn") { o.alpn.forEach { add(it) } }
-                if (o.allowInsecure) put("allowInsecure", true)
+                if (o.pinnedPeerCertSha256.isNotEmpty()) put("pinnedPeerCertSha256", o.pinnedPeerCertSha256)
+                if (o.verifyPeerCertByName.isNotEmpty()) put("verifyPeerCertByName", o.verifyPeerCertByName)
+                // Xray refuses allowInsecure, which pinning replaces; links often carry both.
+                if (o.allowInsecure && o.pinnedPeerCertSha256.isEmpty()) put("allowInsecure", true)
             }
             "reality" -> putJsonObject("realitySettings") {
                 put("serverName", o.sni)

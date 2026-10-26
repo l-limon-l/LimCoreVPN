@@ -36,6 +36,10 @@ struct Outbound {
     QString fingerprint;
     QStringList alpn;
     bool allowInsecure = false;
+    /** SHA-256 of the server's certificate (or a CA of its chain), comma-separated; link key `pcs`. */
+    QString pinnedPeerCertSha256;
+    /** Names the certificate is checked against instead of the SNI, comma-separated; link key `vcn`. */
+    QString verifyPeerCertByName;
     QString publicKey;
     QString shortId;
     QString spiderX;

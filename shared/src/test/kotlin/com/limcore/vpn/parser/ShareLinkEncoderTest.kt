@@ -12,6 +12,7 @@ class ShareLinkEncoderTest {
         "trojan://p%40ss@t.example.com:443?security=tls&sni=t.example.com&allowInsecure=1#Trojan",
         "ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206a2V5@s.example.com:8388#SS",
         "vless://id@[2001:db8::1]:443?security=tls&type=ws&path=%2Fws#v6",
+        "vless://id@p.example.com:443?security=tls&type=ws&sni=firefox.com&pcs=AB12,CD34&vcn=p.example.com#Pinned",
     )
 
     @Test

@@ -28,6 +28,10 @@ data class Outbound(
     val fingerprint: String = "",
     val alpn: List<String> = emptyList(),
     val allowInsecure: Boolean = false,
+    /** SHA-256 of the server's certificate (or a CA of its chain), comma-separated; link key `pcs`. */
+    val pinnedPeerCertSha256: String = "",
+    /** Names the certificate is checked against instead of the SNI, comma-separated; link key `vcn`. */
+    val verifyPeerCertByName: String = "",
     val publicKey: String = "",
     val shortId: String = "",
     val spiderX: String = "",

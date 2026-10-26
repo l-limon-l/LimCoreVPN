@@ -43,6 +43,24 @@ private slots:
         QCOMPARE(o.host, QStringLiteral("cdn.example.com"));
     }
 
+    void readsPinnedCertificateAndVerifyNames()
+    {
+        // A CDN fronting link: the SNI's certificate doesn't match, the pin is what lets it through.
+        const auto o = ShareLinkParser::parse(QStringLiteral(
+            "vless://f9a9aa1f-75fb-4490-9155-85567af7a0ff@199.232.78.160:443"
+            "?pcs=CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E&path=%2F%3Fed%3D2048"
+            "&security=tls&encryption=none&insecure=0&host=edge.global.ssl.fastly.net.&fp=chrome&type=ws"
+            "&allowInsecure=0&sni=firefox.com#US"))->outbound;
+        QCOMPARE(o.pinnedPeerCertSha256, QStringLiteral("CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E"));
+        QVERIFY(o.verifyPeerCertByName.isEmpty());
+        QVERIFY(!o.allowInsecure);
+        QCOMPARE(o.sni, QStringLiteral("firefox.com"));
+
+        const auto two = ShareLinkParser::parse(QStringLiteral("trojan://pw@t.example.com:443?pcs=aa:bb~cc,%20dd&vcn=a.example.com~b.example.com#T"))->outbound;
+        QCOMPARE(two.pinnedPeerCertSha256, QStringLiteral("aa:bb,cc,dd"));
+        QCOMPARE(two.verifyPeerCertByName, QStringLiteral("a.example.com,b.example.com"));
+    }
+
     void parsesTrojanLinkWithDefaultTls()
     {
         const auto o = ShareLinkParser::parse(QStringLiteral("trojan://p%40ss@t.example.com:443?sni=t.example.com#Trojan"))->outbound;
@@ -98,6 +116,7 @@ private slots:
             QStringLiteral("trojan://p%40ss@t.example.com:443?security=tls&sni=t.example.com&allowInsecure=1#Trojan"),
             QStringLiteral("ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206a2V5@s.example.com:8388#SS"),
             QStringLiteral("vless://id@[2001:db8::1]:443?security=tls&type=ws&path=%2Fws#v6"),
+            QStringLiteral("vless://id@p.example.com:443?security=tls&type=ws&sni=firefox.com&pcs=AB12,CD34&vcn=p.example.com#Pinned"),
         };
         for (const QString &link : links) {
             const auto parsed = ShareLinkParser::parse(link);

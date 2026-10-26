@@ -48,6 +48,8 @@ object ShareLinkParser {
             fingerprint = url.param("fp"),
             alpn = url.param("alpn").split(',').filter { it.isNotBlank() },
             allowInsecure = url.param("allowInsecure") == "1" || url.param("insecure") == "1",
+            pinnedPeerCertSha256 = certList(url.param("pcs")),
+            verifyPeerCertByName = certList(url.param("vcn")),
             publicKey = url.param("pbk"),
             shortId = url.param("sid"),
             spiderX = url.param("spx"),
@@ -61,6 +63,10 @@ object ShareLinkParser {
         )
         return ParsedLink(url.fragment.ifEmpty { "${url.host}:${url.port}" }, outbound)
     }
+
+    /** `pcs`/`vcn` lists: links separate entries with "," or "~", Xray's JSON takes ",". */
+    private fun certList(value: String): String =
+        value.split(',', '~').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
 
     /** vmess://base64(JSON) in the v2rayN format. */
     private fun parseVmess(link: String): ParsedLink? {
@@ -83,6 +89,8 @@ object ShareLinkParser {
             fingerprint = field("fp"),
             alpn = field("alpn").split(',').filter { it.isNotBlank() },
             allowInsecure = field("allowInsecure") == "1" || field("allowInsecure") == "true",
+            pinnedPeerCertSha256 = certList(field("pcs")),
+            verifyPeerCertByName = certList(field("vcn")),
             headerType = field("type").takeIf { it != "none" }.orEmpty(),
             host = field("host"),
             path = field("path"),

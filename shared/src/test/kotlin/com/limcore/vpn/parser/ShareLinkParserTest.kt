@@ -41,6 +41,24 @@ class ShareLinkParserTest {
     }
 
     @Test
+    fun `reads pinned certificate and verify names`() {
+        // A CDN fronting link: the SNI's certificate doesn't match, the pin is what lets it through.
+        val link = "vless://f9a9aa1f-75fb-4490-9155-85567af7a0ff@199.232.78.160:443" +
+            "?pcs=CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E&path=%2F%3Fed%3D2048" +
+            "&security=tls&encryption=none&insecure=0&host=edge.global.ssl.fastly.net.&fp=chrome&type=ws" +
+            "&allowInsecure=0&sni=firefox.com#US"
+        val o = ShareLinkParser.parse(link)!!.outbound
+        assertEquals("CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E", o.pinnedPeerCertSha256)
+        assertEquals("", o.verifyPeerCertByName)
+        assertEquals(false, o.allowInsecure)
+        assertEquals("firefox.com", o.sni)
+
+        val two = ShareLinkParser.parse("trojan://pw@t.example.com:443?pcs=aa:bb~cc,%20dd&vcn=a.example.com~b.example.com#T")!!.outbound
+        assertEquals("aa:bb,cc,dd", two.pinnedPeerCertSha256)
+        assertEquals("a.example.com,b.example.com", two.verifyPeerCertByName)
+    }
+
+    @Test
     fun `parses trojan link with default tls`() {
         val o = ShareLinkParser.parse("trojan://p%40ss@t.example.com:443?sni=t.example.com#Trojan")!!.outbound
         assertEquals(Protocol.TROJAN, o.protocol)

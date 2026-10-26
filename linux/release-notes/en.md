@@ -1,1 +1,1 @@
-- Decky plugin: tabs in the Steam Deck Quick Access menu switch with the native transition again, and the content mask no longer glitches.
+- Fixed: VLESS, VMess and Trojan servers whose link pins the certificate (the pcs parameter) didn't connect — for example servers behind a CDN, where the SNI name doesn't match the certificate. Certificate pinning (pcs) and verify names (vcn) are now read from links and kept when exporting.

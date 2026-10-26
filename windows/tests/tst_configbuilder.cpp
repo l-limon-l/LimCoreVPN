@@ -57,6 +57,19 @@ private slots:
         QCOMPARE(X::applyTweaks(original, tweaks), original);
     }
 
+    void pinnedCertificateGoesIntoTlsSettingsAndReplacesAllowInsecure()
+    {
+        const auto config = parse(X::fromOutbound(link(QStringLiteral(
+            "vless://uuid@199.232.78.160:443?security=tls&type=ws&sni=firefox.com&allowInsecure=1"
+            "&pcs=CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E&vcn=edge.example.com#P"))));
+        const auto tls = obj(obj(arr(config[QStringLiteral("outbounds")]).first()[QStringLiteral("streamSettings")])[QStringLiteral("tlsSettings")]);
+        QCOMPARE(s(tls[QStringLiteral("pinnedPeerCertSha256")]), QStringLiteral("CD6E838B9BFE31CAB8B3D5C858B0D6223FE84ECE236C1FDB281BE93C302E1E6E"));
+        QCOMPARE(s(tls[QStringLiteral("verifyPeerCertByName")]), QStringLiteral("edge.example.com"));
+        QCOMPARE(s(tls[QStringLiteral("serverName")]), QStringLiteral("firefox.com"));
+        // This Xray rejects the whole config when allowInsecure is set.
+        QVERIFY(!tls.contains(QStringLiteral("allowInsecure")));
+    }
+
     void buildsRealityOutboundBehindTunInbound()
     {
         const auto config = parse(X::fromOutbound(link(RealityLink)));

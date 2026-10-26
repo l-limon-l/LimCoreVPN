@@ -1,4 +1,1 @@
-- Routing reworked after Happ: every subscription and your own server list now have their own routing profiles; turn routing on and pick a profile in the subscription's menu → "Routing".
-- New rule editor in "Settings → Routing rules": Proxy, Direct and Block as lists, rule order, "Global proxy", a searchable geosite and geoip tag picker.
-- Each profile has its own geo files with download date and size; if they are damaged, LimCore offers to update them or connect without routing.
-- Import Happ, INCY and v2RayTun profiles from a link, the clipboard, a QR code or a subscription; export a profile as a link. More about routing: https://limcore.org/docs/routing/
+- Fixed: VLESS, VMess and Trojan servers whose link pins the certificate (the pcs parameter) didn't connect — for example servers behind a CDN, where the SNI name doesn't match the certificate. Certificate pinning (pcs) and verify names (vcn) are now read from links and kept when exporting.

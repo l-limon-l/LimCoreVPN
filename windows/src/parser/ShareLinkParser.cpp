@@ -27,6 +27,15 @@ QStringList splitAlpn(const QString &value)
     return result;
 }
 
+/** `pcs`/`vcn` lists: links separate entries with "," or "~", Xray's JSON takes ",". */
+QString certList(const QString &value)
+{
+    QStringList result;
+    for (const QString &part : QString(value).replace(QLatin1Char('~'), QLatin1Char(',')).split(QLatin1Char(',')))
+        if (!part.trimmed().isEmpty()) result << part.trimmed();
+    return result.join(QLatin1Char(','));
+}
+
 /** VLESS and Trojan share the Xray standard link format. */
 ParsedLink parseStandard(const ShareUrl &url, Protocol protocol)
 {
@@ -43,6 +52,8 @@ ParsedLink parseStandard(const ShareUrl &url, Protocol protocol)
     o.fingerprint = url.param(QStringLiteral("fp"));
     o.alpn = splitAlpn(url.param(QStringLiteral("alpn")));
     o.allowInsecure = url.param(QStringLiteral("allowInsecure")) == QLatin1String("1") || url.param(QStringLiteral("insecure")) == QLatin1String("1");
+    o.pinnedPeerCertSha256 = certList(url.param(QStringLiteral("pcs")));
+    o.verifyPeerCertByName = certList(url.param(QStringLiteral("vcn")));
     o.publicKey = url.param(QStringLiteral("pbk"));
     o.shortId = url.param(QStringLiteral("sid"));
     o.spiderX = url.param(QStringLiteral("spx"));
@@ -86,6 +97,8 @@ std::optional<ParsedLink> parseVmess(const QString &link)
     o.fingerprint = field("fp");
     o.alpn = splitAlpn(field("alpn"));
     o.allowInsecure = field("allowInsecure") == QLatin1String("1") || field("allowInsecure") == QLatin1String("true");
+    o.pinnedPeerCertSha256 = certList(field("pcs"));
+    o.verifyPeerCertByName = certList(field("vcn"));
     o.headerType = field("type") == QLatin1String("none") ? QString() : field("type");
     o.host = field("host");
     o.path = field("path");
@@ -188,6 +201,8 @@ QString ShareLinkEncoder::encode(const QString &name, const Outbound &o)
             {QStringLiteral("fp"), o.fingerprint},
         };
         if (o.allowInsecure) json.insert(QStringLiteral("allowInsecure"), QStringLiteral("1"));
+        if (!o.pinnedPeerCertSha256.isEmpty()) json.insert(QStringLiteral("pcs"), o.pinnedPeerCertSha256);
+        if (!o.verifyPeerCertByName.isEmpty()) json.insert(QStringLiteral("vcn"), o.verifyPeerCertByName);
         return QStringLiteral("vmess://") + QString::fromLatin1(QJsonDocument(json).toJson(QJsonDocument::Compact).toBase64());
     }
     case Protocol::Vless:
@@ -201,6 +216,8 @@ QString ShareLinkEncoder::encode(const QString &name, const Outbound &o)
         params.append({QStringLiteral("fp"), o.fingerprint});
         params.append({QStringLiteral("alpn"), o.alpn.join(QLatin1Char(','))});
         if (o.allowInsecure) params.append({QStringLiteral("allowInsecure"), QStringLiteral("1")});
+        params.append({QStringLiteral("pcs"), o.pinnedPeerCertSha256});
+        params.append({QStringLiteral("vcn"), o.verifyPeerCertByName});
         params.append({QStringLiteral("pbk"), o.publicKey});
         params.append({QStringLiteral("sid"), o.shortId});
         params.append({QStringLiteral("spx"), o.spiderX});

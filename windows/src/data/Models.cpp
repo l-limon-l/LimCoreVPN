@@ -123,6 +123,8 @@ QJsonObject Outbound::toJson() const
     put(o, "fingerprint", fingerprint);
     if (!alpn.isEmpty()) o.insert(QStringLiteral("alpn"), QJsonArray::fromStringList(alpn));
     put(o, "allowInsecure", allowInsecure, false);
+    put(o, "pinnedPeerCertSha256", pinnedPeerCertSha256);
+    put(o, "verifyPeerCertByName", verifyPeerCertByName);
     put(o, "publicKey", publicKey);
     put(o, "shortId", shortId);
     put(o, "spiderX", spiderX);
@@ -151,6 +153,8 @@ Outbound Outbound::fromJson(const QJsonObject &o)
     r.fingerprint = str(o, "fingerprint");
     for (const auto &v : o.value(QLatin1String("alpn")).toArray()) r.alpn << v.toString();
     r.allowInsecure = boolean(o, "allowInsecure", false);
+    r.pinnedPeerCertSha256 = str(o, "pinnedPeerCertSha256");
+    r.verifyPeerCertByName = str(o, "verifyPeerCertByName");
     r.publicKey = str(o, "publicKey");
     r.shortId = str(o, "shortId");
     r.spiderX = str(o, "spiderX");

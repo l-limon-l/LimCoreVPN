@@ -110,7 +110,10 @@ QJsonObject streamSettings(const Outbound &o)
         if (!o.sni.isEmpty()) tls.insert(QStringLiteral("serverName"), o.sni);
         if (!o.fingerprint.isEmpty()) tls.insert(QStringLiteral("fingerprint"), o.fingerprint);
         if (!o.alpn.isEmpty()) tls.insert(QStringLiteral("alpn"), strings(o.alpn));
-        if (o.allowInsecure) tls.insert(QStringLiteral("allowInsecure"), true);
+        if (!o.pinnedPeerCertSha256.isEmpty()) tls.insert(QStringLiteral("pinnedPeerCertSha256"), o.pinnedPeerCertSha256);
+        if (!o.verifyPeerCertByName.isEmpty()) tls.insert(QStringLiteral("verifyPeerCertByName"), o.verifyPeerCertByName);
+        // Xray refuses allowInsecure, which pinning replaces; links often carry both.
+        if (o.allowInsecure && o.pinnedPeerCertSha256.isEmpty()) tls.insert(QStringLiteral("allowInsecure"), true);
         s.insert(QStringLiteral("tlsSettings"), tls);
     } else if (o.security == QLatin1String("reality")) {
         QJsonObject r{

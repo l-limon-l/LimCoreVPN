@@ -29,6 +29,8 @@ object ShareLinkEncoder {
             add("fp" to o.fingerprint)
             add("alpn" to o.alpn.joinToString(","))
             if (o.allowInsecure) add("allowInsecure" to "1")
+            add("pcs" to o.pinnedPeerCertSha256)
+            add("vcn" to o.verifyPeerCertByName)
             add("pbk" to o.publicKey)
             add("sid" to o.shortId)
             add("spx" to o.spiderX)
@@ -63,6 +65,8 @@ object ShareLinkEncoder {
             put("alpn", o.alpn.joinToString(","))
             put("fp", o.fingerprint)
             if (o.allowInsecure) put("allowInsecure", "1")
+            if (o.pinnedPeerCertSha256.isNotEmpty()) put("pcs", o.pinnedPeerCertSha256)
+            if (o.verifyPeerCertByName.isNotEmpty()) put("vcn", o.verifyPeerCertByName)
         }
         return "vmess://" + Base64.getEncoder().encodeToString(json.toString().toByteArray())
     }
