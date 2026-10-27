@@ -42,6 +42,16 @@ Page {
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
     }
+    SectionLabel { text: Theme.tr("Контакты", "Contacts") }
+    Group {
+        Column {
+            width: parent.width
+            AboutRow { label: Theme.tr("Написать разработчику", "Message the developer"); value: "@l_limon_l"; link: true; clickable: true; onClicked: App.openUrl("https://t.me/l_limon_l") }
+            AboutRow { label: Theme.tr("Telegram-канал", "Telegram channel"); value: "@LimCoreVPN"; link: true; clickable: true; onClicked: App.openUrl("https://t.me/LimCoreVPN") }
+            AboutRow { label: Theme.tr("Почта поддержки", "Support email"); value: "support@limcore.org"; link: true; clickable: true; onClicked: App.openUrl("mailto:support@limcore.org") }
+            AboutRow { label: Theme.tr("Сайт", "Website"); value: "limcore.org"; link: true; clickable: true; last: true; onClicked: App.openUrl("https://limcore.org") }
+        }
+    }
     // Shown once opened: the device rows above become editable; off hides it again, values stay.
     SectionLabel { visible: page.advanced; text: Theme.tr("Расширенные настройки", "Advanced settings") }
     Group {

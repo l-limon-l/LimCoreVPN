@@ -45,6 +45,7 @@ import com.limcore.vpn.R
 import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.ui.InputDialog
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import android.widget.Toast
 import androidx.compose.runtime.mutableIntStateOf
 import com.limcore.vpn.data.SwipeAction
@@ -376,8 +377,14 @@ private const val ADVANCED_TAPS = 7
 
 @Composable
 fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
+    val uri = LocalUriHandler.current
     val advanced by settings.advancedSettings.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    fun openContact(url: String) {
+        runCatching { uri.openUri(url) }.onFailure {
+            Toast.makeText(context, R.string.about_no_link_app, Toast.LENGTH_LONG).show()
+        }
+    }
     val custom = DeviceIdentity(
         settings.deviceHwid.state.collectAsStateWithLifecycle().value,
         settings.deviceOs.state.collectAsStateWithLifecycle().value,
@@ -407,6 +414,22 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
                 }
             }
         }
+        SectionTitle(stringResource(R.string.about_contacts))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.about_developer), "@l_limon_l") {
+                openContact("https://t.me/l_limon_l")
+            }
+            NavigationRow(stringResource(R.string.about_channel), "@LimCoreVPN") {
+                openContact("https://t.me/LimCoreVPN")
+            }
+            NavigationRow(stringResource(R.string.about_email), "support@limcore.org") {
+                openContact("mailto:support@limcore.org")
+            }
+            NavigationRow(stringResource(R.string.about_site), "limcore.org") {
+                openContact("https://limcore.org")
+            }
+        }
+        HintText(stringResource(R.string.about_contact_hint))
         if (advanced) {
             SectionTitle(stringResource(R.string.advanced_settings))
             SettingsGroup {

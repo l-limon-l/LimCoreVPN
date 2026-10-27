@@ -685,4 +685,11 @@
     <string name="rt_start">Запустить</string>
     <string name="rt_connected_without">Подключено без маршрутизации (без geo файлов)</string>
     <string name="rt_failed_without">Не удалось подключиться даже без маршрутизации</string>
+    <string name="about_contacts">Контакты</string>
+    <string name="about_developer">Написать разработчику</string>
+    <string name="about_channel">Telegram-канал</string>
+    <string name="about_email">Почта поддержки</string>
+    <string name="about_site">Сайт</string>
+    <string name="about_contact_hint">Пишите мне об ошибках, задавайте вопросы и предлагайте идеи для LimCore в Telegram или по почте.</string>
+    <string name="about_no_link_app">Нет приложения, которое может открыть эту ссылку.</string>
 </resources>
