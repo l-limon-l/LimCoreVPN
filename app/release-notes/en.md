@@ -1,5 +1,1 @@
-- Download and upload speed now shows under the connect button while the VPN is on. Don't need it? Turn it off in "Settings → Interface settings → Speed on the home screen".
-- Ping result: a new "As the provider sets" option, the default — each subscription shows delays the way its provider asks: as a number or a coloured dot. Want the same everywhere? Pick "Time" or "Icon" in "Settings → Ping → Ping result": your choice applies to every subscription and isn't reset by subscription updates.
-- For providers: set how ping looks for your subscription with the response header ping-result: icon (coloured dot) or ping-result: time (number in ms). The user's choice in Settings wins over the header.
-- An unreachable server is now marked "Timeout".
-- Fixed: servers and subscriptions with the allowInsecure parameter didn't connect at all.
+- Fixed: the download and upload speed overlapped the connect button. The button sits a little higher and the speed is a line of its own under it; the server list no longer moves when connecting.

@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to github.com/l-limon-l/LimCore-Android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 45
-        versionName = "2.3.7"
+        versionCode = 46
+        versionName = "2.3.8"
 
         // One APK containing all supported architectures; no per-ABI outputs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

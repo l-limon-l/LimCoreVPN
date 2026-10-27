@@ -226,11 +226,11 @@ fun HomeScreen(
                     .height(236.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                PowerButton(status.state, actions.onToggleVpn)
-                if (speedOnHome) {
-                    // Over the button's lower edge, inside its 220 dp circle's box.
-                    LiveSpeed(status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
+                // Raised into the free middle of the top bar, leaving a strip under the ring for the speed.
+                Box(Modifier.offset(y = (-24).dp)) {
+                    PowerButton(status.state, actions.onToggleVpn)
                 }
+                LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
                 // Fold or unfold every subscription: an icon right under the "+" above it.
                 if (groups.isNotEmpty() && collapsible) {
                     val allCollapsed = groups.all { it.id in collapsed }
@@ -446,21 +446,23 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
 }
 
 /** The big power button; its fill, ring and glow alone tell the connection state. */
-/** "↓ 1,2 МБ/с  ↑ 85 КБ/с" while connected; fades in and out with the connection. */
+/** "↓ 1,2 МБ/с   ↑ 85 КБ/с" under the power button while connected. */
 @Composable
-private fun LiveSpeed(connected: Boolean, modifier: Modifier = Modifier) {
+private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier) {
     val traffic by VpnController.trafficFlow.collectAsStateWithLifecycle()
-    AnimatedVisibility(connected, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Text(
-            "↓ ${formatSpeed(traffic.download)}   ↑ ${formatSpeed(traffic.upload)}",
-            fontFamily = MonoFamily,
-            fontSize = 12.sp,
+    AnimatedVisibility(visible, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
+        // Tabular digits keep the line from jumping as the numbers change.
+        val style = MaterialTheme.typography.bodyMedium.copy(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
-                .padding(horizontal = 10.dp, vertical = 3.dp),
+            fontFeatureSettings = "tnum",
         )
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+        ) {
+            Text("↓ ${formatSpeed(traffic.download)}", style = style)
+            Text("↑ ${formatSpeed(traffic.upload)}", style = style)
+        }
     }
 }
 
