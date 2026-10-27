@@ -161,7 +161,6 @@
     <string name="scheme_disconnect">Disconnect</string>
     <string name="scheme_toggle">Connect or disconnect</string>
     <string name="about">About</string>
-    <string name="app_version">App version</string>
     <string name="xray_version">Xray version</string>
     <string name="android_version">Android version</string>
     <string name="device_model">Model</string>
@@ -435,13 +434,6 @@
     <string name="manual_error_keys">WireGuard needs the secret key and the peer\'s public key</string>
     <string name="manual_error_number">A numeric field contains something else</string>
     <string name="manual_error_json">Invalid JSON</string>
-    <string name="updates">Updates</string>
-    <string name="update_auto_check">Update automatically</string>
-    <string name="update_check_now">Check for updates</string>
-    <string name="update_checking">Checking…</string>
-    <string name="update_up_to_date">Latest version</string>
-    <string name="update_all_versions">All versions</string>
-    <string name="update_hint">From github.com/l-limon-l/LimCore-Android, through the VPN when it\'s on.</string>
     <string name="update_title">Update %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
     <string name="update_installing">Waiting for the installer…</string>

@@ -3,19 +3,24 @@
 Controls the installed LimCore Linux client from Steam Deck Game Mode. The plugin
 contains no VPN core: install LimCore and its service once in Desktop Mode first.
 
-Three controller-friendly tabs:
+Controller-friendly tabs:
 
 - **VPN**: connection, servers, pings and subscription refresh.
 - **Apps**: switch between the server's normal routing and saved custom rules.
   Selected programs can bypass the VPN, or be the only programs using it. Add an
   executable name, choose a file, or choose a running process. Turning custom
   rules off preserves the app list and mode. Changes to active rules reconnect VPN.
-- **Updates**: explicitly check/install the Linux client and check the service
-  against it; check/install plugin updates through Decky's native installer with
-  SHA-256 verification. The client restarts headlessly and resumes an active VPN.
-  Updating the plugin unloads it; reconnect VPN afterwards.
+- **VPN service**: inspect and repair the installed service when system permissions
+  are required.
+- **Support**: send feedback and logs.
 
-App rules and client-update controls require a LimCore version with the new control
+The client checks releases on every start and hourly, installs a new AppImage
+automatically, restarts headlessly and resumes an active VPN. Plugin releases are
+checked when Decky loads the plugin; opening the panel hands an available release
+to Decky's native installer with SHA-256 verification and its required confirmation.
+Updating the plugin unloads it; reconnect VPN afterwards.
+
+App rules require a LimCore version with the control
 API. Older clients show an upgrade instruction. Per-app rules support Xray and
 sing-box TUN; tun2proxy cannot select processes. The plugin and Desktop Mode share
 the same settings. Service updates and system-package updates need a password in

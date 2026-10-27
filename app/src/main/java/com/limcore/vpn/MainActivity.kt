@@ -321,7 +321,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val dialogScope = rememberCoroutineScope()
-        val idle = updateState == UpdateState.Idle || updateState == UpdateState.UpToDate
+        val idle = updateState == UpdateState.Idle
         ruSuggestions?.takeIf { idle }?.let { found ->
             RussianAppsDialog(found, app.russianApps, dialogScope, { toast(it) }, forced = true) { ruSuggestions = null }
         }
@@ -445,7 +445,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
                 var sendingLogs by rememberSaveable { mutableStateOf(false) }
@@ -941,7 +941,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun appInfo() = AppInfo(
-        appVersion = BuildConfig.VERSION_NAME,
         xrayVersion = runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"),
         device = app.repository.realDevice,
     )

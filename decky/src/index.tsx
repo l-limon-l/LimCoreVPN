@@ -12,7 +12,8 @@ import { callable, definePlugin } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
 import { State, tr } from "./api";
 import { PerAppPanel } from "./PerAppPanel";
-import { UpdatesPanel } from "./UpdatesPanel";
+import { ServicePanel } from "./ServicePanel";
+import { useAutomaticPluginUpdate } from "./AutomaticUpdates";
 import { CrashPrompt, FeedbackPanel, PanelErrorBoundary } from "./FeedbackPanel";
 import { SectionNavigation } from "./SectionNavigation";
 
@@ -68,6 +69,7 @@ function pingText(state: State, ms: number | null): string {
 }
 
 function Content() {
+  useAutomaticPluginUpdate();
   const [state, setState] = useState<State>();
   const [servers, setServers] = useState<Servers>();
   const [busy, setBusy] = useState(false);
@@ -248,7 +250,7 @@ function Content() {
   return <SectionNavigation activeSection={tab} onShowSection={setTab} label={tr(state, "Раздел", "Section")} sections={[
     { id: "vpn", label: "VPN", icon: <ShieldIcon />, content: vpn },
     { id: "apps", label: tr(state, "Приложения", "Apps"), icon: <AppsIcon />, content: <PerAppPanel state={displayState} busy={busy} run={run} /> },
-    { id: "updates", label: tr(state, "Обновления", "Updates"), icon: <UpdatesIcon />, content: <UpdatesPanel state={displayState} busy={busy} run={run} /> },
+    { id: "service", label: tr(state, "Служба VPN", "VPN service"), icon: <ServiceIcon />, content: <ServicePanel state={displayState} busy={busy} run={run} /> },
     { id: "support", label: tr(state, "Поддержка", "Support"), icon: <SupportIcon />, content: <FeedbackPanel state={displayState} busy={busy} run={run} /> },
   ]} />;
 }
@@ -260,7 +262,7 @@ function AppsIcon() {
   </svg>;
 }
 
-function UpdatesIcon() {
+function ServiceIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
   </svg>;

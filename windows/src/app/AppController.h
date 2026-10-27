@@ -140,7 +140,7 @@ public:
     bool testMode() const { return m_testMode; }
     /**
      * Linux --headless: LimCore without a window, driven by the Decky plugin in a Steam Deck's
-     * Game Mode. Always TUN (nothing else reaches games), no automatic updates or connect on open.
+     * Game Mode. Always TUN (nothing else reaches games), no connect on open.
      */
     void setHeadless(bool on);
     bool headless() const { return m_headless; }

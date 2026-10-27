@@ -1,11 +1,10 @@
 import QtQuick
 import LimCore
 
-// Happ's About: a two-column table, then the update card.
+// App information and device diagnostics.
 Page {
     id: page
     title: Theme.tr("О программе", "About")
-    readonly property var updater: App.updater
     readonly property bool advanced: App.settings.advanced_settings
     // Clicks on the Xray version that open the advanced settings; nothing shows for the first ones.
     property int taps: 0
@@ -14,7 +13,6 @@ Page {
         Column {
             id: table
             width: parent.width
-            AboutRow { label: Theme.tr("Версия программы", "App version"); value: App.version }
             AboutRow {
                 label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
                 clickable: true
@@ -56,58 +54,6 @@ Page {
             onToggled: (v) => App.settings.advanced_settings = v
         }
     }
-    Item { width: 1; height: 16 }
-    // The update status and the button that acts on it.
-    Rectangle {
-        width: parent.width
-        height: card.implicitHeight + 52
-        radius: Theme.cardRadius
-        color: Theme.tile
-        Column {
-            id: card
-            anchors.centerIn: parent
-            width: parent.width - 48
-            spacing: 12
-            MorphIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 40; height: 40
-                icon: ({ checking: "Refresh", upToDate: "CircleCheck", failed: "Info" })[page.updater.state] || "Download"
-                color: Theme.inkMuted
-            }
-            LText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                text: {
-                    switch (page.updater.state) {
-                    case "checking": return Theme.tr("Проверка обновлений…", "Checking for updates…")
-                    case "upToDate": return Theme.tr("У вас установлена последняя версия", "You have the latest version")
-                    case "available": return Theme.tr("Доступна версия " + page.updater.version, "Version " + page.updater.version + " is available")
-                    case "downloading": return Theme.tr("Загрузка ", "Downloading ") + Math.round(page.updater.progress * 100) + "%"
-                    case "failed": return Theme.tr("Не удалось проверить обновления", "Couldn't check for updates")
-                    default: return Theme.tr("Проверьте, вышла ли новая версия", "Check for a new version")
-                    }
-                }
-            }
-            LText {
-                visible: page.updater.state === "available" && text.length > 0
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-                color: Theme.inkMuted
-                text: (Theme.ru ? page.updater.notes.ru : page.updater.notes.en) || page.updater.notes.en || ""
-            }
-            PrimaryButton {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 210
-                enabled: page.updater.state !== "checking" && page.updater.state !== "downloading"
-                text: page.updater.state === "available" ? Theme.tr("Обновить", "Update") : Theme.tr("Проверить обновления", "Check for updates")
-                onClicked: page.updater.state === "available" ? page.updater.install() : page.updater.check()
-            }
-        }
-    }
-
     DeviceDialog { id: device }
     Dialog {
         id: licenses

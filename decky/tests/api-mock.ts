@@ -14,7 +14,7 @@ const getState = (): State => ({
   error: window.layoutFixture.scenario === "error" ? "Connection failed: https://" + "very-long-hostname".repeat(9) + ".example/" : "",
   updater: { state: "available", version: "2.6.6", progress: 0, error: "", canInstall: true,
     notes: { ru: "Проверка длинного описания обновления. ".repeat(14), en: "Long release notes. ".repeat(20) } },
-  service: { state: 3, busy: false, error: "", canInstall: false },
+  service: { state: 3, busy: false, error: "", canInstall: true },
 });
 let firstState = true;
 export const callable = (method: string) => async (...args: any[]) => {
@@ -23,7 +23,7 @@ export const callable = (method: string) => async (...args: any[]) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
   }
   if (method === "get_servers") return { selectedId: "server-1", groups: [{ id: "group", title: "Servers", servers: [{ id: "server-1", name: "Нидерланды", flag: "nl", ping: 44 }] }] };
-  if (method === "get_plugin_update") return { state: "available", current: "1.1.0", version: "1.1.1", sha256: "a".repeat(64), url: "https://example.com/plugin.zip" };
+  if (method === "get_plugin_update") return { state: "upToDate", current: "1.1.0", version: "1.1.1", sha256: "a".repeat(64), url: "https://example.com/plugin.zip" };
   if (method === "set_per_app") { settings.mode = args[0]; settings.apps = args[1]; }
   return getState();
 };

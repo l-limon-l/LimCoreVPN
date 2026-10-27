@@ -14,18 +14,6 @@ msgstr "DNS через VPN"
 msgid "Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS."
 msgstr "Направляет DNS и резервные резолверы через VPN. Адреса VPN-серверов определяются отдельно через зашифрованный DoH. Выключите, чтобы использовать исходную маршрутизацию DNS. В конфигурациях только с ByeDPI/Zapret DNS не меняется."
 
-#: htdocs/luci-static/resources/view/limcore/status.js:803
-msgid "%s — could not reach GitHub"
-msgstr "%s — не удалось связаться с GitHub"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:809
-msgid "%s — up to date (%s)"
-msgstr "%s — установлена последняя версия (%s)"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:806
-msgid "%s — update available: %s → %s"
-msgstr "%s — есть обновление: %s → %s"
-
 #: htdocs/luci-static/resources/view/limcore/status.js:206
 msgid "%s log"
 msgstr "Журнал %s"
@@ -186,10 +174,6 @@ msgstr "Активный узел"
 msgid "Active UDP Node"
 msgstr "Активный UDP-узел"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:1072
-msgid "At"
-msgstr "В"
-
 #: htdocs/luci-static/resources/view/limcore/node.js:1432
 msgid "Auto"
 msgstr "Авто"
@@ -202,21 +186,9 @@ msgstr "Обновление приложения LimCore, переводов и
 msgid "Available: v%s"
 msgstr "Доступно: v%s"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:823
-msgid "Check failed"
-msgstr "Проверка не удалась"
-
 #: htdocs/luci-static/resources/view/limcore/status.js:1060
 msgid "Check on a schedule, without opening this page, and install only when a newer release exists. The button above always reinstalls, which is also how a broken install gets repaired."
 msgstr "Проверять по расписанию, не открывая эту страницу, и устанавливать только когда вышла версия новее. Кнопка выше переустанавливает всегда — ею же чинится наполовину установленный пакет."
-
-#: htdocs/luci-static/resources/view/limcore/status.js:844
-msgid "Checking every installed component…"
-msgstr "Проверяю все установленные компоненты…"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:843
-msgid "Checking…"
-msgstr "Проверяю…"
 
 #: htdocs/luci-static/resources/view/limcore/server.js:279
 msgid "Close idle connections after this duration (e.g. 5m, 30s)."
@@ -278,37 +250,13 @@ msgstr "Electro/Begzar, запасной (78.157.42.101)"
 msgid "Encryption"
 msgstr "Шифрование"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:1068
-msgid "Every 2 weeks"
-msgstr "Раз в 2 недели"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:1066
-msgid "Every 3 days"
-msgstr "Раз в 3 дня"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:1065
-msgid "Every day"
-msgstr "Каждый день"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:1067
-msgid "Every week"
-msgstr "Раз в неделю"
-
 #: htdocs/luci-static/resources/view/limcore/node.js:1441
 msgid "Extra headers"
 msgstr "Дополнительные заголовки"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:876
-msgid "Failed to launch update process"
-msgstr "Не удалось запустить процесс обновления"
-
 #: htdocs/luci-static/resources/view/limcore/server.js:284
 msgid "Handshake timeout"
 msgstr "Таймаут рукопожатия"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:1064
-msgid "How often"
-msgstr "Как часто"
 
 #: htdocs/luci-static/resources/view/limcore/status.js:999
 msgid "I have a custom core path"
@@ -345,10 +293,6 @@ msgstr "Цепочки LimCore"
 #: htdocs/luci-static/resources/view/limcore/server.js:61
 msgid "LimCore Server"
 msgstr "Сервер LimCore"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:901
-msgid "LimCore successfully updated! Reloading..."
-msgstr "LimCore успешно обновлён! Перезагружаю страницу..."
 
 #: htdocs/luci-static/resources/view/limcore/server.js:256
 msgid "List of MTProxy secrets. Each secret is a 32-character hex string (16 bytes). One secret per user."
@@ -474,10 +418,6 @@ msgstr "Shecan, запасной (185.51.200.2)"
 msgid "Source"
 msgstr "Источник"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:869
-msgid "Starting LimCore update..."
-msgstr "Запускаю обновление LimCore..."
-
 #: htdocs/luci-static/resources/view/limcore/node.js:1436
 msgid "Stream down"
 msgstr "Потоком вниз"
@@ -522,54 +462,16 @@ msgstr "неизвестно"
 msgid "Unsupported encryption scheme — sing-box only implements ML-KEM here."
 msgstr "Неподдерживаемая схема шифрования — sing-box реализует здесь только ML-KEM."
 
-#: htdocs/luci-static/resources/view/limcore/status.js:832
-msgid "Up to date (%s)"
-msgstr "Установлена последняя версия (%s)"
-
 #: htdocs/luci-static/resources/view/limcore/status.js:653
 msgid "Up to date (v%s)"
 msgstr "Установлена последняя версия (v%s)"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:828
-msgid "Update available: %s → %s"
-msgstr "Есть обновление: %s → %s"
 
 #: htdocs/luci-static/resources/view/limcore/status.js:656
 msgid "Update available: v%s → v%s"
 msgstr "Есть обновление: v%s → v%s"
 
-#: htdocs/luci-static/resources/view/limcore/status.js:903
-msgid "Update failed (exit code %d) — see /tmp/limcore-update.log"
-msgstr "Обновление не удалось (код выхода %d) — смотрите /tmp/limcore-update.log"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:912
-msgid "Update is still running after 5 minutes — check /tmp/limcore-update.log"
-msgstr "Обновление идёт уже больше 5 минут — проверьте /tmp/limcore-update.log"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:1059
-msgid "Update LimCore automatically"
-msgstr "Обновлять LimCore автоматически"
-
-msgid "Auto-update settings saved."
-msgstr "Настройки автообновления сохранены."
-
-msgid "Could not save auto-update settings: %s"
-msgstr "Не удалось сохранить настройки автообновления: %s"
-
 msgid "no answer from the router"
 msgstr "роутер не ответил"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:908
-msgid "Update was interrupted before it finished — see /tmp/limcore-update.log"
-msgstr "Обновление прервалось, не завершившись — смотрите /tmp/limcore-update.log"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:883
-msgid "Updated"
-msgstr "Обновлено"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:906
-msgid "Updating LimCore & dependencies in background..."
-msgstr "Обновляю LimCore и зависимости в фоне..."
 
 #: htdocs/luci-static/resources/view/limcore/node.js
 msgid "Updating subscriptions"
@@ -1329,10 +1231,6 @@ msgstr "Сгенерировать"
 #: htdocs/luci-static/resources/view/limcore/status.js:260
 msgid "GitHub token"
 msgstr "GitHub-токен"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:867
-msgid "Updating..."
-msgstr "Обновляю..."
 
 #: htdocs/luci-static/resources/view/limcore/status.js:261
 msgid "Used to check for ByeDPI and Zapret updates. Without a token, GitHub limits anonymous requests to 60/hour. Create at github.com → Settings → Developer settings → Personal access tokens (no scopes needed)."
@@ -4545,9 +4443,6 @@ msgstr "DNS ещё не готов — подождите несколько с�
 msgid "Resolving test hosts…"
 msgstr "Определяю адреса тестовых узлов…"
 
-msgid "Update LimCore"
-msgstr "Обновить LimCore"
-
 msgid "Automated one-click updater for LimCore LuCI application, translations, and core scripts from GitHub releases."
 msgstr "Автоматическое обновление приложения LimCore LuCI, переводов и скриптов с GitHub."
 
@@ -5166,14 +5061,8 @@ msgstr "Zapret установлен, но нет модуля ядра NFQUEUE (
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
 msgstr "«Лучший узел» меряет эти узлы и держит трафик на самом быстром, уходя с узла, который перестал отвечать.<br>Можно смешивать узлы из разных подписок.<br>Сохранение перезапустит LimCore."
 
-msgid "Updates the LimCore app, its translations and scripts from GitHub releases in one click.<br>The core, ByeDPI and Zapret are updated too, when installed."
-msgstr "Обновляет приложение LimCore, переводы и скрипты из релизов GitHub в одно нажатие.<br>Заодно обновляются ядро, ByeDPI и Zapret, если они установлены."
-
 msgid "Used to check for ByeDPI and Zapret updates. Without a token GitHub allows 60 requests an hour.<br>Create one at github.com → Settings → Developer settings → Personal access tokens, with no scopes."
 msgstr "Нужен для проверки обновлений ByeDPI и Zapret. Без токена GitHub даёт 60 запросов в час.<br>Создать: github.com → Settings → Developer settings → Personal access tokens, права не нужны."
-
-msgid "Checks on a schedule, without this page open, and installs only when a newer release is out.<br>The button above always reinstalls — that is also how a half-installed package is repaired."
-msgstr "Проверяет по расписанию, даже когда эта страница закрыта, и ставит только более новую версию.<br>Кнопка выше переустанавливает всегда — ею же чинится наполовину установленный пакет."
 
 msgid "Local SOCKS5 proxy for DPI bypass by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
 msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."

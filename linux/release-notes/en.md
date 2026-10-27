@@ -1,2 +1,4 @@
-- When a subscription's device limit is reached, the app now says so and asks to unlink a device with the provider instead of showing "HTTP 404"; when the provider needs the HWID, it says to turn its sending on in the subscription's settings.
-- For providers: every subscription header with examples is at limcore.org/docs/headers/. New: parameters can come as "#name: value" lines in the subscription itself, without a panel; hide-settings (hide server configs), hide-url (hide the subscription URL), subscriptions-collapse: 0 (the subscription can't be collapsed), subscriptions-expand-now: 1 (open it after the update) and proxy-ping-timeout (ping timeout, 5–15 s) now work.
+- LimCore updates are always enabled. The app checks the latest release on startup, including installations where automatic checks were previously disabled.
+- Removed manual update checks, the automatic-update switch and the all-versions link from settings. Only the latest release is distributed.
+- Required system installation confirmations are preserved. Provider subscription update settings are unchanged.
+- Steam Deck: AppImage clients also update in Game Mode. The Decky plugin checks its release automatically and uses the native installation confirmation.

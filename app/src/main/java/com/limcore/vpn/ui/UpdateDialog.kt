@@ -25,8 +25,8 @@ import com.limcore.vpn.data.UpdateState
 
 /**
  * A new version installing by itself: its notes and the download progress; the system asks to
- * confirm the install. The download can be hidden (a slow connection) and goes on, shown in
- * About. While the system confirmation waits it can be opened again or given up; a failed or
+ * confirm the install. The download can be hidden (a slow connection) and goes on.
+ * While the system confirmation waits it can be opened again or given up; a failed or
  * cancelled install can be retried or closed.
  */
 @Composable

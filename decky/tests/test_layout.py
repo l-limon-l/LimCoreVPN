@@ -86,7 +86,7 @@ try:
             panel = page.get_by_role('tabpanel')
             header = page.get_by_role('tablist').bounding_box()
             panel.evaluate('(e) => e.scrollTop = e.scrollHeight')
-            last = page.get_by_role('button', name='Обновить плагин до 1.1.1')
+            last = page.get_by_role('button', name='Установить / обновить службу')
             box = last.bounding_box()
             assert box['y'] >= panel.bounding_box()['y'], box
             assert box['y'] + box['height'] <= height - 40, box
@@ -107,7 +107,7 @@ try:
                 assert_content(page)
         page.evaluate('window.layoutFixture.ru = false')
         page.wait_for_timeout(1300)
-        page.get_by_role('tab', name='Updates', exact=True).click()
+        page.get_by_role('tab', name='VPN service', exact=True).click()
         assert_content(page)
         page.emulate_media(reduced_motion='reduce')
         assert page.get_by_role('tabpanel').evaluate('(e) => getComputedStyle(e).animationName') == 'none'

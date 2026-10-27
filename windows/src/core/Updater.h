@@ -44,7 +44,7 @@ public:
     Q_INVOKABLE void check();
     /** Downloads, checks and starts the installer; quitRequested follows when it runs. */
     Q_INVOKABLE void install();
-    /** Decky's backend restarts its headless child after an explicitly requested update. */
+    /** Decky's backend restarts its headless child after an update. */
     void setRestartExternally(bool on) { m_restartExternally = on; }
 
     /** Whether a found version may be installed without a click (not when it would ask for a

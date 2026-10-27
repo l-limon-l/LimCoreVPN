@@ -11,13 +11,8 @@
 # file lets it tell "still working" from "died without finishing" without pattern
 # matching on process lists.
 #
-# With --if-newer the script first compares the installed version against update.json in
-# the LimCoreWRT repo (the release files live in the repo itself, as for the other
-# platforms) and does nothing when they match. That mode is for the cron job: install.sh
-# re-downloads the ~24 MB core on every run, which is a lot of traffic to spend every
-# three days to arrive back at the version already installed. The button on the status
-# page stays unconditional on purpose — pressing it is also how a half-finished install
-# gets repaired, and that has to work when the version has not moved.
+# Automatic checks run on service start and hourly. --if-newer compares update.json
+# before downloading packages. Manual CLI repair remains possible without that flag.
 
 G='\033[0;32m'; R='\033[0;31m'; C='\033[0;36m'; N='\033[0m'
 

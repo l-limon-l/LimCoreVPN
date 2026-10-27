@@ -140,16 +140,19 @@ class Plugin:
         self.starting = asyncio.Lock()
         self.update_task = None
         self.plugin_update = {"state": "idle", "current": plugin_version()}
+        self.plugin_check_task = asyncio.create_task(self.check_plugin_update())
         self.idle_task = asyncio.get_event_loop().create_task(self._watch_idle())
         decky.logger.info("LimCore plugin loaded, control socket %s", control_path())
 
     async def _unload(self):
+        self.plugin_check_task.cancel()
         self.idle_task.cancel()
         if self.update_task:
             self.update_task.cancel()
         await self._stop_headless()
 
     async def _uninstall(self):
+        self.plugin_check_task.cancel()
         if self.update_task:
             self.update_task.cancel()
         await self._stop_headless()
@@ -257,7 +260,13 @@ class Plugin:
             reply = await ask(request)
         if "error" in reply and "state" not in reply:
             raise RuntimeError(reply["error"])
+        self._monitor_update(reply)
         return reply
+
+    def _monitor_update(self, state):
+        if (state.get("headless") and state.get("updater", {}).get("state") in ("checking", "downloading")
+                and not self.update_task):
+            self.update_task = asyncio.create_task(self._watch_update())
 
     async def _watch_update(self):
         """Own the new headless child's stdin too; never spawn a Game Mode window."""
@@ -273,7 +282,7 @@ class Plugin:
                         continue
                     await self._start_headless()
                     return
-                if state.get("updater", {}).get("state") == "failed":
+                if state.get("updater", {}).get("state") in ("failed", "upToDate"):
                     return
         except Exception as error:  # noqa: BLE001
             decky.logger.error("restarting after update: %s", error)
@@ -315,6 +324,8 @@ class Plugin:
                 log.close()
                 for _ in range(200 if extract else 100):
                     if await self._answers():
+                        if not self.update_task:
+                            self.update_task = asyncio.create_task(self._watch_update())
                         return
                     if self.process.returncode is not None:
                         break
@@ -343,7 +354,13 @@ class Plugin:
     async def _watch_idle(self):
         while True:
             await asyncio.sleep(30)
-            if not self.process or self.process.returncode is not None:
+            if not self.process:
+                continue
+            if self.process.returncode is not None:
+                try:
+                    await self._start_headless()
+                except Exception as error:  # noqa: BLE001
+                    decky.logger.error("restarting headless client: %s", error)
                 continue
             if time.monotonic() - self.last_request < IDLE_SECONDS:
                 continue
@@ -353,6 +370,7 @@ class Plugin:
                 state = await ask({"method": "state"})
             except Exception:  # noqa: BLE001
                 continue
+            self._monitor_update(state)
             updating = state.get("updater", {}).get("state") in ("checking", "downloading")
             if not updating and state.get("headless") and state.get("state") == "disconnected":
                 decky.logger.info("LimCore idle and disconnected: stopping it")

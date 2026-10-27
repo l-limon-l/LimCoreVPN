@@ -106,6 +106,25 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
         plugin._start_headless = AsyncMock()
         return plugin
 
+    async def test_plugin_start_checks_release_without_opening_update_settings(self):
+        plugin = backend.Plugin()
+        with patch.object(plugin, "check_plugin_update", AsyncMock()) as check, \
+                patch.object(plugin, "_watch_idle", AsyncMock()):
+            await plugin._main()
+            await plugin.plugin_check_task
+            check.assert_awaited_once()
+            await plugin._unload()
+
+    async def test_automatic_client_download_starts_restart_monitor(self):
+        plugin = self.plugin()
+        state = {"headless": True, "updater": {"state": "downloading"}}
+        with patch.object(backend, "ask", AsyncMock(return_value=state)), \
+                patch.object(plugin, "_watch_update", AsyncMock()) as watch:
+            await plugin._request({"method": "state"})
+            self.assertIsNotNone(plugin.update_task)
+            await plugin.update_task
+            watch.assert_awaited_once()
+
     async def test_app_settings_go_through_the_client(self):
         plugin = self.plugin()
         state = {"state": "connected", "perApp": {"mode": "BYPASS", "apps": ["game.exe"]}}

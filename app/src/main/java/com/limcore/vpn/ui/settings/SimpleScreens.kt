@@ -45,13 +45,10 @@ import com.limcore.vpn.R
 import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.ui.InputDialog
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import android.widget.Toast
 import androidx.compose.runtime.mutableIntStateOf
 import com.limcore.vpn.data.SwipeAction
 import com.limcore.vpn.ui.swipeActionLabel
-import com.limcore.vpn.data.UpdateState
-import com.limcore.vpn.data.AppUpdater
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
@@ -362,7 +359,7 @@ fun UrlSchemesScreen(onBack: () -> Unit) {
     }
 }
 
-class AppInfo(val appVersion: String, val xrayVersion: String, val device: DeviceIdentity)
+class AppInfo(val xrayVersion: String, val device: DeviceIdentity)
 
 /** One piece of device data the user can replace (advanced settings). */
 private enum class DeviceField { OS, OS_VERSION, MODEL, HWID }
@@ -378,11 +375,8 @@ private fun DeviceIdentity.valueOf(field: DeviceField) = when (field) {
 private const val ADVANCED_TAPS = 7
 
 @Composable
-fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBack: () -> Unit) {
-    val autoCheck by settings.updateCheck.state.collectAsStateWithLifecycle()
-    val updateState by updater.state.collectAsStateWithLifecycle()
+fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
     val advanced by settings.advancedSettings.state.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val custom = DeviceIdentity(
         settings.deviceHwid.state.collectAsStateWithLifecycle().value,
@@ -395,7 +389,6 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBac
     SettingsPage(stringResource(R.string.about), onBack) {
         SectionTitle(stringResource(R.string.about))
         SettingsGroup {
-            NavigationRow(stringResource(R.string.app_version), info.appVersion, monoValue = true)
             NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true, quiet = true) {
                 // Nothing shows for the first taps, so nobody stumbles on it.
                 if (advanced) {
@@ -414,24 +407,6 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBac
                 }
             }
         }
-        SectionTitle(stringResource(R.string.updates))
-        SettingsGroup {
-            SwitchRow(stringResource(R.string.update_auto_check), autoCheck) { settings.updateCheck.set(it) }
-            NavigationRow(
-                stringResource(R.string.update_check_now),
-                when (val state = updateState) {
-                    UpdateState.Checking -> stringResource(R.string.update_checking)
-                    UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
-                    is UpdateState.Downloading -> stringResource(R.string.update_downloading, (state.progress * 100).toInt())
-                    else -> null
-                },
-            ) {
-                // A hidden download: the row brings its dialog back.
-                if (updateState is UpdateState.Downloading) updater.show() else updater.check(manual = true)
-            }
-            NavigationRow(stringResource(R.string.update_all_versions)) { uriHandler.openUri(AppUpdater.PAGE) }
-        }
-        HintText(stringResource(R.string.update_hint))
         if (advanced) {
             SectionTitle(stringResource(R.string.advanced_settings))
             SettingsGroup {

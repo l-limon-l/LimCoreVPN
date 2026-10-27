@@ -165,7 +165,6 @@
     <string name="scheme_disconnect">Отключиться</string>
     <string name="scheme_toggle">Подключиться или отключиться</string>
     <string name="about">Информация</string>
-    <string name="app_version">Версия приложения</string>
     <string name="xray_version">Версия Xray</string>
     <string name="android_version">Версия Android</string>
     <string name="device_model">Модель</string>
@@ -439,13 +438,6 @@
     <string name="manual_error_keys">Для WireGuard нужны приватный ключ и публичный ключ пира</string>
     <string name="manual_error_number">В числовом поле не число</string>
     <string name="manual_error_json">Некорректный JSON</string>
-    <string name="updates">Обновления</string>
-    <string name="update_auto_check">Обновляться автоматически</string>
-    <string name="update_check_now">Проверить обновления</string>
-    <string name="update_checking">Проверка…</string>
-    <string name="update_up_to_date">Последняя версия</string>
-    <string name="update_all_versions">Все версии</string>
-    <string name="update_hint">С github.com/l-limon-l/LimCore-Android, через VPN, если он включён.</string>
     <string name="update_title">Обновление %1$s</string>
     <string name="update_downloading">Загрузка… %1$d%%</string>
     <string name="update_installing">Ждём установщик…</string>

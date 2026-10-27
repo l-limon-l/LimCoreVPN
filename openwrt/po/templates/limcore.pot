@@ -3801,13 +3801,7 @@ msgstr ""
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
 msgstr ""
 
-msgid "Updates the LimCore app, its translations and scripts from GitHub releases in one click.<br>The core, ByeDPI and Zapret are updated too, when installed."
-msgstr ""
-
 msgid "Used to check for ByeDPI and Zapret updates. Without a token GitHub allows 60 requests an hour.<br>Create one at github.com → Settings → Developer settings → Personal access tokens, with no scopes."
-msgstr ""
-
-msgid "Checks on a schedule, without this page open, and installs only when a newer release is out.<br>The button above always reinstalls — that is also how a half-installed package is repaired."
 msgstr ""
 
 msgid "Local SOCKS5 proxy for DPI bypass by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."

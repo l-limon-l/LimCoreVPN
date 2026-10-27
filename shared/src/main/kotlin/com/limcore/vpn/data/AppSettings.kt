@@ -419,9 +419,6 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** Whether the VPN was on when last changed; used by autostart. */
     val wasConnected = boolPref("was_connected", false)
 
-    // App updates from github.com/l-limon-l/LimCore-Android.
-    val updateCheck = boolPref("update_check", true)
-    /** versionCode the user chose to skip; 0 = none. */
     /** An update is being installed over a running connection: reconnect once it's in. */
     val reconnectAfterUpdate = boolPref("update_reconnect", false)
 

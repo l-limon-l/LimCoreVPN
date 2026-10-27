@@ -1,1 +1,3 @@
-- Anonymous statistics are now sent daily without an off switch.
+- LimCore application updates are always enabled: checks run on service startup and hourly, including while the VPN is stopped.
+- Removed the manual application update panel, automatic-update switch and schedule controls. Previously disabled update settings are no longer used.
+- Subscription update settings and third-party core installation are unchanged.

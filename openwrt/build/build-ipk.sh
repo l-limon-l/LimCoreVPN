@@ -111,7 +111,8 @@ default_postinst
 . ${IPKG_INSTROOT}/lib/functions.sh
 export root="${IPKG_INSTROOT}"
 export pkgname="'"$PKG_NAME"'"
-default_prerm' > "$TEMP_DIR/pre-deinstall"
+default_prerm || exit $?
+[ -n "${IPKG_INSTROOT}" ] || sed -i "/#limcore_appupdate/d" /etc/crontabs/root 2>/dev/null || :' > "$TEMP_DIR/pre-deinstall"
 
 	apk mkpkg \
 		--info "name:$PKG_NAME" \
@@ -229,7 +230,8 @@ default_postinst $0 $@' > "$TEMP_PKG_DIR/CONTROL/postinst"
 	echo -e '#!/bin/sh
 [ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
 . ${IPKG_INSTROOT}/lib/functions.sh
-default_prerm $0 $@' > "$TEMP_PKG_DIR/CONTROL/prerm"
+default_prerm $0 $@ || exit $?
+[ -n "${IPKG_INSTROOT}" ] || sed -i "/#limcore_appupdate/d" /etc/crontabs/root 2>/dev/null || :' > "$TEMP_PKG_DIR/CONTROL/prerm"
 	chmod 0755 "$TEMP_PKG_DIR/CONTROL/prerm"
 
 	ipkg-build -m "" "$TEMP_PKG_DIR" "$TEMP_DIR"

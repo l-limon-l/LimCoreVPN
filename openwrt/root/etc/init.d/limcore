@@ -40,7 +40,7 @@ infra_state() {
 		 pin_auto_return pin_auto_return_margin main_urltest_interval \
 		 byedpi_enabled byedpi_cmd_opts byedpi_block_quic \
 		 zapret_enabled zapret_qnum zapret_cmd_opts \
-		 app_auto_update app_auto_update_days app_auto_update_hour telemetry; do
+		 telemetry; do
 		config_get v "config" "$o" ""
 		echo "$o=$v"
 	done
@@ -67,7 +67,29 @@ same_file() {
 	[ -z "$(cat "$1" 2>/dev/null | tr -d ' \t\r\n')" ] && [ -z "$(cat "$2" 2>/dev/null | tr -d ' \t\r\n')" ]
 }
 
+# Application updates are independent of the VPN/core configuration. Old UCI flags
+# cannot disable them, including on routers without an installed core yet.
+start_app_updates() {
+	[ -x /usr/bin/limcore-update ] || return 0
+	mkdir -p /etc/crontabs
+	sed -i "/#${CONF}_appupdate/d" /etc/crontabs/root 2>/dev/null
+	echo "0 * * * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #${CONF}_appupdate" >> /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1
+	local update_pid
+	update_pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
+	case "$update_pid" in ''|*[!0-9]*) update_pid="" ;; esac
+	# install.sh restarts this service; do not start another updater from that restart.
+	if [ -z "$update_pid" ] || ! kill -0 "$update_pid" 2>/dev/null; then
+		if command -v setsid >/dev/null 2>&1; then
+			setsid /usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 &
+		else
+			/usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 &
+		fi
+	fi
+}
+
 start_service() {
+	start_app_updates
 	mkdir -p "$RUN_DIR"
 
 	# Self-heal a missing/empty config: /etc/config/limcore is a conffile, so a manual
@@ -375,23 +397,6 @@ start_service() {
 		/etc/init.d/cron restart >"/dev/null" 2>&1
 	fi
 
-	# LuCI app auto-update. Separate from the subscription job above: different thing, and
-	# people reasonably want one without the other. Runs limcore-update --if-newer, which
-	# compares the installed release against GitHub and only then installs — unlike the
-	# button on the status page, which reinstalls unconditionally because that is also how
-	# a broken install gets repaired. Day-of-month stepping (*/N) is how cron expresses
-	# "every N days" — on a 31-day month the step restarts, which is close enough here and
-	# avoids inventing a state file to track the last run.
-	local app_auto_update app_update_days app_update_hour
-	config_get_bool app_auto_update "config" "app_auto_update" "0"
-	if [ "$app_auto_update" = "1" ]; then
-		config_get app_update_days "config" "app_auto_update_days" "3"
-		config_get app_update_hour "config" "app_auto_update_hour" "4"
-		sed -i "/#${CONF}_appupdate/d" "/etc/crontabs/root" 2>"/dev/null"
-		echo -e "0 $app_update_hour */$app_update_days * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #${CONF}_appupdate" >> "/etc/crontabs/root"
-		/etc/init.d/cron restart >"/dev/null" 2>&1
-	fi
-
 	# Anonymous usage ping: always scheduled hourly, sends once a day itself.
 	# Spread the minute so routers do not all call at :00.
 	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
@@ -407,7 +412,7 @@ start_service() {
 stop_service() {
 	rm -f "$RUN_DIR/infra.state"
 	sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
-	sed -i "/#${CONF}_appupdate/d" "/etc/crontabs/root" 2>"/dev/null"
+	# Application updates continue even while the VPN service is stopped.
 	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
 	/etc/init.d/cron restart >"/dev/null" 2>&1
 

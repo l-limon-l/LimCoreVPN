@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import kotlinx.coroutines.CoroutineScope
@@ -52,8 +53,6 @@ data class UpdateApk(val file: String, val size: Long = 0, val sha256: String)
 
 sealed interface UpdateState {
     data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
     data class Downloading(val manifest: UpdateManifest, val apk: UpdateApk, val progress: Float) : UpdateState
     data class Installing(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
     data class Failed(val message: String, val manifest: UpdateManifest? = null, val apk: UpdateApk? = null) : UpdateState
@@ -65,7 +64,7 @@ sealed interface UpdateState {
  * installer (which also checks that it's signed with the same key).
  *
  * As on Windows a new version installs by itself: found on start, every hour while the app is
- * open or by hand, it is downloaded at once and the system only asks to confirm the install.
+ * open, it is downloaded at once and the system only asks to confirm the install.
  * A running connection comes back after the update ([com.limcore.vpn.vpn.BootReceiver]).
  */
 class AppUpdater(private val context: Context, private val settings: AppSettings) {
@@ -76,7 +75,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     private val _hidden = MutableStateFlow(false)
 
-    /** The user hid the download dialog (a slow connection); the download goes on and About shows it. */
+    /** Hiding download progress does not interrupt the download or the system installer. */
     val hidden: StateFlow<Boolean> = _hidden.asStateFlow()
 
     /** A version whose install failed or was cancelled: not retried on its own until the app restarts. */
@@ -93,28 +92,26 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     /** Every time the app comes to the screen and every hour while it's open, quietly. */
     fun checkOnOpen() {
         if (_state.value != UpdateState.Idle) return
-        if (!settings.updateCheck.value) return
-        check(manual = false)
+        check()
     }
 
-    /** A [manual] check reports "up to date" and errors, and retries a version that failed. A newer version installs at once. */
-    fun check(manual: Boolean) {
+    /** Quiet automatic check; a newer version installs at once. */
+    private fun check() {
         if (job?.isActive == true) return
         job = scope.launch {
-            if (manual) _state.value = UpdateState.Checking
             try {
                 val manifest = fetchManifest()
                 val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
                 val newer = manifest.versionCode > BuildConfig.VERSION_CODE && apk != null
                 when {
-                    newer && (manual || manifest.versionCode != postponed) -> downloadAndInstall(manifest, apk)
-                    manual -> _state.value = UpdateState.UpToDate
+                    newer && manifest.versionCode != postponed -> downloadAndInstall(manifest, apk)
                     else -> _state.value = UpdateState.Idle
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = if (manual) UpdateState.Failed(e.message ?: e.toString()) else UpdateState.Idle
+                AppLog.e("update check", e)
+                _state.value = UpdateState.Idle
             }
         }
     }
@@ -132,10 +129,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         if (_state.value is UpdateState.Downloading) _hidden.value = true
     }
 
-    fun show() {
-        _hidden.value = false
-    }
-
     /** Retries a failed or cancelled install. */
     fun install(manifest: UpdateManifest, apk: UpdateApk) {
         if (job?.isActive == true) return
@@ -147,6 +140,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             _hidden.value = false
             _state.value = UpdateState.Downloading(manifest, apk, 0f)
             val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
+            _hidden.value = false
             _state.value = UpdateState.Installing(manifest, apk)
             // The update kills the running connection with the app; it reconnects once installed.
             settings.reconnectAfterUpdate.set(VpnController.status.value.state != VpnState.DISCONNECTED)
@@ -154,6 +148,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            _hidden.value = false
             _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
         }
     }
@@ -339,7 +334,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     companion object {
         const val REPOSITORY = "l-limon-l/LimCore-Android"
-        const val PAGE = "https://github.com/$REPOSITORY"
         private const val MANIFEST = "update.json"
         private val BASES = listOf(
             "https://raw.githubusercontent.com/$REPOSITORY/main/",
