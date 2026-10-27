@@ -1,3 +1,4 @@
-- Ping result: a new "As the provider sets" option (the default) shows each subscription's delays the way its provider asks. Your own "Time" or "Icon" applies to every subscription and isn't reset by updates. Change it in "Settings → Ping".
-- An unreachable server is marked "Timeout".
+- Ping result: a new "As the provider sets" option, the default — each subscription shows delays the way its provider asks: as a number or a coloured dot. Want the same everywhere? Pick "Time" or "Icon" in "Settings → Ping → Ping result": your choice applies to every subscription and isn't reset by subscription updates.
+- For providers: set how ping looks for your subscription with the response header ping-result: icon (coloured dot) or ping-result: time (number in ms). The user's choice in Settings wins over the header.
+- An unreachable server is now marked "Timeout".
 - Fixed: servers and subscriptions with the allowInsecure parameter didn't connect at all.
