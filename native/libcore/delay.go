@@ -40,9 +40,14 @@ func refused(err error) bool {
 // MeasureDelay runs a temporary Xray instance from configJSON (which must not contain
 // a tun inbound) and times HTTP requests (method GET or HEAD) to testURL through it,
 // in milliseconds. Requests are routed as if they came from the tun inbound, so the
-// config's rules apply exactly as they would while connected. timeoutMs bounds each
-// request; mode is one of the DelayMode constants.
+// config's rules apply exactly as they would while connected. timeoutMs is one shared
+// budget for the entire probe, including warm-up and fallback requests.
 func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method string, mode int32) (int64, error) {
+	if timeoutMs <= 0 {
+		return -1, errors.New("delay timeout must be positive")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
 	cfg, err := loadXrayConfig(configJSON)
 	if err != nil {
 		return -1, err
@@ -55,9 +60,15 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 		_ = inst.Close()
 		return -1, err
 	}
-	defer inst.Close()
+	defer func() {
+		// Stop outbound retries before waiting for the temporary core to close.
+		cancel()
+		_ = inst.Close()
+	}()
 
-	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
+	// net/http detaches its dial context from request cancellation for connection reuse.
+	// Tie Xray's dispatch to the shared probe deadline, including keep-alive requests.
+	dispatchCtx := session.ContextWithInbound(ctx, &session.Inbound{Tag: TunInboundTag})
 	transport := &http.Transport{
 		DisableKeepAlives: mode != DelayModeKeepAlive,
 		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
@@ -69,7 +80,7 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 		},
 	}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}
+	client := &http.Client{Transport: transport}
 
 	if method != http.MethodHead {
 		method = http.MethodGet
@@ -81,11 +92,11 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 	best := int64(-1)
 	for i := 0; i < attempts; i++ {
 		start := time.Now()
-		err := request(client, method, testURL)
+		err := request(ctx, client, method, testURL)
 		if err != nil && i == 0 && testURL != fallbackProbeURL && refused(err) {
 			testURL = fallbackProbeURL
 			start = time.Now()
-			err = request(client, method, testURL)
+			err = request(ctx, client, method, testURL)
 		}
 		if err != nil {
 			if best < 0 {
@@ -101,8 +112,8 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 	return best, nil
 }
 
-func request(client *http.Client, method, url string) error {
-	req, err := http.NewRequest(method, url, nil)
+func request(ctx context.Context, client *http.Client, method, url string) error {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return err
 	}
@@ -110,6 +121,10 @@ func request(client *http.Client, method, url string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.Body.Close()
+	_, readErr := io.Copy(io.Discard, resp.Body)
+	closeErr := resp.Body.Close()
+	if readErr != nil {
+		return readErr
+	}
+	return closeErr
 }

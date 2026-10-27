@@ -288,7 +288,7 @@ void CoreClient::delay(const QString &config, const QString &url, int timeoutMs,
         {QStringLiteral("httpMethod"), httpMethod},
         {QStringLiteral("mode"), mode},
     };
-    call(QStringLiteral("delay"), params, timeoutMs * 2 + 10'000, [done](const QJsonObject &result, const QString &error) {
+    call(QStringLiteral("delay"), params, timeoutMs + 5'000, [done](const QJsonObject &result, const QString &error) {
         done(error.isEmpty() ? result.value(QStringLiteral("ms")).toInteger(-1) : -1, error);
     });
 }

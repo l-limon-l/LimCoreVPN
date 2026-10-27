@@ -61,14 +61,14 @@ object Pinger {
     }
 
     /**
-     * Runs one test on the pool and gives up waiting after twice the request timeout
+     * Runs one test on the pool and gives up waiting after the probe timeout
      * (plus start-up slack), so a stuck native call can never leave a spinner forever.
      * The deadline counts from when the test gets a thread: when a whole subscription is
      * tested at once, the ones still queued behind slow servers used to time out unrun.
      */
     private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?): Long {
         val label = if (member == null) profile.name else "${profile.name} / $member"
-        val deadline = context.app.settings.pingTimeoutSeconds.value * 2_000L + 5_000L
+        val deadline = context.app.settings.pingTimeoutSeconds.value * 1_000L + 5_000L
         permits.acquire()
         // Released when the native call returns, not when the caller stops waiting, so a
         // stuck call keeps its thread counted.
