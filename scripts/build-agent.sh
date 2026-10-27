@@ -43,12 +43,13 @@ case "${1:-android}" in
         ;;
     openwrt)
         umask 077
-        mkdir -p "$LIMCORE_STATE/private"
-        export APK_SIGN_KEY="$LIMCORE_STATE/private/LimCoreWRT"
+        SIGNING_TMP=$(mktemp -d)
+        trap 'rm -rf "$SIGNING_TMP"' EXIT
+        export APK_SIGN_KEY="$SIGNING_TMP/LimCoreWRT"
         install -m600 signing/LimCoreWRT.key "$APK_SIGN_KEY"
-        openssl pkey -in "$APK_SIGN_KEY" -pubout -outform DER -out "$LIMCORE_STATE/private/actual.der" 2>/dev/null
-        openssl pkey -pubin -in signing/LimCoreWRT.pub -outform DER -out "$LIMCORE_STATE/private/expected.der" 2>/dev/null
-        cmp "$LIMCORE_STATE/private/expected.der" "$LIMCORE_STATE/private/actual.der"
+        openssl pkey -in "$APK_SIGN_KEY" -pubout -outform DER -out "$SIGNING_TMP/actual.der" 2>/dev/null
+        openssl pkey -pubin -in signing/LimCoreWRT.pub -outform DER -out "$SIGNING_TMP/expected.der" 2>/dev/null
+        cmp "$SIGNING_TMP/expected.der" "$SIGNING_TMP/actual.der"
         openssl pkey -in "$APK_SIGN_KEY" -pubout -out openwrt/build/LimCoreWRT.pub 2>/dev/null
         (cd openwrt/build && fakeroot bash build-ipk.sh apk release && fakeroot bash build-ipk.sh ipk release && fakeroot bash build-ipk.sh ipk release legacy)
         ;;

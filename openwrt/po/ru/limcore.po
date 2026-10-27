@@ -5299,3 +5299,108 @@ msgstr "Статистика, которая помогает улучшать L
 
 msgid "Always enabled"
 msgstr "Всегда включена"
+
+msgid "Made by"
+msgstr "Автор"
+
+msgid "Project website"
+msgstr "Сайт проекта"
+
+msgid "Edit node"
+msgstr "Редактировать узел"
+
+msgid "Export node"
+msgstr "Экспорт узла"
+
+msgid "Link / QR"
+msgstr "Ссылка / QR"
+
+msgid "Imported: %s. Already present: %s. Invalid or unsupported: %s."
+msgstr "Импортировано: %s. Уже есть: %s. Некорректных или неподдерживаемых: %s."
+
+msgid "Could not import lines: %s. Check the link format and protocol support."
+msgstr "Не удалось импортировать строки: %s. Проверьте формат ссылок и поддержку протокола."
+
+msgid "Could not save imported nodes. No successful import was confirmed."
+msgstr "Не удалось сохранить импортированные узлы. Успешный импорт не подтверждён."
+
+msgid "This node has no exportable connection."
+msgstr "У этого узла нет подключения для экспорта."
+
+msgid "The node has no authentication data."
+msgstr "В узле не заданы данные авторизации."
+
+msgid "This transport cannot be represented by a standard share link."
+msgstr "Этот транспорт нельзя передать стандартной ссылкой."
+
+msgid "This node type has no supported share-link format."
+msgstr "Для этого типа узла не поддерживается формат ссылки."
+
+msgid "Invalid multiline connection value."
+msgstr "Недопустимый перенос строки в параметре подключения."
+
+msgid "Node QR code"
+msgstr "QR-код узла"
+
+msgid "Share link"
+msgstr "Ссылка подключения"
+
+msgid "The link is too long for a QR code. Copy or download it instead."
+msgstr "Ссылка слишком длинная для QR-кода. Скопируйте или скачайте её."
+
+msgid "The link and QR code contain the connection credentials. Folder and routing settings are not included."
+msgstr "Ссылка и QR-код содержат сохранённые данные подключения. Папка и настройки маршрутизации не передаются."
+
+msgid "Copy link"
+msgstr "Скопировать ссылку"
+
+msgid "Download link"
+msgstr "Скачать ссылку"
+
+msgid "Copy configuration"
+msgstr "Скопировать конфигурацию"
+
+msgid "Download configuration"
+msgstr "Скачать конфигурацию"
+
+msgid "VPN node"
+msgstr "Узел VPN"
+
+msgid "Main VPN node"
+msgstr "Основной узел VPN"
+
+msgid "Use the main VPN node"
+msgstr "Использовать основной узел VPN"
+
+msgid "Missing node (traffic blocked)"
+msgstr "Узел удалён (трафик блокируется)"
+
+msgid "VPN node for device"
+msgstr "Узел VPN для устройства"
+
+msgid "Choose a VPN node for this device. The choice follows its MAC address when its IP changes. Global port and DNS settings still apply."
+msgstr "Выберите узел VPN для устройства. Выбор привязан к MAC-адресу и сохраняется при смене IP. Общие настройки портов и DNS продолжают действовать."
+
+msgid "Could not save the device route."
+msgstr "Не удалось сохранить маршрут устройства."
+
+msgid "Device route saved. It will apply when LimCore starts."
+msgstr "Маршрут устройства сохранён. Он начнёт действовать при запуске LimCore."
+
+msgid "Could not load VPN nodes."
+msgstr "Не удалось загрузить узлы VPN."
+
+msgid "Invalid device MAC address."
+msgstr "Некорректный MAC-адрес устройства."
+
+msgid "The selected node is no longer available."
+msgstr "Выбранный узел больше недоступен."
+
+msgid "Could not apply the device route. Previous settings were restored."
+msgstr "Не удалось применить маршрут устройства. Предыдущие настройки восстановлены."
+
+msgid "Device node selection is not available with a custom JSON configuration."
+msgstr "Выбор узла устройства недоступен при использовании собственной JSON-конфигурации."
+
+msgid "Device node selection requires sing-box 1.14 or newer."
+msgstr "Для выбора узла устройства требуется sing-box 1.14 или новее."

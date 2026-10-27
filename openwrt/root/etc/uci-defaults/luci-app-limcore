@@ -1,5 +1,17 @@
 #!/bin/sh
 
+# Public LuCI files must be readable by uhttpd after either install or upgrade.
+# Include the top-level module: fixing just the two directories leaves HTTP 403.
+for asset in /www/luci-static/resources/limcore.js /www/luci-static/resources/limcore /www/luci-static/resources/view/limcore; do
+	[ -e "$asset" ] || continue
+	if [ -d "$asset" ]; then
+		find "$asset" -type d -exec chmod 0755 {} \;
+		find "$asset" -type f -exec chmod 0644 {} \;
+	else
+		chmod 0644 "$asset"
+	fi
+done
+
 [ -f "/www/luci-static/resources/icons/loading.gif" ] && \
 	sed -i "s,/loading.svg,/loading.gif,g" "/www/luci-static/resources/view/limcore/status.js"
 

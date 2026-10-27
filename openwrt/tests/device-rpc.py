@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Exercise the actual device-route RPC and pruning helpers without touching a router."""
+import argparse,pathlib,re,subprocess,tempfile
+p=argparse.ArgumentParser();p.add_argument('--ucode',default='ucode');p.add_argument('--emit');args=p.parse_args()
+s=(pathlib.Path(__file__).resolve().parents[1]/'root/usr/share/rpcd/ucode/luci.limcore').read_text()
+functions=[]
+for name in ['np_normalise_mac','np_valid_mac','np_prune','np_find_section','np_core_supports_mac']:
+ m=re.search(r'^function '+name+r'\b[\s\S]*?^}',s,re.M);assert m,name;functions.append(m.group())
+a=s.index('\n\tset_device_node: {');b=s.index('\n\tset_paused:',a)
+body=s[a:b];start=body.index('call: function(req) {')+len('call: ');end=body.rfind('\n\t\t}')+len('\n\t\t}')
+function='const setDeviceNode = '+body[start:end]+';'
+prefix="""'use strict';
+const NP_CONFIG = 'limcore';
+let core_version = '1.14.3';
+function get_active_core() { return { path: '/test/sing-box' }; }
+function shellquote(text) { return text; }
+function popen() { return { read: function() { return 'sing-box version ' + core_version; }, close: function() {} }; }
+let data = { server1: { '.type': 'node', type: 'vless' }, server2: { '.type': 'node', type: 'vless' } };
+let number = 0, reloads = 0, running = true, fail_next_reload = false;
+const fake = {
+ load: function() {}, commit: function() {},
+ get: function(c,s,k) { return k == null ? data[s]?.['.type'] : data[s]?.[k]; },
+ set: function(c,s,k,v) { data[s][k] = v; },
+ add: function(c,t) { const s = 'device' + (++number); data[s] = { '.name': s, '.type': t }; return s; },
+ delete: function(c,s,k) { if (k == null) delete data[s]; else delete data[s][k]; },
+ foreach: function(c,t,fn) { for (let s in keys(data)) if (data[s]['.type'] == t) fn(data[s]); }
+};
+function cursor() { return fake; }
+function system(command) {
+ if (index(command, ' running ') >= 0) return running ? 0 : 1;
+ reloads++;
+ if (fail_next_reload) { fail_next_reload = false; return 1; }
+ return 0;
+}
+function check(ok, why) { if (!ok) die(why + '\\n'); }
+"""
+prefix += re.search(r'^const NP_MAC_RE\s*=.*;', s, re.M).group() + '\n'
+checks="""
+check(!setDeviceNode({ args: { mac: 'bad', node: 'server1' } }).success, 'invalid MAC accepted');
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'server1;command' } }).success, 'invalid target accepted');
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'missing' } }).success, 'missing target accepted');
+core_version = '1.13.0';
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'server1' } }).success, 'unsupported core accepted');
+core_version = '1.14.3';
+check(number == 0 && reloads == 0, 'validation had side effects');
+const first = setDeviceNode({ args: { mac: 'AA:BB:CC:DD:EE:01', node: 'server1' } });
+check(first.success && first.applied && reloads == 1, 'route not applied');
+check(data.device1.vpn_node == 'server1' && data.device1.mac == 'aa:bb:cc:dd:ee:01', 'device route not saved');
+np_prune(fake, 'device1'); check(data.device1 != null, 'route-only device was pruned');
+fail_next_reload = true;
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'server2' } }).success, 'failed reload reported success');
+check(data.device1.vpn_node == 'server1', 'failed apply did not restore previous choice');
+check(reloads == 3, 'rollback did not reload previous configuration');
+running = false;
+const saved = setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'server2' } });
+check(saved.success && !saved.applied && reloads == 3, 'saving started a stopped VPN');
+check(setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: '' } }).success, 'inherit selection failed');
+check(data.device1 == null, 'cleared route-only device not pruned');
+print('PASS: device RPC validation, persistence, rollback, stopped-service behavior and pruning');
+"""
+with tempfile.TemporaryDirectory(prefix='limcore-device-rpc-') as root:
+ f=pathlib.Path(root)/'test.uc';f.write_text(prefix+'\n'.join(functions)+function+checks)
+ if args.emit:
+  pathlib.Path(args.emit).write_text(f.read_text(),encoding='utf-8')
+ else:
+  subprocess.run([args.ucode,str(f)],check=True)

@@ -15,6 +15,7 @@
 
 'require limcore';
 'require limcore.node-selection as nodeSelection';
+'require limcore.node-share as nodeShare';
 'require tools.widgets as widgets';
 
 const CORE_MGMT = '/usr/share/limcore/scripts/core_mgmt.uc';
@@ -1035,14 +1036,15 @@ function parseShareLink(uri, features) {
 			/* https://github.com/XTLS/Xray-core/discussions/716 */
 			url = new URL('http://' + uri[1]);
 			params = url.searchParams;
+			const vlessType = params.get('type') || 'tcp';
 
 			/* Unsupported protocol */
-			if (params.get('type') === 'kcp')
+			if (vlessType === 'kcp')
 				return null;
-			else if (params.get('type') === 'quic' && ((params.get('quicSecurity') && params.get('quicSecurity') !== 'none') || !features.with_quic))
+			else if (vlessType === 'quic' && ((params.get('quicSecurity') && params.get('quicSecurity') !== 'none') || !features.with_quic))
 				return null;
-			/* Check if uuid and type exist */
-			if (!url.username || !params.get('type'))
+			/* Other clients commonly omit the default TCP transport. */
+			if (!url.username)
 				return null;
 
 			config = {
@@ -1051,7 +1053,7 @@ function parseShareLink(uri, features) {
 				address: url.hostname,
 				port: url.port || '80',
 				uuid: url.username,
-				transport: params.get('type') !== 'tcp' ? params.get('type') : null,
+				transport: vlessType !== 'tcp' ? vlessType : null,
 				tls: ['tls', 'xtls', 'reality'].includes(params.get('security')) ? '1' : '0',
 				tls_sni: params.get('sni'),
 				tls_alpn: params.get('alpn') ? decodeURIComponent(params.get('alpn')).split(',') : null,
@@ -1059,9 +1061,10 @@ function parseShareLink(uri, features) {
 				tls_reality_public_key: params.get('pbk') ? decodeURIComponent(params.get('pbk')) : null,
 				tls_reality_short_id: params.get('sid'),
 				tls_utls: features.with_utls ? params.get('fp') : null,
-				vless_flow: ['tls', 'reality'].includes(params.get('security')) ? params.get('flow') : null
+				vless_flow: ['tls', 'reality'].includes(params.get('security')) ? params.get('flow') : null,
+				vless_encryption: params.get('encryption') && params.get('encryption') !== 'none' ? params.get('encryption') : null
 			};
-			switch (params.get('type')) {
+			switch (vlessType) {
 			case 'grpc':
 				config.grpc_servicename = params.get('serviceName');
 				break;
@@ -1266,6 +1269,61 @@ function parseShareLink(uri, features) {
 	}
 
 	return config;
+}
+
+/* Share-link batches keep distinct configurations even when labels or folders repeat. */
+function importedNodeValue(value) {
+	if (Array.isArray(value)) return value.map(importedNodeValue);
+	if (value && typeof value === 'object')
+		return Object.keys(value).sort().map(k => [k, importedNodeValue(value[k])]);
+	// UCI reloads scalar options as strings, including numeric ports from JSON links.
+	return value == null ? value : String(value);
+}
+
+function importedNodeKey(config) {
+	const omit = ['grouphash', 'bind_interface'];
+	return limcore.calcStringMD5(JSON.stringify(Object.keys(config)
+		.filter(k => !k.startsWith('.') && !omit.includes(k) && config[k] != null && config[k] !== '')
+		.sort().map(k => [k, importedNodeValue(config[k])])));
+}
+
+function parseImportedLinks(text, features) {
+	const seen = new Set(), duplicateLines = [], invalidLines = [];
+	const entries = text.split(/\r?\n/).map((line, i) => ({ line: line.trim(), number: i + 1 }))
+		.filter(entry => entry.line);
+	return Promise.all(entries.map(async entry => {
+		if (seen.has(entry.line)) { duplicateLines.push(entry.number); return null; }
+		seen.add(entry.line);
+		try {
+			const config = entry.line.startsWith('vpn://')
+				? await parseVpnLink(entry.line) : parseShareLink(entry.line, features);
+			if (config && config.type && config.address && config.port) return config;
+		} catch (_) { /* One malformed line must not abort the rest of the batch. */ }
+		invalidLines.push(entry.number);
+		return null;
+	})).then(configs => ({ configs: configs.filter(Boolean), duplicateLines, invalidLines }));
+}
+
+function storeImportedNodes(configs, configName, folder, allowInsecure, packetEncoding) {
+	const existing = new Set(uci.sections(configName, 'node')
+		.filter(n => !n.grouphash).map(importedNodeKey));
+	let added = 0, duplicates = 0;
+	configs.forEach(source => {
+		const config = Object.assign({}, source);
+		if (config.tls === '1' && allowInsecure === '1') config.tls_insecure = '1';
+		if (['vless', 'vmess'].includes(config.type)) config.packet_encoding = packetEncoding;
+		if (folder) config.folder = folder;
+		const key = importedNodeKey(config);
+		if (existing.has(key)) { duplicates++; return; }
+		let sid = key, attempt = 0;
+		// Never overwrite a subscription node or a different existing configuration.
+		while (uci.get(configName, sid)) sid = limcore.calcStringMD5(key + '|' + (++attempt));
+		sid = uci.add(configName, 'node', sid);
+		Object.keys(config).forEach(k => { if (config[k] != null) uci.set(configName, sid, k, config[k]); });
+		existing.add(key);
+		added++;
+	});
+	return { added, duplicates };
 }
 
 const callNodesProbeStart = rpc.declare({
@@ -2972,7 +3030,9 @@ const NodesView = view.extend({
 		 * removed one stays reachable here instead of vanishing from every page. */
 		const liveSubs = (uci.get(data[0], 'subscription', 'subscription_url') || [])
 			.map((u) => limcore.calcStringMD5(u.replace(/#.*$/, '')));
+		const requestedEdit = new URLSearchParams(window.location.search).get('edit');
 		const ownNode = (section_id) => !liveSubs.includes(uci.get(data[0], section_id, 'grouphash'));
+		if (requestedEdit && ownNode(requestedEdit)) ownFolder = nodeFolder(requestedEdit);
 		const shownOwn = (sid) => ownNode(sid) && (ownFolder == null || nodeFolder(sid) === ownFolder);
 		addFolderBar(s, 'node', ownNode, () => selection.refresh());
 		addSweepButton(s, 'node', 'own', shownOwn);
@@ -2981,6 +3041,10 @@ const NodesView = view.extend({
 		ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
 		ss.addremove = true;
 		ss.filter = ownNode;
+		const ownNodeSection = ss;
+		o = ss.option(form.Button, '_share_node', _('Export node'));
+		o.modalonly = false; o.editable = true; o.inputtitle = _('Link / QR');
+		o.onclick = (_ev, sid) => nodeShare.show(sid);
 		const selection = nodeSelection.create({
 			map: m, visible: shownOwn, folder: () => ownFolder,
 			folders: () => ownFolders(ownNode), delay: runNodeSweep, speed: runSpeedtestSweep
@@ -3037,58 +3101,23 @@ const NodesView = view.extend({
 					E('button', {
 						class: 'btn cbi-button-action',
 						click: ui.createHandlerFn(this, function() {
-							let input_links = textarea.getValue().trim().split('\n')
-								.map(l => l.trim()).filter(Boolean);
-							if (!input_links.length)
-								return ui.hideModal();
-
-							/* Remove duplicates */
-							input_links = [...new Set(input_links)];
-
-							let allow_insecure = uci.get(data[0], 'subscription', 'allow_insecure');
-							let packet_encoding = uci.get(data[0], 'subscription', 'packet_encoding');
-							const total = input_links.length;
-
-							const vpnLinks = input_links.filter(l => l.startsWith('vpn://'));
-							const uriLinks = input_links.filter(l => !l.startsWith('vpn://'));
-
-							return Promise.all(vpnLinks.map(l => parseVpnLink(l).catch(() => null)))
-								.then(vpnConfigs => {
-									const configs = [
-										...vpnConfigs.filter(Boolean),
-										...uriLinks.map(l => parseShareLink(l, features)).filter(Boolean)
-									];
-
-									let imported_node = 0;
-									configs.forEach((config) => {
-										if (config.tls === '1' && allow_insecure === '1')
-											config.tls_insecure = '1';
-										if (['vless', 'vmess'].includes(config.type))
-											config.packet_encoding = packet_encoding;
-										const folder = folderEl.querySelector('input').value.trim();
-										if (folder)
-											config.folder = folder;
-
-										let nameHash = limcore.calcStringMD5(config.label);
-										let sid = uci.add(data[0], 'node', nameHash);
-										Object.keys(config).forEach((k) => {
-											uci.set(data[0], sid, k, config[k]);
-										});
-										imported_node++;
-									});
-
-									if (imported_node === 0)
-										ui.addNotification(null, E('p', _('No valid share link found.')));
-									else
-										ui.addNotification(null, E('p', _('Successfully imported %s nodes of total %s.').format(
-											imported_node, total)));
-
-									return uci.save()
-										.then(L.bind(this.map.load, this.map))
-										.then(L.bind(this.map.reset, this.map))
-										.then(L.ui.hideModal)
-										.catch(() => {});
-								});
+							return parseImportedLinks(textarea.getValue(), features).then(batch => {
+								if (!batch.configs.length && !batch.invalidLines.length) return ui.hideModal();
+								const result = storeImportedNodes(batch.configs, data[0],
+									folderEl.querySelector('input').value.trim(),
+									uci.get(data[0], 'subscription', 'allow_insecure'),
+									uci.get(data[0], 'subscription', 'packet_encoding'));
+								const notify = () => {
+									ui.addNotification(null, E('p', _('Imported: %s. Already present: %s. Invalid or unsupported: %s.').format(
+										result.added, result.duplicates + batch.duplicateLines.length, batch.invalidLines.length)), 'info');
+									if (batch.invalidLines.length)
+										ui.addNotification(null, E('p', _('Could not import lines: %s. Check the link format and protocol support.').format(
+											batch.invalidLines.sort((a, b) => a - b).join(', '))));
+								};
+								if (!result.added) return notify();
+								return uci.save().then(L.bind(this.map.load, this.map))
+									.then(L.bind(this.map.reset, this.map)).then(() => { ui.hideModal(); notify(); });
+							}).catch(() => ui.addNotification(null, E('p', _('Could not save imported nodes. No successful import was confirmed.'))));
 						})
 					}, [ _('Import') ])
 				])
@@ -4245,7 +4274,14 @@ const NodesView = view.extend({
 
 		const onPage = (this.page === 'dpi') ? DPI_TABS
 			: s.tab_names.filter((t) => !DPI_TABS.includes(t));
-		return limcore.renderPage(m, s, onPage);
+		const rendered = limcore.renderPage(m, s, onPage);
+		if (this.page === 'node' && requestedEdit && /^[A-Za-z0-9_]+$/.test(requestedEdit) &&
+			uci.get(data[0], requestedEdit) === 'node' && ownNode(requestedEdit))
+			return Promise.resolve(rendered).then(el => {
+				window.setTimeout(() => ownNodeSection.renderMoreOptionsModal(requestedEdit), 0);
+				return el;
+			});
+		return rendered;
 	}
 });
 

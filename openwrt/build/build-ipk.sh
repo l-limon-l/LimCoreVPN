@@ -6,6 +6,9 @@
 set -o errexit
 set -o pipefail
 
+# Signing setup uses umask 077; public package files must not inherit it.
+umask 022
+
 PKG_MGR="${1:-apk}"
 RELEASE_TYPE="${2:-snapshot}"
 LEGACY="${3:-}"
@@ -17,7 +20,7 @@ BASE_DIR="$(cd "$(dirname $0)"; pwd)"
 PKG_DIR="$BASE_DIR/.."
 
 function get_mk_value() {
-	awk -F "$1:=" '{print $2}' "$PKG_DIR/Makefile" | xargs
+	awk -F "$1:=" '{print $2}' "$PKG_DIR/Makefile" | tr -d '\r' | xargs
 }
 
 PKG_NAME="$(get_mk_value "PKG_NAME")"
@@ -47,6 +50,7 @@ cat > "$TEMP_PKG_DIR/lib/upgrade/keep.d/$PKG_NAME" <<-EOF
 EOF
 
 po2lmo "$PKG_DIR/po/zh_Hans/limcore.po" "$TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.zh-cn.lmo"
+bash "$BASE_DIR/normalize-package-modes.sh" "$TEMP_PKG_DIR"
 
 if [ "$PKG_MGR" == "apk" ]; then
 	find "$TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$TEMP_PKG_DIR/lib/apk/packages/$PKG_NAME.list"
@@ -257,6 +261,7 @@ else
 fi
 
 po2lmo "$PKG_DIR/po/ru/limcore.po" "$I18N_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.ru.lmo"
+bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_TEMP_PKG_DIR"
 
 if [ "$PKG_MGR" == "apk" ]; then
 	find "$I18N_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_TEMP_PKG_DIR/lib/apk/packages/$I18N_PKG_NAME.list"
@@ -316,6 +321,7 @@ else
 fi
 
 po2lmo "$PKG_DIR/po/zh_Hans/limcore.po" "$I18N_ZH_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.zh-cn.lmo"
+bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_ZH_TEMP_PKG_DIR"
 
 if [ "$PKG_MGR" == "apk" ]; then
 	find "$I18N_ZH_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_ZH_TEMP_PKG_DIR/lib/apk/packages/$I18N_ZH_PKG_NAME.list"
@@ -377,6 +383,7 @@ else
 fi
 
 po2lmo "$PKG_DIR/po/fa_IR/limcore.po" "$I18N_FA_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.fa.lmo"
+bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_FA_TEMP_PKG_DIR"
 
 if [ "$PKG_MGR" == "apk" ]; then
 	find "$I18N_FA_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_FA_TEMP_PKG_DIR/lib/apk/packages/$I18N_FA_PKG_NAME.list"

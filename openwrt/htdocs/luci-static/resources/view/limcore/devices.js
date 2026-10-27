@@ -15,6 +15,7 @@
 'require ui';
 'require poll';
 'require dom';
+'require uci';
 
 var callDevices = rpc.declare({
 	object: 'luci.limcore',
@@ -34,6 +35,10 @@ var callSetInfo = rpc.declare({
 	method: 'set_info',
 	params: [ 'mac', 'label', 'note' ],
 	expect: { }
+});
+
+var callSetDeviceNode = rpc.declare({
+	object: 'luci.limcore', method: 'set_device_node', params: [ 'mac', 'node' ], expect: { }
 });
 
 var callResumeAll = rpc.declare({
@@ -61,7 +66,7 @@ return view.extend({
 	busy: false,
 
 	load: function() {
-		return callDevices();
+		return Promise.all([ callDevices(), uci.load('limcore') ]).then(result => result[0]);
 	},
 
 	renderHeader: function() {
@@ -117,10 +122,13 @@ return view.extend({
 					E('div', { 'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, title),
 					E('small', { 'style': 'opacity:.6' }, secondary)
 				]),
-				E('div', {}, dev.ip || '-'),
+				E('div', {}, [ E('div', {}, dev.ip || '-'),
+					E('small', {}, dev.vpn_node ? 'VPN: ' + (uci.get('limcore', dev.vpn_node, 'label') || _('Missing node (traffic blocked)')) : _('Main VPN node')) ]),
 				E('div', {}, presence),
 				E('div', {}, access),
 				E('div', { 'style': 'text-align:right;white-space:nowrap' }, [
+					E('button', { 'class': 'cbi-button cbi-button-neutral',
+						'click': ui.createHandlerFn(this, 'handleVpnNode', dev) }, _('VPN node')), ' ',
 					E('button', {
 						'class': 'cbi-button cbi-button-neutral',
 						'click': ui.createHandlerFn(this, 'handleEdit', dev)
@@ -159,6 +167,40 @@ return view.extend({
 
 		var self = this;
 		return callDevices().then(function(devices) { self.redraw(devices); });
+	},
+
+	handleVpnNode: function(dev) {
+		var self = this;
+		return uci.load('limcore').then(function() {
+			var nodes = uci.sections('limcore', 'node');
+			var options = [ E('option', { value: '' }, _('Use the main VPN node')) ];
+			if (dev.vpn_node && !nodes.some(n => n['.name'] === dev.vpn_node))
+				options.push(E('option', { value: dev.vpn_node }, _('Missing node (traffic blocked)')));
+			nodes.forEach(function(n) {
+				options.push(E('option', { value: n['.name'] }, (n.label || n.address || n['.name']) +
+					(n.folder ? ' · ' + n.folder : '') + (n.address ? ' — ' + n.address + ':' + n.port : '')));
+			});
+			var select = E('select', { class: 'cbi-input-select', style: 'width:100%', 'aria-label': _('VPN node') }, options);
+			select.value = dev.vpn_node || '';
+			var close = function() { self.busy = false; ui.hideModal(); };
+			ui.showModal(_('VPN node for device'), [
+				E('p', {}, dev.display + ' · ' + dev.mac),
+				E('p', {}, _('Choose a VPN node for this device. The choice follows its MAC address when its IP changes. Global port and DNS settings still apply.')),
+				select,
+				E('div', { class: 'right', style: 'margin-top:1em' }, [
+					E('button', { class: 'btn', click: close }, _('Cancel')), ' ',
+					E('button', { class: 'btn cbi-button-action', click: ui.createHandlerFn(self, function() {
+						self.busy = true;
+						return callSetDeviceNode(dev.mac, select.value).then(function(result) {
+							if (!result.success) { self.busy = false; return ui.addNotification(null, E('p', _(result.error || 'Could not save the device route.'))); }
+							close();
+							if (!result.applied) ui.addNotification(null, E('p', _('Device route saved. It will apply when LimCore starts.')), 'info');
+							return self.refresh();
+						}).catch(function() { self.busy = false; ui.addNotification(null, E('p', _('Could not save the device route.'))); });
+					}) }, _('Save'))
+				])
+			]);
+		}).catch(function() { self.busy = false; ui.addNotification(null, E('p', _('Could not load VPN nodes.'))); });
 	},
 
 	handleEdit: function(dev) {

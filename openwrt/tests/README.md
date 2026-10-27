@@ -1,5 +1,30 @@
 # Node list browser checks
 
+Import, share-link/QR and package-mode regressions (from the repository root):
+
+```sh
+node --test openwrt/tests/node-import.test.cjs openwrt/tests/node-share.test.cjs openwrt/tests/dns-policy.test.cjs
+sh openwrt/tests/package-modes.sh
+python3 openwrt/tests/subscription-import.py
+python3 openwrt/tests/device-rpc.py
+ucode openwrt/tests/device-routes.uc
+```
+
+The Python tests execute extracted production functions in ucode with synthetic
+data and in-memory configuration mocks. They do not modify router configuration
+or invoke the live device-route RPC. Both support `--emit FILE` for running the
+generated fixture on OpenWrt; `--ucode PATH` selects the interpreter.
+The subscription test also accepts `--module-dir DIR` for locally built modules.
+
+The folder regression reproduces copying ten nodes to another folder, then two
+favourites to a third: the source retains ten, the copy ten, and favourites two.
+The package test executes both production installer repair blocks inside a fixture.
+
+`limcore/qrcode.js` vendors Nayuki's QR Code generator under its retained MIT
+license, compiled from the official TypeScript source:
+https://github.com/nayuki/QR-Code-generator/blob/master/typescript-javascript/qrcodegen.ts
+The LuCI module only adds `return qrcodegen;`. QR generation is entirely local.
+
 DNS policy checks (no browser required):
 
 ```sh

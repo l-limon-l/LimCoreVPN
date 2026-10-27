@@ -1,3 +1,7 @@
-- LimCore application updates are always enabled: checks run on service startup and hourly, including while the VPN is stopped.
-- Removed the manual application update panel, automatic-update switch and schedule controls. Previously disabled update settings are no longer used.
-- Subscription update settings and third-party core installation are unchanged.
+- Fixed HTTP 403 after installation and built-in updates: packages now carry correct file permissions and the installer repairs public web assets, including limcore.js. Updating repairs permissions left by the affected version without manual commands.
+- Importing the same links into another folder now creates independent copies instead of moving existing nodes. Reimporting into the same folder avoids duplicates.
+- Imports retain distinct nodes sharing a name and accept VLESS links with implicit TCP. Invalid lines are reported separately and save failures no longer appear successful.
+- Added editing of own nodes from the overview and local share-link/QR export for supported nodes; AmneziaWG exports a configuration.
+- Added VPN node selection per device MAC address (sing-box 1.14+, excluding custom JSON configuration). Global DNS and port settings still apply.
+- Added author, website, project GitHub and Telegram links to the overview.
+- Built-in updates of existing installations update the app while preserving the core, addons, routing mode and a stopped VPN service.

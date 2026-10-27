@@ -36,6 +36,10 @@ keystore.properties
 /openwrt/core/out/
 /openwrt/core/sing-box-extended/.fpm
 /openwrt/build/*.apk
+!/openwrt/build/
+/openwrt/build/*
+!/openwrt/build/build-ipk.sh
+!/openwrt/build/normalize-package-modes.sh
 /openwrt/build/*.ipk
 /openwrt/build/LimCoreWRT.pub
 

@@ -857,6 +857,7 @@ function parse_uri(uri) {
 			/* https://github.com/XTLS/Xray-core/discussions/716 */
 			url = parseURL('http://' + uri[1]) || {};
 			params = url.searchParams || {};
+			params.type ||= 'tcp';
 
 			/* Unsupported protocol */
 			if (params.type === 'kcp') {
@@ -1263,11 +1264,42 @@ function finish_node(config, groupHash) {
 	config.grouphash = groupHash;
 }
 
-/* Registered under every name its section can have (see the add pass), so the next run
- * recognises the section it wrote last time instead of deleting and re-adding it. */
+/* Names are labels, not identities: two distinct servers may have the same name. */
+function node_section_id(node) {
+	let fields = {};
+	for (let k in sort(keys(node)))
+		if (!(k in ['section', 'isExisting'])) fields[k] = node[k];
+	return md5(sprintf('%J', fields));
+}
+
 function cache_node(groupHash, config) {
-	node_cache[groupHash][md5(config.label)] = config;
-	node_cache[groupHash][md5(groupHash + config.label)] = config;
+	// Legacy aliases remain for installations created before connection-based IDs.
+	node_cache[groupHash][md5(config.label)] ??= config;
+	node_cache[groupHash][md5(groupHash + config.label)] ??= config;
+	node_cache[groupHash][node_section_id(config)] = config;
+}
+
+function queue_subscription_node(config, groupHash) {
+	let connection = {};
+	for (let k in sort(keys(config)))
+		if (k !== 'label') connection[k] = config[k];
+	const key = 'config:' + md5(sprintf('%J', connection));
+	if (node_cache[groupHash][key]) return false;
+	finish_node(config, groupHash);
+	push(node_result, [ config ]);
+	node_cache[groupHash][key] = config;
+	cache_node(groupHash, config);
+	return true;
+}
+
+function subscription_section_name(node) {
+	let name = md5(node.label);
+	if (!uci.get(uciconfig, name)) return name;
+	const identity = node_section_id(node);
+	name = identity;
+	let attempt = 0;
+	while (uci.get(uciconfig, name)) name = md5(identity + '|' + (++attempt));
+	return name;
 }
 
 /* A node that is a message rather than a server. A panel that will not serve this device -
@@ -1293,11 +1325,11 @@ function add_json_servers(confs, groupHash) {
 	for (let conf in confs) {
 		if (type(conf) !== 'object' || isEmpty(conf.remarks))
 			continue;
-		const name = trim(conf.remarks);
-		if (node_cache[groupHash][md5(name)]) {
-			log(sprintf('Skipping duplicate node: %s.', name));
-			continue;
-		}
+		const jsonKey = 'json:' + md5(sprintf('%J', conf));
+		if (node_cache[groupHash][jsonKey]) continue;
+		let name = trim(conf.remarks), suffix = 1;
+		// Group member references use labels, so make repeated JSON group names distinct.
+		while (node_cache[groupHash][md5(name)]) name = trim(conf.remarks) + ' · ' + (++suffix);
 
 		let parsed = [];
 		for (let ob in server_outbounds(conf)) {
@@ -1316,6 +1348,7 @@ function add_json_servers(confs, groupHash) {
 			finish_node(node, groupHash);
 			push(node_result, [ node ]);
 			cache_node(groupHash, node);
+			node_cache[groupHash][jsonKey] = node;
 			count++;
 			continue;
 		}
@@ -1324,6 +1357,7 @@ function add_json_servers(confs, groupHash) {
 		const group = { label: name, type: 'urltest', group_members: members, grouphash: groupHash };
 		push(node_result, [ group ]);
 		cache_node(groupHash, group);
+		node_cache[groupHash][jsonKey] = group;
 		for (let i = 0; i < length(parsed); i++) {
 			const m = parsed[i][1];
 			m.label = members[i];
@@ -1520,33 +1554,8 @@ function fetch_all() {
 				continue;
 			}
 
-			const label = config.label;
-			config.label = null;
-			const confHash = md5(sprintf('%J', config)),
-			      nameHash = md5(label);
-			config.label = label;
-
-			if (node_cache[groupHash][confHash] || node_cache[groupHash][nameHash])
-				log(sprintf('Skipping duplicate node: %s.', config.label));
-			else {
-				if (config.tls === '1' && allow_insecure === '1')
-					config.tls_insecure = '1';
-				if (config.type in ['vless', 'vmess'])
-					config.packet_encoding = packet_encoding;
-
-				config.grouphash = groupHash;
-				push(node_result, []);
-				push(node_result[length(node_result)-1], config);
-				node_cache[groupHash][confHash] = config;
-				node_cache[groupHash][nameHash] = config;
-				/* Nodes whose label collides with another subscription's live under a
-				 * name qualified by their group (see the add pass below). Register that
-				 * name too, so the next run recognises the section it wrote last time
-				 * instead of deleting and re-adding it every update. */
-				node_cache[groupHash][md5(groupHash + label)] = config;
-
-				count++;
-			}
+			if (queue_subscription_node(config, groupHash)) count++;
+			else log(sprintf('Skipping duplicate configuration: %s.', config.label));
 		}
 
 		if (count == 0 && length(placeholders[groupHash]))
@@ -1624,7 +1633,8 @@ function main() {
 		if (length(node_cache[cfg.grouphash]) === 0)
 			return null;
 
-		let cached = node_cache[cfg.grouphash]?.[cfg['.name']];
+		const sameServer = by_ident[cfg.grouphash]?.[node_ident(cfg)];
+		let cached = (sameServer && !sameServer.isExisting) ? sameServer : node_cache[cfg.grouphash]?.[cfg['.name']];
 		if (!cached || cached.isExisting) {
 			/* Not under its name any more: the same server under a new one, if it is one
 			 * no other section has already claimed. */
@@ -1669,17 +1679,7 @@ function main() {
 			if (node.isExisting)
 				return null;
 
-			/* The section is named after the label, which is only unique inside one
-			 * subscription. Two subscriptions offering a node of the same name - two
-			 * providers both calling their Dutch exit "Нидерланды" - wrote into the same
-			 * section: the second overwrote the first's address and keys, kept whatever
-			 * fields it had no value for, and the result was one node that belonged to
-			 * neither. Qualify the name with the group when the plain one is already
-			 * taken by someone else, so both nodes exist and each keeps its own fields. */
-			let nameHash = md5(node.label);
-			if (uci.get(uciconfig, nameHash) &&
-			    uci.get(uciconfig, nameHash, 'grouphash') !== node.grouphash)
-				nameHash = md5(node.grouphash + node.label);
+			const nameHash = subscription_section_name(node);
 
 			uci.set(uciconfig, nameHash, 'node');
 			map(keys(node), (v) => uci.set(uciconfig, nameHash, v, node[v]));

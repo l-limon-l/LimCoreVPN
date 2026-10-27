@@ -118,6 +118,13 @@ repo_dl update.json /tmp/limcore-update.json || die "Не удалось ска�
 APPVER=$(mf @.version)
 [ -n "$APPVER" ] || die "update.json не читается, прерываю."
 info "  версия LimCore: $APPVER"
+APP_UPGRADE_ONLY=0
+APP_WAS_RUNNING=0
+if [ "$AUTO" = 1 ] && [ -f /usr/bin/limcore-update ]; then
+	# The built-in updater updates the app, not unrelated cores, addons or routing presets.
+	APP_UPGRADE_ONLY=1
+	/etc/init.d/limcore running >/dev/null 2>&1 && APP_WAS_RUNNING=1
+fi
 pkg_dl "packages.$KIND" /tmp/app.$EXT || die "Не удалось скачать приложение (попробуйте GH_MIRROR=...)."
 if [ "$PM" = apk ]; then
 	# Без проверки подписи сознательно. Раньше установщик сам клал публичный ключ в
@@ -131,6 +138,17 @@ else
 	opkg update >/dev/null 2>&1; opkg install --force-downgrade /tmp/app.$EXT || die "opkg install завершился ошибкой."
 fi
 rm -f /tmp/app.$EXT
+# Also repair upgrades from packages that inherited the signing process's umask.
+# Only public LuCI assets are touched; configuration and credentials stay private.
+for asset in /www/luci-static/resources/limcore.js /www/luci-static/resources/limcore /www/luci-static/resources/view/limcore; do
+	[ -e "$asset" ] || continue
+	if [ -d "$asset" ]; then
+		find "$asset" -type d -exec chmod 0755 {} \; || die "Не удалось восстановить права каталога LuCI."
+		find "$asset" -type f -exec chmod 0644 {} \; || die "Не удалось восстановить права файлов LuCI."
+	else
+		chmod 0644 "$asset" || die "Не удалось восстановить права limcore.js."
+	fi
+done
 ok "  приложение установлено."
 
 # Русский язык интерфейса (по умолчанию — да)
@@ -171,6 +189,16 @@ case "$REPLY" in
 esac
 
 # Прописываем зеркало в бэкенд, чтобы делегированные загрузки тоже его использовали
+if [ "$APP_UPGRADE_ONLY" = 1 ]; then
+	/etc/init.d/rpcd restart >/dev/null 2>&1
+	if [ "$APP_WAS_RUNNING" = 1 ]; then
+		/etc/init.d/limcore reload >/dev/null 2>&1 || die "Приложение обновлено, но не удалось применить конфигурацию VPN."
+		/etc/init.d/limcore running >/dev/null 2>&1 || die "Приложение обновлено, но служба VPN не работает."
+	fi
+	ok "===== Приложение обновлено; ядро, дополнения и режим маршрутизации сохранены ====="
+	exit 0
+fi
+
 if [ -n "$GH_MIRROR" ]; then uci set limcore.config.github_mirror="$GH_MIRROR"; uci commit limcore; fi
 
 # Генерация постоянного HWID роутера на основе MAC-адреса

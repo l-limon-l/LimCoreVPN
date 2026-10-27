@@ -14,6 +14,7 @@
 'require view';
 
 'require limcore';
+'require limcore.node-share as nodeShare';
 
 /* The landing page: whether everything is working, and the few things done often enough
  * to deserve a switch here instead of a trip into the settings. It writes nothing of its
@@ -355,6 +356,17 @@ return view.extend({
 			tile.addEventListener('click', () => choose(tile, sid));
 			/* One node's delay or speed on its own, without choosing it: the click stops here. */
 			if (sid) {
+				const live = (uci.get('limcore', 'subscription', 'subscription_url') || [])
+					.map(url => limcore.calcStringMD5(url.replace(/#.*$/, '')));
+				if (!live.includes(uci.get('limcore', sid, 'grouphash')))
+					tile.querySelector('.top').appendChild(E('a', {
+						'class': 'lc-ov-mini', href: L.url('admin/services/limcore/node') + '?edit=' + encodeURIComponent(sid),
+						title: _('Edit node'), 'aria-label': _('Edit node'), click: ev => ev.stopPropagation()
+					}, '✎'));
+				tile.querySelector('.top').appendChild(E('button', {
+					'class': 'lc-ov-mini', title: _('Export node'), 'aria-label': _('Export node'),
+					click: ev => { ev.stopPropagation(); return nodeShare.show(sid); }
+				}, '↗'));
 				tile.querySelector('.top').appendChild(E('button', {
 					'class': 'lc-ov-mini',
 					'title': _('Check the delay of this node'),
@@ -865,6 +877,12 @@ return view.extend({
 		return E([
 			E('style', {}, css),
 			E('h2', {}, _('Overview')),
+			E('div', { 'class': 'lc-ov-sub', 'style': 'display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:1em' }, [
+				E('span', {}, [ _('Made by') + ' ', E('a', { href: 'https://github.com/l-limon-l', target: '_blank', rel: 'noopener noreferrer' }, 'l-limon-l') ]),
+				E('a', { href: 'https://limcore.org', target: '_blank', rel: 'noopener noreferrer' }, _('Project website')),
+				E('a', { href: 'https://github.com/l-limon-l/LimCore', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'),
+				E('a', { href: 'https://t.me/LimCoreVPN', target: '_blank', rel: 'noopener noreferrer' }, 'Telegram')
+			]),
 			E('div', { 'class': 'lc-ov-grid' }, [ statusCard, activeCard, modeCard ]),
 			nodesCard,
 			E('div', { 'class': 'lc-ov-grid', 'style': 'margin-top:1em' }, [ switchesCard, updatesCard ]),

@@ -403,6 +403,7 @@ export function parse_uri(uri, log) {
 			/* https://github.com/XTLS/Xray-core/discussions/716 */
 			url = parseURL('http://' + uri[1]) || {};
 			params = url.searchParams || {};
+			params.type ||= 'tcp';
 
 			/* Unsupported protocol */
 			if (params.type === 'kcp') {

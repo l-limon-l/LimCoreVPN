@@ -444,6 +444,7 @@ function np_read_config() {
 				section: d['.name'],
 				label: d.label,
 				note: d.note,
+				vpn_node: d.vpn_node,
 				paused: (d.paused === '1')
 			};
 	});
@@ -458,7 +459,7 @@ function np_prune(uci, section) {
 	const note = uci.get(NP_CONFIG, section, 'note');
 	const paused = uci.get(NP_CONFIG, section, 'paused');
 
-	if (!length(label ?? '') && !length(note ?? '') && paused !== '1')
+	if (!length(label ?? '') && !length(note ?? '') && paused !== '1' && !uci.get(NP_CONFIG, section, 'vpn_node'))
 		uci.delete(NP_CONFIG, section);
 }
 
@@ -473,6 +474,15 @@ function np_find_section(uci, mac) {
 
 function np_apply_ruleset() {
 	return system('/usr/bin/ucode ' + NP_APPLY + ' >/dev/null 2>&1');
+}
+
+function np_core_supports_mac() {
+	const core = get_active_core();
+	const fd = core ? popen(shellquote(core.path) + ' version 2>/dev/null') : null;
+	if (!fd) return false;
+	const out = fd.read('all'); fd.close();
+	const version = match(out, / version v?([0-9]+)\.([0-9]+)/);
+	return version && (int(version[1]) > 1 || (int(version[1]) === 1 && int(version[2]) >= 14));
 }
 
 const methods = {
@@ -2693,6 +2703,7 @@ ${workers}
 					hostname: hostname,
 					label: label,
 					note: cfg[mac]?.note,
+					vpn_node: cfg[mac]?.vpn_node,
 					display: label ?? hostname ?? mac,
 					ip: arp[mac]?.ip ?? leases[mac]?.ip ?? null,
 					online: arp[mac]?.online ?? false,
@@ -2709,6 +2720,40 @@ ${workers}
 			});
 
 			return { devices: devices };
+		}
+	},
+
+	set_device_node: {
+		args: { mac: 'mac', node: 'node' },
+		call: function(req) {
+			const mac = np_normalise_mac(req.args?.mac), target = trim(req.args?.node || '');
+			if (!np_valid_mac(mac)) return { success: false, error: 'Invalid device MAC address.' };
+			const uci = cursor(); uci.load(NP_CONFIG);
+			if (target && (!match(target, /^[A-Za-z0-9_]+$/) || uci.get(NP_CONFIG, target) !== 'node'))
+				return { success: false, error: 'The selected node is no longer available.' };
+			if (target) {
+				if (uci.get(NP_CONFIG, 'config', 'routing_mode') === 'custom_json')
+					return { success: false, error: 'Device node selection is not available with a custom JSON configuration.' };
+				if (!np_core_supports_mac())
+					return { success: false, error: 'Device node selection requires sing-box 1.14 or newer.' };
+			}
+			let section = np_find_section(uci, mac);
+			const previous = section ? uci.get(NP_CONFIG, section, 'vpn_node') : null;
+			if (!section && !target) return { success: true, applied: false };
+			if (!section) { section = uci.add(NP_CONFIG, 'device'); uci.set(NP_CONFIG, section, 'mac', mac); }
+			if (target) uci.set(NP_CONFIG, section, 'vpn_node', target);
+			else uci.delete(NP_CONFIG, section, 'vpn_node');
+			uci.commit(NP_CONFIG);
+			const running = system('/etc/init.d/limcore running >/dev/null 2>&1') === 0;
+			if (running && system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000) !== 0) {
+				if (previous) uci.set(NP_CONFIG, section, 'vpn_node', previous);
+				else uci.delete(NP_CONFIG, section, 'vpn_node');
+				np_prune(uci, section); uci.commit(NP_CONFIG);
+				system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000);
+				return { success: false, error: 'Could not apply the device route. Previous settings were restored.' };
+			}
+			np_prune(uci, section); uci.commit(NP_CONFIG);
+			return { success: true, applied: running, node: target };
 		}
 	},
 

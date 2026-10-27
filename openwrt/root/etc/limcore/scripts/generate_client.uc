@@ -12,6 +12,7 @@ import { isnan } from 'math';
 import { connect } from 'ubus';
 import { cursor } from 'uci';
 import { protect_dns } from './dns_policy.uc';
+import { device_routes } from './device_routes.uc';
 
 import {
 	isEmpty, parseURL, strToBool, strToInt, strToTime,
@@ -2474,6 +2475,22 @@ if (main_node === 'urltest' && !config.experimental.cache_file)
 protect_dns(config, uci.get(uciconfig, ucimain, 'dns_through_vpn') === '1',
 	!isEmpty(main_node) ? 'main-out' : config.route.final,
 	main_node === 'byedpi-out' || main_node === 'zapret-out');
+
+/* Per-device choices only affect traffic delivered to the core; global DNS/ports stay in force. */
+let device_nodes = [];
+uci.foreach(uciconfig, 'device', (d) => { if (d.vpn_node) push(device_nodes, d); });
+device_routes(config, device_nodes, (sid) => {
+	const node = uci.get_all(uciconfig, sid);
+	if (!node || node['.type'] !== 'node') return null;
+	const tag = 'cfg-' + sid + '-out';
+	if (!has_outbound(tag)) {
+		if (node.type in ['wireguard', 'amneziawg']) {
+			config.endpoints ??= [];
+			push(config.endpoints, generate_endpoint(node));
+		} else push_outbound(config.outbounds, node);
+	}
+	return has_outbound(tag) ? tag : null;
+});
 
 /* LIMCORE_CORE_OUT: a reload writes the new config beside the running one and compares the
  * two before touching anything (init.d reload_service). */

@@ -39,6 +39,16 @@ function strhash(s) {
 	return sprintf('%08x', h);
 }
 
+function import_config_key(config) {
+	let fields = {};
+	for (let k in sort(keys(config))) {
+		if (substr(k, 0, 1) === '.' || k in ['grouphash', 'folder', 'bind_interface']) continue;
+		if (config[k] == null || config[k] === '') continue;
+		fields[k] = (type(config[k]) === 'array') ? config[k] : '' + config[k];
+	}
+	return strhash(sprintf('%J', fields));
+}
+
 const arg = ARGV[0];
 const want_label = ARGV[1];
 
@@ -74,7 +84,17 @@ for (let line in lines) {
 		: (config.label || (config.type + '-' + (config.address || 'node')));
 	config.label = label;
 
-	const name = strhash(label + '|' + (config.address || '') + ':' + (config.port || ''));
+	const identity = import_config_key(config);
+	let known = null;
+	uci.foreach(uciconfig, 'node', (node) => {
+		if (!node.grouphash && import_config_key(node) === identity) known = node['.name'];
+	});
+	let name = known || identity, attempt = 0;
+	while (uci.get(uciconfig, name)) {
+		const node = uci.get_all(uciconfig, name);
+		if (!node.grouphash && import_config_key(node) === identity) break;
+		name = strhash(identity + '|' + (++attempt));
+	}
 	uci.set(uciconfig, name, 'node');
 	for (let k in config)
 		if (config[k] !== null && config[k] !== '')
