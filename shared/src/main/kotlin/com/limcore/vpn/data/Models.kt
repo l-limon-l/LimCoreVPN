@@ -150,7 +150,15 @@ data class Subscription(
     val userAgent: String = "",
     /** ping-result: how the provider wants delays shown; the user's choice in Settings → Ping wins. */
     val pingResult: PingResult? = null,
+    // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
+    val deviceHwid: String = "",
+    val deviceOs: String = "",
+    val deviceOsVersion: String = "",
+    val deviceModel: String = "",
 ) {
+    /** This subscription's own device data (blank fields fall back to the app-wide ones). */
+    val customDevice: DeviceIdentity get() = DeviceIdentity(deviceHwid, deviceOs, deviceOsVersion, deviceModel)
+
     val title: String get() = customName.ifBlank { name }
 
     /** How this subscription's delays show: the user's choice, else the provider's, else time. */

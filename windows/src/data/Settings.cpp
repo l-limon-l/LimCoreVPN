@@ -147,6 +147,10 @@ QVariantMap defaults()
         {QStringLiteral("connect_to"), QStringLiteral("LAST_USED")},
         // Device data sent with subscription requests instead of the real ones; empty = real.
         {QStringLiteral("device_hwid"), QString()},
+        // «Расширенные настройки»: device data (app-wide and per subscription), hidden until the Xray
+        // version in About is clicked 7 times; not mentioned in release notes.
+        {QStringLiteral("advanced_settings"), false},
+        {QStringLiteral("advanced_settings_v1"), false},
         {QStringLiteral("device_os"), QString()},
         {QStringLiteral("device_os_version"), QString()},
         {QStringLiteral("device_model"), QString()},
@@ -183,6 +187,13 @@ Settings::Settings(const QString &file, QObject *parent)
     QFile f(file);
     if (f.open(QIODevice::ReadOnly)) stored = QJsonDocument::fromJson(f.readAll()).object();
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) insert(it.key(), fromJson(stored.value(it.key()), it.value()));
+    // Users who had already replaced device data keep seeing it behind the advanced switch.
+    if (!value(QStringLiteral("advanced_settings_v1")).toBool()) {
+        for (const char *key : {"device_hwid", "device_os", "device_os_version", "device_model"})
+            if (!value(QLatin1String(key)).toString().trimmed().isEmpty()) insert(QStringLiteral("advanced_settings"), true);
+        insert(QStringLiteral("advanced_settings_v1"), true);
+        if (!stored.isEmpty()) save();
+    }
     // A saved "Icon" stays the user's choice; "Time" was everyone's default, so they follow providers.
     if (!value(QStringLiteral("ping_result_user_v1")).toBool()) {
         if (value(QStringLiteral("ping_result")).toString() == QLatin1String("ICON")) insert(QStringLiteral("ping_result_user"), QStringLiteral("ICON"));

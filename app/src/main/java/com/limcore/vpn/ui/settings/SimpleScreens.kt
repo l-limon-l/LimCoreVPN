@@ -44,7 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.ui.InputDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import android.widget.Toast
+import androidx.compose.runtime.mutableIntStateOf
 import com.limcore.vpn.data.SwipeAction
 import com.limcore.vpn.ui.swipeActionLabel
 import com.limcore.vpn.data.UpdateState
@@ -55,6 +58,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.limcore.vpn.data.DeviceIdentity
+import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
@@ -339,34 +343,55 @@ fun UrlSchemesScreen(onBack: () -> Unit) {
 
 class AppInfo(val appVersion: String, val xrayVersion: String, val device: DeviceIdentity)
 
-/** One piece of device data the user can replace in [AboutScreen]. */
+/** One piece of device data the user can replace (advanced settings). */
 private enum class DeviceField { OS, OS_VERSION, MODEL, HWID }
+
+private fun DeviceIdentity.valueOf(field: DeviceField) = when (field) {
+    DeviceField.OS -> os
+    DeviceField.OS_VERSION -> osVersion
+    DeviceField.MODEL -> model
+    DeviceField.HWID -> hwid
+}
+
+/** Taps on the Xray version that open the advanced settings, like Android's build number. */
+private const val ADVANCED_TAPS = 7
 
 @Composable
 fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBack: () -> Unit) {
     val autoCheck by settings.updateCheck.state.collectAsStateWithLifecycle()
     val updateState by updater.state.collectAsStateWithLifecycle()
+    val advanced by settings.advancedSettings.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    val prefs = mapOf(
-        DeviceField.OS to settings.deviceOs,
-        DeviceField.OS_VERSION to settings.deviceOsVersion,
-        DeviceField.MODEL to settings.deviceModel,
-        DeviceField.HWID to settings.deviceHwid,
+    val context = LocalContext.current
+    val custom = DeviceIdentity(
+        settings.deviceHwid.state.collectAsStateWithLifecycle().value,
+        settings.deviceOs.state.collectAsStateWithLifecycle().value,
+        settings.deviceOsVersion.state.collectAsStateWithLifecycle().value,
+        settings.deviceModel.state.collectAsStateWithLifecycle().value,
     )
-    val custom = prefs.mapValues { (_, pref) -> pref.state.collectAsStateWithLifecycle().value }
-    val real = mapOf(
-        DeviceField.OS to info.device.os,
-        DeviceField.OS_VERSION to info.device.osVersion,
-        DeviceField.MODEL to info.device.model,
-        DeviceField.HWID to info.device.hwid,
-    )
-    var editing by remember { mutableStateOf<DeviceField?>(null) }
+    var taps by remember { mutableIntStateOf(0) }
 
     SettingsPage(stringResource(R.string.about), onBack) {
         SectionTitle(stringResource(R.string.about))
         SettingsGroup {
             NavigationRow(stringResource(R.string.app_version), info.appVersion, monoValue = true)
-            NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true)
+            NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true) {
+                // Nothing shows for the first taps, so nobody stumbles on it.
+                if (advanced) {
+                    Toast.makeText(context, R.string.advanced_already, Toast.LENGTH_SHORT).show()
+                    return@NavigationRow
+                }
+                taps++
+                val left = ADVANCED_TAPS - taps
+                when {
+                    left <= 0 -> {
+                        settings.advancedSettings.set(true)
+                        taps = 0
+                        Toast.makeText(context, R.string.advanced_enabled, Toast.LENGTH_SHORT).show()
+                    }
+                    left <= 3 -> Toast.makeText(context, context.getString(R.string.advanced_taps_left, left), Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         SectionTitle(stringResource(R.string.updates))
         SettingsGroup {
@@ -386,30 +411,72 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBac
             NavigationRow(stringResource(R.string.update_all_versions)) { uriHandler.openUri(AppUpdater.PAGE) }
         }
         HintText(stringResource(R.string.update_hint))
-        SectionTitle(stringResource(R.string.section_device))
-        SettingsGroup {
-            DeviceField.entries.forEach { field ->
-                val own = custom.getValue(field)
-                NavigationRow(
-                    title = deviceFieldTitle(field),
-                    value = own.ifEmpty { real.getValue(field) },
-                    subtitle = if (own.isNotEmpty()) stringResource(R.string.device_changed, real.getValue(field)) else null,
-                    monoValue = true,
-                ) { editing = field }
+        if (advanced) {
+            SectionTitle(stringResource(R.string.advanced_settings))
+            SettingsGroup {
+                SwitchRow(stringResource(R.string.advanced_settings), true) { settings.advancedSettings.set(false) }
+            }
+            HintText(stringResource(R.string.advanced_hint))
+            Spacer(Modifier.height(12.dp))
+            DeviceFields(info.device, custom) { field, value ->
+                when (field) {
+                    DeviceField.OS -> settings.deviceOs
+                    DeviceField.OS_VERSION -> settings.deviceOsVersion
+                    DeviceField.MODEL -> settings.deviceModel
+                    DeviceField.HWID -> settings.deviceHwid
+                }.set(value)
+            }
+            HintText(stringResource(R.string.device_hint))
+        }
+    }
+}
+
+/**
+ * A subscription's own device data (advanced settings, its ⋮ menu → «Устройство»). [base] is what
+ * goes without them: the real device with the app-wide values put in.
+ */
+@Composable
+fun SubscriptionDeviceScreen(subscription: Subscription, base: DeviceIdentity, onBack: () -> Unit, onChange: ((Subscription) -> Subscription) -> Unit) {
+    SettingsPage(stringResource(R.string.subscription_device), onBack) {
+        SectionTitle(subscription.title)
+        DeviceFields(base, subscription.customDevice) { field, value ->
+            onChange {
+                when (field) {
+                    DeviceField.OS -> it.copy(deviceOs = value)
+                    DeviceField.OS_VERSION -> it.copy(deviceOsVersion = value)
+                    DeviceField.MODEL -> it.copy(deviceModel = value)
+                    DeviceField.HWID -> it.copy(deviceHwid = value)
+                }
             }
         }
-        HintText(stringResource(R.string.device_hint))
+        HintText(stringResource(R.string.subscription_device_hint))
     }
+}
 
+/** The four values with their dialogs; an empty one shows (and sends) [base]'s. */
+@Composable
+private fun DeviceFields(base: DeviceIdentity, custom: DeviceIdentity, onSet: (DeviceField, String) -> Unit) {
+    var editing by remember { mutableStateOf<DeviceField?>(null) }
+    SettingsGroup {
+        DeviceField.entries.forEach { field ->
+            val own = custom.valueOf(field)
+            NavigationRow(
+                title = deviceFieldTitle(field),
+                value = own.ifEmpty { base.valueOf(field) },
+                subtitle = if (own.isNotEmpty()) stringResource(R.string.device_changed, base.valueOf(field)) else null,
+                monoValue = true,
+            ) { editing = field }
+        }
+    }
     editing?.let { field ->
         DeviceFieldDialog(
             title = deviceFieldTitle(field),
-            real = real.getValue(field),
-            current = custom.getValue(field),
+            real = base.valueOf(field),
+            current = custom.valueOf(field),
             random = if (field == DeviceField.HWID) DeviceIdentity::randomHwid else null,
             onDismiss = { editing = null },
             onSave = { value ->
-                prefs.getValue(field).set(value)
+                onSet(field, value)
                 editing = null
             },
         )

@@ -109,7 +109,8 @@ class ProfileRepository(
             allowInsecure = subscription.allowInsecure,
             timeoutSeconds = subscription.requestTimeoutSeconds ?: defaults().timeoutSeconds,
             userAgent = subscription.userAgent,
-            device = fetcher.device.overriddenBy(defaults().device),
+            // The subscription's own values first, then the app-wide ones, then the real device.
+            device = fetcher.device.overriddenBy(defaults().device).overriddenBy(subscription.customDevice),
         )
         // The provider's fallback-url is tried when the main address is down or blocked.
         val fetched = try {

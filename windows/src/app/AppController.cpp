@@ -922,6 +922,10 @@ QVariantMap AppController::subscriptionInfo(const QString &id) const
         {QStringLiteral("encrypted"), s->encrypted},
         {QStringLiteral("allowInsecure"), s->allowInsecure},
         {QStringLiteral("hwidInCookie"), s->hwidInCookie},
+        {QStringLiteral("deviceHwid"), s->deviceHwid},
+        {QStringLiteral("deviceOs"), s->deviceOs},
+        {QStringLiteral("deviceOsVersion"), s->deviceOsVersion},
+        {QStringLiteral("deviceModel"), s->deviceModel},
         {QStringLiteral("autoUpdate"), s->autoUpdate},
         {QStringLiteral("autoUpdateHours"), s->autoUpdateHours},
         {QStringLiteral("updateOnOpen"), s->updateOnOpen},
@@ -945,6 +949,16 @@ void AppController::setSubscriptionOption(const QString &id, const QString &key,
         else if (key == QLatin1String("sort")) s.sort = value.toString().isEmpty() ? std::nullopt : serverSortFromName(value.toString());
         else if (key == QLatin1String("timeout")) s.requestTimeoutSeconds = value.toInt() > 0 ? std::optional<int>(value.toInt()) : std::nullopt;
         else if (key == QLatin1String("sendHwid")) { if (!s.hwidRequired) s.sendHwid = value.toBool(); }
+    });
+}
+
+void AppController::setSubscriptionDevice(const QString &id, const QString &hwid, const QString &os, const QString &osVersion, const QString &model)
+{
+    m_repository->updateSubscription(id, [&](Subscription &s) {
+        s.deviceHwid = hwid.trimmed();
+        s.deviceOs = os.trimmed();
+        s.deviceOsVersion = osVersion.trimmed();
+        s.deviceModel = model.trimmed();
     });
 }
 

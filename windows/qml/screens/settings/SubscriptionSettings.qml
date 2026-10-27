@@ -63,8 +63,9 @@ Page {
     SectionLabel { text: Theme.tr("Отправка данных", "Device data") }
     Group {
         SwitchRow { title: Theme.tr("Передавать HWID", "Send HWID"); checked: page.s.sub_send_hwid; onToggled: (v) => page.s.sub_send_hwid = v }
-        RowDivider {}
+        RowDivider { visible: App.settings.advanced_settings }
         SwitchRow {
+            visible: App.settings.advanced_settings
             title: Theme.tr("Альтернативный HWID", "Alternative HWID")
             subtitle: page.s.device_hwid
             checked: page.s.device_hwid.length > 0
@@ -72,8 +73,11 @@ Page {
         }
     }
     Hint {
-        text: Theme.tr("При обращении к адресу подписки устройство передаёт версию ОС и HWID; ни то, ни другое не содержит персональных данных. Альтернативный HWID панели считают другим устройством.",
-                       "Subscription requests carry the OS version and a HWID, neither of them personal. Panels count an alternative HWID as another device.")
+        text: App.settings.advanced_settings
+              ? Theme.tr("При обращении к адресу подписки устройство передаёт версию ОС и HWID; ни то, ни другое не содержит персональных данных. Альтернативный HWID панели считают другим устройством.",
+                         "Subscription requests carry the OS version and a HWID, neither of them personal. Panels count an alternative HWID as another device.")
+              : Theme.tr("При обращении к адресу подписки устройство передаёт версию ОС и HWID; ни то, ни другое не содержит персональных данных.",
+                         "Subscription requests carry the OS version and a HWID, neither of them personal.")
     }
 
     SectionLabel { text: Theme.tr("Сортировка серверов в подписке", "Server order") }

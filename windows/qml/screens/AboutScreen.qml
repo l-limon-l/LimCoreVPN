@@ -6,24 +6,54 @@ Page {
     id: page
     title: Theme.tr("О программе", "About")
     readonly property var updater: App.updater
+    readonly property bool advanced: App.settings.advanced_settings
+    // Clicks on the Xray version that open the advanced settings; nothing shows for the first ones.
+    property int taps: 0
 
     Group {
         Column {
             id: table
             width: parent.width
             AboutRow { label: Theme.tr("Версия программы", "App version"); value: App.version }
-            AboutRow { label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-" }
+            AboutRow {
+                label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
+                clickable: true
+                onClicked: {
+                    if (page.advanced) { App.showMessage(Theme.tr("Расширенные настройки уже включены", "Advanced settings are already on")); return }
+                    page.taps++
+                    const left = 7 - page.taps
+                    if (left <= 0) {
+                        page.taps = 0
+                        App.settings.advanced_settings = true
+                        App.showMessage(Theme.tr("Расширенные настройки включены", "Advanced settings are on"))
+                    } else if (left <= 3) {
+                        App.showMessage(Theme.tr("Ещё ", "") + left + Theme.tr("", " more"), 1200)
+                    }
+                }
+            }
             AboutRow {
                 label: Theme.tr("Версия Tun", "Tun version")
                 value: (Qt.platform.os === "windows" ? "Xray TUN (Wintun 0.14.1)" : "Xray TUN (gVisor)") + (App.core.viaService ? Theme.tr(", служба LimCore", ", LimCore service") : "")
             }
-            AboutRow { label: "HWID"; value: App.device.hwid; clickable: true; onClicked: device.open() }
-            AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: true; onClicked: device.open() }
+            AboutRow { label: "HWID"; value: App.device.hwid; clickable: page.advanced; onClicked: device.open() }
+            AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: page.advanced; onClicked: device.open() }
             AboutRow {
                 readonly property string repo: Qt.platform.os === "linux" ? "github.com/l-limon-l/LimCore-Linux" : "github.com/l-limon-l/LimCore-Desktop"
                 label: "GitHub"; value: repo; link: true; clickable: true; onClicked: App.openUrl("https://" + repo)
             }
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
+        }
+    }
+    // Shown once opened: the device rows above become editable; off hides it again, values stay.
+    SectionLabel { visible: page.advanced; text: Theme.tr("Расширенные настройки", "Advanced settings") }
+    Group {
+        visible: page.advanced
+        SwitchRow {
+            title: Theme.tr("Расширенные настройки", "Advanced settings")
+            subtitle: Theme.tr("HWID и данные устройства: нажмите на них выше; у подписки — в её меню «Устройство»",
+                               "HWID and device data: click them above; a subscription's own in its menu → Device")
+            checked: true
+            onToggled: (v) => App.settings.advanced_settings = v
         }
     }
     Item { width: 1; height: 16 }

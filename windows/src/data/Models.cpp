@@ -260,6 +260,10 @@ QJsonObject Subscription::toJson() const
     }
     put(o, "fallbackUrl", fallbackUrl);
     put(o, "userAgent", userAgent);
+    put(o, "deviceHwid", deviceHwid);
+    put(o, "deviceOs", deviceOs);
+    put(o, "deviceOsVersion", deviceOsVersion);
+    put(o, "deviceModel", deviceModel);
     return o;
 }
 
@@ -311,6 +315,10 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     }
     s.fallbackUrl = str(o, "fallbackUrl");
     s.userAgent = str(o, "userAgent");
+    s.deviceHwid = str(o, "deviceHwid");
+    s.deviceOs = str(o, "deviceOs");
+    s.deviceOsVersion = str(o, "deviceOsVersion");
+    s.deviceModel = str(o, "deviceModel");
     return s;
 }
 

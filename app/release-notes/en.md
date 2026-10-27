@@ -1,1 +1,1 @@
-- Fixed: the download and upload speed overlapped the connect button. The button sits a little higher and the speed is a line of its own under it; the server list no longer moves when connecting.
+- Minor fixes and improvements.

@@ -77,6 +77,7 @@ import com.limcore.vpn.xray.XrayConfigBuilder
 import androidx.lifecycle.lifecycleScope
 import com.limcore.vpn.ui.SubscriptionEditSheet
 import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
+import com.limcore.vpn.ui.settings.SubscriptionDeviceScreen
 import com.limcore.vpn.ui.settings.GeoErrorDialog
 import com.limcore.vpn.ui.settings.RoutingDialogs
 import com.limcore.vpn.ui.settings.RoutingUi
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
             const val SERVER = "server"
             const val SUB_SETTINGS = "sub-settings"
             const val SUB_ROUTING = "sub-routing"
+            const val SUB_DEVICE = "sub-device"
             const val SCANNER = "scanner"
             const val MANUAL = "manual"
 
@@ -532,6 +534,11 @@ class MainActivity : ComponentActivity() {
                     SubscriptionUpdater.schedule(this)
                 }
             }
+            Page.SUB_DEVICE -> {
+                val subscription = data.subscriptions.firstOrNull { it.id == page.id } ?: return LaunchedEffect(Unit) { onBack() }
+                val base = app.repository.realDevice.overriddenBy(app.options.subscriptionDefaults().device)
+                SubscriptionDeviceScreen(subscription, base, onBack) { change -> viewModel.updateSubscription(subscription.id, change) }
+            }
             // A subscription's «Маршрутизация», or the server list's for hand-added servers.
             Page.SUB_ROUTING -> {
                 if (page.id != RoutingStore.SERVER_LIST && data.subscriptions.none { it.id == page.id }) return LaunchedEffect(Unit) { onBack() }
@@ -552,6 +559,7 @@ class MainActivity : ComponentActivity() {
         val message by viewModel.message.collectAsStateWithLifecycle()
         val pingResult by app.settings.pingResultChoice.state.collectAsStateWithLifecycle()
         val speedOnHome by app.settings.speedOnHome.state.collectAsStateWithLifecycle()
+        val advanced by app.settings.advancedSettings.state.collectAsStateWithLifecycle()
         val swipeRight by app.settings.swipeRight.state.collectAsStateWithLifecycle()
         val swipeLeft by app.settings.swipeLeft.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
@@ -672,6 +680,7 @@ class MainActivity : ComponentActivity() {
         groups.firstOrNull { it.id == menuGroupId }?.let { group ->
             GroupActionsSheet(
                 group = group,
+                advanced = advanced,
                 onAction = { action ->
                     menuGroupId = null
                     when (action) {
@@ -679,6 +688,7 @@ class MainActivity : ComponentActivity() {
                         GroupAction.UPDATE -> viewModel.refresh(group.id)
                         GroupAction.PING -> viewModel.pingGroup(group.id)
                         GroupAction.SETTINGS -> onOpenPage(Page(Page.SUB_SETTINGS, group.id))
+                        GroupAction.DEVICE -> onOpenPage(Page(Page.SUB_DEVICE, group.id))
                         GroupAction.EDIT -> if (group.configGroup != null) groupNameFor = group.id else editSubscriptionId = group.id
                         GroupAction.PIN -> viewModel.togglePin(group.id)
                         GroupAction.DELETE -> groupToDelete = group

@@ -143,6 +143,8 @@ struct Subscription {
     std::optional<SubscriptionInfo> info;
     QString fallbackUrl;
     QString userAgent;
+    // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
+    QString deviceHwid, deviceOs, deviceOsVersion, deviceModel;
 
     QString title() const { return customName.trimmed().isEmpty() ? name : customName; }
 

@@ -2,15 +2,28 @@ import QtQuick
 import LimCore
 
 // What subscription panels learn about this PC (x-hwid, x-device-os, x-ver-os, x-device-model),
-// each replaceable as in the Android app; an empty field sends the real value.
+// each replaceable as in the Android app (advanced settings). App-wide, an empty field sends the real
+// value; with subscriptionId set, that subscription's own values over the app-wide ones.
 Dialog {
     id: dialog
-    title: Theme.tr("Данные устройства", "Device data")
+    /** Empty: the app-wide values; else this subscription's own. */
+    property string subscriptionId: ""
+    readonly property bool forSubscription: subscriptionId.length > 0
+    title: forSubscription ? Theme.tr("Устройство", "Device") : Theme.tr("Данные устройства", "Device data")
     cardWidth: 500
-    readonly property var real: App.realDevice
+    // What an empty field sends: the real device, or for a subscription the app-wide values.
+    readonly property var real: forSubscription ? App.device : App.realDevice
     readonly property bool valid: [hwid.input.text, os.input.text, osVersion.input.text, model.input.text].every((v) => App.validDeviceValue(v))
 
     onAboutToShow: {
+        if (forSubscription) {
+            const s = App.subscriptionInfo(subscriptionId)
+            hwid.input.text = s.deviceHwid || ""
+            os.input.text = s.deviceOs || ""
+            osVersion.input.text = s.deviceOsVersion || ""
+            model.input.text = s.deviceModel || ""
+            return
+        }
         hwid.input.text = App.settings.device_hwid
         os.input.text = App.settings.device_os
         osVersion.input.text = App.settings.device_os_version
@@ -22,8 +35,11 @@ Dialog {
         wrapMode: Text.Wrap
         elide: Text.ElideNone
         color: Theme.inkMuted
-        text: Theme.tr("Их видят панели подписок. Пустое поле — настоящее значение этого компьютера. Свой HWID панель посчитает другим устройством.",
-                       "Subscription panels see these. An empty field sends this PC's real value; another HWID counts as another device.")
+        text: dialog.forSubscription
+              ? Theme.tr("Уходит только провайдеру этой подписки, со следующего обновления. Пустое поле — значение из «О программе».",
+                         "Sent to this subscription's provider only, from its next update. An empty field sends the value from About.")
+              : Theme.tr("Их видят панели подписок. Пустое поле — настоящее значение этого компьютера. Свой HWID панель посчитает другим устройством.",
+                         "Subscription panels see these. An empty field sends this PC's real value; another HWID counts as another device.")
     }
     Label_ { text: "HWID" }
     InlineField { id: hwid; width: parent.width; placeholder: dialog.real.hwid }
@@ -55,7 +71,8 @@ Dialog {
             text: Theme.tr("Сохранить", "Save")
             enabled: dialog.valid
             onClicked: {
-                App.setDevice(hwid.input.text, os.input.text, osVersion.input.text, model.input.text)
+                if (dialog.forSubscription) App.setSubscriptionDevice(dialog.subscriptionId, hwid.input.text, os.input.text, osVersion.input.text, model.input.text)
+                else App.setDevice(hwid.input.text, os.input.text, osVersion.input.text, model.input.text)
                 dialog.close()
             }
         }

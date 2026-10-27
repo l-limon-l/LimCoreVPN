@@ -184,6 +184,12 @@ Item {
                                 onTriggered: { menu.close(); App.openSubscription(header.groupId, "settings") }
                             }
                             MenuEntry {
+                                visible: header.isSubscription && App.settings.advanced_settings
+                                text: Theme.tr("Устройство", "Device")
+                                icon: "Monitor"
+                                onTriggered: { menu.close(); subscriptionDevice.open() }
+                            }
+                            MenuEntry {
                                 visible: header.isSubscription
                                 text: Theme.tr("Редактировать", "Edit")
                                 icon: "Pencil"
@@ -360,6 +366,8 @@ Item {
         }
     }
 
+    // The subscription's own device data (advanced settings).
+    DeviceDialog { id: subscriptionDevice; subscriptionId: header.groupId }
     ConfirmDialog {
         id: confirmDelete
         title: Theme.tr("Удалить подписку?", "Delete subscription?")

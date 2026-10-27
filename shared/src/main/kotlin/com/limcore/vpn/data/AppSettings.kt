@@ -373,6 +373,21 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val deviceOs = stringPref("device_os", "")
     val deviceOsVersion = stringPref("device_os_version", "")
     val deviceModel = stringPref("device_model", "")
+
+    /**
+     * «Расширенные настройки»: the device data above and each subscription's own. Hidden until
+     * opened by tapping the Xray version 7 times in About; not mentioned in release notes.
+     */
+    val advancedSettings = boolPref("advanced_settings", false)
+    private val advancedSettingsMigrated = boolPref("advanced_settings_v1", false)
+
+    /** Users who had already replaced device data keep seeing it once it moves behind the switch. */
+    fun migrateAdvancedSettings() {
+        if (advancedSettingsMigrated.value) return
+        val replaced = listOf(deviceHwid, deviceOs, deviceOsVersion, deviceModel).any { it.value.isNotBlank() }
+        if (replaced) advancedSettings.set(true)
+        advancedSettingsMigrated.set(true)
+    }
     val subscriptionTimeoutSeconds = intPref("sub_timeout", Subscription.DEFAULT_REQUEST_TIMEOUT)
     val subscriptionSort = enumPref("sub_sort", ServerSort.NONE)
 

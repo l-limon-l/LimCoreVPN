@@ -158,7 +158,8 @@ void ProfileRepository::refresh(const QString &subscriptionId, Done done)
     options.allowInsecure = s.allowInsecure;
     options.timeoutSeconds = s.requestTimeoutSeconds.value_or(d.timeoutSeconds);
     options.userAgent = s.userAgent;
-    options.device = m_realDevice.overriddenBy(d.device);
+    // The subscription's own values first, then the app-wide ones, then the real device.
+    options.device = m_realDevice.overriddenBy(d.device).overriddenBy({s.deviceHwid, s.deviceOs, s.deviceOsVersion, s.deviceModel});
     m_refreshing.insert(subscriptionId);
     emit refreshingChanged();
     auto finish = [this, subscriptionId, done](const QString &error) {

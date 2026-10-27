@@ -498,6 +498,39 @@ private slots:
                  QStringLiteral("TIME"));
     }
 
+    void advancedSettingsMigrationAndSubscriptionDevice()
+    {
+        QTemporaryDir dir;
+        auto opened = [&](const QByteArray &json, const QString &name) {
+            const QString file = dir.filePath(name);
+            QFile f(file);
+            f.open(QIODevice::WriteOnly);
+            f.write(json);
+            f.close();
+            return Settings(file).value(QStringLiteral("advanced_settings")).toBool();
+        };
+        QVERIFY(opened("{\"device_model\": \"SM-S928B\"}", QStringLiteral("a.json")));
+        QVERIFY(!opened("{\"device_model\": \"\"}", QStringLiteral("b.json")));
+        // Once only: turned off later, it stays off.
+        QVERIFY(!opened("{\"device_hwid\": \"2222222222222222\", \"advanced_settings\": false, \"advanced_settings_v1\": true}", QStringLiteral("c.json")));
+
+        Subscription sub;
+        sub.id = QStringLiteral("s");
+        sub.deviceHwid = QStringLiteral("2222222222222222");
+        sub.deviceModel = QStringLiteral("SM-S928B");
+        const Subscription again = Subscription::fromJson(sub.toJson());
+        QCOMPARE(again.deviceHwid, sub.deviceHwid);
+        QCOMPARE(again.deviceModel, sub.deviceModel);
+        QVERIFY(again.deviceOs.isEmpty());
+        const DeviceIdentity real{QStringLiteral("00000000deadbeef"), QStringLiteral("Windows"), QStringLiteral("11"), QStringLiteral("PC")};
+        const DeviceIdentity sent = real.overriddenBy({QStringLiteral("1111111111111111"), QStringLiteral("WinOS"), QString(), QString()})
+                                        .overriddenBy({again.deviceHwid, again.deviceOs, again.deviceOsVersion, again.deviceModel});
+        QCOMPARE(sent.hwid, QStringLiteral("2222222222222222"));
+        QCOMPARE(sent.os, QStringLiteral("WinOS"));
+        QCOMPARE(sent.osVersion, QStringLiteral("11"));
+        QCOMPARE(sent.model, QStringLiteral("SM-S928B"));
+    }
+
     void pingResultMigration()
     {
         QTemporaryDir dir;

@@ -102,6 +102,7 @@ class LimCoreApp : Application() {
             settings.collapseReset.set(true)
         }
         settings.migratePingResult()
+        settings.migrateAdvancedSettings()
         telemetry = AppTelemetry(this, settings)
         scope.launch {
             handleCrash()

@@ -22,6 +22,25 @@ class DeviceIdentityTest {
     }
 
     @Test
+    fun subscriptionValuesComeBeforeTheAppWideOnes() {
+        val appWide = DeviceIdentity("1111111111111111", "AndroidOS", "", "")
+        val subscription = Subscription(id = "s", url = "https://example.com", name = "s", deviceHwid = "2222222222222222", deviceModel = "SM-S928B")
+        val sent = real.overriddenBy(appWide).overriddenBy(subscription.customDevice)
+        assertEquals(DeviceIdentity("2222222222222222", "AndroidOS", "16", "SM-S928B"), sent)
+    }
+
+    @Test
+    fun advancedSettingsOpenForUsersWhoHadReplacedDeviceData() {
+        fun migrated(store: MemoryStore) = AppSettings(store).apply { migrateAdvancedSettings() }.advancedSettings.value
+        assertFalse(migrated(MemoryStore()))
+        assertTrue(migrated(MemoryStore().apply { values["device_model"] = "SM-S928B" }))
+        // Once only: a user who turned it off later keeps it off.
+        val store = MemoryStore().apply { values["device_hwid"] = "2222222222222222" }
+        AppSettings(store).apply { migrateAdvancedSettings(); advancedSettings.set(false) }
+        assertFalse(migrated(store))
+    }
+
+    @Test
     fun randomHwidLooksLikeOurs() {
         val hwid = DeviceIdentity.randomHwid()
         assertTrue(hwid.matches(Regex("[0-9a-f]{16}")))

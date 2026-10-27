@@ -207,6 +207,8 @@ public:
     /** One of those options: autoUpdate, autoUpdateHours, updateOnOpen, pingOnOpen, sort ("" = as in
      *  Settings), timeout (0 = as in Settings), sendHwid. */
     Q_INVOKABLE void setSubscriptionOption(const QString &id, const QString &key, const QVariant &value);
+    /** A subscription's own device data (advanced settings); empty values send the app-wide ones. */
+    Q_INVOKABLE void setSubscriptionDevice(const QString &id, const QString &hwid, const QString &os, const QString &osVersion, const QString &model);
     /** The edit dialog: title, URL (kept when hidden) and the download options. */
     Q_INVOKABLE void editSubscription(const QString &id, const QString &title, const QString &url, bool hideSettings, bool encrypted,
                                       bool allowInsecure, bool hwidInCookie);

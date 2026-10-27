@@ -384,6 +384,13 @@
     <string name="device_real">Real: %1$s</string>
     <string name="device_reset">Real value</string>
     <string name="device_random">Random</string>
+    <string name="advanced_settings">Advanced settings</string>
+    <string name="advanced_hint">Off hides this section again; values you set keep working.</string>
+    <string name="advanced_enabled">Advanced settings are on</string>
+    <string name="advanced_already">Advanced settings are already on</string>
+    <string name="advanced_taps_left">%1$d more</string>
+    <string name="subscription_device">Device</string>
+    <string name="subscription_device_hint">Sent to this subscription\'s provider only, from its next update. Empty: the value from Settings → About.</string>
     <string name="device_invalid">Latin letters, digits and symbols only</string>
     <string name="device_hint">Sent to the provider with subscription updates. Other values make the panel see another device. Empty: the real value.</string>
     <string name="paste_config">Paste JSON</string>
