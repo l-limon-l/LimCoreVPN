@@ -25,6 +25,7 @@ object ProviderHeaders {
             announce = meta.announce,
             pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
             pingResult = meta.pingResult ?: subscription.pingResult,
+            pingColor = meta.pingColor ?: subscription.pingColor,
             pinned = meta.pinned ?: subscription.pinned,
             sort = meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,

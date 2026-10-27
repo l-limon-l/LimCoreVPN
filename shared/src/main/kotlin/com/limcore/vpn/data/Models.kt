@@ -150,12 +150,21 @@ data class Subscription(
     val userAgent: String = "",
     /** ping-result: how the provider wants delays shown; the user's choice in Settings → Ping wins. */
     val pingResult: PingResult? = null,
+    /** ping-color: what the provider wants delay colors to say; the user's choice wins. */
+    val pingColor: PingColor? = null,
     // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
     val deviceHwid: String = "",
     val deviceOs: String = "",
     val deviceOsVersion: String = "",
     val deviceModel: String = "",
 ) {
+    /** What this subscription's delay colors say: the user's choice, else the provider's, else latency. */
+    fun pingColorFor(choice: PingColorChoice): PingColor = when (choice) {
+        PingColorChoice.LATENCY -> PingColor.LATENCY
+        PingColorChoice.AVAILABILITY -> PingColor.AVAILABILITY
+        PingColorChoice.PROVIDER -> pingColor ?: PingColor.LATENCY
+    }
+
     /** This subscription's own device data (blank fields fall back to the app-wide ones). */
     val customDevice: DeviceIdentity get() = DeviceIdentity(deviceHwid, deviceOs, deviceOsVersion, deviceModel)
 

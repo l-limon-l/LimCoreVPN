@@ -22,6 +22,7 @@ Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 n
     r.announce = meta.announce;
     r.pingOnOpen = meta.pingOnOpen.value_or(s.pingOnOpen);
     r.pingResult = meta.pingResult.value_or(s.pingResult);
+    r.pingColor = meta.pingColor.value_or(s.pingColor);
     r.pinned = meta.pinned.value_or(s.pinned);
     if (meta.sort) r.sort = meta.sort;
     r.updateOnOpen = meta.updateOnOpen.value_or(s.updateOnOpen);

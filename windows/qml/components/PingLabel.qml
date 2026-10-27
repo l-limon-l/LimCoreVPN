@@ -11,7 +11,9 @@ Rectangle {
     readonly property bool failed: value < 0
     // Re-read when the setting or the servers (and so their subscriptions) change.
     readonly property bool asIcon: (App.settings.ping_result_user, App.dataRevision, App.pingAsIcon(profileId))
-    readonly property color tone: failed ? Theme.pingBad : value < 300 ? Theme.pingGood : value < 800 ? Theme.pingMedium : Theme.pingBad
+    // By availability (the user's choice or the provider's ping-color) any answer is green.
+    readonly property bool byAvailability: (App.settings.ping_color_user, App.dataRevision, App.pingByAvailability(profileId))
+    readonly property color tone: failed ? Theme.pingBad : byAvailability || value < 300 ? Theme.pingGood : value < 800 ? Theme.pingMedium : Theme.pingBad
 
     implicitWidth: asIcon ? 10 : text.implicitWidth + 12
     implicitHeight: asIcon ? 10 : text.implicitHeight + 4

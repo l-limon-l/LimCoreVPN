@@ -187,6 +187,8 @@ public:
      * sets" its subscription's ping-result (hand-added servers: time).
      */
     Q_INVOKABLE bool pingAsIcon(const QString &profileId) const;
+    /** Whether a server's delay color says only that it answered (Settings → Ping → color, or ping-color). */
+    Q_INVOKABLE bool pingByAvailability(const QString &profileId) const;
     /** Servers as {id, name, flag} in the stored order: all, or one group's ("manual" = added by hand). */
     Q_INVOKABLE QVariantList serverEntries(const QString &groupId = QString()) const;
     /** The tray's first level: subscriptions (pinned first) and "My servers", as {id, title, count}. */

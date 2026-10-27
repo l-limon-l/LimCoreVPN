@@ -129,6 +129,8 @@ QVariantMap defaults()
         {QStringLiteral("ping_result"), QStringLiteral("TIME")},
         // PROVIDER: each subscription's ping-result header, else time; TIME/ICON: the user's own.
         {QStringLiteral("ping_result_user"), QStringLiteral("PROVIDER")},
+        // PROVIDER: each subscription's ping-color header, else LATENCY; LATENCY/AVAILABILITY: the user's own.
+        {QStringLiteral("ping_color_user"), QStringLiteral("PROVIDER")},
         {QStringLiteral("ping_result_user_v1"), false},
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
         {QStringLiteral("ping_timeout"), 10},

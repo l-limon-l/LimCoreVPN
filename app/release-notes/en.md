@@ -1,1 +1,3 @@
-- Minor fixes and improvements.
+- Ping color: a new choice in "Settings → Ping → Ping color". "By delay" works as before: green up to 300 ms, yellow up to 800 ms, red beyond. "By availability": every server that answers is green and unreachable ones show a red "Timeout", while the delay in ms is still shown; handy where a normal ping is above 800 ms. "As the provider sets" (the default) follows the subscription's provider, otherwise by delay.
+- For providers: set the ping color for your subscription with the response header ping-color: availability (green: the server answers, red: it doesn't) or ping-color: latency (by delay). The user's choice in Settings wins over the header.
+- Fixed: in right-to-left languages the delay read "ms 876".

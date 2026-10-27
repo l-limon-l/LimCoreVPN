@@ -70,6 +70,12 @@ enum class PingResult { TIME, ICON }
 /** Settings → Ping → Result: the user's own choice, or what each subscription's provider asks for. */
 enum class PingResultChoice { PROVIDER, TIME, ICON }
 
+/** What a delay's color says: how fast the server answered, or only whether it did. */
+enum class PingColor { LATENCY, AVAILABILITY }
+
+/** Settings → Ping → Color: the user's own choice, or each subscription's provider (ping-color). */
+enum class PingColorChoice { PROVIDER, LATENCY, AVAILABILITY }
+
 /** What a swipe on a server does (Settings → Interface → Gestures). */
 enum class SwipeAction { PING, DELETE, EDIT, MENU, NONE }
 
@@ -271,6 +277,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** Before [pingResultChoice]: one value shared by the user and providers. Read once, by [migratePingResult]. */
     private val pingResult = enumPref("ping_result", PingResult.TIME)
     val pingResultChoice = enumPref("ping_result_user", PingResultChoice.PROVIDER)
+    val pingColorChoice = enumPref("ping_color_user", PingColorChoice.PROVIDER)
     private val pingResultMigrated = boolPref("ping_result_user_v1", false)
 
     /** Set once earlier builds had reset a provider's ping-result to "Time". */

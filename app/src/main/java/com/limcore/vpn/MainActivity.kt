@@ -558,6 +558,7 @@ class MainActivity : ComponentActivity() {
         val justUpdated by viewModel.justUpdated.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
         val pingResult by app.settings.pingResultChoice.state.collectAsStateWithLifecycle()
+        val pingColor by app.settings.pingColorChoice.state.collectAsStateWithLifecycle()
         val speedOnHome by app.settings.speedOnHome.state.collectAsStateWithLifecycle()
         val advanced by app.settings.advancedSettings.state.collectAsStateWithLifecycle()
         val swipeRight by app.settings.swipeRight.state.collectAsStateWithLifecycle()
@@ -615,6 +616,7 @@ class MainActivity : ComponentActivity() {
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
             pingResult = pingResult,
+            pingColor = pingColor,
             speedOnHome = speedOnHome,
             swipeRight = swipeRight,
             swipeLeft = swipeLeft,

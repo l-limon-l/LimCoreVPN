@@ -83,6 +83,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.material3.LocalTextStyle
@@ -122,6 +123,8 @@ import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.PromoCard
 import com.limcore.vpn.data.forLanguage
 import com.limcore.vpn.ui.morph.MorphIcon
+import com.limcore.vpn.data.PingColor
+import com.limcore.vpn.data.PingColorChoice
 import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.PingResultChoice
 import com.limcore.vpn.data.Subscription
@@ -178,6 +181,9 @@ class HomeActions(
 /** The group's delays as a colored mark only (Settings → Ping → result, or its provider's ping-result). */
 private val LocalPingAsIcon = staticCompositionLocalOf { false }
 
+/** The group's delay colors say only whether a server answered (Settings → Ping → color, or ping-color). */
+private val LocalPingByAvailability = staticCompositionLocalOf { false }
+
 /** Settings → Interface → what swiping a server right and left does. */
 private val LocalSwipes = staticCompositionLocalOf { SwipeAction.PING to SwipeAction.DELETE }
 
@@ -195,6 +201,8 @@ fun HomeScreen(
     pings: Map<String, Long?>,
     /** Settings → Ping → result: the user's choice or each subscription's provider. */
     pingResult: PingResultChoice,
+    /** Settings → Ping → color: the user's choice or each subscription's provider. */
+    pingColor: PingColorChoice = PingColorChoice.PROVIDER,
     /** Settings → Interface → speed under the power button. */
     speedOnHome: Boolean = true,
     /** Settings → Interface → gestures: right and left swipes on a server. */
@@ -271,11 +279,12 @@ fun HomeScreen(
                     }
                     items(groups, key = { it.id }) { group ->
                         // Hand-added servers have no provider: the user's choice, else time.
-                        val asIcon = (group.subscription ?: Subscription(id = "", url = "", name = ""))
-                            .pingResultFor(pingResult) == PingResult.ICON
+                        val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
+                        val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
+                        val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
                         Box(Modifier.animateItem()) {
                             val canCollapse = collapsible
-                            CompositionLocalProvider(LocalPingAsIcon provides asIcon) {
+                            CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
                                 GroupCard(
                                     group,
                                     canCollapse,
@@ -1103,6 +1112,7 @@ private fun PingLabel(ping: Long?) {
     val pingColors = LocalPingColors.current
     val dot = when {
         ping == Pinger.FAILED -> pingColors.bad
+        LocalPingByAvailability.current -> pingColors.good
         ping < 300 -> pingColors.good
         ping < 800 -> pingColors.medium
         else -> pingColors.bad
@@ -1113,6 +1123,8 @@ private fun PingLabel(ping: Long?) {
     }
     Text(
         if (ping == Pinger.FAILED) stringResource(R.string.ping_timeout_label) else stringResource(R.string.ping_ms, ping),
+        // "876 ms" stays in this order in right-to-left languages too.
+        style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         fontFamily = MonoFamily,
         fontSize = 12.sp,
         color = if (ping == Pinger.FAILED) dot else colors.onSurface,

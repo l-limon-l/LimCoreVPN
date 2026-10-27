@@ -40,6 +40,8 @@ struct SubscriptionMeta {
     std::optional<bool> pingOnOpen, hideSettings, hideUrl, pinned;
     /** ping-result: "TIME" or "ICON"; the user's own choice still wins. */
     std::optional<QString> pingResult;
+    /** ping-color: "LATENCY" or "AVAILABILITY"; the user's own choice still wins. */
+    std::optional<QString> pingColor;
     std::optional<ServerSort> sort;
     std::optional<bool> updateOnOpen, autoUpdate;
     std::optional<int> requestTimeoutSeconds;

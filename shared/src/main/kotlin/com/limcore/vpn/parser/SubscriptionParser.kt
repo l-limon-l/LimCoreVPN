@@ -1,6 +1,7 @@
 package com.limcore.vpn.parser
 
 import com.limcore.vpn.data.AutoConnectType
+import com.limcore.vpn.data.PingColor
 import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.SubscriptionInfo
@@ -52,6 +53,8 @@ data class SubscriptionMeta(
     val pingOnOpen: Boolean? = null,
     /** ping-result: time or icon; the user's own choice still wins. */
     val pingResult: PingResult? = null,
+    /** ping-color: latency or availability; the user's own choice still wins. */
+    val pingColor: PingColor? = null,
     val hideSettings: Boolean? = null,
     val hideUrl: Boolean? = null,
     val pinned: Boolean? = null,
@@ -211,6 +214,11 @@ object SubscriptionParser {
             pingResult = when (text("ping-result")?.lowercase()) {
                 "time" -> PingResult.TIME
                 "icon" -> PingResult.ICON
+                else -> null
+            },
+            pingColor = when (text("ping-color")?.lowercase()) {
+                "latency" -> PingColor.LATENCY
+                "availability" -> PingColor.AVAILABILITY
                 else -> null
             },
             hideSettings = bool("hide-settings"),

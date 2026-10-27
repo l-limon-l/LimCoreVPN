@@ -114,6 +114,20 @@ class ProviderHeadersTest {
     }
 
     @Test
+    fun `a provider's ping-color belongs to its subscription and the user's choice wins`() {
+        val base = Subscription(id = "s", url = "https://example.com/sub", name = "Sub")
+        val green = ProviderHeaders.apply(base, SubscriptionParser.parseMeta(mapOf("Ping-Color" to "Availability")))
+        assertEquals(PingColor.AVAILABILITY, green.pingColor)
+        assertEquals(PingColor.AVAILABILITY, ProviderHeaders.apply(green, SubscriptionParser.parseMeta(emptyMap())).pingColor)
+        assertEquals(PingColor.LATENCY, ProviderHeaders.apply(green, SubscriptionParser.parseMeta(mapOf("ping-color" to "latency"))).pingColor)
+        assertEquals(PingColor.AVAILABILITY, green.pingColorFor(PingColorChoice.PROVIDER))
+        assertEquals(PingColor.LATENCY, green.pingColorFor(PingColorChoice.LATENCY))
+        assertEquals(PingColor.LATENCY, base.pingColorFor(PingColorChoice.PROVIDER))
+        assertEquals(PingColor.AVAILABILITY, base.pingColorFor(PingColorChoice.AVAILABILITY))
+        assertEquals(PingColorChoice.PROVIDER, AppSettings(MemoryStore()).pingColorChoice.value)
+    }
+
+    @Test
     fun `migration keeps a user's icon and lets everyone else follow providers`() {
         fun migrated(old: String?, reset: Boolean): PingResultChoice {
             val store = MemoryStore()

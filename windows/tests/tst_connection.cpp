@@ -496,6 +496,12 @@ private slots:
         QCOMPARE(ProviderHeaders::apply(icon, SubscriptionParser::parseMeta({}), 0).pingResult, QStringLiteral("ICON"));
         QCOMPARE(ProviderHeaders::apply(icon, SubscriptionParser::parseMeta({{QStringLiteral("ping-result"), QStringLiteral("time")}}), 0).pingResult,
                  QStringLiteral("TIME"));
+        // ping-color the same way.
+        const Subscription green = ProviderHeaders::apply(sub, SubscriptionParser::parseMeta({{QStringLiteral("Ping-Color"), QStringLiteral("Availability")}}), 0);
+        QCOMPARE(green.pingColor, QStringLiteral("AVAILABILITY"));
+        QCOMPARE(ProviderHeaders::apply(green, SubscriptionParser::parseMeta({}), 0).pingColor, QStringLiteral("AVAILABILITY"));
+        QCOMPARE(Subscription::fromJson(green.toJson()).pingColor, QStringLiteral("AVAILABILITY"));
+        QCOMPARE(settings.text(QStringLiteral("ping_color_user")), QStringLiteral("PROVIDER"));
     }
 
     void advancedSettingsMigrationAndSubscriptionDevice()

@@ -294,7 +294,11 @@ void AppController::start()
                     updateOnStart();
                     m_routing->checkGeoFiles();
                     if (!m_testMode) checkInterceptors();
+                    // The global switch, or a subscription's own (its provider's subscription-ping-onopen-enabled).
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
+                    else
+                        for (const Subscription &s : m_repository->data().subscriptions)
+                            if (s.pingOnOpen) pingGroup(s.id);
                     const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
                     m_settings->set(QStringLiteral("resume_after_update"), false);
                     const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
@@ -761,6 +765,15 @@ bool AppController::pingAsIcon(const QString &profileId) const
     const Profile *p = m_repository->data().profile(profileId);
     const Subscription *s = p && !p->subscriptionId.isEmpty() ? m_repository->subscription(p->subscriptionId) : nullptr;
     return s && s->pingResult == QLatin1String("ICON");
+}
+
+bool AppController::pingByAvailability(const QString &profileId) const
+{
+    const QString choice = m_settings->get(QStringLiteral("ping_color_user")).toString();
+    if (choice != QLatin1String("PROVIDER")) return choice == QLatin1String("AVAILABILITY");
+    const Profile *p = m_repository->data().profile(profileId);
+    const Subscription *s = p && !p->subscriptionId.isEmpty() ? m_repository->subscription(p->subscriptionId) : nullptr;
+    return s && s->pingColor == QLatin1String("AVAILABILITY");
 }
 
 QString AppController::profileName(const QString &profileId) const

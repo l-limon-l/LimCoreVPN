@@ -140,6 +140,10 @@
     <string name="ping_result_icon">Значок</string>
     <string name="ping_result_provider">Как у провайдера</string>
     <string name="ping_result_hint">«Как у провайдера»: каждая подписка показывает пинг так, как задал её провайдер, иначе временем. Ваш выбор действует на все подписки.</string>
+    <string name="ping_color">Цвет пинга</string>
+    <string name="ping_color_latency">По задержке</string>
+    <string name="ping_color_availability">По доступности</string>
+    <string name="ping_color_hint">«По задержке»: зелёный до 300 мс, жёлтый до 800 мс, дальше красный. «По доступности»: каждый ответивший сервер зелёный, недоступный — красный; задержка всё равно видна. «Как у провайдера»: как задал провайдер подписки, иначе по задержке.</string>
     <string name="ping_timeout_label">Таймаут</string>
     <string name="speed_on_home">Скорость на главном экране</string>
     <string name="speed_on_home_hint">Скорость загрузки и отдачи под кнопкой подключения, пока VPN включён.</string>

@@ -54,5 +54,14 @@ Page {
                           : v === "TIME" ? Theme.tr("Время", "Time") : Theme.tr("Значок", "Icon")
             onPicked: (v) => page.s.ping_result_user = v
         }
+        RowDivider {}
+        DropdownRow {
+            title: Theme.tr("Цвет пинга", "Ping color")
+            options: ["PROVIDER", "LATENCY", "AVAILABILITY"]
+            current: page.s.ping_color_user
+            labelOf: (v) => v === "PROVIDER" ? Theme.tr("Как у провайдера", "As the provider sets")
+                          : v === "LATENCY" ? Theme.tr("По задержке", "By delay") : Theme.tr("По доступности", "By availability")
+            onPicked: (v) => page.s.ping_color_user = v
+        }
     }
 }

@@ -64,6 +64,7 @@ import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.FontSize
 import com.limcore.vpn.data.PingMode
+import com.limcore.vpn.data.PingColorChoice
 import com.limcore.vpn.data.PingResultChoice
 import com.limcore.vpn.data.PingType
 import kotlin.math.roundToInt
@@ -157,6 +158,7 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val type by settings.pingType.state.collectAsStateWithLifecycle()
     val mode by settings.pingMode.state.collectAsStateWithLifecycle()
     val result by settings.pingResultChoice.state.collectAsStateWithLifecycle()
+    val color by settings.pingColorChoice.state.collectAsStateWithLifecycle()
     val url by settings.pingUrl.state.collectAsStateWithLifecycle()
     val timeout by settings.pingTimeoutSeconds.state.collectAsStateWithLifecycle()
     var editUrl by remember { mutableStateOf(false) }
@@ -209,6 +211,25 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             )
         }
         HintText(stringResource(R.string.ping_result_hint))
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.ping_color),
+                options = PingColorChoice.entries,
+                selected = color,
+                label = {
+                    stringResource(
+                        when (it) {
+                            PingColorChoice.PROVIDER -> R.string.ping_result_provider
+                            PingColorChoice.LATENCY -> R.string.ping_color_latency
+                            PingColorChoice.AVAILABILITY -> R.string.ping_color_availability
+                        },
+                    )
+                },
+                onSelect = { settings.pingColorChoice.set(it) },
+            )
+        }
+        HintText(stringResource(R.string.ping_color_hint))
     }
     if (editUrl) {
         TextInputDialog(

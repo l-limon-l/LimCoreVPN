@@ -181,6 +181,11 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
         if (r == QLatin1String("time")) m.pingResult = QStringLiteral("TIME");
         else if (r == QLatin1String("icon")) m.pingResult = QStringLiteral("ICON");
     }
+    if (const auto color = text("ping-color")) {
+        const QString c = color->toLower();
+        if (c == QLatin1String("latency")) m.pingColor = QStringLiteral("LATENCY");
+        else if (c == QLatin1String("availability")) m.pingColor = QStringLiteral("AVAILABILITY");
+    }
     m.hideSettings = boolean("hide-settings");
     m.hideUrl = boolean("hide-url");
     m.pinned = boolean("subscription-pin");

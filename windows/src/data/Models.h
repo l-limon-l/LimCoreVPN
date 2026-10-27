@@ -115,6 +115,8 @@ struct Subscription {
     bool pingOnOpen = false;
     /** ping-result: "TIME", "ICON" or empty; the user's choice in Settings → Ping wins. */
     QString pingResult;
+    /** ping-color: "LATENCY", "AVAILABILITY" or empty; the user's choice wins. */
+    QString pingColor;
     /** Name given by the user; overrides the provider's profile-title. */
     QString customName;
     bool pinned = false;
