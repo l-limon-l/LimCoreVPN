@@ -1,4 +1,1 @@
-- LimCore updates are always enabled. The app checks the latest release on startup, including installations where automatic checks were previously disabled.
-- Removed manual update checks, the automatic-update switch and the all-versions link from settings. Only the latest release is distributed.
-- Required system installation confirmations are preserved. Provider subscription update settings are unchanged.
-- Steam Deck: AppImage clients also update in Game Mode. The Decky plugin checks its release automatically and uses the native installation confirmation.
+- Added developer contacts under Settings → About: personal Telegram, the LimCore channel, support email and website. Select a row to open its link.
