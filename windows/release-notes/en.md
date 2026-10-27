@@ -1,1 +1,1 @@
-- Added developer contacts under Settings → About: personal Telegram, the LimCore channel, support email and website. Select a row to open its link.
+- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check.
