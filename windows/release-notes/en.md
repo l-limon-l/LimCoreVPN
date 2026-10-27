@@ -1,1 +1,1 @@
-- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check.
+- Proxy latency checks now use https://limcore.org/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.
