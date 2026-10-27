@@ -21,7 +21,11 @@ const (
 )
 
 func loadXrayConfig(configJSON string) (*core.Config, error) {
-	protected, err := prepareDNSPolicy(configJSON)
+	secure, err := dropAllowInsecure(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	protected, err := prepareDNSPolicy(secure)
 	if err != nil {
 		return nil, err
 	}

@@ -230,6 +230,7 @@ QJsonObject Subscription::toJson() const
     put(o, "webPageUrl", webPageUrl);
     put(o, "announce", announce);
     put(o, "pingOnOpen", pingOnOpen, false);
+    put(o, "pingResult", pingResult);
     put(o, "customName", customName);
     put(o, "pinned", pinned, false);
     put(o, "hideSettings", hideSettings, false);
@@ -278,6 +279,7 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     s.webPageUrl = str(o, "webPageUrl");
     s.announce = str(o, "announce");
     s.pingOnOpen = boolean(o, "pingOnOpen", false);
+    s.pingResult = str(o, "pingResult");
     s.customName = str(o, "customName");
     s.pinned = boolean(o, "pinned", false);
     s.hideSettings = boolean(o, "hideSettings", false);

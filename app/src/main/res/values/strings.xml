@@ -134,6 +134,11 @@
     <string name="ping_result">Ping result</string>
     <string name="ping_result_time">Time</string>
     <string name="ping_result_icon">Icon</string>
+    <string name="ping_result_provider">As the provider sets</string>
+    <string name="ping_result_hint">“As the provider sets”: each subscription shows delays the way its provider asks, otherwise as time. Your own choice applies to every subscription.</string>
+    <string name="ping_timeout_label">Timeout</string>
+    <string name="speed_on_home">Speed on the home screen</string>
+    <string name="speed_on_home_hint">Download and upload speed under the connect button while connected.</string>
     <string name="ping_url">Test URL</string>
     <string name="ping_timeout">Timeout</string>
     <string name="seconds_short">%1$d s</string>

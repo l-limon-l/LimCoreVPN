@@ -1,6 +1,7 @@
 package com.limcore.vpn.parser
 
 import com.limcore.vpn.data.AutoConnectType
+import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.SubscriptionInfo
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -49,6 +50,8 @@ data class SubscriptionMeta(
     val announce: String = "",
     /** Provider asks to measure delays when the app is opened. */
     val pingOnOpen: Boolean? = null,
+    /** ping-result: time or icon; the user's own choice still wins. */
+    val pingResult: PingResult? = null,
     val hideSettings: Boolean? = null,
     val hideUrl: Boolean? = null,
     val pinned: Boolean? = null,
@@ -205,6 +208,11 @@ object SubscriptionParser {
             webPageUrl = h["profile-web-page-url"].orEmpty(),
             announce = h["announce"]?.let(::decodeTitle).orEmpty(),
             pingOnOpen = bool("subscription-ping-onopen-enabled"),
+            pingResult = when (text("ping-result")?.lowercase()) {
+                "time" -> PingResult.TIME
+                "icon" -> PingResult.ICON
+                else -> null
+            },
             hideSettings = bool("hide-settings"),
             hideUrl = bool("hide-url"),
             pinned = bool("subscription-pin"),

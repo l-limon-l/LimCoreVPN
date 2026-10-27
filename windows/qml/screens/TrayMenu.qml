@@ -220,6 +220,7 @@ Window {
                 }
                 PingLabel {
                     id: selPing
+                    profileId: App.selectedId
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     visible: selRow.inUse && (App.pingRevision, App.pingOf(App.selectedId)) !== undefined && (App.pingRevision, App.pingOf(App.selectedId)) !== -2
@@ -503,6 +504,7 @@ Window {
             }
             PingLabel {
                 id: pingPill
+                profileId: trayRow.pingId
                 anchors.centerIn: parent
                 visible: rowPing.measured && (App.pingRevision, App.pingOf(trayRow.pingId)) !== -2
                 value: visible ? (App.pingRevision, App.pingOf(trayRow.pingId)) : -1

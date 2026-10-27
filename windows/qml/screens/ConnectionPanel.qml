@@ -172,6 +172,7 @@ Rectangle {
                 }
                 PingLabel {
                     id: selectedPing
+                    profileId: selectedBox.selected
                     anchors.centerIn: parent
                     visible: selectedBox.ping !== -2
                     value: selectedBox.ping

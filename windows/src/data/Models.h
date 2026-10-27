@@ -113,6 +113,8 @@ struct Subscription {
     QString webPageUrl;
     QString announce;
     bool pingOnOpen = false;
+    /** ping-result: "TIME", "ICON" or empty; the user's choice in Settings → Ping wins. */
+    QString pingResult;
     /** Name given by the user; overrides the provider's profile-title. */
     QString customName;
     bool pinned = false;

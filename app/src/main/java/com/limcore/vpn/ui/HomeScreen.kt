@@ -122,12 +122,15 @@ import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.PromoCard
 import com.limcore.vpn.data.forLanguage
 import com.limcore.vpn.ui.morph.MorphIcon
+import com.limcore.vpn.data.PingResult
+import com.limcore.vpn.data.PingResultChoice
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.LocalGradients
 import com.limcore.vpn.ui.theme.LocalPingColors
 import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
+import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.vpn.VpnStatus
 
@@ -172,7 +175,7 @@ class HomeActions(
     val onOpenSettings: () -> Unit,
 )
 
-/** Settings → Ping → result shown as a colored mark only. */
+/** The group's delays as a colored mark only (Settings → Ping → result, or its provider's ping-result). */
 private val LocalPingAsIcon = staticCompositionLocalOf { false }
 
 /** Settings → Interface → what swiping a server right and left does. */
@@ -190,7 +193,10 @@ fun HomeScreen(
     groups: List<ServerGroup>,
     selected: Profile?,
     pings: Map<String, Long?>,
-    pingAsIcon: Boolean,
+    /** Settings → Ping → result: the user's choice or each subscription's provider. */
+    pingResult: PingResultChoice,
+    /** Settings → Interface → speed under the power button. */
+    speedOnHome: Boolean = true,
     /** Settings → Interface → gestures: right and left swipes on a server. */
     swipeRight: SwipeAction = SwipeAction.PING,
     swipeLeft: SwipeAction = SwipeAction.DELETE,
@@ -221,6 +227,10 @@ fun HomeScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 PowerButton(status.state, actions.onToggleVpn)
+                if (speedOnHome) {
+                    // Over the button's lower edge, inside its 220 dp circle's box.
+                    LiveSpeed(status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
+                }
                 // Fold or unfold every subscription: an icon right under the "+" above it.
                 if (groups.isNotEmpty() && collapsible) {
                     val allCollapsed = groups.all { it.id in collapsed }
@@ -246,7 +256,7 @@ fun HomeScreen(
                 PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
             }
             val listState = rememberLazyListState()
-            CompositionLocalProvider(LocalPingAsIcon provides pingAsIcon, LocalSwipes provides (swipeRight to swipeLeft)) {
+            CompositionLocalProvider(LocalSwipes provides (swipeRight to swipeLeft)) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -260,18 +270,23 @@ fun HomeScreen(
                         item { EmptyState(actions) }
                     }
                     items(groups, key = { it.id }) { group ->
+                        // Hand-added servers have no provider: the user's choice, else time.
+                        val asIcon = (group.subscription ?: Subscription(id = "", url = "", name = ""))
+                            .pingResultFor(pingResult) == PingResult.ICON
                         Box(Modifier.animateItem()) {
                             val canCollapse = collapsible
-                            GroupCard(
-                                group,
-                                canCollapse,
-                                canCollapse && group.id in collapsed,
-                                group.id in refreshing,
-                                group.id in justUpdated,
-                                selected?.id,
-                                pings,
-                                actions,
-                            )
+                            CompositionLocalProvider(LocalPingAsIcon provides asIcon) {
+                                GroupCard(
+                                    group,
+                                    canCollapse,
+                                    canCollapse && group.id in collapsed,
+                                    group.id in refreshing,
+                                    group.id in justUpdated,
+                                    selected?.id,
+                                    pings,
+                                    actions,
+                                )
+                            }
                         }
                     }
                     item { Spacer(Modifier.navigationBarsPadding()) }
@@ -431,6 +446,24 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
 }
 
 /** The big power button; its fill, ring and glow alone tell the connection state. */
+/** "↓ 1,2 МБ/с  ↑ 85 КБ/с" while connected; fades in and out with the connection. */
+@Composable
+private fun LiveSpeed(connected: Boolean, modifier: Modifier = Modifier) {
+    val traffic by VpnController.trafficFlow.collectAsStateWithLifecycle()
+    AnimatedVisibility(connected, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Text(
+            "↓ ${formatSpeed(traffic.download)}   ↑ ${formatSpeed(traffic.upload)}",
+            fontFamily = MonoFamily,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
 @Composable
 private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -1077,7 +1110,7 @@ private fun PingLabel(ping: Long?) {
         return
     }
     Text(
-        if (ping == Pinger.FAILED) "—" else stringResource(R.string.ping_ms, ping),
+        if (ping == Pinger.FAILED) stringResource(R.string.ping_timeout_label) else stringResource(R.string.ping_ms, ping),
         fontFamily = MonoFamily,
         fontSize = 12.sp,
         color = if (ping == Pinger.FAILED) dot else colors.onSurface,

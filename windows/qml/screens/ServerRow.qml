@@ -95,6 +95,7 @@ Item {
             }
             PingLabel {
                 id: label
+                profileId: row.profileId
                 anchors.centerIn: parent
                 value: row.ping
                 readonly property bool shown: row.measured && row.ping !== -2

@@ -4,6 +4,7 @@
 #include "data/Settings.h"
 #include "data/ProviderHeaders.h"
 #include "parser/ShareLinkParser.h"
+#include "parser/SubscriptionParser.h"
 #include "system/SystemProxy.h"
 #include "vpn/Ipv4Routes.h"
 #include "xray/ServerResolver.h"
@@ -483,10 +484,34 @@ private slots:
         QCOMPARE(settings.text(QStringLiteral("desktop_tun_stack")), QStringLiteral("GVISOR"));
         ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("tun-type"), QStringLiteral("default")}});
         QCOMPARE(settings.text(QStringLiteral("desktop_tun_provider")), QStringLiteral("XRAY"));
-        // How a delay shows is the user's choice: a provider's ping-result no longer resets it.
-        settings.set(QStringLiteral("ping_result"), QStringLiteral("ICON"));
-        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("ping-result"), QStringLiteral("time")}});
-        QCOMPARE(settings.text(QStringLiteral("ping_result")), QStringLiteral("ICON"));
+        // A provider's ping-result belongs to its subscription; the user's own choice isn't touched.
+        settings.set(QStringLiteral("ping_result_user"), QStringLiteral("TIME"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("ping-result"), QStringLiteral("icon")}});
+        QCOMPARE(settings.text(QStringLiteral("ping_result_user")), QStringLiteral("TIME"));
+        Subscription sub;
+        sub.id = QStringLiteral("s");
+        const Subscription icon = ProviderHeaders::apply(sub, SubscriptionParser::parseMeta({{QStringLiteral("Ping-Result"), QStringLiteral("Icon")}}), 0);
+        QCOMPARE(icon.pingResult, QStringLiteral("ICON"));
+        // An update without the header keeps it; another value replaces it.
+        QCOMPARE(ProviderHeaders::apply(icon, SubscriptionParser::parseMeta({}), 0).pingResult, QStringLiteral("ICON"));
+        QCOMPARE(ProviderHeaders::apply(icon, SubscriptionParser::parseMeta({{QStringLiteral("ping-result"), QStringLiteral("time")}}), 0).pingResult,
+                 QStringLiteral("TIME"));
+    }
+
+    void pingResultMigration()
+    {
+        QTemporaryDir dir;
+        auto migrated = [&](const char *old, const QString &name) {
+            const QString file = dir.filePath(name);
+            QFile f(file);
+            f.open(QIODevice::WriteOnly);
+            f.write(QByteArray("{\"ping_result\": \"") + old + "\"}");
+            f.close();
+            return Settings(file).text(QStringLiteral("ping_result_user"));
+        };
+        QCOMPARE(migrated("ICON", QStringLiteral("a.json")), QStringLiteral("ICON"));
+        QCOMPARE(migrated("TIME", QStringLiteral("b.json")), QStringLiteral("PROVIDER"));
+        QCOMPARE(Settings(dir.filePath(QStringLiteral("new.json"))).text(QStringLiteral("ping_result_user")), QStringLiteral("PROVIDER"));
     }
 
     void systemProxyBypassList()

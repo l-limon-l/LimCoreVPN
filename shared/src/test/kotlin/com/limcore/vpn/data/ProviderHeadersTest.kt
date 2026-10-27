@@ -94,10 +94,37 @@ class ProviderHeadersTest {
     }
 
     @Test
-    fun `a provider's ping-result doesn't override the user's choice`() {
+    fun `a provider's ping-result belongs to its subscription and the user's choice wins`() {
         val settings = AppSettings(MemoryStore())
-        settings.pingResult.set(PingResult.ICON)
-        ProviderHeaders.applyAppSettings(settings, mapOf("ping-result" to "time"))
-        assertEquals(PingResult.ICON, settings.pingResult.value)
+        settings.pingResultChoice.set(PingResultChoice.TIME)
+        ProviderHeaders.applyAppSettings(settings, mapOf("ping-result" to "icon"))
+        assertEquals(PingResultChoice.TIME, settings.pingResultChoice.value)
+
+        val base = Subscription(id = "s", url = "https://example.com/sub", name = "Sub")
+        val icon = ProviderHeaders.apply(base, SubscriptionParser.parseMeta(mapOf("ping-result" to "Icon")))
+        assertEquals(PingResult.ICON, icon.pingResult)
+        // An update without the header keeps it; the provider changes it by sending another value.
+        assertEquals(PingResult.ICON, ProviderHeaders.apply(icon, SubscriptionParser.parseMeta(emptyMap())).pingResult)
+        assertEquals(PingResult.TIME, ProviderHeaders.apply(icon, SubscriptionParser.parseMeta(mapOf("ping-result" to "time"))).pingResult)
+
+        assertEquals(PingResult.ICON, icon.pingResultFor(PingResultChoice.PROVIDER))
+        assertEquals(PingResult.TIME, icon.pingResultFor(PingResultChoice.TIME))
+        assertEquals(PingResult.TIME, base.pingResultFor(PingResultChoice.PROVIDER))
+        assertEquals(PingResult.ICON, base.pingResultFor(PingResultChoice.ICON))
+    }
+
+    @Test
+    fun `migration keeps a user's icon and lets everyone else follow providers`() {
+        fun migrated(old: String?, reset: Boolean): PingResultChoice {
+            val store = MemoryStore()
+            if (old != null) store.values["ping_result"] = old
+            if (reset) store.values["ping_result_reset_v2"] = true
+            return AppSettings(store).apply { migratePingResult() }.pingResultChoice.value
+        }
+        assertEquals(PingResultChoice.ICON, migrated("ICON", reset = true))
+        assertEquals(PingResultChoice.PROVIDER, migrated("TIME", reset = true))
+        assertEquals(PingResultChoice.PROVIDER, migrated(null, reset = false))
+        // Before the old reset an icon may have been a provider's.
+        assertEquals(PingResultChoice.PROVIDER, migrated("ICON", reset = false))
     }
 }

@@ -69,6 +69,8 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap trafficSummary READ trafficSummary NOTIFY trafficSummaryChanged)
     /** Bumps with every change of the routing profiles, their owners and geo files (pages re-read theirs). */
     Q_PROPERTY(int routingRevision READ routingRevision NOTIFY routingChanged)
+    /** Bumps whenever servers or subscriptions change (bindings that read them through methods). */
+    Q_PROPERTY(int dataRevision READ dataRevision NOTIFY dataRevisionChanged)
     /** The routing profile the selected server connects with, empty if none. */
     Q_PROPERTY(QString activeRoutingName READ activeRoutingName NOTIFY routingChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin WRITE setLaunchAtLogin NOTIFY launchAtLoginChanged)
@@ -109,6 +111,7 @@ public:
     bool serviceBusy() const { return m_service->busy(); }
     QVariantMap trafficSummary() const;
     int routingRevision() const { return m_routingRevision; }
+    int dataRevision() const { return m_dataRevision; }
     QString activeRoutingName() const;
     RoutingManager *routing() const { return m_routing.get(); }
     bool launchAtLogin() const;
@@ -179,6 +182,11 @@ public:
     Q_INVOKABLE QString shareText(const QString &profileId) const;
     Q_INVOKABLE QString editableJson(const QString &profileId) const;
     Q_INVOKABLE QString profileName(const QString &profileId) const;
+    /**
+     * Whether a server's delay shows as a dot: Settings → Ping → result, or with "As the provider
+     * sets" its subscription's ping-result (hand-added servers: time).
+     */
+    Q_INVOKABLE bool pingAsIcon(const QString &profileId) const;
     /** Servers as {id, name, flag} in the stored order: all, or one group's ("manual" = added by hand). */
     Q_INVOKABLE QVariantList serverEntries(const QString &groupId = QString()) const;
     /** The tray's first level: subscriptions (pinned first) and "My servers", as {id, title, count}. */
@@ -330,6 +338,7 @@ signals:
     void serviceBusyChanged();
     void trafficSummaryChanged();
     void routingChanged();
+    void dataRevisionChanged();
     void geoChanged();
     /** The window's routing dialogs: "owner" {purpose}, "name" {ownerId}, "replace", "copy" {ownerId}, "geoError" {text}. */
     void routingAsked(const QString &kind, const QVariantMap &args);
@@ -385,6 +394,7 @@ private:
     QVariantMap m_pings;
     int m_pingRevision = 0;
     int m_routingRevision = 0;
+    int m_dataRevision = 0;
     /** The routing import or copy waiting for the owner picker or the replace question. */
     std::optional<RoutingImport> m_pendingImport;
     QString m_pendingOwner;

@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.data.AppLanguage
-import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.RoutingStore
 import com.limcore.vpn.data.sortedFor
@@ -551,7 +550,8 @@ class MainActivity : ComponentActivity() {
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
         val justUpdated by viewModel.justUpdated.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
-        val pingResult by app.settings.pingResult.state.collectAsStateWithLifecycle()
+        val pingResult by app.settings.pingResultChoice.state.collectAsStateWithLifecycle()
+        val speedOnHome by app.settings.speedOnHome.state.collectAsStateWithLifecycle()
         val swipeRight by app.settings.swipeRight.state.collectAsStateWithLifecycle()
         val swipeLeft by app.settings.swipeLeft.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
@@ -606,7 +606,8 @@ class MainActivity : ComponentActivity() {
             groups = groups,
             selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
             pings = pings,
-            pingAsIcon = pingResult == PingResult.ICON,
+            pingResult = pingResult,
+            speedOnHome = speedOnHome,
             swipeRight = swipeRight,
             swipeLeft = swipeLeft,
             collapsible = subscriptionsCollapse,

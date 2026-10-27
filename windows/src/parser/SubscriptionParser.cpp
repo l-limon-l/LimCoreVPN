@@ -176,6 +176,11 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     m.webPageUrl = h.value(QStringLiteral("profile-web-page-url"));
     if (h.contains(QStringLiteral("announce"))) m.announce = decodeTitle(h.value(QStringLiteral("announce")));
     m.pingOnOpen = boolean("subscription-ping-onopen-enabled");
+    if (const auto result = text("ping-result")) {
+        const QString r = result->toLower();
+        if (r == QLatin1String("time")) m.pingResult = QStringLiteral("TIME");
+        else if (r == QLatin1String("icon")) m.pingResult = QStringLiteral("ICON");
+    }
     m.hideSettings = boolean("hide-settings");
     m.hideUrl = boolean("hide-url");
     m.pinned = boolean("subscription-pin");

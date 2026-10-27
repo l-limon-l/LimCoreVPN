@@ -125,7 +125,11 @@ QVariantMap defaults()
         // Ping
         {QStringLiteral("ping_type"), QStringLiteral("PROXY_GET")},
         {QStringLiteral("ping_mode"), QStringLiteral("DOUBLE")},
+        // Before ping_result_user: one value shared by the user and providers; read once below.
         {QStringLiteral("ping_result"), QStringLiteral("TIME")},
+        // PROVIDER: each subscription's ping-result header, else time; TIME/ICON: the user's own.
+        {QStringLiteral("ping_result_user"), QStringLiteral("PROVIDER")},
+        {QStringLiteral("ping_result_user_v1"), false},
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
         {QStringLiteral("ping_timeout"), 10},
         {QStringLiteral("ping_on_open"), false},
@@ -179,6 +183,12 @@ Settings::Settings(const QString &file, QObject *parent)
     QFile f(file);
     if (f.open(QIODevice::ReadOnly)) stored = QJsonDocument::fromJson(f.readAll()).object();
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) insert(it.key(), fromJson(stored.value(it.key()), it.value()));
+    // A saved "Icon" stays the user's choice; "Time" was everyone's default, so they follow providers.
+    if (!value(QStringLiteral("ping_result_user_v1")).toBool()) {
+        if (value(QStringLiteral("ping_result")).toString() == QLatin1String("ICON")) insert(QStringLiteral("ping_result_user"), QStringLiteral("ICON"));
+        insert(QStringLiteral("ping_result_user_v1"), true);
+        if (!stored.isEmpty()) save();
+    }
     if (!value(QStringLiteral("dns_through_vpn_off_v1")).toBool()) {
         insert(QStringLiteral("dns_through_vpn"), false);
         insert(QStringLiteral("dns_through_vpn_off_v1"), true);

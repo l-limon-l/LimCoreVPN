@@ -148,8 +148,17 @@ data class Subscription(
     val fallbackUrl: String = "",
     /** change-user-agent: sent instead of the default User-Agent. */
     val userAgent: String = "",
+    /** ping-result: how the provider wants delays shown; the user's choice in Settings → Ping wins. */
+    val pingResult: PingResult? = null,
 ) {
     val title: String get() = customName.ifBlank { name }
+
+    /** How this subscription's delays show: the user's choice, else the provider's, else time. */
+    fun pingResultFor(choice: PingResultChoice): PingResult = when (choice) {
+        PingResultChoice.TIME -> PingResult.TIME
+        PingResultChoice.ICON -> PingResult.ICON
+        PingResultChoice.PROVIDER -> pingResult ?: PingResult.TIME
+    }
 
     val settingsHidden: Boolean get() = hideSettings
 

@@ -38,6 +38,8 @@ struct SubscriptionMeta {
     QString webPageUrl;
     QString announce;
     std::optional<bool> pingOnOpen, hideSettings, hideUrl, pinned;
+    /** ping-result: "TIME" or "ICON"; the user's own choice still wins. */
+    std::optional<QString> pingResult;
     std::optional<ServerSort> sort;
     std::optional<bool> updateOnOpen, autoUpdate;
     std::optional<int> requestTimeoutSeconds;

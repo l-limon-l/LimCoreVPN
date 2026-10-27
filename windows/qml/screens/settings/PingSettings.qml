@@ -48,10 +48,11 @@ Page {
     Group {
         DropdownRow {
             title: Theme.tr("Результат пинга", "Ping result")
-            options: ["TIME", "ICON"]
-            current: page.s.ping_result
-            labelOf: (v) => v === "TIME" ? Theme.tr("Время", "Time") : Theme.tr("Значок", "Icon")
-            onPicked: (v) => page.s.ping_result = v
+            options: ["PROVIDER", "TIME", "ICON"]
+            current: page.s.ping_result_user
+            labelOf: (v) => v === "PROVIDER" ? Theme.tr("Как у провайдера", "As the provider sets")
+                          : v === "TIME" ? Theme.tr("Время", "Time") : Theme.tr("Значок", "Icon")
+            onPicked: (v) => page.s.ping_result_user = v
         }
     }
 }

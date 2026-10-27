@@ -60,7 +60,7 @@ import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.FontSize
 import com.limcore.vpn.data.PingMode
-import com.limcore.vpn.data.PingResult
+import com.limcore.vpn.data.PingResultChoice
 import com.limcore.vpn.data.PingType
 import kotlin.math.roundToInt
 import com.limcore.vpn.ui.LucideIcons
@@ -89,6 +89,7 @@ fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
 @Composable
 fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
+    val speedOnHome by settings.speedOnHome.state.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
     val liveUpdates by settings.liveUpdates.state.collectAsStateWithLifecycle()
     val swipeRight by settings.swipeRight.state.collectAsStateWithLifecycle()
@@ -99,6 +100,11 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             SwitchRow(stringResource(R.string.speed_in_notification), speed) { settings.speedInNotification.set(it) }
         }
         HintText(stringResource(R.string.speed_in_notification_hint))
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.speed_on_home), speedOnHome) { settings.speedOnHome.set(it) }
+        }
+        HintText(stringResource(R.string.speed_on_home_hint))
         Spacer(Modifier.height(16.dp))
         SettingsGroup {
             ChoiceRow(
@@ -146,7 +152,7 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
 fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val type by settings.pingType.state.collectAsStateWithLifecycle()
     val mode by settings.pingMode.state.collectAsStateWithLifecycle()
-    val result by settings.pingResult.state.collectAsStateWithLifecycle()
+    val result by settings.pingResultChoice.state.collectAsStateWithLifecycle()
     val url by settings.pingUrl.state.collectAsStateWithLifecycle()
     val timeout by settings.pingTimeoutSeconds.state.collectAsStateWithLifecycle()
     var editUrl by remember { mutableStateOf(false) }
@@ -184,14 +190,21 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
         SettingsGroup {
             ChoiceRow(
                 title = stringResource(R.string.ping_result),
-                options = PingResult.entries,
+                options = PingResultChoice.entries,
                 selected = result,
                 label = {
-                    stringResource(if (it == PingResult.TIME) R.string.ping_result_time else R.string.ping_result_icon)
+                    stringResource(
+                        when (it) {
+                            PingResultChoice.PROVIDER -> R.string.ping_result_provider
+                            PingResultChoice.TIME -> R.string.ping_result_time
+                            PingResultChoice.ICON -> R.string.ping_result_icon
+                        },
+                    )
                 },
-                onSelect = { settings.pingResult.set(it) },
+                onSelect = { settings.pingResultChoice.set(it) },
             )
         }
+        HintText(stringResource(R.string.ping_result_hint))
     }
     if (editUrl) {
         TextInputDialog(

@@ -1,1 +1,4 @@
-- Fixed: a routing profile with both remote and domestic DNS could prevent connecting.
+- Fixed: VLESS, VMess and Trojan servers whose link pins the certificate (the pcs parameter) didn't connect — for example servers behind a CDN, where the SNI name doesn't match the certificate. Certificate pinning (pcs) and verify names (vcn) are now read from links and kept when exporting.
+- Ping result: a new "As the provider sets" option (the default) shows each subscription's delays the way its provider asks. Your own "Time" or "Icon" applies to every subscription and isn't reset by updates. Change it in "Settings → Ping".
+- An unreachable server is marked "Timeout".
+- Fixed: servers and subscriptions with the allowInsecure parameter didn't connect at all.

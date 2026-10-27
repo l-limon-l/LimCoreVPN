@@ -24,6 +24,7 @@ object ProviderHeaders {
             webPageUrl = meta.webPageUrl,
             announce = meta.announce,
             pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
+            pingResult = meta.pingResult ?: subscription.pingResult,
             pinned = meta.pinned ?: subscription.pinned,
             sort = meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,
@@ -69,9 +70,8 @@ object ProviderHeaders {
             if (affectsTunnel) tunnelChanged = true
         }
 
-        // subscriptions-collapse and ping-result are ignored: how subscriptions fold and how a delay
-        // shows (time or icon) are the user's choices, and applying ping-result on every update
-        // undid the user's "Icon".
+        // subscriptions-collapse is ignored: how subscriptions fold is the user's choice. ping-result
+        // is the subscription's own (Subscription.pingResult), below the user's choice in Settings.
         settings.pingType.update(
             when (text("ping-type")) {
                 "proxy" -> PingType.PROXY_GET

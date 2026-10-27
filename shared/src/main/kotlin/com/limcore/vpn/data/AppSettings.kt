@@ -67,6 +67,9 @@ enum class ErrorReports { ASK, ALWAYS, NEVER }
 /** Show delays as numbers or as a colored mark only. */
 enum class PingResult { TIME, ICON }
 
+/** Settings → Ping → Result: the user's own choice, or what each subscription's provider asks for. */
+enum class PingResultChoice { PROVIDER, TIME, ICON }
+
 /** What a swipe on a server does (Settings → Interface → Gestures). */
 enum class SwipeAction { PING, DELETE, EDIT, MENU, NONE }
 
@@ -130,6 +133,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** Show current speed in the VPN notification. */
     val speedInNotification = boolPref("speed_in_notification", false)
+
+    /** Download and upload speed under the power button while connected. */
+    val speedOnHome = boolPref("speed_on_home", true)
 
     // Meme settings (Android): the thinking emoji instead of the orb, the "hmm" face instead of the shield.
     /** Delay tests show the thinking emoji (a GIF) instead of the orb. */
@@ -262,10 +268,23 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     val pingType = enumPref("ping_type", PingType.PROXY_GET)
     val pingMode = enumPref("ping_mode", PingMode.DOUBLE)
-    val pingResult = enumPref("ping_result", PingResult.TIME)
+    /** Before [pingResultChoice]: one value shared by the user and providers. Read once, by [migratePingResult]. */
+    private val pingResult = enumPref("ping_result", PingResult.TIME)
+    val pingResultChoice = enumPref("ping_result_user", PingResultChoice.PROVIDER)
+    private val pingResultMigrated = boolPref("ping_result_user_v1", false)
 
-    /** One-time migration marker (see LimCoreApp). */
-    val pingResultReset = boolPref("ping_result_reset_v2", false)
+    /** Set once earlier builds had reset a provider's ping-result to "Time". */
+    private val pingResultReset = boolPref("ping_result_reset_v2", false)
+
+    /**
+     * A saved "Icon" after that reset can only be the user's (providers' ping-result was ignored
+     * since); "Time" was everyone's default, so those users follow their providers from now on.
+     */
+    fun migratePingResult() {
+        if (pingResultMigrated.value) return
+        if (pingResultReset.value && pingResult.value == PingResult.ICON) pingResultChoice.set(PingResultChoice.ICON)
+        pingResultMigrated.set(true)
+    }
     val collapseReset = boolPref("collapse_reset_v1", false)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
     val pingTimeoutSeconds = intPref("ping_timeout", 10)

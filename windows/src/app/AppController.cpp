@@ -173,6 +173,8 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_servers->ping = [this](const QString &id) { return m_pings.contains(id) ? m_pings.value(id).toLongLong() : qint64(-1); };
 
     connect(m_repository.get(), &ProfileRepository::dataChanged, this, [this] {
+        ++m_dataRevision;
+        emit dataRevisionChanged();
         emit selectionChanged();
         emit hasDataChanged();
         // A deleted subscription takes its routing profiles along; the selected server decides the profile in use.
@@ -750,6 +752,15 @@ QString AppController::editableJson(const QString &profileId) const
 {
     const Profile *p = m_repository->data().profile(profileId);
     return p ? XrayConfigBuilder::editableJson(*p) : QString();
+}
+
+bool AppController::pingAsIcon(const QString &profileId) const
+{
+    const QString choice = m_settings->get(QStringLiteral("ping_result_user")).toString();
+    if (choice != QLatin1String("PROVIDER")) return choice == QLatin1String("ICON");
+    const Profile *p = m_repository->data().profile(profileId);
+    const Subscription *s = p && !p->subscriptionId.isEmpty() ? m_repository->subscription(p->subscriptionId) : nullptr;
+    return s && s->pingResult == QLatin1String("ICON");
 }
 
 QString AppController::profileName(const QString &profileId) const
