@@ -43,7 +43,7 @@ var (
 
 const (
 	failoverStrikes  = 2
-	failoverProbeURL = "https://www.gstatic.com/generate_204"
+	failoverProbeURL = "https://limcore.org/ping/"
 )
 
 type balancerInfo struct {

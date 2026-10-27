@@ -108,6 +108,7 @@ const ntp_server = uci.get(uciconfig, uciinfra, 'ntp_server') || 'time.apple.com
  * setting is picked for. Anyone who wants hysteresis can still ask for it in the field;
  * this is only what happens when nobody said. */
 const URLTEST_TOLERANCE = 1;
+const PROBE_URL = uci.get(uciconfig, ucimain, 'ping_url') || 'https://limcore.org/ping/';
 
 const ipv6_support = uci.get(uciconfig, ucimain, 'ipv6_support') || '0';
 const byedpi_enabled = uci.get(uciconfig, ucimain, 'byedpi_enabled');
@@ -722,7 +723,7 @@ function push_outbound(list, node) {
 			push(tags, tag);
 		}
 		push(list, length(tags)
-			? { type: 'urltest', tag: 'cfg-' + node['.name'] + '-out', outbounds: tags,
+			? { type: 'urltest', url: PROBE_URL, tag: 'cfg-' + node['.name'] + '-out', outbounds: tags,
 			    interval: '180s', tolerance: URLTEST_TOLERANCE, idle_timeout: '1800s' }
 			: { type: 'block', tag: 'cfg-' + node['.name'] + '-out' });
 		return;
@@ -784,7 +785,7 @@ if (ARGV[0] === 'probe') {
 		const tags = map(filter(group_members(g), (m) => !(uci.get(uciconfig, m, 'type') in ['wireguard', 'amneziawg'])),
 			(m) => 'cfg-' + m + '-out');
 		push(probe_outbounds, length(tags)
-			? { type: 'urltest', tag: 'cfg-' + g + '-out', outbounds: tags, tolerance: URLTEST_TOLERANCE }
+			? { type: 'urltest', url: PROBE_URL, tag: 'cfg-' + g + '-out', outbounds: tags, tolerance: URLTEST_TOLERANCE }
 			: { type: 'block', tag: 'cfg-' + g + '-out' });
 	}
 
@@ -872,7 +873,7 @@ if (ARGV[0] === 'speedtest') {
 			st_push(uci.get_all(uciconfig, k));
 		if (length(st_nodes)) {
 			push(st_outbounds, {
-				type: 'urltest',
+				type: 'urltest', url: PROBE_URL,
 				tag: 'st-out',
 				outbounds: map(st_nodes, (k) => `cfg-${k}-out`),
 				tolerance: URLTEST_TOLERANCE
@@ -1557,7 +1558,7 @@ if (!isEmpty(main_node)) {
 		const main_urltest_tolerance = uci.get(uciconfig, ucimain, 'main_urltest_tolerance');
 
 		push(config.outbounds, {
-			type: 'urltest',
+			type: 'urltest', url: PROBE_URL,
 			tag: 'main-urltest-out',
 			outbounds: map(main_urltest_nodes, (k) => `cfg-${k}-out`),
 			interval: strToTime(main_urltest_interval),
@@ -1626,7 +1627,7 @@ if (!isEmpty(main_node)) {
 		const main_udp_urltest_tolerance = uci.get(uciconfig, ucimain, 'main_udp_urltest_tolerance');
 
 		push(config.outbounds, {
-			type: 'urltest',
+			type: 'urltest', url: PROBE_URL,
 			tag: 'main-udp-out',
 			outbounds: map(main_udp_urltest_nodes, (k) => `cfg-${k}-out`),
 			interval: strToTime(main_udp_urltest_interval),
@@ -1696,7 +1697,7 @@ if (!isEmpty(main_node)) {
 					type: 'urltest',
 					tag: 'cfg-' + cfg['.name'] + '-out',
 					outbounds: map(existing_urltest_nodes, (k) => `cfg-${k}-out`),
-					url: cfg.urltest_url,
+					url: cfg.urltest_url || PROBE_URL,
 					interval: strToTime(cfg.urltest_interval),
 					tolerance: strToInt(cfg.urltest_tolerance) || URLTEST_TOLERANCE,
 					idle_timeout: strToTime(cfg.urltest_idle_timeout),
@@ -1748,7 +1749,7 @@ if (!isEmpty(main_node)) {
 				type: 'urltest',
 				tag: 'cfg-' + cfg['.name'] + '-out',
 				outbounds: map(existing_urltest_nodes, (k) => `cfg-${k}-out`),
-				url: cfg.urltest_url,
+				url: cfg.urltest_url || PROBE_URL,
 				interval: strToTime(cfg.urltest_interval),
 				tolerance: strToInt(cfg.urltest_tolerance) || URLTEST_TOLERANCE,
 				idle_timeout: strToTime(cfg.urltest_idle_timeout),
@@ -2073,7 +2074,7 @@ if (!isEmpty(main_node)) {
 				if (cfg.node === 'urltest') {
 					const ut_nodes = filter(cfg.urltest_nodes || [], (k) => uci.get_all(uciconfig, k) != null);
 					push(config.outbounds, {
-						type: 'urltest',
+						type: 'urltest', url: PROBE_URL,
 						tag: effective_outbound,
 						outbounds: map(ut_nodes, (k) => `cfg-${k}-out`),
 						interval: strToTime(cfg.urltest_interval || '180'),

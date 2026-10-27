@@ -53,7 +53,7 @@ public:
     DeviceIdentity customDevice() const;
 
     static const QStringList LogLevels;
-    static inline const QString DefaultPingUrl = QStringLiteral("https://www.gstatic.com/generate_204");
+    static inline const QString DefaultPingUrl = QStringLiteral("https://limcore.org/ping/");
 
 signals:
     /** A value changed (from QML or C++). */

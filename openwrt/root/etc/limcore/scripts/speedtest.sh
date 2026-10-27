@@ -139,7 +139,7 @@ start_core() {
 		kill -0 "$CORE_PID" 2>/dev/null || return 1
 
 		curl -s -x "socks5h://127.0.0.1:$PORT" --max-time 5 -o /dev/null \
-			http://www.gstatic.com/generate_204 2>/dev/null && return 0
+			https://limcore.org/ping/ 2>/dev/null && return 0
 		i=$((i+1))
 	done
 	return 1
