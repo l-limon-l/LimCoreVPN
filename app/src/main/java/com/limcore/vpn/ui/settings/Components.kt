@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -215,12 +216,19 @@ private class FloatArrayHolder {
 }
 
 @Composable
-private fun RowContainer(onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
+private fun RowContainer(onClick: (() -> Unit)?, quiet: Boolean = false, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                when {
+                    onClick == null -> Modifier
+                    // Clickable without showing it: no ripple (the secret taps in About).
+                    quiet -> Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+                    else -> Modifier.clickable(onClick = onClick)
+                },
+            )
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -247,10 +255,12 @@ fun NavigationRow(
     monoValue: Boolean = false,
     /** For a URL or the like as the title: one line, shortened in the middle. */
     singleLineTitle: Boolean = false,
+    /** Taps count but nothing shows it: no chevron, no ripple. */
+    quiet: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    RowContainer(onClick) {
+    RowContainer(onClick, quiet) {
         if (singleLineTitle) {
             Text(title, fontSize = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
         } else {
@@ -272,7 +282,7 @@ fun NavigationRow(
                 )
             }
         }
-        if (onClick != null) {
+        if (onClick != null && !quiet) {
             Spacer(Modifier.width(8.dp))
             Icon(
                 LucideIcons.ChevronRight,

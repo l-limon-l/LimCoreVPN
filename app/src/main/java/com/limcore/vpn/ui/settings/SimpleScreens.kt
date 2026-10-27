@@ -396,7 +396,7 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updater: AppUpdater, onBac
         SectionTitle(stringResource(R.string.about))
         SettingsGroup {
             NavigationRow(stringResource(R.string.app_version), info.appVersion, monoValue = true)
-            NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true) {
+            NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true, quiet = true) {
                 // Nothing shows for the first taps, so nobody stumbles on it.
                 if (advanced) {
                     Toast.makeText(context, R.string.advanced_already, Toast.LENGTH_SHORT).show()
