@@ -38,3 +38,6 @@ keystore.properties
 /openwrt/build/*.apk
 /openwrt/build/*.ipk
 /openwrt/build/LimCoreWRT.pub
+
+# pnpm cache of the Decky plugin build (decky/build.sh in the Linux container)
+/.pnpm-store/
