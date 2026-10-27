@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -43,6 +44,24 @@ func refused(err error) bool {
 // config's rules apply exactly as they would while connected. timeoutMs is one shared
 // budget for the entire probe, including warm-up and fallback requests.
 func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method string, mode int32) (int64, error) {
+	return measureDelays(configJSON, testURL, timeoutMs, method, mode, nil)
+}
+
+// MeasureDelayGroup measures a balancer's outbound tags concurrently in one temporary
+// core. Members share the same deadline; a slow member never adds another timeout.
+// targetsJSON is a JSON array of outbound tags (gomobile does not expose string slices).
+func MeasureDelayGroup(configJSON string, testURL string, timeoutMs int32, method string, mode int32, targetsJSON string) (int64, error) {
+	var targets []string
+	if err := json.Unmarshal([]byte(targetsJSON), &targets); err != nil {
+		return -1, err
+	}
+	if len(targets) == 0 {
+		return -1, errors.New("no delay targets")
+	}
+	return measureDelays(configJSON, testURL, timeoutMs, method, mode, targets)
+}
+
+func measureDelays(configJSON string, testURL string, timeoutMs int32, method string, mode int32, targets []string) (int64, error) {
 	if timeoutMs <= 0 {
 		return -1, errors.New("delay timeout must be positive")
 	}
@@ -66,15 +85,74 @@ func MeasureDelay(configJSON string, testURL string, timeoutMs int32, method str
 		_ = inst.Close()
 	}()
 
+	if len(targets) == 0 {
+		return measureDelayVia(ctx, inst, testURL, method, mode, "")
+	}
+	// Reject a missing tag instead of silently measuring the first outbound.
+	known := make(map[string]bool)
+	for _, outbound := range cfg.Outbound {
+		known[outbound.Tag] = true
+	}
+	unique := make(map[string]bool)
+	for _, tag := range targets {
+		if tag == "" || !known[tag] {
+			return -1, errors.New("unknown delay outbound")
+		}
+		unique[tag] = true
+	}
+	type result struct {
+		ms  int64
+		err error
+	}
+	results := make(chan result, len(unique))
+	// Limit network fan-out independently of the number of temporary cores.
+	slots := make(chan struct{}, 16)
+	for target := range unique {
+		go func() {
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				results <- result{-1, ctx.Err()}
+				return
+			}
+			defer func() { <-slots }()
+			ms, err := measureDelayVia(ctx, inst, testURL, method, mode, target)
+			results <- result{ms, err}
+		}()
+	}
+	best := int64(-1)
+	var firstErr error
+	// Every HTTP request observes ctx, including a worker still waiting for a slot.
+	// Collect all results before closing the core, so no worker outlives this call.
+	for range unique {
+		r := <-results
+		if r.err == nil && r.ms >= 0 && (best < 0 || r.ms < best) {
+			best = r.ms
+		}
+		if firstErr == nil {
+			firstErr = r.err
+		}
+	}
+	if best >= 0 {
+		return best, nil
+	}
+	return -1, firstErr
+}
+
+func measureDelayVia(ctx context.Context, inst *core.Instance, testURL, method string, mode int32, target string) (int64, error) {
 	// net/http detaches its dial context from request cancellation for connection reuse.
 	// Tie Xray's dispatch to the shared probe deadline, including keep-alive requests.
-	dispatchCtx := session.ContextWithInbound(ctx, &session.Inbound{Tag: TunInboundTag})
 	transport := &http.Transport{
 		DisableKeepAlives: mode != DelayModeKeepAlive,
 		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
 			dest, err := xnet.ParseDestination(network + ":" + addr)
 			if err != nil {
 				return nil, err
+			}
+			dispatchCtx := session.ContextWithInbound(ctx, &session.Inbound{Tag: TunInboundTag})
+			if target != "" {
+				// Dispatch consumes this attribute; create it afresh for each connection.
+				dispatchCtx = session.SetForcedOutboundTagToContext(dispatchCtx, target)
 			}
 			return core.Dial(dispatchCtx, inst, dest)
 		},

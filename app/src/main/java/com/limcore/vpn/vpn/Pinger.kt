@@ -16,6 +16,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import android.os.SystemClock
 import libcore.Libcore
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -31,7 +34,7 @@ object Pinger {
      * occupy Dispatchers.IO, which subscription downloads and connecting also need.
      */
     private const val PARALLELISM = 4
-    private val executor = Executors.newFixedThreadPool(PARALLELISM) { Thread(it, "delay-test").apply { isDaemon = true } }
+    private val executor = Executors.newFixedThreadPool(PARALLELISM + 1) { Thread(it, "delay-test").apply { isDaemon = true } }
     private val dispatcher = executor.asCoroutineDispatcher()
 
     /** Background scope for test calls that outlive a caller that stopped waiting. */
@@ -39,17 +42,23 @@ object Pinger {
 
     /** A test holds one while it actually runs on the pool; the rest wait their turn. */
     private val permits = Semaphore(PARALLELISM)
+    // A swipe must not sit behind an automatic subscription sweep.
+    private val interactivePermits = Semaphore(1)
 
     /**
      * Delay of a profile using the method chosen in Settings. Proxy methods time HTTP
-     * requests made through the profile's own config (routing and DNS included), like
-     * Happ/v2rayNG; TCP and ICMP measure the path to the server itself. For a balancer
+     * requests made through the profile's proxy outbounds; TCP and ICMP measure the path to the server itself. For a balancer
      * ("Auto select") it is the best delay among the servers the balancer chooses from.
      * Returns ms or [FAILED].
      */
-    suspend fun delay(context: Context, profile: Profile): Long {
+    suspend fun delay(context: Context, profile: Profile, interactive: Boolean = false): Long {
         val members = withContext(Dispatchers.Default) {
             runCatching { XrayConfigBuilder.balancerMembers(profile) }.getOrDefault(emptyList())
+        }
+        val type = context.app.settings.pingType.value
+        // One core and deadline for the whole balancer, not one queue slot per member.
+        if (type == PingType.PROXY_GET || type == PingType.PROXY_HEAD) {
+            return measureWithDeadline(context, profile, null, members, interactive)
         }
         val targets = members.ifEmpty { listOf(null) }
         val results = coroutineScope {
@@ -66,18 +75,23 @@ object Pinger {
      * The deadline counts from when the test gets a thread: when a whole subscription is
      * tested at once, the ones still queued behind slow servers used to time out unrun.
      */
-    private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?): Long {
+    private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?, members: List<String> = emptyList(), interactive: Boolean = false): Long {
         val label = if (member == null) profile.name else "${profile.name} / $member"
         val deadline = context.app.settings.pingTimeoutSeconds.value * 1_000L + 5_000L
-        permits.acquire()
+        val slots = if (interactive) interactivePermits else permits
+        val queuedAt = SystemClock.elapsedRealtime()
+        slots.acquire()
+        AppLog.i("delay test $label: queued ${SystemClock.elapsedRealtime() - queuedAt} ms, members ${members.size.coerceAtLeast(1)}")
         // Released when the native call returns, not when the caller stops waiting, so a
         // stuck call keeps its thread counted.
         val test = scope.async {
+            val startedAt = SystemClock.elapsedRealtime()
             try {
                 CoreEnvironment.prepare(context)
-                measure(context, profile, member, label)
+                measure(context, profile, member, label, members)
             } finally {
-                permits.release()
+                AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
+                slots.release()
             }
         }
         return withTimeoutOrNull(deadline) { test.await() } ?: FAILED.also {
@@ -85,7 +99,7 @@ object Pinger {
         }
     }
 
-    private fun measure(context: Context, profile: Profile, member: String?, label: String): Long {
+    private fun measure(context: Context, profile: Profile, member: String?, label: String, members: List<String>): Long {
         // Also covers Errors from native code; a test must always produce a result.
         val settings = context.app.settings
         val timeoutMs = settings.pingTimeoutSeconds.value * 1000
@@ -98,7 +112,11 @@ object Pinger {
                         context.app.configTweaks(forDelayTest = true),
                     )
                     val method = if (type == PingType.PROXY_HEAD) "HEAD" else "GET"
-                    Libcore.measureDelay(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode)
+                    if (members.isEmpty()) {
+                        Libcore.measureDelay(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode)
+                    } else {
+                        Libcore.measureDelayGroup(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode, Json.encodeToString(members))
+                    }
                 }
                 PingType.TCP, PingType.ICMP -> {
                     val (host, port) = XrayConfigBuilder.serverOf(profile, member) ?: error("no server address")

@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import libcore.Libcore
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,7 +210,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun moveToGroup(profileId: String, groupId: String?) = repository.moveToGroup(profileId, groupId)
 
     /** Profiles whose delay test is running; a new request for them is ignored. */
-    private val testing = mutableSetOf<String>()
+    private val pingJobs = mutableMapOf<String, Job>()
+    private val interactivePings = mutableSetOf<String>()
 
     // After every property: viewModelScope runs on Main.immediate, so until its first suspension
     // this coroutine runs inside the constructor (with nothing to refresh, straight into pingGroup).
@@ -237,48 +239,50 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Measures one server (swipe on its row). */
+    /** A swipe gets its own slot and replaces this row's pending background measurement. */
     fun pingProfile(profile: Profile) {
-        if (!testing.add(profile.id)) return
-        _pings.update { it + (profile.id to null) }
-        viewModelScope.launch {
-            val ms = try {
-                Pinger.delay(getApplication(), profile)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                AppLog.e("delay ${profile.name}", e)
-                Pinger.FAILED
-            } finally {
-                testing.remove(profile.id)
-            }
-            _pings.update { it + (profile.id to ms) }
-        }
+        if (profile.id in interactivePings) return
+        pingJobs[profile.id]?.cancel()
+        startPing(profile, interactive = true)
     }
 
-    /** Measures latency of every server of a subscription, a config group or the other hand-added servers. */
+    /** Measures the group's profiles without duplicating an existing measurement. */
     fun pingGroup(groupId: String): List<Job> {
         val groupIds = data.value.groups.map { it.id }.toSet()
-        val profiles = data.value.profiles
+        return data.value.profiles
             .filter { (it.subscriptionId ?: it.groupId?.takeIf { g -> g in groupIds } ?: MANUAL_GROUP) == groupId }
-            .filter { testing.add(it.id) }
-        if (profiles.isEmpty()) return emptyList()
-        _pings.update { pings -> pings + profiles.associate { it.id to null } }
-        return profiles.map { profile ->
-            viewModelScope.launch {
+            .filter { it.id !in pingJobs }
+            .map { startPing(it, interactive = false) }
+    }
+
+    private fun startPing(profile: Profile, interactive: Boolean): Job {
+        _pings.update { it + (profile.id to null) }
+        if (interactive) interactivePings.add(profile.id)
+        lateinit var task: Job
+        // Register before starting: an older cancelled job must never overwrite this result.
+        task = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
                 val ms = try {
-                    Pinger.delay(getApplication(), profile)
+                    Pinger.delay(getApplication(), profile, interactive)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
                     AppLog.e("delay ${profile.name}", e)
                     Pinger.FAILED
-                } finally {
-                    testing.remove(profile.id)
                 }
-                _pings.update { it + (profile.id to ms) }
+                if (pingJobs[profile.id] === task) {
+                    _pings.update { it + (profile.id to ms) }
+                }
+            } finally {
+                if (pingJobs[profile.id] === task) {
+                    pingJobs.remove(profile.id)
+                    interactivePings.remove(profile.id)
+                }
             }
         }
+        pingJobs[profile.id] = task
+        task.start()
+        return task
     }
 
     private fun launchWithErrors(block: suspend () -> Unit) {

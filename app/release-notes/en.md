@@ -1,1 +1,2 @@
-- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check.
+- Fixed: testing an Auto select profile could take several consecutive timeouts. Its servers are now checked concurrently in one temporary core with a shared time limit.
+- Swiping to proxy-test a single server no longer waits in the background subscription queue. A pending background check for that row is replaced by the new check.
