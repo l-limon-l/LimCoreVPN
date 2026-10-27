@@ -10,6 +10,8 @@ limcore_test(tst_subscriptions)
 limcore_test(tst_configbuilder)
 limcore_test(tst_routing)
 limcore_test(tst_connection)
+limcore_test(tst_headers)
+target_compile_definitions(tst_headers PRIVATE LIMCORE_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 if(NOT WIN32)
     limcore_test(tst_controlserver)
     target_sources(tst_controlserver PRIVATE

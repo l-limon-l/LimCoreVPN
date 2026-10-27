@@ -1,0 +1,1727 @@
+{
+ "_comment": "Provider headers LimCore reads: the contract behind site/docs/headers/. Every entry is applied to a fresh subscription (subscription) or fresh settings (app) by shared ProviderHeadersContractTest and windows/tests/tst_headers, which check the expected Subscription JSON fields or settings keys; unsupported headers must change nothing. The page must name every header listed here. whenAbsent: what a later update without the header does (keeps the provider's value, or clears it as it mirrors the last answer).",
+ "base": {
+  "id": "s",
+  "url": "https://old.example.com/sub/token?x=1",
+  "name": "old.example.com"
+ },
+ "subscription": [
+  {
+   "header": "profile-title",
+   "value": "base64:0JzQvtC5IFZQTg==",
+   "expect": {
+    "name": "Мой VPN"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "текст или base64:…",
+    "text": "Название подписки (до 25 символов)."
+   },
+   "en": {
+    "values": "text or base64:…",
+    "text": "Subscription name (up to 25 characters)."
+   }
+  },
+  {
+   "header": "subscription-userinfo",
+   "value": "upload=1024; download=2048; total=107374182400; expire=1856591189",
+   "expect": {
+    "upload": 1024,
+    "download": 2048,
+    "total": 107374182400,
+    "expire": 1856591189
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "upload=…; download=…; total=…; expire=…",
+    "text": "Трафик (байты) и срок (unix-время) в строке состояния подписки. total=0 — безлимит."
+   },
+   "en": {
+    "values": "upload=…; download=…; total=…; expire=…",
+    "text": "Traffic (bytes) and expiry (unix time) in the subscription's status line. total=0 means unlimited."
+   }
+  },
+  {
+   "header": "profile-update-interval",
+   "value": "12",
+   "expect": {
+    "updateIntervalHours": 12
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "часы",
+    "text": "Как часто обновлять подписку в фоне."
+   },
+   "en": {
+    "values": "hours",
+    "text": "How often the subscription updates in the background."
+   }
+  },
+  {
+   "header": "support-url",
+   "value": "https://t.me/support",
+   "expect": {
+    "supportUrl": "https://t.me/support"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "URL",
+    "text": "Кнопка поддержки; для t.me — значок Telegram."
+   },
+   "en": {
+    "values": "URL",
+    "text": "Support button; t.me links get the Telegram icon."
+   }
+  },
+  {
+   "header": "profile-web-page-url",
+   "value": "https://example.com",
+   "expect": {
+    "webPageUrl": "https://example.com"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "URL",
+    "text": "Кнопка сайта провайдера."
+   },
+   "en": {
+    "values": "URL",
+    "text": "Provider's website button."
+   }
+  },
+  {
+   "header": "announce",
+   "value": "base64:0J3QvtCy0L7RgdGC0Lgg0L/RgNC+0LLQsNC50LTQtdGA0LA=",
+   "expect": {
+    "announce": "Новости провайдера"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "текст или base64:…",
+    "text": "Объявление под подпиской (до 200 символов)."
+   },
+   "en": {
+    "values": "text or base64:…",
+    "text": "Announcement under the subscription (up to 200 characters)."
+   }
+  },
+  {
+   "header": "subscription-ping-onopen-enabled",
+   "value": "1",
+   "expect": {
+    "pingOnOpen": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Проверять пинг серверов подписки при каждом открытии приложения."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Ping the subscription's servers every time the app opens."
+   }
+  },
+  {
+   "header": "ping-result",
+   "value": "icon",
+   "expect": {
+    "pingResult": "ICON"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "time / icon",
+    "text": "Как показывать пинг: числом в мс или цветной точкой. Выбор пользователя в «Настройки → Пинг → Результат пинга» важнее."
+   },
+   "en": {
+    "values": "time / icon",
+    "text": "Show ping as a number in ms or a coloured dot. The user's choice in \"Settings → Ping → Ping result\" wins."
+   }
+  },
+  {
+   "header": "ping-color",
+   "value": "availability",
+   "expect": {
+    "pingColor": "AVAILABILITY"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "latency / availability",
+    "text": "Что значит цвет пинга: latency — по задержке (зелёный до 300 мс, жёлтый до 800 мс); availability — зелёный у каждого ответившего сервера, красный «Таймаут» у недоступного. Выбор пользователя в «Настройки → Пинг → Цвет пинга» важнее."
+   },
+   "en": {
+    "values": "latency / availability",
+    "text": "What the ping colour means: latency — by delay (green up to 300 ms, yellow up to 800 ms); availability — green for every server that answers, red \"Timeout\" otherwise. The user's choice in \"Settings → Ping → Ping color\" wins."
+   }
+  },
+  {
+   "header": "subscription-pin",
+   "value": "1",
+   "expect": {
+    "pinned": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Закрепить подписку над остальными."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Pin the subscription above the others."
+   }
+  },
+  {
+   "header": "subscriptions-sort-type",
+   "value": "ping",
+   "expect": {
+    "sort": "PING"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "without / ping / alphabet",
+    "text": "Сортировка серверов подписки: как прислал провайдер, по пингу, по алфавиту."
+   },
+   "en": {
+    "values": "without / ping / alphabet",
+    "text": "Server order: as sent, by ping, alphabetically."
+   }
+  },
+  {
+   "header": "subscription-sort-type",
+   "value": "alphabet",
+   "expect": {
+    "sort": "NAME"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "without / ping / alphabet",
+    "text": "То же, что subscriptions-sort-type."
+   },
+   "en": {
+    "values": "without / ping / alphabet",
+    "text": "Same as subscriptions-sort-type."
+   }
+  },
+  {
+   "header": "subscription-auto-update-open-enable",
+   "value": "1",
+   "expect": {
+    "updateOnOpen": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Обновлять подписку при открытии приложения."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Update the subscription when the app opens."
+   }
+  },
+  {
+   "header": "subscription-auto-update-enable",
+   "value": "0",
+   "expect": {
+    "autoUpdate": false
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Фоновое обновление подписки. При добавлении подписки задаёт и общий переключатель."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Background updates of the subscription. When the subscription is added it also sets the app-wide switch."
+   }
+  },
+  {
+   "header": "subscription-request-timeout",
+   "value": "10",
+   "expect": {
+    "requestTimeoutSeconds": 10
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "5–15",
+    "text": "Сколько секунд ждать ответа подписки."
+   },
+   "en": {
+    "values": "5–15",
+    "text": "Seconds to wait for the subscription to answer."
+   }
+  },
+  {
+   "header": "routing-enable",
+   "value": "0",
+   "expect": {
+    "routingEnabled": false
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Включить или выключить маршрутизацию подписки."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Turn the subscription's routing on or off."
+   }
+  },
+  {
+   "header": "subscription-autoconnect",
+   "value": "1",
+   "expect": {
+    "autoConnect": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Подключаться к серверу подписки при открытии приложения."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Connect to one of the subscription's servers when the app opens."
+   }
+  },
+  {
+   "header": "subscription-autoconnect-type",
+   "value": "lowestdelay",
+   "expect": {
+    "autoConnectType": "LOWEST_DELAY"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "lastused / lowestdelay / random",
+    "text": "Какой сервер выбирать при автоподключении."
+   },
+   "en": {
+    "values": "lastused / lowestdelay / random",
+    "text": "Which server autoconnect picks."
+   }
+  },
+  {
+   "header": "notification-subs-expire",
+   "value": "1",
+   "expect": {
+    "expireNotify": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Напоминать об окончании подписки за 3 дня."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Remind about expiry 3 days before."
+   }
+  },
+  {
+   "header": "sub-expire",
+   "value": "1",
+   "expect": {
+    "expireBanner": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Баннер об окончании подписки на её карточке."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Expiry banner on the subscription's card."
+   }
+  },
+  {
+   "header": "sub-expire-button-link",
+   "value": "https://example.com/renew",
+   "expect": {
+    "renewUrl": "https://example.com/renew"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "URL",
+    "text": "Кнопка «Продлить» в баннере."
+   },
+   "en": {
+    "values": "URL",
+    "text": "\"Renew\" button in the banner."
+   }
+  },
+  {
+   "header": "sub-info-text",
+   "headers": {
+    "sub-info-text": "base64:0J7Qv9C70LDRgtC40YLQtSDQtNC+INC/0Y/RgtC90LjRhtGL",
+    "sub-info-color": "red",
+    "sub-info-button-text": "base64:0J7Qv9C70LDRgtC40YLRjA==",
+    "sub-info-button-link": "https://example.com/pay"
+   },
+   "expect": {
+    "info": {
+     "text": "Оплатите до пятницы",
+     "color": "red",
+     "buttonText": "Оплатить",
+     "buttonUrl": "https://example.com/pay"
+    }
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "clears",
+   "ru": {
+    "values": "текст или base64:…",
+    "text": "Информационный блок у подписки (до 200 символов)."
+   },
+   "en": {
+    "values": "text or base64:…",
+    "text": "Info block on the subscription (up to 200 characters)."
+   }
+  },
+  {
+   "header": "new-url",
+   "value": "https://new.example.com/sub/abc",
+   "expect": {
+    "url": "https://new.example.com/sub/abc"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "URL",
+    "text": "Заменить адрес подписки у всех пользователей."
+   },
+   "en": {
+    "values": "URL",
+    "text": "Replace the subscription URL for every user."
+   }
+  },
+  {
+   "header": "new-domain",
+   "value": "new.example.com",
+   "expect": {
+    "url": "https://new.example.com/sub/token?x=1"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "домен",
+    "text": "Заменить только домен адреса, путь остаётся."
+   },
+   "en": {
+    "values": "domain",
+    "text": "Replace only the domain; the path stays."
+   }
+  },
+  {
+   "header": "fallback-url",
+   "value": "https://backup.example.com/sub/token",
+   "expect": {
+    "fallbackUrl": "https://backup.example.com/sub/token"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "URL",
+    "text": "Запасной адрес, если основной не ответил."
+   },
+   "en": {
+    "values": "URL",
+    "text": "Backup URL used when the main one fails."
+   }
+  },
+  {
+   "header": "change-user-agent",
+   "value": "MyPanel/1.0",
+   "expect": {
+    "userAgent": "MyPanel/1.0"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "текст",
+    "text": "User-Agent запросов этой подписки."
+   },
+   "en": {
+    "values": "text",
+    "text": "User-Agent of this subscription's requests."
+   }
+  },
+  {
+   "header": "subscription-always-hwid-enable",
+   "value": "1",
+   "expect": {
+    "hwidRequired": true,
+    "sendHwid": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Всегда передавать HWID; пользователь не сможет выключить."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Always send the HWID; the user can't turn it off."
+   }
+  },
+  {
+   "header": "hide-settings",
+   "value": "1",
+   "expect": {
+    "hideSettings": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "Скрыть просмотр и правку конфигураций серверов подписки."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Hide viewing and editing of the subscription's server configs."
+   }
+  },
+  {
+   "header": "hide-url",
+   "value": "1",
+   "expect": {
+    "encrypted": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1",
+    "text": "Никогда не показывать адрес подписки (необратимо)."
+   },
+   "en": {
+    "values": "1",
+    "text": "Never show the subscription URL (can't be undone)."
+   }
+  },
+  {
+   "header": "subscriptions-collapse",
+   "value": "0",
+   "expect": {
+    "collapsible": false
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "whenAbsent": "keeps",
+   "ru": {
+    "values": "1 / 0",
+    "text": "0 — подписку нельзя свернуть, она всегда открыта."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "0 keeps the subscription open; it can't be collapsed."
+   }
+  }
+ ],
+ "app": [
+  {
+   "header": "ping-type",
+   "value": "tcp",
+   "expect": {
+    "ping_type": "TCP"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "proxy / proxy-head / tcp / icmp",
+    "text": "Способ проверки пинга."
+   },
+   "en": {
+    "values": "proxy / proxy-head / tcp / icmp",
+    "text": "How ping is measured."
+   }
+  },
+  {
+   "header": "proxy-ping-mode",
+   "value": "keepalive",
+   "expect": {
+    "ping_mode": "KEEP_ALIVE"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "default / double / keepalive",
+    "text": "Режим пинга через прокси."
+   },
+   "en": {
+    "values": "default / double / keepalive",
+    "text": "Proxy ping mode."
+   }
+  },
+  {
+   "header": "check-url-via-proxy",
+   "value": "https://www.google.com/generate_204",
+   "expect": {
+    "ping_url": "https://www.google.com/generate_204"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "URL",
+    "text": "Адрес для пинга через прокси."
+   },
+   "en": {
+    "values": "URL",
+    "text": "URL for proxy pings."
+   }
+  },
+  {
+   "header": "subscription-auto-update-enable",
+   "value": "0",
+   "expect": {
+    "sub_auto_update": false
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Фоновое обновление подписки. При добавлении подписки задаёт и общий переключатель."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Background updates of the subscription. When the subscription is added it also sets the app-wide switch."
+   }
+  },
+  {
+   "header": "app-auto-start",
+   "value": "1",
+   "expect": {
+    "autostart": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Запускать приложение при включении устройства."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Start the app when the device boots."
+   }
+  },
+  {
+   "header": "xray-tun-enable",
+   "value": "1",
+   "expect": {
+    "xray_tun": true
+   },
+   "platforms": [
+    "android"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Режим «Xray TUN» вместо hev."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "\"Xray TUN\" mode instead of hev."
+   }
+  },
+  {
+   "header": "tun-enable",
+   "value": "1",
+   "expect": {
+    "desktop_tunnel_mode": "TUN"
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Режим TUN (одновременно с proxy-enable — смешанный режим)."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "TUN mode (with proxy-enable: mixed mode)."
+   }
+  },
+  {
+   "header": "proxy-enable",
+   "headers": {
+    "tun-enable": "1",
+    "proxy-enable": "1"
+   },
+   "expect": {
+    "desktop_tunnel_mode": "MIXED"
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Режим системного прокси."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "System proxy mode."
+   }
+  },
+  {
+   "header": "tun-type",
+   "value": "singbox",
+   "expect": {
+    "desktop_tun_provider": "SINGBOX"
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "default / xray / singbox / tun2proxy",
+    "text": "Ядро TUN."
+   },
+   "en": {
+    "values": "default / xray / singbox / tun2proxy",
+    "text": "TUN core."
+   }
+  },
+  {
+   "header": "tun-mode",
+   "value": "gvisor",
+   "expect": {
+    "desktop_tun_stack": "GVISOR"
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "system / gvisor",
+    "text": "Сетевой стек TUN."
+   },
+   "en": {
+    "values": "system / gvisor",
+    "text": "TUN network stack."
+   }
+  },
+  {
+   "header": "user-agent-geo-files",
+   "value": "firefox",
+   "expect": {
+    "geo_user_agent": "firefox"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "chrome-android / chrome-win / firefox / firefox-win / safari-ios / safari-mac",
+    "text": "User-Agent при скачивании geo-файлов."
+   },
+   "en": {
+    "values": "chrome-android / chrome-win / firefox / firefox-win / safari-ios / safari-mac",
+    "text": "User-Agent for geo file downloads."
+   }
+  },
+  {
+   "header": "socks-auth-mode",
+   "value": "manual",
+   "expect": {
+    "socks_auth": "MANUAL"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "auto / manual / from-json / disable",
+    "text": "Авторизация локального SOCKS."
+   },
+   "en": {
+    "values": "auto / manual / from-json / disable",
+    "text": "Local SOCKS authorization."
+   }
+  },
+  {
+   "header": "socks-auth-user",
+   "value": "alice",
+   "expect": {
+    "local_proxy_user": "alice"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "текст",
+    "text": "Логин SOCKS (режим manual)."
+   },
+   "en": {
+    "values": "text",
+    "text": "SOCKS user (manual mode)."
+   }
+  },
+  {
+   "header": "socks-auth-password",
+   "value": "secret",
+   "expect": {
+    "local_proxy_password": "secret"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "текст",
+    "text": "Пароль SOCKS (режим manual)."
+   },
+   "en": {
+    "values": "text",
+    "text": "SOCKS password (manual mode)."
+   }
+  },
+  {
+   "header": "http-auth-mode",
+   "value": "auto",
+   "expect": {
+    "http_auth": "AUTO"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "auto / manual / from-json / disable",
+    "text": "Авторизация локального HTTP."
+   },
+   "en": {
+    "values": "auto / manual / from-json / disable",
+    "text": "Local HTTP authorization."
+   }
+  },
+  {
+   "header": "http-auth-user",
+   "value": "bob",
+   "expect": {
+    "http_user": "bob"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "текст",
+    "text": "Логин HTTP."
+   },
+   "en": {
+    "values": "text",
+    "text": "HTTP user."
+   }
+  },
+  {
+   "header": "http-auth-password",
+   "value": "secret2",
+   "expect": {
+    "http_password": "secret2"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "текст",
+    "text": "Пароль HTTP."
+   },
+   "en": {
+    "values": "text",
+    "text": "HTTP password."
+   }
+  },
+  {
+   "header": "inbound-http-enable",
+   "value": "1",
+   "expect": {
+    "local_http": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Локальный HTTP-прокси."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Local HTTP proxy."
+   }
+  },
+  {
+   "header": "dns-from-json-enable",
+   "value": "1",
+   "expect": {
+    "dns_from_json": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "DNS туннеля из JSON-конфигурации сервера."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Tunnel DNS from the server's JSON config."
+   }
+  },
+  {
+   "header": "sniffing-enable",
+   "value": "0",
+   "expect": {
+    "sniffing": false
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Определение доменов и протоколов в Xray."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Domain and protocol sniffing in Xray."
+   }
+  },
+  {
+   "header": "server-address-resolve-enable",
+   "value": "1",
+   "expect": {
+    "resolve_server": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Заранее разрешать адреса серверов через DoH."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Resolve server addresses in advance over DoH."
+   }
+  },
+  {
+   "header": "server-address-resolve-dns-domain",
+   "value": "https://dns.google/dns-query",
+   "expect": {
+    "resolve_dns_domain": "https://dns.google/dns-query"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "https://…",
+    "text": "DoH-сервер для этого."
+   },
+   "en": {
+    "values": "https://…",
+    "text": "DoH server for it."
+   }
+  },
+  {
+   "header": "server-address-resolve-dns-ip",
+   "value": "8.8.8.8",
+   "expect": {
+    "resolve_dns_ip": "8.8.8.8"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "IP",
+    "text": "IP этого DoH-сервера."
+   },
+   "en": {
+    "values": "IP",
+    "text": "IP of that DoH server."
+   }
+  },
+  {
+   "header": "mux-enable",
+   "value": "1",
+   "expect": {
+    "mux": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Mux."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "Mux."
+   }
+  },
+  {
+   "header": "mux-tcp-connections",
+   "value": "4",
+   "expect": {
+    "mux_concurrency": 4
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "-1…1024",
+    "text": "Параллельных TCP в Mux."
+   },
+   "en": {
+    "values": "-1…1024",
+    "text": "Mux TCP concurrency."
+   }
+  },
+  {
+   "header": "mux-xudp-connections",
+   "value": "32",
+   "expect": {
+    "mux_xudp": 32
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "-1…1024",
+    "text": "Параллельных XUDP в Mux."
+   },
+   "en": {
+    "values": "-1…1024",
+    "text": "Mux XUDP concurrency."
+   }
+  },
+  {
+   "header": "mux-quic",
+   "value": "allow",
+   "expect": {
+    "mux_quic": "allow"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "reject / allow / skip",
+    "text": "Что делать с QUIC в Mux."
+   },
+   "en": {
+    "values": "reject / allow / skip",
+    "text": "QUIC handling in Mux."
+   }
+  },
+  {
+   "header": "fragmentation-enable",
+   "value": "1",
+   "expect": {
+    "fragment_enabled": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Фрагментация TLS ClientHello."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "TLS ClientHello fragmentation."
+   }
+  },
+  {
+   "header": "fragmentation-packets",
+   "value": "1-3",
+   "expect": {
+    "fragment_packets": "1-3"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "tlshello / 1-3 …",
+    "text": "Какие пакеты дробить."
+   },
+   "en": {
+    "values": "tlshello / 1-3 …",
+    "text": "Which packets to split."
+   }
+  },
+  {
+   "header": "fragmentation-length",
+   "value": "10-20",
+   "expect": {
+    "fragment_length": "10-20"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон",
+    "text": "Длина фрагментов."
+   },
+   "en": {
+    "values": "range",
+    "text": "Fragment length."
+   }
+  },
+  {
+   "header": "fragmentation-interval",
+   "value": "5-10",
+   "expect": {
+    "fragment_interval": "5-10"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон",
+    "text": "Пауза между фрагментами, мс."
+   },
+   "en": {
+    "values": "range",
+    "text": "Delay between fragments, ms."
+   }
+  },
+  {
+   "header": "fragmentation-maxsplit",
+   "value": "5-10",
+   "expect": {
+    "fragment_max_split": "5-10"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон",
+    "text": "Наибольшее число частей."
+   },
+   "en": {
+    "values": "range",
+    "text": "Maximum number of parts."
+   }
+  },
+  {
+   "header": "noises-enable",
+   "value": "1",
+   "expect": {
+    "fragment_noises": true
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "1 / 0",
+    "text": "Шумовые UDP-пакеты."
+   },
+   "en": {
+    "values": "1 / 0",
+    "text": "UDP noise packets."
+   }
+  },
+  {
+   "header": "noises-packet-type",
+   "value": "str",
+   "expect": {
+    "noise_type": "str"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "rand / str / hex / base64",
+    "text": "Формат шума."
+   },
+   "en": {
+    "values": "rand / str / hex / base64",
+    "text": "Noise format."
+   }
+  },
+  {
+   "header": "noises-packet",
+   "value": "hello",
+   "expect": {
+    "noise_packet": "hello"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "значение",
+    "text": "Содержимое шума."
+   },
+   "en": {
+    "values": "value",
+    "text": "Noise content."
+   }
+  },
+  {
+   "header": "noises-rand",
+   "value": "20-40",
+   "expect": {
+    "noise_packet": "20-40"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон",
+    "text": "Случайный шум такой длины (то же поле, что noises-packet)."
+   },
+   "en": {
+    "values": "range",
+    "text": "Random noise of this length (same field as noises-packet)."
+   }
+  },
+  {
+   "header": "noises-delay",
+   "value": "5-8",
+   "expect": {
+    "noise_delay": "5-8"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон",
+    "text": "Пауза между шумовыми пакетами, мс."
+   },
+   "en": {
+    "values": "range",
+    "text": "Delay between noise packets, ms."
+   }
+  },
+  {
+   "header": "per-app-proxy-mode",
+   "value": "bypass",
+   "expect": {
+    "per_app_mode": "BYPASS"
+   },
+   "platforms": [
+    "android"
+   ],
+   "ru": {
+    "values": "off / on / bypass",
+    "text": "Раздельное туннелирование на Android."
+   },
+   "en": {
+    "values": "off / on / bypass",
+    "text": "Per-app proxy on Android."
+   }
+  },
+  {
+   "header": "per-app-proxy-list-set",
+   "value": "com.example.bank, org.example.game",
+   "expect": {
+    "per_app_packages": [
+     "com.example.bank",
+     "org.example.game"
+    ]
+   },
+   "platforms": [
+    "android"
+   ],
+   "ru": {
+    "values": "пакеты через запятую",
+    "text": "Заменить список приложений."
+   },
+   "en": {
+    "values": "package ids, comma-separated",
+    "text": "Replace the app list."
+   }
+  },
+  {
+   "header": "per-app-proxy-list",
+   "value": "com.example.bank",
+   "expect": {
+    "per_app_packages": [
+     "com.example.bank"
+    ]
+   },
+   "platforms": [
+    "android"
+   ],
+   "ru": {
+    "values": "пакеты через запятую",
+    "text": "Добавить приложения в список."
+   },
+   "en": {
+    "values": "package ids, comma-separated",
+    "text": "Add apps to the list."
+   }
+  },
+  {
+   "header": "per-app-proxy-mode-windows",
+   "value": "bypass",
+   "expect": {
+    "per_app_mode": "BYPASS"
+   },
+   "platforms": [
+    "windows"
+   ],
+   "ru": {
+    "values": "off / on / bypass",
+    "text": "Раздельное туннелирование на Windows."
+   },
+   "en": {
+    "values": "off / on / bypass",
+    "text": "Per-app proxy on Windows."
+   }
+  },
+  {
+   "header": "per-app-proxy-list-windows-set",
+   "value": "game.exe, launcher.exe",
+   "expect": {
+    "per_app_packages": [
+     "game.exe",
+     "launcher.exe"
+    ]
+   },
+   "platforms": [
+    "windows"
+   ],
+   "ru": {
+    "values": "имена .exe",
+    "text": "Заменить список программ Windows."
+   },
+   "en": {
+    "values": "exe names",
+    "text": "Replace the Windows program list."
+   }
+  },
+  {
+   "header": "per-app-proxy-list-windows-add",
+   "value": "game.exe",
+   "expect": {
+    "per_app_packages": [
+     "game.exe"
+    ]
+   },
+   "platforms": [
+    "windows"
+   ],
+   "ru": {
+    "values": "имена .exe",
+    "text": "Добавить программы Windows."
+   },
+   "en": {
+    "values": "exe names",
+    "text": "Add Windows programs."
+   }
+  },
+  {
+   "header": "per-app-proxy-mode-linux",
+   "value": "bypass",
+   "expect": {
+    "per_app_mode": "BYPASS"
+   },
+   "platforms": [
+    "linux"
+   ],
+   "ru": {
+    "values": "off / on / bypass",
+    "text": "Раздельное туннелирование на Linux."
+   },
+   "en": {
+    "values": "off / on / bypass",
+    "text": "Per-app proxy on Linux."
+   }
+  },
+  {
+   "header": "per-app-proxy-list-linux-set",
+   "value": "steam, firefox",
+   "expect": {
+    "per_app_packages": [
+     "steam",
+     "firefox"
+    ]
+   },
+   "platforms": [
+    "linux"
+   ],
+   "ru": {
+    "values": "имена программ",
+    "text": "Заменить список программ Linux."
+   },
+   "en": {
+    "values": "program names",
+    "text": "Replace the Linux program list."
+   }
+  },
+  {
+   "header": "per-app-proxy-list-linux-add",
+   "value": "steam",
+   "expect": {
+    "per_app_packages": [
+     "steam"
+    ]
+   },
+   "platforms": [
+    "linux"
+   ],
+   "ru": {
+    "values": "имена программ",
+    "text": "Добавить программы Linux."
+   },
+   "en": {
+    "values": "program names",
+    "text": "Add Linux programs."
+   }
+  },
+  {
+   "header": "exclude-routes-set",
+   "value": "10.0.0.0/8, 192.168.0.0/16",
+   "expect": {
+    "excluded_routes": "10.0.0.0/8\n192.168.0.0/16"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "подсети через запятую",
+    "text": "Заменить список сетей в обход VPN."
+   },
+   "en": {
+    "values": "subnets, comma-separated",
+    "text": "Replace the networks that bypass the VPN."
+   }
+  },
+  {
+   "header": "exclude-routes",
+   "value": "172.16.0.0/12",
+   "expect": {
+    "excluded_routes": "172.16.0.0/12"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "подсети через запятую",
+    "text": "Добавить сети в обход VPN."
+   },
+   "en": {
+    "values": "subnets, comma-separated",
+    "text": "Add networks that bypass the VPN."
+   }
+  },
+  {
+   "header": "proxy-ping-timeout",
+   "value": "12",
+   "expect": {
+    "ping_timeout": 12
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "5–15",
+    "text": "Тайм-аут пинга в секундах."
+   },
+   "en": {
+    "values": "5–15",
+    "text": "Ping timeout in seconds."
+   }
+  },
+  {
+   "header": "xray-tun-mtu",
+   "value": "1500",
+   "expect": {
+    "vpn_mtu": 1500
+   },
+   "platforms": [
+    "android"
+   ],
+   "ru": {
+    "values": "1280–9000",
+    "text": "MTU VPN-интерфейса."
+   },
+   "en": {
+    "values": "1280–9000",
+    "text": "MTU of the VPN interface."
+   }
+  },
+  {
+   "header": "user-agent-geo-files",
+   "value": "firefox-win",
+   "expect": {
+    "geo_user_agent": "firefox"
+   },
+   "platforms": [
+    "android",
+    "desktop"
+   ],
+   "ru": {
+    "values": "chrome-android / chrome-win / firefox / firefox-win / safari-ios / safari-mac",
+    "text": "User-Agent при скачивании geo-файлов."
+   },
+   "en": {
+    "values": "chrome-android / chrome-win / firefox / firefox-win / safari-ios / safari-mac",
+    "text": "User-Agent for geo file downloads."
+   }
+  }
+ ],
+ "ignored": [],
+ "elsewhere": [
+  {
+   "header": "routing",
+   "note": "routing profile import, see site/docs/routing/; tested by RoutingProfileTest / tst_routing"
+  },
+  {
+   "header": "subscriptions-expand-now",
+   "note": "an action, not a stored value: the subscription opens on the home screen after the update"
+  },
+  {
+   "header": "x-hwid-max-devices-reached",
+   "note": "Remnawave answer header: a refused update says the device limit is reached"
+  },
+  {
+   "header": "x-hwid-limit",
+   "note": "older name of x-hwid-max-devices-reached (v2RayTun)"
+  },
+  {
+   "header": "x-hwid-not-supported",
+   "note": "Remnawave answer header: a refused update asks to turn HWID sending on"
+  },
+  {
+   "header": "x-hwid-active",
+   "note": "Remnawave answer header; informational"
+  },
+  {
+   "header": "x-hwid",
+   "note": "request header LimCore sends"
+  },
+  {
+   "header": "x-device-os",
+   "note": "request header LimCore sends"
+  },
+  {
+   "header": "x-ver-os",
+   "note": "request header LimCore sends"
+  },
+  {
+   "header": "x-device-model",
+   "note": "request header LimCore sends"
+  }
+ ],
+ "unsupported": [
+  {
+   "header": "custom-tunnel-config",
+   "value": "{}",
+   "ru": "конфигурация туннеля sing-box: LimCore работает на TUN самого Xray",
+   "en": "a sing-box tunnel config: LimCore runs Xray's own TUN"
+  },
+  {
+   "header": "no-limit-enabled",
+   "value": "1",
+   "ru": "режим No Limit — собственная функция Happ",
+   "en": "No Limit mode is Happ's own"
+  },
+  {
+   "header": "no-limit-xhttp-enabled",
+   "value": "1",
+   "ru": "режим No Limit — собственная функция Happ",
+   "en": "No Limit mode is Happ's own"
+  },
+  {
+   "header": "noises-rand-range",
+   "value": "0-255",
+   "ru": "у шума Xray нет диапазона байтов",
+   "en": "Xray noise has no byte range"
+  },
+  {
+   "header": "manual-block-user-agent",
+   "value": "1",
+   "ru": "User-Agent подписки в LimCore не редактируется вручную",
+   "en": "the subscription User-Agent isn't editable in LimCore"
+  },
+  {
+   "header": "per-app-proxy-list-invert",
+   "value": "com.example.app",
+   "ru": "пока нет; используйте per-app-proxy-mode: bypass",
+   "en": "not yet; use per-app-proxy-mode: bypass"
+  },
+  {
+   "header": "hide-vpn-icon",
+   "value": "1",
+   "ru": "Android всегда показывает значок VPN",
+   "en": "Android always shows the VPN key"
+  },
+  {
+   "header": "color-profile",
+   "value": "resetcolors",
+   "ru": "только iOS в Happ; темы LimCore выбирает пользователь",
+   "en": "iOS only in Happ; LimCore themes are the user's"
+  },
+  {
+   "header": "include-all-networks-enable",
+   "value": "1",
+   "ru": "только iOS",
+   "en": "iOS only"
+  },
+  {
+   "header": "exclude-local-networks-enable",
+   "value": "1",
+   "ru": "только iOS",
+   "en": "iOS only"
+  },
+  {
+   "header": "exclude-apns-enable",
+   "value": "1",
+   "ru": "только iOS",
+   "en": "iOS only"
+  },
+  {
+   "header": "dont-use-filter",
+   "value": "1",
+   "ru": "фильтр Happ Premium",
+   "en": "Happ Premium filter"
+  },
+  {
+   "header": "block-bind-to-tunnel-enable",
+   "value": "1",
+   "ru": "не поддерживается",
+   "en": "not supported"
+  },
+  {
+   "header": "subscription-alternative-hwid-enabled",
+   "value": "1",
+   "ru": "не поддерживается",
+   "en": "not supported"
+  }
+ ]
+}

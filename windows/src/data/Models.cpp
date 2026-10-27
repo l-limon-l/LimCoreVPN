@@ -232,6 +232,7 @@ QJsonObject Subscription::toJson() const
     put(o, "pingOnOpen", pingOnOpen, false);
     put(o, "pingResult", pingResult);
     put(o, "pingColor", pingColor);
+    put(o, "collapsible", collapsible, true);
     put(o, "customName", customName);
     put(o, "pinned", pinned, false);
     put(o, "hideSettings", hideSettings, false);
@@ -286,6 +287,7 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     s.pingOnOpen = boolean(o, "pingOnOpen", false);
     s.pingResult = str(o, "pingResult");
     s.pingColor = str(o, "pingColor");
+    s.collapsible = boolean(o, "collapsible", true);
     s.customName = str(o, "customName");
     s.pinned = boolean(o, "pinned", false);
     s.hideSettings = boolean(o, "hideSettings", false);

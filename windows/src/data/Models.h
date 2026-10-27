@@ -117,6 +117,8 @@ struct Subscription {
     QString pingResult;
     /** ping-color: "LATENCY", "AVAILABILITY" or empty; the user's choice wins. */
     QString pingColor;
+    /** subscriptions-collapse: false keeps it open in the server list. */
+    bool collapsible = true;
     /** Name given by the user; overrides the provider's profile-title. */
     QString customName;
     bool pinned = false;

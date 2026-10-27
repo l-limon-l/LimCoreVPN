@@ -4,6 +4,7 @@
 #include "xray/XrayConfigBuilder.h"
 
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -203,6 +204,7 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     m.routingEnabled = boolean("routing-enable");
     m.routing = text("routing");
     m.expandNow = boolean("subscriptions-expand-now") == true;
+    m.collapsible = boolean("subscriptions-collapse");
     m.autoConnect = boolean("subscription-autoconnect");
     if (const auto t = text("subscription-autoconnect-type")) {
         const QString v = t->toLower();
@@ -228,6 +230,25 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     m.hwidRequired = boolean("subscription-always-hwid-enable");
     m.headers = h;
     return m;
+}
+
+QMap<QString, QString> bodyParams(const QString &body)
+{
+    static const QRegularExpression param(QStringLiteral("^#\\s*([A-Za-z][A-Za-z0-9-]{1,63})\\s*:\\s*(.*)$"));
+    auto scan = [](const QString &text) {
+        QMap<QString, QString> params;
+        for (const QString &line : text.split(QLatin1Char('\n'))) {
+            const auto m = param.match(line.trimmed());
+            if (m.hasMatch()) params.insert(m.captured(1).toLower(), m.captured(2).trimmed());
+        }
+        return params;
+    };
+    const QString text = body.trimmed();
+    if (text.startsWith(QLatin1Char('{')) || text.startsWith(QLatin1Char('['))) return {};
+    QMap<QString, QString> params = scan(text);
+    if (params.isEmpty())
+        if (const auto decoded = decodeBase64(QString(text).remove(QLatin1Char('\n')).remove(QLatin1Char('\r')))) params = scan(*decoded);
+    return params;
 }
 
 QStringList routingLinks(const QString &body)

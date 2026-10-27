@@ -58,7 +58,7 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
             val code = connection.responseCode
             // A wrong system clock breaks VMess and REALITY: any answer says what time it is.
             connection.getHeaderField("Date")?.let { clockSkewSeconds(it, System.currentTimeMillis()) }?.let { onServerClock?.invoke(it) }
-            check(code in 200..299) { "HTTP $code" }
+            if (code !in 200..299) error(hwidError(connection::getHeaderField) ?: "HTTP $code")
             val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
             val headers = connection.headerFields
                 .filterKeys { it != null }
@@ -66,6 +66,18 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
             return FetchedSubscription(body, headers)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /** What Remnawave's HWID answer headers mean, for a refused request; null if none says why. */
+    internal fun hwidError(header: (String) -> String?): String? {
+        fun set(name: String) = header(name)?.trim().equals("true", ignoreCase = true)
+        return when {
+            set("x-hwid-max-devices-reached") || set("x-hwid-limit") ->
+                "Достигнут лимит устройств подписки: отвяжите лишнее устройство у провайдера"
+            set("x-hwid-not-supported") ->
+                "Провайдер требует HWID: включите «Передавать HWID» в настройках подписки"
+            else -> null
         }
     }
 

@@ -51,6 +51,8 @@ struct SubscriptionMeta {
     /** Routing links found as lines of the body (routingLinks()). */
     QStringList routingLinks;
     bool expandNow = false;
+    /** subscriptions-collapse: false keeps the subscription open (it can't be collapsed). */
+    std::optional<bool> collapsible;
     std::optional<bool> autoConnect;
     std::optional<AutoConnectType> autoConnectType;
     std::optional<bool> expireNotify, expireBanner;
@@ -72,6 +74,11 @@ QList<ImportedServer> parse(const QString &body);
 
 /** Routing links (happ://routing/…, v2raytun://import_route/…) among the body's lines, plain or base64. */
 QStringList routingLinks(const QString &body);
+/**
+ * Happ's parameters as "#name: value" lines of the body (plain or base64), for subscriptions served
+ * without a panel; names lowercased. Response headers of the same name win over them.
+ */
+QMap<QString, QString> bodyParams(const QString &body);
 
 /** Reads metadata from response headers; names are matched case-insensitively. */
 SubscriptionMeta parseMeta(const QMap<QString, QString> &headers);

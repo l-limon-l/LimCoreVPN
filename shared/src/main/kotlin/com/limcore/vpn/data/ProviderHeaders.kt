@@ -26,6 +26,11 @@ object ProviderHeaders {
             pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
             pingResult = meta.pingResult ?: subscription.pingResult,
             pingColor = meta.pingColor ?: subscription.pingColor,
+            // hide-settings / hide-url: the provider hides the servers' configs or the URL; the user's own
+            // choice to hide stays (only the provider's 0 shows the configs again, the URL never comes back).
+            hideSettings = meta.hideSettings ?: subscription.hideSettings,
+            encrypted = subscription.encrypted || meta.hideUrl == true,
+            collapsible = meta.collapsible ?: subscription.collapsible,
             pinned = meta.pinned ?: subscription.pinned,
             sort = meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,
@@ -91,10 +96,14 @@ object ProviderHeaders {
             },
         )
         settings.pingUrl.update(text("check-url-via-proxy")?.takeIf { it.startsWith("http") })
+        settings.pingTimeoutSeconds.update(text("proxy-ping-timeout")?.toIntOrNull()?.coerceIn(5, 15))
+        // Android's VPN interface (Xray TUN or hev); below 1280 Android refuses it.
+        settings.vpnMtu.update(text("xray-tun-mtu")?.toIntOrNull()?.coerceIn(1280, 9000), affectsTunnel = true)
         settings.subscriptionAutoUpdate.update(bool("subscription-auto-update-enable"))
         settings.autostart.update(bool("app-auto-start"))
         settings.xrayTun.update(bool("xray-tun-enable"), affectsTunnel = true)
-        settings.geoUserAgent.update(text("user-agent-geo-files")?.takeIf { it in GeoUserAgents.all })
+        // Happ names Firefox "firefox-win".
+        settings.geoUserAgent.update(text("user-agent-geo-files")?.let { if (it == "firefox-win") "firefox" else it }?.takeIf { it in GeoUserAgents.all })
         fun auth(name: String) = when (text(name)?.lowercase()) {
             "auto" -> InboundAuth.AUTO
             "manual" -> InboundAuth.MANUAL

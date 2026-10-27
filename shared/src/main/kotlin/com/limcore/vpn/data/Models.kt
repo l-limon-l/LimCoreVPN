@@ -106,10 +106,7 @@ data class Subscription(
     val customName: String = "",
     /** Shown above the other subscriptions. */
     val pinned: Boolean = false,
-    /**
-     * Servers can't be viewed or edited. Only the user's option: Happ, too, keeps showing
-     * servers of a provider that sends hide-settings/hide-url.
-     */
+    /** Servers' configs can't be viewed or edited: the user's option or the provider's hide-settings. */
     val hideSettings: Boolean = false,
     /** The URL is never shown in the app. */
     val encrypted: Boolean = false,
@@ -152,6 +149,8 @@ data class Subscription(
     val pingResult: PingResult? = null,
     /** ping-color: what the provider wants delay colors to say; the user's choice wins. */
     val pingColor: PingColor? = null,
+    /** subscriptions-collapse: false keeps it open on the home screen. */
+    val collapsible: Boolean = true,
     // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
     val deviceHwid: String = "",
     val deviceOs: String = "",

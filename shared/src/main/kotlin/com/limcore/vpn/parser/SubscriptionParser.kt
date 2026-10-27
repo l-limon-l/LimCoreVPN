@@ -68,6 +68,8 @@ data class SubscriptionMeta(
     /** Routing links found as lines of the body ([SubscriptionParser.routingLinks]). */
     val routingLinks: List<String> = emptyList(),
     val expandNow: Boolean = false,
+    /** subscriptions-collapse: false keeps the subscription open (it can't be collapsed). */
+    val collapsible: Boolean? = null,
     val autoConnect: Boolean? = null,
     val autoConnectType: AutoConnectType? = null,
     val expireNotify: Boolean? = null,
@@ -95,6 +97,23 @@ object SubscriptionParser {
      * base64 of share links, or share links one per line.
      */
     /** Routing links (happ://routing/…, v2raytun://import_route/…) among the body's lines, plain or base64. */
+    /**
+     * Happ's parameters as "#name: value" lines of the body (plain or base64), for subscriptions
+     * served without a panel. Response headers of the same name win over them.
+     */
+    fun bodyParams(body: String): Map<String, String> {
+        fun scan(text: String) = text.lines().mapNotNull { line ->
+            BODY_PARAM.matchEntire(line.trim())?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
+        }.toMap()
+        val text = body.trim().removePrefix(BOM)
+        if (text.startsWith("{") || text.startsWith("[")) return emptyMap()
+        val params = scan(text)
+        if (params.isNotEmpty()) return params
+        return decodeBase64OrNull(text)?.let(::scan).orEmpty()
+    }
+
+    private val BODY_PARAM = Regex("#\\s*([A-Za-z][A-Za-z0-9-]{1,63})\\s*:\\s*(.*)")
+
     fun routingLinks(body: String): List<String> {
         fun scan(text: String) = text.lines().filter { com.limcore.vpn.data.RoutingImport.isLink(it) }.map { it.trim() }
         val text = body.trim().removePrefix(BOM)
@@ -236,6 +255,7 @@ object SubscriptionParser {
             routingEnabled = bool("routing-enable"),
             routing = text("routing"),
             expandNow = bool("subscriptions-expand-now") == true,
+            collapsible = bool("subscriptions-collapse"),
             autoConnect = bool("subscription-autoconnect"),
             autoConnectType = when (text("subscription-autoconnect-type")?.lowercase()) {
                 "lastused" -> AutoConnectType.LAST_USED

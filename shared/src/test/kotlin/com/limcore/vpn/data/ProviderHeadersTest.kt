@@ -39,9 +39,9 @@ class ProviderHeadersTest {
         val updated = ProviderHeaders.apply(sub.copy(updateOnOpen = true, routingEnabled = true), meta, now = 5)
         assertEquals("❌VPN", updated.name)
         assertEquals("https://new.example.com/sub/token?x=1", updated.url)
-        // Like Happ, hide-settings/hide-url don't lock the user out of their servers.
-        assertFalse(updated.settingsHidden)
-        assertFalse(updated.urlHidden)
+        // The provider decides: its servers' configs and the URL are hidden (the server list stays).
+        assertTrue(updated.settingsHidden)
+        assertTrue(updated.urlHidden)
         assertTrue(updated.expireNotify)
         assertFalse(updated.routingEnabled)
         assertFalse(updated.updateOnOpen)

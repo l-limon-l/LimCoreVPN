@@ -110,7 +110,14 @@ void ProfileRepository::fetch(const QString &url, const FetchOptions &options, F
             return;
         }
         if (code < 200 || code > 299) {
-            done({}, {}, QStringLiteral("HTTP %1").arg(code));
+            // Remnawave says why it refused through its HWID headers.
+            auto set = [reply](const char *name) { return reply->rawHeader(name).trimmed().toLower() == "true"; };
+            if (set("x-hwid-max-devices-reached") || set("x-hwid-limit"))
+                done({}, {}, QStringLiteral("Достигнут лимит устройств подписки: отвяжите лишнее устройство у провайдера"));
+            else if (set("x-hwid-not-supported"))
+                done({}, {}, QStringLiteral("Провайдер требует HWID: включите «Передавать HWID» в настройках подписки"));
+            else
+                done({}, {}, QStringLiteral("HTTP %1").arg(code));
             return;
         }
         QMap<QString, QString> headers;
@@ -197,8 +204,12 @@ void ProfileRepository::applyDownload(const QString &subscriptionId, const QStri
         done(QStringLiteral("В подписке нет поддерживаемых серверов"));
         return;
     }
-    SubscriptionMeta meta = SubscriptionParser::parseMeta(headers);
+    // "#name: value" lines of the body count as headers; real headers of the same name win.
+    QMap<QString, QString> merged = SubscriptionParser::bodyParams(body);
+    for (auto it = headers.cbegin(); it != headers.cend(); ++it) merged.insert(it.key().toLower(), it.value());
+    SubscriptionMeta meta = SubscriptionParser::parseMeta(merged);
     meta.routingLinks = SubscriptionParser::routingLinks(body);
+    if (meta.expandNow) emit expandRequested(subscriptionId);
     const Subscription updated = ProviderHeaders::apply(before, meta, QDateTime::currentMSecsSinceEpoch());
     mutate([&](StoredData &d) {
         QMap<QString, QStringList> oldIds;  // name → ids, in order

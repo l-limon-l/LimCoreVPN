@@ -68,6 +68,8 @@ public:
 signals:
     void dataChanged();
     void refreshingChanged();
+    /** The provider sent subscriptions-expand-now: the server list opens that subscription. */
+    void expandRequested(const QString &subscriptionId);
     /** A subscription server answered; skew is clockSkewSeconds() of its Date header. */
     void serverClock(qint64 skewSeconds);
 

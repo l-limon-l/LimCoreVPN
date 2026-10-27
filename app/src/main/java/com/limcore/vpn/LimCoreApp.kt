@@ -31,12 +31,16 @@ import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class LimCoreApp : Application() {
+
+    /** Subscriptions whose provider sent subscriptions-expand-now: the home screen opens them. */
+    val expandRequests = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     lateinit var repository: ProfileRepository
         private set
@@ -182,6 +186,7 @@ private fun LimCoreApp.migrateBypassLan() {
 /** App-wide settings and the routing profile a provider sends with a subscription. */
 private fun LimCoreApp.applyProviderHeaders(subscription: Subscription, meta: SubscriptionMeta, firstDownload: Boolean) {
     val tunnelChanged = options.applyProviderHeaders(subscription, meta, firstDownload)
+    if (meta.expandNow) expandRequests.tryEmit(subscription.id)
     if (tunnelChanged && VpnController.statusFlow.value.state == VpnState.CONNECTED) {
         AppLog.i("provider settings changed, reconnecting")
         // Can be refused while the app is in the background; the change then applies on the next connect.

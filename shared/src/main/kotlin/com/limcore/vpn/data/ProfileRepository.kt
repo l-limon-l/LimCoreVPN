@@ -121,7 +121,9 @@ class ProfileRepository(
         }
         val servers = SubscriptionParser.parse(fetched.body)
         check(servers.isNotEmpty()) { "В подписке нет поддерживаемых серверов" }
-        val meta = SubscriptionParser.parseMeta(fetched.headers).copy(routingLinks = SubscriptionParser.routingLinks(fetched.body))
+        // "#name: value" lines of the body count as headers; real headers of the same name win.
+        val headers = SubscriptionParser.bodyParams(fetched.body) + fetched.headers.mapKeys { it.key.lowercase() }
+        val meta = SubscriptionParser.parseMeta(headers).copy(routingLinks = SubscriptionParser.routingLinks(fetched.body))
         val updated = ProviderHeaders.apply(subscription, meta)
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }

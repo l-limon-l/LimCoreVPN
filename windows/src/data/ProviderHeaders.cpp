@@ -1,5 +1,7 @@
 #include "data/ProviderHeaders.h"
 
+#include <algorithm>
+
 #include "parser/ShareUrl.h"
 
 #include <QSet>
@@ -23,6 +25,11 @@ Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 n
     r.pingOnOpen = meta.pingOnOpen.value_or(s.pingOnOpen);
     r.pingResult = meta.pingResult.value_or(s.pingResult);
     r.pingColor = meta.pingColor.value_or(s.pingColor);
+    // hide-settings / hide-url: the provider hides the servers' configs or the URL; the user's own
+    // choice to hide stays (only the provider's 0 shows the configs again, the URL never comes back).
+    r.hideSettings = meta.hideSettings.value_or(s.hideSettings);
+    r.encrypted = s.encrypted || meta.hideUrl.value_or(false);
+    r.collapsible = meta.collapsible.value_or(s.collapsible);
     r.pinned = meta.pinned.value_or(s.pinned);
     if (meta.sort) r.sort = meta.sort;
     r.updateOnOpen = meta.updateOnOpen.value_or(s.updateOnOpen);
@@ -87,11 +94,20 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     update("ping_type", choice("ping-type", {{"proxy", "PROXY_GET"}, {"proxy-head", "PROXY_HEAD"}, {"tcp", "TCP"}, {"icmp", "ICMP"}}), false);
     update("ping_mode", choice("proxy-ping-mode", {{"default", "SINGLE"}, {"double", "DOUBLE"}, {"keepalive", "KEEP_ALIVE"}}), false);
     if (const auto url = text("check-url-via-proxy"); url && url->startsWith(QLatin1String("http"))) update("ping_url", QVariant(*url), false);
+    if (const auto timeout = text("proxy-ping-timeout")) {
+        bool ok = false;
+        const int seconds = timeout->toInt(&ok);
+        if (ok) update("ping_timeout", QVariant(std::clamp(seconds, 5, 15)), false);
+    }
     update("sub_auto_update", asVariant(boolean("subscription-auto-update-enable")), false);
     update("autostart", asVariant(boolean("app-auto-start")), false);
     static const QSet<QString> agents{QStringLiteral("chrome-android"), QStringLiteral("chrome-win"), QStringLiteral("safari-mac"),
                                       QStringLiteral("safari-ios"), QStringLiteral("firefox"), QStringLiteral("limcore")};
-    if (const auto agent = text("user-agent-geo-files"); agent && agents.contains(*agent)) update("geo_user_agent", QVariant(*agent), false);
+    // Happ names Firefox "firefox-win".
+    if (auto agent = text("user-agent-geo-files")) {
+        if (*agent == QLatin1String("firefox-win")) agent = QStringLiteral("firefox");
+        if (agents.contains(*agent)) update("geo_user_agent", QVariant(*agent), false);
+    }
     auto auth = [&](const char *header) -> std::optional<QVariant> {
         const auto v = text(header);
         if (!v) return std::nullopt;

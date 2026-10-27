@@ -241,7 +241,7 @@ fun HomeScreen(
                 LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
                 // Fold or unfold every subscription: an icon right under the "+" above it.
                 if (groups.isNotEmpty() && collapsible) {
-                    val allCollapsed = groups.all { it.id in collapsed }
+                    val allCollapsed = groups.filter { it.subscription?.collapsible != false }.all { it.id in collapsed }
                     IconButton(
                         onClick = { actions.onSetAllCollapsed(!allCollapsed) },
                         modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp),
@@ -283,7 +283,8 @@ fun HomeScreen(
                         val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
                         val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
                         Box(Modifier.animateItem()) {
-                            val canCollapse = collapsible
+                            // A provider's subscriptions-collapse: 0 keeps its subscription open.
+                            val canCollapse = collapsible && group.subscription?.collapsible != false
                             CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
                                 GroupCard(
                                     group,
