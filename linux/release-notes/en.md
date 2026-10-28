@@ -1,2 +1,2 @@
-- The hidden advanced-settings gesture no longer reveals itself through hover feedback or a link cursor on the Xray version.
+- Minor fixes and improvements.
 - Contact rows now keep their hover feedback and link cursor across the entire row, including the space after the text.
