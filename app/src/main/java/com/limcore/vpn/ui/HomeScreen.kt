@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -245,7 +246,7 @@ fun HomeScreen(
             if (wide) {
                 Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                     HomeRail(actions)
-                    Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -254,14 +255,18 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f))
                             CollapseAllButton(groups, collapsible, collapsed, actions)
                         }
-                        HomePromos(promo)
-                        Box(Modifier.weight(1f)) { serverList() }
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
+                                HomePromos(promo)
+                                Box(Modifier.weight(1f)) { serverList() }
+                            }
+                            HomeConnectionPanel(
+                                status, selected, speedOnHome, actions,
+                                Modifier.width(panelWidth).fillMaxHeight()
+                                    .padding(start = 4.dp, end = 12.dp, bottom = 12.dp),
+                            )
+                        }
                     }
-                    HomeConnectionPanel(
-                        status, selected, speedOnHome, actions,
-                        Modifier.width(panelWidth).fillMaxHeight()
-                            .padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                    )
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -281,7 +286,7 @@ fun HomeScreen(
     }
 }
 
-/** In a short window, keep all connection details beside a smaller button, above the fold. */
+/** Stable center axis; text and traffic changes never reposition the connection controls. */
 @Composable
 private fun HomeConnectionPanel(
     status: VpnStatus,
@@ -290,30 +295,23 @@ private fun HomeConnectionPanel(
     actions: HomeActions,
     modifier: Modifier = Modifier,
 ) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp).focusGroup()) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).focusGroup()) {
             val compact = maxHeight < 480.dp
-            val powerSize = if (compact) {
-                if (maxWidth < 248.dp) 104.dp else 132.dp
-            } else {
-                184.dp
-            }
+            // Reserve the text, speed and action rows before choosing the ring's actual size.
+            val powerSize = if (compact) (maxHeight - 144.dp * fontScale).coerceIn(80.dp, 128.dp) else 184.dp
             Column(
                 Modifier.align(Alignment.Center).fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
             ) {
-                if (compact) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        PowerButton(status.state, actions.onToggleVpn, powerSize)
-                        Spacer(Modifier.width(12.dp))
-                        ConnectionDetails(status, selected, Modifier.weight(1f), centered = false)
-                    }
-                } else {
-                    PowerButton(status.state, actions.onToggleVpn, powerSize)
-                    ConnectionDetails(status, selected, centered = true)
+                PowerButton(status.state, actions.onToggleVpn, powerSize)
+                ConnectionDetails(status, selected, Modifier.fillMaxWidth().heightIn(min = 46.dp * fontScale))
+                // Keep the same slot when connecting, disconnected, or speeds are hidden.
+                Box(Modifier.fillMaxWidth().heightIn(min = 32.dp * fontScale), contentAlignment = Alignment.Center) {
+                    LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, stableColumns = true)
                 }
-                LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED)
                 TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
                     Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -325,15 +323,10 @@ private fun HomeConnectionPanel(
 }
 
 @Composable
-private fun ConnectionDetails(
-    status: VpnStatus,
-    selected: Profile?,
-    modifier: Modifier = Modifier,
-    centered: Boolean,
-) {
+private fun ConnectionDetails(status: VpnStatus, selected: Profile?, modifier: Modifier = Modifier) {
     Column(
         modifier,
-        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -342,18 +335,17 @@ private fun ConnectionDetails(
                 VpnState.CONNECTING -> R.string.status_connecting
                 VpnState.CONNECTED -> R.string.status_connected
             }),
+            modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
-        // Keep the active server visible even when a different one is selected in the list.
+        // The full panel width belongs to the name, including any trailing provider suffix.
         val name = if (status.state == VpnState.DISCONNECTED) selected?.name else status.profileName
-        name?.let {
-            Text(
-                it, style = MaterialTheme.typography.titleSmall,
-                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            name.orEmpty(), modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -604,7 +596,7 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
 /** The big power button; its fill, ring and glow alone tell the connection state. */
 /** "↓ 1,2 МБ/с   ↑ 85 КБ/с" under the power button while connected. */
 @Composable
-private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier) {
+private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier, stableColumns: Boolean = false) {
     val traffic by VpnController.trafficFlow.collectAsStateWithLifecycle()
     AnimatedVisibility(visible, modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
         // Tabular digits keep the line from jumping as the numbers change.
@@ -614,10 +606,24 @@ private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier) {
         )
         Row(
             Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(if (stableColumns) 20.dp else 24.dp, Alignment.CenterHorizontally),
         ) {
-            Text("↓ ${formatSpeed(traffic.download)}", style = style)
-            Text("↑ ${formatSpeed(traffic.upload)}", style = style)
+            if (stableColumns) {
+                // Fixed equal cells and separate arrows prevent a changing digit count from shifting the row.
+                listOf("↓" to traffic.download, "↑" to traffic.upload).forEach { (arrow, speed) ->
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(arrow, style = style)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            formatSpeed(speed), style = style, modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.End, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Text("↓ ${formatSpeed(traffic.download)}", style = style)
+                Text("↑ ${formatSpeed(traffic.upload)}", style = style)
+            }
         }
     }
 }

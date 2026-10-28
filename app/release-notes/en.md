@@ -1,3 +1,4 @@
-- Fixed: phone landscape windows now use a compact connection panel. A smaller button sits beside the status and server name, with speed and ping controls below. Taller windows retain the vertical layout.
-- The connection panel is now an inset rounded card, the server list has more room, and the current navigation section is highlighted.
-- Reduced the list edge blur in short windows so it no longer obscures most of the bottom server row.
+- Fixed: connection controls now share a single center axis with consistent spacing. The button size accounts for the available window height.
+- Status and server name use the full panel width. Names stay on one line, with an ellipsis for long names, so suffixes no longer wrap onto their own line.
+- Download and upload speeds use two equal columns with fixed arrows. Changing speeds and connection states keep the rest of the panel in place.
+- Server and connection cards now align below a shared header.
