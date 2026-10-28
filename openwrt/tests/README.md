@@ -24,7 +24,11 @@ The package test executes both production installer repair blocks inside a fixtu
 `limcore/qrcode.js` vendors Nayuki's QR Code generator under its retained MIT
 license, compiled from the official TypeScript source:
 https://github.com/nayuki/QR-Code-generator/blob/master/typescript-javascript/qrcodegen.ts
-The LuCI module only adds `return qrcodegen;`. QR generation is entirely local.
+The LuCI wrapper requires `baseclass` and returns `baseclass.extend(qrcodegen)`;
+LuCI validates the returned constructor and creates the module instance.
+QR generation is entirely local. The share tests enforce that constructor contract.
+To additionally use the actual router's LuCI Class implementation, download its public
+`/luci-static/resources/luci.js` and set `LIMCORE_LUCI_SOURCE` to the saved file.
 
 DNS policy checks (no browser required):
 

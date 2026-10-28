@@ -1,7 +1,3 @@
-- Fixed HTTP 403 after installation and built-in updates: packages now carry correct file permissions and the installer repairs public web assets, including limcore.js. Updating repairs permissions left by the affected version without manual commands.
-- Importing the same links into another folder now creates independent copies instead of moving existing nodes. Reimporting into the same folder avoids duplicates.
-- Imports retain distinct nodes sharing a name and accept VLESS links with implicit TCP. Invalid lines are reported separately and save failures no longer appear successful.
-- Added editing of own nodes from the overview and local share-link/QR export for supported nodes; AmneziaWG exports a configuration.
-- Added VPN node selection per device MAC address (sing-box 1.14+, excluding custom JSON configuration). Global DNS and port settings still apply.
-- Added author, website, project GitHub and Telegram links to the overview.
-- Built-in updates of existing installations update the app while preserving the core, addons, routing mode and a stopped VPN service.
+- Fixed the “limcore.qrcode factory yields invalid constructor” error that prevented LuCI overview and nodes pages from loading in 2.3.11.
+- The QR module now returns a native LuCI class. Export tests validate module instantiation, including with the router's actual class implementation.
+- Folder, import and file-permission fixes from 2.3.11 are retained.

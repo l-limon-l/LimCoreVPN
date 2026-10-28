@@ -21,6 +21,7 @@
  *   Software.
  */
 "use strict";
+'require baseclass';
 var qrcodegen;
 (function (qrcodegen) {
     /*---- QR Code symbol class ----*/
@@ -835,4 +836,4 @@ var qrcodegen;
     })(QrSegment = qrcodegen.QrSegment || (qrcodegen.QrSegment = {}));
 })(qrcodegen || (qrcodegen = {}));
 
-return qrcodegen;
+return baseclass.extend(qrcodegen);

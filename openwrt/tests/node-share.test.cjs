@@ -5,14 +5,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadModule } = require('./luci-module-loader.cjs');
+const os = require('node:os');
 const root = path.resolve(__dirname, '../htdocs/luci-static/resources/limcore');
-const qrcode = new Function(fs.readFileSync(path.join(root, 'qrcode.js'), 'utf8'))();
-const share = new Function('baseclass', 'uci', 'ui', 'qrcode', '_', fs.readFileSync(path.join(root, 'node-share.js'), 'utf8'))({ extend: x => x }, {}, {}, qrcode, x => x);
+const qrcode = loadModule(path.join(root, 'qrcode.js'));
+const share = loadModule(path.join(root, 'node-share.js'), { uci: {}, ui: {}, qrcode, _: x => x });
 const source = fs.readFileSync(path.join(root, 'nodes.js'), 'utf8');
 const scope = vm.createContext({ URL, URLSearchParams, limcore: { decodeBase64Str: x => Buffer.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), 'binary').toString('utf8'), shadowsocks_encrypt_methods: ['aes-128-gcm'] } });
 vm.runInContext(source.slice(source.indexOf('function parseShareLink('), source.indexOf('/* Share-link batches')), scope);
 const features = { with_utls: true, with_quic: true, with_wireguard: true, with_gvisor: true, with_naive_outbound: true };
 const common = { label: 'Тест · 日本', address: '2001:db8::1', port: '443' };
+test('LuCI contract rejects the raw-object factory that broke 2.3.11', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'limcore-module-contract-'));
+  try {
+    const file = path.join(dir, 'broken.js');
+    fs.writeFileSync(file, 'return { QrCode: function() {} };');
+    assert.throws(() => loadModule(file), /LuCI factory must yield a valid constructor/);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
 const cases = [
   { ...common, type: 'vless', uuid: '11111111-1111-4111-8111-111111111111', tls: '1', vless_encryption: 'mlkem768x25519plus.native.0rtt.test', transport: 'xhttp', http_host: 'upload.example', http_path: '/upload', xhttp_mode: 'packet-up', xhttp_headers: '{"X-Test":"value"}', xhttp_download_server: 'download.example', xhttp_download_port: '8443', xhttp_download_security: 'reality', xhttp_download_path: '/download', xhttp_download_host: 'download.example', xhttp_download_mode: 'stream-one', xhttp_download_sni: 'example.com', xhttp_download_fp: 'chrome', xhttp_download_pbk: 'test-public', xhttp_download_sid: 'abcd' },
   { ...common, type: 'vless', uuid: '11111111-1111-4111-8111-111111111111', tls: '1', tls_reality: '1', tls_reality_public_key: 'test-public', tls_reality_short_id: 'abcd', tls_utls: 'chrome', tls_sni: 'example.com', transport: 'grpc', grpc_servicename: 'service/test' },
