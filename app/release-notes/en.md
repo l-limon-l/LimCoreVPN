@@ -1,1 +1,1 @@
-- Fixed: portrait orientation uses the original horizontal screen transitions again. Rail-ordered vertical transitions apply only to landscape layouts with side navigation.
+- Maintenance rebuild of the current Android version. No additional interface changes.

@@ -1,1 +1,2 @@
-- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check.
+- The hidden advanced-settings gesture no longer reveals itself through hover feedback or a link cursor on the Xray version.
+- Contact rows now keep their hover feedback and link cursor across the entire row, including the space after the text.
