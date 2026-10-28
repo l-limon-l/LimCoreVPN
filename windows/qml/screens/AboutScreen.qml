@@ -16,7 +16,6 @@ Page {
             AboutRow {
                 label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
                 clickable: true
-                showClickFeedback: false
                 onClicked: {
                     if (page.advanced) { App.showMessage(Theme.tr("Расширенные настройки уже включены", "Advanced settings are already on")); return }
                     page.taps++
@@ -98,22 +97,19 @@ Page {
         property bool link: false
         property bool last: false
         property bool clickable: false
-        property bool showClickFeedback: clickable
         signal clicked()
         width: parent ? parent.width : 0
         height: 40
         Rectangle {
             anchors.fill: parent
-            color: rowMouse.containsMouse && aboutRow.showClickFeedback ? Theme.tileHover : Theme.tile
+            color: rowMouse.containsMouse && aboutRow.clickable ? Theme.tileHover : Theme.tile
         }
         MouseArea {
             id: rowMouse
-            // Keep the whole row above TextEdit's own hover/cursor handling.
-            z: 1
             anchors.fill: parent
             hoverEnabled: true
             enabled: aboutRow.clickable
-            cursorShape: aboutRow.showClickFeedback ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: Qt.PointingHandCursor
             onClicked: aboutRow.clicked()
         }
         LText { x: 16; width: parent.width / 2 - 16; anchors.verticalCenter: parent.verticalCenter; text: aboutRow.label; font.pixelSize: 14 }
