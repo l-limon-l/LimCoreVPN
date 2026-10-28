@@ -1,2 +1,3 @@
-- Fixed: testing an Auto select profile could take several consecutive timeouts. Its servers are now checked concurrently in one temporary core with a shared time limit.
-- Swiping to proxy-test a single server no longer waits in the background subscription queue. A pending background check for that row is replaced by the new check.
+- Fixed: Android TV and tablet layouts no longer squeeze the server list below the large connection button. Wide windows show navigation and servers on the left, with connection controls, status, speed and a ping test on the right, following the desktop layout. The layout adapts automatically to the available window width.
+- Enabled Android landscape orientation. Narrow windows keep the familiar phone layout, and the server list retains its scroll position across rotation.
+- Added visible focus outlines to the connection button and server rows for remote and keyboard navigation.

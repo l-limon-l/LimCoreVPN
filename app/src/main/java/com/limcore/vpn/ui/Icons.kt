@@ -15,6 +15,14 @@ object LucideIcons {
     /** The path data an icon was drawn from. */
     fun pathsOf(icon: ImageVector): List<String> = paths[icon].orEmpty()
 
+    val Activity = icon(
+        "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
+    )
+    val SquareTerminal = icon(
+        "m7 11 2-2-2-2", "M11 13h4",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+    )
+
     val Plus = icon("M5 12h14", "M12 5v14")
     val Folder = icon(
         "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",

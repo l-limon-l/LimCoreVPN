@@ -58,6 +58,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -104,6 +109,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -176,6 +182,9 @@ class HomeActions(
     /** Long press on a server: share, edit, delete. */
     val onServerMenu: (Profile) -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenStatistics: () -> Unit,
+    val onOpenLogs: () -> Unit,
+    val onOpenAbout: () -> Unit,
 )
 
 /** The group's delays as a colored mark only (Settings → Ping → result, or its provider's ping-result). */
@@ -217,89 +226,81 @@ fun HomeScreen(
     snackbar: SnackbarHostState,
     actions: HomeActions,
 ) {
+    // Hoist scrolling above the layout branch so rotation keeps the same server in view.
+    val listState = rememberLazyListState()
+    val serverList: @Composable () -> Unit = {
+        HomeServerList(groups, selected?.id, pings, pingResult, pingColor, swipeRight, swipeLeft,
+            collapsible, collapsed, refreshing, justUpdated, listState, actions)
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.Transparent,
         modifier = Modifier.appBackground(),
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(bottom = padding.calculateBottomPadding()),
-        ) {
-            TopBar(actions)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(236.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Raised into the free middle of the top bar, leaving a strip under the ring for the speed.
-                Box(Modifier.offset(y = (-24).dp)) {
-                    PowerButton(status.state, actions.onToggleVpn)
-                }
-                LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
-                // Fold or unfold every subscription: an icon right under the "+" above it.
-                if (groups.isNotEmpty() && collapsible) {
-                    val allCollapsed = groups.filter { it.subscription?.collapsible != false }.all { it.id in collapsed }
-                    IconButton(
-                        onClick = { actions.onSetAllCollapsed(!allCollapsed) },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp),
+        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            // Use the available window, including split-screen, rather than the device model.
+            val wide = maxWidth >= 600.dp
+            if (wide) {
+                Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    HomeRail(actions)
+                    Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.my_servers), style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f))
+                            CollapseAllButton(groups, collapsible, collapsed, actions)
+                        }
+                        HomePromos(promo)
+                        Box(Modifier.weight(1f)) { serverList() }
+                    }
+                    Box(
+                        Modifier.weight(0.9f).fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow).focusGroup(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        MorphIcon(
-                            if (allCollapsed) LucideIcons.ChevronsUpDown else LucideIcons.ChevronsDownUp,
-                            contentDescription = stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
-                        )
-                    }
-                }
-            }
-            // The promo cards stay above the list, as on Windows: subscriptions scroll under them.
-            // They arrive after the list is shown, so they unfold into place.
-            AnimatedVisibility(
-                visible = promo.isNotEmpty(),
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                // The same 12 dp step as between the subscription cards below.
-                PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-            }
-            val listState = rememberLazyListState()
-            CompositionLocalProvider(LocalSwipes provides (swipeRight to swipeLeft)) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .softEdges(listState),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (groups.isEmpty()) {
-                        item { EmptyState(actions) }
-                    }
-                    items(groups, key = { it.id }) { group ->
-                        // Hand-added servers have no provider: the user's choice, else time.
-                        val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
-                        val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
-                        val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
-                        Box(Modifier.animateItem()) {
-                            // A provider's subscriptions-collapse: 0 keeps its subscription open.
-                            val canCollapse = collapsible && group.subscription?.collapsible != false
-                            CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
-                                GroupCard(
-                                    group,
-                                    canCollapse,
-                                    canCollapse && group.id in collapsed,
-                                    group.id in refreshing,
-                                    group.id in justUpdated,
-                                    selected?.id,
-                                    pings,
-                                    actions,
-                                )
+                        // A short landscape window or a large font must still reach every control.
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            PowerButton(status.state, actions.onToggleVpn)
+                            Text(
+                                stringResource(when (status.state) {
+                                    VpnState.DISCONNECTED -> R.string.status_disconnected
+                                    VpnState.CONNECTING -> R.string.status_connecting
+                                    VpnState.CONNECTED -> R.string.status_connected
+                                }),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED)
+                            // Show the active profile while connected, even if another one is selected.
+                            val profileName = if (status.state == VpnState.DISCONNECTED) selected?.name else status.profileName
+                            profileName?.let {
+                                Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            }
+                            TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
+                                Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.test_ping))
                             }
                         }
                     }
-                    item { Spacer(Modifier.navigationBarsPadding()) }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(actions)
+                    Box(Modifier.fillMaxWidth().height(236.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.offset(y = (-24).dp)) { PowerButton(status.state, actions.onToggleVpn) }
+                        LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
+                        Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
+                            CollapseAllButton(groups, collapsible, collapsed, actions)
+                        }
+                    }
+                    HomePromos(promo)
+                    Box(Modifier.weight(1f)) { serverList() }
                 }
             }
         }
@@ -307,60 +308,147 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomePromos(promo: List<PromoCard>) {
+    AnimatedVisibility(promo.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+    }
+}
+
+@Composable
+private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, collapsed: Set<String>, actions: HomeActions) {
+    if (groups.isEmpty() || !collapsible) return
+    val allCollapsed = groups.filter { it.subscription?.collapsible != false }.all { it.id in collapsed }
+    IconButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
+        MorphIcon(
+            if (allCollapsed) LucideIcons.ChevronsUpDown else LucideIcons.ChevronsDownUp,
+            contentDescription = stringResource(if (allCollapsed) R.string.show_all else R.string.hide_all),
+        )
+    }
+}
+
+/** Desktop order: navigation, server list, connection panel. Every action is reachable by D-pad. */
+@Composable
+private fun HomeRail(actions: HomeActions) {
+    Column(
+        Modifier.width(64.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .verticalScroll(rememberScrollState()).padding(vertical = 8.dp).focusGroup(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AddMenu(actions)
+        IconButton(onClick = {}, enabled = false) {
+            Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.primary)
+        }
+        IconButton(onClick = actions.onOpenSettings) { Icon(LucideIcons.Settings, stringResource(R.string.settings)) }
+        IconButton(onClick = actions.onOpenStatistics) { Icon(LucideIcons.Activity, stringResource(R.string.statistics)) }
+        IconButton(onClick = actions.onOpenLogs) { Icon(LucideIcons.SquareTerminal, stringResource(R.string.logs)) }
+        IconButton(onClick = actions.onOpenAbout) { Icon(LucideIcons.Info, stringResource(R.string.about)) }
+    }
+}
+
+@Composable
+private fun HomeServerList(
+    groups: List<ServerGroup>, selectedId: String?, pings: Map<String, Long?>,
+    pingResult: PingResultChoice, pingColor: PingColorChoice,
+    swipeRight: SwipeAction, swipeLeft: SwipeAction, collapsible: Boolean,
+    collapsed: Set<String>, refreshing: Set<String>, justUpdated: Set<String>,
+    listState: androidx.compose.foundation.lazy.LazyListState, actions: HomeActions,
+) {
+    CompositionLocalProvider(LocalSwipes provides (swipeRight to swipeLeft)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .softEdges(listState),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (groups.isEmpty()) {
+                item { EmptyState(actions) }
+            }
+            items(groups, key = { it.id }) { group ->
+                // Hand-added servers have no provider: the user's choice, else time.
+                val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
+                val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
+                val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
+                Box(Modifier.animateItem()) {
+                    // A provider's subscriptions-collapse: 0 keeps its subscription open.
+                    val canCollapse = collapsible && group.subscription?.collapsible != false
+                    CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
+                        GroupCard(
+                            group,
+                            canCollapse,
+                            canCollapse && group.id in collapsed,
+                            group.id in refreshing,
+                            group.id in justUpdated,
+                            selectedId,
+                            pings,
+                            actions,
+                        )
+                    }
+                }
+            }
+            item { Spacer(Modifier.navigationBarsPadding()) }
+        }
+    }
+}
+
+@Composable
 private fun TopBar(actions: HomeActions) {
-    var menuOpen by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = actions.onOpenSettings) {
             Icon(LucideIcons.Settings, contentDescription = stringResource(R.string.settings))
         }
         Spacer(Modifier.weight(1f))
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                MorphIcon(if (menuOpen) LucideIcons.X else LucideIcons.Plus, contentDescription = stringResource(R.string.add))
+        AddMenu(actions)
+    }
+}
+
+@Composable
+private fun AddMenu(actions: HomeActions) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            MorphIcon(if (menuOpen) LucideIcons.X else LucideIcons.Plus, contentDescription = stringResource(R.string.add))
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            MenuItem(LucideIcons.Layers, R.string.add_subscription) {
+                menuOpen = false
+                actions.onAddSubscription()
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                MenuItem(LucideIcons.Layers, R.string.add_subscription) {
-                    menuOpen = false
-                    actions.onAddSubscription()
-                }
-                HorizontalDivider()
-                MenuItem(LucideIcons.Clipboard, R.string.paste_clipboard) {
-                    menuOpen = false
-                    actions.onPasteClipboard()
-                }
-                MenuItem(LucideIcons.QrCode, R.string.qr_code) {
-                    menuOpen = false
-                    actions.onScanQr()
-                }
-                MenuItem(LucideIcons.Pencil, R.string.manual_input) {
-                    menuOpen = false
-                    actions.onManualInput()
-                }
-                MenuItem(LucideIcons.Braces, R.string.paste_config) {
-                    menuOpen = false
-                    actions.onPasteConfig()
-                }
-                MenuItem(LucideIcons.FileText, R.string.choose_file) {
-                    menuOpen = false
-                    actions.onImportFile()
-                }
-                HorizontalDivider()
-                MenuItem(LucideIcons.Monitor, R.string.receive_from_phone) {
-                    menuOpen = false
-                    actions.onReceiveFromPhone()
-                }
-                HorizontalDivider()
-                MenuItem(LucideIcons.FolderPlus, R.string.create_group) {
-                    menuOpen = false
-                    actions.onCreateGroup()
-                }
+            HorizontalDivider()
+            MenuItem(LucideIcons.Clipboard, R.string.paste_clipboard) {
+                menuOpen = false
+                actions.onPasteClipboard()
+            }
+            MenuItem(LucideIcons.QrCode, R.string.qr_code) {
+                menuOpen = false
+                actions.onScanQr()
+            }
+            MenuItem(LucideIcons.Pencil, R.string.manual_input) {
+                menuOpen = false
+                actions.onManualInput()
+            }
+            MenuItem(LucideIcons.Braces, R.string.paste_config) {
+                menuOpen = false
+                actions.onPasteConfig()
+            }
+            MenuItem(LucideIcons.FileText, R.string.choose_file) {
+                menuOpen = false
+                actions.onImportFile()
+            }
+            HorizontalDivider()
+            MenuItem(LucideIcons.Monitor, R.string.receive_from_phone) {
+                menuOpen = false
+                actions.onReceiveFromPhone()
+            }
+            HorizontalDivider()
+            MenuItem(LucideIcons.FolderPlus, R.string.create_group) {
+                menuOpen = false
+                actions.onCreateGroup()
             }
         }
     }
@@ -492,6 +580,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     val glow by animateFloatAsState(if (connected) 1f else 0f, tween(600), label = "glow")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "press")
     // The palette's accent gradient fills the button once connected, over the plain fill.
     val gradient = LocalGradients.current.accent
@@ -534,7 +623,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
             shape = CircleShape,
             color = fill,
             contentColor = content,
-            border = if (connected) null else BorderStroke(1.dp, colors.outlineVariant),
+            border = if (focused) BorderStroke(3.dp, if (connected) colors.onPrimary else colors.primary) else if (connected) null else BorderStroke(1.dp, colors.outlineVariant),
             interactionSource = interaction,
             modifier = Modifier
                 .size(172.dp)
@@ -1007,6 +1096,7 @@ private fun ServerRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
     val (flag, name) = splitFlag(profile.name)
     val rowColor by animateColorAsState(
         if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow,
@@ -1019,6 +1109,8 @@ private fun ServerRow(
             .fillMaxWidth()
             .height(54.dp)
             .background(rowColor)
+            .onFocusChanged { focused = it.isFocused }
+            .then(if (focused) Modifier.border(2.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {

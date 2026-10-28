@@ -11,9 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
-import android.app.UiModeManager
-import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.service.quicksettings.TileService
@@ -158,10 +155,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Phones stay in portrait (the manifest); a TV screen is landscape only.
-        if (getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
         appliedLanguage = app.settings.language.value
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -399,7 +392,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (val current = route) {
-            null -> HomeContent(onOpenSettings = { setRoute(SettingsRoute.MAIN) }, onOpenPage = { setPage(it.toString()) })
+            null -> HomeContent(onOpenRoute = { setRoute(it) }, onOpenPage = { setPage(it.toString()) })
             SettingsRoute.MAIN -> SettingsScreen(
                 settings = app.settings,
                 appVersion = BuildConfig.VERSION_NAME,
@@ -549,7 +542,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HomeContent(onOpenSettings: () -> Unit, onOpenPage: (Page) -> Unit) {
+    private fun HomeContent(onOpenRoute: (SettingsRoute) -> Unit, onOpenPage: (Page) -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val status by viewModel.status.collectAsStateWithLifecycle()
         val pings by viewModel.pings.collectAsStateWithLifecycle()
@@ -645,7 +638,10 @@ class MainActivity : ComponentActivity() {
                 onServerMenu = { serverMenuId = it.id },
                 onPingProfile = viewModel::pingProfile,
                 onDeleteProfile = { viewModel.deleteProfile(it.id) },
-                onOpenSettings = onOpenSettings,
+                onOpenSettings = { onOpenRoute(SettingsRoute.MAIN) },
+                onOpenStatistics = { onOpenRoute(SettingsRoute.STATISTICS) },
+                onOpenLogs = { onOpenRoute(SettingsRoute.LOGS) },
+                onOpenAbout = { onOpenRoute(SettingsRoute.ABOUT) },
             ),
         )
 
