@@ -684,4 +684,5 @@
     <string name="about_site">Website</string>
     <string name="about_contact_hint">Send me bugs, questions and ideas for LimCore in Telegram or by email.</string>
     <string name="about_no_link_app">No app is available to open this link.</string>
+    <string name="home_connection">Connection</string>
 </resources>

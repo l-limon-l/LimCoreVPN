@@ -1,4 +1,3 @@
-- Fixed: connection controls now share a single center axis with consistent spacing. The button size accounts for the available window height.
-- Status and server name use the full panel width. Names stay on one line, with an ellipsis for long names, so suffixes no longer wrap onto their own line.
-- Download and upload speeds use two equal columns with fixed arrows. Changing speeds and connection states keep the rest of the panel in place.
-- Server and connection cards now align below a shared header.
+- Redesigned the wide layout with three equal-height panes for navigation, servers and connection controls, consistent spacing and aligned headers. The server list scrolls inside its pane without blurred edges.
+- Fixed display-cutout and system-bar clearance; system insets are applied once.
+- Moved the collapse-all control beside the server-list heading and grouped speed arrows with their values in two compact columns.

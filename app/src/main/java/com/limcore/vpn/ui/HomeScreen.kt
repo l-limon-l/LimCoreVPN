@@ -59,6 +59,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusGroup
@@ -230,43 +233,45 @@ fun HomeScreen(
 ) {
     // Hoist scrolling above the layout branch so rotation keeps the same server in view.
     val listState = rememberLazyListState()
-    val serverList: @Composable () -> Unit = {
+    val serverList: @Composable (Boolean) -> Unit = { framed ->
         HomeServerList(groups, selected?.id, pings, pingResult, pingColor, swipeRight, swipeLeft,
-            collapsible, collapsed, refreshing, justUpdated, listState, actions)
+            collapsible, collapsed, refreshing, justUpdated, listState, actions, framed)
     }
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.Transparent,
         modifier = Modifier.appBackground(),
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             // Use the available window, including split-screen, rather than the device model.
-            val wide = maxWidth >= 600.dp
-            val panelWidth = (maxWidth * 0.36f).coerceIn(248.dp, 400.dp)
+            val wide = maxWidth >= 600.dp || (maxWidth >= 560.dp && maxWidth > maxHeight)
+            val panelWidth = ((maxWidth - 24.dp) * 0.34f).coerceIn(224.dp, 380.dp)
             if (wide) {
-                Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    HomeRail(actions)
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.my_servers), style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f))
-                            CollapseAllButton(groups, collapsible, collapsed, actions)
-                        }
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
-                            Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
-                                HomePromos(promo)
-                                Box(Modifier.weight(1f)) { serverList() }
+                // One safe rectangle and one spacing scale for all three panes.
+                Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeRail(actions, Modifier.width(56.dp).fillMaxHeight())
+                    Surface(
+                        Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.fillMaxSize().focusGroup()) {
+                            Row(
+                                Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.my_servers), style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                CollapseAllButton(groups, collapsible, collapsed, actions)
                             }
-                            HomeConnectionPanel(
-                                status, selected, speedOnHome, actions,
-                                Modifier.width(panelWidth).fillMaxHeight()
-                                    .padding(start = 4.dp, end = 12.dp, bottom = 12.dp),
-                            )
+                            HomePromos(promo)
+                            Box(Modifier.weight(1f)) { serverList(true) }
                         }
                     }
+                    HomeConnectionPanel(status, selected, speedOnHome, actions, Modifier.width(panelWidth).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -279,7 +284,7 @@ fun HomeScreen(
                         }
                     }
                     HomePromos(promo)
-                    Box(Modifier.weight(1f)) { serverList() }
+                    Box(Modifier.weight(1f)) { serverList(false) }
                 }
             }
         }
@@ -297,25 +302,30 @@ private fun HomeConnectionPanel(
 ) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).focusGroup()) {
-            val compact = maxHeight < 480.dp
-            // Reserve the text, speed and action rows before choosing the ring's actual size.
-            val powerSize = if (compact) (maxHeight - 144.dp * fontScale).coerceIn(80.dp, 128.dp) else 184.dp
-            Column(
-                Modifier.align(Alignment.Center).fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
-            ) {
-                PowerButton(status.state, actions.onToggleVpn, powerSize)
-                ConnectionDetails(status, selected, Modifier.fillMaxWidth().heightIn(min = 46.dp * fontScale))
-                // Keep the same slot when connecting, disconnected, or speeds are hidden.
-                Box(Modifier.fillMaxWidth().heightIn(min = 32.dp * fontScale), contentAlignment = Alignment.Center) {
-                    LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, stableColumns = true)
-                }
-                TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
-                    Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.test_ping))
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(R.string.home_connection), style = MaterialTheme.typography.titleMedium)
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).focusGroup()) {
+                val compact = maxHeight < 480.dp
+                // Reserve the text, speed and action rows before choosing the ring's actual size.
+                val powerSize = if (compact) (maxHeight - 138.dp * fontScale).coerceIn(80.dp, 128.dp) else 184.dp
+                Column(
+                    Modifier.align(Alignment.Center).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 16.dp),
+                ) {
+                    PowerButton(status.state, actions.onToggleVpn, powerSize)
+                    ConnectionDetails(status, selected, Modifier.fillMaxWidth().heightIn(min = 46.dp * fontScale))
+                    // Keep the same slot when connecting, disconnected, or speeds are hidden.
+                    Box(Modifier.fillMaxWidth().heightIn(min = 32.dp * fontScale), contentAlignment = Alignment.Center) {
+                        LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, stableColumns = true)
+                    }
+                    TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
+                        Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.test_ping))
+                    }
                 }
             }
         }
@@ -370,25 +380,27 @@ private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, c
 
 /** Desktop order: navigation, server list, connection panel. Every action is reachable by D-pad. */
 @Composable
-private fun HomeRail(actions: HomeActions) {
-    Column(
-        Modifier.width(64.dp).fillMaxHeight()
-            .verticalScroll(rememberScrollState()).padding(vertical = 8.dp).focusGroup(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        AddMenu(actions)
-        Box(
-            Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
+private fun HomeRail(actions: HomeActions, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(vertical = 4.dp).focusGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            AddMenu(actions)
+            Box(
+                Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            IconButton(onClick = actions.onOpenSettings) { Icon(LucideIcons.Settings, stringResource(R.string.settings)) }
+            IconButton(onClick = actions.onOpenStatistics) { Icon(LucideIcons.Activity, stringResource(R.string.statistics)) }
+            IconButton(onClick = actions.onOpenLogs) { Icon(LucideIcons.SquareTerminal, stringResource(R.string.logs)) }
+            IconButton(onClick = actions.onOpenAbout) { Icon(LucideIcons.Info, stringResource(R.string.about)) }
         }
-        IconButton(onClick = actions.onOpenSettings) { Icon(LucideIcons.Settings, stringResource(R.string.settings)) }
-        IconButton(onClick = actions.onOpenStatistics) { Icon(LucideIcons.Activity, stringResource(R.string.statistics)) }
-        IconButton(onClick = actions.onOpenLogs) { Icon(LucideIcons.SquareTerminal, stringResource(R.string.logs)) }
-        IconButton(onClick = actions.onOpenAbout) { Icon(LucideIcons.Info, stringResource(R.string.about)) }
     }
 }
 
@@ -398,19 +410,16 @@ private fun HomeServerList(
     pingResult: PingResultChoice, pingColor: PingColorChoice,
     swipeRight: SwipeAction, swipeLeft: SwipeAction, collapsible: Boolean,
     collapsed: Set<String>, refreshing: Set<String>, justUpdated: Set<String>,
-    listState: androidx.compose.foundation.lazy.LazyListState, actions: HomeActions,
+    listState: androidx.compose.foundation.lazy.LazyListState, actions: HomeActions, framed: Boolean = false,
 ) {
     CompositionLocalProvider(LocalSwipes provides (swipeRight to swipeLeft)) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .softEdges(
-                    listState,
-                    height = if (LocalConfiguration.current.screenHeightDp < 480) 20.dp else 56.dp,
-                    blur = if (LocalConfiguration.current.screenHeightDp < 480) 4.dp else 12.dp,
-                ),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                .then(if (framed) Modifier else Modifier.softEdges(listState)),
+            contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (groups.isEmpty()) {
@@ -609,17 +618,10 @@ private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier, stableCol
             horizontalArrangement = Arrangement.spacedBy(if (stableColumns) 20.dp else 24.dp, Alignment.CenterHorizontally),
         ) {
             if (stableColumns) {
-                // Fixed equal cells and separate arrows prevent a changing digit count from shifting the row.
-                listOf("↓" to traffic.download, "↑" to traffic.upload).forEach { (arrow, speed) ->
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(arrow, style = style)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            formatSpeed(speed), style = style, modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.End, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Text("↓ ${formatSpeed(traffic.download)}", style = style, modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text("↑ ${formatSpeed(traffic.upload)}", style = style, modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             } else {
                 Text("↓ ${formatSpeed(traffic.download)}", style = style)
                 Text("↑ ${formatSpeed(traffic.upload)}", style = style)

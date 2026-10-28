@@ -692,4 +692,5 @@
     <string name="about_site">Сайт</string>
     <string name="about_contact_hint">Пишите мне об ошибках, задавайте вопросы и предлагайте идеи для LimCore в Telegram или по почте.</string>
     <string name="about_no_link_app">Нет приложения, которое может открыть эту ссылку.</string>
+    <string name="home_connection">Подключение</string>
 </resources>
