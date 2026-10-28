@@ -245,12 +245,11 @@ fun HomeScreen(
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             // Use the available window, including split-screen, rather than the device model.
-            val wide = maxWidth >= 600.dp || (maxWidth >= 560.dp && maxWidth > maxHeight)
-            val panelWidth = ((maxWidth - 24.dp) * 0.34f).coerceIn(224.dp, 380.dp)
+            val wide = LocalWideAppLayout.current
+            val panelWidth = (maxWidth * 0.38f).coerceIn(224.dp, 380.dp)
             if (wide) {
-                // One safe rectangle and one spacing scale for all three panes.
-                Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeRail(actions, Modifier.width(56.dp).fillMaxHeight())
+                // The shared app frame supplies the safe area and persistent navigation.
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -378,32 +377,6 @@ private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, c
     }
 }
 
-/** Desktop order: navigation, server list, connection panel. Every action is reachable by D-pad. */
-@Composable
-private fun HomeRail(actions: HomeActions, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState()).padding(vertical = 4.dp).focusGroup(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            AddMenu(actions)
-            Box(
-                Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
-            IconButton(onClick = actions.onOpenSettings) { Icon(LucideIcons.Settings, stringResource(R.string.settings)) }
-            IconButton(onClick = actions.onOpenStatistics) { Icon(LucideIcons.Activity, stringResource(R.string.statistics)) }
-            IconButton(onClick = actions.onOpenLogs) { Icon(LucideIcons.SquareTerminal, stringResource(R.string.logs)) }
-            IconButton(onClick = actions.onOpenAbout) { Icon(LucideIcons.Info, stringResource(R.string.about)) }
-        }
-    }
-}
-
 @Composable
 private fun HomeServerList(
     groups: List<ServerGroup>, selectedId: String?, pings: Map<String, Long?>,
@@ -468,6 +441,22 @@ private fun TopBar(actions: HomeActions) {
 
 @Composable
 private fun AddMenu(actions: HomeActions) {
+    AppAddMenu { action ->
+        when (action) {
+            AppAddAction.SUBSCRIPTION -> actions.onAddSubscription()
+            AppAddAction.CLIPBOARD -> actions.onPasteClipboard()
+            AppAddAction.QR -> actions.onScanQr()
+            AppAddAction.MANUAL -> actions.onManualInput()
+            AppAddAction.CONFIG -> actions.onPasteConfig()
+            AppAddAction.FILE -> actions.onImportFile()
+            AppAddAction.RECEIVE -> actions.onReceiveFromPhone()
+            AppAddAction.GROUP -> actions.onCreateGroup()
+        }
+    }
+}
+
+@Composable
+fun AppAddMenu(onAction: (AppAddAction) -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menuOpen = true }) {
@@ -476,38 +465,38 @@ private fun AddMenu(actions: HomeActions) {
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             MenuItem(LucideIcons.Layers, R.string.add_subscription) {
                 menuOpen = false
-                actions.onAddSubscription()
+                onAction(AppAddAction.SUBSCRIPTION)
             }
             HorizontalDivider()
             MenuItem(LucideIcons.Clipboard, R.string.paste_clipboard) {
                 menuOpen = false
-                actions.onPasteClipboard()
+                onAction(AppAddAction.CLIPBOARD)
             }
             MenuItem(LucideIcons.QrCode, R.string.qr_code) {
                 menuOpen = false
-                actions.onScanQr()
+                onAction(AppAddAction.QR)
             }
             MenuItem(LucideIcons.Pencil, R.string.manual_input) {
                 menuOpen = false
-                actions.onManualInput()
+                onAction(AppAddAction.MANUAL)
             }
             MenuItem(LucideIcons.Braces, R.string.paste_config) {
                 menuOpen = false
-                actions.onPasteConfig()
+                onAction(AppAddAction.CONFIG)
             }
             MenuItem(LucideIcons.FileText, R.string.choose_file) {
                 menuOpen = false
-                actions.onImportFile()
+                onAction(AppAddAction.FILE)
             }
             HorizontalDivider()
             MenuItem(LucideIcons.Monitor, R.string.receive_from_phone) {
                 menuOpen = false
-                actions.onReceiveFromPhone()
+                onAction(AppAddAction.RECEIVE)
             }
             HorizontalDivider()
             MenuItem(LucideIcons.FolderPlus, R.string.create_group) {
                 menuOpen = false
-                actions.onCreateGroup()
+                onAction(AppAddAction.GROUP)
             }
         }
     }

@@ -27,9 +27,24 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.limcore.vpn.ui.AppFrame
+import com.limcore.vpn.ui.AppAddAction
+import com.limcore.vpn.ui.LocalWideAppLayout
+import com.limcore.vpn.ui.NavigationMotion
+import com.limcore.vpn.ui.mainSection
+import com.limcore.vpn.ui.navigationMotion
+import com.limcore.vpn.ui.settingsRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -210,6 +225,7 @@ class MainActivity : ComponentActivity() {
     private fun AppContent() {
         var route by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
         var pageValue by rememberSaveable { mutableStateOf<String?>(null) }
+        var pendingAdd by rememberSaveable { mutableStateOf<AppAddAction?>(null) }
         val page = Page.parse(pageValue)
         val scanRequested by openScanner.collectAsStateWithLifecycle()
         val homeRequested by openHome.collectAsStateWithLifecycle()
@@ -356,19 +372,46 @@ class MainActivity : ComponentActivity() {
             }
             visited[screenKey] = depth
         }
-        // Screens slide in from the right when going deeper and back out when returning.
-        AnimatedContent(
-            targetState = route to pageValue,
-            transitionSpec = {
-                val forward = depth(targetState) > depth(initialState)
-                val enter = slideInHorizontally(tween(280)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(280))
-                val exit = slideOutHorizontally(tween(280)) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(200))
-                enter togetherWith exit
-            },
-            label = "screen",
-        ) { (shownRoute, shownPage) ->
-            screens.SaveableStateProvider("$shownRoute|$shownPage") {
-                Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it }, reconnectIfRunning)
+        AppFrame(
+            section = mainSection(route),
+            onSelect = { section -> route = section.settingsRoute(); pageValue = null },
+            onAdd = { action -> route = null; pageValue = null; pendingAdd = action },
+        ) {
+            val wide = LocalWideAppLayout.current
+            AnimatedContent(
+                targetState = route to pageValue,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val motion = navigationMotion(mainSection(initialState.first), mainSection(targetState.first),
+                        depth(initialState), depth(targetState))
+                    val enter = when (motion) {
+                        NavigationMotion.UP -> slideInVertically(tween(280)) { it }
+                        NavigationMotion.DOWN -> slideInVertically(tween(280)) { -it }
+                        NavigationMotion.FORWARD -> slideInHorizontally(tween(280)) { it / 4 }
+                        NavigationMotion.BACKWARD -> slideInHorizontally(tween(280)) { -it / 4 }
+                    } + fadeIn(tween(280))
+                    val exit = when (motion) {
+                        NavigationMotion.UP -> slideOutVertically(tween(280)) { -it }
+                        NavigationMotion.DOWN -> slideOutVertically(tween(280)) { it }
+                        NavigationMotion.FORWARD -> slideOutHorizontally(tween(280)) { -it / 8 }
+                        NavigationMotion.BACKWARD -> slideOutHorizontally(tween(280)) { it / 8 }
+                    } + fadeOut(tween(200))
+                    enter togetherWith exit
+                },
+                label = "screen",
+            ) { (shownRoute, shownPage) ->
+                screens.SaveableStateProvider("$shownRoute|$shownPage") {
+                    val screen: @Composable () -> Unit = {
+                        Screen(shownRoute, Page.parse(shownPage), { route = it }, { pageValue = it },
+                            reconnectIfRunning, pendingAdd, { pendingAdd = null })
+                    }
+                    if (wide && (shownRoute != null || shownPage != null)) {
+                        Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow) { screen() }
+                    } else {
+                        screen()
+                    }
+                }
             }
         }
     }
@@ -386,13 +429,15 @@ class MainActivity : ComponentActivity() {
         setRoute: (SettingsRoute?) -> Unit,
         setPage: (String?) -> Unit,
         reconnectIfRunning: () -> Unit,
+        pendingAdd: AppAddAction?,
+        onAddHandled: () -> Unit,
     ) {
         if (page != null && route == null) {
             HomePage(page, onBack = { setPage(null) }, reconnectIfRunning)
             return
         }
         when (val current = route) {
-            null -> HomeContent(onOpenRoute = { setRoute(it) }, onOpenPage = { setPage(it.toString()) })
+            null -> HomeContent(onOpenRoute = { setRoute(it) }, onOpenPage = { setPage(it.toString()) }, pendingAdd = pendingAdd, onAddHandled = onAddHandled)
             SettingsRoute.MAIN -> SettingsScreen(
                 settings = app.settings,
                 appVersion = BuildConfig.VERSION_NAME,
@@ -542,7 +587,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HomeContent(onOpenRoute: (SettingsRoute) -> Unit, onOpenPage: (Page) -> Unit) {
+    private fun HomeContent(onOpenRoute: (SettingsRoute) -> Unit, onOpenPage: (Page) -> Unit,
+        pendingAdd: AppAddAction?, onAddHandled: () -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val status by viewModel.status.collectAsStateWithLifecycle()
         val pings by viewModel.pings.collectAsStateWithLifecycle()
@@ -569,6 +615,21 @@ class MainActivity : ComponentActivity() {
         var moveProfileId by rememberSaveable { mutableStateOf<String?>(null) }
         // A server waiting for the group being created from the picker.
         var pendingMoveId by rememberSaveable { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(pendingAdd) {
+            when (pendingAdd) {
+                AppAddAction.SUBSCRIPTION -> dialog = Dialog.ADD_SUBSCRIPTION
+                AppAddAction.CLIPBOARD -> importClipboard()
+                AppAddAction.QR -> onOpenPage(Page(Page.SCANNER, ""))
+                AppAddAction.MANUAL -> onOpenPage(Page(Page.MANUAL, ""))
+                AppAddAction.CONFIG -> dialog = Dialog.PASTE_CONFIG
+                AppAddAction.FILE -> openFile.launch(arrayOf("*/*"))
+                AppAddAction.RECEIVE -> dialog = Dialog.RECEIVE
+                AppAddAction.GROUP -> groupNameFor = ""
+                null -> Unit
+            }
+            if (pendingAdd != null) onAddHandled()
+        }
 
         val connectRequest by viewModel.connectRequest.collectAsStateWithLifecycle()
         LaunchedEffect(connectRequest) {

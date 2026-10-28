@@ -1,6 +1,7 @@
 package com.limcore.vpn.ui.settings
 
 import com.limcore.vpn.ui.AppSwitch
+import com.limcore.vpn.ui.LocalWideAppLayout
 import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.LocalGradients
 import androidx.compose.material3.LocalTextStyle
@@ -77,12 +78,13 @@ import com.limcore.vpn.ui.theme.MonoFamily
 
 @Composable
 fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    val wide = LocalWideAppLayout.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .appBackground()
             .statusBarsPadding()
-            .height(64.dp)
+            .height(if (wide) 56.dp else 64.dp)
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -90,7 +92,7 @@ fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> U
         Spacer(Modifier.width(8.dp))
         Text(
             title,
-            fontSize = 22.sp,
+            fontSize = if (wide) 18.sp else 22.sp,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -106,11 +108,13 @@ fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnS
         Modifier
             .fillMaxSize()
             .appBackground(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ScreenTopBar(title, onBack)
         Column(
             Modifier
-                .fillMaxSize()
+                .then(if (LocalWideAppLayout.current) Modifier.widthIn(max = 760.dp) else Modifier)
+                .fillMaxWidth().weight(1f)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
