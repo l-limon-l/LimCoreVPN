@@ -121,6 +121,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.SwipeAction
@@ -240,6 +241,7 @@ fun HomeScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             // Use the available window, including split-screen, rather than the device model.
             val wide = maxWidth >= 600.dp
+            val panelWidth = (maxWidth * 0.36f).coerceIn(248.dp, 400.dp)
             if (wide) {
                 Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                     HomeRail(actions)
@@ -255,39 +257,11 @@ fun HomeScreen(
                         HomePromos(promo)
                         Box(Modifier.weight(1f)) { serverList() }
                     }
-                    Box(
-                        Modifier.weight(0.9f).fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow).focusGroup(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // A short landscape window or a large font must still reach every control.
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            PowerButton(status.state, actions.onToggleVpn)
-                            Text(
-                                stringResource(when (status.state) {
-                                    VpnState.DISCONNECTED -> R.string.status_disconnected
-                                    VpnState.CONNECTING -> R.string.status_connecting
-                                    VpnState.CONNECTED -> R.string.status_connected
-                                }),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED)
-                            // Show the active profile while connected, even if another one is selected.
-                            val profileName = if (status.state == VpnState.DISCONNECTED) selected?.name else status.profileName
-                            profileName?.let {
-                                Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                            }
-                            TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
-                                Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.test_ping))
-                            }
-                        }
-                    }
+                    HomeConnectionPanel(
+                        status, selected, speedOnHome, actions,
+                        Modifier.width(panelWidth).fillMaxHeight()
+                            .padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                    )
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -303,6 +277,82 @@ fun HomeScreen(
                     Box(Modifier.weight(1f)) { serverList() }
                 }
             }
+        }
+    }
+}
+
+/** In a short window, keep all connection details beside a smaller button, above the fold. */
+@Composable
+private fun HomeConnectionPanel(
+    status: VpnStatus,
+    selected: Profile?,
+    speedOnHome: Boolean,
+    actions: HomeActions,
+    modifier: Modifier = Modifier,
+) {
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp).focusGroup()) {
+            val compact = maxHeight < 480.dp
+            val powerSize = if (compact) {
+                if (maxWidth < 248.dp) 104.dp else 132.dp
+            } else {
+                184.dp
+            }
+            Column(
+                Modifier.align(Alignment.Center).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
+            ) {
+                if (compact) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        PowerButton(status.state, actions.onToggleVpn, powerSize)
+                        Spacer(Modifier.width(12.dp))
+                        ConnectionDetails(status, selected, Modifier.weight(1f), centered = false)
+                    }
+                } else {
+                    PowerButton(status.state, actions.onToggleVpn, powerSize)
+                    ConnectionDetails(status, selected, centered = true)
+                }
+                LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED)
+                TextButton(onClick = { selected?.let(actions.onPingProfile) }, enabled = selected != null) {
+                    Icon(LucideIcons.Activity, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.test_ping))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionDetails(
+    status: VpnStatus,
+    selected: Profile?,
+    modifier: Modifier = Modifier,
+    centered: Boolean,
+) {
+    Column(
+        modifier,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            stringResource(when (status.state) {
+                VpnState.DISCONNECTED -> R.string.status_disconnected
+                VpnState.CONNECTING -> R.string.status_connecting
+                VpnState.CONNECTED -> R.string.status_connected
+            }),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // Keep the active server visible even when a different one is selected in the list.
+        val name = if (status.state == VpnState.DISCONNECTED) selected?.name else status.profileName
+        name?.let {
+            Text(
+                it, style = MaterialTheme.typography.titleSmall,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -330,14 +380,18 @@ private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, c
 @Composable
 private fun HomeRail(actions: HomeActions) {
     Column(
-        Modifier.width(64.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow)
+        Modifier.width(64.dp).fillMaxHeight()
             .verticalScroll(rememberScrollState()).padding(vertical = 8.dp).focusGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AddMenu(actions)
-        IconButton(onClick = {}, enabled = false) {
-            Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.primary)
+        Box(
+            Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LucideIcons.Globe, stringResource(R.string.my_servers), tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         IconButton(onClick = actions.onOpenSettings) { Icon(LucideIcons.Settings, stringResource(R.string.settings)) }
         IconButton(onClick = actions.onOpenStatistics) { Icon(LucideIcons.Activity, stringResource(R.string.statistics)) }
@@ -359,7 +413,11 @@ private fun HomeServerList(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .softEdges(listState),
+                .softEdges(
+                    listState,
+                    height = if (LocalConfiguration.current.screenHeightDp < 480) 20.dp else 56.dp,
+                    blur = if (LocalConfiguration.current.screenHeightDp < 480) 4.dp else 12.dp,
+                ),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -565,7 +623,7 @@ private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PowerButton(state: VpnState, onClick: () -> Unit) {
+private fun PowerButton(state: VpnState, onClick: () -> Unit, diameter: Dp = 220.dp) {
     val colors = MaterialTheme.colorScheme
     val memeConnectedFace by LocalContext.current.app.settings.memeConnectedFace.state.collectAsStateWithLifecycle()
     val connected = state == VpnState.CONNECTED
@@ -585,7 +643,8 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
     // The palette's accent gradient fills the button once connected, over the plain fill.
     val gradient = LocalGradients.current.accent
 
-    Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+    val sizeRatio = diameter / 220.dp
+    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         // Soft glow behind the button while connected.
         if (glow > 0f) {
             val glowColor = colors.primary.copy(alpha = 0.18f * glow)
@@ -605,7 +664,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 label = "angle",
             )
             val arcColor = colors.onSurface
-            Canvas(Modifier.size(206.dp)) {
+            Canvas(Modifier.size(206.dp * sizeRatio)) {
                 drawArc(
                     color = arcColor,
                     startAngle = angle,
@@ -615,7 +674,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
                 )
             }
         } else {
-            Box(Modifier.size(206.dp).border(1.dp, ring, CircleShape))
+            Box(Modifier.size(206.dp * sizeRatio).border(1.dp, ring, CircleShape))
         }
         Surface(
             onClick = onClick,
@@ -626,7 +685,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
             border = if (focused) BorderStroke(3.dp, if (connected) colors.onPrimary else colors.primary) else if (connected) null else BorderStroke(1.dp, colors.outlineVariant),
             interactionSource = interaction,
             modifier = Modifier
-                .size(172.dp)
+                .size(172.dp * sizeRatio)
                 .scale(scale),
         ) {
             Box(
@@ -635,14 +694,14 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit) {
             ) {
                 if (connected && memeConnectedFace) {
                     ConnectedMeme(
-                        Modifier.size(100.dp),
+                        Modifier.size(100.dp * sizeRatio),
                         contentDescription = stringResource(R.string.disconnect),
                     )
                 } else {
                     MorphIcon(
                         if (connected) LucideIcons.ShieldCheck else LucideIcons.Power,
                         contentDescription = stringResource(if (connected) R.string.disconnect else R.string.connect),
-                        size = 60.dp,
+                        size = 60.dp * sizeRatio,
                     )
                 }
             }

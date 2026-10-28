@@ -1,3 +1,3 @@
-- Fixed: Android TV and tablet layouts no longer squeeze the server list below the large connection button. Wide windows show navigation and servers on the left, with connection controls, status, speed and a ping test on the right, following the desktop layout. The layout adapts automatically to the available window width.
-- Enabled Android landscape orientation. Narrow windows keep the familiar phone layout, and the server list retains its scroll position across rotation.
-- Added visible focus outlines to the connection button and server rows for remote and keyboard navigation.
+- Fixed: phone landscape windows now use a compact connection panel. A smaller button sits beside the status and server name, with speed and ping controls below. Taller windows retain the vertical layout.
+- The connection panel is now an inset rounded card, the server list has more room, and the current navigation section is highlighted.
+- Reduced the list edge blur in short windows so it no longer obscures most of the bottom server row.
