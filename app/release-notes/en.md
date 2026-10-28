@@ -1,3 +1,1 @@
-- Fixed: wide and tablet layouts retain the navigation rail across settings, statistics, logs, about and nested pages. The current section is highlighted and content opens in the area beside the rail.
-- Section transitions follow the icon order: lower sections enter from below, while returning to an upper section enters from above. Navigation stays stationary.
-- Settings windows fit the content area beside navigation, use matching header heights and constrain form width on larger displays.
+- Fixed: portrait orientation uses the original horizontal screen transitions again. Rail-ordered vertical transitions apply only to landscape layouts with side navigation.

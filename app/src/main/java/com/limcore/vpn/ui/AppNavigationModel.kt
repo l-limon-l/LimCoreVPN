@@ -23,9 +23,17 @@ fun AppSection.settingsRoute(): SettingsRoute? = when (this) {
     AppSection.ABOUT -> SettingsRoute.ABOUT
 }
 
-fun navigationMotion(from: AppSection, to: AppSection, fromDepth: Int, toDepth: Int): NavigationMotion = when {
-    to.ordinal > from.ordinal -> NavigationMotion.UP
-    to.ordinal < from.ordinal -> NavigationMotion.DOWN
-    toDepth >= fromDepth -> NavigationMotion.FORWARD
-    else -> NavigationMotion.BACKWARD
+fun navigationMotion(
+    from: AppSection, to: AppSection, fromDepth: Int, toDepth: Int, useRailTransitions: Boolean,
+): NavigationMotion {
+    // Preserve the original phone transition rule, including equal-depth navigation.
+    if (!useRailTransitions) {
+        return if (toDepth > fromDepth) NavigationMotion.FORWARD else NavigationMotion.BACKWARD
+    }
+    return when {
+        to.ordinal > from.ordinal -> NavigationMotion.UP
+        to.ordinal < from.ordinal -> NavigationMotion.DOWN
+        toDepth >= fromDepth -> NavigationMotion.FORWARD
+        else -> NavigationMotion.BACKWARD
+    }
 }

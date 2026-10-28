@@ -9,6 +9,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.limcore.vpn.ui.AppFrame
 import com.limcore.vpn.ui.AppAddAction
@@ -378,12 +380,13 @@ class MainActivity : ComponentActivity() {
             onAdd = { action -> route = null; pageValue = null; pendingAdd = action },
         ) {
             val wide = LocalWideAppLayout.current
+            val useRailTransitions = wide && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             AnimatedContent(
                 targetState = route to pageValue,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     val motion = navigationMotion(mainSection(initialState.first), mainSection(targetState.first),
-                        depth(initialState), depth(targetState))
+                        depth(initialState), depth(targetState), useRailTransitions)
                     val enter = when (motion) {
                         NavigationMotion.UP -> slideInVertically(tween(280)) { it }
                         NavigationMotion.DOWN -> slideInVertically(tween(280)) { -it }
