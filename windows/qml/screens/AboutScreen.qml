@@ -15,7 +15,9 @@ Page {
             width: parent.width
             AboutRow {
                 label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
+                // Takes the clicks but looks like any other row: nobody is meant to notice it.
                 clickable: true
+                quiet: true
                 onClicked: {
                     if (page.advanced) { App.showMessage(Theme.tr("Расширенные настройки уже включены", "Advanced settings are already on")); return }
                     page.taps++
@@ -97,20 +99,14 @@ Page {
         property bool link: false
         property bool last: false
         property bool clickable: false
+        // Clickable without showing it: no hover colour, no hand cursor.
+        property bool quiet: false
         signal clicked()
         width: parent ? parent.width : 0
         height: 40
         Rectangle {
             anchors.fill: parent
-            color: rowMouse.containsMouse && aboutRow.clickable ? Theme.tileHover : Theme.tile
-        }
-        MouseArea {
-            id: rowMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: aboutRow.clickable
-            cursorShape: Qt.PointingHandCursor
-            onClicked: aboutRow.clicked()
+            color: rowMouse.containsMouse && aboutRow.clickable && !aboutRow.quiet ? Theme.tileHover : Theme.tile
         }
         LText { x: 16; width: parent.width / 2 - 16; anchors.verticalCenter: parent.verticalCenter; text: aboutRow.label; font.pixelSize: 14 }
         TextEdit {
@@ -127,6 +123,16 @@ Page {
             selectionColor: Theme.alpha(Theme.primary, 0.35)
             font.family: Theme.font
             font.pixelSize: 13
+        }
+        // Above the value, so the pointer over it doesn't leave the row (the hover colour flickered there).
+        MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: aboutRow.clickable
+            // A quiet row shows the cursors of a plain one: an I-beam over its value.
+            cursorShape: !aboutRow.quiet ? Qt.PointingHandCursor : mouseX >= width / 2 ? Qt.IBeamCursor : Qt.ArrowCursor
+            onClicked: aboutRow.clicked()
         }
         RowDivider { visible: !aboutRow.last; anchors.bottom: parent.bottom }
     }

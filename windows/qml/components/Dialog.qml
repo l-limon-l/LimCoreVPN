@@ -41,6 +41,7 @@ Popup {
             visible: text.length > 0
         }
         Flickable {
+            id: dialogFlick
             width: parent.width
             height: Math.min(body.implicitHeight, Math.max(0, dialog.maxCardHeight - dialog.topPadding - dialog.bottomPadding
                              - (heading.visible ? heading.implicitHeight + contentColumn.spacing : 0)
@@ -51,6 +52,7 @@ Popup {
             interactive: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
+            SmoothWheel { flickable: dialogFlick }
             Column {
                 id: body
                 width: parent.width

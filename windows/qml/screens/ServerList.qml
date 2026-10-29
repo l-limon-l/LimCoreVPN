@@ -143,6 +143,7 @@ Page {
                     function onModelReset() { Qt.callLater(() => listView.contentY = Math.min(listView.keptY, Math.max(0, listView.contentHeight - listView.height))) }
                 }
                 boundsBehavior: Flickable.StopAtBounds
+                SmoothWheel { flickable: listView }
                 cacheBuffer: 600
                 // Opening and closing a subscription is its rows' height (ServerRow): they arrive and
                 // leave folded, so the list itself only moves what other changes displace.

@@ -180,6 +180,7 @@ qt_add_qml_module(LimCore
         qml/components/SectionLabel.qml
         qml/components/Group.qml
         qml/components/RowDivider.qml
+        qml/components/SmoothWheel.qml
         qml/components/Hint.qml
         qml/components/SettingRow.qml
         qml/components/NavRow.qml

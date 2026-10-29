@@ -8,21 +8,29 @@ SettingRow {
     property bool opens: clickable
     clickable: true
 
+    // A value to select on a plain row; on a row that opens something the click belongs to the row,
+    // and the value is plain text: a TextEdit's own cursor over the row's flickered with it.
     TextEdit {
-        visible: row.value.length > 0
+        visible: row.value.length > 0 && !row.clickable
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         width: Math.min(implicitWidth, 420)
         text: row.value
         readOnly: true
         selectByMouse: true
-        // On a row that opens something the click belongs to the row.
-        enabled: !row.clickable
         color: Theme.inkMuted
         selectionColor: Theme.alpha(Theme.primary, 0.3)
         font.family: Theme.font
         font.pixelSize: 13
         wrapMode: TextEdit.NoWrap
         clip: true
+    }
+    LText {
+        visible: row.value.length > 0 && row.clickable
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        width: Math.min(implicitWidth, 420)
+        text: row.value
+        color: Theme.inkMuted
+        font.pixelSize: 13
     }
     MorphIcon {
         visible: row.opens

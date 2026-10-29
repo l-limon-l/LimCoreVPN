@@ -108,6 +108,7 @@ Item {
         interactive: page.scroll
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        SmoothWheel { id: wheel; flickable: flick }
         // Beside the content at the panel's edge, outside the rounded cut.
         ScrollBar.vertical: ScrollBar {
             parent: page
@@ -120,7 +121,7 @@ Item {
                 radius: 2
                 color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
                 // Shown while scrolling or pointed at.
-                opacity: parent.active || parent.hovered ? 1 : 0
+                opacity: parent.active || parent.hovered || wheel.moving ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 250 } }
             }
         }
