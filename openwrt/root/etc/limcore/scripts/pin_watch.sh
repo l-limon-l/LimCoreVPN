@@ -130,9 +130,14 @@ while true; do
 		sed -n 's/.*"all"[ ]*:[ ]*\[\([^]]*\)\].*/\1/p' | tr -d '" ' | tr ',' ' ')
 	TMP="$RUN_DIR/pinwatch.$$"
 	rm -rf "$TMP"; mkdir -p "$TMP"
+	# Eight at a time: every check is a dial inside the running core, and a pool of a
+	# hundred members measured at once every few minutes is a memory spike it pays each time.
+	N=0
 	for M in $MEMBERS; do
 		[ "$M" = "$PINNED" ] && continue
 		( delay_of "$M" > "$TMP/$M" ) &
+		N=$((N+1))
+		[ $((N % 8)) -eq 0 ] && wait
 	done
 	wait
 	BEST=$(cat "$TMP"/* 2>/dev/null | sed '/^$/d' | sort -n | head -1)

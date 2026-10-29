@@ -32,9 +32,11 @@ uci.load('limcore');
 
 const enabled = uci.get('limcore', 'netpause', 'enabled') !== '0';
 
+/* A device in the "Black hole" VPN mode (Devices page) is dropped the same way as a
+   paused one, whether or not the pause switch is on and whether or not LimCore runs. */
 let macs = [];
 uci.foreach('limcore', 'device', (d) => {
-	if (d.paused !== '1')
+	if (!((enabled && d.paused === '1') || d.vpn_mode === 'block'))
 		return;
 
 	/* Normalise: nftables wants lower case, and the UI may hand back whatever
@@ -49,7 +51,7 @@ uci.foreach('limcore', 'device', (d) => {
    so the ruleset is never momentarily half-applied. */
 let out = 'table inet limcore_netpause {\n}\ndelete table inet limcore_netpause\n';
 
-if (enabled && length(macs) > 0) {
+if (length(macs) > 0) {
 	out += 'table inet limcore_netpause {\n';
 	out += '\tset paused {\n';
 	out += '\t\ttype ether_addr\n';

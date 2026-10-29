@@ -5404,3 +5404,117 @@ msgstr "Выбор узла устройства недоступен при и�
 
 msgid "Device node selection requires sing-box 1.14 or newer."
 msgstr "Для выбора узла устройства требуется sing-box 1.14 или новее."
+
+msgid "As the router"
+msgstr "Как на роутере"
+
+msgid "The device uses the router's VPN settings: the main node and the routing mode chosen on the overview."
+msgstr "Устройство работает по общим настройкам VPN роутера: основной узел и режим маршрутизации, выбранные на обзоре."
+
+msgid "Selected node"
+msgstr "Выбранный узел"
+
+msgid "All of the device's internet traffic goes through the node chosen below, on every port and whatever the router's routing mode. Global DNS settings still apply."
+msgstr "Весь интернет-трафик устройства идёт через узел, выбранный ниже, на всех портах и при любом режиме маршрутизации роутера. Общие настройки DNS продолжают действовать."
+
+msgid "Direct routing"
+msgstr "Прямая маршрутизация"
+
+msgid "The VPN is not used for this device. Its traffic goes straight through the provider's connection, with the home IP address."
+msgstr "VPN для этого устройства не используется. Весь его трафик идёт напрямую через подключение провайдера, с обычным домашним IP-адресом."
+
+msgid "Black hole"
+msgstr "Чёрная дыра"
+
+msgid "The device gets no internet at all: its traffic goes neither through a node nor directly. It still reaches the router and the local network. Works with LimCore stopped too."
+msgstr "Устройство полностью остаётся без интернета: трафик не идёт ни через узел, ни напрямую. Доступ к роутеру и локальной сети сохраняется. Работает и при остановленном LimCore."
+
+msgid "Node:"
+msgstr "Узел:"
+
+msgid "Pick a node in the list."
+msgstr "Выберите узел в списке."
+
+msgid "auto-select"
+msgstr "автовыбор"
+
+msgid "No nodes found."
+msgstr "Узлы не найдены."
+
+msgid "Search by name or address"
+msgstr "Поиск по названию или адресу"
+
+msgid "VPN for device"
+msgstr "VPN для устройства"
+
+msgid "The choice follows the device's MAC address when its IP changes."
+msgstr "Выбор привязан к MAC-адресу устройства и сохраняется при смене IP."
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all."
+msgstr "Останавливает и возвращает доступ в интернет любому устройству в сети.<br>Остановленное устройство остаётся подключённым и видит сам роутер, но наружу его трафик не уходит.<br>Кнопка «VPN» задаёт, как устройство выходит в интернет: как на роутере, через выбранный узел, напрямую или никак."
+
+msgid "Unknown VPN mode."
+msgstr "Неизвестный режим VPN."
+
+msgid "Could not apply the device block."
+msgstr "Не удалось заблокировать устройство."
+
+msgid "%s — could not reach GitHub"
+msgstr "%s — не удалось связаться с GitHub"
+
+msgid "%s — update available: %s → %s"
+msgstr "%s — есть обновление: %s → %s"
+
+msgid "%s — up to date (%s)"
+msgstr "%s — установлена последняя версия (%s)"
+
+msgid "Check failed"
+msgstr "Проверка не удалась"
+
+msgid "Update available: %s → %s"
+msgstr "Есть обновление: %s → %s"
+
+msgid "Up to date (%s)"
+msgstr "Установлена последняя версия (%s)"
+
+msgid "Checking…"
+msgstr "Проверяю…"
+
+msgid "Checking every installed component…"
+msgstr "Проверяю все установленные компоненты…"
+
+msgid "Updating..."
+msgstr "Обновляю..."
+
+msgid "Starting LimCore update..."
+msgstr "Запускаю обновление LimCore..."
+
+msgid "Failed to launch update process"
+msgstr "Не удалось запустить процесс обновления"
+
+msgid "Updated"
+msgstr "Обновлено"
+
+msgid "LimCore successfully updated! Reloading..."
+msgstr "LimCore успешно обновлён! Перезагружаю страницу..."
+
+msgid "Update failed (exit code %d) — see /tmp/limcore-update.log"
+msgstr "Обновление не удалось (код выхода %d) — смотрите /tmp/limcore-update.log"
+
+msgid "Updating LimCore & dependencies in background..."
+msgstr "Обновляю LimCore и зависимости в фоне..."
+
+msgid "Update was interrupted before it finished — see /tmp/limcore-update.log"
+msgstr "Обновление прервалось, не завершившись — смотрите /tmp/limcore-update.log"
+
+msgid "Update is still running after 5 minutes — check /tmp/limcore-update.log"
+msgstr "Обновление идёт уже больше 5 минут — проверьте /tmp/limcore-update.log"
+
+msgid "Update LimCore"
+msgstr "Обновить LimCore"
+
+msgid "A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core, ByeDPI and Zapret are updated too, when installed."
+msgstr "Новая версия LimCore ставится сама: роутер проверяет обновления при запуске службы и затем каждый час.<br>Кнопка ставит последний выпуск сразу. Повторное нажатие заодно чинит незавершённую установку. Ядро, ByeDPI и Zapret тоже обновляются, если установлены."

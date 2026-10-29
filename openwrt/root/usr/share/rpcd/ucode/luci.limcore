@@ -123,6 +123,9 @@ const FALLBACK_URL = 'https://cp.cloudflare.com/generate_204';
  * comes back in a fraction of a second, a timeout only after the API's own 8 s. */
 const API_URL      = 'https%3A%2F%2Flimcore.org%2Fping%2F';
 const API_FALLBACK = 'https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204';
+/* Delay checks running at once (nodes_probe_start). The pages wait longer for bigger sweeps. */
+const PROBE_PARALLEL = 12;
+
 function api_delay_cmd(base, name, wget_timeout) {
 	const q = `"${base}/proxies/${name}/delay?timeout=8000&url=`;
 	return `S=$(date +%s); R=$(wget -qO- --timeout=${wget_timeout} ${q}${API_URL}" 2>/dev/null); ` +
@@ -314,6 +317,15 @@ function np_clean_text(value) {
 	return length(safe) ? safe : null;
 }
 
+/* The device's VPN mode, as device_routes.uc reads it: '' follows the router, 'node' uses
+   its own node, 'direct' skips the VPN, 'block' has no internet. Devices saved by 2.3.11
+   carry only vpn_node. */
+function np_device_mode(d) {
+	if (d.vpn_mode in ['node', 'direct', 'block'])
+		return (d.vpn_mode !== 'node' || d.vpn_node) ? d.vpn_mode : '';
+	return d.vpn_node ? 'node' : '';
+}
+
 function np_read_leases() {
 	let out = {};
 	for (let line in split(readfile('/tmp/dhcp.leases') ?? '', '\n')) {
@@ -445,6 +457,7 @@ function np_read_config() {
 				label: d.label,
 				note: d.note,
 				vpn_node: d.vpn_node,
+				vpn_mode: np_device_mode(d),
 				paused: (d.paused === '1')
 			};
 	});
@@ -459,7 +472,8 @@ function np_prune(uci, section) {
 	const note = uci.get(NP_CONFIG, section, 'note');
 	const paused = uci.get(NP_CONFIG, section, 'paused');
 
-	if (!length(label ?? '') && !length(note ?? '') && paused !== '1' && !uci.get(NP_CONFIG, section, 'vpn_node'))
+	if (!length(label ?? '') && !length(note ?? '') && paused !== '1' &&
+	    !uci.get(NP_CONFIG, section, 'vpn_node') && !uci.get(NP_CONFIG, section, 'vpn_mode'))
 		uci.delete(NP_CONFIG, section);
 }
 
@@ -1892,29 +1906,28 @@ const methods = {
 
 			system(`rm -f ${NP_RESULT} ${NP_DONE} ${NP_RUNNING} ${NP_LOG} ${NP_CFG}`);
 
-			if (system(`ucode ${LC_DIR}/scripts/generate_client.uc probe ${NP_PORT} ${NP_SOCKS} >${NP_CFG} 2>/dev/null`, 20000) !== 0 || !access(NP_CFG))
+			/* The probe config carries only the nodes asked for (all of them when the caller
+			 * names none), and the caller's list is intersected with what the config holds
+			 * rather than trusted on its own. */
+			const want = trim(req?.args?.targets || '');
+			let wanted = [], only = [];
+			for (let t in split(want, ' ')) {
+				if (!length(t)) continue;
+				if (!match(t, /^[A-Za-z0-9_-]+$/))
+					return { result: false, error: 'bad target' };
+				push(only, t);
+				push(wanted, `cfg-${t}-out`);
+			}
+
+			if (system(`LIMCORE_PROBE_ONLY=${shellquote(join(' ', only))} ucode ${LC_DIR}/scripts/generate_client.uc probe ${NP_PORT} ${NP_SOCKS} >${NP_CFG} 2>/dev/null`, 20000) !== 0 || !access(NP_CFG))
 				return { result: false, error: 'could not build a probe config' };
 
 			const cfg = readfile(NP_CFG) || '';
 			let tags = [];
 			for (let m in match(cfg, /"tag": "(cfg-[^"]+-out)"/g))
 				push(tags, m[1]);
-
-			/* The probe config carries every node either way — building one per tab would
-			 * cost more than it saves, and an outbound nobody dials is free. What the tab
-			 * decides is which of them get measured, so the caller's list is intersected
-			 * with what the config actually holds rather than trusted on its own. */
-			const want = trim(req?.args?.targets || '');
-			if (length(want)) {
-				let wanted = [];
-				for (let t in split(want, ' ')) {
-					if (!length(t)) continue;
-					if (!match(t, /^[A-Za-z0-9_-]+$/))
-						return { result: false, error: 'bad target' };
-					push(wanted, `cfg-${t}-out`);
-				}
+			if (length(wanted))
 				tags = filter(tags, (t) => !!(t in wanted));
-			}
 
 			if (!length(tags))
 				return { result: false, error: 'no nodes configured' };
@@ -1925,8 +1938,13 @@ const methods = {
 			/* One worker per node. A TCP or ICMP ping goes straight to the node and needs
 			 * neither curl nor the probe core; the rest are measured through the core. */
 			const pc = ping_conf();
-			let workers = '';
+			let workers = '', batch = 0;
 			for (let T in tags) {
+				/* At most PROBE_PARALLEL workers at a time. One per node all at once was a
+				 * subshell and a curl for every node of every subscription together, and a
+				 * sweep over a hundred nodes could take the memory of a 256 MB router. */
+				if (batch++ > 0 && batch % PROBE_PARALLEL === 1)
+					workers += `[ -n "$WORKERS" ] && wait $WORKERS\nWORKERS=""\n`;
 				const direct = direct_cmd(tag_sid(T), pc);
 				workers += direct
 					? `( R=$(${direct}); echo "${T} warm $R" >> ${NP_RESULT} ) &\nWORKERS="$WORKERS $!"\n`
@@ -2704,6 +2722,7 @@ ${workers}
 					label: label,
 					note: cfg[mac]?.note,
 					vpn_node: cfg[mac]?.vpn_node,
+					vpn_mode: cfg[mac]?.vpn_mode ?? '',
 					display: label ?? hostname ?? mac,
 					ip: arp[mac]?.ip ?? leases[mac]?.ip ?? null,
 					online: arp[mac]?.online ?? false,
@@ -2723,37 +2742,53 @@ ${workers}
 		}
 	},
 
+	/* mode: '' (follow the router), 'node' (node = its section), 'direct' or 'block'.
+	   'node' and 'direct' live in the core config and firewall, so they reload LimCore when
+	   it runs; 'block' is the netpause table, which works with LimCore stopped too. */
 	set_device_node: {
-		args: { mac: 'mac', node: 'node' },
+		args: { mac: 'mac', node: 'node', mode: 'mode' },
 		call: function(req) {
-			const mac = np_normalise_mac(req.args?.mac), target = trim(req.args?.node || '');
+			const mac = np_normalise_mac(req.args?.mac);
+			let target = trim(req.args?.node || ''), mode = trim(req.args?.mode ?? '');
+			/* 2.3.11 pages send a node only. */
+			if (req.args?.mode == null) mode = target ? 'node' : '';
 			if (!np_valid_mac(mac)) return { success: false, error: 'Invalid device MAC address.' };
+			if (!(mode in ['', 'node', 'direct', 'block'])) return { success: false, error: 'Unknown VPN mode.' };
+			if (mode !== 'node') target = '';
 			const uci = cursor(); uci.load(NP_CONFIG);
-			if (target && (!match(target, /^[A-Za-z0-9_]+$/) || uci.get(NP_CONFIG, target) !== 'node'))
-				return { success: false, error: 'The selected node is no longer available.' };
-			if (target) {
+			if (mode === 'node') {
+				if (!match(target, /^[A-Za-z0-9_]+$/) || uci.get(NP_CONFIG, target) !== 'node')
+					return { success: false, error: 'The selected node is no longer available.' };
 				if (uci.get(NP_CONFIG, 'config', 'routing_mode') === 'custom_json')
 					return { success: false, error: 'Device node selection is not available with a custom JSON configuration.' };
 				if (!np_core_supports_mac())
 					return { success: false, error: 'Device node selection requires sing-box 1.14 or newer.' };
 			}
 			let section = np_find_section(uci, mac);
-			const previous = section ? uci.get(NP_CONFIG, section, 'vpn_node') : null;
-			if (!section && !target) return { success: true, applied: false };
+			const before = section ? { node: uci.get(NP_CONFIG, section, 'vpn_node'), mode: uci.get(NP_CONFIG, section, 'vpn_mode') } : {};
+			const old_mode = section ? np_device_mode({ vpn_node: before.node, vpn_mode: before.mode }) : '';
+			if (!section && !mode) return { success: true, applied: false };
 			if (!section) { section = uci.add(NP_CONFIG, 'device'); uci.set(NP_CONFIG, section, 'mac', mac); }
-			if (target) uci.set(NP_CONFIG, section, 'vpn_node', target);
-			else uci.delete(NP_CONFIG, section, 'vpn_node');
+			const store = (node, m) => {
+				if (node) uci.set(NP_CONFIG, section, 'vpn_node', node); else uci.delete(NP_CONFIG, section, 'vpn_node');
+				if (m) uci.set(NP_CONFIG, section, 'vpn_mode', m); else uci.delete(NP_CONFIG, section, 'vpn_mode');
+			};
+			store(target, mode);
 			uci.commit(NP_CONFIG);
+			/* Only the parts the change touches are reapplied. */
+			const core = (m) => m === 'node' || m === 'direct';
 			const running = system('/etc/init.d/limcore running >/dev/null 2>&1') === 0;
-			if (running && system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000) !== 0) {
-				if (previous) uci.set(NP_CONFIG, section, 'vpn_node', previous);
-				else uci.delete(NP_CONFIG, section, 'vpn_node');
+			const reload = running && (core(mode) || core(old_mode) || (mode === 'node' && before.node !== target));
+			if (reload && system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000) !== 0) {
+				store(before.node, before.mode);
 				np_prune(uci, section); uci.commit(NP_CONFIG);
 				system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000);
 				return { success: false, error: 'Could not apply the device route. Previous settings were restored.' };
 			}
 			np_prune(uci, section); uci.commit(NP_CONFIG);
-			return { success: true, applied: running, node: target };
+			if ((mode === 'block' || old_mode === 'block') && np_apply_ruleset() !== 0)
+				return { success: false, error: 'Could not apply the device block.' };
+			return { success: true, applied: running || mode === 'block' || old_mode === 'block', node: target, mode: mode };
 		}
 	},
 

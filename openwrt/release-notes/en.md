@@ -1,3 +1,7 @@
-- Fixed the “limcore.qrcode factory yields invalid constructor” error that prevented LuCI overview and nodes pages from loading in 2.3.11.
-- The QR module now returns a native LuCI class. Export tests validate module instantiation, including with the router's actual class implementation.
-- Folder, import and file-permission fixes from 2.3.11 are retained.
+- VPN mode per device: "Devices → Device Control", the "VPN" button in a device's row. "As the router" follows the general VPN settings; "Selected node" sends all of the device's traffic through a node from the list (with search, flags and groups by folder and subscription, including JSON subscription nodes and auto-select groups); "Direct routing" skips the VPN, with the home IP; "Black hole" cuts the internet while the router and the local network stay reachable. Choose "As the router" to undo.
+- Fixed: a device on a selected node did not use it on every port and in every router routing mode.
+- "System tools → Core and updates" shows the LimCore update block again: whether a new version is out, and "Update LimCore" installs it at once. The hourly automatic update stays.
+- Fixed: country flags in folder names and subscription tabs showed as letters on Windows.
+- Fixed: after importing nodes with the same name the Nodes page could not be saved. A repeated name in one folder now gets " · 2"; the same name in different folders and subscriptions is allowed.
+- Fixed: checking the delay of a long node list could take all of the router's memory. Nodes are checked 12 at a time, and the check loads only the nodes being checked.
+- Fixed: a subscription update could swap balancer nodes sharing a server, resetting the chosen main node or a device's node.

@@ -16,6 +16,7 @@
 'require poll';
 'require dom';
 'require uci';
+'require limcore';
 
 var callDevices = rpc.declare({
 	object: 'luci.limcore',
@@ -38,8 +39,58 @@ var callSetInfo = rpc.declare({
 });
 
 var callSetDeviceNode = rpc.declare({
-	object: 'luci.limcore', method: 'set_device_node', params: [ 'mac', 'node' ], expect: { }
+	object: 'luci.limcore', method: 'set_device_node', params: [ 'mac', 'node', 'mode' ], expect: { }
 });
+
+/* The per-device VPN modes, after Deeper Connect's DPN modes. '' follows the router. */
+var VPN_MODES = [
+	{ id: '', title: _('As the router'),
+	  descr: _('The device uses the router\'s VPN settings: the main node and the routing mode chosen on the overview.') },
+	{ id: 'node', title: _('Selected node'),
+	  descr: _('All of the device\'s internet traffic goes through the node chosen below, on every port and whatever the router\'s routing mode. Global DNS settings still apply.') },
+	{ id: 'direct', title: _('Direct routing'),
+	  descr: _('The VPN is not used for this device. Its traffic goes straight through the provider\'s connection, with the home IP address.') },
+	{ id: 'block', title: _('Black hole'),
+	  descr: _('The device gets no internet at all: its traffic goes neither through a node nor directly. It still reaches the router and the local network. Works with LimCore stopped too.') }
+];
+
+function modeInfo(id) {
+	return VPN_MODES.filter(function(m) { return m.id === (id || ''); })[0] || VPN_MODES[0];
+}
+
+function nodeName(sid) {
+	return uci.get('limcore', sid, 'label') || uci.get('limcore', sid, 'address') || sid;
+}
+
+/* Nodes grouped the way the overview groups them: own nodes by folder first, then each
+ * subscription under its profile-title (or the URL's fragment or host). */
+function nodeGroups() {
+	var titles = {};
+	L.toArray(uci.get('limcore', 'subscription', 'subscription_title')).forEach(function(e) {
+		var m = String(e).match(/^([0-9a-f]{32}) (.+)$/);
+		if (m) titles[m[1]] = m[2];
+	});
+	var subs = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map(function(url) {
+		var hash = limcore.calcStringMD5(url.replace(/#.*$/, '')), fallback = url;
+		try {
+			var u = new URL(url);
+			fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
+		} catch (e) {}
+		return { hash: hash, title: titles[hash] || fallback, nodes: [] };
+	});
+	var byHash = {}, folders = {}, groups = [];
+	subs.forEach(function(g) { byHash[g.hash] = g; });
+	uci.sections('limcore', 'node').forEach(function(n) {
+		var g = byHash[n.grouphash];
+		if (g) return g.nodes.push(n['.name']);
+		var f = String(n.folder || '').trim();
+		(folders[f] = folders[f] || []).push(n['.name']);
+	});
+	Object.keys(folders).sort(function(a, b) { return a.localeCompare(b); }).forEach(function(f) {
+		groups.push({ title: f || _('Own nodes'), nodes: folders[f] });
+	});
+	return groups.concat(subs.filter(function(g) { return g.nodes.length; }));
+}
 
 var callResumeAll = rpc.declare({
 	object: 'luci.limcore',
@@ -112,7 +163,9 @@ return view.extend({
 
 			var access = dev.paused
 				? E('span', { 'style': 'color:#c00;font-weight:bold' }, _('Paused'))
-				: E('span', { 'style': 'color:#0a0' }, _('Allowed'));
+				: (dev.vpn_mode === 'block')
+					? E('span', { 'style': 'color:#c00;font-weight:bold' }, _('Black hole'))
+					: E('span', { 'style': 'color:#0a0' }, _('Allowed'));
 
 			rows.push(E('div', {
 				'style': gridStyle('padding:.55rem .25rem;' +
@@ -122,13 +175,12 @@ return view.extend({
 					E('div', { 'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, title),
 					E('small', { 'style': 'opacity:.6' }, secondary)
 				]),
-				E('div', {}, [ E('div', {}, dev.ip || '-'),
-					E('small', {}, dev.vpn_node ? 'VPN: ' + (uci.get('limcore', dev.vpn_node, 'label') || _('Missing node (traffic blocked)')) : _('Main VPN node')) ]),
+				E('div', {}, [ E('div', {}, dev.ip || '-'), this.renderMode(dev) ]),
 				E('div', {}, presence),
 				E('div', {}, access),
 				E('div', { 'style': 'text-align:right;white-space:nowrap' }, [
 					E('button', { 'class': 'cbi-button cbi-button-neutral',
-						'click': ui.createHandlerFn(this, 'handleVpnNode', dev) }, _('VPN node')), ' ',
+						'click': ui.createHandlerFn(this, 'handleVpnNode', dev) }, _('VPN')), ' ',
 					E('button', {
 						'class': 'cbi-button cbi-button-neutral',
 						'click': ui.createHandlerFn(this, 'handleEdit', dev)
@@ -147,6 +199,17 @@ return view.extend({
 				E('em', {}, _('No devices seen yet.'))));
 
 		return rows;
+	},
+
+	renderMode: function(dev) {
+		var mode = dev.vpn_mode || '', text;
+		if (mode === 'node')
+			text = (dev.vpn_node && uci.get('limcore', dev.vpn_node) === 'node')
+				? limcore.renderNodeLabel(nodeName(dev.vpn_node))
+				: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)'));
+		else
+			text = modeInfo(mode).title;
+		return E('small', { 'style': 'display:block;opacity:.85' }, [ 'VPN: ', text ]);
 	},
 
 	/* Header and body are rebuilt together: both are grid rows sharing one column
@@ -171,36 +234,107 @@ return view.extend({
 
 	handleVpnNode: function(dev) {
 		var self = this;
+		/* Held while the dialog is up: the poll must not redraw the table under it. */
+		this.busy = true;
+		var close = function() { self.busy = false; ui.hideModal(); };
 		return uci.load('limcore').then(function() {
-			var nodes = uci.sections('limcore', 'node');
-			var options = [ E('option', { value: '' }, _('Use the main VPN node')) ];
-			if (dev.vpn_node && !nodes.some(n => n['.name'] === dev.vpn_node))
-				options.push(E('option', { value: dev.vpn_node }, _('Missing node (traffic blocked)')));
-			nodes.forEach(function(n) {
-				options.push(E('option', { value: n['.name'] }, (n.label || n.address || n['.name']) +
-					(n.folder ? ' · ' + n.folder : '') + (n.address ? ' — ' + n.address + ':' + n.port : '')));
+			var mode = dev.vpn_mode || '', node = dev.vpn_node || '';
+			var groups = nodeGroups();
+			var radios = [], picker, search, list, chosen, save;
+
+			var refreshChosen = function() {
+				dom.content(chosen, node
+					? [ _('Node:') + ' ', (uci.get('limcore', node) === 'node')
+						? limcore.renderNodeLabel(nodeName(node))
+						: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)')) ]
+					: E('em', {}, _('Pick a node in the list.')));
+				save.disabled = (mode === 'node' && (!node || uci.get('limcore', node) !== 'node'));
+			};
+			var drawList = function() {
+				var q = search.value.trim().toLowerCase(), items = [];
+				groups.forEach(function(g) {
+					var rows = g.nodes.filter(function(sid) {
+						return !q || nodeName(sid).toLowerCase().indexOf(q) >= 0 ||
+							String(uci.get('limcore', sid, 'address') || '').toLowerCase().indexOf(q) >= 0;
+					});
+					if (!rows.length) return;
+					items.push(E('div', { 'class': 'lc-dev-group' }, limcore.renderNodeLabel(g.title)));
+					rows.forEach(function(sid) {
+						items.push(E('button', {
+							'type': 'button', 'class': 'lc-dev-node' + (sid === node ? ' on' : ''),
+							'click': function() { node = sid; drawList(); refreshChosen(); }
+						}, [ limcore.renderNodeLabel(nodeName(sid)),
+							(uci.get('limcore', sid, 'type') === 'urltest')
+								? E('small', {}, ' · ' + _('auto-select'))
+								: '' ]));
+					});
+				});
+				dom.content(list, items.length ? items
+					: E('div', { 'style': 'padding:.6em;opacity:.7' }, _('No nodes found.')));
+			};
+			var setMode = function(id) {
+				mode = id;
+				radios.forEach(function(r) {
+					r.input.checked = (r.id === id);
+					r.box.classList.toggle('on', r.id === id);
+				});
+				picker.style.display = (id === 'node') ? '' : 'none';
+				refreshChosen();
+			};
+
+			VPN_MODES.forEach(function(m) {
+				var input = E('input', { 'type': 'radio', 'name': 'lc-dev-mode', 'value': m.id });
+				var box = E('label', { 'class': 'lc-dev-mode' }, [
+					input, E('div', {}, [ E('strong', {}, m.title), E('div', { 'class': 'd' }, m.descr) ])
+				]);
+				input.addEventListener('change', function() { setMode(m.id); });
+				radios.push({ id: m.id, input: input, box: box });
 			});
-			var select = E('select', { class: 'cbi-input-select', style: 'width:100%', 'aria-label': _('VPN node') }, options);
-			select.value = dev.vpn_node || '';
-			var close = function() { self.busy = false; ui.hideModal(); };
-			ui.showModal(_('VPN node for device'), [
-				E('p', {}, dev.display + ' · ' + dev.mac),
-				E('p', {}, _('Choose a VPN node for this device. The choice follows its MAC address when its IP changes. Global port and DNS settings still apply.')),
-				select,
-				E('div', { class: 'right', style: 'margin-top:1em' }, [
-					E('button', { class: 'btn', click: close }, _('Cancel')), ' ',
-					E('button', { class: 'btn cbi-button-action', click: ui.createHandlerFn(self, function() {
-						self.busy = true;
-						return callSetDeviceNode(dev.mac, select.value).then(function(result) {
-							if (!result.success) { self.busy = false; return ui.addNotification(null, E('p', _(result.error || 'Could not save the device route.'))); }
-							close();
-							if (!result.applied) ui.addNotification(null, E('p', _('Device route saved. It will apply when LimCore starts.')), 'info');
-							return self.refresh();
-						}).catch(function() { self.busy = false; ui.addNotification(null, E('p', _('Could not save the device route.'))); });
-					}) }, _('Save'))
+
+			search = E('input', { 'type': 'search', 'class': 'cbi-input-text', 'style': 'width:100%',
+				'placeholder': _('Search by name or address') });
+			search.addEventListener('input', drawList);
+			list = E('div', { 'class': 'lc-dev-list' });
+			chosen = E('div', { 'style': 'margin:.4em 0' });
+			picker = E('div', {}, [ chosen, search, list ]);
+			save = E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(self, function() {
+				return callSetDeviceNode(dev.mac, (mode === 'node') ? node : '', mode).then(function(result) {
+					if (!result || !result.success)
+						return ui.addNotification(null, E('p', {}, _((result && result.error) || 'Could not save the device route.')), 'error');
+					close();
+					if (!result.applied && mode)
+						ui.addNotification(null, E('p', {}, _('Device route saved. It will apply when LimCore starts.')), 'info');
+					return self.refresh();
+				}).catch(function(err) {
+					ui.addNotification(null, E('p', {}, _('Could not save the device route.') + ' ' + (err.message || '')), 'error');
+				});
+			}) }, _('Save'));
+
+			ui.showModal(_('VPN for device'), [
+				E('style', {}, '.lc-dev-mode{display:flex;gap:.6em;align-items:flex-start;padding:.55em .7em;margin:.35em 0;border:1px solid rgba(128,128,128,.35);border-radius:8px;cursor:pointer}' +
+					'.lc-dev-mode.on{border-color:#2e9e5b;background:rgba(46,158,91,.12)}' +
+					'.lc-dev-mode input{margin-top:.25em;flex:none;appearance:auto!important;display:inline-block!important}' +
+					'.lc-dev-mode .d{font-size:.9em;opacity:.8;margin-top:.15em}' +
+					'.lc-dev-list{max-height:16em;overflow-y:auto;margin-top:.4em;border:1px solid rgba(128,128,128,.25);border-radius:6px}' +
+					'.lc-dev-group{font-weight:600;font-size:.85em;opacity:.75;padding:.45em .7em .2em}' +
+					'.lc-dev-node{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:.4em .9em;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+					'.lc-dev-node:hover{background:rgba(128,128,128,.15)}' +
+					'.lc-dev-node.on{background:rgba(46,158,91,.18);font-weight:600}'),
+				E('p', {}, [ E('strong', {}, dev.display), ' · ', E('code', {}, dev.mac) ]),
+				E('div', {}, radios.map(function(r) { return r.box; })),
+				picker,
+				E('p', { 'style': 'font-size:.9em;opacity:.75' },
+					_('The choice follows the device\'s MAC address when its IP changes.')),
+				E('div', { 'class': 'right', 'style': 'margin-top:1em' }, [
+					E('button', { 'class': 'btn', 'click': close }, _('Cancel')), ' ', save
 				])
 			]);
-		}).catch(function() { self.busy = false; ui.addNotification(null, E('p', _('Could not load VPN nodes.'))); });
+			drawList();
+			setMode(mode);
+		}).catch(function(err) {
+			close();
+			ui.addNotification(null, E('p', {}, _('Could not load VPN nodes.') + ' ' + (err.message || '')), 'error');
+		});
 	},
 
 	handleEdit: function(dev) {
@@ -346,7 +480,7 @@ return view.extend({
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', { 'name': 'content' }, _('Device Control')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.')),
+				_('Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'style': 'overflow-x:auto' }, table)
 			]),

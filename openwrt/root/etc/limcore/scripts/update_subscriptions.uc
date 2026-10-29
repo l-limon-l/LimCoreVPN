@@ -1633,8 +1633,16 @@ function main() {
 		if (length(node_cache[cfg.grouphash]) === 0)
 			return null;
 
-		const sameServer = by_ident[cfg.grouphash]?.[node_ident(cfg)];
-		let cached = (sameServer && !sameServer.isExisting) ? sameServer : node_cache[cfg.grouphash]?.[cfg['.name']];
+		/* The node this section was written from, when it is still the same server, comes
+		 * first. Members of two JSON balancers built over one server share an identity, and
+		 * taking the first fetched node with that identity handed a section its neighbour's
+		 * node, deleted the neighbour's own section and re-added it under a new ID - losing
+		 * the main node and device choices that point at it. */
+		const ident = node_ident(cfg);
+		const own = node_cache[cfg.grouphash]?.[cfg['.name']];
+		const sameServer = by_ident[cfg.grouphash]?.[ident];
+		let cached = (own && !own.isExisting && ident && node_ident(own) === ident) ? own
+		           : (sameServer && !sameServer.isExisting) ? sameServer : own;
 		if (!cached || cached.isExisting) {
 			/* Not under its name any more: the same server under a new one, if it is one
 			 * no other section has already claimed. */

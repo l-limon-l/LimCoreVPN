@@ -4,6 +4,7 @@
 import { readfile } from 'fs';
 import { cursor } from 'uci';
 import { isEmpty } from '/etc/limcore/scripts/limcore.uc';
+import { device_mode, device_mac } from '/etc/limcore/scripts/device_routes.uc';
 
 const fw4 = require('fw4');
 
@@ -175,12 +176,16 @@ const control_info = {};
 for (let i in control_options)
 	control_info[i] = uci.get(cfgname, 'control', i);
 
-/* A device assigned to a node must reach the core even in LAN allow-list mode. */
+/* Per-device VPN modes (Devices page) come before the LAN lists: a device on its own node
+ * sends everything to the core, on every port, whatever the router's routing mode; a
+ * direct device never reaches the core. Blocked devices are dropped earlier, by the
+ * limcore_netpause table, so they are not listed here. */
+const device_node_macs = [], device_direct_macs = [];
 uci.foreach(cfgname, 'device', (device) => {
-	const mac = lc(trim(device.mac || ''));
-	if (!device.vpn_node || !match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/)) return;
-	control_info.lan_proxy_mac_addrs ??= [];
-	if (index(control_info.lan_proxy_mac_addrs, mac) < 0) push(control_info.lan_proxy_mac_addrs, mac);
+	const mac = device_mac(device), mode = device_mode(device);
+	if (!mac) return;
+	if (mode === 'node') push(device_node_macs, mac);
+	else if (mode === 'direct') push(device_direct_macs, mac);
 });
 
 const dns_redirect = uci.get(cfgname, 'config', 'dns_through_vpn') === '1' ? '1' :
@@ -331,6 +336,13 @@ chain limcore_redirect_lanac {
 	{% endif %}
 	meta mark {{ self_mark }} counter return
 
+	{% if (!isEmpty(device_direct_macs)): %}
+	ether saddr {{ array_to_nftarr(device_direct_macs) }} counter return
+	{% endif %}
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter goto limcore_redirect
+	{% endif %}
+
 	{% if (control_info.lan_proxy_mode === 'listed_only'): %}
 	{% if (!isEmpty(control_info.lan_proxy_ipv4_ips)): %}
 	ip saddr {{ array_to_nftarr(control_info.lan_proxy_ipv4_ips) }} counter goto limcore_redirect
@@ -388,6 +400,10 @@ chain limcore_redirect {
 	ip daddr @limcore_local_addr_v4 counter return
 	{% if (ipv6_support === '1'): %}
 	ip6 daddr @limcore_local_addr_v6 counter return
+	{% endif %}
+
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter goto limcore_redirect_proxy
 	{% endif %}
 
 	{% if (routing_mode !== 'custom'): %}
@@ -482,6 +498,13 @@ chain limcore_mangle_lanac {
 	meta iifname != lo udp dport 53 counter return
 	meta mark {{ self_mark }} counter return
 
+	{% if (!isEmpty(device_direct_macs)): %}
+	ether saddr {{ array_to_nftarr(device_direct_macs) }} counter return
+	{% endif %}
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter goto limcore_mangle_prerouting
+	{% endif %}
+
 	{% if (control_info.lan_proxy_mode === 'listed_only'): %}
 	{% if (!isEmpty(control_info.lan_proxy_ipv4_ips)): %}
 	ip saddr {{ array_to_nftarr(control_info.lan_proxy_ipv4_ips) }} counter goto limcore_mangle_prerouting
@@ -523,6 +546,10 @@ chain limcore_mangle_prerouting {
 	ip daddr @limcore_local_addr_v4 counter return
 	{% if (ipv6_support === '1'): %}
 	ip6 daddr @limcore_local_addr_v6 counter return
+	{% endif %}
+
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter goto limcore_mangle_tproxy
 	{% endif %}
 
 	{% if (routing_mode !== 'custom'): %}
@@ -604,6 +631,13 @@ chain limcore_mangle_lanac {
 	meta iifname != {{ array_to_nftarr(control_info.listen_interfaces) }} counter return
 	{% endif %}
 
+	{% if (!isEmpty(device_direct_macs)): %}
+	ether saddr {{ array_to_nftarr(device_direct_macs) }} counter return
+	{% endif %}
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter goto limcore_mangle_tun
+	{% endif %}
+
 	{% if (control_info.lan_proxy_mode === 'listed_only'): %}
 	{% if (!isEmpty(control_info.lan_proxy_ipv4_ips)): %}
 	ip saddr {{ array_to_nftarr(control_info.lan_proxy_ipv4_ips) }} counter goto limcore_mangle_tun
@@ -653,6 +687,10 @@ chain limcore_mangle_tun {
 	ip daddr @limcore_local_addr_v4 counter return
 	{% if (ipv6_support === '1'): %}
 	ip6 daddr @limcore_local_addr_v6 counter return
+	{% endif %}
+
+	{% if (!isEmpty(device_node_macs)): %}
+	ether saddr {{ array_to_nftarr(device_node_macs) }} counter meta mark set {{ tun_mark }} return
 	{% endif %}
 
 	{% if (routing_mode !== 'custom'): %}

@@ -4,7 +4,7 @@ import argparse,pathlib,re,subprocess,tempfile
 p=argparse.ArgumentParser();p.add_argument('--ucode',default='ucode');p.add_argument('--emit');args=p.parse_args()
 s=(pathlib.Path(__file__).resolve().parents[1]/'root/usr/share/rpcd/ucode/luci.limcore').read_text()
 functions=[]
-for name in ['np_normalise_mac','np_valid_mac','np_prune','np_find_section','np_core_supports_mac']:
+for name in ['np_normalise_mac','np_valid_mac','np_device_mode','np_prune','np_find_section','np_core_supports_mac']:
  m=re.search(r'^function '+name+r'\b[\s\S]*?^}',s,re.M);assert m,name;functions.append(m.group())
 a=s.index('\n\tset_device_node: {');b=s.index('\n\tset_paused:',a)
 body=s[a:b];start=body.index('call: function(req) {')+len('call: ');end=body.rfind('\n\t\t}')+len('\n\t\t}')
@@ -16,7 +16,8 @@ function get_active_core() { return { path: '/test/sing-box' }; }
 function shellquote(text) { return text; }
 function popen() { return { read: function() { return 'sing-box version ' + core_version; }, close: function() {} }; }
 let data = { server1: { '.type': 'node', type: 'vless' }, server2: { '.type': 'node', type: 'vless' } };
-let number = 0, reloads = 0, running = true, fail_next_reload = false;
+let number = 0, reloads = 0, applies = 0, running = true, fail_next_reload = false;
+function np_apply_ruleset() { applies++; return 0; }
 const fake = {
  load: function() {}, commit: function() {},
  get: function(c,s,k) { return k == null ? data[s]?.['.type'] : data[s]?.[k]; },
@@ -56,7 +57,17 @@ const saved = setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: 'server2' 
 check(saved.success && !saved.applied && reloads == 3, 'saving started a stopped VPN');
 check(setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:01', node: '' } }).success, 'inherit selection failed');
 check(data.device1 == null, 'cleared route-only device not pruned');
-print('PASS: device RPC validation, persistence, rollback, stopped-service behavior and pruning');
+running = true;
+const direct = setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:02', node: 'server1', mode: 'direct' } });
+check(direct.success && direct.applied && data.device2.vpn_mode == 'direct' && data.device2.vpn_node == null, 'direct mode not saved or kept a node');
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:02', mode: 'bogus' } }).success, 'unknown mode accepted');
+const r0 = reloads;
+const block = setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:02', node: '', mode: 'block' } });
+check(block.success && data.device2.vpn_mode == 'block' && applies == 1 && reloads == r0 + 1, 'block mode not applied through netpause and core');
+const r1 = reloads;
+check(setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:02', node: '', mode: '' } }).success && applies == 2 && reloads == r1, 'leaving block mode did not reapply netpause only');
+check(data.device2 == null, 'device back on router defaults not pruned');
+print('PASS: device RPC validation, VPN modes, persistence, rollback, stopped-service behavior and pruning');
 """
 with tempfile.TemporaryDirectory(prefix='limcore-device-rpc-') as root:
  f=pathlib.Path(root)/'test.uc';f.write_text(prefix+'\n'.join(functions)+function+checks)

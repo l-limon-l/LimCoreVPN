@@ -1305,8 +1305,12 @@ function parseImportedLinks(text, features) {
 }
 
 function storeImportedNodes(configs, configName, folder, allowInsecure, packetEncoding) {
-	const existing = new Set(uci.sections(configName, 'node')
-		.filter(n => !n.grouphash).map(importedNodeKey));
+	const own = uci.sections(configName, 'node').filter(n => !n.grouphash);
+	const existing = new Set(own.map(importedNodeKey));
+	/* Two servers may share a name, but the node form wants names unique within a folder
+	 * (Save & Apply refused the whole page otherwise), so a repeated one gets " · 2". */
+	const labels = new Set(own.filter(n => String(n.folder || '').trim() === (folder || ''))
+		.map(n => n.label).filter(Boolean));
 	let added = 0, duplicates = 0;
 	configs.forEach(source => {
 		const config = Object.assign({}, source);
@@ -1315,6 +1319,12 @@ function storeImportedNodes(configs, configName, folder, allowInsecure, packetEn
 		if (folder) config.folder = folder;
 		const key = importedNodeKey(config);
 		if (existing.has(key)) { duplicates++; return; }
+		if (config.label && labels.has(config.label)) {
+			let n = 2;
+			while (labels.has(config.label + ' · ' + n)) n++;
+			config.label = config.label + ' · ' + n;
+		}
+		if (config.label) labels.add(config.label);
 		let sid = key, attempt = 0;
 		// Never overwrite a subscription node or a different existing configuration.
 		while (uci.get(configName, sid)) sid = limcore.calcStringMD5(key + '|' + (++attempt));
@@ -1438,7 +1448,8 @@ function runNodeSweep(msgEl, sections) {
 			return Promise.reject(new Error(res?.error || _('could not start the test')));
 
 		const total = res.total || sections.length;
-		const deadline = Date.now() + 90000;
+		/* The router checks 12 nodes at a time, up to ~13 s for a dead one. */
+		const deadline = Date.now() + 90000 + Math.ceil(total / 12) * 13000;
 
 		const poll = () => new Promise((resolve) => window.setTimeout(resolve, 1500))
 			.then(callNodesProbeStatus)
@@ -1754,7 +1765,7 @@ function addFolderBar(s, tabname, belongs, onChange) {
 				'class': 'lc-folder' + ((ownFolder === f) ? ' on' : '') +
 					((f != null && own.some((sec) => sec['.name'] === main && nodeFolder(main) === f)) ? ' live' : ''),
 				'click': (ev) => { ev.preventDefault(); pick(f); }
-			}, '%s (%d)'.format(title, count(f)));
+			}, [ limcore.renderNodeLabel(title), ' (%d)'.format(count(f)) ]);
 			const items = [ btn(null, _('All')) ];
 			if (folders.length && count('') > 0)
 				items.push(btn('', _('No folder')));

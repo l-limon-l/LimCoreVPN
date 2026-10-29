@@ -32,6 +32,9 @@ test('all 20 links survive repeated names and omitted default TCP transport', as
   assert.equal(scope.storeImportedNodes(batch.configs, 'limcore', 'Folder A', '0', 'xudp').added, 20);
   assert.equal(Object.keys(nodes).length, 20);
   assert.equal(new Set(Object.values(nodes).map(n => n.address)).size, 20);
+  // Repeated names get a suffix: the node form refuses duplicate names within a folder.
+  assert.equal(new Set(Object.values(nodes).map(n => n.label)).size, 20);
+  assert.ok(Object.values(nodes).some(n => n.label === 'Server 3 · 2'));
 });
 test('the same links can exist independently in different folders; same-folder reimport is idempotent', async () => {
   const { scope, nodes } = fixture();

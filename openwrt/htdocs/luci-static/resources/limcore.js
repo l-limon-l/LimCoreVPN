@@ -357,11 +357,19 @@ return baseclass.extend({
 			if (ucioption === 'node' && value in ['urltest', 'main-out', 'direct-out', 'block-out'])
 				return true;
 
+			/* A node's name only has to be unique within its group: one folder of own nodes,
+			   or one subscription. Providers reuse names across subscriptions and the same
+			   server may sit in two folders; refusing those blocked Save & Apply of the
+			   whole page. */
+			const scoped = (ucisection === 'node' && ucioption === 'label');
+			const groupOf = (sid) => (uci.get(uciconfig, sid, 'grouphash') || '') + '\n' +
+				(uci.get(uciconfig, sid, 'grouphash') ? '' : String(uci.get(uciconfig, sid, 'folder') || '').trim());
+			const group = scoped ? groupOf(section_id) : null;
 			let duplicate = false;
 			uci.sections(uciconfig, ucisection, (res) => {
-				if (res['.name'] !== section_id)
-					if (res[ucioption] === value)
-						duplicate = true
+				if (res['.name'] !== section_id && res[ucioption] === value &&
+				    (!scoped || groupOf(res['.name']) === group))
+					duplicate = true;
 			});
 			if (duplicate)
 				return _('Expecting: %s').format(_('unique value'));

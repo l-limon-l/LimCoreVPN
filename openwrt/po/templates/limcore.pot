@@ -3875,3 +3875,60 @@ msgstr ""
 
 msgid "Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture, the routing mode and the time zone (for the country). No addresses, nodes or subscriptions."
 msgstr ""
+
+msgid "As the router"
+msgstr ""
+
+msgid "The device uses the router's VPN settings: the main node and the routing mode chosen on the overview."
+msgstr ""
+
+msgid "Selected node"
+msgstr ""
+
+msgid "All of the device's internet traffic goes through the node chosen below, on every port and whatever the router's routing mode. Global DNS settings still apply."
+msgstr ""
+
+msgid "Direct routing"
+msgstr ""
+
+msgid "The VPN is not used for this device. Its traffic goes straight through the provider's connection, with the home IP address."
+msgstr ""
+
+msgid "Black hole"
+msgstr ""
+
+msgid "The device gets no internet at all: its traffic goes neither through a node nor directly. It still reaches the router and the local network. Works with LimCore stopped too."
+msgstr ""
+
+msgid "Node:"
+msgstr ""
+
+msgid "Pick a node in the list."
+msgstr ""
+
+msgid "auto-select"
+msgstr ""
+
+msgid "No nodes found."
+msgstr ""
+
+msgid "Search by name or address"
+msgstr ""
+
+msgid "VPN for device"
+msgstr ""
+
+msgid "The choice follows the device's MAC address when its IP changes."
+msgstr ""
+
+msgid "VPN"
+msgstr ""
+
+msgid "Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all."
+msgstr ""
+
+msgid "Unknown VPN mode."
+msgstr ""
+
+msgid "Could not apply the device block."
+msgstr ""

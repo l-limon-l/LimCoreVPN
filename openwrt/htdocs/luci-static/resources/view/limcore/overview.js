@@ -452,7 +452,7 @@ return view.extend({
 				};
 				return E('div', { 'class': 'lc-ov-poolgrp' }, [
 					E('div', { 'class': 'lc-ov-poolhead' }, [
-						E('strong', {}, g.title), ' ',
+						E('strong', {}, limcore.renderNodeLabel(g.title)), ' ',
 						E('a', { 'href': '#', 'click': setAll(true) }, _('check all')), ' · ',
 						E('a', { 'href': '#', 'click': setAll(false) }, _('uncheck all'))
 					]),
@@ -528,7 +528,8 @@ return view.extend({
 				if (!res || res.result !== true)
 					throw new Error(res?.error || _('could not start the test'));
 				const total = res.total || rows.length;
-				const deadline = Date.now() + 90000;
+				/* The router checks 12 nodes at a time, up to ~13 s for a dead one. */
+				const deadline = Date.now() + 90000 + Math.ceil(total / 12) * 13000;
 				const step = () => new Promise((ok) => window.setTimeout(ok, 1500))
 					.then(callNodesProbeStatus)
 					.then((st) => {
@@ -784,7 +785,7 @@ return view.extend({
 				moveGroup(from, i);
 			},
 			'dragend': () => { dragFrom = -1; clearDrop(); }
-		}, '%s (%d)'.format(g.title, g.rows.length))));
+		}, [ limcore.renderNodeLabel(g.title), ' (%d)'.format(g.rows.length) ])));
 
 		/* Shown whenever there is a subscription, so its name is on screen even when it is
 		 * the only one. */

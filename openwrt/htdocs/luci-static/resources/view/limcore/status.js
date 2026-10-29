@@ -255,6 +255,177 @@ function callCoreRemove() {
 	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'remove'], 'json');
 }
 
+function buildLimCoreAppCard() {
+	const statusEl = E('strong', { style: 'color:green' }, _('Installed'));
+	const msgEl = E('span', { style: 'margin-left:8px; font-size:0.9em' }, '');
+	const setMsg = (txt, color) => { msgEl.textContent = txt; msgEl.style.color = color || 'gray'; };
+
+	const callAppUpdate = rpc.declare({
+		object: 'luci.limcore',
+		method: 'app_update',
+		expect: { '': {} }
+	});
+
+	const callAppUpdateStatus = rpc.declare({
+		object: 'luci.limcore',
+		method: 'app_update_status',
+		expect: { '': {} }
+	});
+
+	const callAppCheckUpdate = rpc.declare({
+		object: 'luci.limcore',
+		method: 'app_check_update',
+		expect: { '': {} }
+	});
+
+	const callCheckAll = rpc.declare({
+		object: 'luci.limcore',
+		method: 'check_all_updates',
+		params: ['refresh'],
+		expect: { '': {} }
+	});
+
+	/* One line per installed component, so "is anything out of date" is answerable at a
+	   glance instead of by opening each card in turn. */
+	const allEl = E('div', { style: 'margin-top:6px; font-size:0.9em' }, '');
+
+	const showAll = (ret) => {
+		if (!ret || !ret.components) {
+			dom.content(allEl, E('em', { style: 'color:#c0392b' }, _('Could not check components')));
+			return;
+		}
+		dom.content(allEl, ret.components.map(function(c) {
+			let text, colour;
+			if (c.latest === null) {
+				text = _('%s — could not reach GitHub').format(c.name);
+				colour = '#c0392b';
+			} else if (c.update_available) {
+				text = _('%s — update available: %s → %s').format(c.name, c.installed, c.latest);
+				colour = '#d35400';
+			} else {
+				text = _('%s — up to date (%s)').format(c.name, c.installed || c.latest);
+				colour = 'green';
+			}
+			return E('div', { style: 'color:' + colour }, text);
+		}));
+	};
+
+	/* Says outright whether anything needs doing. The old wording — "Latest: v<tag>" in
+	   orange — left you comparing two version strings by eye to work out which was which. */
+	const versionEl = E('span', { style: 'margin-left:8px; font-size:0.9em; color:gray' }, '');
+
+	const showVersions = (ret) => {
+		if (!ret || ret.error) {
+			versionEl.style.color = '#c0392b';
+			versionEl.textContent = (ret && ret.error) ? ret.error : _('Check failed');
+			return;
+		}
+		if (ret.update_available) {
+			versionEl.style.color = '#d35400';
+			versionEl.textContent = _('Update available: %s → %s').format(ret.installed, ret.latest);
+			updateBtn.classList.add('cbi-button-positive');
+		} else {
+			versionEl.style.color = 'green';
+			versionEl.textContent = _('Up to date (%s)').format(ret.installed || ret.latest);
+			updateBtn.classList.remove('cbi-button-positive');
+		}
+	};
+
+	const checkBtn = E('button', {
+		class: 'btn cbi-button',
+		style: 'margin-left:4px',
+		click: async function() {
+			checkBtn.disabled = true;
+			versionEl.style.color = 'gray';
+			versionEl.textContent = _('Checking…');
+			dom.content(allEl, E('em', { style: 'color:gray' }, _('Checking every installed component…')));
+			/* refresh: the cache exists to stop page loads burning the hourly GitHub
+			   budget, but pressing the button is an explicit request for fresh data. */
+			const [app, all] = await Promise.all([
+				L.resolveDefault(callAppCheckUpdate(), {}),
+				L.resolveDefault(callCheckAll('1'), {})
+			]);
+			showVersions(app);
+			showAll(all);
+			checkBtn.disabled = false;
+		}
+	}, [ _('Check update') ]);
+
+	/* Check once when the page opens, so the answer is already on screen. Cached server
+	   side, so reloading the page costs no API quota. */
+	L.resolveDefault(callAppCheckUpdate(), {}).then(showVersions);
+	L.resolveDefault(callCheckAll(''), {}).then(showAll);
+
+	const updateBtn = E('button', {
+		class: 'btn cbi-button cbi-button-action',
+		style: 'margin-left:4px',
+		click: async function() {
+			updateBtn.disabled = true;
+			statusEl.textContent = _('Updating...');
+			statusEl.style.color = 'orange';
+			setMsg(_('Starting LimCore update...'), 'gray');
+
+			const res = await L.resolveDefault(callAppUpdate(), {});
+			if (!res || res.result === false) {
+				updateBtn.disabled = false;
+				statusEl.textContent = _('Installed');
+				statusEl.style.color = 'green';
+				setMsg(res.error || _('Failed to launch update process'), 'red');
+				return;
+			}
+
+			const stop = (text, color, reload) => {
+				clearInterval(timer);
+				updateBtn.disabled = false;
+				statusEl.textContent = reload ? _('Updated') : _('Installed');
+				statusEl.style.color = reload ? 'green' : 'red';
+				setMsg(text, color);
+				if (reload)
+					setTimeout(() => { window.location.reload(); }, 2000);
+			};
+
+			/* Don't equate "process gone" with "update succeeded": the updater writes an
+			   explicit completion marker, and its absence means it was killed mid-run. */
+			let pollCount = 0;
+			var timer = setInterval(async () => {
+				pollCount++;
+				const st = await L.resolveDefault(callAppUpdateStatus(), {});
+
+				/* finished wins over running: the completion marker is authoritative, and
+				   a stale PID file must never keep the page spinning. */
+				if (st && st.finished) {
+					if (st.exit_code === 0)
+						stop(_('LimCore successfully updated! Reloading...'), 'green', true);
+					else
+						stop(_('Update failed (exit code %d) — see /tmp/limcore-update.log').format(st.exit_code),
+						     'red', false);
+				} else if (st && st.running) {
+					setMsg(_('Updating LimCore & dependencies in background...'), 'gray');
+				} else if (st && st.interrupted) {
+					stop(_('Update was interrupted before it finished — see /tmp/limcore-update.log'), 'red', false);
+				}
+
+				if (pollCount > 150)
+					stop(_('Update is still running after 5 minutes — check /tmp/limcore-update.log'), 'darkorange', false);
+			}, 2000);
+		}
+	}, [ _('Update LimCore') ]);
+
+	return E('div', { style: 'margin-bottom:12px; padding:8px 10px; border:1px solid #ddd; border-radius:4px' }, [
+		E('div', { style: 'display:flex; align-items:center; flex-wrap:wrap; gap:6px' }, [
+			E('strong', {}, 'LimCore App (luci-app-limcore)'),
+			statusEl,
+			versionEl,
+			checkBtn,
+			updateBtn,
+			msgEl
+		]),
+		allEl,
+		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
+			_('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core, ByeDPI and Zapret are updated too, when installed.'))
+	]);
+}
+
 function buildCoreCard(coreInfo) {
 	const name = 'sing-box-extended';
 	const pkgMgr = coreInfo.pkg_manager;
@@ -521,6 +692,9 @@ return view.extend({
 				style: (coreInfo.overlay_free_kb != null && coreInfo.overlay_free_kb < 30720) ? 'color:red' : 'color:green'
 			}, overlayMB + ' MB')
 		]);
+
+		o = s.option(form.DummyValue, '_app_limcore');
+		o.default = buildLimCoreAppCard();
 
 		o = s.option(form.DummyValue, '_core_singbox');
 		o.default = buildCoreCard(coreInfo);

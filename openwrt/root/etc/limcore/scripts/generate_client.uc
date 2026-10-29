@@ -771,8 +771,21 @@ if (ARGV[0] === 'probe') {
 	const probe_port = strToInt(ARGV[1]) || 9092;
 	let probe_outbounds = [], probe_endpoints = [];
 
+	/* LIMCORE_PROBE_ONLY: the sections being measured. The probe core then carries those
+	 * (and the members of the groups among them) instead of every node of every
+	 * subscription, which it holds in memory beside the running core. */
+	let wanted = null;
+	for (let sid in split(trim(getenv('LIMCORE_PROBE_ONLY') || ''), ' ')) {
+		if (!length(sid)) continue;
+		wanted ??= {};
+		wanted[sid] = true;
+		for (let m in group_members(sid)) wanted[m] = true;
+	}
+
 	let probe_groups = [];
 	uci.foreach(uciconfig, ucinode, (n) => {
+		if (wanted && !wanted[n['.name']])
+			return;
 		if (n.type === 'urltest')
 			push(probe_groups, n['.name']);
 		else if (n.type in ['wireguard', 'amneziawg'])
