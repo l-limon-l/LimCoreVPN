@@ -45,3 +45,7 @@ keystore.properties
 
 # pnpm cache of the Decky plugin build (decky/build.sh in the Linux container)
 /.pnpm-store/
+
+# Hosting-only settings (passwords, keys)
+site/reviews/app/config.php
+tools/telemetry-php/stats/app/config.php
