@@ -1,1 +1,2 @@
-- Fixed: in "Devices → Device Control → VPN for device → Selected node" subscription servers with auto-select were split into their separate nodes. Each server is now one entry, as in the node list on the overview.
+- Fixed: the "Updates" card on the overview showed the core, Zapret and ByeDPI as they were before an install or removal for up to 15 minutes.
+- Installer: answers are typed on their own line, letters no longer overwrite the question.

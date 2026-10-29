@@ -321,6 +321,8 @@ if (action === 'info') {
 	}
 
 } else if (action === 'install_pkg') {
+	/* The overview's update card would show the core as it was for up to 15 minutes. */
+	system('rm -f /tmp/limcore-update-check.json');
 	/* (tmp_path, pkg_manager) */
 	const tmp_path    = ARGV[1];
 	const pkg_manager = ARGV[2];
@@ -388,6 +390,8 @@ if (action === 'info') {
 		: { result: false, error: `kmod install failed (pkg_manager=${pkg_manager || 'none'})` };
 
 } else if (action === 'remove') {
+	/* The overview's update card would show the core as it was for up to 15 minutes. */
+	system('rm -f /tmp/limcore-update-check.json');
 	const pkg_manager = detect_pkg_manager();
 	if (!pkg_manager) {
 		result = { result: false, error: 'no supported package manager found' };

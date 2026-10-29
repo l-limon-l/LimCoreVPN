@@ -36,6 +36,12 @@ function gh_fetch(url, dest, timeout_ms) {
 	return rc;
 }
 
+/* The update card keeps its last check for 15 minutes (check_all_updates); a component installed
+ * or removed in between would show there as it was, so those calls drop it. */
+function forget_update_check() {
+	system('rm -f /tmp/limcore-update-check.json');
+}
+
 /* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
  * only: GitHub holds just the bridge release for old routers, and an older update.json there
  * would look like an update (the check is "differs", not "newer"). */
@@ -1456,6 +1462,7 @@ const methods = {
 	byedpi_install_pkg: {
 		args: { tmp_path: 'tmp_path', pkg_manager: 'pkg_manager' },
 		call: function(req) {
+			forget_update_check();
 			const tmp_path = req.args?.tmp_path;
 			const pkg_manager = req.args?.pkg_manager;
 			if (!tmp_path || !pkg_manager)
@@ -1495,6 +1502,7 @@ const methods = {
 
 	byedpi_remove: {
 		call: function(req) {
+			forget_update_check();
 			/* Stop the running ciadpi BEFORE pulling the package. Otherwise the live
 			 * process keeps running (Linux keeps a deleted binary's process alive via its
 			 * inode), and byedpi_status — which is just `pidof ciadpi` — still reports
@@ -1600,6 +1608,7 @@ const methods = {
 	zapret_install_pkg: {
 		args: { tmp_path: 'tmp_path', pkg_manager: 'pkg_manager' },
 		call: function(req) {
+			forget_update_check();
 			const tmp_path = req.args?.tmp_path;
 			const pkg_manager = req.args?.pkg_manager;
 			if (!tmp_path || !pkg_manager)
@@ -1643,6 +1652,7 @@ const methods = {
 
 	zapret_remove: {
 		call: function(req) {
+			forget_update_check();
 			system("uci set limcore.config.zapret_enabled='0'; uci commit limcore 2>/dev/null; true");
 			system('/etc/init.d/zapret2 stop 2>/dev/null; /etc/init.d/zapret2 disable 2>/dev/null; true');
 			system('/etc/init.d/limcore reload 2>/dev/null; true');
