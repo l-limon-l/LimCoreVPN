@@ -59,7 +59,8 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates the app from github.com/l-limon-l/LimCore-Android: reads its update.json,
+ * Updates the app from limcore.org/updates/android/ (github.com/l-limon-l/LimCore-Android as
+ * the fallback, same layout): reads its update.json,
  * downloads the APK for this device, checks its SHA-256 and hands it to the system
  * installer (which also checks that it's signed with the same key).
  *
@@ -245,8 +246,8 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
      * Downloads [path] of the releases repository into [file]. With the VPN on it goes
      * through the core first: the app itself is excluded from the tunnel, and where only
      * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
-     * Each way is tried on both hosts (raw.githubusercontent.com is blocked by some
-     * providers; github.com/…/raw redirects to it). Also used for the repo's other files
+     * Each way tries the site first, then both GitHub hosts (raw.githubusercontent.com is
+     * blocked by some providers; github.com/…/raw redirects to it). Also used for the repo's other files
      * ([RussianApps] list) and, with their own [bases], for other repositories ([Promo]).
      */
     suspend fun fetch(path: String, file: File, timeoutMs: Int, bases: List<String> = BASES, onBytes: (Long) -> Unit) {
@@ -334,8 +335,11 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     companion object {
         const val REPOSITORY = "l-limon-l/LimCore-Android"
+        /** Release files on the site; [REPOSITORY] keeps the same layout as the fallback. */
+        const val SITE = "https://limcore.org/updates/android/"
         private const val MANIFEST = "update.json"
-        private val BASES = listOf(
+        internal val BASES = listOf(
+            SITE,
             "https://raw.githubusercontent.com/$REPOSITORY/main/",
             "https://github.com/$REPOSITORY/raw/main/",
         )

@@ -1,6 +1,6 @@
 #!/bin/sh
 # LimCore Auto-Updater for OpenWrt
-# https://github.com/l-limon-l/LimCoreWRT
+# https://limcore.org/updates/openwrt/ (copy: https://github.com/l-limon-l/LimCoreWRT)
 #
 # Runs install.sh in --auto mode. Launched either by hand or by the LuCI page through
 # rpcd; in the rpcd case app_update starts it with setsid, because install.sh restarts
@@ -32,12 +32,14 @@ fi
 GH_MIRROR="${GH_MIRROR:-$(uci -q get limcore.config.github_mirror)}"
 export GH_MIRROR
 
+SITE_BASE="https://limcore.org/updates/openwrt"
 REPO_RAW="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main"
 TMP="/tmp/limcore-install.sh"
 
-# A file of the LimCoreWRT repo: GitHub first, then the mirror as
-# <mirror>/l-limon-l/LimCoreWRT/raw/main/<path>. repo_fetch <path> <dest>
+# A release file: the site first, then the LimCoreWRT repo (same layout), then the mirror
+# as <mirror>/l-limon-l/LimCoreWRT/raw/main/<path>. repo_fetch <path> <dest>
 repo_fetch() {
+	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	wget -qO "$2" --timeout=20 "$REPO_RAW/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	[ -n "$GH_MIRROR" ] &&
 		wget -qO "$2" --timeout=20 "${GH_MIRROR%/}/l-limon-l/LimCoreWRT/raw/main/$1" 2>/dev/null && [ -s "$2" ]
@@ -50,8 +52,8 @@ installed_version() {
 }
 
 latest_version() {
-	# raw.githubusercontent.com goes out through the proxy and fails often enough that a
-	# single attempt is not a verdict.
+	# raw.githubusercontent.com (the fallback) goes out through the proxy and fails often
+	# enough that a single attempt is not a verdict.
 	for _ in 1 2; do
 		if repo_fetch update.json /tmp/limcore-update.json; then
 			jsonfilter -i /tmp/limcore-update.json -e '@.version' 2>/dev/null
@@ -86,7 +88,7 @@ fi
 echo -e "${C}Скачиваю установщик...${N}"
 rm -f "$TMP"
 if ! repo_fetch install.sh "$TMP"; then
-	echo -e "${R}Не удалось скачать install.sh (GitHub недоступен?).${N}"
+	echo -e "${R}Не удалось скачать install.sh (сайт и GitHub недоступны?).${N}"
 	echo "Подсказка: задайте зеркало — uci set limcore.config.github_mirror=https://...; uci commit limcore"
 	rm -f "$TMP"
 	echo "LIMCORE_UPDATE_RC=1"

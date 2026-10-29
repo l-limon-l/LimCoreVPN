@@ -27,7 +27,7 @@
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
-    <!-- Installs its own updates (github.com/l-limon-l/LimCore-Android). -->
+    <!-- Installs its own updates (limcore.org/updates/android, GitHub as the fallback). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Per-app proxy lists installed apps; allowed for VPN apps. -->

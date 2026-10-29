@@ -22,7 +22,7 @@ import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
 
-/** presets/ru-apps.json in the releases repository: extends the built-in list without a release. */
+/** presets/ru-apps.json beside the app's releases (limcore.org, then GitHub): extends the built-in list without a release. */
 @Serializable
 data class RussianAppList(val prefixes: List<String> = emptyList(), val packages: List<String> = emptyList())
 

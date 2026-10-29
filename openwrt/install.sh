@@ -1,6 +1,6 @@
 #!/bin/sh
 # Установщик LimCore для OpenWrt (в одном скрипте: APK / opkg / 23.05 legacy)
-# https://github.com/l-limon-l/LimCoreWRT
+# https://limcore.org/updates/openwrt/ (копия: https://github.com/l-limon-l/LimCoreWRT)
 #
 # Вручную ставится только LuCI-приложение, а ядро, ByeDPI и Zapret
 # устанавливаются через собственный бэкенд приложения (core_mgmt.uc + rpcd-объект
@@ -9,10 +9,12 @@
 # проверенной логикой, что и графический интерфейс.
 #
 # Установка (одной строкой — ввод читается из /dev/tty, пайп остаётся интерактивным):
-#   wget -qO- https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh | sh
+#   wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 # Либо в два шага:
-#   wget -O /tmp/install.sh https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh
+#   wget -O /tmp/install.sh https://limcore.org/updates/openwrt/install.sh
 #   sh /tmp/install.sh
+# Если сайт недоступен — тот же скрипт с GitHub:
+#   wget -qO- https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh | sh
 #
 # При заблокированном/замедленном GitHub можно указать зеркало:
 #   GH_MIRROR=https://my.mirror sh install.sh
@@ -61,11 +63,13 @@ dl() {
 	return 1
 }
 
-# --- Файлы релиза лежат в самом репозитории LimCoreWRT: update.json (версия, пути,
-#     размеры, SHA-256) и пакеты в packages/. Через зеркало путь такой:
-#     <зеркало>/l-limon-l/LimCoreWRT/raw/main/<файл>. repo_dl <путь в репозитории> <файл>
+# --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/.
+#     Сначала с сайта, затем из репозитория LimCoreWRT (та же раскладка), затем через
+#     зеркало: <зеркало>/l-limon-l/LimCoreWRT/raw/main/<файл>. repo_dl <путь> <файл>
+SITE_BASE="https://limcore.org/updates/openwrt"
 REPO_RAW="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main"
 repo_dl() {
+	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	wget -qO "$2" --timeout=20 "$REPO_RAW/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	if [ -n "$GH_MIRROR" ]; then
 		wget -qO "$2" --timeout=20 "${GH_MIRROR%/}/l-limon-l/LimCoreWRT/raw/main/$1" 2>/dev/null && [ -s "$2" ] && return 0
@@ -114,7 +118,7 @@ info "Версия: OpenWrt $VER  |  Архитектура: $ARCH  |  Мене�
 ok "[1/5] Устанавливаю LuCI-приложение LimCore..."
 # Версия и пакеты — из update.json в репозитории, как у Android, Windows и Linux.
 KIND=$EXT; [ "$LEGACY" = 1 ] && KIND=ipk_legacy
-repo_dl update.json /tmp/limcore-update.json || die "Не удалось скачать update.json (GitHub заблокирован? попробуйте GH_MIRROR=...)."
+repo_dl update.json /tmp/limcore-update.json || die "Не удалось скачать update.json (сайт и GitHub недоступны? попробуйте GH_MIRROR=...)."
 APPVER=$(mf @.version)
 [ -n "$APPVER" ] || die "update.json не читается, прерываю."
 info "  версия LimCore: $APPVER"

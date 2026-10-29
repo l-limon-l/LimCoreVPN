@@ -1,1 +1,1 @@
-- Fixed: portrait orientation uses the original horizontal screen transitions again. Rail-ordered vertical transitions apply only to landscape layouts with side navigation.
+- App updates, promo cards and the Russian apps list now come from limcore.org. If the site is unreachable, the app falls back to GitHub as before.

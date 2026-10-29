@@ -6,6 +6,7 @@ Import, share-link/QR and package-mode regressions (from the repository root):
 node --test openwrt/tests/node-import.test.cjs openwrt/tests/node-share.test.cjs openwrt/tests/dns-policy.test.cjs
 sh openwrt/tests/package-modes.sh
 sh openwrt/tests/installer-update.sh
+sh openwrt/tests/release-sources.sh
 python3 openwrt/tests/subscription-import.py
 python3 openwrt/tests/device-rpc.py
 ucode openwrt/tests/device-routes.uc

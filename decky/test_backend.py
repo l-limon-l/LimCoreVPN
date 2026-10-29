@@ -31,7 +31,9 @@ class ManifestTests(unittest.TestCase):
     def test_checked_update_uses_fixed_repository_and_hash(self):
         result = backend.plugin_release(self.manifest(), "1.1.0")
         self.assertEqual(result["state"], "available")
-        self.assertTrue(result["url"].startswith(backend.RELEASE_BASE + "decky/LimCore-decky.zip?sha256="))
+        self.assertTrue(result["url"].startswith("https://limcore.org/updates/linux/decky/LimCore-decky.zip?sha256="))
+        mirror = backend.plugin_release(self.manifest(), "1.1.0", backend.RELEASE_BASES[1])
+        self.assertTrue(mirror["url"].startswith(backend.RELEASE_BASES[1] + "decky/"))
         self.assertEqual(result["sha256"], "ab" * 32)
 
     def test_no_downgrades_or_same_version_updates(self):
@@ -52,6 +54,34 @@ class ManifestTests(unittest.TestCase):
 
 
 class PluginTLSTests(unittest.TestCase):
+    def test_site_first_then_github_with_the_zip_from_the_same_host(self):
+        asked = []
+
+        class Answer:
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self, _limit):
+                return self.body
+
+        def urlopen(request, **_):
+            asked.append(request.full_url)
+            if request.full_url.startswith("https://limcore.org/"):
+                raise urllib.error.URLError("site down")
+            return Answer(json.dumps(ManifestTests().manifest()).encode())
+
+        with patch.object(backend.urllib.request, "urlopen", side_effect=urlopen), \
+                patch.object(backend, "plugin_version", return_value="1.1.0"):
+            result = backend.check_plugin_release()
+        self.assertEqual([url.split("update.json")[0] for url in asked], list(backend.RELEASE_BASES[:2]))
+        self.assertTrue(result["url"].startswith(backend.RELEASE_BASES[1] + "decky/LimCore-decky.zip"))
+
     def test_embedded_python_uses_system_ca_and_still_rejects_invalid_tls(self):
         with tempfile.TemporaryDirectory() as directory:
             cert = str(Path(directory) / "ca.pem")
@@ -83,7 +113,7 @@ class PluginTLSTests(unittest.TestCase):
                     urllib.request.urlopen(url, context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), timeout=3)
                 with patch.object(backend, "SYSTEM_CA_FILES", (cert,)), \
                         patch.object(backend.ssl, "create_default_context", side_effect=lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)), \
-                        patch.object(backend, "RELEASE_BASE", url):
+                        patch.object(backend, "RELEASE_BASES", (url,)):
                     context = backend.plugin_tls_context()
                     self.assertTrue(context.check_hostname)
                     self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)

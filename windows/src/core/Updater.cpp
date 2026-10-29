@@ -17,16 +17,6 @@
 
 namespace limcore {
 
-namespace {
-
-/** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
-const QStringList Bases{
-    QStringLiteral("https://raw.githubusercontent.com/") + Updater::Repository + QStringLiteral("/main/"),
-    QStringLiteral("https://github.com/") + Updater::Repository + QStringLiteral("/raw/main/"),
-};
-
-}  // namespace
-
 Updater::Updater(QObject *parent) : QObject(parent) {}
 
 bool Updater::newer(const QString &candidate, const QString &current)
@@ -65,7 +55,8 @@ void Updater::setState(const QString &state, const QString &error)
 
 void Updater::fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done)
 {
-    // GitHub's raw files are cached for 5 minutes: a fresh query asks past the cache, so a release
+    // GitHub's raw files are cached for 5 minutes (the site's say no-cache): a fresh query asks past
+    // the cache, so a release
     // shows up as soon as it's pushed.
     QUrl url(Bases[base] + name);
     if (name == QLatin1String("update.json")) url.setQuery(QStringLiteral("t=") + QString::number(QDateTime::currentSecsSinceEpoch()));

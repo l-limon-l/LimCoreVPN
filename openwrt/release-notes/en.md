@@ -1,1 +1,1 @@
-- The overview now links only to the project website and the Telegram channel.
+- Installation and updates now come from limcore.org. New install command: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. If the site is unreachable, the router falls back to GitHub or the mirror from its settings as before.

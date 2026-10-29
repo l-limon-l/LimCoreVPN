@@ -122,7 +122,27 @@ def main():
         check(up.call('delete', {'path': 'retry.bin'})[0] == 200, 'delete refused')
         check(not (pub_html / 'updates/retry.bin').exists(), 'deleted file still there')
         check(not any((pub_html).rglob('*.part')), 'staging inside public_html')
-        print('PASS: chunked upload, retries, hash check, path rules, signatures, replay, list and delete')
+
+        # sync: update.json goes up last and files the new snapshot lacks are removed.
+        snap = tmp / 'snapshot'
+        (snap / 'apk').mkdir(parents=True)
+        (snap / 'apk/LimCore-universal.apk').write_bytes(b'apk-2')
+        (snap / 'update.json').write_text('{"versionName": "2"}')
+        (pub_html / 'updates/android/apk').mkdir(parents=True)
+        (pub_html / 'updates/android/apk/LimCore-arm64-v8a.apk').write_bytes(b'old split')
+        (pub_html / 'updates/android-beta').mkdir()
+        (pub_html / 'updates/android-beta/keep.bin').write_bytes(b'other folder')
+        order = []
+        real_put = up.put
+        up.put = lambda local, remote: (order.append(remote), real_put(local, remote))
+        up.sync(str(snap), 'android', ['update.json', 'apk/LimCore-universal.apk'])
+        up.put = real_put
+        check(order == ['android/apk/LimCore-universal.apk', 'android/update.json'], 'sync order: %s' % order)
+        check((pub_html / 'updates/android/apk/LimCore-universal.apk').read_bytes() == b'apk-2', 'sync file wrong')
+        check(not (pub_html / 'updates/android/apk/LimCore-arm64-v8a.apk').exists(), 'stale file kept')
+        check((pub_html / 'updates/android-beta/keep.bin').exists(), 'sync removed another folder')
+        check((pub_html / 'updates/linux/LimCore-x86_64.AppImage').exists(), 'sync touched another platform')
+        print('PASS: chunked upload, retries, hash check, path rules, signatures, replay, list, delete and sync')
     finally:
         server.terminate()
         shutil.rmtree(tmp, ignore_errors=True)

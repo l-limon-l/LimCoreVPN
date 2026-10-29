@@ -20,15 +20,21 @@ import decky
 CONTROL_TIMEOUT = 5
 # A headless LimCore nobody asks about and that isn't connected quits after this long.
 IDLE_SECONDS = 120
-RELEASE_BASE = "https://raw.githubusercontent.com/l-limon-l/LimCore-Linux/main/"
+# The site first; LimCore-Linux on GitHub keeps the same layout as the fallback.
+RELEASE_BASES = (
+    "https://limcore.org/updates/linux/",
+    "https://raw.githubusercontent.com/l-limon-l/LimCore-Linux/main/",
+    "https://github.com/l-limon-l/LimCore-Linux/raw/main/",
+)
 
 
 def plugin_version():
     return json.loads(Path(__file__).with_name("package.json").read_text())["version"]
 
 
-def plugin_release(manifest, current):
-    """Only the published LimCore plugin ZIP may be sent to Decky's installer."""
+def plugin_release(manifest, current, base=RELEASE_BASES[0]):
+    """Only the published LimCore plugin ZIP may be sent to Decky's installer, from the
+    [base] whose update.json named it."""
     asset = manifest.get("decky")
     if not isinstance(asset, dict):
         return {"state": "unavailable", "current": current}
@@ -45,7 +51,7 @@ def plugin_release(manifest, current):
     newer = tuple(map(int, version.split("."))) > tuple(map(int, installed.groups()))
     return {"state": "available" if newer else "upToDate", "current": current,
             "version": version, "sha256": checksum,
-            "url": RELEASE_BASE + asset["file"] + "?sha256=" + checksum}
+            "url": base + asset["file"] + "?sha256=" + checksum}
 
 
 # Decky's embedded Python can have OpenSSL defaults pointing at its build host.
@@ -66,13 +72,19 @@ def plugin_tls_context():
 
 
 def check_plugin_release():
-    request = urllib.request.Request(RELEASE_BASE + "update.json?t=" + str(int(time.time())),
-                                     headers={"User-Agent": "LimCore-Decky/" + plugin_version()})
-    with urllib.request.urlopen(request, timeout=25, context=plugin_tls_context()) as response:
-        body = response.read(1024 * 1024 + 1)
-    if len(body) > 1024 * 1024:
-        raise ValueError("Update manifest is too large")
-    return plugin_release(json.loads(body), plugin_version())
+    error = None
+    for base in RELEASE_BASES:
+        request = urllib.request.Request(base + "update.json?t=" + str(int(time.time())),
+                                         headers={"User-Agent": "LimCore-Decky/" + plugin_version()})
+        try:
+            with urllib.request.urlopen(request, timeout=25, context=plugin_tls_context()) as response:
+                body = response.read(1024 * 1024 + 1)
+            if len(body) > 1024 * 1024:
+                raise ValueError("Update manifest is too large")
+            return plugin_release(json.loads(body), plugin_version(), base)
+        except (OSError, ValueError) as e:
+            error = e
+    raise error
 
 
 # What "Send logs" adds of the plugin's own: its log and the headless LimCore's console.

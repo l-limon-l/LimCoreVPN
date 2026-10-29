@@ -1,1 +1,1 @@
-- Proxy latency checks now use https://limcore.org/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.
+- App updates now come from limcore.org. If the site is unreachable, the app falls back to GitHub as before.

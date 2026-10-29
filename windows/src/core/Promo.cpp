@@ -19,12 +19,6 @@ namespace limcore {
 
 namespace {
 
-/** raw.githubusercontent.com is blocked by some providers; github.com/…/raw redirects to it. */
-const QStringList Bases{
-    QStringLiteral("https://raw.githubusercontent.com/l-limon-l/LimCore-Promo/main/"),
-    QStringLiteral("https://github.com/l-limon-l/LimCore-Promo/raw/main/"),
-};
-
 const QStringList Marks{
     QStringLiteral("telegram"), QStringLiteral("instagram"), QStringLiteral("whatsapp"),
     QStringLiteral("vk"), QStringLiteral("youtube"), QStringLiteral("globe"),
