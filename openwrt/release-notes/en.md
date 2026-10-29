@@ -1,1 +1,1 @@
-- Fixed: in "Devices → VPN for the device → Selected node" subscription servers with auto-select were split into their separate nodes. Each server is now one entry, as in the node list on the overview.
+- Fixed: in "Devices → Device Control → VPN for device → Selected node" subscription servers with auto-select were split into their separate nodes. Each server is now one entry, as in the node list on the overview.
