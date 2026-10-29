@@ -81,6 +81,9 @@ function nodeGroups() {
 	var byHash = {}, folders = {}, groups = [];
 	subs.forEach(function(g) { byHash[g.hash] = g; });
 	uci.sections('limcore', 'node').forEach(function(n) {
+		/* A provider's server with a balancer is one group node; its members carry member_of
+		 * and stay out of the list, as on the overview. A device pinned to a member keeps it. */
+		if (n.member_of) return;
 		var g = byHash[n.grouphash];
 		if (g) return g.nodes.push(n['.name']);
 		var f = String(n.folder || '').trim();

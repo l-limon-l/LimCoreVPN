@@ -1,1 +1,1 @@
-- The itdoginfo routing lists (YouTube, Telegram, Meta, Discord and others) and Re:filter now come from limcore.org instead of GitHub.
+- Fixed: in "Devices → VPN for the device → Selected node" subscription servers with auto-select were split into their separate nodes. Each server is now one entry, as in the node list on the overview.
