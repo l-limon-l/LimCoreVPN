@@ -1,1 +1,1 @@
-- Fixed: after a reboot or an update the router could be left without internet when one of the subscription servers did not answer. Routing rule-sets now download directly and are kept on the router, so LimCore starts even without reaching the servers.
+- The itdoginfo routing lists (YouTube, Telegram, Meta, Discord and others) and Re:filter now come from limcore.org instead of GitHub.

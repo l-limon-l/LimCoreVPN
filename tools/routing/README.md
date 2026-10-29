@@ -15,8 +15,9 @@ tools/routing/publish.sh
 
 `build.sh` собирает `google_ai` (список itdoginfo плюс `google_ai/extra.lst`) и `aws/ip.json`
 (диапазоны Amazon) заново из источников и компилирует всё закреплённой версией sing-box в
-`tools/routing/dist/`; `publish.sh` выкладывает результат. На ПК владельца это раз в неделю делает
-задача планировщика Windows «LimCore routing» (`register-task.ps1`).
+`tools/routing/dist/`, а `mirror_lists.py` кладёт рядом копии чужих наборов: itdoginfo
+(`routing/itdoginfo/<имя>.srs`) и Re:filter (`routing/refilter/…`). `publish.sh` выкладывает всё. На ПК
+владельца это каждый день в 07:00 делает задача планировщика Windows «LimCore routing» (`register-task.ps1`).
 
 ## Наборы
 

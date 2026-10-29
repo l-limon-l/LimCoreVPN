@@ -2137,7 +2137,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-refilter-domain',
 						format: 'binary',
-						url: 'https://github.com/1andrevich/Re-filter-lists/releases/latest/download/ruleset-domain-refilter_domains.srs',
+						url: 'https://limcore.org/updates/routing/refilter/ruleset-domain-refilter_domains.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2146,7 +2146,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-refilter-ip',
 						format: 'binary',
-						url: 'https://github.com/1andrevich/Re-filter-lists/releases/latest/download/ruleset-ip-refilter_ipsum.srs',
+						url: 'https://limcore.org/updates/routing/refilter/ruleset-ip-refilter_ipsum.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2292,7 +2292,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-' + cfg.source,
 						format: 'binary',
-						url: 'https://github.com/itdoginfo/allow-domains/releases/latest/download/' + replace(cfg.source, '-', '_') + '.srs',
+						url: 'https://limcore.org/updates/routing/itdoginfo/' + replace(cfg.source, '-', '_') + '.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});

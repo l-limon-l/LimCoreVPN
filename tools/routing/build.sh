@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the OpenWrt routing rule-sets into tools/routing/dist/: google_ai and aws/ip.json are composed
 # again from their upstream lists, then every source JSON is compiled with a pinned sing-box.
-# Linux x86_64 (or WSL) with python3, curl and tar.
+# itdoginfo and Re:filter are copied in beside them (mirror_lists.py). Linux x86_64 (or WSL) with
+# python3, curl and tar.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 VER=1.11.15
@@ -35,4 +36,5 @@ compile github github/domain.json
 compile github_ip github/ip.json
 compile aws aws/domain.json
 compile aws_ip aws/ip.json
-ls -l "$HERE/dist"
+python3 "$HERE/mirror_lists.py"
+find "$HERE/dist" -type f | wc -l
