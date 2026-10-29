@@ -38,7 +38,9 @@ ask()  {
 		REPLY=""
 		return 0
 	fi
-	printf "${C}%s${N} " "$1"
+	# The answer goes on its own line: typed after a long coloured Cyrillic question, the
+	# letters were drawn over the question's end by some terminals (Windows' among them).
+	printf "${C}%s${N}\n> " "$1"
 	read -r REPLY </dev/tty 2>/dev/null || REPLY=""
 }
 is_yes() { case "$1" in y|Y|yes|YES|да|Да|д|Д) return 0;; *) return 1;; esac; }
