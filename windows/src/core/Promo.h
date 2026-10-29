@@ -8,8 +8,7 @@ namespace limcore {
 
 /**
  * Promo cards above the server list, shared with the Android app: promo.json on
- * limcore.org/updates/promo, with the public repo github.com/l-limon-l/LimCore-Promo as the
- * fallback (format in its README, docs/promo-repo):
+ * limcore.org/updates/promo (format in docs/promo-repo):
  *
  *     {"show": true, "cards": [{"url": "https://t.me/channel", "title": {"ru": "…", "en": "…"},
  *       "subtitle": "…", "icon": "icons/x.png" | "https://…" | "telegram", "color": "#229ED9",
@@ -30,13 +29,7 @@ class Promo : public QObject {
 public:
     static inline const QString Repository = QStringLiteral("l-limon-l/LimCore-Promo");
     static inline const QString Platform = QStringLiteral("windows");
-    /** The site first, then GitHub (raw.githubusercontent.com is blocked by some providers;
-     * github.com/…/raw redirects to it). */
-    static inline const QStringList Bases{
-        QStringLiteral("https://limcore.org/updates/promo/"),
-        QStringLiteral("https://raw.githubusercontent.com/") + Repository + QStringLiteral("/main/"),
-        QStringLiteral("https://github.com/") + Repository + QStringLiteral("/raw/main/"),
-    };
+    static inline const QStringList Bases{QStringLiteral("https://limcore.org/updates/promo/")};
 
     /** [dir] keeps promo.json and the pictures. */
     explicit Promo(const QString &dir, QObject *parent = nullptr);

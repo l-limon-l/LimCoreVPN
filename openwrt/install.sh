@@ -1,6 +1,6 @@
 #!/bin/sh
 # Установщик LimCore для OpenWrt (в одном скрипте: APK / opkg / 23.05 legacy)
-# https://limcore.org/updates/openwrt/ (копия: https://github.com/l-limon-l/LimCoreWRT)
+# https://limcore.org/updates/openwrt/
 #
 # Вручную ставится только LuCI-приложение, а ядро, ByeDPI и Zapret
 # устанавливаются через собственный бэкенд приложения (core_mgmt.uc + rpcd-объект
@@ -13,10 +13,8 @@
 # Либо в два шага:
 #   wget -O /tmp/install.sh https://limcore.org/updates/openwrt/install.sh
 #   sh /tmp/install.sh
-# Если сайт недоступен — тот же скрипт с GitHub:
-#   wget -qO- https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh | sh
 #
-# При заблокированном/замедленном GitHub можно указать зеркало:
+# Ядро и аддоны скачиваются из релизов на GitHub; при заблокированном GitHub можно указать зеркало:
 #   GH_MIRROR=https://my.mirror sh install.sh
 # (зеркало также пишется в uci, чтобы делегированные загрузки тоже его использовали).
 # Внимание: `sh <(wget -O- ...)` на OpenWrt НЕ работает — в busybox ash нет
@@ -63,17 +61,13 @@ dl() {
 	return 1
 }
 
-# --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/.
-#     Сначала с сайта, затем из репозитория LimCoreWRT (та же раскладка), затем через
-#     зеркало: <зеркало>/l-limon-l/LimCoreWRT/raw/main/<файл>. repo_dl <путь> <файл>
+# --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/,
+#     только с сайта (на GitHub новых версий нет); при сбое — ещё одна попытка. repo_dl <путь> <файл>
 SITE_BASE="https://limcore.org/updates/openwrt"
-REPO_RAW="https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main"
 repo_dl() {
 	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
-	wget -qO "$2" --timeout=20 "$REPO_RAW/$1" 2>/dev/null && [ -s "$2" ] && return 0
-	if [ -n "$GH_MIRROR" ]; then
-		wget -qO "$2" --timeout=20 "${GH_MIRROR%/}/l-limon-l/LimCoreWRT/raw/main/$1" 2>/dev/null && [ -s "$2" ] && return 0
-	fi
+	sleep 3
+	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	return 1
 }
 # Поле манифеста: mf <путь jsonfilter>, например mf @.packages.apk.file
@@ -118,7 +112,7 @@ info "Версия: OpenWrt $VER  |  Архитектура: $ARCH  |  Мене�
 ok "[1/5] Устанавливаю LuCI-приложение LimCore..."
 # Версия и пакеты — из update.json в репозитории, как у Android, Windows и Linux.
 KIND=$EXT; [ "$LEGACY" = 1 ] && KIND=ipk_legacy
-repo_dl update.json /tmp/limcore-update.json || die "Не удалось скачать update.json (сайт и GitHub недоступны? попробуйте GH_MIRROR=...)."
+repo_dl update.json /tmp/limcore-update.json || die "Не удалось скачать update.json (limcore.org недоступен?)."
 APPVER=$(mf @.version)
 [ -n "$APPVER" ] || die "update.json не читается, прерываю."
 info "  версия LimCore: $APPVER"
@@ -129,7 +123,7 @@ if [ "$AUTO" = 1 ] && [ -f /usr/bin/limcore-update ]; then
 	APP_UPGRADE_ONLY=1
 	/etc/init.d/limcore running >/dev/null 2>&1 && APP_WAS_RUNNING=1
 fi
-pkg_dl "packages.$KIND" /tmp/app.$EXT || die "Не удалось скачать приложение (попробуйте GH_MIRROR=...)."
+pkg_dl "packages.$KIND" /tmp/app.$EXT || die "Не удалось скачать приложение с limcore.org."
 if [ "$PM" = apk ]; then
 	# Без проверки подписи сознательно. Раньше установщик сам клал публичный ключ в
 	# /etc/apk/keys/ и сначала пробовал с проверкой — но ключ есть только на apk-пути, на opkg его

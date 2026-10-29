@@ -59,8 +59,8 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates the app from limcore.org/updates/android/ (github.com/l-limon-l/LimCore-Android as
- * the fallback, same layout): reads its update.json,
+ * Updates the app from limcore.org/updates/android/ (github.com/l-limon-l/LimCore-Android keeps
+ * only the bridge release that moved older versions here): reads its update.json,
  * downloads the APK for this device, checks its SHA-256 and hands it to the system
  * installer (which also checks that it's signed with the same key).
  *
@@ -246,8 +246,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
      * Downloads [path] of the releases repository into [file]. With the VPN on it goes
      * through the core first: the app itself is excluded from the tunnel, and where only
      * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
-     * Each way tries the site first, then both GitHub hosts (raw.githubusercontent.com is
-     * blocked by some providers; github.com/…/raw redirects to it). Also used for the repo's other files
+     * Also used for the release folder's other files
      * ([RussianApps] list) and, with their own [bases], for other repositories ([Promo]).
      */
     suspend fun fetch(path: String, file: File, timeoutMs: Int, bases: List<String> = BASES, onBytes: (Long) -> Unit) {
@@ -335,14 +334,10 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     companion object {
         const val REPOSITORY = "l-limon-l/LimCore-Android"
-        /** Release files on the site; [REPOSITORY] keeps the same layout as the fallback. */
+        /** Release files on the site, the only place new versions go. */
         const val SITE = "https://limcore.org/updates/android/"
         private const val MANIFEST = "update.json"
-        internal val BASES = listOf(
-            SITE,
-            "https://raw.githubusercontent.com/$REPOSITORY/main/",
-            "https://github.com/$REPOSITORY/raw/main/",
-        )
+        internal val BASES = listOf(SITE)
         private const val MANIFEST_TIMEOUT_MS = 20_000
         private const val APK_TIMEOUT_MS = 5 * 60_000
         private val json = Json { ignoreUnknownKeys = true }

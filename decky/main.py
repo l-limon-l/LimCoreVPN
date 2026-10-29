@@ -20,12 +20,8 @@ import decky
 CONTROL_TIMEOUT = 5
 # A headless LimCore nobody asks about and that isn't connected quits after this long.
 IDLE_SECONDS = 120
-# The site first; LimCore-Linux on GitHub keeps the same layout as the fallback.
-RELEASE_BASES = (
-    "https://limcore.org/updates/linux/",
-    "https://raw.githubusercontent.com/l-limon-l/LimCore-Linux/main/",
-    "https://github.com/l-limon-l/LimCore-Linux/raw/main/",
-)
+# Release files are on the site only (LimCore-Linux on GitHub keeps just the bridge release).
+RELEASE_BASES = ("https://limcore.org/updates/linux/",)
 
 
 def plugin_version():

@@ -36,26 +36,16 @@ function gh_fetch(url, dest, timeout_ms) {
 	return rc;
 }
 
-/* LimCore's own release files (update.json and packages/) are on limcore.org/updates/openwrt,
- * with the LimCoreWRT repo in the same layout as the fallback, not in GitHub Releases. Through
- * the mirror a file is <mirror>/l-limon-l/LimCoreWRT/raw/main/<path>. */
+/* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
+ * only: GitHub holds just the bridge release for old routers, and an older update.json there
+ * would look like an update (the check is "differs", not "newer"). */
 const WRT_SITE = 'https://limcore.org/updates/openwrt';
-const WRT_RAW = 'https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main';
 
 function wrt_fetch(path, dest, timeout_ms) {
-	let rc = system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(WRT_SITE + '/' + path)} 2>/dev/null`, timeout_ms);
-	if (rc !== 0)
-		rc = system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(WRT_RAW + '/' + path)} 2>/dev/null`, timeout_ms);
-	if (rc !== 0) {
-		const base = gh_mirror_base();
-		if (base)
-			rc = system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(base + '/l-limon-l/LimCoreWRT/raw/main/' + path)} 2>/dev/null`, timeout_ms);
-	}
-	return rc;
+	return system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(WRT_SITE + '/' + path)} 2>/dev/null`, timeout_ms);
 }
 
-/* The version in update.json, or null. Retried once: GitHub, the fallback, is on the
- * blocked-domain list, so its request goes through the proxy and now and then misses the deadline. */
+/* The version in update.json, or null. Retried once: one missed request is not a verdict. */
 function wrt_latest_version() {
 	const dest = '/tmp/limcore-latest.json';
 	for (let attempt = 0; attempt < 2; attempt++) {

@@ -55,8 +55,7 @@ void Updater::setState(const QString &state, const QString &error)
 
 void Updater::fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done)
 {
-    // GitHub's raw files are cached for 5 minutes (the site's say no-cache): a fresh query asks past
-    // the cache, so a release
+    // A fresh query asks past any cache on the way, so a release
     // shows up as soon as it's pushed.
     QUrl url(Bases[base] + name);
     if (name == QLatin1String("update.json")) url.setQuery(QStringLiteral("t=") + QString::number(QDateTime::currentSecsSinceEpoch()));
