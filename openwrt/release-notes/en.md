@@ -1,1 +1,1 @@
-- Routing rule-sets (Spotify, AI services, Google AI, GitHub, AWS, Epic Games, AnyDesk) and the ByeDPI and Zapret2 add-ons now come from limcore.org.
+- Fixed: after a reboot or an update the router could be left without internet when one of the subscription servers did not answer. Routing rule-sets now download directly and are kept on the router, so LimCore starts even without reaching the servers.

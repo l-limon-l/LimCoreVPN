@@ -2049,23 +2049,14 @@ if (!isEmpty(main_node)) {
 		});
 		ru_rules = sort(ru_rules, (a, b) => ru_source_priority(a.source) - ru_source_priority(b.source));
 
-		/* Use direct-out for rule set downloads when the main path isn't startup-safe:
-		 * WireGuard/AmneziaWG endpoints aren't ready yet, and ByeDPI resolves hostnames
-		 * through sing-box's own DNS inbound — which isn't serving during rule-set init, so
-		 * downloading github through it deadlocks (socks5 code 4 "host unreachable") and
-		 * FATALs the whole service. Direct download lets sing-box resolve via russia-dns. */
-		const main_node_type = uci.get(uciconfig, main_node, 'type') || '';
-		let main_has_wg = (main_node_type in ['wireguard', 'amneziawg']);
-		if (!main_has_wg && main_node === 'urltest') {
-			const ut_nodes = filter(uci.get(uciconfig, ucimain, 'main_urltest_nodes') || [], (k) => uci.get_all(uciconfig, k) != null);
-			for (let n in ut_nodes) {
-				if ((uci.get(uciconfig, n, 'type') || '') in ['wireguard', 'amneziawg']) {
-					main_has_wg = true;
-					break;
-				}
-			}
-		}
-		const ruleset_detour = (main_has_wg || main_node === 'byedpi-out') ? 'direct-out' : 'main-out';
+		/* Rule-sets download directly. The core can't start until every remote rule-set is
+		 * loaded, and through the proxy that made the whole router hang on one node: the main
+		 * selector's URLTest has measured nothing yet at startup, so it takes the first node,
+		 * dead or not, and a dead one FATALed the service (and with it the internet) after a
+		 * reboot or an update. WireGuard endpoints aren't up yet then either, and ByeDPI
+		 * resolves through the core's own DNS inbound, which isn't serving yet. Once loaded,
+		 * the sets live in the cache file, which init.d keeps on flash across reboots. */
+		const ruleset_detour = 'direct-out';
 
 		for (let cfg in ru_rules) {
 
@@ -2167,7 +2158,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-spotify',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/spotify.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 				if (!has_ruleset('lc-ru-spotify-ip'))
@@ -2176,7 +2167,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-spotify-ip',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/spotify_ip.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'ai') {
@@ -2191,7 +2182,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-ai',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/ai.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 				if (!has_ruleset('lc-ru-ai-ip'))
@@ -2200,7 +2191,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-ai-ip',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/ai_ip.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'epicgames') {
@@ -2219,7 +2210,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-epicgames',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/epicgames.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'anydesk') {
@@ -2233,7 +2224,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-anydesk',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/anydesk.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'github') {
@@ -2247,7 +2238,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-github',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/github.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 				if (!has_ruleset('lc-ru-github-ip'))
@@ -2256,7 +2247,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-github-ip',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/github_ip.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'aws') {
@@ -2269,7 +2260,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-aws',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/aws.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 				if (!has_ruleset('lc-ru-aws-ip'))
@@ -2278,7 +2269,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-aws-ip',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/aws_ip.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'google_ai') {
@@ -2292,7 +2283,7 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-google_ai',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/google_ai.srs',
-						download_detour: ruleset_detour,
+						download_detour: 'direct-out',
 						update_interval: '1d'
 					});
 			} else {

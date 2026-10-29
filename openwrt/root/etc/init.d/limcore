@@ -12,6 +12,11 @@ CONF="limcore"
 PROG_SINGBOX="/usr/bin/sing-box"
 
 LC_DIR="/etc/limcore"
+# The core's cache file lives in RAM ($RUN_DIR); a copy on flash carries the downloaded rule-sets
+# over a reboot. Without it every boot had to download all remote rule-sets before the core would
+# start, through the proxy, so a proxy that was down at boot left the router without a core (and,
+# in the modes that send everything through it, without internet) until someone stepped in.
+CACHE_KEEP="$LC_DIR/cache.db"
 RUN_DIR="/var/run/limcore"
 LOG_PATH="$RUN_DIR/daemon.log"
 
@@ -91,6 +96,7 @@ start_app_updates() {
 start_service() {
 	start_app_updates
 	mkdir -p "$RUN_DIR"
+	[ -s "$RUN_DIR/cache.db" ] || { [ -s "$CACHE_KEEP" ] && cp -f "$CACHE_KEEP" "$RUN_DIR/cache.db"; }
 
 	# Self-heal a missing/empty config: /etc/config/limcore is a conffile, so a manual
 	# delete (or a wiped overlay) leaves the service with nothing and it won't regenerate.
@@ -468,6 +474,11 @@ stop_service() {
 }
 
 service_stopped() {
+	# The core has exited, so the file is complete; written to flash only when it changed.
+	if [ -s "$RUN_DIR/cache.db" ] && ! cmp -s "$RUN_DIR/cache.db" "$CACHE_KEEP"; then
+		cp -f "$RUN_DIR/cache.db" "$CACHE_KEEP.tmp" && mv -f "$CACHE_KEEP.tmp" "$CACHE_KEEP"
+	fi
+
 	config_load "$CONF"
 	local tun_name
 	config_get tun_name "infra" "tun_name" "singtun0"
