@@ -27,7 +27,6 @@ class Promo : public QObject {
     Q_PROPERTY(QVariantList cards READ cards NOTIFY changed)
 
 public:
-    static inline const QString Repository = QStringLiteral("l-limon-l/LimCore-Promo");
     static inline const QString Platform = QStringLiteral("windows");
     static inline const QStringList Bases{QStringLiteral("https://limcore.org/updates/promo/")};
 

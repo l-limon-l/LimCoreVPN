@@ -19,7 +19,7 @@ android {
         applicationId = "com.limcore.vpn"
         minSdk = 26
         targetSdk = 36
-        // Bump both for every release published to github.com/l-limon-l/LimCore-Android
+        // Bump both for every release published to limcore.org/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
         versionCode = 60
         versionName = "2.3.22"

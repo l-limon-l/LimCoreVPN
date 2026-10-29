@@ -9,11 +9,11 @@ Android-клиент для Xray-core (аналог Happ): подписки с X
 
 | Папка | Что это | Публикуется в |
 |---|---|---|
-| `app/` | Android (Kotlin, Compose) | [LimCore-Android](https://github.com/l-limon-l/LimCore-Android) |
-| `windows/` | Windows (C++, Qt 6, QML) | [LimCore-Desktop](https://github.com/l-limon-l/LimCore-Desktop) |
+| `app/` | Android (Kotlin, Compose) | limcore.org/updates/android |
+| `windows/` | Windows (C++, Qt 6, QML) | limcore.org/updates/desktop |
 | `desktop/` | прежний Windows-клиент на Compose Desktop, пока `windows/` не догонит | — |
-| `linux/`, `decky/` | Linux и Steam Deck (поверх `windows/`) | [LimCore-Linux](https://github.com/l-limon-l/LimCore-Linux) |
-| `openwrt/` | роутеры OpenWrt (LuCI, ucode, sing-box) | [LimCoreWRT](https://github.com/l-limon-l/LimCoreWRT) |
+| `linux/`, `decky/` | Linux и Steam Deck (поверх `windows/`) | limcore.org/updates/linux |
+| `openwrt/` | роутеры OpenWrt (LuCI, ucode, sing-box) | limcore.org/updates/openwrt |
 | `shared/` | общий Kotlin-код Android и `desktop/` | — |
 | `native/` | Go-ядро на Xray-core для всех клиентов, hev-socks5-tunnel | — |
 
@@ -33,16 +33,16 @@ bash scripts/build-agent.sh android
 
 Результат — один подписанный universal APK: `app/build/outputs/apk/release/app-release.apk`.
 Используются прежние ключи из приватного `signing/`. При старте сессии приложение
-не собирается и не публикуется. Публикационные репозитории Android/Desktop/Linux
-хранят один текущий снимок и полный CHANGELOG без истории старых установщиков.
+не собирается и не публикуется. Файлы выпусков лежат только на limcore.org; локальные папки снимков
+(../LimCore-Android и др.) хранят один текущий снимок и полный CHANGELOG.
 
 ## Рекламные карточки
 
 Карточки над списком серверов в Android- и Windows-версии. Обе версии читают один файл,
-`promo.json` в публичном репозитории [l-limon-l/LimCore-Promo](https://github.com/l-limon-l/LimCore-Promo)
-(ветка `main`). Шаблон репозитория лежит в [docs/promo-repo](docs/promo-repo). Обновлять
-приложения не нужно: файл скачивается при каждом запуске, кэш GitHub отдаёт новую версию
-в течение ~5 минут. Если файл недоступен, показывается последняя скачанная версия.
+`promo.json` на сайте: https://limcore.org/updates/promo/. Карточки создаются и правятся в панели
+stats.limcore.org (раздел «Промо»), формат описан в [docs/promo-repo](docs/promo-repo). Обновлять
+приложения не нужно: файл скачивается при каждом запуске. Если он недоступен, показывается последняя
+скачанная версия.
 
 ### Как выглядит карточка
 

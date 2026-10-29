@@ -66,7 +66,7 @@ description: |
   VPN client on Xray-core.
   Subscriptions with full Xray configs, TUN mode through the LimCore service, system proxy.
 vendor: LimCore
-homepage: https://github.com/l-limon-l/LimCore
+homepage: https://limcore.org
 license: Proprietary
 contents:
   - src: $stage/lib/

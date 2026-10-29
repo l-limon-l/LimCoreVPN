@@ -421,7 +421,7 @@ QString Setup::work()
     writeString(kUninstallKey, L"DisplayVersion", version());
     writeString(kUninstallKey, L"DisplayIcon", exe);
     writeString(kUninstallKey, L"Publisher", QStringLiteral("LimCore"));
-    writeString(kUninstallKey, L"URLInfoAbout", QStringLiteral("https://github.com/l-limon-l/LimCore-Desktop"));
+    writeString(kUninstallKey, L"URLInfoAbout", QStringLiteral("https://limcore.org"));
     writeString(kUninstallKey, L"InstallLocation", target);
     writeString(kUninstallKey, L"Inno Setup: App Path", target);
     writeString(kUninstallKey, L"UninstallString", uninstaller);

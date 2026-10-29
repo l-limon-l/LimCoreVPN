@@ -37,10 +37,6 @@ Page {
             }
             AboutRow { label: "HWID"; value: App.device.hwid; clickable: page.advanced; onClicked: device.open() }
             AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: page.advanced; onClicked: device.open() }
-            AboutRow {
-                readonly property string repo: Qt.platform.os === "linux" ? "github.com/l-limon-l/LimCore-Linux" : "github.com/l-limon-l/LimCore-Desktop"
-                label: "GitHub"; value: repo; link: true; clickable: true; onClicked: App.openUrl("https://" + repo)
-            }
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
     }

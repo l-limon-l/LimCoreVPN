@@ -160,7 +160,6 @@ class Promo(private val context: Context, private val updater: AppUpdater) {
     }
 
     companion object {
-        const val REPOSITORY = "l-limon-l/LimCore-Promo"
         private const val PLATFORM = "android"
         private const val REMOTE_PATH = "promo.json"
         private const val TIMEOUT_MS = 20_000

@@ -192,7 +192,7 @@ Page {
 
     SectionLabel { text: Theme.tr("О программе", "About") }
     Group {
-        NavRow { title: Theme.tr("Часто задаваемые вопросы", "FAQ"); onClicked: App.openUrl("https://github.com/l-limon-l/LimCoreVPN#readme") }
+        NavRow { title: Theme.tr("Часто задаваемые вопросы", "FAQ"); onClicked: App.openUrl(Theme.tr("https://limcore.org/docs/", "https://limcore.org/docs/en/")) }
         RowDivider {}
         NavRow { title: Theme.tr("URL-схемы", "URL schemes"); onClicked: page.navigate("urlSchemes") }
         RowDivider {}

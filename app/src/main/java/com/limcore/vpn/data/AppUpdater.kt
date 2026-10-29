@@ -59,8 +59,7 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates the app from limcore.org/updates/android/ (github.com/l-limon-l/LimCore-Android keeps
- * only the bridge release that moved older versions here): reads its update.json,
+ * Updates the app from limcore.org/updates/android/: reads its update.json,
  * downloads the APK for this device, checks its SHA-256 and hands it to the system
  * installer (which also checks that it's signed with the same key).
  *
@@ -333,7 +332,6 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     }
 
     companion object {
-        const val REPOSITORY = "l-limon-l/LimCore-Android"
         /** Release files on the site, the only place new versions go. */
         const val SITE = "https://limcore.org/updates/android/"
         private const val MANIFEST = "update.json"

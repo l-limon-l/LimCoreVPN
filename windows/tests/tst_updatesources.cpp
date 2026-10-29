@@ -1,4 +1,4 @@
-// Where the updater and the promo cards fetch from: limcore.org only (GitHub keeps the bridge release).
+// Where the updater and the promo cards fetch from: limcore.org only.
 #include "core/Promo.h"
 #include "core/Updater.h"
 
