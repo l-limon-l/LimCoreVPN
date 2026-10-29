@@ -1,1 +1,1 @@
-- Installation and updates now come from limcore.org. New install command: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. If the site is unreachable, the router falls back to GitHub or the mirror from its settings as before.
+- Routing rule-sets (Spotify, AI services, Google AI, GitHub, AWS, Epic Games, AnyDesk) and the ByeDPI and Zapret2 add-ons now come from limcore.org.

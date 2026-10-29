@@ -1,1 +1,1 @@
-- Установка и обновления теперь идут с сайта limcore.org. Новая команда установки: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. Если сайт недоступен, роутер, как раньше, берёт файлы с GitHub или с зеркала из настроек.
+- Наборы правил маршрутизации (Spotify, ИИ-сервисы, Google AI, GitHub, AWS, Epic Games, AnyDesk) и дополнения ByeDPI и Zapret2 теперь загружаются с сайта limcore.org.

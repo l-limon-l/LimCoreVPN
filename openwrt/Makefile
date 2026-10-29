@@ -14,7 +14,7 @@ LUCI_DEPENDS:= \
 	+ucode-mod-socket
 
 PKG_NAME:=luci-app-limcore
-PKG_VERSION:=2.3.15
+PKG_VERSION:=2.3.16
 PKG_RELEASE:=1
 PKG_MAINTAINER:=l_limon_l
 PKG_LICENSE:=GPL-2.0-only
