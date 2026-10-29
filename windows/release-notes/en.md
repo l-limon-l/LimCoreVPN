@@ -1,2 +1,2 @@
-- Mouse-wheel scrolling is smooth now: pages, the server list and dialogs glide instead of jumping.
-- Fixed: rows on the About screen and values in the settings flickered under the mouse pointer.
+- "Settings → FAQ" now opens the documentation on limcore.org.
+- About no longer links to GitHub: everything about LimCore is on limcore.org.
