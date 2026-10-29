@@ -879,9 +879,7 @@ return view.extend({
 			E('style', {}, css),
 			E('h2', {}, _('Overview')),
 			E('div', { 'class': 'lc-ov-sub', 'style': 'display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:1em' }, [
-				E('span', {}, [ _('Made by') + ' ', E('a', { href: 'https://github.com/l-limon-l', target: '_blank', rel: 'noopener noreferrer' }, 'l-limon-l') ]),
 				E('a', { href: 'https://limcore.org', target: '_blank', rel: 'noopener noreferrer' }, _('Project website')),
-				E('a', { href: 'https://github.com/l-limon-l/LimCore', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'),
 				E('a', { href: 'https://t.me/LimCoreVPN', target: '_blank', rel: 'noopener noreferrer' }, 'Telegram')
 			]),
 			E('div', { 'class': 'lc-ov-grid' }, [ statusCard, activeCard, modeCard ]),
