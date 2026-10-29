@@ -65,10 +65,10 @@ function hasKernelModule(kmod) {
 }
 
 const LC_DIR = '/etc/limcore';
-/* zapret2 and ByeDPI install from LimCore's own copy of their packages, never from the
- * repositories they are copied from. A rolling release named after each package holds
- * version-free file names and is titled with the version it holds. */
-const PKG_REPO = 'l-limon-l/limcore-packages';
+/* zapret2 and ByeDPI install from LimCore's own copy of their packages on limcore.org
+ * (tools/addons/mirror.py), never from the repositories they are copied from: a folder per
+ * package with version-free file names, and versions.json naming the version each one holds. */
+const ADDONS_SITE = 'https://limcore.org/updates/addons';
 const RUN_DIR = '/var/run/limcore';
 const UPDATE_BIN = '/usr/bin/limcore-update';
 const UPDATE_LOG = '/tmp/limcore-update.log';
@@ -1446,7 +1446,7 @@ const methods = {
 				return { error: 'Cannot detect architecture' };
 
 			const ext = (pkg_manager === 'apk') ? 'apk' : 'ipk';
-			const dl_url = `https://github.com/${PKG_REPO}/releases/download/byedpi/byedpi_${arch}.${ext}`;
+			const dl_url = `${ADDONS_SITE}/byedpi/byedpi_${arch}.${ext}`;
 			const tmp_path = `/tmp/byedpi_${arch}.${ext}`;
 
 			return { dl_url, tmp_path, pkg_manager };
@@ -1588,10 +1588,9 @@ const methods = {
 			if (!length(arch))
 				return { error: 'Cannot detect architecture' };
 
-			/* Asset names are version-less, so no GitHub API call is needed — the rolling
-			 * release always holds the newest build. */
+			/* File names are version-less: the folder always holds the newest build. */
 			const ext = (pkg_manager === 'apk') ? 'apk' : 'ipk';
-			const dl_url = `https://github.com/${PKG_REPO}/releases/download/zapret2/zapret2_${arch}.${ext}`;
+			const dl_url = `${ADDONS_SITE}/zapret2/zapret2_${arch}.${ext}`;
 			const tmp_path = `/tmp/zapret2_${arch}.${ext}`;
 
 			return { dl_url, tmp_path, pkg_manager };
@@ -1610,12 +1609,12 @@ const methods = {
 			let ret;
 			if (pkg_manager === 'apk') {
 				/* Signing key: if it's ALREADY present (e.g. pre-placed by a provisioning
-				 * tool, or a prior install), skip the GitHub fetch entirely. Only
+				 * tool, or a prior install), skip the fetch entirely. Only
 				 * if it's missing do a SHORT-timeout best-effort wget — the old un-timed
 				 * one hung on a throttled GitHub until the ubus call timed out (exit 249).
 				 * Then install trusted if the key is there, else --allow-untrusted. */
 				if (!access('/etc/apk/keys/zapret2-1andrevich.pub')) {
-					if (gh_fetch(`https://github.com/${PKG_REPO}/releases/download/zapret2/zapret2-1andrevich.pub`, '/tmp/zapret2-1andrevich.pub', 20000) === 0)
+					if (gh_fetch(`${ADDONS_SITE}/zapret2/zapret2-1andrevich.pub`, '/tmp/zapret2-1andrevich.pub', 20000) === 0)
 						system('[ -s /tmp/zapret2-1andrevich.pub ] && cp /tmp/zapret2-1andrevich.pub /etc/apk/keys/ 2>/dev/null; rm -f /tmp/zapret2-1andrevich.pub');
 				}
 				if (access('/etc/apk/keys/zapret2-1andrevich.pub'))
@@ -2427,19 +2426,18 @@ ${workers}
 				return null;
 			};
 
-			/* Packages installed from PKG_REPO: its rolling release for the package is
-			 * titled with the version it holds, which is what an install would get. */
+			/* Packages installed from ADDONS_SITE: versions.json names the version each folder
+			 * holds, which is what an install would get. Read once for both packages. */
+			let addon_versions;
 			const copy_tag = (pkg) => {
-				for (let attempt = 0; attempt < 2; attempt++) {
-					const fd = popen(`wget -qO- --timeout=12 https://api.github.com/repos/${PKG_REPO}/releases/tags/${pkg} 2>/dev/null`);
+				for (let attempt = 0; addon_versions == null && attempt < 2; attempt++) {
+					const fd = popen(`wget -qO- --timeout=12 ${ADDONS_SITE}/versions.json 2>/dev/null`);
 					if (!fd) continue;
 					const raw = trim(fd.read('all')); fd.close();
-					if (!length(raw)) continue;
-					let d;
-					try { d = json(raw); } catch(e) { continue; }
-					if (d?.name) return replace(d.name, /^v/, '');
+					try { addon_versions = json(raw); } catch(e) { addon_versions = null; }
 				}
-				return null;
+				const v = (type(addon_versions) == "object") ? addon_versions[pkg] : null;
+				return v ? replace(v, /^v/, '') : null;
 			};
 
 			/* No regex here on purpose: ucode's regexp() does not honour the \S

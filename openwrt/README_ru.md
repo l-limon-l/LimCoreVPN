@@ -29,7 +29,7 @@ wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 If limcore.org is unreachable, the same installer from GitHub:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh | sh
+wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 ```
 
 ### 💬 Contact
@@ -62,7 +62,7 @@ wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 Если limcore.org недоступен — тот же установщик с GitHub:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/l-limon-l/LimCoreWRT/main/install.sh | sh
+wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 ```
 
 ### 💬 Связь

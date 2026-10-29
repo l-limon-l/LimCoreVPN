@@ -193,7 +193,7 @@ function buildByeDPICard(byedpi, isMainNode) {
 			msgEl
 		]),
 		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
-			_('Local SOCKS5 proxy for DPI bypass by <a href="https://github.com/hufrea/byedpi" target="_blank">hufrea</a>.<br>Installed from <a href="https://github.com/l-limon-l/limcore-packages" target="_blank">l-limon-l/limcore-packages</a>.'))
+			_('Local SOCKS5 proxy for DPI bypass by <a href="https://github.com/hufrea/byedpi" target="_blank">hufrea</a>.<br>Installed from limcore.org.'))
 	]);
 }
 
@@ -305,7 +305,7 @@ function buildZapretCard(zapret) {
 			msgEl
 		]),
 		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
-			_('Packet-level DPI bypass (NFQUEUE) by <a href="https://github.com/bol-van/zapret2" target="_blank">bol-van</a> (nfqws2).<br>Installed from <a href="https://github.com/l-limon-l/limcore-packages" target="_blank">l-limon-l/limcore-packages</a>.'))
+			_('Packet-level DPI bypass (NFQUEUE) by <a href="https://github.com/bol-van/zapret2" target="_blank">bol-van</a> (nfqws2).<br>Installed from limcore.org.'))
 	]);
 }
 
@@ -4111,7 +4111,7 @@ const NodesView = view.extend({
 				return E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('Strategy preset')),
 					E('div', { 'class': 'cbi-value-field' }, [ sel,
-						E('div', { 'class': 'cbi-value-description' }, _('Fills in the strategy below. Use the test to find one that works with your ISP.<br>Based on <a href="https://github.com/bol-van/zapret2" target="_blank">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href="https://github.com/flowseal/zapret-discord-youtube" target="_blank">flowseal/zapret-discord-youtube</a> (MIT). Installed from <a href="https://github.com/l-limon-l/limcore-packages" target="_blank">l-limon-l/limcore-packages</a>.')) ])
+						E('div', { 'class': 'cbi-value-description' }, _('Fills in the strategy below. Use the test to find one that works with your ISP.<br>Based on <a href="https://github.com/bol-van/zapret2" target="_blank">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href="https://github.com/flowseal/zapret-discord-youtube" target="_blank">flowseal/zapret-discord-youtube</a> (MIT). Installed from limcore.org.')) ])
 				]);
 			};
 			o.write = function() {};

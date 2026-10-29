@@ -2160,13 +2160,13 @@ if (!isEmpty(main_node)) {
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'spotify') {
-				/* itdoginfo ships no spotify.srs, so this pair comes from our own repo. */
+				/* itdoginfo ships no spotify.srs, so this pair is our own (tools/routing, served from limcore.org). */
 				if (!has_ruleset('lc-ru-spotify'))
 					push(config.route.rule_set, {
 						type: 'remote',
 						tag: 'lc-ru-spotify',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/spotify.srs',
+						url: 'https://limcore.org/updates/routing/spotify.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2175,14 +2175,14 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-spotify-ip',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/spotify_ip.srs',
+						url: 'https://limcore.org/updates/routing/spotify_ip.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
 			} else if (cfg.source === 'ai') {
 				/* Google's AI stack is itdoginfo's google_ai.srs; this pair is the rest of it
 				 * — ChatGPT and Claude. Re-filter carries no Anthropic domain at all, so
-				 * both sets come from our own repo. The IP half is Anthropic's own space,
+				 * both sets are our own (tools/routing). The IP half is Anthropic's own space,
 				 * which puts api.anthropic.com (Claude Code) through the proxy even when the
 				 * client skips DNS. */
 				if (!has_ruleset('lc-ru-ai'))
@@ -2190,7 +2190,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-ai',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/ai.srs',
+						url: 'https://limcore.org/updates/routing/ai.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2199,7 +2199,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-ai-ip',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/ai_ip.srs',
+						url: 'https://limcore.org/updates/routing/ai_ip.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2218,7 +2218,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-epicgames',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/epicgames.srs',
+						url: 'https://limcore.org/updates/routing/epicgames.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2232,7 +2232,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-anydesk',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/anydesk.srs',
+						url: 'https://limcore.org/updates/routing/anydesk.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2246,7 +2246,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-github',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/github.srs',
+						url: 'https://limcore.org/updates/routing/github.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2255,7 +2255,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-github-ip',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/github_ip.srs',
+						url: 'https://limcore.org/updates/routing/github_ip.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2268,7 +2268,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-aws',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/aws.srs',
+						url: 'https://limcore.org/updates/routing/aws.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2277,7 +2277,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-aws-ip',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/aws_ip.srs',
+						url: 'https://limcore.org/updates/routing/aws_ip.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});
@@ -2291,7 +2291,7 @@ if (!isEmpty(main_node)) {
 						type: 'remote',
 						tag: 'lc-ru-google_ai',
 						format: 'binary',
-						url: 'https://github.com/l-limon-l/routing/releases/latest/download/google_ai.srs',
+						url: 'https://limcore.org/updates/routing/google_ai.srs',
 						download_detour: ruleset_detour,
 						update_interval: '1d'
 					});

@@ -4334,8 +4334,8 @@ msgstr "Рекомендуемые"
 msgid "Full-test pool"
 msgstr "Полный набор для проверки"
 
-msgid "Fills the strategy below. Use the tester to find one that works on your ISP. Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Заполняет поле стратегии ниже. Используйте тест, чтобы найти рабочую для вашего провайдера. На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Fills the strategy below. Use the tester to find one that works on your ISP. Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from limcore.org."
+msgstr "Заполняет поле стратегии ниже. Используйте тест, чтобы найти рабочую для вашего провайдера. На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из limcore.org."
 
 msgid "Desync strategy"
 msgstr "Стратегия рассинхронизации (desync)"
@@ -4839,12 +4839,12 @@ msgid "Own lists"
 msgstr "Свои списки"
 
 #: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Local SOCKS5 DPI bypass proxy by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Local SOCKS5 DPI bypass proxy by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Installed from limcore.org."
+msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Устанавливается из limcore.org."
 
 #: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Packet-level (NFQUEUE) DPI bypass by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Packet-level (NFQUEUE) DPI bypass by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Installed from limcore.org."
+msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Устанавливается из limcore.org."
 
 #: htdocs/luci-static/resources/limcore/nodes.js
 msgid "Enables real HTTP-based ByeDPI strategy testing. Required for \"Test all strategies\" below."
@@ -5064,11 +5064,11 @@ msgstr "«Лучший узел» меряет эти узлы и держит �
 msgid "Used to check for ByeDPI and Zapret updates. Without a token GitHub allows 60 requests an hour.<br>Create one at github.com → Settings → Developer settings → Personal access tokens, with no scopes."
 msgstr "Нужен для проверки обновлений ByeDPI и Zapret. Без токена GitHub даёт 60 запросов в час.<br>Создать: github.com → Settings → Developer settings → Personal access tokens, права не нужны."
 
-msgid "Local SOCKS5 proxy for DPI bypass by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Local SOCKS5 proxy for DPI bypass by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Installed from limcore.org."
+msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Устанавливается из limcore.org."
 
-msgid "Packet-level DPI bypass (NFQUEUE) by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Packet-level DPI bypass (NFQUEUE) by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Installed from limcore.org."
+msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Устанавливается из limcore.org."
 
 msgid "Measures the nodes on this tab one by one against the same Ookla Speedtest server, each through a temporary core, so the figures compare with each other.<br>About half a minute per node: two transfers over one line would measure each other. Results fill in as each node finishes.<br>Pressing it on another tab meanwhile queues those nodes. The running connection is not touched."
 msgstr "Меряет узлы этой вкладки по очереди на одном сервере Ookla Speedtest, каждый через своё временное ядро, поэтому цифры сравнимы между собой.<br>Около полуминуты на узел: две передачи по одному каналу мешают друг другу. Результаты появляются по мере готовности.<br>Нажатие на другой вкладке ставит её узлы в очередь. Текущее подключение не трогается."
@@ -5100,8 +5100,8 @@ msgstr "Блокирует весь исходящий UDP на порт 443, ч
 msgid "An alternative to ByeDPI: another free way to unblock throttled or blocked sites (YouTube, Discord…) without a VPN subscription.<br>Unlike ByeDPI it also handles QUIC.<br>A working strategy depends on the ISP and has to be picked. Installed by itself the first time it is turned on."
 msgstr "Альтернатива ByeDPI: ещё один бесплатный способ открыть замедлённые или заблокированные сайты (YouTube, Discord…) без VPN-подписки.<br>В отличие от ByeDPI, умеет работать с QUIC.<br>Рабочая стратегия зависит от провайдера, её нужно подобрать. Устанавливается сам при первом включении."
 
-msgid "Fills in the strategy below. Use the test to find one that works with your ISP.<br>Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
-msgstr "Заполняет стратегию ниже. Подберите рабочую для вашего провайдера с помощью теста.<br>На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из <a href=\"https://github.com/l-limon-l/limcore-packages\" target=\"_blank\">l-limon-l/limcore-packages</a>."
+msgid "Fills in the strategy below. Use the test to find one that works with your ISP.<br>Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from limcore.org."
+msgstr "Заполняет стратегию ниже. Подберите рабочую для вашего провайдера с помощью теста.<br>На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из limcore.org."
 
 msgid "nfqws2 options for every flow sent to Zapret. Pick a preset above or edit freely.<br>No host lists: the routing rules already decide what comes here.<br>The <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> arguments are added automatically."
 msgstr "Опции nfqws2 для каждого потока, направленного в Zapret. Выберите предустановку выше или правьте вручную.<br>Хост-листы не нужны: что сюда попадает, уже решают правила маршрутизации.<br>Аргументы <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> добавляются автоматически."
