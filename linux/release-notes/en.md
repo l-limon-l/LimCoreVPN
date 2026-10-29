@@ -1,2 +1,2 @@
-- App and Decky plugin updates now come from limcore.org. If the site is unreachable, they fall back to GitHub as before.
-- Proxy latency checks now use https://limcore.org/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.
+- Mouse-wheel scrolling is smooth now: pages, the server list and dialogs glide instead of jumping.
+- Fixed: rows on the About screen and values in the settings flickered under the mouse pointer.

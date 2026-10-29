@@ -1,1 +1,2 @@
-- App updates now come from limcore.org. If the site is unreachable, the app falls back to GitHub as before.
+- Mouse-wheel scrolling is smooth now: pages, the server list and dialogs glide instead of jumping.
+- Fixed: rows on the About screen and values in the settings flickered under the mouse pointer.
