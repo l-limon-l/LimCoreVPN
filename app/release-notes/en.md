@@ -1,1 +1,2 @@
-- App updates, promo cards and the Russian apps list now come from limcore.org. If the site is unreachable, the app falls back to GitHub as before.
+- Fixed: in landscape the background behind the server list and the connection panel stood out as a sharp-cornered box.
+- The landscape side rail is laid out evenly: Add at the top, the sections in the middle, About at the bottom.

@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -70,29 +73,44 @@ private fun NavigationRail(
     onAdd: (AppAddAction) -> Unit,
     modifier: Modifier,
 ) {
+    // Add at the top, About at the bottom, the sections centred between them; a rail too short for
+    // that scrolls instead.
     Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp).focusGroup(),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            AppAddMenu(onAdd)
-            AppSection.entries.forEach { section ->
-                val active = section == current
-                val (icon, label) = when (section) {
-                    AppSection.SERVERS -> LucideIcons.Globe to R.string.my_servers
-                    AppSection.SETTINGS -> LucideIcons.Settings to R.string.settings
-                    AppSection.STATISTICS -> LucideIcons.Activity to R.string.statistics
-                    AppSection.LOGS -> LucideIcons.SquareTerminal to R.string.logs
-                    AppSection.ABOUT -> LucideIcons.Info to R.string.about
-                }
-                Surface(
-                    onClick = { onSelect(section) },
-                    modifier = Modifier.size(48.dp).padding(2.dp).semantics { selected = active },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Box(contentAlignment = Alignment.Center) { Icon(icon, stringResource(label)) }
-                }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Six 48 dp buttons, the padding and the two least gaps.
+            val fits = maxHeight >= 48.dp * 6 + 16.dp + 16.dp
+            Column(
+                (if (fits) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+                    .padding(vertical = 8.dp).focusGroup(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AppAddMenu(onAdd)
+                Spacer(if (fits) Modifier.weight(1f) else Modifier.height(8.dp))
+                AppSection.entries.filter { it != AppSection.ABOUT }.forEach { RailItem(it, current, onSelect) }
+                Spacer(if (fits) Modifier.weight(1f) else Modifier.height(8.dp))
+                RailItem(AppSection.ABOUT, current, onSelect)
             }
         }
+    }
+}
+
+@Composable
+private fun RailItem(section: AppSection, current: AppSection, onSelect: (AppSection) -> Unit) {
+    val active = section == current
+    val (icon, label) = when (section) {
+        AppSection.SERVERS -> LucideIcons.Globe to R.string.my_servers
+        AppSection.SETTINGS -> LucideIcons.Settings to R.string.settings
+        AppSection.STATISTICS -> LucideIcons.Activity to R.string.statistics
+        AppSection.LOGS -> LucideIcons.SquareTerminal to R.string.logs
+        AppSection.ABOUT -> LucideIcons.Info to R.string.about
+    }
+    Surface(
+        onClick = { onSelect(section) },
+        modifier = Modifier.size(48.dp).padding(2.dp).semantics { selected = active },
+        shape = RoundedCornerShape(14.dp),
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, stringResource(label)) }
     }
 }
