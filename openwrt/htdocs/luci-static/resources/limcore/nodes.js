@@ -3411,8 +3411,8 @@ const NodesView = view.extend({
 
 		o = ss.option(form.Value, 'ping_url', _('Test URL (through the node)'),
 			_('The one Happ uses. Change it only if you need another; it should answer quickly and with no body.'));
-		o.placeholder = 'https://limcore.org/ping/';
-		o.default = 'https://limcore.org/ping/';
+		o.placeholder = 'https://www.gstatic.com/generate_204';
+		o.default = 'https://www.gstatic.com/generate_204';
 		o.rmempty = false;
 		o.retain = true;
 		/* Wide enough to read the whole address. The theme's field column is what holds it to

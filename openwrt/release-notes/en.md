@@ -1,2 +1,1 @@
-- Fixed: the "Updates" card on the overview showed the core, Zapret and ByeDPI as they were before an install or removal for up to 15 minutes.
-- Installer: answers are typed on their own line, letters no longer overwrite the question.
+- Fixed: ping through the node and automatic node choice treated working servers that go out to the internet from Russia (such as servers for whitelists) as down. The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in "Nodes → Ping → Test URL (through the node)".

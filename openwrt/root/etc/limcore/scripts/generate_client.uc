@@ -109,7 +109,7 @@ const ntp_server = uci.get(uciconfig, uciinfra, 'ntp_server') || 'time.apple.com
  * setting is picked for. Anyone who wants hysteresis can still ask for it in the field;
  * this is only what happens when nobody said. */
 const URLTEST_TOLERANCE = 1;
-const PROBE_URL = uci.get(uciconfig, ucimain, 'ping_url') || 'https://limcore.org/ping/';
+const PROBE_URL = uci.get(uciconfig, ucimain, 'ping_url') || 'https://www.gstatic.com/generate_204';
 
 const ipv6_support = uci.get(uciconfig, ucimain, 'ipv6_support') || '0';
 const byedpi_enabled = uci.get(uciconfig, ucimain, 'byedpi_enabled');

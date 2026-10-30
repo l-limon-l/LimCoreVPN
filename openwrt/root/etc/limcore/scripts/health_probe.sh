@@ -31,7 +31,7 @@ while true; do
 	probe_node() {
 		local api="http://127.0.0.1:9090/proxies/main-out/delay?timeout=5000&url=" r s
 		s=$(date +%s)
-		r=$(wget -qO- --timeout=8 "${api}https%3A%2F%2Flimcore.org%2Fping%2F" 2>/dev/null)
+		r=$(wget -qO- --timeout=8 "${api}http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204" 2>/dev/null)
 		[ -z "$r" ] && [ $(($(date +%s) - s)) -lt 3 ] &&
 			r=$(wget -qO- --timeout=8 "${api}https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204" 2>/dev/null)
 		echo "$r" | sed -n 's/.*"delay":\([0-9]*\).*/\1/p'

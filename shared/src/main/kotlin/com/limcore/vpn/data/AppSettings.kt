@@ -486,7 +486,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     companion object {
         const val DEFAULT_BYEDPI_ARGS = "--disorder 1 --auto=torst --tlsrec 1+s"
-        const val DEFAULT_PING_URL = "https://limcore.org/ping/"
+        const val DEFAULT_PING_URL = "https://www.gstatic.com/generate_204"
         val LOG_LEVELS = listOf("none", "error", "warning", "info", "debug")
     }
 }

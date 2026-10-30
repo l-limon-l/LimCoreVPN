@@ -135,6 +135,7 @@ QVariantMap defaults()
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
         {QStringLiteral("ping_timeout"), 7},
         {QStringLiteral("ping_fast_v1"), false},
+        {QStringLiteral("ping_url_v1"), false},
         {QStringLiteral("ping_on_open"), false},
         // Subscriptions
         {QStringLiteral("sub_auto_update"), true},
@@ -212,6 +213,12 @@ Settings::Settings(const QString &file, QObject *parent)
         if (value(QStringLiteral("ping_timeout")).toInt() == 10) insert(QStringLiteral("ping_timeout"), 7);
         if (value(QStringLiteral("ping_mode")).toString() == QLatin1String("DOUBLE")) insert(QStringLiteral("ping_mode"), QStringLiteral("SINGLE"));
         insert(QStringLiteral("ping_fast_v1"), true);
+        if (!stored.isEmpty()) save();
+    }
+    // The saved default probe moves back to Happ's: servers that leave in Russia couldn't reach limcore.org/ping/.
+    if (!value(QStringLiteral("ping_url_v1")).toBool()) {
+        if (value(QStringLiteral("ping_url")).toString() == QLatin1String("https://limcore.org/ping/")) insert(QStringLiteral("ping_url"), DefaultPingUrl);
+        insert(QStringLiteral("ping_url_v1"), true);
         if (!stored.isEmpty()) save();
     }
 }

@@ -29,7 +29,7 @@ NAME="limcore"
 RUN_DIR="/var/run/$NAME"
 LOG="$RUN_DIR/daemon.log"
 API="http://127.0.0.1:9090"
-TEST_URL="https%3A%2F%2Flimcore.org%2Fping%2F"
+TEST_URL="http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204"
 # Asked when a node refused TEST_URL rather than timed out: some servers block a handful of
 # hosts, gstatic among them, and work for everything else.
 FALLBACK_URL="https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204"

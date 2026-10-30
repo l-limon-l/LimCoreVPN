@@ -1011,7 +1011,7 @@ const SettingsView = view.extend({
 
 		so = ss.option(form.Value, 'urltest_url', _('Test URL'),
 			_('The URL to test.'));
-		so.placeholder = 'https://limcore.org/ping/';
+		so.placeholder = 'https://www.gstatic.com/generate_204';
 		so.validate = function(section_id, value) {
 			if (section_id && value) {
 				try {

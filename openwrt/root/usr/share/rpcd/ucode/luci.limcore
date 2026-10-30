@@ -108,7 +108,7 @@ const ST_MAX_RUN = 1800;
  *
  * URLTest still re-selects on the API's own figures, so the pool test keeps asking the API
  * as well — this is what is shown, not what the core decides on. */
-const WARM_URL   = 'https://limcore.org/ping/';
+const WARM_URL   = 'https://www.gstatic.com/generate_204';
 /* Asked when a node refused the check URL rather than failed to answer it. Some servers
  * work for nearly everything yet block a handful of hosts, gstatic.com among them: a
  * Sworkle server opened Google, YouTube and GitHub through it, closed every request to
@@ -120,7 +120,7 @@ const FALLBACK_URL = 'https://cp.cloudflare.com/generate_204';
  * the API again at the fallback, leaving the answer in $R. uclient-fetch prints nothing for
  * the API's 503 (refused) and 504 (timeout) alike, so they are told apart by time: a refusal
  * comes back in a fraction of a second, a timeout only after the API's own 8 s. */
-const API_URL      = 'https%3A%2F%2Flimcore.org%2Fping%2F';
+const API_URL      = 'http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204';
 const API_FALLBACK = 'https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204';
 /* Delay checks running at once (nodes_probe_start). The pages wait longer for bigger sweeps. */
 const PROBE_PARALLEL = 12;
@@ -153,7 +153,7 @@ const WARM_CACHE = '/tmp/limcore-warm-main';
  *              double    every request opens a connection of its own, handshake included
  *              keepalive the requests share one connection: the first pays for the
  *                        handshake, the second times the node's answer alone
- *   ping_url   what the requests through the node ask for, LimCore's endpoint by default
+ *   ping_url   what the requests through the node ask for, Happ's URL by default
  *
  * Two requests (or connects, or echoes), and the better of the two is shown - Happ's rule.
  *
@@ -1936,7 +1936,7 @@ const methods = {
 
 			/* Warm, through the probe core's SOCKS port (see warm_cmd). Without curl the
 			 * Clash API is still asked, as before. */
-			const url = 'https%3A%2F%2Flimcore.org%2Fping%2F';
+			const url = 'http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204';
 			/* One worker per node. A TCP or ICMP ping goes straight to the node and needs
 			 * neither curl nor the probe core; the rest are measured through the core. */
 			const pc = ping_conf();
@@ -2112,7 +2112,7 @@ ${workers}
 			if (!length(members))
 				return { result: false, error: 'no usable group members' };
 
-			const url = 'https%3A%2F%2Flimcore.org%2Fping%2F';
+			const url = 'http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204';
 
 			/* One short line per worker, written straight down the pipe: each is a single
 			 * echo well under PIPE_BUF, so concurrent writes cannot interleave.

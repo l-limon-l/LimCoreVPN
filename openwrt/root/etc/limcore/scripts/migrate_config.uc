@@ -270,5 +270,9 @@ if (uci.get(uciconfig, ucimain, 'russia_dns_server') in
     [ '83.220.169.155', '212.109.195.93', 'https://xbox-dns.ru/dns-query' ])
 	uci.set(uciconfig, ucimain, 'russia_dns_server', 'https://dns.comss.one/dns-query');
 
+/* The test URL is Happ's again: servers that leave in Russia couldn't reach limcore.org/ping/. */
+if (uci.get(uciconfig, ucimain, 'ping_url') === 'https://limcore.org/ping/')
+	uci.set(uciconfig, ucimain, 'ping_url', 'https://www.gstatic.com/generate_204');
+
 if (!isEmpty(uci.changes(uciconfig)))
 	uci.commit(uciconfig);
