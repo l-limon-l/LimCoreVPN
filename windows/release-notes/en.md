@@ -1,2 +1,2 @@
-- "Settings → FAQ" now opens the documentation on limcore.org.
-- About no longer links to GitHub: everything about LimCore is on limcore.org.
+- Fixed: "Settings → Advanced settings → Use DNS from JSON" now works: in TUN mode the tunnel uses the first DNS server from the JSON config's DNS section instead of the DNS from the settings. A config without such a server keeps the DNS from the settings. Turn the switch off to go back.
+- For providers: the header `dns-from-json-enable: 1` turns this setting on for the subscription's users, `0` turns it off.

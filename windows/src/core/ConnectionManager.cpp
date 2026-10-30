@@ -457,7 +457,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
             const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
             AppLog::i(QStringLiteral("adapter %1, DNS %2, MTU %3, %4, excluded routes: %5")
                           .arg(DesktopConfig::TunName,
-                               m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer() : QStringLiteral("off"))
+                               m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer(m_repository.selectedProfile()) : QStringLiteral("off"))
                           .arg(mtu > 0 ? mtu : XrayConfigBuilder::TunMtu)
                           .arg(m_settings.text(QStringLiteral("ip_mode")))
                           .arg(routes),
@@ -495,13 +495,16 @@ void ConnectionManager::shutdown()
     m_systemProxySet = false;
 }
 
-QString ConnectionManager::tunDnsServer() const
+QString ConnectionManager::tunDnsServer(const Profile *profile) const
 {
     if (m_settings.flag(QStringLiteral("dns_through_vpn"))) return QStringLiteral("1.1.1.1");
     // The routing profile's remote DNS (a JSON subscription's Tunnel DNS; asked through the tunnel
-    // like everything else), else the VPN DNS, else 1.1.1.1.
-    if (const auto routing = m_options.routingFor(m_repository.selectedProfile()); routing && isIpv4(routing->entry.profile.remoteDnsIp))
+    // like everything else), else with "Use DNS from JSON" the config's own DNS server, else the
+    // VPN DNS, else 1.1.1.1.
+    if (const auto routing = m_options.routingFor(profile); routing && isIpv4(routing->entry.profile.remoteDnsIp))
         return routing->entry.profile.remoteDnsIp.trimmed();
+    if (profile && m_settings.flag(QStringLiteral("dns_from_json")))
+        if (const QString jsonDns = XrayConfigBuilder::jsonDnsServer(profile->xrayJson); !jsonDns.isEmpty()) return jsonDns;
     const QString vpnDns = m_settings.text(QStringLiteral("vpn_dns"));
     return isIpv4(vpnDns) ? vpnDns.trimmed() : QStringLiteral("1.1.1.1");
 }
@@ -539,7 +542,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         tun.provider = provider == QLatin1String("SINGBOX") ? QStringLiteral("singbox") : QStringLiteral("tun2proxy");
         tun.stack = m_settings.text(QStringLiteral("desktop_tun_stack")).toLower();
         tun.mtu = mtu > 0 ? mtu : XrayConfigBuilder::TunMtu;
-        tun.dns = tunDnsServer();
+        tun.dns = tunDnsServer(&profile);
         tun.excludedRoutes = m_settings.text(QStringLiteral("excluded_routes"));
         // Behind a TUN of its own Xray sees one SOCKS client, not the apps: sing-box picks them by process.
         tun.perAppMode = m_settings.text(QStringLiteral("per_app_mode"));
@@ -550,7 +553,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     } else if (mode.usesTun()) {
         const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
         config = DesktopConfig::withWindowsTun(config, mtu > 0 ? mtu : XrayConfigBuilder::TunMtu,
-                                               (m_settings.flag(QStringLiteral("desktop_tun_dns")) || m_settings.flag(QStringLiteral("dns_through_vpn"))) ? tunDnsServer() : QString(),
+                                               (m_settings.flag(QStringLiteral("desktop_tun_dns")) || m_settings.flag(QStringLiteral("dns_through_vpn"))) ? tunDnsServer(&profile) : QString(),
                                                m_settings.text(QStringLiteral("excluded_routes")), ipMode == QLatin1String("IPV4"));
     }
 #ifdef Q_OS_LINUX

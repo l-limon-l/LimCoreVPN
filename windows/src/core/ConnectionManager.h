@@ -146,7 +146,8 @@ private:
     void startResolved(const QString &config, const Profile &profile, TunnelMode mode, std::function<void()> finished);
     void setStatus(State state, const QString &name = {}, std::optional<TunnelMode> mode = std::nullopt, qint64 since = 0, const QString &error = {});
     void restoreSystemProxy();
-    QString tunDnsServer() const;
+    /** The DNS server the TUN announces for [profile]. */
+    QString tunDnsServer(const Profile *profile) const;
     void startStats(const QString &config);
     void stopStats();
     void pollStats();

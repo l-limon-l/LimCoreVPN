@@ -237,6 +237,28 @@ private slots:
         QVERIFY(!obj(tun[QStringLiteral("settings")]).contains(QStringLiteral("dns")));
     }
 
+    void tunAnnouncesTheJsonConfigsDnsWhenAsked()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{TunnelMode::Tun}.name());
+        Profile profile;
+        profile.id = QStringLiteral("p1");
+        profile.name = QStringLiteral("Finland");
+        profile.xrayJson = QStringLiteral(
+            R"({"dns":{"servers":["localhost","8.8.8.8"]},"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}]})");
+        auto dns = [&] {
+            const auto config = parse(setup.manager->buildConfig(profile, TunnelMode{TunnelMode::Tun}));
+            return strings(obj(single(inbounds(config), QStringLiteral("protocol"), QStringLiteral("tun"))[QStringLiteral("settings")])[QStringLiteral("dns")]);
+        };
+        QCOMPARE(dns(), QStringList{QStringLiteral("1.1.1.1")});
+        setup.settings->set(QStringLiteral("dns_from_json"), true);
+        QCOMPARE(dns(), QStringList{QStringLiteral("8.8.8.8")});
+        // A config without an IPv4 DNS server keeps the VPN DNS.
+        profile.xrayJson = QStringLiteral(R"({"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}]})");
+        setup.settings->set(QStringLiteral("vpn_dns"), QStringLiteral("9.9.9.9"));
+        QCOMPARE(dns(), QStringList{QStringLiteral("9.9.9.9")});
+    }
+
     void dnsThroughVpnFromVersion269IsTurnedOffOnce()
     {
         QTemporaryDir dir;
