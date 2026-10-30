@@ -38,7 +38,7 @@ private:
     ConnectionOptions &m_options;
     CoreClient &m_core;
     /** Temporary cores are heavy; a handful at a time is plenty. */
-    static constexpr int Parallel = 8;
+    static constexpr int Parallel = 10;
     int m_active = 0;
     std::deque<Job> m_queue;
 };

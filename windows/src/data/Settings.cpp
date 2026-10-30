@@ -124,7 +124,7 @@ QVariantMap defaults()
         {QStringLiteral("allow_lan"), false},
         // Ping
         {QStringLiteral("ping_type"), QStringLiteral("PROXY_GET")},
-        {QStringLiteral("ping_mode"), QStringLiteral("DOUBLE")},
+        {QStringLiteral("ping_mode"), QStringLiteral("SINGLE")},
         // Before ping_result_user: one value shared by the user and providers; read once below.
         {QStringLiteral("ping_result"), QStringLiteral("TIME")},
         // PROVIDER: each subscription's ping-result header, else time; TIME/ICON: the user's own.
@@ -133,7 +133,7 @@ QVariantMap defaults()
         {QStringLiteral("ping_color_user"), QStringLiteral("PROVIDER")},
         {QStringLiteral("ping_result_user_v1"), false},
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
-        {QStringLiteral("ping_timeout"), 10},
+        {QStringLiteral("ping_timeout"), 7},
         {QStringLiteral("ping_on_open"), false},
         // Subscriptions
         {QStringLiteral("sub_auto_update"), true},

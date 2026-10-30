@@ -33,7 +33,7 @@ object Pinger {
      * Tests block in native code, so they run on their own small pool: they must never
      * occupy Dispatchers.IO, which subscription downloads and connecting also need.
      */
-    private const val PARALLELISM = 4
+    private const val PARALLELISM = 10
     private val executor = Executors.newFixedThreadPool(PARALLELISM + 1) { Thread(it, "delay-test").apply { isDaemon = true } }
     private val dispatcher = executor.asCoroutineDispatcher()
 

@@ -273,7 +273,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     )
 
     val pingType = enumPref("ping_type", PingType.PROXY_GET)
-    val pingMode = enumPref("ping_mode", PingMode.DOUBLE)
+    val pingMode = enumPref("ping_mode", PingMode.SINGLE)
     /** Before [pingResultChoice]: one value shared by the user and providers. Read once, by [migratePingResult]. */
     private val pingResult = enumPref("ping_result", PingResult.TIME)
     val pingResultChoice = enumPref("ping_result_user", PingResultChoice.PROVIDER)
@@ -294,7 +294,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     }
     val collapseReset = boolPref("collapse_reset_v1", false)
     val pingUrl = stringPref("ping_url", DEFAULT_PING_URL)
-    val pingTimeoutSeconds = intPref("ping_timeout", 10)
+    val pingTimeoutSeconds = intPref("ping_timeout", 7)
 
     val ipMode = enumPref("ip_mode", IpMode.IPV4)
 
