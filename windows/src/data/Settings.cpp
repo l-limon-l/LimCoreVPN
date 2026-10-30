@@ -134,6 +134,7 @@ QVariantMap defaults()
         {QStringLiteral("ping_result_user_v1"), false},
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
         {QStringLiteral("ping_timeout"), 7},
+        {QStringLiteral("ping_fast_v1"), false},
         {QStringLiteral("ping_on_open"), false},
         // Subscriptions
         {QStringLiteral("sub_auto_update"), true},
@@ -204,6 +205,13 @@ Settings::Settings(const QString &file, QObject *parent)
     if (!value(QStringLiteral("dns_through_vpn_off_v1")).toBool()) {
         insert(QStringLiteral("dns_through_vpn"), false);
         insert(QStringLiteral("dns_through_vpn_off_v1"), true);
+        if (!stored.isEmpty()) save();
+    }
+    // Every save wrote the old ping defaults (10 s, double) into the file, so they moved to the new ones once.
+    if (!value(QStringLiteral("ping_fast_v1")).toBool()) {
+        if (value(QStringLiteral("ping_timeout")).toInt() == 10) insert(QStringLiteral("ping_timeout"), 7);
+        if (value(QStringLiteral("ping_mode")).toString() == QLatin1String("DOUBLE")) insert(QStringLiteral("ping_mode"), QStringLiteral("SINGLE"));
+        insert(QStringLiteral("ping_fast_v1"), true);
         if (!stored.isEmpty()) save();
     }
 }
