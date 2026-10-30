@@ -1,2 +1,1 @@
-- Fixed: in landscape the background behind the server list and the connection panel stood out as a sharp-cornered box.
-- The landscape side rail is laid out evenly: Add at the top, the sections in the middle, About at the bottom.
+- Pinging all servers is several times faster: 10 servers are checked at once instead of 4. New installs default to one request per server and a 7-second timeout; if you changed these settings, they stay as they were. Change them in "Settings → Ping": "Mode (via Proxy)" is Default (one request, faster), Double (two, the best counts) or KeepAlive; "Timeout" is how long to wait for a server.
