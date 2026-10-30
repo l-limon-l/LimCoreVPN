@@ -3,8 +3,11 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QVariantMap>
+#include <functional>
 
 namespace limcore {
+
+class CoreClient;
 
 /**
  * Updates from limcore.org/updates/desktop (GitHub's LimCore-Desktop keeps only the bridge release
@@ -46,6 +49,10 @@ public:
     Q_INVOKABLE void check();
     /** Downloads, checks and starts the installer; quitRequested follows when it runs. */
     Q_INVOKABLE void install();
+    /** Servers to download through when the site doesn't answer directly (blocked): the core
+     *  runs a temporary proxy through each in turn (its relay request). configs gives their
+     *  delay-test configs, the selected server first. */
+    void setRelay(CoreClient *core, std::function<QStringList()> configs) { m_core = core; m_relayConfigs = std::move(configs); }
     /** Decky's backend restarts its headless child after an update. */
     void setRestartExternally(bool on) { m_restartExternally = on; }
 
@@ -62,6 +69,11 @@ signals:
 
 private:
     void fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done);
+    QNetworkRequest request(const QString &name, int base) const;
+    void watch(QNetworkReply *reply, const QString &name);
+    /** The same file through the relays of m_relayConfigs()[server…], each from Bases[0]. */
+    void fetchViaRelay(const QString &name, const QStringList &configs, int server, const QString &firstError,
+                       std::function<void(const QByteArray &, const QString &)> done);
     void setState(const QString &state, const QString &error = {});
     /** What to download: file, size, sha256 (the AppImage or installer, or this system's package). */
     QVariantMap asset() const;
@@ -71,6 +83,8 @@ private:
 #endif
 
     QNetworkAccessManager m_network;
+    CoreClient *m_core = nullptr;
+    std::function<QStringList()> m_relayConfigs;
     QString m_state = QStringLiteral("idle");
     QVariantMap m_release;
     qreal m_progress = 0;

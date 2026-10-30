@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
+import com.limcore.vpn.BuildConfig
 import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.ui.InputDialog
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +61,7 @@ import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.data.FontSize
 import com.limcore.vpn.data.PingMode
 import com.limcore.vpn.data.PingColorChoice
@@ -376,7 +378,7 @@ private fun DeviceIdentity.valueOf(field: DeviceField) = when (field) {
 private const val ADVANCED_TAPS = 7
 
 @Composable
-fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
+fun AboutScreen(info: AppInfo, settings: AppSettings, updateState: UpdateState, onCheckUpdates: () -> Unit, onBack: () -> Unit) {
     val uri = LocalUriHandler.current
     val advanced by settings.advancedSettings.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -396,6 +398,12 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, onBack: () -> Unit) {
     SettingsPage(stringResource(R.string.about), onBack) {
         SectionTitle(stringResource(R.string.about))
         SettingsGroup {
+            // By hand too: automatic checks may have failed while the site was out of reach.
+            NavigationRow(
+                stringResource(R.string.update_check),
+                if (updateState == UpdateState.Checking) stringResource(R.string.update_checking) else BuildConfig.VERSION_NAME,
+                monoValue = updateState != UpdateState.Checking,
+            ) { onCheckUpdates() }
             NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true, quiet = true) {
                 // Nothing shows for the first taps, so nobody stumbles on it.
                 if (advanced) {

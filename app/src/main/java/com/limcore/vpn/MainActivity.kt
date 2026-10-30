@@ -337,10 +337,15 @@ class MainActivity : ComponentActivity() {
             RussianAppsDialog(found, app.russianApps, dialogScope, { toast(it) }, forced = true) { ruSuggestions = null }
         }
         val updateFailed = stringResource(R.string.update_check_failed)
+        val updateLatest = stringResource(R.string.update_latest)
         LaunchedEffect(updateState) {
             val state = updateState
             if (state is UpdateState.Failed && state.manifest == null) {
                 toast(updateFailed.format(state.message))
+                app.updater.dismiss()
+            }
+            if (state == UpdateState.UpToDate) {
+                toast(updateLatest)
                 app.updater.dismiss()
             }
         }
@@ -486,7 +491,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, updateState, app.updater::checkNow, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
                 var sendingLogs by rememberSaveable { mutableStateOf(false) }

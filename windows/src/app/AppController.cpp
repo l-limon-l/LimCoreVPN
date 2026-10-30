@@ -80,7 +80,19 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_options->setRouting(&m_routing->store());
     m_pinger = std::make_unique<Pinger>(*m_settings, *m_options, *m_core);
     m_updater = std::make_unique<Updater>();
-    m_promo = std::make_unique<Promo>(data + QStringLiteral("/promo"));
+    // Where the site is blocked, updates come through the servers (the selected one first).
+    m_updater->setRelay(m_core.get(), [this] {
+        const StoredData &data = m_repository->data();
+        QList<const Profile *> order;
+        if (const Profile *selected = m_repository->selectedProfile()) order << selected;
+        for (const Profile &p : data.profiles)
+            if (order.size() < 4 && !order.contains(&p)) order << &p;
+        QStringList configs;
+        for (const Profile *p : order)
+            configs << XrayConfigBuilder::applyTweaks(XrayConfigBuilder::buildForDelayTest(*p), m_options->configTweaks(nullptr, true));
+        return configs;
+    });
+    m_promo =std::make_unique<Promo>(data + QStringLiteral("/promo"));
     m_servers = std::make_unique<ServerListModel>(*m_repository, *m_settings);
     m_pendingCrash = CrashGuard::install(data, version());
     m_telemetry = std::make_unique<Telemetry>(*m_settings, data + QStringLiteral("/telemetry-queue.json"), [this] {
@@ -1394,6 +1406,11 @@ void AppController::copyText(const QString &text)
 {
     if (m_testMode) m_testClipboard = text;
     else QGuiApplication::clipboard()->setText(text);
+}
+
+void AppController::checkUpdates()
+{
+    if (!m_testMode) m_updater->check();
 }
 
 void AppController::openUrl(const QString &url)

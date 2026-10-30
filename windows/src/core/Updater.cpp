@@ -1,6 +1,7 @@
 #include "core/Updater.h"
 
 #include "core/AppLog.h"
+#include "core/CoreClient.h"
 #include "system/WindowsSystem.h"
 
 #include <QCryptographicHash>
@@ -8,6 +9,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QProcess>
 #include <QSaveFile>
@@ -53,7 +55,7 @@ void Updater::setState(const QString &state, const QString &error)
     emit changed();
 }
 
-void Updater::fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done)
+QNetworkRequest Updater::request(const QString &name, int base) const
 {
     // A fresh query asks past any cache on the way, so a release
     // shows up as soon as it's pushed.
@@ -64,7 +66,11 @@ void Updater::fetch(const QString &name, int base, std::function<void(const QByt
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("LimCore/") + QStringLiteral(LIMCORE_VERSION));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setTransferTimeout(60'000);
-    QNetworkReply *reply = m_network.get(request);
+    return request;
+}
+
+void Updater::watch(QNetworkReply *reply, const QString &name)
+{
     connect(reply, &QNetworkReply::downloadProgress, this, [this, name](qint64 received, qint64) {
         const qint64 size = asset().value(QStringLiteral("size")).toLongLong();
         if (name != QLatin1String("update.json") && size > 0) {
@@ -72,11 +78,50 @@ void Updater::fetch(const QString &name, int base, std::function<void(const QByt
             emit changed();
         }
     });
+}
+
+void Updater::fetch(const QString &name, int base, std::function<void(const QByteArray &, const QString &)> done)
+{
+    QNetworkReply *reply = m_network.get(request(name, base));
+    watch(reply, name);
     connect(reply, &QNetworkReply::finished, this, [this, reply, name, base, done] {
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) return done(reply->readAll(), {});
         if (base + 1 < Bases.size()) return fetch(name, base + 1, done);
+        // Blocked directly: through the servers, the way the VPN gets there.
+        const QStringList configs = m_core && m_relayConfigs ? m_relayConfigs() : QStringList();
+        if (!configs.isEmpty()) return fetchViaRelay(name, configs, 0, reply->errorString(), done);
         done({}, reply->errorString());
+    });
+}
+
+void Updater::fetchViaRelay(const QString &name, const QStringList &configs, int server, const QString &firstError,
+                            std::function<void(const QByteArray &, const QString &)> done)
+{
+    if (server >= configs.size()) return done({}, firstError);
+    m_core->call(QStringLiteral("relay"), {{QStringLiteral("config"), configs[server]}}, 30'000,
+                 [this, name, configs, server, firstError, done](const QJsonObject &relay, const QString &error) {
+        if (!error.isEmpty()) {
+            AppLog::e(QStringLiteral("update through server %1: ").arg(server + 1) + error, AppLog::Tag::Init);
+            return fetchViaRelay(name, configs, server + 1, firstError, done);
+        }
+        const QString id = relay.value(QStringLiteral("id")).toString();
+        auto *network = new QNetworkAccessManager(this);
+        network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), quint16(relay.value(QStringLiteral("port")).toInt()),
+                                        relay.value(QStringLiteral("user")).toString(), relay.value(QStringLiteral("password")).toString()));
+        QNetworkReply *reply = network->get(request(name, 0));
+        watch(reply, name);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, network, id, name, configs, server, firstError, done] {
+            reply->deleteLater();
+            network->deleteLater();
+            m_core->call(QStringLiteral("relayStop"), {{QStringLiteral("relay"), id}}, 10'000, [](const QJsonObject &, const QString &) {});
+            if (reply->error() == QNetworkReply::NoError) {
+                AppLog::i(QStringLiteral("update: %1 came through server %2").arg(name).arg(server + 1), AppLog::Tag::Init);
+                return done(reply->readAll(), {});
+            }
+            AppLog::e(QStringLiteral("update through server %1: ").arg(server + 1) + reply->errorString(), AppLog::Tag::Init);
+            fetchViaRelay(name, configs, server + 1, firstError, done);
+        });
     });
 }
 

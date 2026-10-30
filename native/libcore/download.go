@@ -36,6 +36,22 @@ func DownloadAs(url string, path string, userAgent string, timeoutMs int32) (int
 	if err != nil {
 		return 0, err
 	}
+	return downloadWith(client, url, path, userAgent)
+}
+
+// DownloadVia is Download through a temporary core started from configJSON (a server's
+// delay-test config) instead of the running one: app updates still come through a server when
+// the VPN is off and the site is blocked directly.
+func DownloadVia(configJSON string, url string, path string, timeoutMs int32) (int64, error) {
+	inst, err := startTemporary(configJSON)
+	if err != nil {
+		return 0, err
+	}
+	defer inst.Close()
+	return downloadWith(instanceClient(inst, timeoutMs), url, path, "")
+}
+
+func downloadWith(client *http.Client, url string, path string, userAgent string) (int64, error) {
 	defer client.CloseIdleConnections()
 	downloaded.Store(0)
 
@@ -119,17 +135,44 @@ func coreClient(timeoutMs int32) (*http.Client, error) {
 	if running == nil {
 		return nil, errors.New("the core is not running")
 	}
-	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
+	return instanceClient(running.xray, timeoutMs), nil
+}
+
+// instanceClient is an HTTP client whose connections go through inst, routed as if they came
+// from the tun inbound.
+func instanceClient(inst *core.Instance, timeoutMs int32) *http.Client {
 	transport := &http.Transport{
 		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
-			dest, err := xnet.ParseDestination(network + ":" + addr)
-			if err != nil {
-				return nil, err
-			}
-			return core.Dial(dispatchCtx, running.xray, dest)
+			return dialThrough(inst, network, addr)
 		},
 	}
-	return &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}, nil
+	return &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond, Transport: transport}
+}
+
+func dialThrough(inst *core.Instance, network, addr string) (net.Conn, error) {
+	dest, err := xnet.ParseDestination(network + ":" + addr)
+	if err != nil {
+		return nil, err
+	}
+	dispatchCtx := session.ContextWithInbound(context.Background(), &session.Inbound{Tag: TunInboundTag})
+	return core.Dial(dispatchCtx, inst, dest)
+}
+
+// startTemporary starts a core from configJSON for one job, as delay tests do.
+func startTemporary(configJSON string) (*core.Instance, error) {
+	cfg, err := loadXrayConfig(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	inst, err := core.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := inst.Start(); err != nil {
+		_ = inst.Close()
+		return nil, err
+	}
+	return inst, nil
 }
 
 // DownloadedBytes reports how much the running Download has received so far.

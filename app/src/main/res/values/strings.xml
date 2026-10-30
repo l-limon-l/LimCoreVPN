@@ -447,6 +447,9 @@
     <string name="update_cancel">Cancel</string>
     <string name="update_cancelled">the install was cancelled</string>
     <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the latest version</string>
     <string name="send">Send</string>
     <string name="no_thanks">No, thanks</string>
     <string name="russian_apps_bypass">Select Russian apps</string>

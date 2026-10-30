@@ -1,1 +1,3 @@
 - Fixed: proxy ping showed "Timeout" for working servers that go out to the internet from Russia (such as servers for whitelists). The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in "Settings → Ping → Test URL".
+- Updates arrive even when the LimCore site can't be reached directly: the app downloads them through your servers (the selected one and a few more from the list), also while the VPN is off.
+- New "Settings → About → Check for updates" button: checks for a new version by hand and installs it at once. If there's none, it says "You have the latest version".

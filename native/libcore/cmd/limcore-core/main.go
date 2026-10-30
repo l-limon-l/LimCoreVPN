@@ -7,7 +7,9 @@
 // Methods: version, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
 // timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
 // assetDir, proxy) and geoRemove(id, dir) — a routing profile's own geo files, see geo.go;
-// interceptors, stopInterceptors — DPI bypasses that break the VPN, see interceptors.go.
+// interceptors, stopInterceptors — DPI bypasses that break the VPN, see interceptors.go;
+// relay(config) → {id, port, user, password} and relayStop(relay) — a proxy on 127.0.0.1 through
+// a temporary core, for app updates when the site is blocked directly (libcore/relay.go).
 // Requests are served concurrently, so delay tests don't wait for each other. The core exits
 // when stdin closes (the app is gone).
 //
@@ -46,6 +48,7 @@ type request struct {
 	UserAgent  string   `json:"userAgent,omitempty"`
 	Dir        string   `json:"dir,omitempty"`
 	Proxy      string   `json:"proxy,omitempty"`
+	Relay      string   `json:"relay,omitempty"`
 }
 
 type response struct {
@@ -215,6 +218,18 @@ func dispatch(req request) (any, error) {
 			return nil, err
 		}
 		return map[string]int64{"ms": ms}, nil
+	case "relay":
+		config, err := serviceConfig(req.Config)
+		if err != nil {
+			return nil, err
+		}
+		answer, err := libcore.StartRelay(config)
+		if err != nil {
+			return nil, err
+		}
+		return json.RawMessage(answer), nil
+	case "relayStop":
+		return nil, libcore.StopRelay(req.Relay)
 	default:
 		return nil, fmt.Errorf("unknown method %q", req.Method)
 	}

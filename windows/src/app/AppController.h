@@ -291,6 +291,8 @@ public:
     Q_INVOKABLE QString qrFromFile(const QUrl &file);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void openUrl(const QString &url);
+    /** About → Check for updates; a newer version then installs as the automatic check would. */
+    Q_INVOKABLE void checkUpdates();
     /** The last part of a log: "app", "core", "access", "service", "console". */
     Q_INVOKABLE QString readLog(const QString &which) const;
     Q_INVOKABLE void clearLogs();

@@ -451,6 +451,9 @@
     <string name="update_cancel">Отмена</string>
     <string name="update_cancelled">установка отменена</string>
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяю…</string>
+    <string name="update_latest">У вас последняя версия</string>
     <string name="send">Отправить</string>
     <string name="no_thanks">Не надо</string>
     <string name="russian_apps_bypass">Выбрать российские приложения</string>

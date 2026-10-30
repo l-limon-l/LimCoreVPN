@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.app
+import com.limcore.vpn.configTweaks
+import com.limcore.vpn.vpn.CoreEnvironment
+import com.limcore.vpn.xray.XrayConfigBuilder
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
@@ -53,6 +57,10 @@ data class UpdateApk(val file: String, val size: Long = 0, val sha256: String)
 
 sealed interface UpdateState {
     data object Idle : UpdateState
+    /** A check the user asked for (About → Check for updates) is running. */
+    data object Checking : UpdateState
+    /** That check found nothing newer. */
+    data object UpToDate : UpdateState
     data class Downloading(val manifest: UpdateManifest, val apk: UpdateApk, val progress: Float) : UpdateState
     data class Installing(val manifest: UpdateManifest, val apk: UpdateApk) : UpdateState
     data class Failed(val message: String, val manifest: UpdateManifest? = null, val apk: UpdateApk? = null) : UpdateState
@@ -93,6 +101,29 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     fun checkOnOpen() {
         if (_state.value != UpdateState.Idle) return
         check()
+    }
+
+    /** About → Check for updates: also retries a version that was postponed, and says when there's none. */
+    fun checkNow() {
+        if (job?.isActive == true) return
+        postponed = 0
+        _state.value = UpdateState.Checking
+        job = scope.launch {
+            try {
+                val manifest = fetchManifest()
+                val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
+                if (manifest.versionCode > BuildConfig.VERSION_CODE && apk != null) {
+                    downloadAndInstall(manifest, apk)
+                } else {
+                    _state.value = UpdateState.UpToDate
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.e("update check", e)
+                _state.value = UpdateState.Failed(e.message ?: e.toString())
+            }
+        }
     }
 
     /** Quiet automatic check; a newer version installs at once. */
@@ -213,7 +244,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     private suspend fun fetchManifest(): UpdateManifest {
         val file = File(context.cacheDir, MANIFEST)
-        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS) {}
+        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS, throughServers = true) {}
         return json.decodeFromString(UpdateManifest.serializer(), file.readText())
     }
 
@@ -221,7 +252,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "LimCore.apk")
-        fetch(apk.file, file, APK_TIMEOUT_MS) { done ->
+        fetch(apk.file, file, APK_TIMEOUT_MS, throughServers = true) { done ->
             if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -245,13 +276,26 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
      * Downloads [path] of the releases repository into [file]. With the VPN on it goes
      * through the core first: the app itself is excluded from the tunnel, and where only
      * whitelisted sites are reachable directly, GitHub is only reachable through the VPN.
-     * Also used for the release folder's other files
+     * With [throughServers] (the update itself) it then tries a temporary core through the
+     * selected server and a few more from the list, the way delay tests do: where the site is
+     * blocked, the update still arrives with the VPN off, and a server that leaves in Russia
+     * doesn't end the search. Also used for the release folder's other files
      * ([RussianApps] list) and, with their own [bases], for other repositories ([Promo]).
      */
-    suspend fun fetch(path: String, file: File, timeoutMs: Int, bases: List<String> = BASES, onBytes: (Long) -> Unit) {
+    suspend fun fetch(
+        path: String,
+        file: File,
+        timeoutMs: Int,
+        bases: List<String> = BASES,
+        throughServers: Boolean = false,
+        onBytes: (Long) -> Unit,
+    ) {
         val ways = buildList<suspend () -> Unit> {
             if (Libcore.isRunning()) bases.forEach { base -> add { viaCore(base + path, file, timeoutMs, onBytes) } }
             bases.forEach { base -> add { runInterruptible { direct(base + path, file, onBytes) } } }
+            if (throughServers) {
+                for (profile in serversToTry()) bases.forEach { base -> add { viaServer(profile, base + path, file, timeoutMs, onBytes) } }
+            }
         }
         var error: Exception? = null
         for (way in ways) {
@@ -275,6 +319,33 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
         try {
             runInterruptible { Libcore.download(url, file.path, timeoutMs) }
+        } finally {
+            progress.cancel()
+        }
+        onBytes(file.length())
+    }
+
+    /** The selected server first, then the list's others, up to [SERVERS_TO_TRY]. */
+    private fun serversToTry(): List<Profile> {
+        val data = context.app.repository.data.value
+        val selected = data.profiles.firstOrNull { it.id == data.selectedProfileId }
+        return (listOfNotNull(selected) + data.profiles).distinctBy { it.id }.take(SERVERS_TO_TRY)
+    }
+
+    private suspend fun viaServer(profile: Profile, url: String, file: File, timeoutMs: Int, onBytes: (Long) -> Unit) = coroutineScope {
+        CoreEnvironment.prepare(context)
+        val config = XrayConfigBuilder.applyTweaks(
+            XrayConfigBuilder.buildForDelayTest(profile),
+            context.app.configTweaks(forDelayTest = true),
+        )
+        val progress = launch {
+            while (true) {
+                onBytes(Libcore.downloadedBytes())
+                delay(250)
+            }
+        }
+        try {
+            runInterruptible { Libcore.downloadVia(config, url, file.path, timeoutMs) }
         } finally {
             progress.cancel()
         }
@@ -338,6 +409,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         internal val BASES = listOf(SITE)
         private const val MANIFEST_TIMEOUT_MS = 20_000
         private const val APK_TIMEOUT_MS = 5 * 60_000
+        private const val SERVERS_TO_TRY = 4
         private val json = Json { ignoreUnknownKeys = true }
     }
 }

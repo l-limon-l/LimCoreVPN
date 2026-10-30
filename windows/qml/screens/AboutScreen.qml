@@ -14,6 +14,18 @@ Page {
             id: table
             width: parent.width
             AboutRow {
+                // By hand too: automatic checks may have failed while the site was out of reach.
+                readonly property string updateState: App.updater.state
+                label: Theme.tr("Проверить обновления", "Check for updates")
+                value: updateState === "checking" ? Theme.tr("Проверяю…", "Checking…")
+                     : updateState === "downloading" ? Theme.tr("Загрузка… ", "Downloading… ") + Math.round(App.updater.progress * 100) + "%"
+                     : updateState === "upToDate" ? Theme.tr("Последняя версия, ", "Latest, ") + App.version
+                     : updateState === "failed" ? Theme.tr("Не удалось, повторить", "Failed, retry")
+                     : App.version
+                clickable: updateState !== "checking" && updateState !== "downloading"
+                onClicked: App.checkUpdates()
+            }
+            AboutRow {
                 label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
                 // Takes the clicks but looks like any other row: nobody is meant to notice it.
                 clickable: true
