@@ -34,7 +34,7 @@ even when older apps submit through `workers.dev`. Keep `workers_dev = true` so
 those released apps continue working. Without `PUBLIC_URL`, local deployments use
 the incoming request's address.
 
-Optional Telegram alerts (new and reopened issues, received logs, a daily summary at 06:17 UTC):
+Optional Telegram alerts (new and reopened issues, received logs):
 create a bot with @BotFather, write to it once, take your chat id from
 `https://api.telegram.org/bot<token>/getUpdates`, then
 

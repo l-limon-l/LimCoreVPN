@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Support: the anonymous daily statistics and "Send logs to the developer" (the apps' Logs screen).
+ * Support: "Send logs to the developer" (the apps' Logs screen).
  */
 
 'use strict';
@@ -56,18 +56,11 @@ return view.extend({
 
 	render: function() {
 		const m = new form.Map('limcore', _('Support'),
-			_('Statistics that help improve LimCore, and logs for the developer when something goes wrong.'));
+			_('Logs for the developer when something goes wrong.'));
 
-		let s = m.section(form.NamedSection, 'config', 'limcore', _('Statistics'));
+		let s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
 		s.anonymous = true;
-
-		let o = s.option(form.DummyValue, '_telemetry', _('Anonymous statistics'),
-			_('Once a day: a random install id, the LimCore and OpenWrt versions, the CPU architecture, the routing mode and the time zone (for the country). No addresses, nodes or subscriptions.'));
-		o.cfgvalue = function() { return _('Always enabled'); };
-
-		s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
-		s.anonymous = true;
-		o = s.option(form.DummyValue, '_send_logs');
+		let o = s.option(form.DummyValue, '_send_logs');
 		o.render = function() {
 			return E('div', { 'class': 'cbi-value' }, [ sendLogsCard() ]);
 		};

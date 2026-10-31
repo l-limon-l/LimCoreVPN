@@ -24,7 +24,7 @@ export function CrashPrompt({ state, busy, run }: { state: State; busy: boolean;
   </PanelSection>;
 }
 
-/** Support: logs to the developer (answered with a code), anonymous statistics and error reports. */
+/** Support: logs to the developer (answered with a code) and error reports. */
 export function FeedbackPanel({ state, busy, run }: { state: State; busy: boolean; run: Run }) {
   const [note, setNote] = useState("");
   const telemetry = state.telemetry;
@@ -54,11 +54,7 @@ export function FeedbackPanel({ state, busy, run }: { state: State; busy: boolea
         "Уходят логи LimCore и плагина; адреса серверов, ключи и другие личные данные из них вычищаются.",
         "LimCore's and the plugin's logs are sent; server addresses, keys and other personal data are removed.")} /></PanelSectionRow>
     </PanelSection>
-    <PanelSection title={tr(state, "Статистика", "Statistics")}>
-      <PanelSectionRow><Field focusable={false} label={tr(state, "Анонимная статистика", "Anonymous statistics")}
-        description={tr(state, "Всегда включена. Раз в день: случайный ID установки, версии, страна (по часовому поясу) и число неудачных подключений.",
-          "Always enabled. Once a day: a random install ID, versions, the country (from the time zone) and the number of failed connections.")}
-        /></PanelSectionRow>
+    <PanelSection title={tr(state, "Ошибки", "Errors")}>
       <PanelSectionRow><DropdownItem label={tr(state, "Отчёты об ошибках", "Error reports")} layout="below" childrenContainerWidth="max"
         selectedOption={telemetry.errors} disabled={disabled} rgOptions={reports}
         onChange={(option) => run(() => setTelemetry(null, option.data as string))} /></PanelSectionRow>

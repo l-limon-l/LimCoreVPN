@@ -170,12 +170,6 @@ Page {
         // Telemetry (core/Telemetry), only in builds that have a server for it.
         Unfold {
             shown: App.telemetryEnabled
-            SettingRow {
-                title: Theme.tr("Анонимная статистика", "Anonymous statistics")
-                subtitle: Theme.tr("Всегда включена. Раз в день: случайный ID установки, версии приложения и системы, страна (по часовому поясу) и сколько подключений не удалось, без адресов и имён",
-                                   "Always enabled. Once a day: a random install id, app and system versions, the country (from the time zone), and how many connections failed, without addresses or names")
-            }
-            RowDivider {}
             DropdownRow {
                 title: Theme.tr("Отчёты об ошибках", "Error reports")
                 subtitle: Theme.tr("Падения и ошибки подключения с концом лога, без адресов, ссылок и ключей",

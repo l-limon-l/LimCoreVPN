@@ -10,7 +10,7 @@
 //
 // The dashboard (/, /issue/<fingerprint>, /logs/<code>) asks for HTTP Basic auth: any user name,
 // the password is the ADMIN_TOKEN secret. With TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID set, new
-// issues, reopened issues and received logs are posted to that chat, plus a daily summary.
+// issues, reopened issues and received logs are posted to that chat.
 
 import { scrub } from "./scrub.js";
 import { renderIssue, renderLogs, renderOverview } from "./dashboard.js";
@@ -38,7 +38,6 @@ export default {
 
   async scheduled(_controller, env, ctx) {
     await cleanUp(env);
-    ctx.waitUntil(dailySummary(env));
   },
 };
 
@@ -378,20 +377,4 @@ export async function cleanUp(env) {
     env.DB.prepare("DELETE FROM error_counts WHERE day < ?").bind(daysAgo(RETENTION_DAYS.errors).slice(0, 10)),
     env.DB.prepare("DELETE FROM issues WHERE last_seen < ? AND fingerprint NOT IN (SELECT fingerprint FROM events)").bind(daysAgo(RETENTION_DAYS.events)),
   ]);
-}
-
-async function dailySummary(env) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
-  const yesterday = daysAgo(1).slice(0, 10);
-  const { results: users } = await env.DB.prepare("SELECT platform, COUNT(*) AS n FROM active WHERE day = ? GROUP BY platform ORDER BY n DESC")
-    .bind(yesterday).all();
-  const { results: issues } = await env.DB.prepare(
-    `SELECT platform, kind, COUNT(*) AS issues, SUM(n) AS events FROM
-       (SELECT i.platform, i.kind, COUNT(*) AS n FROM events e JOIN issues i USING (fingerprint)
-        WHERE e.at >= ? AND e.at < ? GROUP BY e.fingerprint) GROUP BY platform, kind`,
-  ).bind(yesterday, daysAgo(0).slice(0, 10)).all();
-  const lines = [`LimCore ${yesterday}`];
-  lines.push(users.length ? users.map((u) => `${u.platform}: ${u.n}`).join(", ") : "no active users");
-  for (const i of issues) lines.push(`${i.platform} ${i.kind}: ${i.events} in ${i.issues} issue(s)`);
-  await notify(env, lines.join("\n"));
 }

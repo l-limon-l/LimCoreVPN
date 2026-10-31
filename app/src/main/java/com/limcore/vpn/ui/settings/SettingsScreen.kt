@@ -268,7 +268,6 @@ fun SettingsScreen(
                 },
             )
             if (Telemetry.ENDPOINT.isNotBlank()) {
-                NavigationRow(stringResource(R.string.telemetry_usage), subtitle = stringResource(R.string.telemetry_usage_hint))
                 ChoiceRow(
                     title = stringResource(R.string.telemetry_errors),
                     options = ErrorReports.entries,

@@ -596,8 +596,6 @@
     <string name="logs_send_failed">Не отправлено: %1$s</string>
     <string name="logs_sent_title">Логи отправлены</string>
     <string name="logs_sent_text">Сообщите этот код в поддержку: по нему найдут ваши логи.</string>
-    <string name="telemetry_usage">Анонимная статистика</string>
-    <string name="telemetry_usage_hint">Всегда включена. Раз в день: случайный ID установки, версии приложения и Android, страна (по SIM и часовому поясу) и сколько подключений не удалось, без адресов и имён</string>
     <string name="telemetry_errors">Отчёты об ошибках</string>
     <string name="telemetry_errors_ask">Спрашивать</string>
     <string name="telemetry_errors_always">Отправлять сами</string>

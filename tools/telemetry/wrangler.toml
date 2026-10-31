@@ -11,7 +11,7 @@ routes = [{ pattern = "stats.limcore.org", custom_domain = true }]
 [vars]
 PUBLIC_URL = "https://stats.limcore.org"
 
-# Cleanup of old data and the daily Telegram summary (UTC).
+# Cleanup of old data (UTC).
 [triggers]
 crons = ["17 6 * * *"]
 
