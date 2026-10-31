@@ -1,1 +1,1 @@
-- Fixed: ping through the node and automatic node choice treated working servers that go out to the internet from Russia (such as servers for whitelists) as down. The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in "Nodes → Ping → Test URL (through the node)".
+Minor fixes and improvements
