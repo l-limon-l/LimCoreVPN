@@ -34,7 +34,9 @@ bash scripts/build-agent.sh android
 Результат — один подписанный universal APK: `app/build/outputs/apk/release/app-release.apk`.
 Используются прежние ключи из приватного `signing/`. При старте сессии приложение
 не собирается и не публикуется. Файлы выпусков лежат только на limcore.org; локальные папки снимков
-(../LimCore-Android и др.) хранят один текущий снимок и полный CHANGELOG.
+(../LimCore-Android и др.) хранят один текущий снимок. Полная история версий — в `changelog/*.json`
+этого репозитория (`tools/changelog.py`); из неё скрипты публикации делают `changelog.json` и
+`CHANGELOG.md` снимка, а сайт показывает её на https://limcore.org/changelog/.
 
 ## Рекламные карточки
 

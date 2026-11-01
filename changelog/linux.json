@@ -1,0 +1,302 @@
+[
+  {
+    "version": "2.6.34",
+    "date": "2026-10-31",
+    "ru": "Мелкие исправления и улучшения",
+    "en": "Minor fixes and improvements"
+  },
+  {
+    "version": "2.6.33",
+    "date": "2026-10-30",
+    "ru": "- Исправлено: пинг через прокси показывал «Таймаут» у рабочих серверов, которые выходят в интернет из России (например, серверов для белых списков). По умолчанию снова используется адрес проверки https://www.gstatic.com/generate_204; если раньше стоял прежний адрес по умолчанию, он заменится сам. Свой адрес можно указать в «Настройки → Пинг → Тестовый URL (via Proxy)».\n- Обновления приходят, даже если сайт LimCore недоступен напрямую: приложение скачивает их через ваши серверы (выбранный и ещё несколько из списка), в том числе когда VPN выключен.\n- Новая кнопка «Настройки → О программе → Проверить обновления»: проверяет новую версию вручную и сразу её устанавливает; справа видно, что происходит («Проверяю…», «Загрузка…», «Последняя версия»).",
+    "en": "- Fixed: proxy ping showed \"Timeout\" for working servers that go out to the internet from Russia (such as servers for whitelists). The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in \"Settings → Ping → Test URL (via Proxy)\".\n- Updates arrive even when the LimCore site can't be reached directly: the app downloads them through your servers (the selected one and a few more from the list), also while the VPN is off.\n- New \"Settings → About → Check for updates\" button: checks for a new version by hand and installs it at once; its right side shows what is happening (\"Checking…\", \"Downloading…\", \"Latest\")."
+  },
+  {
+    "version": "2.6.32",
+    "date": "2026-10-30",
+    "ru": "- Быстрый пинг теперь включается и у тех, кто пользовался LimCore раньше: если в «Настройки → Пинг» стояли прежние значения по умолчанию (таймаут 10 секунд, режим double), они один раз меняются на 7 секунд и режим default. Вернуть можно там же: «Режим (via Proxy)» и «Таймаут (секунды)».",
+    "en": "- Fast ping now also reaches people who used LimCore before: if \"Settings → Ping\" still had the old defaults (10-second timeout, double mode), they change once to 7 seconds and default mode. Change them back in the same place: \"Mode (via Proxy)\" and \"Timeout (seconds)\"."
+  },
+  {
+    "version": "2.6.31",
+    "date": "2026-10-30",
+    "ru": "- Пинг всех серверов стал быстрее: одновременно проверяются 10 серверов вместо 8. Для новых установок по умолчанию стоит один запрос на сервер и таймаут 7 секунд; если вы меняли эти настройки, они остаются как были. Изменить можно в «Настройки → Пинг»: «Режим (via Proxy)» — default (один запрос, быстрее), double (два, берётся лучший) или keepalive; «Таймаут (секунды)» — сколько ждать ответа сервера.\n- Исправлено: «Настройки → Дополнительные настройки → Использовать DNS из JSON» теперь работает: в режиме TUN туннель берёт первый DNS-сервер из DNS-секции JSON-конфига вместо DNS из настроек. Если в конфиге такого сервера нет, остаётся DNS из настроек. Чтобы вернуть прежнее поведение, выключите переключатель.\n- Провайдерам: заголовок `dns-from-json-enable: 1` включает эту настройку у пользователей подписки, `0` выключает.",
+    "en": "- Pinging all servers is faster: 10 servers are checked at once instead of 8. New installs default to one request per server and a 7-second timeout; if you changed these settings, they stay as they were. Change them in \"Settings → Ping\": \"Mode (via Proxy)\" is default (one request, faster), double (two, the best counts) or keepalive; \"Timeout (seconds)\" is how long to wait for a server.\n- Fixed: \"Settings → Advanced settings → Use DNS from JSON\" now works: in TUN mode the tunnel uses the first DNS server from the JSON config's DNS section instead of the DNS from the settings. A config without such a server keeps the DNS from the settings. Turn the switch off to go back.\n- For providers: the header `dns-from-json-enable: 1` turns this setting on for the subscription's users, `0` turns it off."
+  },
+  {
+    "version": "2.6.29",
+    "date": "2026-10-29",
+    "ru": "- «Настройки → Часто задаваемые вопросы» теперь открывает документацию на сайте limcore.org.\n- В «О программе» больше нет ссылки на GitHub: всё о LimCore — на limcore.org.",
+    "en": "- \"Settings → FAQ\" now opens the documentation on limcore.org.\n- About no longer links to GitHub: everything about LimCore is on limcore.org."
+  },
+  {
+    "version": "2.6.28",
+    "date": "2026-10-29",
+    "ru": "- Прокрутка колесом мыши стала плавной: страницы, список серверов и окна прокручиваются мягко, без рывков.\n- Исправлено: строки на экране «О программе» и значения в настройках мерцали, когда на них наводили мышь.",
+    "en": "- Mouse-wheel scrolling is smooth now: pages, the server list and dialogs glide instead of jumping.\n- Fixed: rows on the About screen and values in the settings flickered under the mouse pointer."
+  },
+  {
+    "version": "2.6.27",
+    "date": "2026-10-29",
+    "ru": "- Обновления приложения и плагина Decky теперь загружаются с сайта limcore.org. Если сайт недоступен, они, как раньше, берутся с GitHub.\n- Основной адрес прокси-пинга теперь https://limcore.org/ping/ — быстрый ответ HTTP 204 без тела и кэширования. Возможность задать свой адрес и независимый резерв Cloudflare сохранены.\n- Исправлено наведение на контакты: подсветка и курсор ссылки работают по всей ширине строки, включая область справа от текста.",
+    "en": "- App and Decky plugin updates now come from limcore.org. If the site is unreachable, they fall back to GitHub as before.\n- Proxy latency checks now use https://limcore.org/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.\n- Contact rows now keep their hover feedback and link cursor across the entire row, including the space after the text."
+  },
+  {
+    "version": "2.6.24",
+    "date": "2026-10-27",
+    "ru": "- Исправлено: проверка пинга могла затягиваться при недоступном сервере. Повторные запросы теперь используют общий тайм-аут, а незавершённый ответ больше не считается успешной проверкой.",
+    "en": "- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check."
+  },
+  {
+    "version": "2.6.23",
+    "date": "2026-10-27",
+    "ru": "- В «Настройки → О программе» добавлены контакты разработчика: личный Telegram, канал LimCore, почта поддержки и сайт. Нажмите нужную строку, чтобы открыть ссылку.",
+    "en": "- Added developer contacts under Settings → About: personal Telegram, the LimCore channel, support email and website. Select a row to open its link."
+  },
+  {
+    "version": "2.6.22",
+    "date": "2026-10-27",
+    "ru": "- Обновления LimCore теперь всегда включены. Приложение проверяет актуальный релиз при запуске; ранее сохранённое отключение проверки больше не действует.\n- Из настроек убраны ручная проверка обновлений, переключатель автообновления и переход к списку всех версий. Распространяется только последний релиз.\n- Системные подтверждения установки сохранены. Настройки обновления подписок провайдеров не изменены.\n- Steam Deck: клиент AppImage обновляется и в игровом режиме; плагин Decky проверяет свой релиз автоматически и использует штатное подтверждение установки.",
+    "en": "- LimCore updates are always enabled. The app checks the latest release on startup, including installations where automatic checks were previously disabled.\n- Removed manual update checks, the automatic-update switch and the all-versions link from settings. Only the latest release is distributed.\n- Required system installation confirmations are preserved. Provider subscription update settings are unchanged.\n- Steam Deck: AppImage clients also update in Game Mode. The Decky plugin checks its release automatically and uses the native installation confirmation."
+  },
+  {
+    "version": "2.6.21",
+    "date": "2026-10-27",
+    "ru": "- Если у подписки достигнут лимит устройств, вместо «HTTP 404» теперь написано, что лимит достигнут и лишнее устройство нужно отвязать у провайдера; если провайдер требует HWID — что его передачу нужно включить в настройках подписки.\n- Провайдерам: все заголовки подписки с примерами — на limcore.org/docs/headers/. Новое: параметры можно передавать строками «#имя: значение» в самой подписке, без панели; теперь работают hide-settings (скрыть конфигурации серверов), hide-url (скрыть адрес подписки), subscriptions-collapse: 0 (подписку нельзя свернуть), subscriptions-expand-now: 1 (раскрыть после обновления) и proxy-ping-timeout (тайм-аут пинга, 5–15 с).",
+    "en": "- When a subscription's device limit is reached, the app now says so and asks to unlink a device with the provider instead of showing \"HTTP 404\"; when the provider needs the HWID, it says to turn its sending on in the subscription's settings.\n- For providers: every subscription header with examples is at limcore.org/docs/headers/. New: parameters can come as \"#name: value\" lines in the subscription itself, without a panel; hide-settings (hide server configs), hide-url (hide the subscription URL), subscriptions-collapse: 0 (the subscription can't be collapsed), subscriptions-expand-now: 1 (open it after the update) and proxy-ping-timeout (ping timeout, 5–15 s) now work."
+  },
+  {
+    "version": "2.6.20",
+    "date": "2026-10-27",
+    "ru": "- Цвет пинга: новый выбор в «Настройки → Пинг → Цвет пинга». «По задержке» — как раньше: зелёный до 300 мс, жёлтый до 800 мс, дальше красный. «По доступности» — каждый ответивший сервер зелёный, недоступный — красный «Таймаут», а задержка в мс по-прежнему видна; удобно там, где обычный пинг выше 800 мс. «Как у провайдера» (по умолчанию) — как задал провайдер подписки, иначе по задержке.\n- Провайдерам: цвет пинга для своей подписки задаётся заголовком ответа ping-color: availability (зелёный — сервер отвечает, красный — нет) или ping-color: latency (по задержке). Выбор пользователя в настройках важнее заголовка.\n- Исправлено: заголовок провайдера subscription-ping-onopen-enabled не запускал проверку пинга при открытии приложения.\n- Мелкие исправления и улучшения.",
+    "en": "- Ping color: a new choice in \"Settings → Ping → Ping color\". \"By delay\" works as before: green up to 300 ms, yellow up to 800 ms, red beyond. \"By availability\": every server that answers is green and unreachable ones show a red \"Timeout\", while the delay in ms is still shown; handy where a normal ping is above 800 ms. \"As the provider sets\" (the default) follows the subscription's provider, otherwise by delay.\n- For providers: set the ping color for your subscription with the response header ping-color: availability (green: the server answers, red: it doesn't) or ping-color: latency (by delay). The user's choice in Settings wins over the header.\n- Fixed: the provider's subscription-ping-onopen-enabled header didn't start a ping test when the app opened.\n- Minor fixes and improvements."
+  },
+  {
+    "version": "2.6.19",
+    "date": "2026-10-27",
+    "ru": "- Результат пинга: новый вариант «Как у провайдера», он стоит по умолчанию — каждая подписка показывает пинг так, как задал её провайдер: числом или цветной точкой. Хотите везде одинаково — выберите «Время» или «Значок» в «Настройки → Пинг → Результат пинга»: ваш выбор действует на все подписки и не сбрасывается при обновлении подписок.\n- Провайдерам: вид пинга для своей подписки задаётся заголовком ответа ping-result: icon (цветная точка) или ping-result: time (число в мс). Выбор пользователя в настройках важнее заголовка.\n- Недоступный сервер теперь подписан «Таймаут».\n- Исправлено: серверы и подписки с параметром allowInsecure не подключались совсем.",
+    "en": "- Ping result: a new \"As the provider sets\" option, the default — each subscription shows delays the way its provider asks: as a number or a coloured dot. Want the same everywhere? Pick \"Time\" or \"Icon\" in \"Settings → Ping → Ping result\": your choice applies to every subscription and isn't reset by subscription updates.\n- For providers: set how ping looks for your subscription with the response header ping-result: icon (coloured dot) or ping-result: time (number in ms). The user's choice in Settings wins over the header.\n- An unreachable server is now marked \"Timeout\".\n- Fixed: servers and subscriptions with the allowInsecure parameter didn't connect at all."
+  },
+  {
+    "version": "2.6.18",
+    "date": "2026-10-26",
+    "ru": "- Исправлено: не подключались серверы VLESS, VMess и Trojan, сертификат которых закреплён в ссылке (параметр pcs) — например, серверы за CDN, где имя в SNI не совпадает с сертификатом. Закрепление сертификата (pcs) и проверка по именам (vcn) теперь берутся из ссылки и сохраняются при экспорте.",
+    "en": "- Fixed: VLESS, VMess and Trojan servers whose link pins the certificate (the pcs parameter) didn't connect — for example servers behind a CDN, where the SNI name doesn't match the certificate. Certificate pinning (pcs) and verify names (vcn) are now read from links and kept when exporting."
+  },
+  {
+    "version": "2.6.17",
+    "date": "2026-10-25",
+    "ru": "- Decky-плагин: вкладки в быстром меню Steam Deck снова переключаются штатной анимацией, без сбоев маски содержимого.",
+    "en": "- Decky plugin: tabs in the Steam Deck Quick Access menu switch with the native transition again, and the content mask no longer glitches."
+  },
+  {
+    "version": "2.6.16",
+    "date": "2026-10-24",
+    "ru": "- Исправлено: профиль маршрутизации с удалённым и локальным DNS мог не давать подключиться.",
+    "en": "- Fixed: a routing profile with both remote and domestic DNS could prevent connecting."
+  },
+  {
+    "version": "2.6.15",
+    "date": "2026-10-23",
+    "ru": "- Ссылка «Часто задаваемые вопросы» в «Настройки → Правила маршрутизации» теперь открывает руководство LimCore по маршрутизации.",
+    "en": "- The \"FAQ\" link in \"Settings → Routing rules\" now opens LimCore's routing guide."
+  },
+  {
+    "version": "2.6.14",
+    "date": "2026-10-23",
+    "ru": "- Маршрутизация переработана по образцу Happ: у каждой подписки и у списка своих серверов теперь свои профили маршрутизации; включение и выбор профиля — в меню подписки → «Маршрутизация».\n- Новый редактор правил в «Настройки → Правила маршрутизации»: Proxy, Direct и Block списком, порядок правил, «Глобальный прокси», выбор тегов geosite и geoip с поиском.\n- У каждого профиля свои geo-файлы с датой и размером загрузки; если файлы повреждены, при подключении LimCore предложит обновить их или подключиться без маршрутизации.\n- Импорт профилей Happ, INCY и v2RayTun ссылкой, из буфера обмена, по QR-коду или из подписки; экспорт профиля ссылкой.",
+    "en": "- Routing reworked after Happ: every subscription and your own server list now have their own routing profiles; turn routing on and pick a profile in the subscription's menu → \"Routing\".\n- New rule editor in \"Settings → Routing rules\": Proxy, Direct and Block as lists, rule order, \"Global proxy\", a searchable geosite and geoip tag picker.\n- Each profile has its own geo files with download date and size; if they are damaged, LimCore offers to update them or connect without routing.\n- Import Happ, INCY and v2RayTun profiles from a link, the clipboard, a QR code or a subscription; export a profile as a link."
+  },
+  {
+    "version": "2.6.13",
+    "date": "2026-10-23",
+    "ru": "- Обновлена анонимная статистика: ежедневная отправка теперь всегда включена. Настройки отчётов об ошибках сохранены.",
+    "en": "- Updated anonymous statistics: daily reporting is now always enabled. Error report settings are unchanged."
+  },
+  {
+    "version": "2.6.12",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: настройка «Результат пинга» → «Значок» ни на что не влияла: теперь вместо времени показывается цветной значок качества, а обновление подписки больше не сбрасывает выбор.\n- Анонимная статистика определяет страну по часовому поясу, а не по адресу VPN-сервера.",
+    "en": "- Fixed: Ping result → Icon had no effect: a coloured quality dot now shows instead of the time, and a subscription update no longer resets the choice.\n- Anonymous statistics take the country from the time zone, not from the VPN server's address."
+  },
+  {
+    "version": "2.6.11",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: логи («Отправить разработчику» в «Логах») и отчёты о сбоях не доходили до разработчика у части провайдеров в России.",
+    "en": "- Fixed: logs (\"Send to the developer\" in Logs) and crash reports did not reach the developer on some Russian networks."
+  },
+  {
+    "version": "2.6.10",
+    "date": "2026-10-22",
+    "ru": "- «DNS через VPN» теперь по умолчанию выключен, чтобы ничего не ломалось у тех, кому он не нужен. Включается в «Дополнительные настройки».\n- Decky-плагин: исправлены двоящиеся и пропадающие при переключении вкладки, ряд вкладок больше не сдвигается.",
+    "en": "- \"DNS through VPN\" is now off by default, so nothing changes for those who don't need it. Turn it on in \"Advanced settings\".\n- Decky plugin: tabs no longer double up or go blank when switching, and the tab row no longer shifts."
+  },
+  {
+    "version": "2.6.9",
+    "date": "2026-10-22",
+    "ru": "- DNS через VPN: запросы к DNS идут внутри туннеля и не перехватываются по пути. Включено по умолчанию, выключается в «Дополнительные настройки».\n- Decky-плагин: выбранные файл или программа сразу добавляются в список приложений и сохраняются.\n- Decky-плагин: убрана тёмная полоса под вкладками.\n- Decky-плагин: новая вкладка «Поддержка» — отправка логов разработчику с кодом обращения, анонимная статистика и отчёты об ошибках. После сбоя LimCore плагин предлагает отправить отчёт.\n- Decky-плагин: предупреждение, если в режиме «Только они через VPN» в списке есть Steam — игры из него идут напрямую, и друзья могут не подключиться.",
+    "en": "- DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in \"Advanced settings\".\n- Decky plugin: a chosen file or program is added to the app list and saved at once.\n- Decky plugin: the dark band under the tabs is gone.\n- Decky plugin: a new Support tab — send logs to the developer and get a support code, anonymous statistics and error reports. After a LimCore crash the plugin offers to send a report.\n- Decky plugin: a warning when Steam is in the list in \"Only these use VPN\" mode — the games it starts go direct, and friends may fail to join."
+  },
+  {
+    "version": "1.1.7",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Исправлена тёмная тень под панелью вкладок при переключении и прокрутке. Штатные переходы Steam и увеличенные капсулы иконок сохранены.",
+    "en": "- Fixed a dark shadow under the tab bar when switching and scrolling. Steam's native transitions and the larger icon capsules are kept."
+  },
+  {
+    "version": "1.1.6",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Увеличены отступы внутри выделения иконок вкладок: щит и остальные значки помещаются в капсуле с запасом. Штатные вкладки Steam и переходы сохранены.",
+    "en": "- More padding inside the tab icon highlight: the shield and the other icons fit in the capsule with room to spare. Steam's native tabs and transitions are kept."
+  },
+  {
+    "version": "1.1.5",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Навигация переведена на штатные вкладки Steam с обвязкой и стилями, адаптированными из Decky LSFG-VK: иконки, L1/R1, фокус и переходы Steam.\n- Добавлены запас под нижние подсказки, перенос длинного текста и поддержка уменьшения анимации. Авторство и лицензия BSD-3-Clause включены в ZIP.",
+    "en": "- Navigation moved to Steam's native tabs, with the wiring and styles adapted from Decky LSFG-VK: icons, L1/R1, focus and Steam's transitions.\n- Room for the bottom hints, wrapping of long text and support for reduced motion. Attribution and the BSD-3-Clause licence are included in the ZIP."
+  },
+  {
+    "version": "1.1.4",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Проверка обновлений плагина использует системные сертификаты SteamOS, даже когда встроенный Python Decky не находит их по умолчанию. Проверка HTTPS сохранена.\n- Иконки вкладок используют обычные кнопки; смена вкладки не зависит от DOM-методов ref компонента Steam. Сохранены L1/R1 и касание.\n- Более мягкое выделение вкладок и короткий переход содержимого с учётом настройки уменьшения анимации.",
+    "en": "- The plugin update check uses SteamOS's system certificates even when Decky's built-in Python doesn't find them by default. HTTPS verification is kept.\n- Tab icons use plain buttons; switching tabs doesn't depend on the Steam component's DOM ref methods. L1/R1 and touch still work.\n- A softer tab highlight and a short content transition that respects the reduced motion setting."
+  },
+  {
+    "version": "1.1.3",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Возвращены компактные вкладки с иконками VPN, приложений и обновлений. Переключение L1/R1, крестовиной с подтверждением и касанием.\n- Сохранена обычная прокрутка Decky; при смене вкладки фокус возвращается к её кнопке. Внутренний полноэкранный компонент вкладок Steam не используется.",
+    "en": "- Compact tabs with VPN, apps and updates icons are back. Switch with L1/R1, the D-pad with confirmation, or touch.\n- Decky's usual scrolling is kept; switching tabs returns focus to the tab's button. Steam's internal full-screen tabs component is no longer used."
+  },
+  {
+    "version": "1.1.2",
+    "date": "2026-10-21",
+    "product": "decky",
+    "ru": "- Исправлен пустой экран плагина после загрузки: разделы VPN, приложений и обновлений переключаются стандартным списком Decky. Убрана зависимость от внутренних вкладок Steam и расчёта высоты во время открытия меню.",
+    "en": "- Fixed a blank plugin screen after loading: the VPN, apps and updates sections switch with Decky's standard list. No more dependence on Steam's internal tabs and on height calculation while the menu opens."
+  },
+  {
+    "version": "2.6.8",
+    "date": "2026-10-21",
+    "ru": "- Decky-плагин: исправлены размеры и прокрутка вкладок в быстром меню Steam Deck.",
+    "en": "- Decky plugin: fixed the size and scrolling of the tabs in the Steam Deck quick access menu."
+  },
+  {
+    "version": "2.6.7",
+    "date": "2026-10-21",
+    "ru": "- Decky-плагин: вкладки с управлением геймпадом, переключение между обычной маршрутизацией и сохранёнными правилами приложений, проверка и установка обновлений клиента и самого плагина.",
+    "en": "- Decky plugin: controller-friendly tabs, switching between normal routing and saved app rules, and update controls for the client and the plugin itself."
+  },
+  {
+    "version": "2.6.6",
+    "date": "2026-10-21",
+    "ru": "- Исправлены обрывы TLS при скачивании приложений и обновлений из Flathub в режиме IPv4+IPv6: распознанный домен передаётся прокси вместо недоступного IPv6-адреса.\n- После обновления обновите службу LimCore и переподключите VPN.",
+    "en": "- Fixed TLS disconnects when downloading Flathub apps and updates in IPv4+IPv6 mode: recognized domains reach the proxy instead of unreachable IPv6 addresses.\n- After updating, update the LimCore service and reconnect the VPN."
+  },
+  {
+    "version": "2.6.5",
+    "date": "2026-10-20",
+    "ru": "- Анонимная статистика: раз в день отправляются случайный ID установки, версии приложения и системы и число неудачных подключений — без адресов серверов, подписок и содержимого трафика. Выключается переключателем «Анонимная статистика» в настройках.\n- Отчёты об ошибках: после сбоя приложение предлагает отправить отчёт. В настройках можно выбрать «Спрашивать», «Отправлять сами» или «Не отправлять»; без вашего согласия ничего не уходит.\n- В «Логах» появилась кнопка «Отправить разработчику»: личные данные из логов вычищаются, а вы получаете код обращения для поддержки.",
+    "en": "- Anonymous statistics: once a day the app sends a random install ID, app and OS versions and the number of failed connections — no server addresses, subscriptions or traffic content. Turn it off with the \"Anonymous statistics\" switch in Settings.\n- Error reports: after a crash the app offers to send a report. In Settings choose \"Ask\", \"Send automatically\" or \"Don't send\"; nothing is sent without your consent.\n- Logs now have a \"Send to the developer\" button: personal data is scrubbed from the logs and you get a support code."
+  },
+  {
+    "version": "2.6.4",
+    "date": "2026-10-20",
+    "ru": "- Исправлены обрывы TLS в режиме IPv4 на Linux и Steam Deck: сайты с закэшированными IPv6-адресами подключаются через IPv4 после распознавания домена. Нераспознанный IPv6 остаётся заблокирован.\n- Диагностический ZIP включает все доступные логи приложения и службы целиком: все уровни, соединения и ротации, без фильтрации и обрезки.\n- После обновления обновите службу LimCore и переподключите VPN.",
+    "en": "- Fixed TLS disconnects in IPv4 mode on Linux and Steam Deck: recognized domains with cached IPv6 destinations connect over IPv4. Unidentified IPv6 destinations remain blocked.\n- Diagnostic ZIPs include all available app and service logs in full: every recorded level, connection logs and rotated files, without filtering or truncation.\n- After updating, update the LimCore service and reconnect the VPN."
+  },
+  {
+    "version": "2.6.3",
+    "date": "2026-10-19",
+    "ru": "- Обновлены тумблеры: без крестиков и галочек, с меньшим кружком в выключенном состоянии.\n- Исправлена центровка радиокнопок и перенос длинных подписей.\n- Добавлены мем-настройки Android: анимации при проверке задержки и подключении, лицо «хмм» в трее.\n- Высокие диалоги прокручиваются внутри окна: заголовок и кнопки остаются доступны.\n- Исправлено исчезновение карточек, списков и градиентных подписей при отрисовке без аппаратного ускорения.\n- Масштаб интерфейса в настройках и через Ctrl + колесо применяется сразу, без перезапуска.\n- При большом масштабе панели располагаются вертикально, длинные строки переносятся, а формы и меню прокручиваются.",
+    "en": "- Updated switches: plain circular thumbs, smaller when turned off.\n- Fixed radio indicator alignment and wrapping of long labels.\n- Added Android's meme settings: animations in delay tests and connection buttons, and the Hmm face in the system tray.\n- Tall dialogs scroll within the window, keeping their titles and buttons accessible.\n- Fixed missing cards, lists and gradient labels when rendering without hardware acceleration.\n- Interface scaling from settings and Ctrl + mouse wheel applies immediately, without restarting.\n- Large scales use vertically stacked panels, wrapping settings rows and scrollable forms and menus."
+  },
+  {
+    "version": "2.6.2",
+    "date": "2026-10-17",
+    "ru": "- Торренты в обход VPN (включено по умолчанию): BitTorrent идёт напрямую, мимо сервера, и провайдер VPN больше не присылает предупреждения о торрентах. Выключается в настройках рядом с «Анализом пакетов».",
+    "en": "- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis."
+  },
+  {
+    "version": "2.6.1",
+    "date": "2026-10-17",
+    "ru": "- Окно загрузки обновления теперь можно скрыть кнопкой «Скрыть» и пользоваться LimCore, пока новая версия скачивается. Ход загрузки виден в разделе «О программе», после загрузки приложение перезапустится как обычно. Если загрузка не удалась, окно появится снова.",
+    "en": "- The update download window can now be hidden with \"Hide\" so you can keep using LimCore while the new version downloads. Progress is shown in \"About\"; after the download the app restarts as usual. If the download fails, the window comes back."
+  },
+  {
+    "version": "2.6.0",
+    "date": "2026-10-16",
+    "ru": "- Выбор провайдера TUN, как в Happ: Xray TUN, Sing-box или tun2proxy — в меню режима на главном экране и в дополнительных настройках. Провайдер подписки может задать его сам (tun-type, tun-mode).\n- AntiFilter (byedpi): обход DPI перед соединением с сервером, в основных настройках рядом с фрагментацией (пока в режиме системного прокси).\n- QR-код из картинки: тип «QR-код» в окне добавления, а кнопки «Вставить» понимают снимок экрана с QR-кодом.\n- Предупреждение, если на компьютере сбиты дата и время: из-за этого не подключаются серверы VMess и REALITY.\n- Ctrl + колесо мыши меняет масштаб интерфейса.\n- Иконка в трее — щит: зелёный при подключении, белый без него.\n- Провайдеры подписок могут задавать режим подключения (tun-enable, proxy-enable) и список приложений для Linux (per-app-proxy-mode-linux, per-app-proxy-list-linux-add/-set).",
+    "en": "- TUN provider choice, as in Happ: Xray TUN, Sing-box or tun2proxy, in the mode menu on the main screen and in the advanced settings. A subscription provider can set it (tun-type, tun-mode).\n- AntiFilter (byedpi): DPI bypass in front of the server connection, in the main settings next to fragmentation (system proxy mode for now).\n- QR codes from pictures: the \"QR code\" type in the add window, and the Paste buttons take a screenshot with a QR code.\n- A warning when the computer's date and time are wrong, which keeps VMess and REALITY servers from connecting.\n- Ctrl + mouse wheel changes the interface scale.\n- The tray icon is a shield: green while connected, white otherwise.\n- Subscription providers can set the connection mode (tun-enable, proxy-enable) and the Linux app list (per-app-proxy-mode-linux, per-app-proxy-list-linux-add/-set)."
+  },
+  {
+    "version": "2.5.8",
+    "date": "2026-10-09",
+    "ru": "Исправлен вылет при изменении профиля маршрутизации.",
+    "en": "Fixed a crash when a routing profile was changed."
+  },
+  {
+    "version": "2.5.7",
+    "date": "2026-10-09",
+    "ru": "- Добавлен переключатель системной рамки окна в настройках интерфейса.",
+    "en": "- A switch for the system window frame in the interface settings."
+  },
+  {
+    "version": "2.5.6",
+    "date": "2026-10-09",
+    "ru": "- Исправлена проверка задержки для серверов, которые не открывают сайт проверки.\n- Исправлено автопереключение серверов в балансерах.",
+    "en": "- Fixed delay tests for servers that don't open the test site.\n- Fixed automatic server switching in balancers."
+  },
+  {
+    "version": "2.5.5",
+    "date": "2026-10-09",
+    "ru": "- Конфликтующее ПО проверяется и при открытии приложения.",
+    "en": "- Conflicting software is checked when the app opens, too."
+  },
+  {
+    "version": "2.5.4",
+    "date": "2026-10-09",
+    "ru": "- Окно «Обнаружено конфликтующее ПО» при подключении: zapret, ByeDPI или SpoofDPI выгружаются одной кнопкой.",
+    "en": "- A \"Conflicting software detected\" window on connect: zapret, ByeDPI or SpoofDPI are unloaded with one button."
+  },
+  {
+    "version": "2.5.3",
+    "date": "2026-10-09",
+    "ru": "- Предупреждение, если при подключении работает zapret, GoodbyeDPI или WinDivert: они ломают VPN. Кнопка «Остановить» в приложении и в плагине Decky.",
+    "en": "- A warning when zapret, GoodbyeDPI or WinDivert is running on connect: they break the VPN. A \"Stop\" button in the app and in the Decky plugin."
+  },
+  {
+    "version": "2.5.2",
+    "date": "2026-10-09",
+    "ru": "- Приложение предлагает обновить службу LimCore, если она устарела.",
+    "en": "- The app offers to update the LimCore service when it's outdated."
+  },
+  {
+    "version": "2.5.1",
+    "date": "2026-10-09",
+    "ru": "- Исправлена потеря интернета на Steam Deck при прямых UDP-соединениях через VPN.",
+    "en": "- Fixed loss of internet on the Steam Deck with direct UDP connections through the VPN."
+  },
+  {
+    "version": "2.5.0",
+    "date": "2026-10-09",
+    "ru": "- Плагин для Decky Loader: VPN в меню быстрого доступа в игровом режиме Steam Deck — включение, сервер, задержка, скорость.\n- VPN теперь выключается вместе с приложением: служба больше не держит туннель после закрытия LimCore и не подключается сама после перезагрузки.\n- Убран ярлык в библиотеке Steam: в игровом режиме VPN управляется плагином.",
+    "en": "- A Decky Loader plugin: the VPN in the Steam Deck Game Mode quick access menu — on/off, server, delay, speed.\n- The VPN now turns off together with the app: the service no longer keeps the tunnel after LimCore is closed and doesn't connect by itself after a reboot.\n- The shortcut in the Steam library is gone: in Game Mode the VPN is controlled by the plugin."
+  },
+  {
+    "version": "2.4.6",
+    "date": "2026-10-08",
+    "ru": "- Добавлены пакеты .deb и .rpm для Debian, Ubuntu, Linux Mint, Fedora и openSUSE.\n- Меню в трее открывается у иконки: в KDE по правому клику, в GNOME по колёсику.\n- Цветные эмодзи в названиях серверов и подписок.",
+    "en": "- .deb and .rpm packages for Debian, Ubuntu, Linux Mint, Fedora and openSUSE.\n- The tray menu opens by the icon: right click in KDE, middle click in GNOME.\n- Colour emoji in server and subscription names."
+  },
+  {
+    "version": "2.4.5",
+    "date": "2026-10-08",
+    "ru": "- Первая версия для Linux и Steam Deck.\n- Установщик в стиле приложения: ярлык на рабочем столе, меню приложений, библиотека Steam с обложками.\n- Режим TUN через системную службу LimCore.\n- VPN остаётся включённым в игровом режиме Steam Deck и после перезагрузки.\n- Игровой режим: полноэкранное окно и экранная клавиатура Steam.\n- Системный прокси KDE и GNOME, раздельное туннелирование по приложениям.",
+    "en": "- The first version for Linux and the Steam Deck.\n- An installer in the app's style: desktop shortcut, application menu, Steam library entry with artwork.\n- TUN mode through the LimCore system service.\n- The VPN stays on in the Steam Deck's Game Mode and after a reboot.\n- Game Mode: a full-screen window and Steam's on-screen keyboard.\n- KDE and GNOME system proxy, per-app split tunnelling."
+  }
+]

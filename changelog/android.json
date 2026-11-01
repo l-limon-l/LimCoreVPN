@@ -1,0 +1,380 @@
+[
+  {
+    "version": "2.3.26",
+    "date": "2026-10-31",
+    "ru": "Мелкие исправления и улучшения",
+    "en": "Minor fixes and improvements"
+  },
+  {
+    "version": "2.3.25",
+    "date": "2026-10-30",
+    "ru": "- Исправлено: пинг через прокси показывал «Таймаут» у рабочих серверов, которые выходят в интернет из России (например, серверов для белых списков). По умолчанию снова используется адрес проверки https://www.gstatic.com/generate_204; если раньше стоял прежний адрес по умолчанию, он заменится сам. Свой адрес можно указать в «Настройки → Пинг → Адрес проверки».\n- Обновления приходят, даже если сайт LimCore недоступен напрямую: приложение скачивает их через ваши серверы (выбранный и ещё несколько из списка), в том числе когда VPN выключен.\n- Новая кнопка «Настройки → Информация → Проверить обновления»: проверяет новую версию вручную и сразу её устанавливает. Если новее нет, появится сообщение «У вас последняя версия».",
+    "en": "- Fixed: proxy ping showed \"Timeout\" for working servers that go out to the internet from Russia (such as servers for whitelists). The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in \"Settings → Ping → Test URL\".\n- Updates arrive even when the LimCore site can't be reached directly: the app downloads them through your servers (the selected one and a few more from the list), also while the VPN is off.\n- New \"Settings → About → Check for updates\" button: checks for a new version by hand and installs it at once. If there's none, it says \"You have the latest version\"."
+  },
+  {
+    "version": "2.3.24",
+    "date": "2026-10-30",
+    "ru": "- Пинг всех серверов стал в несколько раз быстрее: одновременно проверяются 10 серверов вместо 4. Для новых установок по умолчанию стоит один запрос на сервер и таймаут 7 секунд; если вы меняли эти настройки, они остаются как были. Изменить можно в «Настройки → Пинг»: «Режим (via Proxy)» — Default (один запрос, быстрее), Double (два, берётся лучший) или KeepAlive; «Таймаут» — сколько ждать ответа сервера.",
+    "en": "- Pinging all servers is several times faster: 10 servers are checked at once instead of 4. New installs default to one request per server and a 7-second timeout; if you changed these settings, they stay as they were. Change them in \"Settings → Ping\": \"Mode (via Proxy)\" is Default (one request, faster), Double (two, the best counts) or KeepAlive; \"Timeout\" is how long to wait for a server."
+  },
+  {
+    "version": "2.3.23",
+    "date": "2026-10-29",
+    "ru": "- Исправлено: в альбомном режиме фон за списком серверов и панелью подключения выделялся прямоугольником с острыми углами.\n- Боковая панель в альбомном режиме расставлена ровно: «Добавить» сверху, разделы посередине, «О программе» внизу.",
+    "en": "- Fixed: in landscape the background behind the server list and the connection panel stood out as a sharp-cornered box.\n- The landscape side rail is laid out evenly: Add at the top, the sections in the middle, About at the bottom."
+  },
+  {
+    "version": "2.3.22",
+    "date": "2026-10-29",
+    "ru": "- Обновления приложения, промо-карточки и список российских приложений теперь загружаются с сайта limcore.org. Если сайт недоступен, приложение, как раньше, берёт их с GitHub.",
+    "en": "- App updates, promo cards and the Russian apps list now come from limcore.org. If the site is unreachable, the app falls back to GitHub as before."
+  },
+  {
+    "version": "2.3.21",
+    "date": "2026-10-28",
+    "ru": "- Исправлено: в портретном режиме восстановлены прежние горизонтальные переходы между экранами. Вертикальные переходы по порядку значков используются только в альбомной компоновке с боковой навигацией.",
+    "en": "- Fixed: portrait orientation uses the original horizontal screen transitions again. Rail-ordered vertical transitions apply only to landscape layouts with side navigation."
+  },
+  {
+    "version": "2.3.20",
+    "date": "2026-10-28",
+    "ru": "- Исправлено: в альбомной и планшетной компоновке боковая навигация остаётся на месте при открытии настроек, статистики, журналов, сведений о приложении и вложенных страниц. Активный раздел подсвечивается, содержимое открывается в отдельной области справа.\n- Переходы между разделами привязаны к порядку значков в панели: при выборе раздела ниже новый экран появляется снизу вверх, при возврате к верхнему — сверху вниз. Навигация остаётся неподвижной.\n- Окна настроек ограничены областью справа от навигации; заголовки согласованы по высоте с главным экраном, а формы на больших экранах больше не растягиваются на всю ширину.",
+    "en": "- Fixed: wide and tablet layouts retain the navigation rail across settings, statistics, logs, about and nested pages. The current section is highlighted and content opens in the area beside the rail.\n- Section transitions follow the icon order: lower sections enter from below, while returning to an upper section enters from above. Navigation stays stationary.\n- Settings windows fit the content area beside navigation, use matching header heights and constrain form width on larger displays."
+  },
+  {
+    "version": "2.3.19",
+    "date": "2026-10-28",
+    "ru": "- Переработан широкий экран: навигация, серверы и подключение размещены в трёх панелях одинаковой высоты с общими отступами и выровненными заголовками. Список прокручивается внутри своей панели, без размытия по краям.\n- Исправлен отступ от выреза фронтальной камеры и системных панелей; системные отступы учитываются один раз.\n- Кнопка сворачивания всех подписок перенесена к заголовку списка. Скорости отображаются двумя компактными группами со стрелками рядом с числами.",
+    "en": "- Redesigned the wide layout with three equal-height panes for navigation, servers and connection controls, consistent spacing and aligned headers. The server list scrolls inside its pane without blurred edges.\n- Fixed display-cutout and system-bar clearance; system insets are applied once.\n- Moved the collapse-all control beside the server-list heading and grouped speed arrows with their values in two compact columns."
+  },
+  {
+    "version": "2.3.18",
+    "date": "2026-10-28",
+    "ru": "- Исправлено: элементы панели подключения выровнены по одной центральной оси с равными отступами. Размер кнопки учитывает доступную высоту окна.\n- Статус и название сервера занимают всю ширину панели. Название выводится одной строкой, длинные названия сокращаются многоточием — отдельные символы больше не переносятся на вторую строку.\n- Скорость загрузки и отправки размещена в двух равных колонках с неподвижными стрелками. При изменении чисел и состояния подключения остальные элементы панели сохраняют положение.\n- Верхние края карточек серверов и подключения выровнены под общим заголовком.",
+    "en": "- Fixed: connection controls now share a single center axis with consistent spacing. The button size accounts for the available window height.\n- Status and server name use the full panel width. Names stay on one line, with an ellipsis for long names, so suffixes no longer wrap onto their own line.\n- Download and upload speeds use two equal columns with fixed arrows. Changing speeds and connection states keep the rest of the panel in place.\n- Server and connection cards now align below a shared header."
+  },
+  {
+    "version": "2.3.17",
+    "date": "2026-10-28",
+    "ru": "- Исправлено: в альбомном режиме телефона панель подключения стала компактнее. Уменьшенная кнопка расположена рядом со статусом и названием сервера; скорость и проверка пинга доступны ниже без прежней высокой компоновки. На больших экранах сохранено вертикальное расположение.\n- Правая панель оформлена как скруглённая карточка с отступами, список серверов получил больше места, а активный раздел боковой навигации — подсветку.\n- Уменьшено размытие у краёв списка в низком окне, чтобы оно не скрывало большую часть нижнего сервера.",
+    "en": "- Fixed: phone landscape windows now use a compact connection panel. A smaller button sits beside the status and server name, with speed and ping controls below. Taller windows retain the vertical layout.\n- The connection panel is now an inset rounded card, the server list has more room, and the current navigation section is highlighted.\n- Reduced the list edge blur in short windows so it no longer obscures most of the bottom server row."
+  },
+  {
+    "version": "2.3.16",
+    "date": "2026-10-28",
+    "ru": "- Исправлено: интерфейс Android TV и планшетов больше не сжимает список серверов под большую кнопку подключения. На широком экране слева доступны навигация и серверы, справа — подключение, состояние, скорость и проверка пинга, по образцу настольной версии. Компоновка выбирается автоматически по ширине окна.\n- Разрешён альбомный режим Android. На узком экране сохранён привычный телефонный интерфейс; положение списка сохраняется при повороте.\n- Добавлена видимая подсветка фокуса кнопки подключения и серверов для управления пультом или клавиатурой.",
+    "en": "- Fixed: Android TV and tablet layouts no longer squeeze the server list below the large connection button. Wide windows show navigation and servers on the left, with connection controls, status, speed and a ping test on the right, following the desktop layout. The layout adapts automatically to the available window width.\n- Enabled Android landscape orientation. Narrow windows keep the familiar phone layout, and the server list retains its scroll position across rotation.\n- Added visible focus outlines to the connection button and server rows for remote and keyboard navigation."
+  },
+  {
+    "version": "2.3.15",
+    "date": "2026-10-27",
+    "ru": "- Исправлено: пинг «Автовыбора» мог занимать несколько тайм-аутов подряд. Его серверы теперь проверяются параллельно в одном временном ядре с общим лимитом времени.\n- Прокси-пинг отдельного сервера свайпом больше не ждёт общей очереди фоновой проверки подписки. Незавершённая фоновая проверка этой строки заменяется новой.",
+    "en": "- Fixed: testing an Auto select profile could take several consecutive timeouts. Its servers are now checked concurrently in one temporary core with a shared time limit.\n- Swiping to proxy-test a single server no longer waits in the background subscription queue. A pending background check for that row is replaced by the new check."
+  },
+  {
+    "version": "2.3.14",
+    "date": "2026-10-27",
+    "ru": "- Исправлено: проверка пинга могла затягиваться при недоступном сервере. Повторные запросы теперь используют общий тайм-аут, а незавершённый ответ больше не считается успешной проверкой.",
+    "en": "- Fixed: latency checks could take too long when a server was unreachable. Probe requests now share one timeout, and an incomplete response is no longer reported as a successful check."
+  },
+  {
+    "version": "2.3.13",
+    "date": "2026-10-27",
+    "ru": "- В «Настройки → Информация» добавлены контакты разработчика: личный Telegram, канал LimCore, почта поддержки и сайт. Нажмите нужную строку, чтобы открыть ссылку.",
+    "en": "- Added developer contacts under Settings → About: personal Telegram, the LimCore channel, support email and website. Select a row to open its link."
+  },
+  {
+    "version": "2.3.12",
+    "date": "2026-10-27",
+    "ru": "- Обновления LimCore теперь всегда включены. Приложение проверяет актуальный релиз при запуске; ранее сохранённое отключение проверки больше не действует.\n- Из настроек убраны ручная проверка обновлений, переключатель автообновления и переход к списку всех версий. Распространяется только последний релиз.\n- Системные подтверждения установки сохранены. Настройки обновления подписок провайдеров не изменены.",
+    "en": "- LimCore updates are always enabled. The app checks the latest release on startup, including installations where automatic checks were previously disabled.\n- Removed manual update checks, the automatic-update switch and the all-versions link from settings. Only the latest release is distributed.\n- Required system installation confirmations are preserved. Provider subscription update settings are unchanged."
+  },
+  {
+    "version": "2.3.11",
+    "date": "2026-10-27",
+    "ru": "- Если у подписки достигнут лимит устройств, вместо «HTTP 404» теперь написано, что лимит достигнут и лишнее устройство нужно отвязать у провайдера; если провайдер требует HWID — что его передачу нужно включить в настройках подписки.\n- Провайдерам: все заголовки подписки с примерами — на limcore.org/docs/headers/. Новое: параметры можно передавать строками «#имя: значение» в самой подписке, без панели; теперь работают hide-settings (скрыть конфигурации серверов), hide-url (скрыть адрес подписки), subscriptions-collapse: 0 (подписку нельзя свернуть), subscriptions-expand-now: 1 (раскрыть после обновления), proxy-ping-timeout (тайм-аут пинга, 5–15 с) и xray-tun-mtu (MTU VPN).",
+    "en": "- When a subscription's device limit is reached, the app now says so and asks to unlink a device with the provider instead of showing \"HTTP 404\"; when the provider needs the HWID, it says to turn its sending on in the subscription's settings.\n- For providers: every subscription header with examples is at limcore.org/docs/headers/. New: parameters can come as \"#name: value\" lines in the subscription itself, without a panel; hide-settings (hide server configs), hide-url (hide the subscription URL), subscriptions-collapse: 0 (the subscription can't be collapsed), subscriptions-expand-now: 1 (open it after the update), proxy-ping-timeout (ping timeout, 5–15 s) and xray-tun-mtu (VPN MTU) now work."
+  },
+  {
+    "version": "2.3.10",
+    "date": "2026-10-27",
+    "ru": "- Цвет пинга: новый выбор в «Настройки → Пинг → Цвет пинга». «По задержке» — как раньше: зелёный до 300 мс, жёлтый до 800 мс, дальше красный. «По доступности» — каждый ответивший сервер зелёный, недоступный — красный «Таймаут», а задержка в мс по-прежнему видна; удобно там, где обычный пинг выше 800 мс. «Как у провайдера» (по умолчанию) — как задал провайдер подписки, иначе по задержке.\n- Провайдерам: цвет пинга для своей подписки задаётся заголовком ответа ping-color: availability (зелёный — сервер отвечает, красный — нет) или ping-color: latency (по задержке). Выбор пользователя в настройках важнее заголовка.\n- Исправлено: в языках с письмом справа налево задержка показывалась как «ms 876».",
+    "en": "- Ping color: a new choice in \"Settings → Ping → Ping color\". \"By delay\" works as before: green up to 300 ms, yellow up to 800 ms, red beyond. \"By availability\": every server that answers is green and unreachable ones show a red \"Timeout\", while the delay in ms is still shown; handy where a normal ping is above 800 ms. \"As the provider sets\" (the default) follows the subscription's provider, otherwise by delay.\n- For providers: set the ping color for your subscription with the response header ping-color: availability (green: the server answers, red: it doesn't) or ping-color: latency (by delay). The user's choice in Settings wins over the header.\n- Fixed: in right-to-left languages the delay read \"ms 876\"."
+  },
+  {
+    "version": "2.3.9",
+    "date": "2026-10-27",
+    "ru": "- Мелкие исправления и улучшения.",
+    "en": "- Minor fixes and improvements."
+  },
+  {
+    "version": "2.3.8",
+    "date": "2026-10-27",
+    "ru": "- Исправлено: скорость загрузки и отдачи наезжала на кнопку подключения. Кнопка стала чуть выше, а скорость — отдельной строкой под ней; список серверов при подключении больше не сдвигается.",
+    "en": "- Fixed: the download and upload speed overlapped the connect button. The button sits a little higher and the speed is a line of its own under it; the server list no longer moves when connecting."
+  },
+  {
+    "version": "2.3.7",
+    "date": "2026-10-27",
+    "ru": "- Скорость загрузки и отдачи видна под кнопкой подключения, пока VPN включён; выключается в «Настройки → Интерфейс».\n- Результат пинга: новый вариант «Как у провайдера» (по умолчанию) — каждая подписка показывает пинг так, как задал её провайдер. Выбранные вами «Время» или «Значок» действуют на все подписки и не сбрасываются при обновлении. Меняется в «Настройки → Пинг».\n- Недоступный сервер подписан «Таймаут».\n- Исправлено: серверы и подписки с параметром allowInsecure не подключались совсем.",
+    "en": "- Download and upload speed is shown under the connect button while the VPN is on; turn it off in \"Settings → Interface\".\n- Ping result: a new \"As set by the provider\" option (the default) — each subscription shows ping the way its provider set it. \"Time\" or \"Icon\" chosen by you applies to every subscription and isn't reset by updates. Change it in \"Settings → Ping\".\n- An unreachable server is labelled \"Timeout\".\n- Fixed: servers and subscriptions with the allowInsecure parameter didn't connect at all."
+  },
+  {
+    "version": "2.3.6",
+    "date": "2026-10-26",
+    "ru": "- Исправлено: не подключались серверы VLESS, VMess и Trojan, сертификат которых закреплён в ссылке (параметр pcs) — например, серверы за CDN, где имя в SNI не совпадает с сертификатом. Закрепление сертификата (pcs) и проверка по именам (vcn) теперь берутся из ссылки и сохраняются при экспорте.",
+    "en": "- Fixed: VLESS, VMess and Trojan servers whose link pins the certificate (the pcs parameter) didn't connect — for example servers behind a CDN, where the SNI name doesn't match the certificate. Certificate pinning (pcs) and verify names (vcn) are now read from links and kept when exporting."
+  },
+  {
+    "version": "2.3.5",
+    "date": "2026-10-24",
+    "ru": "- Маршрутизация переработана по образцу Happ: у каждой подписки и у списка своих серверов теперь свои профили маршрутизации; включение и выбор профиля — в меню подписки → «Маршрутизация».\n- Новый редактор правил в «Настройки → Правила маршрутизации»: Proxy, Direct и Block списком, порядок правил, «Глобальный прокси», выбор тегов geosite и geoip с поиском.\n- У каждого профиля свои geo-файлы с датой и размером загрузки; если файлы повреждены, при подключении LimCore предложит обновить их или подключиться без маршрутизации.\n- Импорт профилей Happ, INCY и v2RayTun ссылкой, из буфера обмена, по QR-коду или из подписки; экспорт профиля ссылкой. Подробнее о маршрутизации: https://limcore.org/docs/routing/",
+    "en": "- Routing reworked after Happ: every subscription and your own server list now have their own routing profiles; turn routing on and pick a profile in the subscription's menu → \"Routing\".\n- New rule editor in \"Settings → Routing rules\": Proxy, Direct and Block as lists, rule order, \"Global proxy\", a searchable geosite and geoip tag picker.\n- Each profile has its own geo files with download date and size; if they are damaged, LimCore offers to update them or connect without routing.\n- Import Happ, INCY and v2RayTun profiles from a link, the clipboard, a QR code or a subscription; export a profile as a link. More about routing: https://limcore.org/docs/routing/"
+  },
+  {
+    "version": "2.3.4",
+    "date": "2026-10-23",
+    "ru": "- Обновлена анонимная статистика: ежедневная отправка теперь всегда включена. Настройки отчётов об ошибках сохранены.",
+    "en": "- Updated anonymous statistics: daily reporting is now always enabled. Error report settings are unchanged."
+  },
+  {
+    "version": "2.3.3",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: настройка «Результат пинга» → «Значок» сбрасывалась на «Время» при обновлении подписки. Теперь вид пинга выбираете вы.\n- Анонимная статистика определяет страну по SIM-карте и часовому поясу, а не по адресу VPN-сервера.",
+    "en": "- Fixed: Ping result → Icon was reset to Time on every subscription update. How the delay shows is now up to you.\n- Anonymous statistics take the country from the SIM card and time zone, not from the VPN server's address."
+  },
+  {
+    "version": "2.3.2",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: логи («Отправить разработчику» в «Логах») и отчёты о сбоях не доходили до разработчика у части провайдеров в России.",
+    "en": "- Fixed: logs (\"Send to the developer\" in Logs) and crash reports did not reach the developer on some Russian networks."
+  },
+  {
+    "version": "2.3.1",
+    "date": "2026-10-22",
+    "ru": "- «DNS через VPN» теперь по умолчанию выключен, чтобы ничего не ломалось у тех, кому он не нужен. Включается в «Настройки VPN».",
+    "en": "- \"DNS through VPN\" is now off by default, so nothing changes for those who don't need it. Turn it on in \"VPN settings\"."
+  },
+  {
+    "version": "2.3.0",
+    "date": "2026-10-22",
+    "ru": "- DNS через VPN: запросы к DNS идут внутри туннеля и не перехватываются по пути. Включено по умолчанию, выключается в «Настройки VPN».\n- Жесты в списке серверов настраиваются: что делают свайпы вправо и влево (пинг, удаление, изменение, меню или ничего) — в «Настройки» → «Настройки интерфейса» → «Жесты».\n- Исправлено: если свернуть приложение во время обновления, оно больше не зависает на «Ждём установщик» — установка продолжится при возвращении, а в окне обновления есть кнопки «Установить» и «Отмена».\n- Исправлено: вылет при нажатии кнопки вызова на клавиатуре или эмуляторе.",
+    "en": "- DNS through VPN: DNS queries travel inside the tunnel and can't be intercepted on the way. On by default, turned off in \"VPN settings\".\n- Server list gestures can be set: what swiping right and left does (ping, delete, edit, menu or nothing) — in Settings → Interface settings → Gestures.\n- Fixed: minimizing the app during an update no longer leaves it stuck at \"Waiting for the installer\" — the install continues when you come back, and the update window has \"Install\" and \"Cancel\" buttons.\n- Fixed: a crash when the call key was pressed on a keyboard or emulator."
+  },
+  {
+    "version": "2.2.9",
+    "date": "2026-10-20",
+    "ru": "- Анонимная статистика: раз в день отправляются случайный ID установки, версии приложения и системы и число неудачных подключений — без адресов серверов, подписок и содержимого трафика. Выключается переключателем «Анонимная статистика» в настройках.\n- Отчёты об ошибках: после сбоя приложение предлагает отправить отчёт. В настройках можно выбрать «Спрашивать», «Отправлять сами» или «Не отправлять»; без вашего согласия ничего не уходит.\n- В «Логах» появилась кнопка «Отправить разработчику»: личные данные из логов вычищаются, а вы получаете код обращения для поддержки.",
+    "en": "- Anonymous statistics: once a day the app sends a random install ID, app and OS versions and the number of failed connections — no server addresses, subscriptions or traffic content. Turn it off with the \"Anonymous statistics\" switch in Settings.\n- Error reports: after a crash the app offers to send a report. In Settings choose \"Ask\", \"Send automatically\" or \"Don't send\"; nothing is sent without your consent.\n- Logs now have a \"Send to the developer\" button: personal data is scrubbed from the logs and you get a support code."
+  },
+  {
+    "version": "2.2.8",
+    "date": "2026-10-20",
+    "ru": "- Исправлена обработка доменов с закэшированными IPv6-адресами в режиме IPv4: подключение использует IPv4 без обрыва TLS.\n- «Поделиться логами» отправляет ZIP со всеми доступными журналами целиком, включая соединения и отчёт о сбое, без фильтрации и обрезки.",
+    "en": "- Fixed cached IPv6 destinations in IPv4 mode: recognized domains connect over IPv4 without a TLS disconnect.\n- Sharing logs now sends a ZIP containing all available log files in full, including connection logs and crash reports, without filtering or truncation."
+  },
+  {
+    "version": "2.2.7",
+    "date": "2026-10-20",
+    "ru": "- Увеличены тумблеры и убрана квадратная подсветка при нажатии.\n- Добавлен выбор сервера по нажатию на его название в виджете.",
+    "en": "- Larger toggles, and no more square highlight on tap.\n- Tap a server's name in the widget to pick a server."
+  },
+  {
+    "version": "2.2.6",
+    "date": "2026-10-19",
+    "ru": "- Обновлены тумблеры: без крестиков и галочек, с меньшим кружком в выключенном состоянии.\n- Исправлена центровка радиокнопок и перенос длинных подписей.",
+    "en": "- Updated switches: plain circular thumbs, smaller when turned off.\n- Fixed radio indicator alignment and wrapping of long labels."
+  },
+  {
+    "version": "2.2.5",
+    "date": "2026-10-17",
+    "ru": "- Исправлено: приложение закрывалось сразу после запуска, если провайдер подписки включает проверку задержки при открытии.",
+    "en": "- Fixed: the app closed right after start when the subscription provider turns on the delay test on open."
+  },
+  {
+    "version": "2.2.4",
+    "date": "2026-10-17",
+    "ru": "- Торренты в обход VPN (включено по умолчанию): BitTorrent идёт напрямую, мимо сервера, и провайдер VPN больше не присылает предупреждения о торрентах. Выключается в настройках рядом с «Анализом пакетов».\n- Если приложение падает, оно показывает отчёт об ошибке: его можно скопировать или отправить разработчику.",
+    "en": "- Bypass torrents (on by default): BitTorrent goes direct, not through the server, so the VPN provider no longer warns about torrents. It can be turned off in the settings next to Packet analysis.\n- When the app crashes it shows an error report that can be copied or sent to the developer."
+  },
+  {
+    "version": "2.2.3",
+    "date": "2026-10-17",
+    "ru": "- Окно загрузки обновления теперь можно скрыть кнопкой «Скрыть» и пользоваться приложением, пока новая версия скачивается. Ход загрузки виден в «О приложении» → «Проверить обновления», нажатие на эту строку возвращает окно. После загрузки система, как и раньше, попросит подтвердить установку.",
+    "en": "- The update download window can now be hidden with \"Hide\" so you can keep using the app while the new version downloads. Progress is shown in \"About\" → \"Check for updates\"; tapping that row brings the window back. After the download the system asks you to confirm the installation, as before."
+  },
+  {
+    "version": "2.2.2",
+    "date": "2026-10-17",
+    "ru": "- Исправлено: VPN не включался из шторки и по ссылке, если в списке не был выбран сервер. Теперь подключается к первому.",
+    "en": "- Fixed the VPN not turning on from the Quick Settings tile or a link when no server was selected: it now connects to the first one."
+  },
+  {
+    "version": "2.2.1",
+    "date": "2026-10-17",
+    "ru": "- Исправлено: кнопка LimCore в шторке не включала VPN на некоторых телефонах (OnePlus с Android 16).",
+    "en": "- Fixed the LimCore Quick Settings tile not turning the VPN on on some phones (OnePlus with Android 16)."
+  },
+  {
+    "version": "2.2.0",
+    "date": "2026-10-17",
+    "ru": "- AntiFilter (byedpi): обход DPI по пути к серверу, в настройках туннеля.\n- Ссылки hysteria2:// и hy2:// (обфускация salamander, смена портов). В ручном вводе Hysteria2 появились пароль обфускации, смена портов и таймаут UDP.\n- Группы конфигов: свои группы для добавленных вручную серверов, серверы можно переносить между группами.\n- Android TV: приложение есть в лаунчере телевизора. С телефона можно отправить ссылку: «+» → «Отправить с телефона», отсканировать QR и вставить ссылку на открывшейся странице.\n- Прокси для приложений по умолчанию в режиме «Обход», русские приложения в нём включены сразу. Если не нужно, выключите.\n- Предупреждение о сбитых дате и времени: из-за них не подключаются VMess и REALITY.\n- Если подписка не открылась из-за сертификата, приложение предложит повторить без проверки сертификата.",
+    "en": "- AntiFilter (byedpi): DPI bypass on the way to the server, in the tunnel settings.\n- hysteria2:// and hy2:// links (salamander obfuscation, port hopping). Manual Hysteria2 entry gained the obfuscation password, port hopping and UDP timeout.\n- Config groups: your own groups for servers added by hand; servers can be moved between groups.\n- Android TV: the app is in the TV launcher. You can send a link from your phone: \"+\" → \"Send from phone\", scan the QR code and paste the link on the page that opens.\n- Per-app proxy is in \"Bypass\" mode by default, with Russian apps already selected. Turn it off if you don't need it.\n- A warning about a wrong date and time: VMess and REALITY don't connect because of it.\n- If a subscription fails to open because of its certificate, the app offers to retry without checking the certificate."
+  },
+  {
+    "version": "2.1.11",
+    "date": "2026-10-16",
+    "ru": "- В мем-настройках можно включить анимированный смайлик 😎 вместо щита на кнопке при подключённом VPN.",
+    "en": "- Meme settings can now show an animated 😎 emoji instead of the shield on the button while the VPN is connected."
+  },
+  {
+    "version": "2.1.10",
+    "date": "2026-10-15",
+    "ru": "- Вернулась прежняя иконка приложения и щит в уведомлении.\n- 🤔 в мем-настройках крутится плавнее.",
+    "en": "- The previous app icon and the shield in the notification are back.\n- 🤔 in the meme settings spins more smoothly."
+  },
+  {
+    "version": "2.1.9",
+    "date": "2026-10-15",
+    "ru": "- Новая вкладка «Мем-настройки»: 🤔 вместо шара при проверке задержки и лицо «хмм» на плитке быстрых настроек.\n- По умолчанию на плитке снова щит.",
+    "en": "- New \"Meme settings\": 🤔 instead of the orb in delay tests and the \"hmm\" face on the Quick Settings tile.\n- The tile shows the shield again by default."
+  },
+  {
+    "version": "2.1.8",
+    "date": "2026-10-15",
+    "ru": "- Значок в уведомлении заменён на новый логотип LimCore.",
+    "en": "- The notification icon is the new LimCore logo."
+  },
+  {
+    "version": "2.1.7",
+    "date": "2026-10-15",
+    "ru": "- Исправлена ошибка, из-за которой после переподключения в журнал Xray попадали сетевые пакеты.\n- Меньше нагрузка на процессор: при выключенном экране приложение реже обновляет статистику и уведомление, журнал Xray по умолчанию ведётся на уровне warning.",
+    "en": "- Fixed network packets ending up in the Xray log after reconnecting.\n- Lower CPU use: with the screen off the app updates traffic and the notification less often; the Xray log level is warning by default."
+  },
+  {
+    "version": "2.1.6",
+    "date": "2026-10-14",
+    "ru": "- Значок LimCore в быстрых настройках перерисован: теперь это смайлик «хмм» с прищуром и руками у подбородка.",
+    "en": "- Redrew the LimCore Quick Settings icon as the squinting \"hmm\" face with hands at the chin."
+  },
+  {
+    "version": "2.1.5",
+    "date": "2026-10-14",
+    "ru": "- Обновлена иконка приложения.\n- Значок LimCore в быстрых настройках заменён на смайлик с прищуром.",
+    "en": "- Updated the app icon.\n- Replaced the LimCore Quick Settings icon with a smirking face."
+  },
+  {
+    "version": "2.1.4",
+    "date": "2026-10-09",
+    "ru": "- Исправлена проверка задержки для серверов, которые не открывают сайт проверки.\n- Исправлено автопереключение серверов в балансерах.",
+    "en": "- Fixed delay tests for servers that don't open the test site.\n- Fixed automatic server switching in balancers."
+  },
+  {
+    "version": "2.1.3",
+    "date": "2026-10-08",
+    "ru": "- Обновлены внутренние компоненты.",
+    "en": "- Internal components updated."
+  },
+  {
+    "version": "2.1.2",
+    "date": "2026-10-08",
+    "ru": "- Кнопка «Скрыть все» перенесена в иконку под «+».",
+    "en": "- The \"Hide all\" button moved into an icon under \"+\"."
+  },
+  {
+    "version": "2.1.1",
+    "date": "2026-10-08",
+    "ru": "- Карточка рекламы закреплена над списком серверов.\n- Новая иконка, которая перекрашивается под цвета темы телефона.\n- Градиент акцента работает только с миксом двух цветов.\n- Угол градиентного фона настраивается ползунком.",
+    "en": "- The promo card is pinned above the server list.\n- A new icon that takes on the colours of your phone's theme.\n- The accent gradient works only with a two-colour mix.\n- The angle of the background gradient is set with a slider."
+  },
+  {
+    "version": "2.1.0",
+    "date": "2026-10-08",
+    "ru": "- Исправлен автовыбор сервера: при сбоях сети ядро само переключается на рабочий сервер.\n- Обновления устанавливаются автоматически, VPN после обновления переподключается.\n- Добавлен выбор направления градиента фона.\n- Выбор одноцветной палитры выключает градиент акцента.\n- Новые рекламные карточки.",
+    "en": "- Fixed automatic server selection: on network failures the core switches to a working server by itself.\n- Updates install automatically, and the VPN reconnects after an update.\n- The direction of the background gradient can be chosen.\n- Choosing a single-colour palette turns the accent gradient off.\n- New promo cards."
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-10-07",
+    "ru": "- Добавлена настройка цветов для светлой и тёмной темы по отдельности.\n- Добавлены готовые палитры, свой акцент и цвета обоев.\n- Добавлены градиенты: миксы двух цветов, градиент кнопки подключения и фона.\n- Любой цвет интерфейса меняется вручную.\n- Добавлены экспорт и импорт цветов.",
+    "en": "- Colours can be set separately for the light and the dark theme.\n- Ready-made palettes, your own accent and wallpaper colours.\n- Gradients: two-colour mixes, gradients for the connect button and the background.\n- Any interface colour can be changed by hand.\n- Colour export and import."
+  },
+  {
+    "version": "1.0.12",
+    "date": "2026-10-04",
+    "ru": "- Подключение перезапускается автоматически после изменения настроек.\n- Изменения раздельного туннелирования, исключённых маршрутов, MTU и IPv6 применяются к активному подключению.",
+    "en": "- The connection restarts automatically after settings change.\n- Changes to split tunnelling, excluded routes, MTU and IPv6 apply to the active connection."
+  },
+  {
+    "version": "1.0.11",
+    "date": "2026-10-03",
+    "ru": "- Исправлено обновление списка российских приложений.",
+    "en": "- Fixed updating of the Russian apps list."
+  },
+  {
+    "version": "1.0.10",
+    "date": "2026-10-03",
+    "ru": "- Пинг серверов отображается временем.\n- Добавлена кнопка «Выбрать российские приложения».\n- Расширен список российских приложений.\n- Окно пополнения списка показывает все найденные приложения.",
+    "en": "- Server ping is shown as time.\n- A \"Select Russian apps\" button.\n- The list of Russian apps has grown.\n- The list contribution window shows every app found."
+  },
+  {
+    "version": "1.0.9",
+    "date": "2026-10-03",
+    "ru": "- Добавлен выбор российских приложений для работы без VPN.\n- Список российских приложений обновляется автоматически.\n- Добавлена отправка новых российских приложений в общий список с согласия пользователя.",
+    "en": "- Russian apps can be chosen to work without the VPN.\n- The Russian apps list updates automatically.\n- New Russian apps can be sent to the shared list with the user's consent."
+  },
+  {
+    "version": "1.0.8",
+    "date": "2026-10-02",
+    "ru": "- Флаги серверов отображаются квадратными изображениями.\n- Серверы без флага отображаются со значком глобуса.",
+    "en": "- Server flags are drawn as square images.\n- Servers without a flag show a globe icon."
+  },
+  {
+    "version": "1.0.7",
+    "date": "2026-10-01",
+    "ru": "- Обновлены поля и окна ввода.\n- Сокращены описания настроек.\n- Адрес проверки пинга помещается в одну строку.\n- Настройки сохраняют позицию прокрутки при возврате.",
+    "en": "- Updated input fields and dialogs.\n- Shorter setting descriptions.\n- The ping test address fits on one line.\n- Settings keep their scroll position when you come back."
+  },
+  {
+    "version": "1.0.6",
+    "date": "2026-10-01",
+    "ru": "- Изменено отображение значения на ползунках таймаута.",
+    "en": "- Changed how values are shown on the timeout sliders."
+  },
+  {
+    "version": "1.0.5",
+    "date": "2026-10-01",
+    "ru": "- Исправлена ошибка «нет ответа» у серверов в конце очереди массового пинга.\n- Обновления скачиваются через VPN, если он включён.",
+    "en": "- Fixed the \"no response\" error for servers at the end of the bulk ping queue.\n- Updates download through the VPN when it's on."
+  },
+  {
+    "version": "1.0.4",
+    "date": "2026-10-01",
+    "ru": "- Значение ползунков таймаута вынесено в отдельную плашку.",
+    "en": "- Timeout slider values moved into a separate label."
+  },
+  {
+    "version": "1.0.3",
+    "date": "2026-09-30",
+    "ru": "- Версия в разделе «Информация» отображается без номера сборки.",
+    "en": "- The version in \"About\" is shown without the build number."
+  },
+  {
+    "version": "1.0.2",
+    "date": "2026-09-30",
+    "ru": "- Обновления проверяются при каждом открытии приложения.\n- Исправлено выравнивание строк в настройках.",
+    "en": "- Updates are checked every time the app opens.\n- Fixed row alignment in the settings."
+  },
+  {
+    "version": "1.0.1",
+    "date": "2026-09-30",
+    "ru": "- Исправлено отображение длинного HWID в разделе «Информация».",
+    "en": "- Fixed how a long HWID is shown in \"About\"."
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-09-29",
+    "ru": "Первый релиз.\n- Xray-core: подписки с JSON-конфигами, ссылки vless, vmess, trojan, ss.\n- Ручной ввод сервера: VLESS, VMess, Trojan, Shadowsocks, Socks, WireGuard, Hysteria2.\n- Поддержка заголовков провайдера, изменение HWID, ОС, версии и модели устройства.\n- Пинг через прокси, TCP и ICMP, маршрутизация, фрагментация, mux, раздельное туннелирование.\n- Плитка в шторке, виджет, ярлыки, ссылки happ:// и limcore://.\n- Автообновление.",
+    "en": "First release.\n- Xray-core: subscriptions with JSON configs, vless, vmess, trojan and ss links.\n- Manual server entry: VLESS, VMess, Trojan, Shadowsocks, Socks, WireGuard, Hysteria2.\n- Provider headers; HWID, OS, OS version and device model can be changed.\n- Ping through the proxy, TCP and ICMP; routing, fragmentation, mux, split tunnelling.\n- Quick Settings tile, widget, shortcuts, happ:// and limcore:// links.\n- Automatic updates."
+  }
+]

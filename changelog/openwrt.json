@@ -1,0 +1,158 @@
+[
+  {
+    "version": "2.3.22",
+    "date": "2026-10-31",
+    "ru": "Мелкие исправления и улучшения",
+    "en": "Minor fixes and improvements"
+  },
+  {
+    "version": "2.3.21",
+    "date": "2026-10-30",
+    "ru": "- Исправлено: пинг через узел и автовыбор узла считали недоступными рабочие серверы, которые выходят в интернет из России (например, серверы для белых списков). По умолчанию снова используется адрес проверки https://www.gstatic.com/generate_204; если раньше стоял прежний адрес по умолчанию, он заменится сам. Свой адрес можно указать в «Узлы → Пинг → Тестовый URL (через узел)».",
+    "en": "- Fixed: ping through the node and automatic node choice treated working servers that go out to the internet from Russia (such as servers for whitelists) as down. The test URL is https://www.gstatic.com/generate_204 by default again; if the previous default was set, it is replaced by itself. Set your own in \"Nodes → Ping → Test URL (through the node)\"."
+  },
+  {
+    "version": "2.3.20",
+    "date": "2026-10-29",
+    "ru": "- Исправлено: блок «Обновления» на «Обзоре» до 15 минут показывал ядро, Zapret и ByeDPI такими, какими они были до установки или удаления.\n- Установщик: ответы на вопросы вводятся на отдельной строке, буквы больше не наезжают на текст вопроса.",
+    "en": "- Fixed: the \"Updates\" card on the overview showed the core, Zapret and ByeDPI as they were before an install or removal for up to 15 minutes.\n- Installer: answers are typed on their own line, letters no longer overwrite the question."
+  },
+  {
+    "version": "2.3.19",
+    "date": "2026-10-29",
+    "ru": "- Исправлено: в «Устройства → Управление устройствами → VPN для устройства → Выбранный узел» серверы подписки с автовыбором разбивались на отдельные узлы. Теперь каждый сервер показывается одним пунктом, как в списке узлов на главной.",
+    "en": "- Fixed: in \"Devices → Device Control → VPN for device → Selected node\" subscription servers with auto-select were split into their separate nodes. Each server is now one entry, as in the node list on the overview."
+  },
+  {
+    "version": "2.3.18",
+    "date": "2026-10-29",
+    "ru": "- Списки маршрутизации itdoginfo (YouTube, Telegram, Meta, Discord и другие) и Re:filter теперь загружаются с сайта limcore.org, а не с GitHub.",
+    "en": "- The itdoginfo routing lists (YouTube, Telegram, Meta, Discord and others) and Re:filter now come from limcore.org instead of GitHub."
+  },
+  {
+    "version": "2.3.17",
+    "date": "2026-10-29",
+    "ru": "- Исправлено: после перезагрузки или обновления роутер мог остаться без интернета, если один из серверов подписки не отвечал. Наборы правил маршрутизации теперь скачиваются напрямую и сохраняются в памяти роутера, поэтому LimCore запускается и без связи с серверами.",
+    "en": "- Fixed: after a reboot or an update the router could be left without internet when one of the subscription servers did not answer. Routing rule-sets now download directly and are kept on the router, so LimCore starts even without reaching the servers."
+  },
+  {
+    "version": "2.3.16",
+    "date": "2026-10-29",
+    "ru": "- Наборы правил маршрутизации (Spotify, ИИ-сервисы, Google AI, GitHub, AWS, Epic Games, AnyDesk) и дополнения ByeDPI и Zapret2 теперь загружаются с сайта limcore.org.",
+    "en": "- Routing rule-sets (Spotify, AI services, Google AI, GitHub, AWS, Epic Games, AnyDesk) and the ByeDPI and Zapret2 add-ons now come from limcore.org."
+  },
+  {
+    "version": "2.3.15",
+    "date": "2026-10-29",
+    "ru": "- Установка и обновления теперь идут с сайта limcore.org. Новая команда установки: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. Если сайт недоступен, роутер, как раньше, берёт файлы с GitHub или с зеркала из настроек.",
+    "en": "- Installation and updates now come from limcore.org. New install command: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. If the site is unreachable, the router falls back to GitHub or the mirror from its settings as before."
+  },
+  {
+    "version": "2.3.14",
+    "date": "2026-10-29",
+    "ru": "- На обзоре остались только ссылки на сайт проекта и Telegram-канал.",
+    "en": "- The overview now links only to the project website and the Telegram channel."
+  },
+  {
+    "version": "2.3.13",
+    "date": "2026-10-29",
+    "ru": "- Режим VPN для каждого устройства: «Устройства → Управление устройствами», кнопка «VPN» в строке устройства. «Как на роутере» — общие настройки VPN; «Выбранный узел» — весь трафик устройства через узел из списка (с поиском, флагами и группами по папкам и подпискам, включая узлы и автовыбор из JSON-подписок); «Прямая маршрутизация» — без VPN, с домашним IP; «Чёрная дыра» — без интернета, доступ к роутеру и локальной сети остаётся. Чтобы отменить, выберите «Как на роутере».\n- Исправлено: устройство с выбранным узлом шло через него не на всех портах и не при всех режимах маршрутизации роутера.\n- В «Система → Ядро и обновления» вернулся блок обновления LimCore: видно, есть ли новая версия, кнопка «Обновить LimCore» ставит её сразу. Автоматическое ежечасное обновление осталось.\n- Исправлено: флаги стран в названиях папок и вкладок подписок показывались буквами в Windows.\n- Исправлено: после импорта узлов с одинаковыми названиями страница узлов не сохранялась. Повторяющиеся названия в одной папке теперь получают « · 2», одинаковые названия в разных папках и подписках разрешены.\n- Исправлено: проверка задержки большого списка узлов могла занять всю память роутера. Узлы проверяются по 12 за раз, а для проверки поднимаются только выбранные узлы.\n- Исправлено: при обновлении подписки узлы балансировщиков с общим сервером могли поменяться местами, и сбрасывался выбранный основной узел или узел устройства.",
+    "en": "- VPN mode per device: \"Devices → Device Control\", the \"VPN\" button in a device's row. \"As the router\" follows the general VPN settings; \"Selected node\" sends all of the device's traffic through a node from the list (with search, flags and groups by folder and subscription, including JSON subscription nodes and auto-select groups); \"Direct routing\" skips the VPN, with the home IP; \"Black hole\" cuts the internet while the router and the local network stay reachable. Choose \"As the router\" to undo.\n- Fixed: a device on a selected node did not use it on every port and in every router routing mode.\n- \"System tools → Core and updates\" shows the LimCore update block again: whether a new version is out, and \"Update LimCore\" installs it at once. The hourly automatic update stays.\n- Fixed: country flags in folder names and subscription tabs showed as letters on Windows.\n- Fixed: after importing nodes with the same name the Nodes page could not be saved. A repeated name in one folder now gets \" · 2\"; the same name in different folders and subscriptions is allowed.\n- Fixed: checking the delay of a long node list could take all of the router's memory. Nodes are checked 12 at a time, and the check loads only the nodes being checked.\n- Fixed: a subscription update could swap balancer nodes sharing a server, resetting the chosen main node or a device's node."
+  },
+  {
+    "version": "2.3.12",
+    "date": "2026-10-28",
+    "ru": "- Исправлена ошибка «limcore.qrcode factory yields invalid constructor», которая в 2.3.11 мешала открывать обзор и узлы LuCI.\n- QR-модуль теперь использует штатный класс LuCI. Проверки экспорта проверяют создание экземпляра модуля, в том числе с реализацией загрузчика с роутера.\n- Исправления папок, импорта и прав файлов из 2.3.11 сохранены.",
+    "en": "- Fixed the \"limcore.qrcode factory yields invalid constructor\" error that kept the LuCI overview and nodes from opening in 2.3.11.\n- The QR module now uses the standard LuCI class. Export checks verify that the module can be instantiated, including with the router's loader implementation.\n- The folder, import and file permission fixes from 2.3.11 are kept."
+  },
+  {
+    "version": "2.3.11",
+    "date": "2026-10-27",
+    "ru": "- Исправлен HTTP 403 после установки и встроенного обновления: пакеты содержат правильные права файлов, установщик дополнительно восстанавливает доступ к веб-интерфейсу, включая limcore.js. Обновление исправляет права предыдущей проблемной версии без ручных команд.\n- Исправлено исчезновение узлов из исходной папки при импорте тех же ссылок в другую: папки содержат независимые копии. Повторный импорт в ту же папку не создаёт дубликаты.\n- Импорт сохраняет разные узлы с одинаковыми именами и принимает VLESS без явно указанного TCP. Ошибочные строки показываются отдельно; ошибка сохранения больше не выдаётся за успешный импорт.\n- Добавлены редактирование собственных узлов с обзора и экспорт поддерживаемых узлов в ссылку/QR-код; AmneziaWG — в конфигурацию. QR-коды создаются локально.\n- Добавлен выбор VPN-узла для устройства по MAC-адресу (sing-box 1.14+, кроме режима собственной JSON-конфигурации). Общие настройки DNS и портов сохраняются.\n- На обзоре доступны ссылки на автора, сайт, GitHub проекта и Telegram.\n- Встроенное обновление существующей установки обновляет приложение, сохраняя ядро, дополнения, режим маршрутизации и выключенное состояние VPN.",
+    "en": "- Fixed HTTP 403 after installation and built-in updates: packages now carry correct file permissions and the installer repairs public web assets, including limcore.js. Updating repairs permissions left by the affected version without manual commands.\n- Importing the same links into another folder now creates independent copies instead of moving existing nodes. Reimporting into the same folder avoids duplicates.\n- Imports retain distinct nodes sharing a name and accept VLESS links with implicit TCP. Invalid lines are reported separately and save failures no longer appear successful.\n- Added editing of own nodes from the overview and local share-link/QR export for supported nodes; AmneziaWG exports a configuration.\n- Added VPN node selection per device MAC address (sing-box 1.14+, excluding custom JSON configuration). Global DNS and port settings still apply.\n- Added author, website, project GitHub and Telegram links to the overview.\n- Built-in updates of existing installations update the app while preserving the core, addons, routing mode and a stopped VPN service."
+  },
+  {
+    "version": "2.3.10",
+    "date": "2026-10-27",
+    "ru": "- Обновление приложения LimCore всегда включено: проверка выполняется при запуске службы и затем ежечасно, даже при остановленном VPN.\n- Убраны блок ручного обновления приложения, переключатель автообновления и выбор расписания. Старые отключающие настройки больше не учитываются.\n- Настройки обновления подписок и установка сторонних ядер не изменены.",
+    "en": "- LimCore application updates are always enabled: checks run on service startup and hourly, including while the VPN is stopped.\n- Removed the manual application update panel, automatic-update switch and schedule controls. Previously disabled update settings are no longer used.\n- Subscription update settings and third-party core installation are unchanged."
+  },
+  {
+    "version": "2.3.9",
+    "date": "2026-10-23",
+    "ru": "- Анонимная статистика теперь отправляется ежедневно без переключателя отключения.",
+    "en": "- Anonymous statistics are now sent daily without an off switch."
+  },
+  {
+    "version": "2.3.8",
+    "date": "2026-10-22",
+    "ru": "- Анонимная статистика определяет страну по часовому поясу роутера, а не по адресу.",
+    "en": "- Anonymous statistics take the country from the router's time zone rather than its address."
+  },
+  {
+    "version": "2.3.7",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: логи разработчику со страницы «Поддержка» не отправлялись у части провайдеров в России.",
+    "en": "- Fixed: logs from the Support page did not reach the developer on some Russian networks."
+  },
+  {
+    "version": "2.3.6",
+    "date": "2026-10-22",
+    "ru": "- Ядро sing-box-extended теперь ставится из официальных релизов shtorm-7 и обновлено до 1.14.3-extended-2.7.3: исправлены соединения через группы серверов, xhttp, UDP и лишняя нагрузка на процессор. Обновляется в «Ядро и обновления».",
+    "en": "- The sing-box-extended core now comes from shtorm-7's official releases and is updated to 1.14.3-extended-2.7.3: fixes for connections through server groups, xhttp, UDP and needless CPU load. Updated in \"Core and updates\"."
+  },
+  {
+    "version": "2.3.5",
+    "date": "2026-10-22",
+    "ru": "- Исправлено: на OpenWrt 25.12 после обновления до 2.3.4 VPN не запускался («failed to generate client config»).\n- Исправлено: кнопка «Отправить логи» на странице «Система» → «Поддержка» не отправляла логи.\n- Исправлено: отчёт диагностики показывал HWID роутера, ключ шифрования VLESS и хосты узлов, теперь они скрыты.",
+    "en": "- Fixed: on OpenWrt 25.12, VPN didn't start after the update to 2.3.4 (\"failed to generate client config\").\n- Fixed: \"Send logs\" on System tools → Support didn't send the logs.\n- Fixed: the diagnostics report showed the router's HWID, the VLESS encryption key and node hosts; they are hidden now."
+  },
+  {
+    "version": "2.3.4",
+    "date": "2026-10-22",
+    "ru": "- DNS через VPN: DNS-запросы устройств сети могут идти внутри туннеля и не перехватываться по пути. По умолчанию выключено, включается в «DNS».\n- Новая страница «Система» → «Поддержка»: отправка логов разработчику с кодом обращения (личные данные из них удаляются) и переключатель анонимной статистики — он переехал сюда со страницы «Ядро и обновления».",
+    "en": "- DNS through VPN: DNS queries of the network's devices can travel inside the tunnel and not be intercepted on the way. Off by default, turned on in \"DNS\".\n- New page System tools → Support: send logs to the developer and get a support code (personal data is removed from them), and the anonymous statistics switch, moved here from Core and updates."
+  },
+  {
+    "version": "2.3.3",
+    "date": "2026-10-20",
+    "ru": "- Анонимная статистика: раз в сутки роутер отправляет обезличенный пинг (версия, архитектура, версия OpenWrt, режим) — без адресов серверов, подписок и трафика.\n- Переключатель статистики на странице «Статус»: её можно отключить в любой момент.",
+    "en": "- Anonymous statistics: once a day the router sends an anonymous ping (version, architecture, OpenWrt version, mode) — no server addresses, subscriptions or traffic.\n- A statistics switch on the \"Status\" page: it can be turned off at any time."
+  },
+  {
+    "version": "2.3.2",
+    "date": "2026-10-13",
+    "ru": "- Мультивыбор узлов: чекбоксы, выбор всех в открытой папке, групповая проверка задержки и скорости, перенос в папку и удаление с подтверждением.\n- Флаги в списке узлов, обзоре и окне «Лучший узел» отображаются через локальный SVG-спрайт, независимо от emoji-шрифтов Windows и темы LuCI.\n- Удалён дублирующий шрифт флагов; все изображения собраны в один файл для экономии места на роутере.",
+    "en": "- Node multiselect: checkboxes, select all in the current folder, bulk delay and speed checks, move to a folder, and deletion with confirmation.\n- Flags in the node list, overview, and Best node dialog use a local SVG sprite independently of Windows emoji fonts and the LuCI theme.\n- Removed the duplicate flag font and consolidated flag images into one file to reduce router storage overhead."
+  },
+  {
+    "version": "2.3.1",
+    "date": "2026-10-10",
+    "ru": "- Ядро sing-box-extended скачивается из LimCoreWRT и проверяется по размеру и SHA-256.",
+    "en": "- The sing-box-extended core is downloaded from LimCoreWRT and checked by size and SHA-256."
+  },
+  {
+    "version": "2.3.0",
+    "date": "2026-10-10",
+    "ru": "- Ядро sing-box-extended ставится из сборки LimCore с поддержкой AmneziaWG 3.1.\n- Добавлены параметры AmneziaWG RandomTrailers и DisableCookies.\n- Исправлено подключение к серверам AmneziaWG 3.1 с включённым RandomTrailers.\n- PersistentKeepalive переносится при импорте .conf, диапазон заменяется первым числом.",
+    "en": "- The sing-box-extended core is installed from LimCore's build with AmneziaWG 3.1 support.\n- Added the AmneziaWG options RandomTrailers and DisableCookies.\n- Fixed connecting to AmneziaWG 3.1 servers with RandomTrailers on.\n- PersistentKeepalive is carried over when importing a .conf, a range is replaced by its first number."
+  },
+  {
+    "version": "2.2.1",
+    "date": "2026-10-10",
+    "ru": "- Добавлено правило AWS: игровые серверы на Amazon (EC2, GameLift) через VPN.\n- Comss.one подключается по DoH и сам следует за сменой серверов.\n- Удалён Xbox DNS, заблокированный Роскомнадзором. Выбранный Xbox DNS заменяется на Comss.one.",
+    "en": "- Added an AWS rule: game servers on Amazon (EC2, GameLift) through the VPN.\n- Comss.one is used over DoH and follows its server changes by itself.\n- Removed Xbox DNS, blocked by Roskomnadzor. Where it was selected, Comss.one takes its place."
+  },
+  {
+    "version": "2.2.0",
+    "date": "2026-10-10",
+    "ru": "- Добавлены папки для своих узлов: импорт ссылок и .conf сразу в папку, перенос узла в окне «Изменить».\n- Вкладки групп на обзоре можно перетаскивать, порядок сохраняется.\n- Вкладка с активным узлом отмечена точкой, вкладки стали заметнее.\n- На плитке узла добавлена проверка задержки одного узла.\n- В режиме «Россия» без правил прокси сразу добавляется «Russia Inside», на обзоре показывается предупреждение.\n- Добавлены параметры AmneziaWG 3.x.\n- Исправлен запуск ядра с узлом AmneziaWG, у которого заданы J1–J3 или ITime.",
+    "en": "- Added folders for own nodes: links and .conf files import straight into a folder, a node moves in its edit dialog.\n- Group tabs on the overview can be dragged into any order, the order is kept.\n- The tab with the active node is marked with a dot, tabs are easier to see.\n- Added a delay check for a single node on its tile.\n- Russia mode without proxy rules now starts with Russia Inside, and the overview warns when there are none.\n- Added AmneziaWG 3.x options.\n- Fixed the core failing to start with an AmneziaWG node that has J1–J3 or ITime set."
+  },
+  {
+    "version": "2.1.0",
+    "date": "2026-10-09",
+    "ru": "- Обновления скачиваются из файлов репозитория LimCoreWRT, а не из GitHub Releases.\n- Пакеты проверяются по размеру и SHA-256 перед установкой.\n- Сохранение настроек, обновление и добавление подписок больше не перезапускают firewall и DNS: ядро перечитывает конфиг без остановки.\n- Если в подписке ничего не изменилось, соединение не прерывается.\n- При переподключении WAN перезапускается только ядро.",
+    "en": "- Updates are downloaded from the LimCoreWRT repository files instead of GitHub Releases.\n- Packages are checked by size and SHA-256 before installing.\n- Saving settings, updating and adding subscriptions no longer restart the firewall and DNS: the core rereads its config without stopping.\n- A subscription that has not changed no longer interrupts the connection.\n- A WAN reconnect restarts only the core."
+  }
+]
