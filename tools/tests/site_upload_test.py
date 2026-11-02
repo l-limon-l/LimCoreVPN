@@ -142,7 +142,54 @@ def main():
         check(not (pub_html / 'updates/android/apk/LimCore-arm64-v8a.apk').exists(), 'stale file kept')
         check((pub_html / 'updates/android-beta/keep.bin').exists(), 'sync removed another folder')
         check((pub_html / 'updates/linux/LimCore-x86_64.AppImage').exists(), 'sync touched another platform')
-        print('PASS: chunked upload, retries, hash check, path rules, signatures, replay, list, delete and sync')
+
+        # Site scope: static pages under public_html, nothing else.
+        up.SCOPE = 'site'
+        page = tmp / 'page.html'
+        page.write_bytes(b'<!doctype html>changelog')
+        up.put(str(page), 'changelog/index.html')
+        check((pub_html / 'changelog/index.html').read_bytes() == b'<!doctype html>changelog', 'site page not placed')
+        check(not (pub_html / 'updates/changelog/index.html').exists(), 'site page went into updates/')
+        for path in ['updates/android/update.json', 'stats/index.html', 'stats/app/x.js', 'reviews/api.php',
+                     'reviews/app/config.php', 'reviews/admin.html', '.htaccess', 'assets/.htaccess', 'index.php',
+                     FOLDER + '/index.php', FOLDER + '/config.php', FOLDER + '/x.html', 'ping/index.php',
+                     'assets/x.php', 'docs/a.php.html', 'assets/../stats/x.html', 'changelog/x.phtml',
+                     'assets/x.sh', 'unknown/index.html', 'CHANGELOG.md', 'assets/a/b/c/d/e/f.css']:
+            check(up.call('begin', {'path': path, 'size': 1, 'sha256': '0' * 64})[0] == 400, 'site path accepted: ' + path)
+        for path in ['index.html', '404.html', 'reviews/index.html', 'assets/changelog.css', 'en/changelog/index.html',
+                     'docs/headers/en/index.html', 'assets/limcore-film.mp4']:
+            check(up.call('begin', {'path': path, 'size': 1, 'sha256': '0' * 64})[0] == 200, 'site path refused: ' + path)
+        # An upload is committed only in the scope it began in.
+        code, res = up.call('begin', {'path': 'assets/x.css', 'size': 1, 'sha256': hashlib.sha256(b'x').hexdigest()})
+        up.call('chunk', {'id': res['id'], 'offset': 0}, b'x')
+        up.SCOPE = 'updates'
+        check(up.call('commit', {'id': res['id']})[0] == 400, 'site upload committed in updates scope')
+        up.SCOPE = 'site'
+        check(up.call('commit', {'id': res['id']})[0] == 200, 'site upload not committed in its scope')
+        # The site listing shows pages only, with hashes; updates/ and the endpoint stay out of it.
+        (pub_html / 'stats').mkdir()
+        (pub_html / 'stats/index.html').write_bytes(b'panel')
+        code, res = up.call('list', {'hash': '1'})
+        listed = {f['path']: f.get('sha256') for f in res['files']}
+        check(set(listed) == {'changelog/index.html', 'assets/x.css'}, 'site list wrong: %s' % sorted(listed))
+        check(listed['assets/x.css'] == hashlib.sha256(b'x').hexdigest(), 'site list hash wrong')
+        # deploy-site: only allowed files, assets before pages, nothing when nothing changed.
+        site = tmp / 'site'
+        for rel, data in {'index.html': b'home', 'assets/x.css': b'x', 'assets/new.js': b'js', 'README.md': b'readme',
+                          'stats/index.html': b'no', FOLDER + '/index.php': b'<?php', 'changelog/index.html': b'v2'}.items():
+            (site / rel).parent.mkdir(parents=True, exist_ok=True)
+            (site / rel).write_bytes(data)
+        order = []
+        up.put = lambda local, remote: (order.append(remote), real_put(local, remote))
+        up.deploy_site(str(site))
+        check(order == ['assets/new.js', 'changelog/index.html', 'index.html'], 'deploy order: %s' % order)
+        check((pub_html / 'stats/index.html').read_bytes() == b'panel', 'deploy touched stats/')
+        order.clear()
+        up.deploy_site(str(site))
+        check(order == [], 'unchanged files uploaded again: %s' % order)
+        up.put = real_put
+        up.SCOPE = 'updates'
+        print('PASS: chunked upload, retries, hash check, path rules, signatures, replay, list, delete, sync and site pages')
     finally:
         server.terminate()
         shutil.rmtree(tmp, ignore_errors=True)
