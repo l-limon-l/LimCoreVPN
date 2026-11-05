@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-11-05",
+    "ru": "- Только Windows: окно разворачивается, восстанавливается и сворачивается кнопками заголовка с системной анимацией.",
+    "en": "- Windows only: the title bar buttons now maximize, restore and minimize the window with the system animation."
+  },
+  {
     "version": "2.6.34",
     "date": "2026-10-31",
     "ru": "Мелкие исправления и улучшения",
