@@ -1,1 +1,1 @@
-- Windows only: the title bar buttons now maximize, restore and minimize the window with the system animation.
+- Windows only: fixed TUN mode, which could stop connecting until the computer was restarted, with the error "The system cannot find the file specified".
