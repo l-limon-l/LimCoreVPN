@@ -154,7 +154,8 @@ func dispatch(req request) (any, error) {
 			return nil, err
 		}
 		config = prepareStart(config)
-		if err := libcore.Start(config, 0); err != nil {
+		config, splitTunnel, err = startCore(config, splitTunnel)
+		if err != nil {
 			stopByedpi()
 			return nil, err
 		}

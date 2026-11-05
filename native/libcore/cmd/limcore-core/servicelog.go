@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -36,4 +38,14 @@ func openServiceLog(dir string) {
 	serviceLog.Lock()
 	serviceLog.path = filepath.Join(dir, "service.log")
 	serviceLog.Unlock()
+	// Wintun says why an adapter failed only through Go's log, and a service has no stderr.
+	log.SetFlags(0)
+	log.SetOutput(serviceLogWriter{})
+}
+
+type serviceLogWriter struct{}
+
+func (serviceLogWriter) Write(p []byte) (int, error) {
+	logf("%s", strings.TrimRight(string(p), "\r\n"))
+	return len(p), nil
 }
