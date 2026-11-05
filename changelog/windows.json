@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.1",
+    "date": "2026-11-05",
+    "ru": "- Только Windows: исправлено подключение в режиме TUN, которое могло перестать работать до перезагрузки компьютера с ошибкой «The system cannot find the file specified».",
+    "en": "- Windows only: fixed TUN mode, which could stop connecting until the computer was restarted, with the error \"The system cannot find the file specified\"."
+  },
+  {
     "version": "2.7.0",
     "date": "2026-11-05",
     "ru": "- Только Windows: окно разворачивается, восстанавливается и сворачивается кнопками заголовка с системной анимацией.",
