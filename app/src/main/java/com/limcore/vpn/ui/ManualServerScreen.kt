@@ -358,7 +358,8 @@ private fun FieldRow(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Both halves fill their share, so every field ends at the row's right edge whatever the title's length.
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 16.sp, color = colors.onSurface)
             if (hint != null) Text(hint, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
         }

@@ -48,7 +48,7 @@ Item {
         }
         TapHandler {
             gesturePolicy: TapHandler.DragThreshold
-            onDoubleTapped: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized()
+            onDoubleTapped: Chrome.toggleMaximized()
         }
     }
 
@@ -56,8 +56,8 @@ Item {
         anchors.right: parent.right
         height: parent.height
         // Game Mode: one full-screen window, closed with the cross.
-        WindowButton { visible: !App.gameMode; glyph: "minimize"; onClicked: bar.win.showMinimized() }
-        WindowButton { visible: !App.gameMode; glyph: bar.maximized ? "restore" : "maximize"; onClicked: bar.maximized ? bar.win.showNormal() : bar.win.showMaximized() }
+        WindowButton { visible: !App.gameMode; glyph: "minimize"; onClicked: Chrome.minimize() }
+        WindowButton { visible: !App.gameMode; glyph: bar.maximized ? "restore" : "maximize"; onClicked: Chrome.toggleMaximized() }
         WindowButton { glyph: "close"; onClicked: bar.win.close() }
     }
 

@@ -1,1 +1,1 @@
-Minor fixes and improvements
+- Windows only: the title bar buttons now maximize, restore and minimize the window with the system animation.

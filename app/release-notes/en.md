@@ -1,1 +1,1 @@
-Minor fixes and improvements
+- Fixed: in «Manual input», field values now line up at the right edge instead of shifting with the length of the field name.

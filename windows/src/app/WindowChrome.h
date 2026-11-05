@@ -33,6 +33,12 @@ public:
      *  isn't [resizable] (the installer's) neither resizes nor maximizes. */
     void attach(QWindow *window, bool resizable = true);
 
+    /** The title bar's buttons. On Windows they go through the system commands, as a double
+     *  click on the caption does: QWindow::showMaximized() on a frameless window sets the
+     *  geometry itself, and Windows then plays no animation. */
+    Q_INVOKABLE void minimize();
+    Q_INVOKABLE void toggleMaximized();
+
     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
 
 signals:

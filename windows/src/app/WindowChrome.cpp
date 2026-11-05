@@ -54,6 +54,17 @@ void WindowChrome::applyStyle()
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+void WindowChrome::minimize()
+{
+    SendMessageW(static_cast<HWND>(m_hwnd), WM_SYSCOMMAND, SC_MINIMIZE, 0);
+}
+
+void WindowChrome::toggleMaximized()
+{
+    HWND hwnd = static_cast<HWND>(m_hwnd);
+    SendMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+}
+
 bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result)
 {
     if (eventType != "windows_generic_MSG" || !m_hwnd || m_systemFrame) return false;

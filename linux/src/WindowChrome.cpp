@@ -23,6 +23,14 @@ void WindowChrome::setSystemFrame(bool system)
 
 void WindowChrome::applyStyle() {}
 
+void WindowChrome::minimize() { m_window->showMinimized(); }
+
+void WindowChrome::toggleMaximized()
+{
+    if (m_window->windowStates() & Qt::WindowMaximized) m_window->showNormal();
+    else m_window->showMaximized();
+}
+
 bool WindowChrome::nativeEventFilter(const QByteArray &, void *, qintptr *) { return false; }
 
 }  // namespace limcore
