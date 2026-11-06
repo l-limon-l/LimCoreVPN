@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.24",
+    "date": "2026-11-06",
+    "ru": "Исправлено: серверы подписки с автовыбором среди нескольких подключений («Швеция · авто» и подобные) оставались с одним подключением и переставали работать вместе с ним. Теперь это группа: роутер сам выбирает рабочее подключение с наименьшей задержкой.",
+    "en": "Fixed: subscription servers that auto-select among several connections (\"Sweden · auto\" and the like) were left with one connection and stopped working with it. They are now groups: the router picks the working connection with the lowest delay itself."
+  },
+  {
     "version": "2.3.23",
     "date": "2026-11-06",
     "ru": "Исправлено: узлы с Reality на обновлённых серверах показывали «нет ответа» и не подключались, хотя в других приложениях работали. Настраивать ничего не нужно.",
