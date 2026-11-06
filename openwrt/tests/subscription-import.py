@@ -43,6 +43,15 @@ check(add_json_servers(confs, 'group') == 20, 'JSON servers sharing names were d
 check(length(node_result) == 20, 'JSON import count');
 check(add_json_servers(confs, 'group') == 0, 'identical JSON configs not excluded');
 print('PASS: JSON import keeps 20 distinct same-label servers and detects exact duplicates');
+function balanced(costs) {
+ return { remarks: 'Balanced', routing: { rules: [{ balancerTag: 'b' }], balancers: [{ tag: 'b', selector: ['rx', 'xt'], strategy: { settings: { costs } } }] },
+  outbounds: [{ tag: 'rx', protocol: 'vless' }, { tag: 'rx-2', protocol: 'vless' }, { tag: 'xt', protocol: 'vless' }, { tag: 'other', protocol: 'vless' }, { tag: 'direct', protocol: 'freedom' }] };
+}
+const tags = (conf) => join(' ', map(server_outbounds(conf), (ob) => ob.tag));
+check(tags(balanced([])) == 'rx rx-2 xt', 'balancer without costs');
+check(tags(balanced([{ match: 'xt', value: 9999 }])) == 'rx rx-2', 'a penalised outbound stayed beside unpenalised ones');
+check(tags(balanced([{ match: '^rx', value: 4, regexp: true }, { match: '^xt', value: 16, regexp: true }])) == 'rx rx-2 xt', 'a balancer costing every outbound lost its failover');
+print('PASS: balancer costs drop penalised outbounds, and only when others remain');
 """
 with tempfile.TemporaryDirectory(prefix='limcore-import-test-') as root:
  path=pathlib.Path(root)/'test.uc';path.write_text(prefix+'\n'.join(functions)+checks)

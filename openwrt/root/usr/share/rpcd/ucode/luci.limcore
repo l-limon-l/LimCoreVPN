@@ -1963,6 +1963,10 @@ const methods = {
 					) &
 WORKERS="$WORKERS $!"\n`;
 			}
+			/* A group tests its members as the core starts and until then sits on the first
+			 * one: asked at once, a group whose first member is dead reads as dead, and the
+			 * burst of those tests costs the nodes measured beside it their answer too. */
+			const settle = match(cfg, /"type": "urltest"/) ? 'sleep 3' : '';
 			const script = `
 				kill $(ps w | grep '[-]c ${NP_CFG}' | awk '{print $1}') 2>/dev/null
 				${shellquote(core.path)} run -c ${NP_CFG} >${NP_LOG} 2>&1 &
@@ -1972,6 +1976,7 @@ WORKERS="$WORKERS $!"\n`;
 					wget -qO- --timeout=2 http://127.0.0.1:${NP_PORT}/proxies >/dev/null 2>&1 && break
 					i=$((i+1)); sleep 1
 				done
+				${settle}
 				CURL=$(command -v curl)
 				WORKERS=""
 ${workers}

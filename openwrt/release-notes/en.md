@@ -1,1 +1,1 @@
-Fixed: Reality nodes on updated servers showed "no answer" and would not connect, although they worked in other apps. Nothing needs setting up.
+Fixed: subscription servers that auto-select among several connections ("Sweden · auto" and the like) were left with one connection and stopped working with it. They are now groups: the router picks the working connection with the lowest delay itself.

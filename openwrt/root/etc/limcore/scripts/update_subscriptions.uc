@@ -1202,7 +1202,9 @@ function sort_nodes() {
  * of type urltest over its outbounds, each parsed into a node of its own marked with
  * member_of and kept out of the node lists; sing-box's URLTest then does what the
  * balancer did. Outbounds the balancer penalises with a cost are left out - URLTest has no
- * costs, and the provider marks them as the ones to use only when nothing else works.
+ * costs, and the provider marks them as the ones to use only when nothing else works. A
+ * balancer that puts a cost on all of them (rx 4, rt 8, xt 16) only ranks them, so then
+ * they all stay: leaving them out would reduce the server to one outbound with no failover.
  *
  * Fetched into a file rather than through wGET: the JSON repeats every routing list for
  * every server and runs to about a megabyte, twice what wGET reads back. */
@@ -1245,9 +1247,12 @@ function server_outbounds(conf) {
 		const selected = (tag) => length(filter(bal.selector, (p) => index(tag, p) === 0)) > 0;
 		const penalised = (tag) => length(filter(bal.strategy?.settings?.costs || [], (c) =>
 			(c?.value ?? 0) > 1 && (c.regexp ? match(tag, regexp(c.match)) : index(tag, c.match) === 0))) > 0;
-		const picked = filter(real, (ob) => selected(ob.tag) && !penalised(ob.tag));
+		const members = filter(real, (ob) => selected(ob.tag));
+		const picked = filter(members, (ob) => !penalised(ob.tag));
 		if (length(picked))
 			return picked;
+		if (length(members))
+			return members;
 	}
 
 	for (let ob in real)
