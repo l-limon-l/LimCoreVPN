@@ -314,38 +314,68 @@ function parse_dnsquery(strquery) {
 
 }
 
-/* AmneziaWG 3.1's RandomTrailers and DisableCookies. sing-box-extended up to 2.7.2 has no
- * field for them and refuses a config that names one, and its wireguard-go sends empty
- * handshakes with trailers on (shtorm-7/wireguard-go#1, sing-box-extended#155). So they go
- * out only when the installed core takes them, which `check` on a small config tells; the
- * answer is kept beside the run files until the core binary changes. */
-let awg_flags_ok = null;
-function core_takes_awg_flags() {
-	if (awg_flags_ok != null)
-		return awg_flags_ok;
+/* Whether the installed core takes a field it may not know: a core refuses a config naming
+ * one, so such fields go out only after `check` on a small config says yes. The answer is
+ * kept beside the run files until the core binary changes. */
+let core_answers = {};
+function core_accepts(name, config) {
+	if (core_answers[name] != null)
+		return core_answers[name];
 	const core = access('/usr/bin/sing-box') ? '/usr/bin/sing-box'
 	           : uci.get(uciconfig, ucimain, 'custom_core_path');
 	const st = core ? stat(core) : null;
 	if (!st)
-		return (awg_flags_ok = false);
+		return (core_answers[name] = false);
 	const key = `${core} ${st.size} ${st.mtime}`;
-	const cache = RUN_DIR + '/awg-flags';
+	const cache = `${RUN_DIR}/${name}`;
 	const cached = split(trim(readfile(cache) || ''), '|');
 	if (length(cached) === 2 && cached[0] === key)
-		return (awg_flags_ok = (cached[1] === '1'));
+		return (core_answers[name] = (cached[1] === '1'));
 	system('mkdir -p ' + RUN_DIR);
-	const probe = RUN_DIR + '/awg-flags-probe.json';
-	writefile(probe, sprintf('%J', { endpoints: [ {
+	const probe = `${RUN_DIR}/${name}-probe.json`;
+	writefile(probe, sprintf('%J', config));
+	core_answers[name] = (system(`'${core}' check -c '${probe}' >/dev/null 2>&1`) === 0);
+	unlink(probe);
+	writefile(cache, `${key}|${core_answers[name] ? '1' : '0'}`);
+	return core_answers[name];
+}
+
+/* AmneziaWG 3.1's RandomTrailers and DisableCookies. sing-box-extended up to 2.7.2 has no
+ * field for them, and its wireguard-go sends empty handshakes with trailers on
+ * (shtorm-7/wireguard-go#1, sing-box-extended#155). */
+function core_takes_awg_flags() {
+	return core_accepts('awg-flags', { endpoints: [ {
 		type: 'wireguard', tag: 'probe', address: [ '10.0.0.2/32' ],
 		private_key: 'aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU=',
 		peers: [ { address: '127.0.0.1', port: 1, allowed_ips: [ '0.0.0.0/0' ],
 		           public_key: 'aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU=' } ],
 		amnezia: { random_trailers: true, disable_cookies: true }
-	} ] }));
-	awg_flags_ok = (system(`'${core}' check -c '${probe}' >/dev/null 2>&1`) === 0);
-	unlink(probe);
-	writefile(cache, `${key}|${awg_flags_ok ? '1' : '0'}`);
-	return awg_flags_ok;
+	} ] });
+}
+
+/* Current Xray REALITY servers turn away a ClientHello without an X25519MLKEM768 key share:
+ * they answer as the site they imitate, and the client reports "reality verification
+ * failed" or a certificate error while the server is fine. sing-box-extended strips that
+ * share unless support_x25519mlkem768 is set (2.7.2 on), and of its uTLS fingerprints only
+ * chrome carries one (its firefox is Firefox 120). So a REALITY node goes out as chrome
+ * whatever the subscription names; servers on older REALITY take that hello as well. */
+function core_takes_reality_hybrid() {
+	return core_accepts('reality-hybrid', { outbounds: [ {
+		type: 'vless', tag: 'probe', server: '127.0.0.1', server_port: 1,
+		uuid: '00000000-0000-0000-0000-000000000000',
+		tls: {
+			enabled: true, server_name: 'probe.invalid',
+			utls: { enabled: true, fingerprint: 'chrome' },
+			reality: { enabled: true, public_key: 'aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU',
+			           short_id: '', support_x25519mlkem768: true }
+		}
+	} ] });
+}
+
+/* The uTLS fingerprint of a REALITY connection. Reality requires uTLS in sing-box, so a node
+ * that names none gets 'edge' where the core cannot do the hybrid share. */
+function reality_fingerprint(fingerprint) {
+	return core_takes_reality_hybrid() ? 'chrome' : (!isEmpty(fingerprint) ? fingerprint : 'edge');
 }
 
 function generate_endpoint(node) {
@@ -479,16 +509,16 @@ function xhttp_download(node) {
 		server_name: node.xhttp_download_sni,
 		insecure: strToBool(node.xhttp_download_insecure),
 		alpn: node.xhttp_download_alpn ? (type(node.xhttp_download_alpn) === 'array' ? node.xhttp_download_alpn : split(node.xhttp_download_alpn, ',')) : null,
-		/* Reality requires uTLS in sing-box (see the main-TLS block) — default the
-		 * fingerprint to 'edge' when reality is on but the node carries none. */
+		/* Reality requires uTLS in sing-box (see the main-TLS block). */
 		utls: ((!isEmpty(node.xhttp_download_fp) && !over_quic(null, 'xhttp', node.xhttp_download_alpn)) || sec === 'reality') ? {
 			enabled: true,
-			fingerprint: !isEmpty(node.xhttp_download_fp) ? node.xhttp_download_fp : 'edge'
+			fingerprint: (sec === 'reality') ? reality_fingerprint(node.xhttp_download_fp) : node.xhttp_download_fp
 		} : null,
 		reality: (sec === 'reality') ? {
 			enabled: true,
 			public_key: node.xhttp_download_pbk,
-			short_id: node.xhttp_download_sid
+			short_id: node.xhttp_download_sid,
+			support_x25519mlkem768: core_takes_reality_hybrid() || null
 		} : null
 	} : null;
 
@@ -624,16 +654,16 @@ function generate_outbound(node) {
 			} : null,
 			/* Reality REQUIRES uTLS in sing-box ("uTLS is required by reality client" is a
 			 * FATAL that crash-loops the whole service). So when reality is on we always
-			 * emit utls, defaulting the fingerprint to 'edge' if the node (e.g. a
-			 * sub-imported reality node) didn't carry one. */
+			 * emit utls (see reality_fingerprint). */
 			utls: (!quic && (!isEmpty(node.tls_utls) || node.tls_reality === '1')) ? {
 				enabled: true,
-				fingerprint: !isEmpty(node.tls_utls) ? node.tls_utls : 'edge'
+				fingerprint: (node.tls_reality === '1') ? reality_fingerprint(node.tls_utls) : node.tls_utls
 			} : null,
 			reality: (node.tls_reality === '1') ? {
 				enabled: true,
 				public_key: node.tls_reality_public_key,
-				short_id: node.tls_reality_short_id
+				short_id: node.tls_reality_short_id,
+				support_x25519mlkem768: core_takes_reality_hybrid() || null
 			} : null
 		} : null,
 		transport: (node.type === 'mieru') ? node.mieru_protocol : !isEmpty(node.transport) ? {
