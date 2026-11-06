@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.23",
+    "date": "2026-11-06",
+    "ru": "Исправлено: узлы с Reality на обновлённых серверах показывали «нет ответа» и не подключались, хотя в других приложениях работали. Настраивать ничего не нужно.",
+    "en": "Fixed: Reality nodes on updated servers showed \"no answer\" and would not connect, although they worked in other apps. Nothing needs setting up."
+  },
+  {
     "version": "2.3.22",
     "date": "2026-10-31",
     "ru": "Мелкие исправления и улучшения",
