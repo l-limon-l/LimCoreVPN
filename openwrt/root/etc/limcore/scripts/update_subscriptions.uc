@@ -44,6 +44,22 @@ const allow_insecure = uci.get(uciconfig, ucisubscription, 'allow_insecure') || 
  * what the button on the settings tab and the nightly cron job still ask for. */
 const only_group = ARGV[0];
 
+/* A subscription's own HWID, kept as "<hash> <hwid>" entries in
+ * subscription.subscription_hwid (the hash as for grouphash: md5 of the URL without its
+ * fragment). Providers that limit devices count each HWID as one device, so a router with
+ * two subscriptions of one provider, or one shared with a phone, may need a different one
+ * per subscription. A subscription without an entry sends the common HWID. */
+const sub_hwids = {};
+for (let e in (uci.get(uciconfig, ucisubscription, 'subscription_hwid') || [])) {
+	const m = match(e, /^([0-9a-f]{32}) +(\S+)/);
+	if (m)
+		sub_hwids[m[1]] = m[2];
+}
+
+function hwid_for(groupHash) {
+	return sub_hwids[groupHash] || hwid;
+}
+
 const routing_mode = uci.get(uciconfig, ucimain, 'routing_mode') || 'proxy_banned_ru';
 let main_node, main_udp_node;
 if (routing_mode !== 'custom') {
@@ -58,7 +74,7 @@ if (routing_mode !== 'custom') {
  * the page then falls back to the URL fragment or the host name, as before. A second
  * request rather than switching the node fetch itself over to curl, which would change
  * how every subscription is downloaded for the sake of a label. */
-function fetch_title(url) {
+function fetch_title(url, hwid) {
 	if (!access('/usr/bin/curl'))
 		return null;
 
@@ -1210,7 +1226,7 @@ function sort_nodes() {
  * every server and runs to about a megabyte, twice what wGET reads back. */
 const JSON_UA = 'v2rayNG/1.9.0';
 
-function fetch_json_variant(url) {
+function fetch_json_variant(url, hwid) {
 	const tmp = '/tmp/limcore-sub-json.' + md5(url);
 	const model = replace(getDeviceModel(), '"', '');
 	const hwid_header = hwid ? `--header=${shellQuote('x-hwid: ' + hwid)} ` : '';
@@ -1460,9 +1476,10 @@ function fetch_all() {
 			continue;
 
 		node_cache[groupHash] = {};
-		titles[groupHash] = fetch_title(url);
+		const sub_hwid = hwid_for(groupHash);
+		titles[groupHash] = fetch_title(url, sub_hwid);
 
-		const confs = fetch_json_variant(url);
+		const confs = fetch_json_variant(url, sub_hwid);
 		const servers = confs ? add_json_servers(confs, groupHash) : 0;
 		if (servers) {
 			log(sprintf('Successfully fetched %s servers from %s (Xray JSON).', servers, url));
@@ -1473,7 +1490,7 @@ function fetch_all() {
 		 * whatever comes back. There used to be an extra probe with a HiddifyNext UA to
 		 * coax sing-box JSON out of Hiddify Manager panels — dropped along with the rest
 		 * of the Hiddify support, and it saves a request per subscription. */
-		let res = wGET(url, user_agent, hwid);
+		let res = wGET(url, user_agent, sub_hwid);
 		let nodes;
 
 		if (!isEmpty(res) && match(trim(res), /^\s*\{/)) {
@@ -1515,7 +1532,7 @@ function fetch_all() {
 				const rawUrl = replace(url, /\/*$/, '') + '/raw';
 				log(sprintf('%s from %s, retrying with /raw.',
 					isEmpty(res) ? 'Empty response' : 'HTML response', url));
-				const rawRes = wGET(rawUrl, user_agent, hwid);
+				const rawRes = wGET(rawUrl, user_agent, sub_hwid);
 				if (!isEmpty(rawRes) && !match(rawRes, /^\s*</))
 					res = rawRes;
 			}

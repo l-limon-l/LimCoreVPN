@@ -5506,3 +5506,12 @@ msgstr "Обновить LimCore"
 
 msgid "A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core, ByeDPI and Zapret are updated too, when installed."
 msgstr "Новая версия LimCore ставится сама: роутер проверяет обновления при запуске службы и затем каждый час.<br>Кнопка ставит последний выпуск сразу. Повторное нажатие заодно чинит незавершённую установку. Ядро, ByeDPI и Zapret тоже обновляются, если установлены."
+
+msgid "HWID: %s"
+msgstr "HWID: %s"
+
+msgid "Sent instead of the common HWID when this subscription is updated. Empty: the common HWID."
+msgstr "Передаётся вместо общего HWID при обновлении этой подписки. Пусто — общий HWID."
+
+msgid "no spaces"
+msgstr "без пробелов"

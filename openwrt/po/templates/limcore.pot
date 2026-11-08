@@ -3926,3 +3926,12 @@ msgstr ""
 
 msgid "Could not apply the device block."
 msgstr ""
+
+msgid "HWID: %s"
+msgstr ""
+
+msgid "Sent instead of the common HWID when this subscription is updated. Empty: the common HWID."
+msgstr ""
+
+msgid "no spaces"
+msgstr ""

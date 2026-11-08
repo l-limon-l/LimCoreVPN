@@ -3287,6 +3287,51 @@ const NodesView = view.extend({
 			return uci.get('limcore', section_id, 'hwid') || uci.get('limcore', 'config', 'hwid') || '';
 		};
 
+		/* A HWID of its own per saved subscription, as the apps have: "<hash> <hwid>" entries in
+		 * subscription_hwid, the hash being the nodes' grouphash. Providers with device limits
+		 * count each HWID as a device. A subscription added just now gets its field once saved. */
+		const subHwids = () => {
+			const r = {};
+			for (const e of L.toArray(uci.get(data[0], 'subscription', 'subscription_hwid'))) {
+				const mm = String(e).match(/^([0-9a-f]{32}) +(\S+)/);
+				if (mm) r[mm[1]] = mm[2];
+			}
+			return r;
+		};
+		const subTitles = {};
+		for (const e of L.toArray(uci.get(data[0], 'subscription', 'subscription_title'))) {
+			const mm = String(e).match(/^([0-9a-f]{32}) (.+)$/);
+			if (mm) subTitles[mm[1]] = mm[2];
+		}
+		const savedSubs = L.toArray(uci.get(data[0], 'subscription', 'subscription_url')).map((url) => {
+			const hash = limcore.calcStringMD5(url.replace(/#.*$/, ''));
+			let fallback = url;
+			try {
+				const u = new URL(url);
+				fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
+			} catch (e) {}
+			return { hash, title: subTitles[hash] || fallback };
+		}).filter((sub, i, all) => all.findIndex((x) => x.hash === sub.hash) === i);
+		const setSubHwid = (hash, value) => {
+			const r = subHwids();
+			if (value) r[hash] = value; else delete r[hash];
+			const list = savedSubs.filter((sub) => r[sub.hash]).map((sub) => sub.hash + ' ' + r[sub.hash]);
+			if (list.length)
+				uci.set(data[0], 'subscription', 'subscription_hwid', list);
+			else
+				uci.unset(data[0], 'subscription', 'subscription_hwid');
+		};
+		for (const sub of savedSubs) {
+			o = s.taboption('subscription', form.Value, '_hwid_' + sub.hash, _('HWID: %s').format(sub.title),
+				_('Sent instead of the common HWID when this subscription is updated. Empty: the common HWID.'));
+			o.placeholder = uci.get(data[0], 'subscription', 'hwid') || uci.get(data[0], 'config', 'hwid') || '';
+			o.load = () => subHwids()[sub.hash] || '';
+			o.write = (_sid, value) => setSubHwid(sub.hash, String(value).trim());
+			o.remove = () => setSubHwid(sub.hash, '');
+			o.validate = (_sid, value) => /\s/.test(String(value || '').trim())
+				? _('Expecting: %s').format(_('no spaces')) : true;
+		}
+
 		o = s.taboption('subscription', form.Flag, 'allow_insecure', _('Allow insecure'),
 			_('Allow insecure connection by default when add nodes from subscriptions.') +
 			'<br/>' +
