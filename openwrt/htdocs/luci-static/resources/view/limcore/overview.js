@@ -858,7 +858,14 @@ return view.extend({
 		/* --- updates ------------------------------------------------------------------ */
 		const updatesEl = E('div', {}, E('em', { 'class': 'lc-ov-sub' }, _('Collecting data...')));
 		const updatesCard = card(_('Updates'), [ updatesEl ]);
-		L.resolveDefault(callCheckAll(''), null).then((ret) => {
+		/* The check runs in the background on the router (rpcd would answer nothing else while
+		 * it waited on GitHub): asked again every 3 s while it says it is still running. */
+		const showUpdates = (ret, tries) => {
+			if (ret && (ret.pending || ret.refreshing) && tries < 30)
+				window.setTimeout(() => L.resolveDefault(callCheckAll(''), null)
+					.then((next) => showUpdates(next, tries + 1)), 3000);
+			if (ret && ret.pending && tries < 30)
+				return;
 			if (!ret || !ret.components) {
 				dom.content(updatesEl, E('em', { 'style': 'color:#c0392b' }, _('Could not check components')));
 				return;
@@ -870,7 +877,8 @@ return view.extend({
 				else { text = _('up to date'); colour = 'green'; }
 				return E('div', { 'class': 'lc-ov-row' }, [ E('span', {}, c.name), E('span', { 'style': 'color:' + colour }, text) ]);
 			}));
-		});
+		};
+		L.resolveDefault(callCheckAll(''), null).then((ret) => showUpdates(ret, 0));
 
 		refreshActive();
 		poll.add(refreshActive, 10);

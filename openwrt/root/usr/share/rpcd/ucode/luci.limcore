@@ -38,8 +38,13 @@ function gh_fetch(url, dest, timeout_ms) {
 
 /* The update card keeps its last check for 15 minutes (check_all_updates); a component installed
  * or removed in between would show there as it was, so those calls drop it. */
+const UPDATE_CHECK_CACHE = '/tmp/limcore-update-check.json';
+const UPDATE_CHECK_RUNNING = '/tmp/limcore-update-check.running';
+/* The check itself runs there, in the background: see that script for why. */
+const UPDATE_CHECK_SCRIPT = '/usr/share/limcore/scripts/update_check.uc';
+
 function forget_update_check() {
-	system('rm -f /tmp/limcore-update-check.json');
+	system(`rm -f ${UPDATE_CHECK_CACHE}`);
 }
 
 /* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
@@ -63,6 +68,30 @@ function wrt_latest_version() {
 		if (d?.version) return d.version;
 	}
 	return null;
+}
+
+/* `<core> version`, kept in /tmp for as long as the binary is the same file (size and mtime).
+ * sing-box-extended is a 100 MB binary: on a 256 MB router the page cache drops it within
+ * seconds, and running it read it back from flash every time - 5 to 15 s for each page, all
+ * of which wait for the core's features, and rpcd answering nothing else meanwhile. */
+const CORE_VERSION_CACHE = '/tmp/limcore-core-version.json';
+
+function core_version_output(path) {
+	const st = lstat(path);
+	if (!st)
+		return '';
+	const key = sprintf('%s %d %d', path, st.size, st.mtime);
+	let cached;
+	try { cached = json(readfile(CORE_VERSION_CACHE) || ''); } catch (e) { cached = null; }
+	if (cached?.key === key && length(cached.out))
+		return cached.out;
+
+	let out = '';
+	const fd = popen(shellquote(path) + ' version 2>/dev/null');
+	if (fd) { out = fd.read('all') || ''; fd.close(); }
+	if (length(out))
+		writefile(CORE_VERSION_CACHE, sprintf('%J', { key, out }));
+	return out;
 }
 
 function hasKernelModule(kmod) {
@@ -491,9 +520,8 @@ function np_apply_ruleset() {
 
 function np_core_supports_mac() {
 	const core = get_active_core();
-	const fd = core ? popen(shellquote(core.path) + ' version 2>/dev/null') : null;
-	if (!fd) return false;
-	const out = fd.read('all'); fd.close();
+	const out = core ? core_version_output(core.path) : '';
+	if (!length(out)) return false;
 	const version = match(out, / version v?([0-9]+)\.([0-9]+)/);
 	return version && (int(version[1]) > 1 || (int(version[1]) === 1 && int(version[2]) >= 14));
 }
@@ -727,20 +755,16 @@ const methods = {
 				}
 
 				if (core_binary) {
-					const fd = popen(core_binary + ' version');
-					if (fd) {
-						const out = fd.read('all');
-						fd.close();
+					const out = core_version_output(core_binary);
 
-						const verMatch = match(out, / version v?(\S+)/);
-						if (verMatch)
-							features.version = verMatch[1];
+					const verMatch = match(out, / version v?(\S+)/);
+					if (verMatch)
+						features.version = verMatch[1];
 
-						const tagsMatch = match(out, /\nTags: ([^\n]+)/);
-						if (tagsMatch)
-							for (let tag in split(tagsMatch[1], ','))
-								features[trim(tag)] = true;
-					}
+					const tagsMatch = match(out, /\nTags: ([^\n]+)/);
+					if (tagsMatch)
+						for (let tag in split(tagsMatch[1], ','))
+							features[trim(tag)] = true;
 				}
 
 				features.lc_has_ip_full = !!access('/usr/libexec/ip-full');
@@ -982,10 +1006,9 @@ const methods = {
 			if (!binary)
 				return result;
 
-			let fd = popen(binary + ' version 2>&1');
-			if (fd) { result.version = trim(fd.read('all')); fd.close(); }
+			result.version = trim(core_version_output(binary));
 
-			fd = popen('pidof ' + shellquote(proc_name) + ' 2>/dev/null');
+			let fd = popen('pidof ' + shellquote(proc_name) + ' 2>/dev/null');
 			if (fd) {
 				const pid = trim(fd.read('all'));
 				fd.close();
@@ -1217,8 +1240,7 @@ const methods = {
 			const binary = core ? core.path : null;
 			const proc_name = core ? core.proc_name : 'sing-box';
 			if (binary) {
-				fd = popen(binary + ' version 2>&1');
-				if (fd) { add(trim(fd.read('all'))); fd.close(); }
+				add(trim(core_version_output(binary)));
 				fd = popen('pidof ' + shellquote(proc_name) + ' 2>/dev/null');
 				if (fd) { const pid = trim(fd.read('all')); fd.close(); add('PID: ' + (length(pid) > 0 ? pid : 'not running')); }
 			} else {
@@ -2412,136 +2434,25 @@ ${workers}
 	check_all_updates: {
 		args: { refresh: 'refresh' },
 		call: function(req) {
-			const CACHE = '/tmp/limcore-update-check.json';
-			const TTL = 900;   /* 15 minutes */
+			let cached;
+			try { cached = json(readfile(UPDATE_CHECK_CACHE) || ''); } catch(e) { cached = null; }
 
-			if (!req.args?.refresh && access(CACHE)) {
-				const st = lstat(CACHE);
-				if (st && (time() - st.mtime) < TTL) {
-					let cached;
-					try { cached = json(readfile(CACHE) || ''); } catch(e) { cached = null; }
-					if (cached) { cached.cached = true; return cached; }
-				}
-			}
+			/* Running: the page shows what there is and asks again. */
+			const st = lstat(UPDATE_CHECK_RUNNING);
+			const running = !!st && (time() - st.mtime) < 120;
+			if (running)
+				return cached ? { ...cached, cached: true, refreshing: true } : { pending: true };
 
-			/* Retried once: api.github.com is itself on the blocked-domain list, so this
-			 * request travels through the proxy and occasionally does not make the
-			 * deadline. A single miss was enough to report "latest: null" for a component
-			 * that was perfectly reachable a second later — observed on consecutive runs. */
-			const latest_tag = (repo) => {
-				for (let attempt = 0; attempt < 2; attempt++) {
-					const fd = popen(`wget -qO- --timeout=12 https://api.github.com/repos/${repo}/releases/latest 2>/dev/null`);
-					if (!fd) continue;
-					const raw = trim(fd.read('all')); fd.close();
-					if (!length(raw)) continue;
-					let d;
-					try { d = json(raw); } catch(e) { continue; }
-					if (d?.tag_name) return replace(d.tag_name, /^v/, '');
-				}
-				return null;
-			};
+			/* A full answer is kept 15 minutes. One with a component GitHub did not answer for
+			 * only 2: cached for long, it went on saying "GitHub unreachable" with GitHub
+			 * answering fine; not cached at all, every page load waited on GitHub again. */
+			const ttl = cached?.incomplete ? 120 : 900;
+			if (cached && !req.args?.refresh && (time() - (cached.checked_at || 0)) < ttl)
+				return { ...cached, cached: true };
 
-			/* Packages installed from ADDONS_SITE: versions.json names the version each folder
-			 * holds, which is what an install would get. Read once for both packages. */
-			let addon_versions;
-			const copy_tag = (pkg) => {
-				for (let attempt = 0; addon_versions == null && attempt < 2; attempt++) {
-					const fd = popen(`wget -qO- --timeout=12 ${ADDONS_SITE}/versions.json 2>/dev/null`);
-					if (!fd) continue;
-					const raw = trim(fd.read('all')); fd.close();
-					try { addon_versions = json(raw); } catch(e) { addon_versions = null; }
-				}
-				const v = (type(addon_versions) == "object") ? addon_versions[pkg] : null;
-				return v ? replace(v, /^v/, '') : null;
-			};
-
-			/* No regex here on purpose: ucode's regexp() does not honour the \S
-			 * shorthand, and a pattern built with it silently matches nothing — which is
-			 * how this first shipped reporting "installed: null" for a package that was
-			 * plainly installed. Splitting on whitespace needs no escaping to get wrong.
-			 *   apk : "luci-app-limcore-2026.08.10-r26 noarch {...} [installed]"
-			 *   opkg: "luci-app-limcore - 2026.08.10-r26" */
-			const pkg_version = (name) => {
-				let fd = popen(`apk list -I ${name} 2>/dev/null | head -1`);
-				if (fd) {
-					const first = split(trim(fd.read('all')), ' ')[0] || '';
-					fd.close();
-					if (substr(first, 0, length(name) + 1) === name + '-')
-						return substr(first, length(name) + 1);
-				}
-				fd = popen(`opkg list-installed ${name} 2>/dev/null | head -1`);
-				if (fd) {
-					const parts = split(trim(fd.read('all')), ' ');
-					fd.close();
-					if (length(parts) >= 3 && parts[1] === '-')
-						return parts[2];
-				}
-				return null;
-			};
-
-			const binary_version = (path, re) => {
-				if (!access(path)) return null;
-				const fd = popen(`${shellquote(path)} version 2>/dev/null`);
-				if (!fd) return null;
-				const out = fd.read('all'); fd.close();
-				const m = match(out, re);
-				return m ? m[1] : null;
-			};
-
-			let components = [];
-
-			/* The LuCI app itself — always present, that is what is running this. */
-			components = [ ...components, {
-				name: 'LimCore App',
-				installed: pkg_version('luci-app-limcore'),
-				latest: wrt_latest_version()
-			} ];
-
-			if (access('/usr/bin/sing-box'))
-				push(components, {
-					name: 'sing-box-extended',
-					installed: binary_version('/usr/bin/sing-box', /version v?(\S+)/),
-					latest: latest_tag('shtorm-7/sing-box-extended')
-				});
-
-			if (access('/usr/bin/ciadpi'))
-				push(components, {
-					name: 'ByeDPI',
-					installed: pkg_version('byedpi'),
-					latest: copy_tag('byedpi')
-				});
-
-			if (access('/opt/zapret2/nfq2/nfqws2'))
-				push(components, {
-					name: 'Zapret 2',
-					installed: pkg_version('zapret2'),
-					latest: copy_tag('zapret2')
-				});
-
-			let any = false, unknown = false;
-			for (let c in components) {
-				/* Inequality, not ordering: these tags mix date stamps and semver, and any
-				 * ordering rule would eventually rank one of them backwards. */
-				c.update_available = (c.installed !== null && c.latest !== null && c.installed !== c.latest);
-				if (c.update_available) any = true;
-				if (c.latest === null) unknown = true;
-			}
-
-			const result = {
-				components,
-				update_available: any,
-				incomplete: unknown,
-				checked_at: time()
-			};
-			/* Only an answer worth keeping is kept. A check that ran while the connection
-			 * was down - LimCore restarting after an update, say - got nothing from GitHub,
-			 * and cached, it went on saying "GitHub unreachable" for the next 15 minutes
-			 * with GitHub answering fine. */
-			if (length(filter(result.components || [], (c) => c.latest == null)))
-				system(`rm -f ${CACHE}`);
-			else
-				writefile(CACHE, sprintf('%J', result));
-			return result;
+			writefile(UPDATE_CHECK_RUNNING, '');
+			system(`(/usr/bin/ucode ${UPDATE_CHECK_SCRIPT}; rm -f ${UPDATE_CHECK_RUNNING}) </dev/null >/dev/null 2>&1 &`);
+			return (cached && !req.args?.refresh) ? { ...cached, cached: true, refreshing: true } : { pending: true };
 		}
 	},
 

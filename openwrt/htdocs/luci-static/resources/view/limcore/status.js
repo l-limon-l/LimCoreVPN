@@ -289,7 +289,19 @@ function buildLimCoreAppCard() {
 	   glance instead of by opening each card in turn. */
 	const allEl = E('div', { style: 'margin-top:6px; font-size:0.9em' }, '');
 
-	const showAll = (ret) => {
+	/* The check runs in the background on the router: while it says so, ask again every 3 s
+	   and show what there is meanwhile. */
+	let allPoll = null;
+	const showAll = (ret, tries) => {
+		tries = tries || 0;
+		window.clearTimeout(allPoll);
+		if (ret && (ret.pending || ret.refreshing) && tries < 30)
+			allPoll = window.setTimeout(() => L.resolveDefault(callCheckAll(''), {})
+				.then((next) => showAll(next, tries + 1)), 3000);
+		if (ret && ret.pending && tries < 30) {
+			dom.content(allEl, E('em', { style: 'color:gray' }, _('Checking every installed component…')));
+			return;
+		}
 		if (!ret || !ret.components) {
 			dom.content(allEl, E('em', { style: 'color:#c0392b' }, _('Could not check components')));
 			return;
@@ -354,7 +366,7 @@ function buildLimCoreAppCard() {
 	/* Check once when the page opens, so the answer is already on screen. Cached server
 	   side, so reloading the page costs no API quota. */
 	L.resolveDefault(callAppCheckUpdate(), {}).then(showVersions);
-	L.resolveDefault(callCheckAll(''), {}).then(showAll);
+	L.resolveDefault(callCheckAll(''), {}).then((ret) => showAll(ret));
 
 	const updateBtn = E('button', {
 		class: 'btn cbi-button cbi-button-action',
