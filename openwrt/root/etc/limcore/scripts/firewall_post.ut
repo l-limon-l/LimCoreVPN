@@ -497,6 +497,12 @@ chain limcore_mangle_lanac {
 	{% endif %}
 	meta iifname != lo udp dport 53 counter return
 	meta mark {{ self_mark }} counter return
+	{# Replies to flows that started outside (port forwards: Sunshine/Moonlight video, game
+	   servers, a WireGuard server on the router) belong to that inbound connection and must
+	   go back from the forwarded port as is. Without this, a reply whose destination port
+	   (the remote peer's random NAT port) happened to fall into @limcore_routing_port was
+	   tproxied and re-sent by the core from its own socket and port, so the peer dropped it. #}
+	ct direction reply counter return
 
 	{% if (!isEmpty(device_direct_macs)): %}
 	ether saddr {{ array_to_nftarr(device_direct_macs) }} counter return
@@ -588,6 +594,8 @@ chain limcore_mangle_output {
 	meta skgid {{ byedpi_gid }} counter return
 	{% endif %}
 	meta mark {{ self_mark }} counter return
+	{# Replies from the router's own services to inbound flows: see limcore_mangle_lanac. #}
+	ct direction reply counter return
 	{% if (zapret_enabled === '1'): %}
 	meta mark {{ zapret_mark }} counter return
 	meta mark and {{ zapret_desync_mark }} != 0 counter return
@@ -678,6 +686,9 @@ chain limcore_mangle_tun_mark {
 
 chain limcore_mangle_tun {
 	iifname {{ tun_name }} counter return
+	{# Replies to inbound (port-forwarded) flows are never proxied: see the tproxy
+	   limcore_mangle_lanac. Covers both the LAN path and the router's own output. #}
+	ct direction reply counter return
 
 	ip daddr @limcore_wan_proxy_addr_v4 counter goto limcore_mangle_tun_mark
 	{% if (ipv6_support === '1'): %}
