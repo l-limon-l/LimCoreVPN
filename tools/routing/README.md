@@ -13,10 +13,13 @@
 tools/routing/publish.sh
 ```
 
-`build.sh` собирает `google_ai` (список itdoginfo плюс `google_ai/extra.lst`) и `aws/ip.json`
-(диапазоны Amazon) заново из источников и компилирует всё закреплённой версией sing-box в
+`build.sh` собирает `google_ai` (список itdoginfo плюс `google_ai/extra.lst`), `aws/ip.json`
+(диапазоны Amazon) и `spotify/ip.json` (текущие адреса серверов Spotify) заново из источников и компилирует всё закреплённой версией sing-box в
 `tools/routing/dist/`, а `mirror_lists.py` кладёт рядом копии чужих наборов: itdoginfo
-(`routing/itdoginfo/<имя>.srs`) и Re:filter (`routing/refilter/…`). `publish.sh` выкладывает всё. На ПК
+(`routing/itdoginfo/<имя>.srs`) и Re:filter (`routing/refilter/…`, байт в байт). В `.srs` itdoginfo
+нет IPv6, хотя в его репозитории есть `Subnets/IPv6/<имя>.lst`: с включённым IPv6 на роутере Telegram,
+Meta, Twitter и остальные шли мимо прокси. Поэтому IPv6-сети дописываются в каждое правило набора, где
+есть `ip_cidr` (у Discord они так и остаются только для UDP-портов голоса), и набор компилируется заново. `publish.sh` выкладывает всё. На ПК
 владельца это каждый день в 07:00 делает задача планировщика Windows «LimCore routing» (`register-task.ps1`).
 
 ## Наборы
@@ -24,7 +27,7 @@ tools/routing/publish.sh
 | Файл | Что внутри | Ссылка для sing-box |
 | --- | --- | --- |
 | `spotify/domain.json` | домены Spotify (приложение, веб-плеер, CDN) | `spotify.srs` |
-| `spotify/ip.json` | accesspoint/dealer Spotify | `spotify_ip.srs` |
+| `spotify/extra_ip.lst` + `scripts/compose_spotify.py` | accesspoint/dealer/spclient Spotify | `spotify_ip.srs` |
 | `ai/domain.json` | домены ChatGPT/Sora/Codex и Claude (включая Claude Code и MCP-приложения) | `ai.srs` |
 | `ai/ip.json` | собственные подсети Anthropic | `ai_ip.srs` |
 | `google_ai/extra.lst` | список itdoginfo плюс то, чего в нём не хватает | `google_ai.srs` |
@@ -41,7 +44,13 @@ tools/routing/publish.sh
 поэтому доменные правила этот трафик не видят вообще. Плюс он использует там QUIC
 (UDP/443), который плохо переживает туннель: соединения пересоздаются, событие о смене
 трека не доезжает, и активность в Discord залипает на одном треке до конца его
-длительности. LimCore использует этот IP-набор дважды — чтобы завернуть трафик в прокси
+длительности.
+
+Accesspoint'ы — отдельные машины в Google Cloud (`ap-gew1`, `ap-gew4`, `ap-gae2`, `ap-guc3`…), и
+адреса у них меняются: к ноябрю 2026 ни один не лежал в прежних `194.132.196.0/22` (этот блок больше
+никто не анонсирует) и `35.186.224.0/24`. Поэтому `scripts/compose_spotify.py` на каждой сборке берёт
+имена у `apresolve.spotify.com`, резолвит их через DoH и кладёт каждый адрес как `/32` (`/128`); в
+`extra_ip.lst` остаётся только `35.186.224.0/24` — балансировщик dealer/spclient. LimCore использует этот IP-набор дважды — чтобы завернуть трафик в прокси
 и чтобы отбить по нему UDP, заставив клиент откатиться на TLS/TCP.
 
 ### Почему у Epic нет IP-набора

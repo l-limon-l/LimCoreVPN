@@ -1,0 +1,5 @@
+# Постоянная часть spotify_ip.srs. Остальное — адреса accesspoint/dealer/spclient, которые
+# scripts/compose_spotify.py каждый раз берёт у apresolve.spotify.com и резолвит.
+
+# Глобальный балансировщик Spotify в Google Cloud: dealer и spclient всех регионов.
+35.186.224.0/24

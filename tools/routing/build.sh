@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the OpenWrt routing rule-sets into tools/routing/dist/: google_ai and aws/ip.json are composed
+# Builds the OpenWrt routing rule-sets into tools/routing/dist/: google_ai, aws/ip.json and spotify/ip.json are composed
 # again from their upstream lists, then every source JSON is compiled with a pinned sing-box.
 # itdoginfo and Re:filter are copied in beside them (mirror_lists.py). Linux x86_64 (or WSL) with
 # python3, curl and tar.
@@ -21,6 +21,7 @@ fi
 
 python3 "$HERE/scripts/compose_google_ai.py"
 python3 "$HERE/scripts/compose_aws.py"
+python3 "$HERE/scripts/compose_spotify.py"
 
 rm -rf "$HERE/dist"
 mkdir -p "$HERE/dist"
@@ -36,5 +37,5 @@ compile github github/domain.json
 compile github_ip github/ip.json
 compile aws aws/domain.json
 compile aws_ip aws/ip.json
-python3 "$HERE/mirror_lists.py"
+python3 "$HERE/mirror_lists.py" "$BIN"
 find "$HERE/dist" -type f | wc -l
