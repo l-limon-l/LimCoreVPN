@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.25",
+    "date": "2026-11-08",
+    "ru": "Свой HWID для каждой подписки, как в приложениях: «Узлы → Подписки» — под общим HWID теперь есть поле «HWID: <название подписки>» для каждой сохранённой подписки. Заполненное поле передаётся провайдеру вместо общего HWID при обновлении этой подписки; пустое — используется общий HWID. Пригодится, если провайдер ограничивает число устройств и на роутере несколько подписок. Поле новой подписки появляется после сохранения.",
+    "en": "A HWID of its own for each subscription, as in the apps: «Nodes → Subscriptions» now has a field «HWID: <subscription name>» under the common HWID for every saved subscription. When filled in, it is sent to the provider instead of the common HWID when that subscription is updated; empty means the common HWID. Useful when the provider limits devices and the router has several subscriptions. A new subscription gets its field once saved."
+  },
+  {
     "version": "2.3.24",
     "date": "2026-11-06",
     "ru": "Исправлено: серверы подписки с автовыбором среди нескольких подключений («Швеция · авто» и подобные) оставались с одним подключением и переставали работать вместе с ним. Теперь это группа: роутер сам выбирает рабочее подключение с наименьшей задержкой.",
