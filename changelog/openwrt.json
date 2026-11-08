@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.27",
+    "date": "2026-11-08",
+    "ru": "Лёгкое ядро для роутеров с небольшой флеш-памятью. В «LimCore → Система → Ядро и обновления» у ядра появился выбор «Полное / Лёгкое». Лёгкое — то же ядро той же версии, но без NaïveProxy, ACME и функций, которыми LimCore не пользуется (Tailscale, OpenVPN и т. п.): занимает вдвое меньше места и скачивается с limcore.org, а не с GitHub. Чтобы перейти, выберите «Лёгкое» и нажмите «Сменить»; вернуться на полное — так же. Пункт есть, если для процессора роутера собрано лёгкое ядро (ARM, MIPS, x86, RISC-V).\n\nНовый вид установщика: шаги с полоской хода установки, индикатор с секундами на долгих операциях и итог в конце. Установщик сам спрашивает, какое ядро ставить, и советует лёгкое, если полное не помещается на флеш. Без вопросов: `--core=lite` или `--core=full`.\n\nИсправлено: узел NaïveProxy в настройках не давал LimCore запуститься — ядро собрано без этого протокола. Теперь такой узел просто не работает, остальные работают.",
+    "en": "A lite core for routers with little flash. «LimCore → System tools → Core and updates» now offers «Full / Lite» for the core. Lite is the same core and version without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like): half the space, downloaded from limcore.org rather than GitHub. To switch, choose «Lite» and press «Switch»; going back to the full one works the same way. The choice is there when a lite build exists for the router's processor (ARM, MIPS, x86, RISC-V).\n\nA new look for the installer: steps with a progress bar, a spinner with seconds on long operations and a summary at the end. The installer asks which core to install and suggests the lite one when the full one does not fit in flash. Without questions: `--core=lite` or `--core=full`.\n\nFixed: a NaïveProxy node in the settings kept LimCore from starting, as the core is built without that protocol. Such a node now just does not work, the others do."
+  },
+  {
     "version": "2.3.26",
     "date": "2026-11-08",
     "ru": "Исправлено: страницы LimCore в веб-интерфейсе роутера открывались очень долго — до 15–20 секунд, а пока на «Обзоре» шла проверка обновлений, подвисали и все остальные страницы. Теперь они открываются сразу, а проверка обновлений идёт в фоне и ничего не задерживает.",
