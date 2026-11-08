@@ -2202,8 +2202,9 @@ if (!isEmpty(main_node)) {
 					});
 			} else if (cfg.source === 'ai') {
 				/* Google's AI stack is itdoginfo's google_ai.srs; this pair is the rest of it
-				 * — ChatGPT and Claude. Re-filter carries no Anthropic domain at all, so
-				 * both sets are our own (tools/routing). The IP half is Anthropic's own space,
+				 * — ChatGPT and Claude. Re-filter knows only part of Anthropic's domains (no
+				 * claude.com, clau.de, claudemcpcontent.com), so both sets are our own
+				 * (tools/routing) and need no Re-filter beside them. The IP half is Anthropic's own space,
 				 * which puts api.anthropic.com (Claude Code) through the proxy even when the
 				 * client skips DNS. */
 				if (!has_ruleset('lc-ru-ai'))

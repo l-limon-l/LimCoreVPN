@@ -25,7 +25,7 @@ tools/routing/publish.sh
 | --- | --- | --- |
 | `spotify/domain.json` | домены Spotify (приложение, веб-плеер, CDN) | `spotify.srs` |
 | `spotify/ip.json` | accesspoint/dealer Spotify | `spotify_ip.srs` |
-| `ai/domain.json` | домены ChatGPT/Sora и Claude (включая Claude Code) | `ai.srs` |
+| `ai/domain.json` | домены ChatGPT/Sora/Codex и Claude (включая Claude Code и MCP-приложения) | `ai.srs` |
 | `ai/ip.json` | собственные подсети Anthropic | `ai_ip.srs` |
 | `google_ai/extra.lst` | список itdoginfo плюс то, чего в нём не хватает | `google_ai.srs` |
 | `epicgames/domain.json` | домены Epic Games: аккаунт, лаунчер, магазин, загрузки, EOS, анти-чит | `epicgames.srs` |
@@ -110,8 +110,13 @@ GHE.com, к обычному github.com они отношения не имею�
 
 ### Почему AI не берётся из Re-filter
 
-В Re-filter есть домены OpenAI, но нет ни `anthropic.com`, ни `claude.com` — Claude Code через
-него не заработает вообще. А его `ipsum.lst` для IP не годится: там только IPv4, адреса
+С осени 2026 в Re-filter есть `claude.ai`, `anthropic.com`, `platform.claude.com` и
+`claudeusercontent.com`, но по-прежнему нет `claude.com` (`code.claude.com` — документация и
+вход Claude Code), `clau.de` (короткие ссылки), `claude.dev` и `claudemcpcontent.com` (песочница
+MCP-приложений), а у OpenAI — `chat.com`, `openai.org`, `oaistatsig.com` (флаги функций ChatGPT) и
+картинок оплаты на `openaiassets.blob.core.windows.net`. Набор `ai` должен работать и без Re-filter,
+поэтому держит весь стек сам. Список сверен с бандлами chatgpt.com и самим Claude Code
+(8 ноября 2026). А `ipsum.lst` Re-filter для IP не годится: там только IPv4, адреса
 ChatGPT лежат внутри `104.16.0.0/12` (весь Cloudflare целиком), а от Anthropic есть ровно
 один `/32` вместо всей сети.
 
