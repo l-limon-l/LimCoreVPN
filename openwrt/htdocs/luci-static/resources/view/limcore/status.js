@@ -230,12 +230,12 @@ function callCoreInfo() {
 	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'info'], 'json');
 }
 
-function callCoreCheckRemote() {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'check_remote'], 'json');
+function callCoreCheckRemote(variant) {
+	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'check_remote', variant || ''], 'json');
 }
 
-function callCorePrepare() {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'prepare_install'], 'json');
+function callCorePrepare(variant) {
+	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'prepare_install', variant || ''], 'json');
 }
 
 function callCoreDownload(url, tmpPath, expectedSize, sha256) {
@@ -448,6 +448,27 @@ function buildCoreCard(coreInfo) {
 
 	let installed = coreData.installed || false;
 	let version   = coreData.version   || null;
+	let installedVariant = coreData.variant || null;
+
+	/* Full: shtorm-7's own package from GitHub, every feature. Lite: the same source and
+	 * version built by LimCore with what a router needs, half the flash, from limcore.org.
+	 * Offered only where a lite build exists for the router's architecture. */
+	const liteOk = !!coreInfo.lite_arch;
+	let variant = (coreInfo.variant === 'lite' && liteOk) ? 'lite' : 'full';
+	const variantSel = E('select', {
+		class: 'cbi-input-select',
+		style: 'width:auto',
+		change: function() {
+			variant = this.value;
+			remoteEl.textContent = '';
+			updateInstallLabel();
+		}
+	}, [
+		E('option', { value: 'full', selected: variant === 'full' || null }, _('Full')),
+		...(liteOk ? [ E('option', { value: 'lite', selected: variant === 'lite' || null }, _('Lite')) ] : [])
+	]);
+	const variantDesc = E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
+		_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'));
 
 	const statusEl = E('strong', {
 		style: installed ? 'color:green' : 'color:gray'
@@ -464,7 +485,7 @@ function buildCoreCard(coreInfo) {
 			checkBtn.disabled = true;
 			remoteEl.textContent = _('Checking...');
 			remoteEl.style.color = 'gray';
-			const ret = await L.resolveDefault(callCoreCheckRemote(), {});
+			const ret = await L.resolveDefault(callCoreCheckRemote(variant), {});
 			checkBtn.disabled = false;
 			/* Say what to do, not just what exists. "Latest: v1.2.3" in orange meant the
 			   reader had to compare two version strings themselves to find out whether
@@ -472,7 +493,7 @@ function buildCoreCard(coreInfo) {
 			if (ret.error) {
 				remoteEl.textContent = ret.error;
 				remoteEl.style.color = '#c0392b';
-			} else if (!installed) {
+			} else if (!installed || installedVariant !== variant) {
 				remoteEl.textContent = _('Available: v%s').format(ret.version);
 				remoteEl.style.color = 'gray';
 			} else if (version === ret.version) {
@@ -505,7 +526,7 @@ function buildCoreCard(coreInfo) {
 		};
 
 		setMsg(_('Checking requirements...'), 'gray');
-		const prep = await L.resolveDefault(callCorePrepare(), {});
+		const prep = await L.resolveDefault(callCorePrepare(variant), {});
 		if (prep.error) return fail(prep.error);
 
 		setMsg(_('Downloading...'), 'gray');
@@ -528,9 +549,10 @@ function buildCoreCard(coreInfo) {
 
 		installed = true;
 		version   = fd.version || null;
+		installedVariant = fd.variant || variant;
 		statusEl.textContent = version ? 'v' + version : _('Installed');
 		statusEl.style.color = 'green';
-		installBtn.textContent = _('Update');
+		updateInstallLabel();
 		installBtn.disabled = false;
 		removeBtn.disabled  = false;
 		setMsg(_('Installed successfully'), 'green');
@@ -543,6 +565,12 @@ function buildCoreCard(coreInfo) {
 		title: canInstall ? '' : _('No supported package manager detected'),
 		click: function() { return doInstall(); }
 	}, [ installed ? _('Update') : _('Install') ]);
+
+	const updateInstallLabel = () => {
+		installBtn.textContent = !installed ? _('Install')
+			: (installedVariant && installedVariant !== variant) ? _('Switch') : _('Update');
+	};
+	updateInstallLabel();
 
 	const removeBtn = E('button', {
 		class: 'btn cbi-button cbi-button-negative',
@@ -559,9 +587,10 @@ function buildCoreCard(coreInfo) {
 			if (ret.result) {
 				installed = false;
 				version   = null;
+				installedVariant = null;
 				statusEl.textContent = _('Not installed');
 				statusEl.style.color = 'gray';
-				installBtn.textContent = _('Install');
+				updateInstallLabel();
 				setMsg(_('Removed successfully'), 'green');
 			} else {
 				removeBtn.disabled = false;
@@ -574,13 +603,15 @@ function buildCoreCard(coreInfo) {
 		E('div', { style: 'display:flex; align-items:center; flex-wrap:wrap; gap:6px' }, [
 			E('strong', {}, name),
 			statusEl,
+			variantSel,
 			checkBtn,
 			remoteEl,
 			installBtn,
 			removeBtn,
 			msgEl
 		]),
-		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' }, desc)
+		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' }, desc),
+		...(liteOk ? [ variantDesc ] : [])
 	]);
 }
 

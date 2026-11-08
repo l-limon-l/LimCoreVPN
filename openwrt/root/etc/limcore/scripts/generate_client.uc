@@ -340,6 +340,14 @@ function core_accepts(name, config) {
 	return core_answers[name];
 }
 
+/* NaïveProxy needs with_naive_outbound, which the lite core leaves out. */
+function core_takes_naive() {
+	return core_accepts('naive', { outbounds: [ {
+		type: 'naive', tag: 'probe', server: '127.0.0.1', server_port: 1, username: 'u', password: 'p',
+		tls: { enabled: true, server_name: 'example.com' }
+	} ] });
+}
+
 /* AmneziaWG 3.1's RandomTrailers and DisableCookies. sing-box-extended up to 2.7.2 has no
  * field for them, and its wireguard-go sends empty handshakes with trailers on
  * (shtorm-7/wireguard-go#1, sing-box-extended#155). */
@@ -543,6 +551,13 @@ function xhttp_padding(v) {
 function generate_outbound(node) {
 	if (type(node) !== 'object' || isEmpty(node))
 		return null;
+
+	/* A NaïveProxy node on a core built without it (LimCore's lite core): the core would
+	 * refuse the whole config over this one node and the tunnel would not start. It stays
+	 * as a block outbound under its tag, so what points at it still resolves - and nothing
+	 * meant for the proxy goes out directly instead. */
+	if (node.type === 'naive' && !core_takes_naive())
+		return { type: 'block', tag: 'cfg-' + node['.name'] + '-out' };
 
 	const quic = over_quic(node.type, node.transport, node.tls_alpn);
 

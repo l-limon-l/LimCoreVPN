@@ -149,6 +149,15 @@ function reclaimable_kb() {
 }
 
 const CORE_BINARY = '/usr/bin/sing-box';
+
+/* Flash the installed full core occupies (in df's units), which switching to the lite one
+ * frees before the lite one is written. */
+function installed_full_kb() {
+	const st = lstat(CORE_BINARY);
+	if (!st || st.type !== 'file') return 0;
+	const kb = int(st.size / 1024);
+	return overlay_compresses() ? int(kb / OVERLAY_COMPRESS_RATIO) : kb;
+}
 /* shtorm-7/sing-box-extended's own OpenWrt packages (it carries AmneziaWG 3.1's
  * random_trailers / disable_cookies and the wireguard-go handshake fix since 2.7.3).
  * The release API gives every asset's size and sha256 digest. */
@@ -175,13 +184,73 @@ function latest_release() {
 	return api.error ? api : { error: 'could not read the latest release from GitHub' };
 }
 
-function core_version() {
-	if (!access(CORE_BINARY)) return null;
+function core_version_out() {
+	if (!access(CORE_BINARY)) return '';
 	const fd = popen(CORE_BINARY + ' version 2>/dev/null');
-	if (!fd) return null;
-	const out = fd.read('all'); fd.close();
-	const m = match(out, /version v?(\S+)/);
+	if (!fd) return '';
+	const out = fd.read('all') || ''; fd.close();
+	return out;
+}
+
+function core_version() {
+	const m = match(core_version_out(), /version v?(\S+)/);
 	return m ? m[1] : null;
+}
+
+/* The lite core: the same shtorm-7/sing-box-extended source and version, built by LimCore with
+ * only what a router needs (QUIC, WireGuard/AmneziaWG, uTLS, gVisor, Clash API, DHCP) - half
+ * the full binary, and from limcore.org rather than GitHub. Its version ends in "-lite". It is
+ * a plain gzipped binary per Go architecture, not a package: one file serves every OpenWrt
+ * target of that architecture. tools/core-lite/build.sh makes and publishes it. */
+const LITE_SITE = 'https://limcore.org/updates/core';
+const LITE_FLASH_RAW_KB  = 55296;   /* ~50 MB binary on ext4/f2fs */
+const LITE_FLASH_COMP_KB = 24576;   /* ~23 MB on ubifs/jffs2, measured */
+const LITE_TMP = '/tmp/sing-box-lite.gz';
+
+function is_lite_version(v) {
+	return !!match(v || '', /-lite$/);
+}
+
+/* OpenWrt package architecture -> the lite build that runs on it, or null. */
+function lite_arch(arch) {
+	if (match(arch, /^aarch64_/)) return 'arm64';
+	if (match(arch, /^arm_/))
+		/* Cortex-A and anything with VFPv3+/NEON is ARMv7; the rest (ARM926, XScale,
+		 * ARM1176) get the ARMv5 build, which runs on every ARM. */
+		return match(arch, /cortex-a|neon|vfpv3|vfpv4/) ? 'armv7' : 'armv5';
+	if (match(arch, /^mipsel_/)) return 'mipsle';
+	if (match(arch, /^mips_/)) return 'mips';
+	if (arch === 'x86_64') return 'amd64';
+	if (match(arch, /^i386_/)) return '386';
+	if (match(arch, /^riscv64_/)) return 'riscv64';
+	return null;
+}
+
+function lite_manifest() {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const fd = popen('wget -qO- --timeout=15 ' + shellquote(LITE_SITE + '/update.json') + ' 2>/dev/null');
+		if (!fd) continue;
+		const raw = trim(fd.read('all') || ''); fd.close();
+		let d;
+		try { d = json(raw); } catch (e) { d = null; }
+		if (d?.version) return { data: d };
+	}
+	return { error: 'could not read the lite core list from limcore.org' };
+}
+
+/* Which core an install means: the argument, else the router's choice (uci core_variant),
+ * else the one installed now, else the full one. */
+function wanted_variant(arg) {
+	if (arg === 'lite' || arg === 'full') return arg;
+	const fd = popen('uci -q get limcore.config.core_variant 2>/dev/null');
+	let v = '';
+	if (fd) { v = trim(fd.read('all') || ''); fd.close(); }
+	if (v === 'lite' || v === 'full') return v;
+	return is_lite_version(core_version()) ? 'lite' : 'full';
+}
+
+function remember_variant(v) {
+	system(`uci -q set limcore.config.core_variant=${v} && uci -q commit limcore`);
 }
 
 const action = ARGV[0];
@@ -200,23 +269,75 @@ if (action === 'info') {
 	let singbox_version = null;
 	let singbox_extended = false;
 	if (singbox_installed) {
-		const fd = popen(CORE_BINARY + ' version 2>/dev/null');
-		if (fd) {
-			const out = fd.read('all'); fd.close();
-			const m = match(out, /version v?(\S+)/);
-			if (m) singbox_version = m[1];
-			singbox_extended = !!match(out, /amneziawg|with_amnezia/);
-		}
+		const out = core_version_out();
+		const m = match(out, /version v?(\S+)/);
+		if (m) singbox_version = m[1];
+		singbox_extended = !!match(out, /amneziawg|with_amnezia/);
 	}
+	const mt = match(readfile('/proc/meminfo') || '', /MemTotal:\s+([0-9]+)/);
 
 	result = {
 		pkg_manager, arch, tmp_free_kb, overlay_free_kb, ram_free_kb,
-		singbox: { installed: singbox_installed, version: singbox_version, extended: singbox_extended }
+		ram_total_kb: mt ? int(mt[1]) : 0,
+		/* What each core needs in df's units here, counting what replacing the installed
+		 * one gives back: the installer recommends the lite core when the full one won't fit. */
+		full_need_kb: overlay_compresses() ? FULL_OVERLAY_COMP_KB : FULL_OVERLAY_RAW_KB,
+		lite_need_kb: overlay_compresses() ? LITE_FLASH_COMP_KB : LITE_FLASH_RAW_KB,
+		core_kb: installed_full_kb() + reclaimable_kb(),
+		/* Whether a lite build exists for this router, and which core it is set to use. */
+		lite_arch: lite_arch(arch),
+		variant: wanted_variant(),
+		singbox: {
+			installed: singbox_installed, version: singbox_version, extended: singbox_extended,
+			variant: singbox_installed ? (is_lite_version(singbox_version) ? 'lite' : 'full') : null
+		}
 	};
 
 } else if (action === 'check_remote') {
-	const api = latest_release();
-	result = api.error ? { error: api.error } : { tag: api.data.tag_name, version: replace(api.data.tag_name, /^v/, '') };
+	if (wanted_variant(ARGV[1]) === 'lite') {
+		const m = lite_manifest();
+		result = m.error ? { error: m.error } : { tag: 'v' + m.data.version, version: m.data.version, variant: 'lite' };
+	} else {
+		const api = latest_release();
+		result = api.error ? { error: api.error } : { tag: api.data.tag_name, version: replace(api.data.tag_name, /^v/, ''), variant: 'full' };
+	}
+
+} else if (action === 'prepare_install' && wanted_variant(ARGV[1]) === 'lite') {
+	const pkg_manager = detect_pkg_manager();
+	const arch = detect_arch();
+	const la = lite_arch(arch);
+	if (!pkg_manager) {
+		result = { error: 'no supported package manager found (apk or opkg)' };
+	} else if (!la) {
+		result = { error: `there is no lite core for ${arch || 'this architecture'}, use the full one` };
+	} else {
+		let overlay_free_kb = free_kb('/overlay');
+		if (!overlay_free_kb) overlay_free_kb = free_kb('/');
+		const need = overlay_compresses() ? LITE_FLASH_COMP_KB : LITE_FLASH_RAW_KB;
+		const reclaim_kb = reclaimable_kb();
+		const tmp_kb = free_kb('/tmp');
+		const m = lite_manifest();
+		const f = m.data?.files?.[la];
+		if (tmp_kb < 20480) {
+			result = { error: `not enough /tmp space: ${tmp_kb} KB free, need 20 MB` };
+		} else if (m.error) {
+			result = { error: m.error };
+		} else if (!f?.file || !match(f.sha256 || '', /^[0-9a-f]{64}$/)) {
+			result = { error: `no lite core for ${la} in the list on limcore.org` };
+		} else if (overlay_free_kb + reclaim_kb + (installed_full_kb() || 0) < need) {
+			result = { error: `Not enough overlay space: ${overlay_free_kb} KB free, the lite core needs ~${need} KB.` };
+		} else {
+			result = {
+				pkg_manager, arch, variant: 'lite',
+				dl_url: LITE_SITE + '/' + f.file,
+				dl_size: int(f.size) || 0,
+				sha256: f.sha256,
+				version: m.data.version,
+				/* install_pkg tells the lite core by this name */
+				tmp_path: LITE_TMP
+			};
+		}
+	}
 
 } else if (action === 'prepare_install') {
 	const pkg_manager = detect_pkg_manager();
@@ -262,7 +383,7 @@ if (action === 'info') {
 					} else {
 						const digest = match(f.digest || '', /^sha256:([0-9a-f]{64})$/);
 						result = {
-							pkg_manager, arch,
+							pkg_manager, arch, variant: 'full',
 							dl_url: f.browser_download_url,
 							/* expected byte count and hash — download_pkg verifies both, so a
 							 * truncated or altered transfer can never reach apk/opkg */
@@ -331,6 +452,43 @@ if (action === 'info') {
 		result = { result: false, error: 'invalid arguments' };
 	} else if (!access(tmp_path)) {
 		result = { result: false, error: 'package file not found — download it first' };
+	} else if (tmp_path === LITE_TMP) {
+		/* The lite core is a bare binary. The core is stopped and the full package removed
+		 * first, so the old binary's flash is really free before the new one is written (a
+		 * small overlay holds one core, not two). It is unpacked beside the target, checked
+		 * to run, and only then moved into place. */
+		const was_running = length(core_pids()) > 0;
+		stop_core();
+		const NEW = CORE_BINARY + '.new';
+		const had_full = !is_lite_version(core_version()) && access(CORE_BINARY);
+		if (had_full) {
+			if (pkg_manager === 'apk')
+				system('apk del sing-box-extended >/dev/null 2>&1', 60000);
+			else
+				system('opkg remove sing-box-extended >/dev/null 2>&1', 60000);
+		}
+		/* An older lite core, or what a removal left behind. */
+		system(`rm -f ${CORE_BINARY}`);
+		let rc = system(`gunzip -c ${shellquote(tmp_path)} > ${NEW} 2>/dev/null && chmod 0755 ${NEW}`, 180000);
+		system(`rm -f ${shellquote(tmp_path)}`);
+		let out = '';
+		if (rc === 0) {
+			const fd = popen(`${NEW} version 2>/dev/null`);
+			if (fd) { out = fd.read('all') || ''; fd.close(); }
+		}
+		if (rc !== 0 || !match(out, /version [^ \n]+-lite/)) {
+			system(`rm -f ${NEW}`);
+			result = { result: false, error: 'the lite core did not unpack or does not run on this router' +
+				(had_full ? ' (the full core was removed: install it again)' : '') };
+		} else if (system(`mv -f ${NEW} ${CORE_BINARY}`) !== 0) {
+			system(`rm -f ${NEW}`);
+			result = { result: false, error: 'could not put the lite core in place' };
+		} else {
+			remember_variant('lite');
+			result = { result: true, version: core_version(), variant: 'lite' };
+		}
+		if (was_running && access(CORE_BINARY))
+			system('/etc/init.d/limcore start >/dev/null 2>&1', 60000);
 	} else {
 		/* Keep the manager's own diagnostics: silencing them is what turned a failed
 		 * extraction into a reported success. */
@@ -347,6 +505,9 @@ if (action === 'info') {
 		 * /tmp by now, so nothing here needs the tunnel to be up. */
 		const was_running = length(core_pids()) > 0;
 		stop_core();
+		/* A lite core is a file no package owns: opkg refuses to overwrite it, so it goes. */
+		if (is_lite_version(core_version()))
+			system(`rm -f ${CORE_BINARY}`);
 
 		const exit_code = system(`{ ${cmd}; } >${log} 2>&1; RC=$?; rm -f ${shellquote(tmp_path)}; exit $RC`, 300000);
 
@@ -371,7 +532,8 @@ if (action === 'info') {
 				system('opkg remove sing-box-extended >/dev/null 2>&1', 60000);
 			result = { result: false, error: `installation reported success but ${CORE_BINARY} is missing (package was rolled back — retry the download)` };
 		} else {
-			result = { result: true, version: core_version() };
+			remember_variant('full');
+			result = { result: true, version: core_version(), variant: 'full' };
 		}
 	}
 
@@ -400,11 +562,14 @@ if (action === 'info') {
 		 * unlinks the files but frees no flash: the kernel keeps the binary's inode alive
 		 * for as long as the process runs it, so the UI reports the core as gone while
 		 * ~73 MB stays occupied and the next install refuses for lack of space. */
+		const lite = is_lite_version(core_version());
 		stop_core();
 
-		const exit_code = pkg_manager === 'apk'
-			? system('apk del sing-box-extended >/dev/null 2>&1', 60000)
-			: system('opkg remove sing-box-extended >/dev/null 2>&1', 60000);
+		const exit_code = lite
+			? system(`rm -f ${CORE_BINARY}`)
+			: (pkg_manager === 'apk'
+				? system('apk del sing-box-extended >/dev/null 2>&1', 60000)
+				: system('opkg remove sing-box-extended >/dev/null 2>&1', 60000));
 		result = { result: (exit_code === 0) };
 	}
 

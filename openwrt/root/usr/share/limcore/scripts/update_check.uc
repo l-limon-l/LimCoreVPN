@@ -118,12 +118,17 @@ let components = [ {
 	latest: wrt_latest_version()
 } ];
 
-if (access('/usr/bin/sing-box'))
+if (access('/usr/bin/sing-box')) {
+	const installed = core_version('/usr/bin/sing-box');
+	/* The lite core (version "...-lite") is LimCore's own build on limcore.org. */
+	const lite = !!match(installed || '', /-lite$/);
 	push(components, {
-		name: 'sing-box-extended',
-		installed: core_version('/usr/bin/sing-box'),
-		latest: latest_tag('shtorm-7/sing-box-extended')
+		name: lite ? 'sing-box-extended (lite)' : 'sing-box-extended',
+		installed,
+		latest: lite ? (fetch_json_retry('https://limcore.org/updates/core/update.json')?.version || null)
+			: latest_tag('shtorm-7/sing-box-extended')
 	});
+}
 
 if (access('/usr/bin/ciadpi'))
 	push(components, {
