@@ -837,8 +837,12 @@ return view.extend({
 			svcSwitch.disabled = true;
 			svcSwitch.dataset.busy = '1';
 			/* enable/disable as well as start/stop: a switch left off should stay off
-			 * across a reboot, not come back on by itself. */
-			const steps = on ? [ 'enable', 'start' ] : [ 'stop', 'disable' ];
+			 * across a reboot, not come back on by itself. enable/disable go first: they
+			 * are instant, while stopping a running core (firewall, dnsmasq, the core's
+			 * exit) outlasts rpcd's wait, and the disable that used to follow the timed-out
+			 * stop never landed — the service stayed in autostart and the switch came back
+			 * on after the reload. */
+			const steps = on ? [ 'enable', 'start' ] : [ 'disable', 'stop' ];
 			return steps.reduce((p, a) => p.then(() => L.resolveDefault(callServiceInit('limcore', a), {})), Promise.resolve())
 				.then(() => window.setTimeout(() => location.reload(), 1500));
 		});

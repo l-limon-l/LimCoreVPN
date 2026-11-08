@@ -94,6 +94,12 @@ start_app_updates() {
 }
 
 start_service() {
+	# A package upgrade (OpenWrt's default_postinst, apk and opkg alike) starts every init
+	# script the package ships, enabled or not: a LimCore switched off in LuCI came back on
+	# with the next automatic update. A disabled service stays down through an upgrade.
+	if [ "$PKG_UPGRADE" = 1 ] && ! enabled; then
+		return 0
+	fi
 	start_app_updates
 	mkdir -p "$RUN_DIR"
 	[ -s "$RUN_DIR/cache.db" ] || { [ -s "$CACHE_KEEP" ] && cp -f "$CACHE_KEEP" "$RUN_DIR/cache.db"; }
