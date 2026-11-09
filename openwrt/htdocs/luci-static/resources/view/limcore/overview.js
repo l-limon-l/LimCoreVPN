@@ -393,7 +393,7 @@ return view.extend({
 		const brand = E('div', { 'class': 'lc-ov-brand' });
 		brand.innerHTML = LOGO;
 		brand.appendChild(E('h1', {}, 'LimCore'));
-		const header = E('header', { 'class': 'lc-ov-head' }, [
+		const header = E('div', { 'class': 'lc-ov-head' }, [
 			brand,
 			versionChip
 		]);

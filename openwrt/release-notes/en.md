@@ -1,1 +1,2 @@
-Traffic-light colours are back: a good delay and a fast speed in soft green, middling ones amber, bad ones and no answer red. The latest installed version of LimCore and the core is marked green too. Fixed: settings cards on pages with tabs no longer have their top corners cut off by a straight line.
+Fixed: in OpenWrt's standard theme the LimCore title bar on the overview covered the drop-down menus of the top bar ("Status", "Services" and the rest).
+Fixed: on "Nodes" the wide node table spilled past the edge of its card; it now scrolls inside it.

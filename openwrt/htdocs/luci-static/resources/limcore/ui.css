@@ -298,3 +298,8 @@ body.lc-ui #view .lc-ui-list { display: block; font-size: 12.5px; line-height: 1
 body.lc-ui #view .lc-ui-list:empty { display: none; }
 body.lc-ui #view .lc-ui-hint { font-size: 12px; line-height: 1.55; color: var(--lc-muted); padding: 0 6px; }
 body.lc-ui #view .lc-sys > h3.lc-ui-h { margin-top: 4px; }
+
+/* --- wide tables (the node list) scroll inside their card instead of spilling out of it -------- */
+body.lc-ui #view .cbi-section:has(> table.table),
+body.lc-ui #view .cbi-section:has(> .table) { max-width: 100%; overflow-x: auto; }
+body.lc-ui #view .cbi-section-node-tabbed > div[data-tab-active="true"] > .cbi-section { margin: 4px 0 0; padding: 12px 16px 16px; }
