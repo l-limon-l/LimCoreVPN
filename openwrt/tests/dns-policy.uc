@@ -18,7 +18,7 @@ const config = {
 		{ type: 'direct', tag: 'direct-out' }
 	]
 };
-check(protect_dns(config, true, 'main-out', false), 'did not activate');
+check(protect_dns(config, true, 'main-out'), 'did not activate');
 check(config.route.rules[0].port === 53, 'DNS rule not first');
 check(config.outbounds[0].domain_resolver === 'lc-dns-bootstrap', 'missing bootstrap');
 check(config.outbounds[2].domain_resolver == null, 'ordinary direct DNS uses bootstrap');
@@ -37,8 +37,7 @@ for (let server in config.dns.servers) {
 check(servers['system-dns'].type === 'fallback', 'system resolver retained');
 check(servers[servers['region-dns'].servers[0]].type === 'tcp', 'UDP upstream not converted');
 const disabled = { outbounds: [{ type: 'direct', tag: 'direct-out' }] };
-check(!protect_dns(disabled, true, 'direct-out', false), 'direct-only mode changed');
+check(!protect_dns(disabled, true, 'direct-out'), 'direct-only mode changed');
 check(disabled.dns == null, 'direct-only mode mutated');
-check(!protect_dns(config, false, 'proxy', false), 'opt out ignored');
-check(!protect_dns(config, true, 'proxy', true), 'DPI-only mode changed');
+check(!protect_dns(config, false, 'proxy'), 'opt out ignored');
 print('ucode DNS policy checks passed\n');

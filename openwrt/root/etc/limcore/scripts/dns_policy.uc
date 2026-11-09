@@ -3,8 +3,8 @@
 
 /* Runtime policy for generated and custom sing-box JSON. Provider files and
  * UCI nodes stay untouched. Only endpoint bootstrap may bypass the VPN. */
-export function protect_dns(config, enabled, preferred, dpi_only) {
-	if (!enabled || dpi_only) return false;
+export function protect_dns(config, enabled, preferred) {
+	if (!enabled) return false;
 	const outbounds = [...(config.outbounds || []), ...(config.endpoints || [])];
 	let nodes = {}, used = {};
 	for (let i = 0; i < length(outbounds); i++) {
@@ -22,7 +22,7 @@ export function protect_dns(config, enabled, preferred, dpi_only) {
 	}
 	function tunnel(tag, visiting) {
 		const node = nodes[tag];
-		if (!node || visiting[tag] || tag === 'byedpi-out' || tag === 'zapret-out') return false;
+		if (!node || visiting[tag]) return false;
 		if (index(['selector', 'urltest', 'fallback', 'failover'], node.type) >= 0) {
 			const children = node.outbounds || [];
 			if (!length(children)) return false;
@@ -40,7 +40,7 @@ export function protect_dns(config, enabled, preferred, dpi_only) {
 	let target = tunnel(preferred, {}) ? preferred : null;
 	for (let i = 0; !target && i < length(outbounds); i++)
 		if (tunnel(outbounds[i].tag, {})) target = outbounds[i].tag;
-	// A direct-only or DPI-desync setup has no tunnel to carry DNS through.
+	// A direct-only setup has no tunnel to carry DNS through.
 	if (!target) return false;
 	config.route = config.route || {};
 	config.dns = config.dns || {};

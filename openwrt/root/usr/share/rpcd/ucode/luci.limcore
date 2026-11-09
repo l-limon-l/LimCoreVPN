@@ -15,37 +15,11 @@ function shellquote(s) {
 	return `'${replace(s, "'", "'\\''")}'`;
 }
 
-/* Optional GitHub mirror (uci limcore.config.github_mirror), used ONLY as a
- * FALLBACK: gh_fetch tries GitHub first and swaps to the mirror only if GitHub
- * fails — a healthy GitHub is never bypassed. Mirrors core_mgmt.uc's helpers. */
-function gh_mirror_base() {
-	let base = null;
-	const fd = popen('uci -q get limcore.config.github_mirror 2>/dev/null');
-	if (fd) { base = trim(fd.read('all')); fd.close(); }
-	return (base && length(base)) ? replace(base, /\/+$/, '') : null;
-}
-
-function gh_fetch(url, dest, timeout_ms) {
-	let rc = system(`wget -qO ${shellquote(dest)} --timeout=15 ${shellquote(url)} 2>/dev/null`, timeout_ms);
-	if (rc !== 0) {
-		const base = gh_mirror_base();
-		const m = base ? match(url, /^https:\/\/github\.com(\/[^\/]+\/[^\/]+\/releases\/.+)$/) : null;
-		if (m)
-			rc = system(`wget -qO ${shellquote(dest)} --timeout=15 ${shellquote(base + m[1])} 2>/dev/null`, timeout_ms);
-	}
-	return rc;
-}
-
-/* The update card keeps its last check for 15 minutes (check_all_updates); a component installed
- * or removed in between would show there as it was, so those calls drop it. */
+/* The update card keeps its last check for 15 minutes (check_all_updates). */
 const UPDATE_CHECK_CACHE = '/tmp/limcore-update-check.json';
 const UPDATE_CHECK_RUNNING = '/tmp/limcore-update-check.running';
 /* The check itself runs there, in the background: see that script for why. */
 const UPDATE_CHECK_SCRIPT = '/usr/share/limcore/scripts/update_check.uc';
-
-function forget_update_check() {
-	system(`rm -f ${UPDATE_CHECK_CACHE}`);
-}
 
 /* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
  * only: GitHub holds just the bridge release for old routers, and an older update.json there
@@ -100,10 +74,6 @@ function hasKernelModule(kmod) {
 }
 
 const LC_DIR = '/etc/limcore';
-/* zapret2 and ByeDPI install from LimCore's own copy of their packages on limcore.org
- * (tools/addons/mirror.py), never from the repositories they are copied from: a folder per
- * package with version-free file names, and versions.json naming the version each one holds. */
-const ADDONS_SITE = 'https://limcore.org/updates/addons';
 const RUN_DIR = '/var/run/limcore';
 const UPDATE_BIN = '/usr/bin/limcore-update';
 const UPDATE_LOG = '/tmp/limcore-update.log';
@@ -974,34 +944,8 @@ const methods = {
 				version:           null,
 				running:           false,
 				pid:               null,
-				byedpi_installed:  !!access('/usr/bin/ciadpi'),
-				byedpi_running:    false,
-				byedpi_pid:        null,
-				zapret_installed:  !!access('/opt/zapret2/nfq2/nfqws2'),
-				zapret_running:    false,
-				zapret_pid:        null,
 				listen_ports:      []
 			};
-
-			/* ByeDPI (ciadpi) runs independently of the core, so detect it regardless.
-			 * Use pidof, not `pgrep -x` — BusyBox pgrep -x matches argv0 (/usr/bin/ciadpi),
-			 * not the bare name, so it misses the process. */
-			let bfd = popen('pidof ciadpi 2>/dev/null');
-			if (bfd) {
-				const bpid = trim(bfd.read('all'));
-				bfd.close();
-				result.byedpi_running = length(bpid) > 0;
-				result.byedpi_pid = length(bpid) > 0 ? bpid : null;
-			}
-
-			/* Zapret (nfqws2) is the limcore-launched packet mangler — detect like ByeDPI. */
-			let zfd = popen('pidof nfqws2 2>/dev/null');
-			if (zfd) {
-				const zpid = trim(zfd.read('all'));
-				zfd.close();
-				result.zapret_running = length(zpid) > 0;
-				result.zapret_pid = length(zpid) > 0 ? zpid : null;
-			}
 
 			if (!binary)
 				return result;
@@ -1020,7 +964,7 @@ const methods = {
 			if (fd) {
 				const ports = [];
 				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					if (match(line, /sing.box|nfqws|ciadpi/))
+					if (match(line, /sing.box/))
 						push(ports, trim(line));
 				}
 				fd.close();
@@ -1160,27 +1104,6 @@ const methods = {
 
 			const nft_present = length(nft_lines) > 0;
 
-			/* Zapret queue chain: its counter rules don't contain the word "limcore",
-			 * so they are NOT in nft_lines above. Pull the chain explicitly so the packet
-			 * counters (mark 110 tcp/udp → NFQUEUE) are visible. */
-			let zapret_enabled = false;
-			let zfd = popen('uci -q get limcore.config.zapret_enabled 2>/dev/null');
-			if (zfd) { zapret_enabled = trim(zfd.read('all')) === '1'; zfd.close(); }
-			let zapret_running = false;
-			zfd = popen('pidof nfqws2 2>/dev/null');
-			if (zfd) { zapret_running = length(trim(zfd.read('all'))) > 0; zfd.close(); }
-
-			let zq_lines = [];
-			fd = popen('nft list chain inet fw4 limcore_zapret_queue 2>/dev/null');
-			if (fd) {
-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					const l = trim(line);
-					if (match(l, /(mark|queue|counter|chain)/))
-						push(zq_lines, l);
-				}
-				fd.close();
-			}
-
 			/* UDP TPROXY chains: the full mangle chain plus its _port/_mark companions,
 			 * so the counter on the "tproxy → core" rule (UDP into LimCore) is visible
 			 * alongside the rules that return UDP before it. These chains only exist when
@@ -1203,9 +1126,6 @@ const methods = {
 				nft_present: nft_present,
 				nft_rules:   join('\n', nft_lines),
 				uci_firewall: join('\n', uci_lines),
-				zapret_enabled: zapret_enabled,
-				zapret_running: zapret_running,
-				zapret_queue: join('\n', zq_lines),
 				udp_tproxy: join('\n', udp_lines)
 			};
 		}
@@ -1248,95 +1168,11 @@ const methods = {
 			}
 			add('');
 
-			add('## ByeDPI (ciadpi)');
-			if (access('/usr/bin/ciadpi')) {
-				add('Installed: yes');
-				fd = popen('pgrep -x ciadpi 2>/dev/null');
-				if (fd) { const bpid = trim(fd.read('all')); fd.close(); add('PID: ' + (length(bpid) > 0 ? bpid : 'not running')); }
-			} else {
-				add('Installed: no');
-			}
-			add('');
-
-			add('## Zapret (zapret2/nfqws2)');
-			if (access('/opt/zapret2/nfq2/nfqws2')) {
-				add('Installed: yes');
-				fd = popen('uci -q get limcore.config.zapret_enabled 2>/dev/null');
-				let zen = '0'; if (fd) { zen = trim(fd.read('all')); fd.close(); }
-				add('Enabled: ' + (zen === '1' ? 'yes' : 'no'));
-				fd = popen('pidof nfqws2 2>/dev/null');
-				if (fd) { const zpid = trim(fd.read('all')); fd.close(); add('PID: ' + (length(zpid) > 0 ? zpid : 'not running')); }
-				fd = popen('uci -q get limcore.config.zapret_voice 2>/dev/null');
-				let zvoice = '0'; if (fd) { zvoice = trim(fd.read('all')); fd.close(); }
-				add('Discord calls: ' + (zvoice === '1' ? 'on' : 'off'));
-				fd = popen('uci -q get limcore.config.zapret_cmd_opts 2>/dev/null');
-				if (fd) { const zstrat = trim(fd.read('all')); fd.close(); if (length(zstrat)) add('Strategy: ' + zstrat); }
-				fd = popen('nft list chain inet fw4 limcore_zapret_queue 2>/dev/null');
-				if (fd) {
-					let any = false;
-					for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-						const l = trim(line);
-						if (match(l, /(mark|queue)/)) { add('  ' + l); any = true; }
-					}
-					fd.close();
-					if (!any) add('Queue chain: not present (firewall rule missing?)');
-				}
-			} else {
-				add('Installed: no');
-			}
-			add('');
-
-			add('## Config Stats');
-			const config_path = RUN_DIR + '/core.json';
-			const stat = lstat(config_path);
-			if (stat) {
-				add('Size: ' + stat.size + ' bytes');
-				const content = readfile(config_path);
-				if (content) {
-					try {
-						const cfg = json(content);
-						add('Outbounds: '   + length(cfg.outbounds || []));
-						add('Rules: '       + length((cfg.route || {}).rules || []));
-						add('Inbounds: '    + length(cfg.inbounds || []));
-						add('DNS servers: ' + length(((cfg.dns || {}).servers) || []));
-					} catch(e) { add('Parse error: ' + e); }
-				}
-			} else {
-				add('Config file not found');
-			}
-			add('');
-
-			add('## UCI Config (sanitized)');
-			fd = popen('uci show limcore 2>&1');
-			if (fd) {
-				/* uci show prints multi-line option values (PEM keys — ssh_priv_key /
-				 * ssh_host_key) across several physical lines; only the first carries
-				 * `key=`, so a naive per-line redaction leaks the whole key body on the
-				 * lines after it. Every real uci line begins with `limcore.`; the value
-				 * continuation lines never do. So after redacting an option, drop the
-				 * following non-`limcore.` lines until the next option begins. */
-				let skip_value_body = false;
-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					let out = trim(line);
-					let is_uci_line = match(out, /^limcore\./);
-					if (skip_value_body && !is_uci_line)
-						continue;
-					skip_value_body = false;
-					if (is_uci_line && match(out, /(password|private_key|pre_shared_key|uuid|token|secret|subscription_url|address|tls_sni|tls_reality_public_key|tls_reality_short_id|grouphash|username|grpc_servicename|http_path|http_host|ws_host|httpupgrade_host|xhttp_headers|xhttp_download_server|xhttp_download_host|xhttp_download_sni|vless_encryption|hwid|naive_extra_headers|ssh_priv_key|ssh_host_key)=/)) {
-						out = replace(out, /=.*$/, '=[REDACTED]');
-						skip_value_body = true;
-					}
-					add(out);
-				}
-				fd.close();
-			}
-			add('');
-
 			add('## Listening Ports');
 			fd = popen('netstat -tlnup 2>/dev/null');
 			if (fd) {
 				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					if (match(line, /sing.box|nfqws|ciadpi/))
+					if (match(line, /sing.box/))
 						add(trim(line));
 				}
 				fd.close();
@@ -1417,490 +1253,6 @@ const methods = {
 			}
 
 			return { report: join('\n', lines) };
-		}
-	},
-
-	byedpi_status: {
-		call: function(req) {
-			const installed = !!access('/usr/bin/ciadpi');
-			let version = null;
-			if (installed) {
-				if (access('/usr/bin/apk')) {
-					const fd = popen('apk info byedpi 2>/dev/null | head -1');
-					if (fd) {
-						const out = trim(fd.read('all'));
-						fd.close();
-						const m = match(out, /byedpi-([0-9][0-9.]*)/);
-						if (m) version = m[1];
-					}
-				} else if (access('/bin/opkg')) {
-					const fd = popen('opkg status byedpi 2>/dev/null');
-					if (fd) {
-						const out = fd.read('all');
-						fd.close();
-						const m = match(out, /Version: ([0-9][0-9.]*)/);
-						if (m) version = m[1];
-					}
-				}
-			}
-			let running = false;
-			const fd2 = popen('pidof ciadpi 2>/dev/null');
-			if (fd2) {
-				running = length(trim(fd2.read('all'))) > 0;
-				fd2.close();
-			}
-			let pkg_manager = null;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk')) pkg_manager = 'apk';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg')) pkg_manager = 'opkg';
-			let arch = null;
-			const afd = popen("awk -F\\' '/DISTRIB_ARCH/ {print $2}' /etc/openwrt_release 2>/dev/null");
-			if (afd) { arch = trim(afd.read('all')); afd.close(); }
-			return { installed, version, running, pkg_manager, arch };
-		}
-	},
-
-	byedpi_prepare_install: {
-		call: function(req) {
-			let pkg_manager = null;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk')) pkg_manager = 'apk';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg')) pkg_manager = 'opkg';
-			if (!pkg_manager)
-				return { error: 'No supported package manager (apk/opkg)' };
-
-			let arch = null;
-			const afd = popen("awk -F\\' '/DISTRIB_ARCH/ {print $2}' /etc/openwrt_release 2>/dev/null");
-			if (afd) { arch = trim(afd.read('all')); afd.close(); }
-			if (!length(arch))
-				return { error: 'Cannot detect architecture' };
-
-			const ext = (pkg_manager === 'apk') ? 'apk' : 'ipk';
-			const dl_url = `${ADDONS_SITE}/byedpi/byedpi_${arch}.${ext}`;
-			const tmp_path = `/tmp/byedpi_${arch}.${ext}`;
-
-			return { dl_url, tmp_path, pkg_manager };
-		}
-	},
-
-	byedpi_install_pkg: {
-		args: { tmp_path: 'tmp_path', pkg_manager: 'pkg_manager' },
-		call: function(req) {
-			forget_update_check();
-			const tmp_path = req.args?.tmp_path;
-			const pkg_manager = req.args?.pkg_manager;
-			if (!tmp_path || !pkg_manager)
-				return { result: false, error: 'Missing arguments' };
-			if (!access(tmp_path))
-				return { result: false, error: 'Package file not found' };
-			let ret;
-			if (pkg_manager === 'apk') {
-				/* Signing key (see zapret_install_pkg): skip the GitHub fetch if it's
-				 * already present (a provisioning tool may pre-place it); otherwise
-				 * a SHORT-timeout best-effort wget so a throttled GitHub can't hang the
-				 * ubus call. Install trusted if the key is there, else --allow-untrusted. */
-				if (!access('/etc/apk/keys/LimCoreWRT.pub')) {
-					if (wrt_fetch('LimCoreWRT.pub', '/tmp/LimCoreWRT.pub', 20000) === 0)
-						system('[ -s /tmp/LimCoreWRT.pub ] && cp /tmp/LimCoreWRT.pub /etc/apk/keys/ 2>/dev/null; rm -f /tmp/LimCoreWRT.pub');
-				}
-				if (access('/etc/apk/keys/LimCoreWRT.pub'))
-					ret = system(`apk add ${shellquote(tmp_path)}`, 120000);
-				else
-					ret = system(`apk add --allow-untrusted ${shellquote(tmp_path)}`, 120000);
-			} else {
-				ret = system(`opkg install ${shellquote(tmp_path)}`);
-			}
-			system(`rm -f ${shellquote(tmp_path)}`);
-			/* opkg/apk can exit non-zero on a SUCCESSFUL install (e.g. the package's
-			 * postinst starts its own service and that step fails while every file
-			 * still lands). Trust the installed binary (same probe as byedpi_status),
-			 * not the exit code. */
-			const installed = !!access('/usr/bin/ciadpi');
-			if (installed) {
-				system('/etc/init.d/ciadpi stop 2>/dev/null; true');
-				system('/etc/init.d/ciadpi disable 2>/dev/null; true');
-			}
-			return { result: installed };
-		}
-	},
-
-	byedpi_remove: {
-		call: function(req) {
-			forget_update_check();
-			/* Stop the running ciadpi BEFORE pulling the package. Otherwise the live
-			 * process keeps running (Linux keeps a deleted binary's process alive via its
-			 * inode), and byedpi_status — which is just `pidof ciadpi` — still reports
-			 * "running" until the next limcore restart. So: disable it in config (so
-			 * limcore's procd instance stops and won't respawn), stop/disable the
-			 * standalone service, reload limcore, then kill any leftover (e.g.
-			 * strategy-test) instances — and only then remove the package. */
-			system("uci set limcore.config.byedpi_enabled='0'; uci commit limcore 2>/dev/null; true");
-			system('/etc/init.d/ciadpi stop 2>/dev/null; /etc/init.d/ciadpi disable 2>/dev/null; true');
-			system('/etc/init.d/limcore reload 2>/dev/null; true');
-			system('pkill -f ciadpi 2>/dev/null; true');
-			let ret;
-			if (access('/usr/bin/apk'))
-				ret = system('apk del byedpi');
-			else if (access('/bin/opkg'))
-				ret = system('opkg remove byedpi');
-			else
-				return { result: false, error: 'No package manager' };
-			return { result: ret === 0 };
-		}
-	},
-
-	zapret_status: {
-		call: function(req) {
-			const installed = !!access('/opt/zapret2/nfq2/nfqws2');
-			let version = null;
-			if (installed) {
-				if (access('/usr/bin/apk')) {
-					const fd = popen('apk info zapret2 2>/dev/null | head -1');
-					if (fd) {
-						const out = trim(fd.read('all'));
-						fd.close();
-						const m = match(out, /zapret2-([0-9][0-9.]*)/);
-						if (m) version = m[1];
-					}
-				} else if (access('/bin/opkg')) {
-					const fd = popen('opkg status zapret2 2>/dev/null');
-					if (fd) {
-						const out = fd.read('all');
-						fd.close();
-						const m = match(out, /Version: ([0-9][0-9.]*)/);
-						if (m) version = m[1];
-					}
-				}
-			}
-			let running = false;
-			const fd2 = popen('pidof nfqws2 2>/dev/null');
-			if (fd2) {
-				running = length(trim(fd2.read('all'))) > 0;
-				fd2.close();
-			}
-			let pkg_manager = null;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk')) pkg_manager = 'apk';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg')) pkg_manager = 'opkg';
-
-			/* kmod_ok: nfqws2's `nft ... queue num` needs the NFQUEUE kernel module
-			 * (kmod-nft-queue). Without it the firewall rule fails to load and nft
-			 * rejects the whole fw4 set. Check the package first, then a loaded module
-			 * as a fallback (built-in / already-inserted kernels). */
-			let kmod_ok = false;
-			if (pkg_manager === 'apk') {
-				const kf = popen('apk info -e kmod-nft-queue 2>/dev/null');
-				if (kf) { kmod_ok = length(trim(kf.read('all'))) > 0; kf.close(); }
-			} else if (pkg_manager === 'opkg') {
-				const kf = popen('opkg list-installed kmod-nft-queue 2>/dev/null');
-				if (kf) { kmod_ok = length(trim(kf.read('all'))) > 0; kf.close(); }
-			}
-			if (!kmod_ok) {
-				const kf = popen('grep -qE "(^|[[:space:]])(nft_queue|nfnetlink_queue)([[:space:]]|$)" /proc/modules 2>/dev/null && echo y');
-				if (kf) { kmod_ok = trim(kf.read('all')) === 'y'; kf.close(); }
-			}
-
-			let arch = null;
-			const afd = popen("awk -F\\' '/DISTRIB_ARCH/ {print $2}' /etc/openwrt_release 2>/dev/null");
-			if (afd) { arch = trim(afd.read('all')); afd.close(); }
-			return { installed, version, running, pkg_manager, arch, kmod_ok };
-		}
-	},
-
-	zapret_prepare_install: {
-		call: function(req) {
-			let pkg_manager = null;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk')) pkg_manager = 'apk';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg')) pkg_manager = 'opkg';
-			if (!pkg_manager)
-				return { error: 'No supported package manager (apk/opkg)' };
-
-			let arch = null;
-			const afd = popen("awk -F\\' '/DISTRIB_ARCH/ {print $2}' /etc/openwrt_release 2>/dev/null");
-			if (afd) { arch = trim(afd.read('all')); afd.close(); }
-			if (!length(arch))
-				return { error: 'Cannot detect architecture' };
-
-			/* File names are version-less: the folder always holds the newest build. */
-			const ext = (pkg_manager === 'apk') ? 'apk' : 'ipk';
-			const dl_url = `${ADDONS_SITE}/zapret2/zapret2_${arch}.${ext}`;
-			const tmp_path = `/tmp/zapret2_${arch}.${ext}`;
-
-			return { dl_url, tmp_path, pkg_manager };
-		}
-	},
-
-	zapret_install_pkg: {
-		args: { tmp_path: 'tmp_path', pkg_manager: 'pkg_manager' },
-		call: function(req) {
-			forget_update_check();
-			const tmp_path = req.args?.tmp_path;
-			const pkg_manager = req.args?.pkg_manager;
-			if (!tmp_path || !pkg_manager)
-				return { result: false, error: 'Missing arguments' };
-			if (!access(tmp_path))
-				return { result: false, error: 'Package file not found' };
-			let ret;
-			if (pkg_manager === 'apk') {
-				/* Signing key: if it's ALREADY present (e.g. pre-placed by a provisioning
-				 * tool, or a prior install), skip the fetch entirely. Only
-				 * if it's missing do a SHORT-timeout best-effort wget — the old un-timed
-				 * one hung on a throttled GitHub until the ubus call timed out (exit 249).
-				 * Then install trusted if the key is there, else --allow-untrusted. */
-				if (!access('/etc/apk/keys/zapret2-1andrevich.pub')) {
-					if (gh_fetch(`${ADDONS_SITE}/zapret2/zapret2-1andrevich.pub`, '/tmp/zapret2-1andrevich.pub', 20000) === 0)
-						system('[ -s /tmp/zapret2-1andrevich.pub ] && cp /tmp/zapret2-1andrevich.pub /etc/apk/keys/ 2>/dev/null; rm -f /tmp/zapret2-1andrevich.pub');
-				}
-				if (access('/etc/apk/keys/zapret2-1andrevich.pub'))
-					ret = system(`apk add ${shellquote(tmp_path)}`, 120000);
-				else
-					ret = system(`apk add --allow-untrusted ${shellquote(tmp_path)}`, 120000);
-			} else {
-				system('opkg update 2>/dev/null');
-				ret = system(`opkg install ${shellquote(tmp_path)}`);
-			}
-			system(`rm -f ${shellquote(tmp_path)}`);
-			/* opkg/apk can exit non-zero on a SUCCESSFUL install (e.g. the package's
-			 * postinst starts its own service and that step fails while every file
-			 * still lands). Trust the installed binary (same probe as zapret_status),
-			 * not the exit code. */
-			const installed = !!access('/opt/zapret2/nfq2/nfqws2');
-			if (installed) {
-				/* Keep the package's own service out of the way — LimCore runs its own
-				 * nfqws2 instance (qnum 200) and installs the NFQUEUE rule itself. */
-				system('/etc/init.d/zapret2 stop 2>/dev/null; true');
-				system('/etc/init.d/zapret2 disable 2>/dev/null; true');
-			}
-			return { result: installed };
-		}
-	},
-
-	zapret_remove: {
-		call: function(req) {
-			forget_update_check();
-			system("uci set limcore.config.zapret_enabled='0'; uci commit limcore 2>/dev/null; true");
-			system('/etc/init.d/zapret2 stop 2>/dev/null; /etc/init.d/zapret2 disable 2>/dev/null; true');
-			system('/etc/init.d/limcore reload 2>/dev/null; true');
-			system('pkill -f nfqws2 2>/dev/null; true');
-			let ret;
-			if (access('/usr/bin/apk'))
-				ret = system('apk del zapret2');
-			else if (access('/bin/opkg'))
-				ret = system('opkg remove zapret2');
-			else
-				return { result: false, error: 'No package manager' };
-			return { result: ret === 0 };
-		}
-	},
-
-	zapret_resolve_hosts: {
-		call: function(req) {
-			/* Resolve the tester's 4 fixed test hosts ONCE (bounded + retried), via
-			 * the router's normal resolver — the same secure-DNS/direct path the live
-			 * config uses for these blocked domains, so the IP stays representative for
-			 * the TLS probe. The full test calls this up front and feeds the IPs to
-			 * every candidate, so the sweep doesn't re-hit DNS 36×. */
-			const fd = popen(`sh /etc/limcore/scripts/zapret_resolve.sh 2>/dev/null`);
-			let out = '';
-			if (fd) { out = trim(fd.read('all')); fd.close(); }
-			if (!length(out))
-				out = '{"ok":0,"error":"resolver produced no output"}';
-			return { output: out };
-		}
-	},
-
-	zapret_strategy_test: {
-		args: { cmd_opts: 'cmd_opts', ips: 'ips' },
-		call: function(req) {
-			if (!access('/opt/zapret2/nfq2/nfqws2'))
-				return { output: '{"ok":0,"total":0,"error":"zapret2 not installed"}' };
-			const cmd_opts = req.args?.cmd_opts || '';
-			/* Optional pre-resolved "tag=ip …" from zapret_resolve_hosts; if empty the
-			 * tester resolves the hosts itself (standalone call). */
-			const ips = req.args?.ips || '';
-			/* The tester script runs a candidate nfqws2 on a temp queue scoped to the
-			 * test IPs, probes the TLS handshakes, and prints one JSON line. It self-
-			 * tears-down (trap + 30s watchdog), so live traffic/queue is never left
-			 * touched. We just relay its JSON for the UI to parse. */
-			const fd = popen(`sh /etc/limcore/scripts/zapret_test.sh ${shellquote(cmd_opts)} ${shellquote(ips)} 2>/dev/null`);
-			let out = '';
-			if (fd) { out = trim(fd.read('all')); fd.close(); }
-			if (!length(out))
-				out = '{"ok":0,"total":0,"error":"tester produced no output"}';
-			return { output: out };
-		}
-	},
-
-	byedpi_strategy_test: {
-		args: { cmd_opts: 'cmd_opts', port: 'port' },
-		call: function(req) {
-			if (!access('/usr/bin/ciadpi'))
-				return { result: false, error: 'ciadpi not installed' };
-			const cmd_opts = req.args?.cmd_opts || '--disorder 1';
-			const test_port = req.args?.port || 15335;
-			const has_curl = !!access('/usr/bin/curl');
-
-			/* Test panel. Pass = the TLS handshake completes (judged below by time_appconnect),
-			 * which is the precise DPI-bypass signal — not the HTTP status. YouTube probes the
-			 * real video CDN (redirector.googlevideo.com), not the www page: the video path is
-			 * what users care about and what the DPI actually blocks. It returns 404 with no
-			 * path requested — irrelevant, we judge the handshake. Discord/Telegram/Speedtest
-			 * cover the Cloudflare/other edges for a destination spread. */
-			const hosts = [
-				{ tag: 'yt', label: 'YouTube (video)', url: 'https://redirector.googlevideo.com' },
-				{ tag: 'tg', label: 'Telegram',        url: 'https://telegram.org' },
-				{ tag: 'dc', label: 'Discord',         url: 'https://discord.com' },
-				{ tag: 'st', label: 'Speedtest.net',   url: 'https://www.speedtest.net' }
-			];
-
-			/* Detect redirect mode: limcore_output_redir intercepts router-originated
-			 * TCP via the OUTPUT chain. Flush it while testing so curl traffic from ciadpi
-			 * goes direct; restore immediately after. LAN clients are unaffected (they
-			 * go through dstnat → limcore_redirect_lanac, a separate path). */
-			let out_chain_nfproto = null;
-			const cfd2 = popen('nft list chain inet fw4 limcore_output_redir 2>/dev/null');
-			if (cfd2) {
-				const out = cfd2.read('all');
-				cfd2.close();
-				if (length(trim(out)) > 0) {
-					out_chain_nfproto = (index(out, 'ipv6') >= 0) ? '{ ipv4, ipv6 }' : 'ipv4';
-					system('nft flush chain inet fw4 limcore_output_redir 2>/dev/null; true');
-				}
-			}
-
-			/* The flush also wiped the ByeDPI skgid exclusion (if present) — capture the gid
-			 * so we can rebuild it on restore, or the live ByeDPI egress would loop afterwards. */
-			let byedpi_gid = null;
-			const efd = popen('uci get limcore.config.byedpi_enabled 2>/dev/null');
-			if (efd) {
-				if (trim(efd.read('all')) === '1') {
-					byedpi_gid = '8181';
-					const gfd = popen('uci get limcore.infra.byedpi_gid 2>/dev/null');
-					if (gfd) { const g = trim(gfd.read('all')); if (length(g)) byedpi_gid = g; gfd.close(); }
-				}
-				efd.close();
-			}
-			/* Restore command (no nested function — those can crash rpcd call bodies). Rebuilds
-			 * the skgid exclusion first (if ByeDPI is on), then the redirect jump. */
-			let restore_cmd = 'true';
-			if (out_chain_nfproto != null) {
-				restore_cmd = '';
-				if (byedpi_gid != null)
-					restore_cmd += `nft add rule inet fw4 limcore_output_redir meta skgid ${byedpi_gid} counter return 2>/dev/null; `;
-				restore_cmd += `nft add rule inet fw4 limcore_output_redir meta nfproto ${out_chain_nfproto} meta l4proto tcp jump limcore_redirect 2>/dev/null; true`;
-			}
-
-			system(`pkill -f 'ciadpi.*${test_port}' 2>/dev/null; true`);
-			system(`/usr/bin/ciadpi -i 127.0.0.1 -p ${test_port} ${cmd_opts} &`);
-			system('sleep 0.5');
-
-			let running = false;
-			const pfd = popen(`pgrep -f 'ciadpi.*${test_port}' 2>/dev/null`);
-			if (pfd) { running = length(trim(pfd.read('all'))) > 0; pfd.close(); }
-
-			if (!running) {
-				system(restore_cmd);
-				return { result: false, error: 'ciadpi did not start — check arguments', method: 'startup' };
-			}
-
-			if (!has_curl) {
-				system(`pkill -f 'ciadpi.*${test_port}' 2>/dev/null; true`);
-				system(restore_cmd);
-				return { result: true, method: 'startup', results: [] };
-			}
-
-			/* Probe every host in parallel through the one ciadpi instance. Each background
-			 * job writes "<http_code> <time_appconnect> <curl_exit>": time_appconnect is the
-			 * pass signal (non-zero = the TLS handshake completed, i.e. the desync got the
-			 * ClientHello past the DPI), and curl_exit explains a failure (tls reset vs timeout
-			 * vs dns). 15s max-time gives slow/adaptive strategies room to land. */
-			const tmp = `/tmp/byedpi_test_${test_port}`;
-			system(`rm -rf ${tmp}; mkdir -p ${tmp} 2>/dev/null; true`);
-			let cmd = '';
-			for (let i = 0; i < length(hosts); i++)
-				cmd += `( out=$(curl -s --socks5-hostname 127.0.0.1:${test_port} -o /dev/null -w '%{http_code} %{time_appconnect}' --connect-timeout 5 --max-time 15 ${shellquote(hosts[i].url)} 2>/dev/null); echo "$out $?" > ${tmp}/${i} ) & `;
-			cmd += 'wait';
-			system(cmd);
-
-			let results = [];
-			let passed = 0;
-			for (let i = 0; i < length(hosts); i++) {
-				const raw = trim(readfile(`${tmp}/${i}`) || '');
-				const parts = split(raw, ' ');
-				const code = parts[0] || '000';
-				const appconnect = parts[1] || '0';
-				const rc = parts[2] || '';
-				/* Pass = the TLS handshake completed (time_appconnect > 0) — the precise
-				 * DPI-bypass signal. The HTTP status is irrelevant (a 404 from googlevideo is a
-				 * pass). The old criterion (2xx/3xx only) produced false negatives: 4xx replies
-				 * and slow adaptive handshakes were wrongly failed. */
-				const ok = (+appconnect > 0);
-				if (ok) passed++;
-				push(results, {
-					tag:   hosts[i].tag,
-					label: hosts[i].label,
-					host:  hosts[i].url,
-					code:  code,
-					tls:   appconnect,
-					ok:    ok,
-					reason: ok ? null :
-					        (rc === '6')  ? 'dns' :
-					        (rc === '7')  ? 'refused' :
-					        (rc === '28') ? 'timeout' :
-					        (rc in ['35', '51', '53', '56', '58', '59', '60']) ? 'tls' : 'fail'
-				});
-			}
-			system(`rm -rf ${tmp} 2>/dev/null; true`);
-
-			system(`pkill -f 'ciadpi.*${test_port}' 2>/dev/null; true`);
-			system(restore_cmd);
-
-			return {
-				result: passed === length(hosts),
-				passed: passed,
-				total:  length(hosts),
-				method: 'curl',
-				results: results
-			};
-		}
-	},
-
-	curl_status: {
-		call: function(req) {
-			const installed = !!access('/usr/bin/curl');
-			let pkg_manager = null;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk')) pkg_manager = 'apk';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg')) pkg_manager = 'opkg';
-			return { installed, pkg_manager };
-		}
-	},
-
-	curl_install: {
-		call: function(req) {
-			let cmd;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk'))
-				cmd = 'apk add curl 2>&1';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg'))
-				cmd = 'opkg install curl 2>&1';
-			else
-				return { result: false, error: 'No package manager found' };
-			let pipe = popen(cmd, 'r');
-			let output = pipe.read('all');
-			let rc = pipe.close();
-			return { result: rc === 0, error: rc !== 0 ? trim(output) : null };
-		}
-	},
-
-	curl_remove: {
-		call: function(req) {
-			let cmd;
-			if (access('/usr/bin/apk') || access('/sbin/apk') || access('/usr/sbin/apk'))
-				cmd = 'apk del curl 2>&1';
-			else if (access('/bin/opkg') || access('/usr/bin/opkg'))
-				cmd = 'opkg remove curl 2>&1';
-			else
-				return { result: false, error: 'No package manager found' };
-			let pipe = popen(cmd, 'r');
-			let output = pipe.read('all');
-			let rc = pipe.close();
-			return { result: rc === 0, error: rc !== 0 ? trim(output) : null };
 		}
 	},
 
@@ -2426,10 +1778,8 @@ ${workers}
 	 * in one place: showing only the latest tag left people guessing whether it was the one
 	 * they already had. */
 	/* Versions of everything actually installed, in one call. Only installed components
-	 * are queried: there is no point asking GitHub about ByeDPI on a router that does not
-	 * have it, and the unauthenticated API allows 60 requests an hour per address — a
-	 * budget four components would chew through if the page were reloaded a few times.
-	 * Hence the short-lived cache: repeated page loads reuse it instead of spending quota,
+	 * are queried, and the unauthenticated GitHub API allows 60 requests an hour per
+	 * address. Hence the short-lived cache: repeated page loads reuse it instead of spending quota,
 	 * and the Check button can force a refresh. */
 	check_all_updates: {
 		args: { refresh: 'refresh' },

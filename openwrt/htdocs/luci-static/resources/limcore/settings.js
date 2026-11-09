@@ -345,8 +345,6 @@ const SettingsView = view.extend({
 		o.value('urltest', _('URLTest'));
 		for (let i in proxy_nodes)
 			o.value(i, proxy_nodes[i]);
-		o.value('byedpi-out', _('ByeDPI'));
-		o.value('zapret-out', _('Zapret'));
 		o.default = 'nil';
 		o.depends({'routing_mode': /^((?!custom|proxy_banned_ru).)+$/, 'proxy_mode': /^((?!redirect$).)+$/});
 		o.rmempty = false;
@@ -371,7 +369,7 @@ const SettingsView = view.extend({
 		o.depends('main_udp_node', 'urltest');
 
 		o = s.taboption('dns_main', form.Flag, 'dns_through_vpn', _('DNS through VPN'),
-			_('Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS.'));
+			_('Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing.'));
 		o.default = '0';
 		o.rmempty = false;
 
@@ -849,8 +847,6 @@ const SettingsView = view.extend({
 		so.value('urltest', _('Separate URLTest'));
 		for (let i in proxy_nodes)
 			so.value(i, proxy_nodes[i]);
-		so.value('byedpi-out', _('ByeDPI'));
-		so.value('zapret-out', _('Zapret'));
 		so.rmempty = false;
 		so.editable = true;
 
@@ -1213,12 +1209,6 @@ const SettingsView = view.extend({
 			if (uci.get(data[0], 'config', 'routing_mode') !== 'custom' &&
 			    uci.get(data[0], 'config', 'main_node'))
 				this.value('main-out', _('Same as main node'));
-			/* byedpi-out, by contrast, IS emitted in every routing mode whenever ByeDPI is
-			 * enabled — so a custom-mode rule can target it directly, no routing node needed. */
-			if (uci.get(data[0], 'config', 'byedpi_enabled') === '1')
-				this.value('byedpi-out', _('ByeDPI'));
-			if (uci.get(data[0], 'config', 'zapret_enabled') === '1')
-				this.value('zapret-out', _('Zapret'));
 			uci.sections(data[0], 'routing_node', (res) => {
 				if (res.enabled === '1')
 					this.value(res['.name'], res.label);

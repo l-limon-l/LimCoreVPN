@@ -721,16 +721,6 @@ msgstr "Email"
 msgid "Enable"
 msgstr "启用"
 
-#: htdocs/luci-static/resources/view/limcore/node.js:722
-#: htdocs/luci-static/resources/view/limcore/server.js:371
-msgid ""
-"Enable 0-RTT QUIC connection handshake on the client side. This is not "
-"impacting much on the performance, as the protocol is fully multiplexed.<br/"
-">Disabling this is highly recommended, as it is vulnerable to replay attacks."
-msgstr ""
-"在客户端启用 0-RTT QUIC 连接握手。由于协议是完全复用的，这对性能影响不大。"
-"<br/>强烈建议禁用此功能，因为它容易受到重放攻击。"
-
 #: htdocs/luci-static/resources/view/limcore/node.js:721
 #: htdocs/luci-static/resources/view/limcore/server.js:370
 msgid "Enable 0-RTT handshake"
@@ -908,10 +898,6 @@ msgstr "生成"
 #: htdocs/luci-static/resources/view/limcore/status.js:260
 msgid "GitHub token"
 msgstr "GitHub 令牌"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:261
-msgid "Used to check for ByeDPI and Zapret updates. Without a token, GitHub limits anonymous requests to 60/hour. Create at github.com → Settings → Developer settings → Personal access tokens (no scopes needed)."
-msgstr "用于检查 ByeDPI 和 Zapret 的更新。没有令牌时，GitHub 将匿名请求限制为每小时 60 次。创建方式：github.com → Settings → Developer settings → Personal access tokens（无需任何权限）。"
 
 #: htdocs/luci-static/resources/view/limcore/client.js:256
 msgid "Global"
@@ -3630,11 +3616,3 @@ msgstr "在此模式下：仅被封锁的域名通过此节点路由——其他
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Resolves blocked domains via proxy — your ISP cannot see which sites you look up. Uses encrypted DNS (DoH/DoT = DNS over HTTPS/TLS)."
 msgstr "通过代理解析被封锁的域名——运营商无法看到您查询的站点。使用加密 DNS（DoH/DoT = DNS over HTTPS/TLS）。"
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2725
-msgid "DNS not ready — wait a few seconds after Apply and retry"
-msgstr "DNS 尚未就绪——点击“应用”后请稍候几秒再重试"
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2907
-msgid "Resolving test hosts…"
-msgstr "正在解析测试主机…"

@@ -20,7 +20,6 @@ import { access, lstat, popen, readfile, rename, unlink, writefile } from 'fs';
 const CACHE = '/tmp/limcore-update-check.json';
 const RUNNING = '/tmp/limcore-update-check.running';
 const WRT_SITE = 'https://limcore.org/updates/openwrt';
-const ADDONS_SITE = 'https://limcore.org/updates/addons';
 const CORE_VERSION_CACHE = '/tmp/limcore-core-version.json';
 
 function shellquote(s) {
@@ -56,16 +55,6 @@ function wrt_latest_version() {
 function latest_tag(repo) {
 	const d = fetch_json_retry(`https://api.github.com/repos/${repo}/releases/latest`);
 	return d?.tag_name ? replace(d.tag_name, /^v/, '') : null;
-}
-
-/* Packages installed from ADDONS_SITE: versions.json names the version each folder holds,
- * which is what an install would get. Read once for both packages. */
-let addon_versions;
-function copy_tag(pkg) {
-	if (addon_versions == null)
-		addon_versions = fetch_json_retry(ADDONS_SITE + '/versions.json');
-	const v = (type(addon_versions) == 'object') ? addon_versions[pkg] : null;
-	return v ? replace(v, /^v/, '') : null;
 }
 
 /* No regex on purpose (ucode's regexp and \S, see the rpcd script):
@@ -129,20 +118,6 @@ if (access('/usr/bin/sing-box')) {
 			: latest_tag('shtorm-7/sing-box-extended')
 	});
 }
-
-if (access('/usr/bin/ciadpi'))
-	push(components, {
-		name: 'ByeDPI',
-		installed: pkg_version('byedpi'),
-		latest: copy_tag('byedpi')
-	});
-
-if (access('/opt/zapret2/nfq2/nfqws2'))
-	push(components, {
-		name: 'Zapret 2',
-		installed: pkg_version('zapret2'),
-		latest: copy_tag('zapret2')
-	});
 
 let any = false, unknown = false;
 for (let c in components) {

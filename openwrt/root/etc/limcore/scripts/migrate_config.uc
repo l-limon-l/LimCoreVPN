@@ -274,5 +274,45 @@ if (uci.get(uciconfig, ucimain, 'russia_dns_server') in
 if (uci.get(uciconfig, ucimain, 'ping_url') === 'https://limcore.org/ping/')
 	uci.set(uciconfig, ucimain, 'ping_url', 'https://www.gstatic.com/generate_204');
 
+/* ByeDPI and Zapret were removed in 2.4.0. Whatever named them moves to what is left: the
+ * main node to the pool or the first node (it used to mean "no VPN, desync only"), the UDP
+ * node to the main one, a list rule to the main node, anything else to direct, the way
+ * those choices already behaved with the engine switched off. Their packages stay
+ * installed; LimCore just no longer starts them. */
+const dpi_tags = [ 'byedpi-out', 'zapret-out' ];
+let dpi_first_node = null;
+uci.foreach(uciconfig, ucinode, (cfg) => {
+	if (dpi_first_node === null && !cfg.member_of)
+		dpi_first_node = cfg['.name'];
+});
+function dpi_replacement(section_type, option) {
+	if (section_type === 'limcore' && option === 'main_node')
+		return length(uci.get(uciconfig, ucimain, 'main_urltest_nodes') || []) ? 'urltest' : (dpi_first_node || 'nil');
+	if (section_type === 'limcore' && option === 'main_udp_node')
+		return 'same';
+	if (section_type === 'proxy_ru_rule' && option === 'node')
+		return 'main-out';
+	return 'direct-out';
+}
+uci.foreach(uciconfig, null, (cfg) => {
+	for (let option in keys(cfg)) {
+		if (substr(option, 0, 1) === '.')
+			continue;
+		const value = cfg[option];
+		if (type(value) === 'array') {
+			if (length(filter(value, (v) => v in dpi_tags)))
+				uci.set(uciconfig, cfg['.name'], option,
+					uniq(map(value, (v) => (v in dpi_tags) ? dpi_replacement(cfg['.type'], option) : v)));
+		} else if (value in dpi_tags)
+			uci.set(uciconfig, cfg['.name'], option, dpi_replacement(cfg['.type'], option));
+	}
+});
+for (let option in [ 'byedpi_enabled', 'byedpi_cmd_opts', 'byedpi_block_quic', 'byedpi_udp_over_tcp',
+                     'zapret_enabled', 'zapret_cmd_opts', 'zapret_qnum', 'zapret_mark', 'zapret_voice' ])
+	if (uci.get(uciconfig, ucimain, option) != null)
+		uci.delete(uciconfig, ucimain, option);
+if (uci.get(uciconfig, uciinfra, 'byedpi_gid') != null)
+	uci.delete(uciconfig, uciinfra, 'byedpi_gid');
+
 if (!isEmpty(uci.changes(uciconfig)))
 	uci.commit(uciconfig);

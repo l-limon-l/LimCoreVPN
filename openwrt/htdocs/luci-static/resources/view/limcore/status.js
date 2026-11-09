@@ -434,7 +434,7 @@ function buildLimCoreAppCard() {
 		]),
 		allEl,
 		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
-			_('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core, ByeDPI and Zapret are updated too, when installed.'))
+			_('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core is updated too.'))
 	]);
 }
 
@@ -690,27 +690,6 @@ return view.extend({
 		/* Region rule-sets (geosite/geoip .srs) are versioned and refreshed by the core itself,
 		 * so there are no local list-version files to display here. */
 
-
-		if (!isRuMode) {
-			o = s.option(form.Value, 'github_token', _('GitHub token'));
-			o.description = _('Used to check for ByeDPI and Zapret updates. Without a token GitHub allows 60 requests an hour.<br>Create one at github.com → Settings → Developer settings → Personal access tokens, with no scopes.');
-			o.password = true;
-			o.renderWidget = function() {
-				let node = form.Value.prototype.renderWidget.apply(this, arguments);
-
-				(node.querySelector('.control-group') || node).appendChild(E('button', {
-					'class': 'cbi-button cbi-button-apply',
-					'title': _('Save'),
-					'click': ui.createHandlerFn(this, () => {
-						return this.map.save(null, true).then(() => {
-							ui.changes.apply(true);
-						});
-					}, this.option)
-				}, [ _('Save') ]));
-
-				return node;
-			}
-		}
 
 		s = m.section(form.NamedSection, 'config', 'limcore', _('Core management'));
 		s.anonymous = true;

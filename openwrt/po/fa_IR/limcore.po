@@ -717,15 +717,6 @@ msgstr "ایمیل"
 msgid "Enable"
 msgstr "فعال کنید"
 
-#: htdocs/luci-static/resources/view/limcore/node.js:722
-#: htdocs/luci-static/resources/view/limcore/server.js:371
-msgid ""
-"Enable 0-RTT QUIC connection handshake on the client side. This is not "
-"impacting much on the performance, as the protocol is fully multiplexed.<br/"
-">Disabling this is highly recommended, as it is vulnerable to replay attacks."
-msgstr ""
-"دست‌دهی اتصال QUIC 0-RTT را در سمت کلاینت فعال کنید. این تأثیری زیادی بر عملکرد ندارد، زیرا پروتکل به‌طور کامل multiplexed است.<br/>غیرفعال‌کردن این به‌شدت توصیه می‌شود، زیرا در برابر حملات replay آسیب‌پذیر است."
-
 #: htdocs/luci-static/resources/view/limcore/node.js:721
 #: htdocs/luci-static/resources/view/limcore/server.js:370
 msgid "Enable 0-RTT handshake"
@@ -905,10 +896,6 @@ msgstr "تولید"
 #: htdocs/luci-static/resources/view/limcore/status.js:260
 msgid "GitHub token"
 msgstr "توکن GitHub"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:261
-msgid "Used to check for ByeDPI and Zapret updates. Without a token, GitHub limits anonymous requests to 60/hour. Create at github.com → Settings → Developer settings → Personal access tokens (no scopes needed)."
-msgstr "برای بررسی به‌روزرسانی‌های ByeDPI و Zapret استفاده می‌شود. بدون توکن، GitHub درخواست‌های ناشناس را به ۶۰ بار در ساعت محدود می‌کند. ایجاد: github.com → Settings → Developer settings → Personal access tokens (نیازی به مجوز نیست)."
 
 #: htdocs/luci-static/resources/view/limcore/client.js:256
 msgid "Global"
@@ -3586,11 +3573,3 @@ msgstr "در این حالت: فقط دامنه‌های مسدودشده از �
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Resolves blocked domains via proxy — your ISP cannot see which sites you look up. Uses encrypted DNS (DoH/DoT = DNS over HTTPS/TLS)."
 msgstr "دامنه‌های مسدودشده را از طریق پروکسی حل می‌کند — ISP نمی‌تواند ببیند چه سایت‌هایی جستجو می‌کنید. از DNS رمزگذاری‌شده استفاده می‌کند (DoH/DoT = DNS over HTTPS/TLS)."
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2725
-msgid "DNS not ready — wait a few seconds after Apply and retry"
-msgstr "DNS آماده نیست — چند ثانیه پس از «اعمال» صبر کنید و دوباره تلاش کنید"
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2907
-msgid "Resolving test hosts…"
-msgstr "در حال یافتن نشانی میزبان‌های آزمایش…"

@@ -2,8 +2,8 @@
 # Установщик LimCore для OpenWrt (в одном скрипте: APK / opkg / 23.05 legacy)
 # https://limcore.org/updates/openwrt/
 #
-# Вручную ставится только LuCI-приложение, а ядро, ByeDPI и Zapret
-# устанавливаются через собственный бэкенд приложения (core_mgmt.uc + rpcd-объект
+# Вручную ставится только LuCI-приложение, а ядро
+# устанавливается через собственный бэкенд приложения (core_mgmt.uc + rpcd-объект
 # luci.limcore) — поэтому определение архитектуры, проверка места на флеше
 # и выбор сборки ядра работают той же проверенной логикой, что и графический интерфейс.
 #
@@ -45,7 +45,7 @@ info() { printf "${C}  · %b${N}\n" "$1"; }
 warn() { printf "${Y}  ! %b${N}\n" "$1"; }
 die()  { printf "${R}  ✗ %b${N}\n" "$1"; exit 1; }
 note() { printf "${D}    %b${N}\n" "$1"; }
-STEPS=5
+STEPS=3
 step() { # step <номер> <название>: заголовок шага с полоской хода установки
 	bar=""; i=1
 	while [ "$i" -le "$STEPS" ]; do
@@ -98,19 +98,8 @@ show_tail() { printf '%s\n' "$1" | tail -5 | sed "s/^/    /"; }
 jget()  { printf '%s\n' "$1" | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
 jtrue() { printf '%s'   "$1" | grep -qE "\"result\"[[:space:]]*:[[:space:]]*true"; }
 jerr()  { printf '%s\n' "$1" | grep -qE "\"error\""; }
-jfalse(){ printf '%s'   "$1" | grep -qE "\"$2\"[[:space:]]*:[[:space:]]*false"; }
 jnum()  { printf '%s\n' "$1" | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p" | head -1; }
 mb()    { echo $(( ($1 + 1023) / 1024 )); }
-
-# --- Загрузка «сначала источник, при сбое — зеркало» для Zapret и ByeDPI. dl <url> <файл>
-dl() {
-	wget -qO "$2" --timeout=20 "$1" 2>/dev/null && [ -s "$2" ] && return 0
-	if [ -n "$GH_MIRROR" ]; then
-		m=$(echo "$1" | sed "s#https://github.com#${GH_MIRROR%/}#")
-		wget -qO "$2" --timeout=20 "$m" 2>/dev/null && [ -s "$2" ] && return 0
-	fi
-	return 1
-}
 
 # --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/,
 #     только с сайта (на GitHub новых версий нет); при сбое — ещё одна попытка. repo_dl <путь> <файл>
@@ -178,7 +167,7 @@ APPVER=$(mf @.version)
 APP_UPGRADE_ONLY=0
 APP_WAS_RUNNING=0
 if [ "$AUTO" = 1 ] && [ -f /usr/bin/limcore-update ]; then
-	# The built-in updater updates the app, not unrelated cores, addons or routing presets.
+	# The built-in updater updates the app, not unrelated cores or routing presets.
 	APP_UPGRADE_ONLY=1
 	/etc/init.d/limcore running >/dev/null 2>&1 && APP_WAS_RUNNING=1
 fi
@@ -280,7 +269,7 @@ if [ -z "$(uci -q get limcore.config.hwid)" ]; then
 	uci commit limcore
 fi
 
-# rpcd нужно перезапустить, чтобы появились ubus-методы приложения (установка ByeDPI/Zapret)
+# rpcd нужно перезапустить, чтобы появились ubus-методы приложения
 /etc/init.d/rpcd restart >/dev/null 2>&1; sleep 2
 CM=/usr/share/limcore/scripts/core_mgmt.uc
 [ -f "$CM" ] || die "core_mgmt.uc не найден после установки — прерываю."
@@ -321,8 +310,7 @@ elif [ "$AUTO" = 1 ]; then
 	CHOICE=$DEFAULT
 else
 	[ "$CORE_PRESENT" = 1 ] && info "сейчас установлено: $(core_line)"
-	# Отказ означает, что работать не будет НИЧЕГО: Zapret и ByeDPI — это outbound'ы самого
-	# ядра, трафик доводит до них sing-box.
+	# Отказ означает, что работать не будет НИЧЕГО: трафик через сервер ведёт само ядро.
 	FIT_FULL=""; FIT_LITE=""
 	[ "$ROOM" -lt "$FULL_NEED" ] && FIT_FULL=" ${R}— не помещается${N}"
 	[ "$ROOM" -lt "$LITE_NEED" ] && FIT_LITE=" ${R}— не помещается${N}"
@@ -338,7 +326,7 @@ else
 	if [ "$CORE_PRESENT" = 1 ]; then
 		printf "    ${B}0${N}  Не трогать ядро\n"
 	else
-		printf "    ${B}0${N}  Не ставить ${D}(без ядра LimCore не работает: Zapret и ByeDPI тоже идут через него)${N}\n"
+		printf "    ${B}0${N}  Не ставить ${D}(без ядра LimCore не работает)${N}\n"
 	fi
 	[ "$DEFAULT" = lite ] && DN=2 || DN=1
 	printf "  ${C}›${N} Выбор [%s]: " "$DN"
@@ -400,85 +388,14 @@ else
 		info "ядро не трогаю: $(core_line)"
 	else
 		warn "ядро не устанавливаю — по вашему выбору."
-		note "Без ядра LimCore не работает целиком: Zapret и ByeDPI — это выходы самого"
-		note "ядра, трафик доводит до них оно, поэтому в одиночку они ничего не сделают."
+		note "Без ядра LimCore не работает."
 		note "Поставьте ядро позже в «LimCore → Система → Ядро и обновления» — приложение уже установлено."
 		CORE_SKIPPED=1
 	fi
 fi
 
-# --------------------------------------------------------------- 3. Zapret (опционально)
-step 3 "Zapret 2 (обход DPI)"
-DO_ZAPRET=0
-if [ "$AUTO" = 1 ]; then
-	[ "$(uci -q get limcore.config.zapret_enabled)" = "1" ] || [ -x "/opt/zapret2/nfq2/nfqws2" ] && DO_ZAPRET=1
-else
-	note "обход DPI на уровне пакетов: видео, QUIC, звонки"
-	ask "Установить Zapret 2? [д/Н]"
-	is_yes "$REPLY" && DO_ZAPRET=1
-fi
-if [ "$DO_ZAPRET" = 1 ]; then
-	if [ "$PM" = apk ]; then spin "ставлю модуль NFQUEUE" apk add kmod-nft-queue; else spin "ставлю модуль NFQUEUE" opkg install kmod-nft-queue; fi
-	ZP=$(ubus call luci.limcore zapret_prepare_install 2>/dev/null)
-	if [ -z "$ZP" ] || jerr "$ZP"; then warn "не удалось подготовить Zapret — пропускаю. ($(jget "$ZP" error))"
-	else
-		ZURL=$(jget "$ZP" dl_url); ZTMP=$(jget "$ZP" tmp_path); ZPMG=$(jget "$ZP" pkg_manager)
-		if [ -n "$ZURL" ] && spin "скачиваю Zapret" dl "$ZURL" "$ZTMP"; then
-			spin "устанавливаю Zapret" ubus call luci.limcore zapret_install_pkg "{\"tmp_path\":\"$ZTMP\",\"pkg_manager\":\"$ZPMG\"}"
-			if jtrue "$SPIN_OUT"; then
-				ok "Zapret установлен"
-				ZST=$(ubus call luci.limcore zapret_status 2>/dev/null)
-				# An update (--auto) leaves the switch where the user put it: it used to turn
-				# Zapret back on after every update, over the user having turned it off.
-				if [ "$AUTO" = 1 ]; then
-					:
-				elif jfalse "$ZST" kmod_ok; then
-					warn "модуль NFQUEUE не загружен — Zapret не включаю (иначе сломается firewall). Включите вручную после kmod-nft-queue."
-				else
-					uci set limcore.config.zapret_enabled=1; uci commit limcore; ok "Zapret включён"
-				fi
-				ZAPRET_DONE=1
-			else warn "установка Zapret не удалась."; fi
-		else warn "не удалось скачать Zapret — пропускаю."; fi
-	fi
-else
-	info "пропускаю"
-fi
-
-# --------------------------------------------------------------- 4. ByeDPI (опционально)
-step 4 "ByeDPI (обход DPI)"
-DO_BYEDPI=0
-if [ "$AUTO" = 1 ]; then
-	[ "$(uci -q get limcore.config.byedpi_enabled)" = "1" ] || [ -x "/usr/bin/ciadpi" ] && DO_BYEDPI=1
-else
-	note "обход DPI на уровне SOCKS; заодно поставится curl"
-	ask "Установить ByeDPI? [д/Н]"
-	is_yes "$REPLY" && DO_BYEDPI=1
-fi
-if [ "$DO_BYEDPI" = 1 ]; then
-	if [ "$PM" = apk ]; then spin "ставлю curl" apk add curl; else spin "ставлю curl" opkg install curl; fi
-	BP=$(ubus call luci.limcore byedpi_prepare_install 2>/dev/null)
-	if [ -z "$BP" ] || jerr "$BP"; then warn "не удалось подготовить ByeDPI — пропускаю. ($(jget "$BP" error))"
-	else
-		BURL=$(jget "$BP" dl_url); BTMP=$(jget "$BP" tmp_path); BPMG=$(jget "$BP" pkg_manager)
-		if [ -n "$BURL" ] && spin "скачиваю ByeDPI" dl "$BURL" "$BTMP"; then
-			spin "устанавливаю ByeDPI" ubus call luci.limcore byedpi_install_pkg "{\"tmp_path\":\"$BTMP\",\"pkg_manager\":\"$BPMG\"}"
-			if jtrue "$SPIN_OUT"; then
-				ok "ByeDPI установлен"
-				# As with Zapret: an update keeps the switch as it was.
-				if [ "$AUTO" != 1 ]; then
-					uci set limcore.config.byedpi_enabled=1; uci commit limcore; ok "ByeDPI включён"
-				fi
-				BYEDPI_DONE=1
-			else warn "установка ByeDPI не удалась."; fi
-		else warn "не удалось скачать ByeDPI — пропускаю."; fi
-	fi
-else
-	info "пропускаю"
-fi
-
-# ------------------------------------------------- 5. режим маршрутизации (пресет)
-step 5 "Режим маршрутизации"
+# ------------------------------------------------- 3. режим маршрутизации (пресет)
+step 3 "Режим маршрутизации"
 note "Россия — раздельное туннелирование: заблокированное (Re:filter) идёт через сервер, остальное напрямую"
 ask "Включить этот режим? [Д/н]"
 if is_no "$REPLY"; then
@@ -506,7 +423,7 @@ else
 	fi
 fi
 
-# ------------------------------------------------------------------- 6. финал
+# ------------------------------------------------------------------- 4. финал
 /etc/init.d/limcore enable  >/dev/null 2>&1
 # Без ядра start_service выходит раньше, чем поднимет хоть один экземпляр, поэтому
 # запускать нечего — а «Готово» со ссылкой на страницу выглядело бы так, будто всё работает.
@@ -532,11 +449,9 @@ if [ -x /usr/bin/sing-box ]; then
 else
 	printf "  ${D}Ядро   ${N}   ${Y}не установлено${N}\n"
 fi
-if [ -x /opt/zapret2/nfq2/nfqws2 ]; then printf "  ${D}Zapret ${N}   установлен\n"; fi
-if [ -x /usr/bin/ciadpi ]; then printf "  ${D}ByeDPI ${N}   установлен\n"; fi
 if [ "$CORE_SKIPPED" = 1 ]; then
 	note ""
-	note "Без ядра не работает ни прокси, ни Zapret, ни ByeDPI. Поставьте его:"
+	note "Без ядра прокси не работает. Поставьте его:"
 	note "«LimCore → Система → Ядро и обновления» → «Установить», или запустите установщик заново."
 fi
 printf "\n  Откройте LimCore в браузере:\n"

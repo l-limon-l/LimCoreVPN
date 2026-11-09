@@ -11,8 +11,8 @@ msgstr ""
 msgid "DNS through VPN"
 msgstr "DNS через VPN"
 
-msgid "Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing. ByeDPI/Zapret-only setups keep their existing DNS."
-msgstr "Направляет DNS и резервные резолверы через VPN. Адреса VPN-серверов определяются отдельно через зашифрованный DoH. Выключите, чтобы использовать исходную маршрутизацию DNS. В конфигурациях только с ByeDPI/Zapret DNS не меняется."
+msgid "Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing."
+msgstr "Направляет DNS и резервные резолверы через VPN. Адреса VPN-серверов определяются отдельно через зашифрованный DoH. Выключите, чтобы использовать исходную маршрутизацию DNS."
 
 #: htdocs/luci-static/resources/view/limcore/status.js:206
 msgid "%s log"
@@ -177,10 +177,6 @@ msgstr "Активный UDP-узел"
 #: htdocs/luci-static/resources/view/limcore/node.js:1432
 msgid "Auto"
 msgstr "Авто"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:928
-msgid "Automated one-click updater for LimCore LuCI application, translations, and core scripts from GitHub releases. Updating also refreshes the core, ByeDPI and Zapret when they are installed."
-msgstr "Обновление приложения LimCore, переводов и скриптов ядра из релизов GitHub в одно нажатие. Заодно обновляются ядро, ByeDPI и Zapret, если они установлены."
 
 #: htdocs/luci-static/resources/view/limcore/status.js:650
 msgid "Available: v%s"
@@ -361,10 +357,6 @@ msgstr "ядро не установлено"
 #: htdocs/luci-static/resources/view/limcore/status.js:997
 msgid "No core installed"
 msgstr "Ядро не установлено"
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2835
-msgid "No strategy set — pick a preset or enter options first"
-msgstr "Стратегия не задана — выберите заготовку или введите параметры"
 
 #: htdocs/luci-static/resources/view/limcore/node.js:1637
 msgid "Optional cookie byte sequence in &lt;b 0x...&gt; format."
@@ -1037,17 +1029,6 @@ msgstr "Эл. почта"
 msgid "Enable"
 msgstr "Включить"
 
-#: htdocs/luci-static/resources/view/limcore/node.js:722
-#: htdocs/luci-static/resources/view/limcore/server.js:371
-msgid ""
-"Enable 0-RTT QUIC connection handshake on the client side. This is not "
-"impacting much on the performance, as the protocol is fully multiplexed.<br/"
-">Disabling this is highly recommended, as it is vulnerable to replay attacks."
-msgstr ""
-"Включить 0-RTT рукопожатие QUIC на стороне клиента. Это незначительно влияет "
-"на производительность, так как протокол полностью мультиплексирован.<br/>"
-"Настоятельно рекомендуется отключить, так как уязвимо к атакам повторного воспроизведения."
-
 #: htdocs/luci-static/resources/view/limcore/node.js:721
 #: htdocs/luci-static/resources/view/limcore/server.js:370
 msgid "Enable 0-RTT handshake"
@@ -1231,10 +1212,6 @@ msgstr "Сгенерировать"
 #: htdocs/luci-static/resources/view/limcore/status.js:260
 msgid "GitHub token"
 msgstr "GitHub-токен"
-
-#: htdocs/luci-static/resources/view/limcore/status.js:261
-msgid "Used to check for ByeDPI and Zapret updates. Without a token, GitHub limits anonymous requests to 60/hour. Create at github.com → Settings → Developer settings → Personal access tokens (no scopes needed)."
-msgstr "Используется для проверки обновлений ByeDPI и Zapret. Без токена GitHub ограничивает анонимные запросы до 60/час. Создать: github.com → Settings → Developer settings → Personal access tokens (права не нужны)."
 
 #: htdocs/luci-static/resources/view/limcore/client.js:256
 msgid "Global"
@@ -4019,14 +3996,6 @@ msgid "partial"
 msgstr "частично"
 
 #: htdocs/luci-static/resources/view/limcore/node.js
-msgid "click Apply next to a strategy (prefer all-green)"
-msgstr "нажмите «Применить» рядом со стратегией (лучше all-green)"
-
-#: htdocs/luci-static/resources/view/limcore/node.js
-msgid "Test all strategies?"
-msgstr "Проверить все стратегии?"
-
-#: htdocs/luci-static/resources/view/limcore/node.js
 msgid "Each is probed against 4 sites (~12 min total). You can Stop it at any point."
 msgstr "Каждая проверяется на 4 сайтах (всего ~12 мин). Можно остановить в любой момент."
 
@@ -4121,26 +4090,6 @@ msgid "Default route is Direct. Added rules are proxied, with automatic priority
 msgstr "Маршрут по умолчанию — прямой. Добавленные правила проксируются с автоматическим приоритетом:<br>1. Небольшие списки (YouTube, Discord и т.д.)<br>2. <b>Russia Inside</b> (1000+ доменов, itdoginfo) — общий набор небольших списков (YouTube, Discord, Telegram, Meta…)<br>3. <b>Re-filter</b> (60000+ доменов + 25000+ IP) — список заблокированных в России доменов и IP (Роскомнадзор, от сообщества)"
 
 #: htdocs/luci-static/resources/view/limcore/client.js
-msgid "ByeDPI"
-msgstr "ByeDPI"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Enable ByeDPI"
-msgstr "Включить ByeDPI"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "A free way to unblock throttled sites (e.g. YouTube) without a VPN subscription. Works by confusing your ISP's traffic analysis — your traffic is NOT encrypted or hidden, your ISP can still see which sites you visit. Results depend on your ISP and may require trying different strategies in the ByeDPI tab. ByeDPI will be installed automatically on first enable."
-msgstr "Бесплатный способ разблокировать замедлённые сайты (например, YouTube) без VPN-подписки. Работает, сбивая систему анализа трафика провайдера — трафик НЕ шифруется и НЕ скрывается, провайдер по-прежнему видит, какие сайты вы посещаете. Результат зависит от провайдера и может потребовать подбора стратегии во вкладке ByeDPI. При первом включении ByeDPI установится автоматически."
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Strategy preset"
-msgstr "Предустановленная стратегия"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Grouped by technique. Based on <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea/byedpi</a> and community testing. See also <a href=\"https://github.com/fatyzzz/Byedpi-Setup\" target=\"_blank\">fatyzzz/Byedpi-Setup</a>."
-msgstr "Сгруппированы по технике. По материалам <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea/byedpi</a> и тестам сообщества. Также: <a href=\"https://github.com/fatyzzz/Byedpi-Setup\" target=\"_blank\">fatyzzz/Byedpi-Setup</a>."
-
-#: htdocs/luci-static/resources/view/limcore/client.js
 msgid "— select a preset —"
 msgstr "— выберите предустановку —"
 
@@ -4189,10 +4138,6 @@ msgid "Command options"
 msgstr "Параметры командной строки"
 
 #: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Test current strategy"
-msgstr "Проверить текущую стратегию"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Testing..."
 msgstr "Проверка..."
 
@@ -4201,24 +4146,12 @@ msgid "Test failed"
 msgstr "Проверка не пройдена"
 
 #: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Test all strategies"
-msgstr "Проверить все стратегии"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Preparing..."
 msgstr "Подготовка..."
 
 #: htdocs/luci-static/resources/view/limcore/client.js
 msgid "Done"
 msgstr "Готово"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "Block QUIC (UDP port 443)"
-msgstr "Блокировать QUIC (UDP порт 443)"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "This nftables rule drops all outgoing UDP port 443 packets to external addresses, forcing browsers and apps to fall back to TCP/TLS where ByeDPI can apply DPI bypass. Side effects: may break services that require QUIC, and affects all LAN clients. Enable if your strategy works but some sites still do not load."
-msgstr "Правило nftables блокирует все исходящие UDP-пакеты на порт 443 для внешних адресов, вынуждая браузеры и приложения переходить на TCP/TLS, где ByeDPI применяет обход DPI. Побочные эффекты: могут не работать сервисы, требующие QUIC; затрагивает всех клиентов локальной сети. Включите, если стратегия настроена, но часть сайтов всё равно не работает."
 
 #: htdocs/luci-static/resources/view/limcore/status.js
 msgid "Installed"
@@ -4235,18 +4168,6 @@ msgstr "остановлен"
 #: htdocs/luci-static/resources/view/limcore/status.js
 msgid "Reinstall"
 msgstr "Переустановить"
-
-#: htdocs/luci-static/resources/view/limcore/status.js
-msgid "ByeDPI strategy tester"
-msgstr "Тестирование стратегий ByeDPI"
-
-#: htdocs/luci-static/resources/view/limcore/client.js
-msgid "ByeDPI (ciadpi) is not installed. Install it now?"
-msgstr "ByeDPI (ciadpi) не установлен. Установить сейчас?"
-
-#: htdocs/luci-static/resources/view/limcore/status.js
-msgid "Cannot remove: ByeDPI is selected as Main Node. Change Main Node first."
-msgstr "Нельзя удалить: ByeDPI выбран в качестве основного узла. Сначала смените основной узел."
 
 #: htdocs/luci-static/resources/view/limcore/node.js
 msgid "Download host"
@@ -4320,129 +4241,6 @@ msgstr "Режим packet-up: минимальный интервал между
 msgid "timeout"
 msgstr "таймаут"
 
-# --- Zapret strategy UI (added manually; re-verify on next xgettext rescan) ---
-
-msgid "Default (fake + multidisorder)"
-msgstr "По умолчанию (fake + multidisorder)"
-
-msgid "Fake only"
-msgstr "Только fake"
-
-msgid "Recommended"
-msgstr "Рекомендуемые"
-
-msgid "Full-test pool"
-msgstr "Полный набор для проверки"
-
-msgid "Fills the strategy below. Use the tester to find one that works on your ISP. Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from limcore.org."
-msgstr "Заполняет поле стратегии ниже. Используйте тест, чтобы найти рабочую для вашего провайдера. На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из limcore.org."
-
-msgid "Desync strategy"
-msgstr "Стратегия рассинхронизации (desync)"
-
-msgid "nfqws2 options applied to every flow routed to Zapret. No hostlists — the routing rules already select what is sent here. Pick a preset above or edit freely. The <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> arguments are added automatically."
-msgstr "Опции nfqws2, применяемые к каждому потоку, направленному в Zapret. Без хост-листов — что сюда попадает, уже выбирают правила маршрутизации. Выберите предустановку выше или измените вручную. Аргументы <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> добавляются автоматически."
-
-msgid "Runs the current strategy on a temporary NFQUEUE scoped to 4 test sites — <b>YouTube</b>, <b>Telegram</b>, <b>Discord</b>, <b>Speedtest.net</b> — and checks whether each TLS handshake completes. Does not touch your live connection. A site that fails here means the strategy breaks it."
-msgstr "Запускает текущую стратегию на временной очереди NFQUEUE для 4 тестовых сайтов — <b>YouTube</b>, <b>Telegram</b>, <b>Discord</b>, <b>Speedtest.net</b> — и проверяет, проходит ли TLS-рукопожатие. Ваше соединение не затрагивается. Если сайт здесь не проходит, стратегия его ломает."
-
-msgid "Full strategy test"
-msgstr "Полная проверка стратегий"
-
-msgid "Tries every strategy in the list one by one on a temporary NFQUEUE — your live connection is untouched — and shows which pass. Stay on this page while it runs; leaving stops it. Press <b>Apply</b> on any passing strategy to select it, then Save &amp; Apply."
-msgstr "Проверяет каждую стратегию из списка по очереди на временной очереди NFQUEUE — ваше соединение не затрагивается — и показывает, какие проходят. Оставайтесь на этой странице во время проверки; уход со страницы прерывает её. Нажмите <b>Применить</b> у любой работающей стратегии, чтобы выбрать её, затем «Сохранить и применить»."
-
-msgid "Run full test"
-msgstr "Запустить полную проверку"
-
-msgid "Applied: %s — now Save & Apply"
-msgstr "Применено: %s — теперь «Сохранить и применить»"
-
-msgid "Testing %d/%d: %s"
-msgstr "Проверка %d/%d: %s"
-
-msgid "rpc error"
-msgstr "ошибка RPC"
-
-msgid "%d/%d passed"
-msgstr "%d/%d пройдено"
-
-msgid "Discord calls via Zapret"
-msgstr "Звонки Discord через Zapret"
-
-msgid "Route Discord's voice UDP ports (19294–19344, 50000–65530) through Zapret. Discord voice has no domain to match, so it can only be selected by port. Leave off if your VPN already handles calls."
-msgstr "Направлять голосовые UDP-порты Discord (19294–19344, 50000–65530) через Zapret. У голоса Discord нет домена для сопоставления, поэтому его можно выбрать только по порту. Оставьте выключенным, если звонки и так работают через VPN."
-
-msgid "Enable Zapret"
-msgstr "Включить Zapret"
-
-msgid "An alternative to ByeDPI: another free way to unblock throttled or blocked sites (YouTube, Discord…) without a VPN subscription. Practical difference from ByeDPI: Zapret can work with the QUIC protocol. Finding a working strategy is individual and depends on your ISP's restrictions. Installed automatically on first enable."
-msgstr "Альтернатива ByeDPI: ещё один бесплатный способ разблокировать замедлённые или заблокированные сайты (YouTube, Discord…) без VPN-подписки. Практическое отличие от ByeDPI: Zapret умеет работать с протоколом QUIC. Подбор рабочей стратегии индивидуален и зависит от ограничений провайдера. Устанавливается автоматически при первом включении."
-
-msgid "Install Zapret"
-msgstr "Установить Zapret"
-
-msgid "Zapret (zapret2/nfqws2) is not installed. Install it now?"
-msgstr "Zapret (zapret2/nfqws2) не установлен. Установить сейчас?"
-
-# --- Zapret strategy UI (added manually; re-verify on next xgettext rescan) ---
-
-msgid "— custom / select a preset —"
-msgstr "— произвольная / выберите предустановку —"
-
-# --- ByeDPI strings (filling pre-existing gaps; survive xgettext rescan) ---
-
-msgid "Install ByeDPI"
-msgstr "Установить ByeDPI"
-
-msgid "ByeDPI running"
-msgstr "ByeDPI работает"
-
-msgid "Wrap UDP traffic in TCP when routing to ByeDPI."
-msgstr "Оборачивать UDP-трафик в TCP при маршрутизации через ByeDPI."
-
-msgid "Arguments passed to ByeDPI. Select a preset above or enter custom options. See <code>ciadpi --help</code> for full flag reference."
-msgstr "Аргументы, передаваемые ByeDPI. Выберите предустановку выше или введите свои опции. См. <code>ciadpi --help</code> для полного списка флагов."
-
-msgid "Starts ByeDPI with the current options on a temporary port and probes 4 sites — <b>YouTube</b> and <b>Telegram</b> (far servers), <b>Discord</b> and <b>Speedtest.net</b> (near Cloudflare/Ookla edges). A strategy that passes the far ones but fails the near ones is destination-sensitive (typical of fixed <code>--fake --ttl</code>). Requires curl; without it, only confirms ByeDPI starts."
-msgstr "Запускает ByeDPI с текущими опциями на временном порту и проверяет 4 сайта — <b>YouTube</b> и <b>Telegram</b> (дальние серверы), <b>Discord</b> и <b>Speedtest.net</b> (ближние узлы Cloudflare/Ookla). Стратегия, которая проходит дальние, но не проходит ближние, чувствительна к назначению (типично для фиксированных <code>--fake --ttl</code>). Требуется curl; без него подтверждается только запуск ByeDPI."
-
-msgid "✓ ByeDPI started (install curl for full test)"
-msgstr "✓ ByeDPI запущен (установите curl для полной проверки)"
-
-# --- Zapret diagnostics (Network Intercept card) ---
-
-msgid "Zapret (nfqws2)"
-msgstr "Zapret (nfqws2)"
-
-msgid "enabled, but nfqws2 not running"
-msgstr "включён, но nfqws2 не запущен"
-
-msgid "Zapret NFQUEUE counters (mark 110 → queue)"
-msgstr "Счётчики NFQUEUE Zapret (метка 110 → очередь)"
-
-# --- Zapret NFQUEUE kmod guard ---
-msgid "Zapret is installed, but the NFQUEUE kernel module (kmod-nft-queue) is missing. Enabling it now could break the firewall. Reinstall Zapret or install kmod-nft-queue first."
-msgstr "Zapret установлен, но отсутствует модуль ядра NFQUEUE (kmod-nft-queue). Включение сейчас может сломать firewall. Сначала переустановите Zapret или установите kmod-nft-queue."
-
-# --- Zapret 2 management card (Status page) + diagnostics ---
-msgid "Zapret 2 running"
-msgstr "Zapret 2 работает"
-
-msgid "Installed, but kmod-nft-queue is missing — Zapret cannot intercept traffic without it."
-msgstr "Установлено, но отсутствует kmod-nft-queue — без него Zapret не сможет перехватывать трафик."
-
-msgid "Warning: kmod-nft-queue is not installed — Zapret cannot intercept traffic without it."
-msgstr "Внимание: kmod-nft-queue не установлен — без него Zapret не сможет перехватывать трафик."
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2725
-msgid "DNS not ready — wait a few seconds after Apply and retry"
-msgstr "DNS ещё не готов — подождите несколько секунд после нажатия «Применить» и повторите"
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2907
-msgid "Resolving test hosts…"
-msgstr "Определяю адреса тестовых узлов…"
-
 msgid "Automated one-click updater for LimCore LuCI application, translations, and core scripts from GitHub releases."
 msgstr "Автоматическое обновление приложения LimCore LuCI, переводов и скриптов с GitHub."
 
@@ -4469,10 +4267,6 @@ msgstr "WAN DNS — резолвер провайдера, взятый с ин�
 #: htdocs/luci-static/resources/view/limcore/client.js:639
 msgid "A free way to unblock throttled sites (e.g. YouTube) without a VPN subscription. "
 msgstr "Бесплатный способ открыть замедленные сайты (например, YouTube) без подписки на VPN. "
-
-#: htdocs/luci-static/resources/view/limcore/client.js:722
-msgid "An alternative to ByeDPI: another free way to unblock throttled or blocked sites (YouTube, Discord…) without a VPN subscription. "
-msgstr "Альтернатива ByeDPI: ещё один бесплатный способ открыть замедленные или заблокированные сайты (YouTube, Discord…) без подписки на VPN. "
 
 #: htdocs/luci-static/resources/view/limcore/client.js:845
 msgid "— not selected —"
@@ -4522,10 +4316,6 @@ msgstr "Задаёт время ожидания (в секундах) посл�
 msgid "Maximum multiplexed streams in a connection before opening a new connection.<br/>"
 msgstr "Максимальное число мультиплексированных потоков в соединении, прежде чем будет открыто новое соединение.<br/>"
 
-#: htdocs/luci-static/resources/view/limcore/node.js:2607
-msgid "Starts ByeDPI with the current options on a temporary port and probes 4 sites — "
-msgstr "Запускает ByeDPI с текущими параметрами на временном порту и проверяет 4 сайта — "
-
 #: htdocs/luci-static/resources/view/limcore/node.js:2784
 msgid "Probes each preset against 4 sites (YouTube video CDN, Telegram, Discord, Speedtest). "
 msgstr "Проверяет каждый набор настроек на 4 сайтах (видео-CDN YouTube, Telegram, Discord, Speedtest). "
@@ -4533,26 +4323,6 @@ msgstr "Проверяет каждый набор настроек на 4 са�
 #: htdocs/luci-static/resources/view/limcore/node.js:2813
 msgid "This nftables rule drops all outgoing UDP port 443 packets to external addresses, "
 msgstr "Это правило nftables отбрасывает все исходящие пакеты UDP на порт 443 к внешним адресам, "
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2921
-msgid "Fills the strategy below. Use the tester to find one that works on your ISP. "
-msgstr "Заполняет стратегию ниже. Найдите подходящую для вашего провайдера с помощью проверки. "
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2930
-msgid "nfqws2 options applied to every flow routed to Zapret. No hostlists — the routing rules already select what is sent here. "
-msgstr "Параметры nfqws2, применяемые к каждому потоку, направленному в Zapret. Списков хостов нет — что сюда попадёт, уже решают правила маршрутизации. "
-
-#: htdocs/luci-static/resources/view/limcore/node.js:2939
-msgid "Runs the current strategy on a temporary NFQUEUE scoped to 4 test sites — "
-msgstr "Запускает текущую стратегию на временной NFQUEUE, ограниченной 4 тестовыми сайтами — "
-
-#: htdocs/luci-static/resources/view/limcore/node.js:3011
-msgid "Tries every strategy in the list one by one on a temporary NFQUEUE — your live connection is untouched — "
-msgstr "Перебирает все стратегии из списка по очереди на временной NFQUEUE — рабочее соединение при этом не затрагивается — "
-
-#: htdocs/luci-static/resources/view/limcore/node.js:3094
-msgid "Route Discord's voice UDP ports (19294–19344, 50000–65530) through Zapret. "
-msgstr "Направлять голосовые UDP-порты Discord (19294–19344, 50000–65530) через Zapret. "
 
 #: htdocs/luci-static/resources/view/limcore/node.js:906
 msgid "no answer"
@@ -4577,14 +4347,6 @@ msgstr "Время проверки истекло."
 #: htdocs/luci-static/resources/view/limcore/server.js:739
 msgid "EAB (External Account Binding) contains information necessary to bind or map an ACME account to some other account known by the CA."
 msgstr "EAB (External Account Binding) содержит сведения, необходимые для привязки учётной записи ACME к другой учётной записи, известной удостоверяющему центру."
-
-#: htdocs/luci-static/resources/view/limcore/status.js:390
-msgid "Local SOCKS5 DPI bypass proxy by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. "
-msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. "
-
-#: htdocs/luci-static/resources/view/limcore/status.js:504
-msgid "Packet-level (NFQUEUE) DPI bypass by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). "
-msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). "
 
 #: htdocs/luci-static/resources/view/limcore/devices.js
 msgid "account, owner, specs…"
@@ -4787,10 +4549,6 @@ msgid "Queued — %d nodes waiting for the running test."
 msgstr "В очереди — %d узлов ждут окончания текущей проверки."
 
 #: htdocs/luci-static/resources/view/limcore/node.js
-msgid "Measures the nodes on this tab at once, through a temporary core on its own port. The running connection is not touched and nothing is switched — this only reports which nodes answer, and how quickly."
-msgstr "Измеряет разом узлы этой вкладки через временное ядро на отдельном порту. Текущее подключение не трогается и ничего не переключается — проверка только показывает, какие узлы отвечают и насколько быстро."
-
-#: htdocs/luci-static/resources/view/limcore/node.js
 msgid "Check delay"
 msgstr "Проверить задержку"
 
@@ -4805,10 +4563,6 @@ msgstr "Обзор"
 #: root/usr/share/luci/menu.d/luci-app-limcore.json
 msgid "Routing"
 msgstr "Маршрутизация"
-
-#: root/usr/share/luci/menu.d/luci-app-limcore.json
-msgid "DPI bypass"
-msgstr "Обход DPI"
 
 #: root/usr/share/luci/menu.d/luci-app-limcore.json
 msgid "Devices"
@@ -4837,30 +4591,6 @@ msgstr "DNS-серверы режима"
 #: htdocs/luci-static/resources/limcore/settings.js
 msgid "Own lists"
 msgstr "Свои списки"
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Local SOCKS5 DPI bypass proxy by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Installed from limcore.org."
-msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>. Устанавливается из limcore.org."
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Packet-level (NFQUEUE) DPI bypass by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Installed from limcore.org."
-msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2). Устанавливается из limcore.org."
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Enables real HTTP-based ByeDPI strategy testing. Required for \"Test all strategies\" below."
-msgstr "Включает полноценное HTTP-тестирование стратегий ByeDPI. Нужен для «Проверить все стратегии» ниже."
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "No package manager found. Install ciadpi manually."
-msgstr "Менеджер пакетов не найден. Установите ciadpi вручную."
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "No package manager found. Install zapret2 manually."
-msgstr "Менеджер пакетов не найден. Установите zapret2 вручную."
-
-#: htdocs/luci-static/resources/limcore/nodes.js
-msgid "Requires curl. Install it above first."
-msgstr "Нужен curl. Сначала установите его выше."
 
 #: htdocs/luci-static/resources/view/limcore/overview.js
 msgid "Core"
@@ -5040,9 +4770,6 @@ msgstr "Каждые %d ч."
 msgid "Once a day"
 msgstr "Раз в сутки"
 
-msgid "DPI bypass, no VPN"
-msgstr "обход DPI, без VPN"
-
 msgid "Rule: %s"
 msgstr "Правило: %s"
 
@@ -5055,20 +4782,8 @@ msgstr "Пинг"
 msgid "Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet."
 msgstr "Останавливает и возвращает доступ в интернет любому устройству в сети.<br>Остановленное устройство остаётся подключённым и видит сам роутер, но наружу его трафик не уходит."
 
-msgid "Zapret is installed, but the NFQUEUE kernel module (kmod-nft-queue) is missing.<br>Turning it on now could break the firewall. Reinstall Zapret or install kmod-nft-queue first."
-msgstr "Zapret установлен, но нет модуля ядра NFQUEUE (kmod-nft-queue).<br>Включение сейчас может сломать firewall. Сначала переустановите Zapret или установите kmod-nft-queue."
-
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
 msgstr "«Лучший узел» меряет эти узлы и держит трафик на самом быстром, уходя с узла, который перестал отвечать.<br>Можно смешивать узлы из разных подписок.<br>Сохранение перезапустит LimCore."
-
-msgid "Used to check for ByeDPI and Zapret updates. Without a token GitHub allows 60 requests an hour.<br>Create one at github.com → Settings → Developer settings → Personal access tokens, with no scopes."
-msgstr "Нужен для проверки обновлений ByeDPI и Zapret. Без токена GitHub даёт 60 запросов в час.<br>Создать: github.com → Settings → Developer settings → Personal access tokens, права не нужны."
-
-msgid "Local SOCKS5 proxy for DPI bypass by <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Installed from limcore.org."
-msgstr "Локальный SOCKS5-прокси для обхода DPI от <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea</a>.<br>Устанавливается из limcore.org."
-
-msgid "Packet-level DPI bypass (NFQUEUE) by <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Installed from limcore.org."
-msgstr "Обход DPI на уровне пакетов (NFQUEUE) от <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van</a> (nfqws2).<br>Устанавливается из limcore.org."
 
 msgid "Measures the nodes on this tab one by one against the same Ookla Speedtest server, each through a temporary core, so the figures compare with each other.<br>About half a minute per node: two transfers over one line would measure each other. Results fill in as each node finishes.<br>Pressing it on another tab meanwhile queues those nodes. The running connection is not touched."
 msgstr "Меряет узлы этой вкладки по очереди на одном сервере Ookla Speedtest, каждый через своё временное ядро, поэтому цифры сравнимы между собой.<br>Около полуминуты на узел: две передачи по одному каналу мешают друг другу. Результаты появляются по мере готовности.<br>Нажатие на другой вкладке ставит её узлы в очередь. Текущее подключение не трогается."
@@ -5082,38 +4797,8 @@ msgstr "Постквантовое шифрование VLESS (ML-KEM) в том
 msgid "Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://)."
 msgstr "Поддерживаются: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard и VLESS (vless://)."
 
-msgid "A free way to unblock throttled sites (YouTube and the like) without a VPN subscription.<br>It confuses the ISP's traffic analysis; traffic is <b>not</b> encrypted or hidden, and the ISP still sees which sites you visit.<br>Results depend on the ISP — a strategy may need picking on the ByeDPI tab. Installed by itself the first time it is turned on."
-msgstr "Бесплатный способ разблокировать замедлённые сайты (YouTube и т.п.) без VPN-подписки.<br>Сбивает анализ трафика провайдера; трафик <b>не</b> шифруется и не скрывается, провайдер видит, какие сайты вы открываете.<br>Результат зависит от провайдера — стратегию, возможно, придётся подобрать на вкладке ByeDPI. Устанавливается сам при первом включении."
-
-msgid "Grouped by technique.<br>Based on <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea/byedpi</a> and community testing; see also <a href=\"https://github.com/fatyzzz/Byedpi-Setup\" target=\"_blank\">fatyzzz/Byedpi-Setup</a>."
-msgstr "Сгруппированы по технике.<br>По материалам <a href=\"https://github.com/hufrea/byedpi\" target=\"_blank\">hufrea/byedpi</a> и тестам сообщества; см. также <a href=\"https://github.com/fatyzzz/Byedpi-Setup\" target=\"_blank\">fatyzzz/Byedpi-Setup</a>."
-
-msgid "Starts ByeDPI with the current options on a temporary port and checks 4 sites: <b>YouTube</b> and <b>Telegram</b> (far servers), <b>Discord</b> and <b>Speedtest.net</b> (near Cloudflare/Ookla edges).<br>Passing the far ones but failing the near ones means the strategy depends on the destination (typical of a fixed <code>--fake --ttl</code>).<br>Needs curl; without it only the start of ByeDPI is confirmed."
-msgstr "Запускает ByeDPI с текущими опциями на временном порту и проверяет 4 сайта: <b>YouTube</b> и <b>Telegram</b> (дальние серверы), <b>Discord</b> и <b>Speedtest.net</b> (ближние узлы Cloudflare/Ookla).<br>Если дальние проходят, а ближние нет, стратегия зависит от назначения (типично для фиксированных <code>--fake --ttl</code>).<br>Нужен curl; без него проверяется только запуск ByeDPI."
-
 msgid "Checks every preset on 4 sites (YouTube video CDN, Telegram, Discord, Speedtest). About 12 minutes; can be stopped any time.<br>● the TLS handshake got through, ○ blocked. Hover a dot for the site and the result."
 msgstr "Проверяет каждую предустановку на 4 сайтах (видео-CDN YouTube, Telegram, Discord, Speedtest). Около 12 минут, можно остановить в любой момент.<br>● — TLS-рукопожатие прошло, ○ — заблокировано. Наведите на точку, чтобы увидеть сайт и результат."
-
-msgid "Drops all outgoing UDP to port 443, so browsers and apps fall back to TCP/TLS, where ByeDPI works.<br>Side effects: services that need QUIC may break, and every device on the network is affected.<br>Turn on if the strategy works but some sites still do not load."
-msgstr "Блокирует весь исходящий UDP на порт 443, чтобы браузеры и приложения перешли на TCP/TLS, где работает ByeDPI.<br>Побочные эффекты: могут не работать сервисы, которым нужен QUIC; затрагивает все устройства в сети.<br>Включайте, если стратегия работает, но часть сайтов всё равно не открывается."
-
-msgid "An alternative to ByeDPI: another free way to unblock throttled or blocked sites (YouTube, Discord…) without a VPN subscription.<br>Unlike ByeDPI it also handles QUIC.<br>A working strategy depends on the ISP and has to be picked. Installed by itself the first time it is turned on."
-msgstr "Альтернатива ByeDPI: ещё один бесплатный способ открыть замедлённые или заблокированные сайты (YouTube, Discord…) без VPN-подписки.<br>В отличие от ByeDPI, умеет работать с QUIC.<br>Рабочая стратегия зависит от провайдера, её нужно подобрать. Устанавливается сам при первом включении."
-
-msgid "Fills in the strategy below. Use the test to find one that works with your ISP.<br>Based on <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) and <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Installed from limcore.org."
-msgstr "Заполняет стратегию ниже. Подберите рабочую для вашего провайдера с помощью теста.<br>На основе <a href=\"https://github.com/bol-van/zapret2\" target=\"_blank\">bol-van/zapret2</a> (nfqws2/blockcheck2) и <a href=\"https://github.com/flowseal/zapret-discord-youtube\" target=\"_blank\">flowseal/zapret-discord-youtube</a> (MIT). Устанавливается из limcore.org."
-
-msgid "nfqws2 options for every flow sent to Zapret. Pick a preset above or edit freely.<br>No host lists: the routing rules already decide what comes here.<br>The <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> arguments are added automatically."
-msgstr "Опции nfqws2 для каждого потока, направленного в Zapret. Выберите предустановку выше или правьте вручную.<br>Хост-листы не нужны: что сюда попадает, уже решают правила маршрутизации.<br>Аргументы <code>--qnum</code>/<code>--user</code>/<code>--fwmark</code>/<code>--lua-init</code> добавляются автоматически."
-
-msgid "Runs the current strategy on a temporary NFQUEUE against 4 sites — <b>YouTube</b>, <b>Telegram</b>, <b>Discord</b>, <b>Speedtest.net</b> — and checks each TLS handshake.<br>Your connection is not touched. A site that fails here is one the strategy breaks."
-msgstr "Запускает текущую стратегию на временной очереди NFQUEUE для 4 сайтов — <b>YouTube</b>, <b>Telegram</b>, <b>Discord</b>, <b>Speedtest.net</b> — и проверяет TLS-рукопожатие каждого.<br>Ваше соединение не затрагивается. Сайт, не прошедший здесь, эта стратегия ломает."
-
-msgid "Tries every strategy in the list in turn on a temporary NFQUEUE and shows which pass. Your connection is not touched.<br>Stay on this page while it runs — leaving stops it.<br>Press <b>Apply</b> next to a passing strategy to pick it, then Save &amp; Apply."
-msgstr "Проверяет каждую стратегию из списка по очереди на временной очереди NFQUEUE и показывает, какие проходят. Ваше соединение не затрагивается.<br>Не уходите со страницы во время проверки — это её прервёт.<br>Нажмите <b>Применить</b> у работающей стратегии, чтобы выбрать её, затем «Сохранить и применить»."
-
-msgid "Send Discord voice UDP ports (19294–19344, 50000–65530) through Zapret.<br>Discord voice has no domain to match, so only the ports can pick it. Leave off if your VPN already carries calls."
-msgstr "Направлять голосовые UDP-порты Discord (19294–19344, 50000–65530) через Zapret.<br>У голоса Discord нет домена, выбрать его можно только по портам. Оставьте выключенным, если звонки и так идут через VPN."
 
 msgid "Automatic: the pool picks by latency itself.<br>Choose a node to hold traffic on it — useful when the fastest node by ping is not the best one to use.<br>Applies at once, without a restart, and survives one."
 msgstr "«Автоматически» — пул сам выбирает по задержке.<br>Выберите узел, чтобы удержать трафик на нём, — полезно, когда самый быстрый по пингу узел не лучший для работы.<br>Применяется сразу, без перезапуска, и сохраняется после него."
@@ -5504,8 +5189,8 @@ msgstr "Обновление идёт уже больше 5 минут — пр�
 msgid "Update LimCore"
 msgstr "Обновить LimCore"
 
-msgid "A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core, ByeDPI and Zapret are updated too, when installed."
-msgstr "Новая версия LimCore ставится сама: роутер проверяет обновления при запуске службы и затем каждый час.<br>Кнопка ставит последний выпуск сразу. Повторное нажатие заодно чинит незавершённую установку. Ядро, ByeDPI и Zapret тоже обновляются, если установлены."
+msgid "A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core is updated too."
+msgstr "Новая версия LimCore ставится сама: роутер проверяет обновления при запуске службы и затем каждый час.<br>Кнопка ставит последний выпуск сразу. Повторное нажатие заодно чинит незавершённую установку. Ядро тоже обновляется."
 
 msgid "HWID: %s"
 msgstr "HWID: %s"

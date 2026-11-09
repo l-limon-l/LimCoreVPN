@@ -42,14 +42,6 @@
 			"path": "limcore/dns"
 		}
 	},
-	"admin/services/limcore/dpi": {
-		"title": "DPI bypass",
-		"order": 50,
-		"action": {
-			"type": "view",
-			"path": "limcore/dpi"
-		}
-	},
 	"admin/services/limcore/devices": {
 		"title": "Devices",
 		"order": 60,

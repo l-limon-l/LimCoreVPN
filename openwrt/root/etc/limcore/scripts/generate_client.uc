@@ -54,7 +54,7 @@ const ucirurule = 'proxy_ru_rule';
  * instead, and the page still shows what it was set to so it can be repointed. */
 function ru_rule_node(cfg) {
 	const node = cfg.node;
-	if (isEmpty(node) || node in ['main-out', 'byedpi-out', 'zapret-out'])
+	if (isEmpty(node) || node === 'main-out')
 		return node;
 	if (node === 'urltest')
 		return length(filter(cfg.urltest_nodes || [], (k) => uci.get_all(uciconfig, k) != null)) ? node : 'main-out';
@@ -112,14 +112,6 @@ const URLTEST_TOLERANCE = 1;
 const PROBE_URL = uci.get(uciconfig, ucimain, 'ping_url') || 'https://www.gstatic.com/generate_204';
 
 const ipv6_support = uci.get(uciconfig, ucimain, 'ipv6_support') || '0';
-const byedpi_enabled = uci.get(uciconfig, ucimain, 'byedpi_enabled');
-/* zapret: a `direct` outbound stamped with routing_mark; nft catches the mark and
- * sends the handshake to NFQUEUE where nfqws desyncs it. Separate from byedpi. */
-const zapret_enabled = uci.get(uciconfig, ucimain, 'zapret_enabled');
-const zapret_mark = uci.get(uciconfig, ucimain, 'zapret_mark') || '110';
-/* Opt-in: route call/voice UDP ports (19294-19344, 50000-65530) to zapret-out instead of the proxy.
- * Only honored when zapret_enabled === '1' (zapret-out exists). */
-const zapret_voice = uci.get(uciconfig, ucimain, 'zapret_voice') || '0';
 
 let main_node, main_udp_node, dedicated_udp_node, default_outbound, default_outbound_dns,
     domain_strategy, dns_server, china_dns_server, iran_dns_server, russia_dns_server,
@@ -146,7 +138,7 @@ function first_node() {
 }
 
 function usable_main(node, pool_option, missing) {
-	if (isEmpty(node) || node in ['nil', 'same', 'byedpi-out', 'zapret-out'])
+	if (isEmpty(node) || node in ['nil', 'same'])
 		return node;
 	if (node === 'urltest') {
 		if (length(filter(uci.get(uciconfig, ucimain, pool_option) || [], live_node)))
@@ -983,11 +975,10 @@ function get_outbound(cfg) {
 		case 'main-out':
 			return cfg;
 		case 'byedpi-out':
-			/* Fall back to direct if ByeDPI is disabled so the config stays valid */
-			return (byedpi_enabled === '1') ? 'byedpi-out' : 'direct-out';
 		case 'zapret-out':
-			/* Fall back to plain direct if zapret is disabled so the config stays valid */
-			return (zapret_enabled === '1') ? 'zapret-out' : 'direct-out';
+			/* ByeDPI and Zapret were removed in 2.4.0 and migrate_config.uc rewrites rules
+			 * that named them; a config restored from an older backup still can. */
+			return 'direct-out';
 		default:
 			const node = uci.get(uciconfig, cfg, 'node');
 			if (isEmpty(node))
@@ -1085,16 +1076,9 @@ config.dns = {
 if (!isEmpty(main_node)) {
 	if (routing_mode === 'proxy_banned_ru') {
 		/* Russia mode: direct-default routing, russia-dns for all, secure-dns for proxy lists.
-		 *
-		 * secure-dns goes through main-out for real proxy nodes — tunneling the query hides
-		 * it from the ISP and reaches resolvers the ISP might block. But ByeDPI is a DPI-desync,
-		 * not a tunnel: routing DNS through it fails every way (DoH/DoT TLS handshake gets
-		 * corrupted by the desync; udp:// can't do socks UDP-over-TCP), and it adds no privacy
-		 * since ByeDPI egresses direct anyway. So for ByeDPI, secure-dns goes direct — DoH/DoT
-		 * is already encrypted/un-poisonable, it just must not pass through the desync. */
-		/* ByeDPI and Zapret both egress direct (not a tunnel), so secure-dns must go
-		 * direct too — a DoH/DoT query can't ride a desync. */
-		const secure_dns_detour = (main_node === 'byedpi-out' || main_node === 'zapret-out') ? 'direct-out' : 'main-out';
+		 * secure-dns goes through main-out: tunneling the query hides it from the ISP and
+		 * reaches resolvers the ISP might block. */
+		const secure_dns_detour = 'main-out';
 		/* A DoH/DoT address here is named, not numeric, and something has to resolve that
 		 * name before this server can answer anything — russia-dns is dns.final, so leaving
 		 * it to resolve itself is a loop that ends with no DNS at all. Bootstrap it off the
@@ -1160,10 +1144,10 @@ if (!isEmpty(main_node)) {
 		uci.foreach(uciconfig, ucirurule, (cfg) => {
 			if (cfg.enabled !== '1' || isEmpty(cfg.source))
 				return;
-			/* main-out/byedpi-out/zapret-out reuse an existing outbound and are not pinned:
-			 * their DNS already matches the exit their traffic takes. */
+			/* main-out reuses an existing outbound and is not pinned: its DNS already
+			 * matches the exit its traffic takes. */
 			const node = ru_rule_node(cfg);
-			if (isEmpty(node) || node in ['main-out', 'byedpi-out', 'zapret-out'])
+			if (isEmpty(node) || node === 'main-out')
 				return;
 			if (index(pinned_sources, cfg.source) < 0)
 				push(pinned_sources, cfg.source);
@@ -1642,33 +1626,6 @@ if (!isEmpty(main_node)) {
 			interrupt_exist_connections: true
 		});
 		urltest_nodes = main_urltest_nodes;
-	} else if (main_node === 'byedpi-out') {
-		/* ByeDPI as main node: route through the local ByeDPI socks proxy.
-		 * byedpi-out is a synthetic tag, not a real node section, so build the
-		 * socks outbound here. Fall back to direct if ByeDPI is disabled. */
-		if (byedpi_enabled === '1')
-			push(config.outbounds, {
-				type: 'socks',
-				tag: 'main-out',
-				server: '127.0.0.1',
-				server_port: 5335,
-				udp_over_tcp: (uci.get(uciconfig, ucimain, 'byedpi_udp_over_tcp') !== '0') || null
-			});
-		else
-			push(config.outbounds, { type: 'direct', tag: 'main-out' });
-	} else if (main_node === 'zapret-out') {
-		/* Zapret as main node: egress direct but stamped with the Zapret routing_mark, so
-		 * nft feeds the handshake to nfqws2 (desync everything, no proxy — the Zapret
-		 * equivalent of standalone ByeDPI). Synthetic tag; fall back to plain direct if
-		 * Zapret is disabled so the config stays valid. */
-		if (zapret_enabled === '1')
-			push(config.outbounds, {
-				type: 'direct',
-				tag: 'main-out',
-				routing_mark: strToInt(zapret_mark)
-			});
-		else
-			push(config.outbounds, { type: 'direct', tag: 'main-out' });
 	} else {
 		const main_node_cfg = uci.get_all(uciconfig, main_node) || {};
 		if (main_node_cfg.type in ['wireguard', 'amneziawg']) {
@@ -1694,29 +1651,6 @@ if (!isEmpty(main_node)) {
 			idle_timeout: (strToInt(main_udp_urltest_interval) > 1800) ? `${main_udp_urltest_interval * 2}s` : null,
 		});
 		urltest_nodes = [...urltest_nodes, ...filter(main_udp_urltest_nodes, (l) => !~index(urltest_nodes, l))];
-	} else if (dedicated_udp_node && main_udp_node === 'byedpi-out') {
-		/* ByeDPI as dedicated UDP node — same synthetic-tag handling as above */
-		if (byedpi_enabled === '1')
-			push(config.outbounds, {
-				type: 'socks',
-				tag: 'main-udp-out',
-				server: '127.0.0.1',
-				server_port: 5335,
-				udp_over_tcp: (uci.get(uciconfig, ucimain, 'byedpi_udp_over_tcp') !== '0') || null
-			});
-		else
-			push(config.outbounds, { type: 'direct', tag: 'main-udp-out' });
-	} else if (dedicated_udp_node && main_udp_node === 'zapret-out') {
-		/* Zapret as dedicated UDP node — direct egress + Zapret mark; nfqws2 desyncs
-		 * UDP/QUIC too (unlike ByeDPI). Synthetic tag, fall back to plain direct. */
-		if (zapret_enabled === '1')
-			push(config.outbounds, {
-				type: 'direct',
-				tag: 'main-udp-out',
-				routing_mark: strToInt(zapret_mark)
-			});
-		else
-			push(config.outbounds, { type: 'direct', tag: 'main-udp-out' });
 	} else if (dedicated_udp_node) {
 		const main_udp_node_cfg = uci.get_all(uciconfig, main_udp_node) || {};
 		if (main_udp_node_cfg.type in ['wireguard', 'amneziawg']) {
@@ -1870,7 +1804,7 @@ config.route = {
 		},
 		{
 			/* Explicit sniff action. Without it QUIC carries no SNI and can't be
-			 * domain-routed (e.g. YouTube video → zapret-out fell through to direct). */
+			 * domain-routed. */
 			action: 'sniff'
 		}
 	],
@@ -2013,30 +1947,11 @@ if (!isEmpty(main_node)) {
 			});
 		}
 
-		/* Zapret Discord voice (opt-in): send Discord's voice-server UDP ranges
-		 * (19294-19344 plus the 50000+ media block — from flowseal/zapret-discord-youtube)
-		 * to zapret-out BEFORE proxy_calls, so Discord voice is desynced via Zapret instead
-		 * of proxied. Emitted ONLY when Zapret is on (so zapret-out exists) — when Zapret is
-		 * off this rule disappears and proxy_calls handles these ports as before.
-		 *
-		 * The media block is the full 50000:65530, not the old 50000:50100 slice: RTC servers
-		 * hand out ports across the whole range, so the narrow version desynced a fraction of
-		 * screen shares and let the rest go direct into the ISP's throttling. Torrents are
-		 * unaffected — the no_proxy_torrents rules above already claim them. Works on either core. */
-		if (zapret_enabled === '1' && zapret_voice === '1')
-			push(config.route.rules, {
-				network: 'udp',
-				port_range: ['19294:19344', '50000:65530'],
-				action: 'route',
-				outbound: 'zapret-out'
-			});
-
 		if (proxy_calls === '1') {
 			push(config.route.rules, {
 				network: 'udp',
 				port: [1400, 8443],
-				/* 19294:19344 is Discord's voice range — the same one the zapret_voice rule
-				 * above targets. It was missing here, so "proxy calls" covered WhatsApp,
+				/* 19294:19344 is Discord's voice range. It was missing here, so "proxy calls" covered WhatsApp,
 				 * Telegram and FaceTime but silently did nothing for Discord: its voice UDP
 				 * kept going direct, straight into whatever the ISP does to it. Measured on
 				 * a Russian ISP: 49 packets out, 22 back, and Discord reporting 5000 ms. */
@@ -2105,21 +2020,16 @@ if (!isEmpty(main_node)) {
 
 		for (let cfg in ru_rules) {
 
-			/* 'main-out' routes through the main proxy; 'byedpi-out' through the shared ByeDPI
-			 * socks outbound (already created when ByeDPI is enabled). Both reuse an existing
-			 * outbound, so no per-source outbound is generated. */
+			/* 'main-out' routes through the main proxy and reuses its outbound, so no
+			 * per-source outbound is generated. */
 			let effective_outbound;
 			if (cfg.node === 'main-out' || isEmpty(cfg.node))
 				effective_outbound = 'main-out';
-			else if (cfg.node === 'byedpi-out')
-				effective_outbound = (byedpi_enabled === '1') ? 'byedpi-out' : 'direct-out';
-			else if (cfg.node === 'zapret-out')
-				effective_outbound = (zapret_enabled === '1') ? 'zapret-out' : 'direct-out';
 			else
 				effective_outbound = 'lc-ru-' + cfg.source + '-out';
 
-			if (cfg.node === 'main-out' || isEmpty(cfg.node) || cfg.node === 'byedpi-out' || cfg.node === 'zapret-out') {
-				/* no new outbound needed — main-out / byedpi-out / zapret-out already exist */
+			if (cfg.node === 'main-out' || isEmpty(cfg.node)) {
+				/* no new outbound needed — main-out already exists */
 			} else if (!has_outbound(effective_outbound)) {
 				if (cfg.node === 'urltest') {
 					const ut_nodes = filter(cfg.urltest_nodes || [], (k) => uci.get_all(uciconfig, k) != null);
@@ -2471,33 +2381,6 @@ if (!isEmpty(main_node)) {
 }
 /* Routing rules end */
 
-/* ByeDPI outbound */
-if (byedpi_enabled === '1') {
-	const byedpi_uot = uci.get(uciconfig, ucimain, 'byedpi_udp_over_tcp') !== '0';
-	push(config.outbounds, {
-		type: 'socks',
-		tag: 'byedpi-out',
-		server: '127.0.0.1',
-		server_port: 5335,
-		udp_over_tcp: byedpi_uot || null
-	});
-}
-/* ByeDPI outbound end */
-
-/* zapret outbound: a plain direct dialer stamped with routing_mark. sing-box egresses
- * the selected (e.g. YouTube) flows directly but tagged with zapret_mark; nft catches
- * that mark and feeds the handshake to NFQUEUE where nfqws (running separately) desyncs
- * the DPI. routing_mark OVERRIDES the global default_mark, so firewall_post.ut adds a
- * matching loop-avoidance return for zapret_mark. */
-if (zapret_enabled === '1') {
-	push(config.outbounds, {
-		type: 'direct',
-		tag: 'zapret-out',
-		routing_mark: strToInt(zapret_mark)
-	});
-}
-/* zapret outbound end */
-
 /* Experimental start */
 config.experimental = {
 	clash_api: {
@@ -2523,8 +2406,7 @@ if (main_node === 'urltest' && !config.experimental.cache_file)
 /* Experimental end */
 
 protect_dns(config, uci.get(uciconfig, ucimain, 'dns_through_vpn') === '1',
-	!isEmpty(main_node) ? 'main-out' : config.route.final,
-	main_node === 'byedpi-out' || main_node === 'zapret-out');
+	!isEmpty(main_node) ? 'main-out' : config.route.final);
 
 /* Per-device choices only affect traffic delivered to the core; global DNS/ports stay in force. */
 let device_nodes = [];

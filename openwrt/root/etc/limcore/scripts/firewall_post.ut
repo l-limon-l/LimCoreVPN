@@ -132,22 +132,6 @@ let self_mark, redirect_port,
     tproxy_port, tproxy_mark,
     tun_name, tun_mark;
 
-/* ByeDPI runs as root (needed for TCP_MD5SIG etc.) but under a dedicated group, so its
- * egress can be excluded from the redirect by socket group (skgid) to break the proxy
- * loop — ciadpi has no fwmark option, and root traffic can't be told apart by skuid. */
-const byedpi_enabled = uci.get(cfgname, 'config', 'byedpi_enabled') || '0';
-const byedpi_gid = uci.get(cfgname, 'infra', 'byedpi_gid') || '8181';
-
-/* zapret: sing-box's `zapret-out` direct outbound stamps egress with zapret_mark (a
- * routing_mark that OVERRIDES default_mark). That mark must (a) escape the redirect loop
- * like self_mark does, and (b) be steered into NFQUEUE so nfqws can desync the handshake.
- * nfqws reinjects its fake packets carrying its own desync mark (0x40000000) — those must
- * also escape the redirect, and must NOT be re-queued. */
-const zapret_enabled = uci.get(cfgname, 'config', 'zapret_enabled') || '0';
-const zapret_mark = uci.get(cfgname, 'config', 'zapret_mark') || '110';
-const zapret_qnum = uci.get(cfgname, 'config', 'zapret_qnum') || '200';
-const zapret_desync_mark = '0x40000000';   /* nfqws DESYNC_MARK (its reinjected fakes) */
-
 if (match(proxy_mode, /redirect/)) {
 	self_mark = uci.get(cfgname, 'infra', 'self_mark') || '100';
 	redirect_port = uci.get(cfgname, 'infra', 'redirect_port') || '5331';
@@ -372,10 +356,6 @@ chain limcore_redirect_lanac {
 
 chain limcore_redirect {
 	meta mark {{ self_mark }} counter return
-	{% if (zapret_enabled === '1'): %}
-	meta mark {{ zapret_mark }} counter return
-	meta mark and {{ zapret_desync_mark }} != 0 counter return
-	{% endif /* zapret_enabled */ %}
 
 	{# Never proxy traffic addressed to the router itself. The limcore_local_addr_v4 set
 	   below holds only reserved ranges, so it does not cover the router's own PUBLIC
@@ -439,26 +419,7 @@ chain limcore_redirect {
 
 chain limcore_output_redir {
 	type nat hook output priority filter -105; policy accept
-	{% if (byedpi_enabled === '1'): %}
-	meta skgid {{ byedpi_gid }} counter return
-	{% endif %}
 	meta nfproto { {{ (ipv6_support === '1') ? 'ipv4, ipv6' : 'ipv4' }} } meta l4proto tcp jump limcore_redirect
-}
-{% endif %}
-
-{# NFQUEUE chain: feed ALL Zapret-marked (mark 110) flows to nfqws2 — any port, TCP
-   and UDP — and let the strategy's own --filter-tcp/--filter-udp profiles decide what
-   to desync (the rest passes through via `bypass`). This mirrors how a list→outbound
-   rule routes all matching traffic: once sing-box marks a flow for zapret-out, the
-   queue feeds it, regardless of port (so discord.media on 2053/8443, voice UDP, QUIC,
-   etc. all work with no per-port firewall rules). `ct original packets 1-12` caps it
-   to each flow's handshake; nfqws's reinjected fakes carry DESYNC_MARK (not mark 110)
-   so they are never re-queued. #}
-{% if (zapret_enabled === '1'): %}
-chain limcore_zapret_queue {
-	type filter hook postrouting priority mangle; policy accept;
-	meta mark {{ zapret_mark }} meta l4proto tcp ct original packets 1-12 counter queue num {{ zapret_qnum }} bypass
-	meta mark {{ zapret_mark }} meta l4proto udp ct original packets 1-12 counter queue num {{ zapret_qnum }} bypass
 }
 {% endif %}
 
@@ -590,16 +551,9 @@ chain limcore_mangle_prerouting {
 }
 
 chain limcore_mangle_output {
-	{% if (byedpi_enabled === '1'): %}
-	meta skgid {{ byedpi_gid }} counter return
-	{% endif %}
 	meta mark {{ self_mark }} counter return
 	{# Replies from the router's own services to inbound flows: see limcore_mangle_lanac. #}
 	ct direction reply counter return
-	{% if (zapret_enabled === '1'): %}
-	meta mark {{ zapret_mark }} counter return
-	meta mark and {{ zapret_desync_mark }} != 0 counter return
-	{% endif /* zapret_enabled */ %}
 
 	ip daddr @limcore_wan_proxy_addr_v4 counter goto limcore_mangle_mark
 	{% if (ipv6_support === '1'): %}

@@ -94,18 +94,6 @@ const callCheckAll = rpc.declare({
 	expect: { '': {} }
 });
 
-const callByeDPIStatus = rpc.declare({
-	object: 'luci.limcore',
-	method: 'byedpi_status',
-	expect: { '': {} }
-});
-
-const callZapretStatus = rpc.declare({
-	object: 'luci.limcore',
-	method: 'zapret_status',
-	expect: { '': {} }
-});
-
 const css = '\
 .lc-ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1em; margin-bottom: 1em; }\
 .lc-ov-card { padding: .8em 1em; border: 1px solid rgba(128,128,128,.3); border-radius: 6px; }\
@@ -123,7 +111,7 @@ const css = '\
 .lc-ov-checks { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }\
 .lc-ov-autorow { display: flex; align-items: stretch; gap: .5em; margin-bottom: .6em; }\
 .lc-ov-autorow .lc-ov-node { flex: 1; max-width: 380px; }\
-.lc-ov-autorow .lc-ov-node.dpi { flex: 0 1 170px; }.lc-ov-node.auto { position: relative; padding-right: 2.8em; }.lc-ov-gear { position: absolute; right: .45em; top: 50%; transform: translateY(-50%); font-size: 1.6em; line-height: 1; padding: .1em .15em; margin: 0; border: 0; background: transparent; color: inherit; opacity: .55; cursor: pointer; min-height: 0; box-shadow: none; }.lc-ov-gear:hover { opacity: 1; }\
+.lc-ov-node.auto { position: relative; padding-right: 2.8em; }.lc-ov-gear { position: absolute; right: .45em; top: 50%; transform: translateY(-50%); font-size: 1.6em; line-height: 1; padding: .1em .15em; margin: 0; border: 0; background: transparent; color: inherit; opacity: .55; cursor: pointer; min-height: 0; box-shadow: none; }.lc-ov-gear:hover { opacity: 1; }\
 .lc-ov-poolgrp { margin-bottom: .8em; }\
 .lc-ov-poolhead { margin-bottom: .3em; }\
 .lc-ov-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2em .8em; }\
@@ -192,35 +180,16 @@ function switchWidget(checked) {
 			E('div', { 'class': 'cbi-checkbox' }, [ input, E('label', { 'for': id }) ]))) };
 }
 
-function optionSwitch(option, extraCheck) {
-	const { input, el } = switchWidget(uci.get('limcore', 'config', option) === '1');
-	input.addEventListener('change', function() {
-		const want = input.checked;
-		const refusal = want && extraCheck ? extraCheck() : null;
-		if (refusal) {
-			input.checked = false;
-			ui.addNotification(null, E('p', refusal), 'error');
-			return;
-		}
-		input.disabled = true;
-		uci.set('limcore', 'config', option, want ? '1' : '0');
-		return uci.save().then(() => ui.changes.apply(true));
-	});
-	return el;
-}
-
 return view.extend({
 	load() {
 		return Promise.all([
 			uci.load('limcore'),
 			limcore.getBuiltinFeatures(),
-			L.resolveDefault(callServiceList('limcore'), {}),
-			L.resolveDefault(callByeDPIStatus(), {}),
-			L.resolveDefault(callZapretStatus(), {})
+			L.resolveDefault(callServiceList('limcore'), {})
 		]);
 	},
 
-	render([, features, services, byedpi, zapret]) {
+	render([, features, services]) {
 		/* rc list runs the init script to answer, and while LimCore is restarting - a switch
 		 * or a node was just changed - it times out and says nothing. Nothing is not "off":
 		 * reading it that way showed the core as stopped and its switch off while it was
@@ -255,7 +224,7 @@ return view.extend({
 		const mainNode = uci.get('limcore', 'config', 'main_node') || 'nil';
 		activeSub.textContent = (mainNode === 'urltest') ? _('URLTest') :
 			(mainNode === 'nil') ? _('Disable') :
-			(mainNode === 'byedpi-out' || mainNode === 'zapret-out') ? _('DPI bypass, no VPN') : _('Main node');
+			_('Main node');
 		const activeCard = card(_('Active node'), [ activeEl, activeSub ]);
 
 		const modeCard = card(_('Routing mode'), [
@@ -287,15 +256,14 @@ return view.extend({
 					/* With a single node as the main one there is no group to ask: the answer
 					 * is main-out itself, and the node behind it is the one configured. */
 					activeTag = /^cfg-.+-out$/.test(ret.node) ? ret.node
-						: (/^(nil|urltest|byedpi-out|zapret-out)$/.test(mainNode) ? ret.node : 'cfg-' + mainNode + '-out');
+						: (/^(nil|urltest)$/.test(mainNode) ? ret.node : 'cfg-' + mainNode + '-out');
 					const band = limcore.delayBand(ret.delay);
 					/* A provider's group is named the way its app names it. The member it is
 					 * on carries the provider's internal tag ("proxy-3"), which means nothing
 					 * to anyone, so it is not shown. */
 					/* A bypass is no node: the core reports it as a direct outbound called
 					 * main-out, which is no name to show anyone. */
-					const dpiName = { 'zapret-out': 'Zapret', 'byedpi-out': 'ByeDPI' }[mainNode];
-					const name = dpiName || (groupMain ? nodeLabel(mainNode) : tagLabel(activeTag));
+					const name = groupMain ? nodeLabel(mainNode) : tagLabel(activeTag);
 					dom.content(activeEl, limcore.renderNodeLabel(name +
 						((band === 'dead') ? ' — ' + _('timeout') : (band !== 'none') ? ' — ' + ret.delay + ' ms' : '')));
 					activeEl.style.color = limcore.delayColor(ret.delay);
@@ -396,41 +364,6 @@ return view.extend({
 			'title': _('Pick the nodes'),
 			'click': (ev) => { ev.stopPropagation(); editPool(); }
 		}, '⚙'));
-
-		/* The DPI bypasses as main nodes: traffic that would go through a VPN goes out
-		 * directly instead, with the bypass applied. They used to be picked in the main node
-		 * list on the Routing page, which is gone now that the main node is chosen here.
-		 * Choosing one turns its engine on too - a main node pointing at a bypass that is off
-		 * would quietly send everything direct. */
-		const dpiTile = (label, target, status, option, blocked) => {
-			if (!status?.installed)
-				return null;
-			const tile = E('div', { 'class': 'lc-ov-node dpi' + ((mainNode === target) ? ' active' : '') }, [
-				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, label) ]),
-				E('div', { 'class': 's' }, _('DPI bypass, no VPN'))
-			]);
-			tile.addEventListener('click', () => {
-				if (mainNode === target)
-					return;
-				const why = blocked ? blocked() : null;
-				if (why)
-					return ui.addNotification(null, E('p', why), 'warning');
-				if (!confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(label)))
-					return;
-				tile.classList.add('busy');
-				uci.set('limcore', 'config', option, '1');
-				uci.set('limcore', 'config', 'main_node', target);
-				return uci.save().then(() => ui.changes.apply(true));
-			});
-			return tile;
-		};
-		const zapretBlocked = () => (zapret?.kmod_ok === false)
-			? _('Zapret is installed, but the NFQUEUE kernel module (kmod-nft-queue) is missing.<br>Turning it on now could break the firewall. Reinstall Zapret or install kmod-nft-queue first.')
-			: null;
-		const dpiTiles = [
-			dpiTile('Zapret', 'zapret-out', zapret, 'zapret_enabled', zapretBlocked),
-			dpiTile('ByeDPI', 'byedpi-out', byedpi, 'byedpi_enabled')
-		].filter((t) => t);
 
 		/* Which nodes the pool measures and picks from, grouped the way the tiles are. */
 		const editPool = () => {
@@ -799,10 +732,7 @@ return view.extend({
 				E('div', { 'class': 'lc-ov-checks' }, [ sweepBtn, speedBtn, stopBtn, sweepMsg ]),
 				subUpdateEl
 			]),
-			(nodes.length || dpiTiles.length) ? E('div', { 'class': 'lc-ov-autorow' }, [
-				nodes.length ? autoTile.tile : '',
-				...dpiTiles
-			]) : '',
+			nodes.length ? E('div', { 'class': 'lc-ov-autorow' }, [ autoTile.tile ]) : '',
 			withTabs ? tabsEl : '',
 			nodes.length ? gridEl : E('em', {}, _('No nodes configured.')),
 			E('div', { 'class': 'lc-ov-sub', 'style': 'margin-top:.6em' }, isPool
@@ -847,16 +777,8 @@ return view.extend({
 				.then(() => window.setTimeout(() => location.reload(), 1500));
 		});
 
-		const dpiRow = (name, status, option, extraCheck) => E('div', { 'class': 'lc-ov-row' }, [
-			E('span', {}, name),
-			status?.installed ? optionSwitch(option, extraCheck)
-			                  : E('a', { 'href': L.url('admin/services/limcore/dpi') }, _('Install'))
-		]);
-
 		const switchesCard = card(_('Quick switches'), [
-			E('div', { 'class': 'lc-ov-row' }, [ E('span', {}, 'LimCore'), svcSwitchEl ]),
-			dpiRow('ByeDPI', byedpi, 'byedpi_enabled'),
-			dpiRow('Zapret', zapret, 'zapret_enabled', zapretBlocked)
+			E('div', { 'class': 'lc-ov-row' }, [ E('span', {}, 'LimCore'), svcSwitchEl ])
 		]);
 
 		/* --- updates ------------------------------------------------------------------ */

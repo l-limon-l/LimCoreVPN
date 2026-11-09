@@ -11,7 +11,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.resolve(__dirname, '../root/etc/limcore/scripts/dns_policy.uc'), 'utf8');
 const scope = vm.createContext({ length: v => v.length, index: (v, x) => v.indexOf(x), push: (a, x) => a.push(x) });
 vm.runInContext(source.replace('export function protect_dns', 'function protect_dns'), scope);
-const apply = (config, enabled = true, target = 'main-out', dpiOnly = false) => scope.protect_dns(config, enabled, target, dpiOnly);
+const apply = (config, enabled = true, target = 'main-out') => scope.protect_dns(config, enabled, target);
 const plain = value => JSON.parse(JSON.stringify(value));
 function fixture() {
   return {
@@ -75,12 +75,10 @@ test('a pool containing a direct fallback cannot carry protected DNS', () => {
   assert.ok(protectedServers.every(s => s.detour !== 'mixed' && s.detour !== 'direct-out'));
 });
 
-test('opt out, direct-only and DPI-only preserve the existing configuration', () => {
-  for (const [enabled, dpiOnly] of [[false, false], [true, true]]) {
-    const config = fixture(), original = JSON.stringify(config);
-    assert.equal(apply(config, enabled, 'main-out', dpiOnly), false);
-    assert.equal(JSON.stringify(config), original);
-  }
+test('opt out and direct-only preserve the existing configuration', () => {
+  const config = fixture(), unchanged = JSON.stringify(config);
+  assert.equal(apply(config, false, 'main-out'), false);
+  assert.equal(JSON.stringify(config), unchanged);
   const direct = { outbounds: [{ type: 'direct', tag: 'direct-out' }] };
   const original = JSON.stringify(direct);
   assert.equal(apply(direct), false);

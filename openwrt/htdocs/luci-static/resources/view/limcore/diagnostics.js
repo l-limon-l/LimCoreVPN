@@ -92,8 +92,6 @@ function resolveTag(tag) {
 	const specials = { 'main-out': 'main_node', 'main-udp-out': 'main_udp_node' };
 	if (specials[tag]) {
 		const v = uci.get('limcore', 'config', specials[tag]);
-		if (v === 'byedpi-out') return 'ByeDPI';
-		if (v === 'zapret-out') return 'Zapret';
 		if (v && !['urltest', 'same', 'nil', ''].includes(v)) {
 			const label = uci.get('limcore', v, 'label');
 			if (label) return label;
@@ -236,13 +234,9 @@ function buildCoreSection(view) {
 
 			dom.content(resultsEl, [
 				row(_('sing-box'),        statusBadge(ret.singbox_installed,  ret.singbox_installed  ? _('installed') : _('not found'))),
-				row(_('ByeDPI'),          statusBadge(ret.byedpi_installed,   ret.byedpi_installed   ? _('installed') : _('not found'))),
-				row(_('Zapret 2'),        statusBadge(ret.zapret_installed,   ret.zapret_installed   ? _('installed') : _('not found'))),
 				ret.binary ? row(_('Active binary'), E('code', {}, ret.binary)) : null,
 				ret.version ? row(_('Version'), E('span', { 'class': 'diag-pre', 'style': 'max-height:5em' }, ret.version)) : null,
 				row(_('Running'),         statusBadge(ret.running, ret.running ? _('yes') + (ret.pid ? ' (PID ' + ret.pid + ')' : '') : _('no'))),
-				ret.byedpi_installed ? row(_('ByeDPI running'), statusBadge(ret.byedpi_running, ret.byedpi_running ? _('yes') + (ret.byedpi_pid ? ' (PID ' + ret.byedpi_pid + ')' : '') : _('no'))) : null,
-				ret.zapret_installed ? row(_('Zapret 2 running'), statusBadge(ret.zapret_running, ret.zapret_running ? _('yes') + (ret.zapret_pid ? ' (PID ' + ret.zapret_pid + ')' : '') : _('no'))) : null,
 				row(_('Listening ports'), E('div', {}, portLines))
 			].filter(Boolean));
 		});
@@ -401,12 +395,6 @@ function buildNftSection(view) {
 				ret.uci_firewall ? E('div', {}, [
 					E('div', { 'class': 'diag-label' }, _('UCI firewall settings')),
 					pre(ret.uci_firewall)
-				]) : null,
-				ret.zapret_enabled ? row(_('Zapret (nfqws2)'), statusBadge(ret.zapret_running,
-					ret.zapret_running ? _('running') : _('enabled, but nfqws2 not running'))) : null,
-				(ret.zapret_enabled && ret.zapret_queue) ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, _('Zapret NFQUEUE counters (mark 110 → queue)')),
-					pre(ret.zapret_queue)
 				]) : null
 			].filter(Boolean));
 		});
