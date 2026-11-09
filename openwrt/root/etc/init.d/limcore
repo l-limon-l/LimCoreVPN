@@ -544,7 +544,12 @@ soft_reload() {
 
 	if cmp -s "$next/core.json" "$RUN_DIR/core.json"; then
 		rm -rf "$next"
-		log "Nothing changed, the core keeps running."
+		if [ -n "$LIMCORE_WAN_UP" ]; then
+			procd_send_signal "$CONF" "limcore" HUP
+			log "Config unchanged, the core restarted in place."
+		else
+			log "Nothing changed, the core keeps running."
+		fi
 		return 0
 	fi
 
@@ -554,6 +559,7 @@ soft_reload() {
 		log "New config rejected by the core, keeping the running one:"
 		log "$check_out"
 		rm -rf "$next"
+		[ -n "$LIMCORE_WAN_UP" ] && procd_send_signal "$CONF" "limcore" HUP
 		return 0
 	fi
 
@@ -583,15 +589,20 @@ reload_service() {
 	start
 }
 
-# The WAN came up: sockets of the core bound to the old link are dead, the rest of the setup
-# is not. Restarting the core alone in place is enough; it used to be a full reload.
+# The WAN came up: sockets of the core bound to the old link are dead, and the config may be
+# stale too: it carries the resolver the ISP handed out (default-dns; 8.8.8.8 when the core
+# started before the WAN, as on every boot), which a PPPoE reconnect can change. So the config
+# is rebuilt like a reload; the core restarts in place even when it came out the same, and only
+# a changed firewall/DNS setup means a full restart.
 wan_up() {
-	if core_running; then
-		log "WAN up, restarting the core in place."
-		procd_send_signal "$CONF" "limcore" HUP
-	else
+	if ! core_running; then
 		start
+		return
 	fi
+	log "WAN up, rebuilding the core config."
+	LIMCORE_WAN_UP=1 soft_reload && return 0
+	stop
+	start
 }
 
 service_triggers() {
