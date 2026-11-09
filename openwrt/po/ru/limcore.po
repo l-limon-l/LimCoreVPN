@@ -5230,3 +5230,177 @@ msgstr "Перейти на стабильный канал? LimCore сразу 
 
 msgid "Could not change the channel"
 msgstr "Не удалось сменить канал"
+
+msgid "%d GB"
+msgstr "%d ГБ"
+
+msgid "%d MB"
+msgstr "%d МБ"
+
+msgid "%d d %d h"
+msgstr "%d д %d ч"
+
+msgid "%d h %d min"
+msgstr "%d ч %d мин"
+
+msgid "%d min"
+msgstr "%d мин"
+
+msgid "%d online of %d"
+msgstr "%d в сети из %d"
+
+msgid "%d online · %d paused"
+msgstr "%d в сети · %d на паузе"
+
+msgid "%d servers"
+msgstr "Серверов: %d"
+
+msgid "%s GB"
+msgstr "%s ГБ"
+
+msgid "%s Mbit/s"
+msgstr "%s Мбит/с"
+
+msgid "%s kbit/s"
+msgstr "%s кбит/с"
+
+msgid "A new version installs by itself. The beta comes first and is tested less."
+msgstr "Новая версия ставится сама. Бета приходит раньше всех и проверена меньше."
+
+msgid "AI"
+msgstr "ИИ"
+
+msgid "Add a subscription"
+msgstr "Добавить подписку"
+
+msgid "Best node picked it"
+msgstr "Лучший узел выбрал сам"
+
+msgid "Beta"
+msgstr "Бета"
+
+msgid "Blocked sites through the VPN, the rest direct"
+msgstr "Заблокированное через VPN, остальное напрямую"
+
+msgid "Channel"
+msgstr "Канал"
+
+msgid "Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool."
+msgstr "Нажатие на сервер сразу переводит трафик на него, без перезапуска. «Лучший узел» возвращает выбор пулу."
+
+msgid "Connected"
+msgstr "Подключено"
+
+msgid "Core (lite)"
+msgstr "Ядро (лёгкое)"
+
+msgid "Core and logs"
+msgstr "Ядро и журналы"
+
+msgid "Everything through the VPN"
+msgstr "Всё через VPN"
+
+msgid "Group"
+msgstr "Группа"
+
+msgid "Held on this node by hand"
+msgstr "Закреплён вручную"
+
+msgid "Installing the other channel's version… the page reloads by itself."
+msgstr "Ставлю версию другого канала… страница перезагрузится сама."
+
+msgid "Iran direct, the rest through the VPN"
+msgstr "Иран напрямую, остальное через VPN"
+
+msgid "LimCore is starting or could not start: the Diagnostics page says why."
+msgstr "LimCore запускается или не смог запуститься: причину покажет «Диагностика»."
+
+msgid "Lists"
+msgstr "Списки"
+
+msgid "Mainland China direct, the rest through the VPN"
+msgstr "Материковый Китай напрямую, остальное через VPN"
+
+msgid "No core is installed: install it under System tools → Core and updates."
+msgstr "Ядро не установлено: поставьте его в «Система → Ядро и обновления»."
+
+msgid "Not set up yet: press the gear to pick its nodes"
+msgstr "Ещё не настроен: нажмите шестерёнку и выберите серверы"
+
+msgid "Picks the fastest of %d and leaves a node that stops answering"
+msgstr "Сам выбирает самый быстрый из %d и уходит с упавшего"
+
+msgid "Russia"
+msgstr "Россия"
+
+msgid "Servers"
+msgstr "Серверы"
+
+msgid "Summary"
+msgstr "Сводка"
+
+msgid "Switching the channel…"
+msgstr "Переключаю канал…"
+
+msgid "The provider's group picks the server"
+msgstr "Сервер выбирает группа провайдера"
+
+msgid "Traffic goes direct, without the VPN. Press the button to turn it on."
+msgstr "Трафик идёт напрямую, без VPN. Нажмите кнопку, чтобы включить."
+
+msgid "Traffic: %s"
+msgstr "Трафик: %s"
+
+msgid "Traffic: %s of %s"
+msgstr "Трафик: %s из %s"
+
+msgid "Turn the VPN off"
+msgstr "Выключить VPN"
+
+msgid "Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on."
+msgstr "Выключить VPN? Трафик пойдёт напрямую, без VPN, пока его снова не включат."
+
+msgid "Turn the VPN on"
+msgstr "Включить VPN"
+
+msgid "Upload"
+msgstr "Отдача"
+
+msgid "VPN is off"
+msgstr "VPN выключен"
+
+msgid "Your own core config"
+msgstr "Свой конфиг ядра"
+
+msgid "Your own rules"
+msgstr "Свои правила"
+
+msgid "beta"
+msgstr "бета"
+
+msgid "could not check"
+msgstr "не удалось проверить"
+
+msgid "latest"
+msgstr "последняя"
+
+msgid "no active node"
+msgstr "нет активного узла"
+
+msgid "none: everything goes direct"
+msgstr "нет: всё идёт напрямую"
+
+msgid "running for %s"
+msgstr "работает %s"
+
+msgid "until %s"
+msgstr "до %s"
+
+msgid "via"
+msgstr "через"
+
+msgid "Download speed"
+msgstr "Загрузка"
+
+msgid "Upload speed"
+msgstr "Отдача"

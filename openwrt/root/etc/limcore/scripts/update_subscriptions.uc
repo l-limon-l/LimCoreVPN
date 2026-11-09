@@ -74,7 +74,11 @@ if (routing_mode !== 'custom') {
  * the page then falls back to the URL fragment or the host name, as before. A second
  * request rather than switching the node fetch itself over to curl, which would change
  * how every subscription is downloaded for the sake of a label. */
-function fetch_title(url, hwid) {
+/* subscription-userinfo by group hash, "<upload> <download> <total> <expire>" (bytes, unix
+ * time; 0 = not sent), kept in subscription.subscription_info for the overview. */
+let infos = {};
+
+function fetch_title(url, hwid, group) {
 	if (!access('/usr/bin/curl'))
 		return null;
 
@@ -83,6 +87,14 @@ function fetch_title(url, hwid) {
 	const out = executeCommand(`/usr/bin/curl -s -D - -o /dev/null ${hwid_header}-H 'x-device-os: OpenWrt' ` +
 		`-H ${shellQuote('x-device-model: ' + model)} -A ${shellQuote(user_agent || 'Wget/1.21 (LimCore, like v2rayN)')} ` +
 		`--max-time 10 ${shellQuote(url)}`) || {};
+
+	/* subscription-userinfo: "upload=N; download=N; total=N; expire=UNIX", the traffic
+	 * used and the end date the overview shows over the subscription's servers. */
+	const ui = match(out.stdout || '', /\nsubscription-userinfo:[ \t]*([^\r\n]+)/i);
+	if (ui && group) {
+		const num = (k) => { const v = match(ui[1], regexp(k + '=([0-9]+)', 'i')); return v ? v[1] : '0'; };
+		infos[group] = join(' ', [ num('upload'), num('download'), num('total'), num('expire') ]);
+	}
 
 	const m = match(out.stdout || '', /\nprofile-title:[ \t]*([^\r\n]+)/i);
 	if (!m)
@@ -1397,7 +1409,29 @@ function add_json_servers(confs, groupHash) {
  * subscription.subscription_title for the overview page to group nodes under. */
 let titles = {};
 
+function save_infos() {
+	const live = map(subscription_urls, (u) => md5(replace(u, /#.*$/, '')));
+	let entries = {};
+	for (let e in (uci.get(uciconfig, ucisubscription, 'subscription_info') || [])) {
+		const m = match(e, /^([0-9a-f]{32}) (.+)$/);
+		if (m && index(live, m[1]) >= 0)
+			entries[m[1]] = m[2];
+	}
+	for (let h in keys(infos))
+		entries[h] = infos[h];
+	const list = map(filter(live, (h) => entries[h]), (h) => h + ' ' + entries[h]);
+	const current = uci.get(uciconfig, ucisubscription, 'subscription_info') || [];
+	if (join(',', list) === join(',', current))
+		return;
+	if (length(list))
+		uci.set(uciconfig, ucisubscription, 'subscription_info', list);
+	else
+		uci.delete(uciconfig, ucisubscription, 'subscription_info');
+	uci.commit(uciconfig);
+}
+
 function save_titles() {
+	save_infos();
 	const live = map(subscription_urls, (u) => md5(replace(u, /#.*$/, '')));
 	let entries = {};
 	for (let e in (uci.get(uciconfig, ucisubscription, 'subscription_title') || [])) {
@@ -1428,8 +1462,10 @@ function save_titles() {
  * left running rather than restarted for nothing. */
 function config_snapshot() {
 	const all = uci.get_all(uciconfig) || {};
-	if (all[ucisubscription])
+	if (all[ucisubscription]) {
 		delete all[ucisubscription].subscription_title;
+		delete all[ucisubscription].subscription_info;
+	}
 	/* Names are for the page too - the core knows a node by its section - except where a
 	 * group lists its members by name. So a group's members are resolved to sections the
 	 * way generate_client does it, and then the names are left out. A provider that
@@ -1477,7 +1513,7 @@ function fetch_all() {
 
 		node_cache[groupHash] = {};
 		const sub_hwid = hwid_for(groupHash);
-		titles[groupHash] = fetch_title(url, sub_hwid);
+		titles[groupHash] = fetch_title(url, sub_hwid, groupHash);
 
 		const confs = fetch_json_variant(url, sub_hwid);
 		const servers = confs ? add_json_servers(confs, groupHash) : 0;

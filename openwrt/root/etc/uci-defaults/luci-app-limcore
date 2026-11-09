@@ -106,6 +106,9 @@ if [ -f /etc/config/netpause ] && ! uci -q show limcore | grep -q '=device$'; th
 	[ "$idx" -gt 0 ] && uci commit limcore
 fi
 
+# The update card's cached check names the version that was installed before this one.
+rm -f /tmp/limcore-update-check.json
+
 /etc/init.d/limcore-netpause enable >/dev/null 2>&1
 /etc/init.d/limcore-netpause start  >/dev/null 2>&1
 

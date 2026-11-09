@@ -785,6 +785,41 @@ const methods = {
 		}
 	},
 
+	/* For the overview's status card: how long the core has run and the bytes it has moved,
+	 * from which the page works out the speed between two polls. The Clash API's
+	 * /connections carries the totals after the list of connections (keys sorted), so only
+	 * its tail is read. */
+	overview_stats: {
+		call: function() {
+			const core = get_active_core();
+			let pid = null, uptime = null, up = null, down = null, memory = null;
+			let fd = popen('pidof ' + shellquote(core?.proc_name || 'sing-box') + ' 2>/dev/null');
+			if (fd) { pid = split(trim(fd.read('all')), ' ')[0]; fd.close(); }
+			if (pid && match(pid, /^[0-9]+$/)) {
+				const stat = readfile(`/proc/${pid}/stat`);
+				const sys_up = +split(readfile('/proc/uptime') || '0', ' ')[0];
+				if (stat) {
+					/* Field 22, after the command in parentheses (which may hold spaces). */
+					const rest = split(substr(stat, rindex(stat, ')') + 2), ' ');
+					const started = +rest[19] / 100;
+					if (started > 0 && sys_up >= started)
+						uptime = int(sys_up - started);
+				}
+				fd = popen('wget -qO- --timeout=3 http://127.0.0.1:9090/connections 2>/dev/null | tail -c 200');
+				if (fd) {
+					const tail = fd.read('all') || '';
+					fd.close();
+					const d = match(tail, /"downloadTotal":([0-9]+)/), u = match(tail, /"uploadTotal":([0-9]+)/);
+					const m = match(tail, /"memory":([0-9]+)/);
+					if (d) down = +d[1];
+					if (u) up = +u[1];
+					if (m) memory = +m[1];
+				}
+			}
+			return { running: !!pid, uptime, up, down, memory };
+		}
+	},
+
 	clash_active_node: {
 		args: { tag: 'tag' },
 		call: function(req) {

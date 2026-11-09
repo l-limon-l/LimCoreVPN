@@ -16,9 +16,13 @@
 'require limcore';
 'require limcore.node-share as nodeShare';
 
-/* The landing page: whether everything is working, and the few things done often enough
- * to deserve a switch here instead of a trip into the settings. It writes nothing of its
- * own — every switch sets the same option its settings page does. */
+/* The landing page: first whether the VPN works, through which server and how fast; then
+ * the servers by subscription; then routing, devices and updates at a glance. It writes
+ * nothing of its own — every control sets the same option its settings page does.
+ *
+ * Colours come from the LuCI theme's own text colour (currentColor mixed into tints), so
+ * the page sits right on light and dark themes alike. The one fixed colour is the power
+ * button's green while the VPN is on, as in the LimCore apps. */
 
 const callServiceList = rpc.declare({
 	object: 'rc',
@@ -38,6 +42,18 @@ const callActiveNode = rpc.declare({
 	object: 'luci.limcore',
 	method: 'clash_active_node',
 	params: ['tag'],
+	expect: { '': {} }
+});
+
+const callOverviewStats = rpc.declare({
+	object: 'luci.limcore',
+	method: 'overview_stats',
+	expect: { '': {} }
+});
+
+const callDevices = rpc.declare({
+	object: 'luci.limcore',
+	method: 'devices',
 	expect: { '': {} }
 });
 
@@ -94,61 +110,223 @@ const callCheckAll = rpc.declare({
 	expect: { '': {} }
 });
 
+const callSetChannel = rpc.declare({
+	object: 'luci.limcore',
+	method: 'app_set_channel',
+	params: ['channel'],
+	expect: { '': {} }
+});
+
+const callAppUpdate = rpc.declare({
+	object: 'luci.limcore',
+	method: 'app_update',
+	expect: { '': {} }
+});
+
+const callAppUpdateStatus = rpc.declare({
+	object: 'luci.limcore',
+	method: 'app_update_status',
+	expect: { '': {} }
+});
+
 const css = '\
-.lc-ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1em; margin-bottom: 1em; }\
-.lc-ov-card { padding: .8em 1em; border: 1px solid rgba(128,128,128,.3); border-radius: 6px; }\
-.lc-ov-card h4 { margin: 0 0 .4em; font-size: .9em; font-weight: normal; opacity: .75; }\
-.lc-ov-big { font-size: 1.15em; font-weight: bold; }\
-.lc-ov-sub { font-size: .85em; opacity: .7; margin-top: .2em; }\
-.lc-ov-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .35em 0; border-top: 1px solid rgba(128,128,128,.2); }\
-.lc-ov-row:first-of-type { border-top: 0; }\
-.lc-ov-actions { display: flex; gap: .5em; flex-wrap: wrap; }\
-.lc-ov-nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .4em; }\
-.lc-ov-node { padding: .35em .6em; border: 1px solid rgba(128,128,128,.25); border-radius: 6px; cursor: pointer; font-size: .9em; min-width: 0; display: flex; flex-direction: column; justify-content: center; }\
-.lc-ov-node .top { display: flex; justify-content: space-between; align-items: center; gap: .6em; }\
-.lc-ov-node .s { font-size: .8em; white-space: nowrap; }\
+.lc-ov {\
+ --lc-tile: color-mix(in srgb, currentColor 5.5%, transparent);\
+ --lc-well: color-mix(in srgb, currentColor 3.5%, transparent);\
+ --lc-chip: color-mix(in srgb, currentColor 9%, transparent);\
+ --lc-sel: color-mix(in srgb, currentColor 12%, transparent);\
+ --lc-edge: color-mix(in srgb, currentColor 7%, transparent);\
+ --lc-line: color-mix(in srgb, currentColor 14%, transparent);\
+ --lc-selline: color-mix(in srgb, currentColor 50%, transparent);\
+ --lc-muted: color-mix(in srgb, currentColor 66%, transparent);\
+ --lc-good: color-mix(in srgb, currentColor 11%, transparent);\
+ --lc-mid: rgba(214, 140, 0, .22); --lc-bad: rgba(214, 60, 60, .22);\
+ --lc-on: #2e7d32; --lc-halo: rgba(46, 125, 50, .18);\
+ --lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;\
+ --lc-ease: cubic-bezier(0.16, 1, 0.3, 1);\
+ display: flex; flex-direction: column; gap: 28px; max-width: 1240px; margin: 4px 0 40px;\
+ font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }\
+.lc-ov * { box-sizing: border-box; }\
+.lc-ov button { font: inherit; color: inherit; min-height: 0; box-shadow: none; text-shadow: none; }\
+.lc-ov a { color: inherit; text-decoration: none; }\
+.lc-ov .muted { color: var(--lc-muted); }\
+.lc-ov .mono { font-family: var(--lc-mono); font-size: 11px; letter-spacing: 0; }\
+.lc-ov h2.lc-ov-h { margin: 0; padding: 0; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em; border: 0; background: none; }\
+.lc-ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 0 4px; }\
+.lc-ov-brand { display: flex; align-items: center; gap: 12px; }\
+.lc-ov-brand svg { width: 36px; height: 36px; }\
+.lc-ov-brand h1 { margin: 0; padding: 0; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; border: 0; background: none; }\
+.lc-ov-chip { padding: 4px 10px; border-radius: 999px; background: var(--lc-chip); color: var(--lc-muted); }\
+.lc-ov-hero { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: center; padding: 28px 32px; border-radius: 24px;\
+ background: var(--lc-tile); border: 1px solid var(--lc-edge); }\
+.lc-ov-power { width: 84px; height: 84px; flex-shrink: 0; border-radius: 999px; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;\
+ background: var(--lc-chip); cursor: pointer; transition: transform 120ms, background-color 240ms var(--lc-ease), box-shadow 360ms var(--lc-ease); }\
+.lc-ov-power:hover { background: var(--lc-sel); }\
+.lc-ov-power:active { transform: scale(.97); }\
+.lc-ov-power.on, .lc-ov-power.on:hover { background: var(--lc-on); color: #fff; box-shadow: 0 0 0 10px var(--lc-halo); }\
+.lc-ov-power[disabled] { opacity: .5; cursor: default; }\
+.lc-ov-state { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }\
+.lc-ov-title { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; }\
+.lc-ov-via { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; line-height: 20px; }\
+.lc-ov-via strong { font-weight: 600; }\
+.lc-ov-ping { display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
+.lc-ov-ping:empty { display: none; }\
+.lc-ov-ping.mid { background: var(--lc-mid); } .lc-ov-ping.bad { background: var(--lc-bad); }\
+.lc-ov-meters { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\
+.lc-ov-meter { padding: 16px 18px 14px; border-radius: 18px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
+.lc-ov-meter .v { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; margin-top: 4px; white-space: nowrap; }\
+.lc-ov-meter svg { display: block; width: 100%; height: 28px; margin-top: 10px; }\
+.lc-ov-cols { display: flex; flex-wrap: wrap; gap: 28px 24px; align-items: flex-start; }\
+.lc-ov-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }\
+.lc-ov-side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }\
+.lc-ov-block { display: flex; flex-direction: column; gap: 12px; }\
+.lc-ov-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 6px; min-height: 34px; }\
+.lc-ov-bar .lc-ov-h { margin-right: auto !important; }\
+.lc-ov-btn { height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--lc-line); background: transparent; cursor: pointer; font-weight: 500;\
+ transition: transform 120ms, background-color 120ms, border-color 120ms; }\
+.lc-ov-btn:hover { background: var(--lc-tile); border-color: var(--lc-selline); }\
+.lc-ov-btn:active { transform: scale(.97); }\
+.lc-ov-btn[disabled] { opacity: .45; cursor: default; }\
+.lc-ov-btn.fill { border-color: transparent; background: var(--lc-chip); }\
+.lc-ov-btn.fill:hover { background: var(--lc-sel); }\
+.lc-ov-btn.stop { border-color: var(--lc-bad); }\
+.lc-ov-card { border-radius: 24px; background: var(--lc-tile); border: 1px solid var(--lc-edge); padding: 16px; display: flex; flex-direction: column; gap: 14px; }\
+.lc-ov-tabs { display: flex; flex-wrap: wrap; gap: 8px; }\
+.lc-ov-tab { height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; background: var(--lc-chip); cursor: pointer;\
+ display: inline-flex; align-items: center; gap: 6px; transition: background-color 120ms, border-color 120ms; }\
+.lc-ov-tab:hover { background: var(--lc-sel); }\
+.lc-ov-tab.on { background: var(--lc-sel); border-color: var(--lc-selline); font-weight: 600; }\
+.lc-ov-tab.live::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: var(--lc-on); box-shadow: 0 0 0 3px var(--lc-halo); }\
+.lc-ov-tab.dragging { opacity: .4; }\
+.lc-ov-tab.drop { box-shadow: inset 3px 0 0 var(--lc-selline); }\
+.lc-ov-tab.drop-after { box-shadow: inset -3px 0 0 var(--lc-selline); }\
+.lc-ov-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--lc-well); }\
+.lc-ov-sub:empty { display: none; }\
+.lc-ov-quota { flex: 1 1 240px; min-width: 0; }\
+.lc-ov-quota .t { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--lc-muted); }\
+.lc-ov-quota .track { height: 6px; border-radius: 999px; background: var(--lc-line); margin-top: 8px; overflow: hidden; }\
+.lc-ov-quota .fillbar { height: 100%; border-radius: 999px; background: currentColor; opacity: .75; }\
+.lc-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }\
+.lc-ov-node { position: relative; min-height: 72px; padding: 12px 14px; border-radius: 16px; border: 1px solid transparent; background: var(--lc-well);\
+ display: flex; flex-direction: column; justify-content: center; gap: 8px; cursor: pointer; text-align: left; min-width: 0;\
+ transition: background-color 120ms, border-color 120ms, transform 120ms; }\
+.lc-ov-node:hover { background: var(--lc-sel); }\
+.lc-ov-node:active { transform: scale(.985); }\
+.lc-ov-node.active { background: var(--lc-sel); border-color: var(--lc-selline); }\
+.lc-ov-node.busy { opacity: .5; pointer-events: none; }\
+.lc-ov-node.auto { grid-column: span 2; }\
+.lc-ov-node .top { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 22px; }\
+.lc-ov-node .n { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\
+.lc-ov-node.auto .n { font-weight: 600; }\
+.lc-ov-node .low { display: flex; align-items: center; gap: 8px; min-width: 0; }\
+.lc-ov-node .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lc-muted); }\
+.lc-ov-node.auto .p { font-size: 12px; white-space: normal; }\
+.lc-ov-node .s { white-space: nowrap; color: var(--lc-muted); }\
 .lc-ov-node .s:empty { display: none; }\
-.lc-ov-checks { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }\
-.lc-ov-autorow { display: flex; align-items: stretch; gap: .5em; margin-bottom: .6em; }\
-.lc-ov-autorow .lc-ov-node { flex: 1; max-width: 380px; }\
-.lc-ov-node.auto { position: relative; padding-right: 2.8em; }.lc-ov-gear { position: absolute; right: .45em; top: 50%; transform: translateY(-50%); font-size: 1.6em; line-height: 1; padding: .1em .15em; margin: 0; border: 0; background: transparent; color: inherit; opacity: .55; cursor: pointer; min-height: 0; box-shadow: none; }.lc-ov-gear:hover { opacity: 1; }\
-.lc-ov-poolgrp { margin-bottom: .8em; }\
-.lc-ov-poolhead { margin-bottom: .3em; }\
+.lc-ov-tools { display: none; gap: 2px; margin: -2px -4px -2px 0; }\
+.lc-ov-node:hover .lc-ov-tools, .lc-ov-node:focus-within .lc-ov-tools { display: inline-flex; }\
+@media (hover: none) { .lc-ov-tools { display: inline-flex; } }\
+.lc-ov-mini { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer;\
+ display: inline-flex; align-items: center; justify-content: center; color: var(--lc-muted); transition: background-color 120ms; }\
+.lc-ov-mini:hover { background: var(--lc-chip); color: inherit; }\
+.lc-ov-hint { font-size: 12px; line-height: 1.5; color: var(--lc-muted); padding: 0 6px; }\
+.lc-ov-card .lc-ov-hint { padding: 2px 4px 0; }\
+.lc-ov-rows { border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge); overflow: hidden; }\
+.lc-ov-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 18px; transition: background-color 120ms; }\
+.lc-ov-row + .lc-ov-row { border-top: 1px solid var(--lc-line); }\
+a.lc-ov-row:hover { background: var(--lc-well); }\
+.lc-ov-row .k { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }\
+.lc-ov-row .k small { display: block; font-size: 12px; line-height: 16px; color: var(--lc-muted); margin-top: 2px; }\
+.lc-ov-row .val { font-size: 12px; color: var(--lc-muted); text-align: right; }\
+.lc-ov-row .val.warn { color: inherit; font-weight: 600; }\
+.lc-ov-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
+.lc-ov-seg button { height: 28px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; cursor: pointer; font-size: 12px; transition: background-color 120ms; }\
+.lc-ov-seg button.on { background: var(--lc-sel); font-weight: 600; }\
 .lc-ov-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2em .8em; }\
 .lc-ov-pick { display: flex; align-items: center; gap: .3em; cursor: pointer; }\
-.lc-ov-node:hover { border-color: rgba(128,128,128,.6); }\
-.lc-ov-node.active { border-color: #2e9e5b; box-shadow: inset 0 0 0 1px #2e9e5b; }\
-.lc-ov-node.busy { opacity: .5; pointer-events: none; }\
-.lc-ov-node .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\
-.lc-ov-node .d { white-space: nowrap; }\
-.lc-ov-mini { font: inherit; font-size: .85em; line-height: 1; padding: 0 .2em; margin: 0 0 0 .2em; border: 0; background: transparent; color: inherit; opacity: .45; cursor: pointer; min-height: 0; height: auto; box-shadow: none; }\
-.lc-ov-mini:hover { opacity: 1; }\
-.lc-ov-node .lc-ov-mini { display: none; }\
-.lc-ov-node:hover .lc-ov-mini { display: inline; }\
-@media (hover: none) { .lc-ov-node .lc-ov-mini { display: inline; } }\
-.lc-ov-node .top .d { margin-left: auto; }\
-.lc-ov-nodeshead { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: .6em; }\
-.lc-ov-tabs { display: flex; gap: .3em; flex-wrap: wrap; margin-bottom: .6em; }\
-.lc-ov-tabs { padding-bottom: .5em; border-bottom: 1px solid rgba(128,128,128,.25); }\
-.lc-ov-tab { font: inherit; font-size: .9em; font-weight: 600; padding: .3em .8em; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; background: rgba(128,128,128,.12); color: inherit; cursor: pointer; }\
-.lc-ov-tab:hover { background: rgba(128,128,128,.22); }\
-.lc-ov-tab.on { border-color: #2e9e5b; background: rgba(46,158,91,.18); box-shadow: inset 0 0 0 1px #2e9e5b; }\
-.lc-ov-tab.live::before { content: "●"; color: #2e9e5b; margin-right: .35em; }\
-.lc-ov-tab.dragging { opacity: .4; }\
-.lc-ov-tab.drop { box-shadow: inset 3px 0 0 #2e9e5b; }\
-.lc-ov-tab.drop-after { box-shadow: inset -3px 0 0 #2e9e5b; }';
+.lc-ov-poolgrp { margin-bottom: .8em; }\
+.lc-ov-poolhead { margin-bottom: .3em; }\
+@media (max-width: 600px) {\
+ .lc-ov { gap: 22px; }\
+ .lc-ov-hero { padding: 22px 20px; gap: 20px; border-radius: 22px; }\
+ .lc-ov-power { width: 72px; height: 72px; }\
+ .lc-ov-title { font-size: 22px; line-height: 28px; }\
+ .lc-ov-card { padding: 12px; border-radius: 20px; }\
+ .lc-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }\
+ .lc-ov-node { min-height: 66px; padding: 10px 12px; }\
+ .lc-ov-main > .lc-ov-bar .lc-ov-h { flex-basis: 100%; }\
+}\
+.lc-ov :focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }';
+
+/* Lucide icons (ISC), as the LimCore apps draw them. */
+const ICONS = {
+	power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+	chevron: '<path d="m9 18 6-6-6-6"/>',
+	pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+	share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+	timer: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+	gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+	gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'
+};
+
+function svgIcon(name, size) {
+	const wrap = E('span', { 'aria-hidden': 'true', 'style': 'display:inline-flex' });
+	wrap.innerHTML = '<svg width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">%s</svg>'
+		.format(size || 16, size || 16, ICONS[name]);
+	return wrap;
+}
+
+const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lc-ov-lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#363636"/><stop offset="1" stop-color="#171717"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lc-ov-lg)"/><path d="M16 6.5l7.5 3v6.2c0 4.6-3.2 8.2-7.5 9.8-4.3-1.6-7.5-5.2-7.5-9.8V9.5z" fill="#e6e6e6"/><path d="M12.3 16.1l2.6 2.6 5-5.2" fill="none" stroke="#171717" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const MODES = {
-	proxy_banned_ru: _('Russia (Proxy Banned)'),
-	bypass_cn: _('China (bypass mainland)'),
-	bypass_ir: _('Iran (bypass domestic)'),
+	proxy_banned_ru: _('Russia'),
+	bypass_cn: _('China'),
+	bypass_ir: _('Iran'),
 	global: _('Global'),
 	custom: _('Custom routing'),
 	custom_json: _('Custom JSON')
 };
 
+const MODE_HINTS = {
+	proxy_banned_ru: _('Blocked sites through the VPN, the rest direct'),
+	bypass_cn: _('Mainland China direct, the rest through the VPN'),
+	bypass_ir: _('Iran direct, the rest through the VPN'),
+	global: _('Everything through the VPN'),
+	custom: _('Your own rules'),
+	custom_json: _('Your own core config')
+};
+
+const SOURCES = {
+	refilter: 'Re:filter', itdog_russia_inside: 'itdog', youtube: 'YouTube', discord: 'Discord', telegram: 'Telegram',
+	ai: _('AI'), google_ai: 'Google AI', spotify: 'Spotify', github: 'GitHub', aws: 'AWS', meta: 'Meta', twitter: 'X'
+};
+
+const PROTOCOLS = {
+	vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria: 'Hysteria',
+	hysteria2: 'Hysteria2', tuic: 'TUIC', wireguard: 'WireGuard', amneziawg: 'AmneziaWG', socks: 'SOCKS',
+	http: 'HTTP', ssh: 'SSH', anytls: 'AnyTLS', shadowtls: 'ShadowTLS', naive: 'Naive', trusttunnel: 'TrustTunnel',
+	openvpn: 'OpenVPN', openconnect: 'OpenConnect', urltest: _('Group')
+};
+
+const TRANSPORTS = { ws: 'WS', grpc: 'gRPC', xhttp: 'XHTTP', httpupgrade: 'HTTPUpgrade', http: 'HTTP', quic: 'QUIC' };
+
 function nodeLabel(sid) {
 	return uci.get('limcore', sid, 'label') || sid;
+}
+
+/* "VLESS · Reality", "Trojan · TLS", "VLESS · XHTTP": what the server is, at a glance. */
+function protoLabel(sid) {
+	const n = uci.get('limcore', sid) ? uci.sections('limcore', 'node').find((x) => x['.name'] === sid) : null;
+	if (!n) return '';
+	const parts = [ PROTOCOLS[n.type] || (n.type || '').toUpperCase() ];
+	if (n.type === 'urltest') {
+		const members = L.toArray(n.urltest_nodes).length;
+		return members ? '%s · %d'.format(parts[0], members) : parts[0];
+	}
+	if (n.transport && TRANSPORTS[n.transport]) parts.push(TRANSPORTS[n.transport]);
+	if (n.tls_reality === '1') parts.push('Reality');
+	else if (n.tls === '1' && !n.transport) parts.push('TLS');
+	return parts.join(' · ');
 }
 
 /* The node behind a sing-box outbound tag, as the settings pages name it. */
@@ -157,27 +335,31 @@ function tagLabel(tag) {
 	return m ? nodeLabel(m[1]) : tag;
 }
 
-function card(title, body) {
-	return E('div', { 'class': 'lc-ov-card' }, [ E('h4', {}, title) ].concat(body));
+function fmtBytes(b) {
+	const gb = b / 1073741824;
+	if (gb >= 100) return _('%d GB').format(Math.round(gb));
+	if (gb >= 1) return _('%s GB').format(gb.toFixed(1));
+	return _('%d MB').format(Math.round(b / 1048576));
 }
 
-function pageLink(path, text) {
-	return E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/services/limcore/' + path) }, text);
+function fmtRate(bytesPerSec) {
+	const mbit = bytesPerSec * 8 / 1000000;
+	if (mbit >= 100) return _('%s Mbit/s').format(mbit.toFixed(0));
+	if (mbit >= 0.1) return _('%s Mbit/s').format(mbit.toFixed(1));
+	return _('%s kbit/s').format((bytesPerSec * 8 / 1000).toFixed(0));
 }
 
-/* One switch bound to a boolean in limcore.config. Applied at once, the way the log
- * level on the system page is: a switch that needed a separate Save would not be one. */
-let switchSeq = 0;
+function fmtUptime(s) {
+	const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+	if (d) return _('%d d %d h').format(d, h);
+	if (h) return _('%d h %d min').format(h, m);
+	return _('%d min').format(m);
+}
 
-/* The markup LuCI's own Flag produces, down to the two wrappers around it: themes draw a
- * switch only for `.cbi-value > .cbi-value-field > .cbi-checkbox`, and a bare checkbox
- * otherwise. The wrappers take no box of their own, so the row keeps its layout. */
-function switchWidget(checked) {
-	const id = 'lc-ov-sw-' + (++switchSeq);
-	const input = E('input', { 'type': 'checkbox', 'id': id, 'checked': checked ? '' : null });
-	return { input, el: E('div', { 'class': 'cbi-value', 'style': 'display:contents' },
-		E('div', { 'class': 'cbi-value-field', 'style': 'display:contents' },
-			E('div', { 'class': 'cbi-checkbox' }, [ input, E('label', { 'for': id }) ]))) };
+/* The band names limcore.delayBand gives, as the ping pill's class. */
+function pingClass(delay) {
+	const band = limcore.delayBand(delay);
+	return (band === 'dead' || band === 'bad') ? 'bad' : (band === 'fair') ? 'mid' : '';
 }
 
 return view.extend({
@@ -192,8 +374,7 @@ return view.extend({
 	render([, features, services]) {
 		/* rc list runs the init script to answer, and while LimCore is restarting - a switch
 		 * or a node was just changed - it times out and says nothing. Nothing is not "off":
-		 * reading it that way showed the core as stopped and its switch off while it was
-		 * starting up. An unknown state is shown as such and read again below. */
+		 * an unknown state is shown as such and read again below. */
 		const svc = services?.limcore || null;
 		let running = !!svc?.running;
 		const mode = uci.get('limcore', 'config', 'routing_mode') || 'proxy_banned_ru';
@@ -201,88 +382,117 @@ return view.extend({
 		/* The servers inside a provider's auto-select group are its business, not choices of
 		 * their own: they are reached through the group. */
 		const nodes = uci.sections('limcore', 'node').filter((n) => !n.member_of);
-
-		/* --- status cards ------------------------------------------------------------ */
-		const coreName = features.core_type === 'singbox' ? 'sing-box' : null;
-		const coreStr = coreName ? '%s %s'.format(coreName, features.version ? 'v' + features.version : '') : _('no core installed');
-
-		const coreStateEl = E('div', { 'class': 'lc-ov-big' }, '');
-		const paintCore = (st) => {
-			coreStateEl.textContent = !st ? '…' : st.running ? _('RUNNING') : _('NOT RUNNING');
-			coreStateEl.style.color = !st ? 'gray' : st.running ? 'green' : '#c00';
-		};
-		paintCore(svc);
-		const statusCard = card(_('Core'), [
-			coreStateEl,
-			E('div', { 'class': 'lc-ov-sub' }, coreStr)
-		]);
-
-		/* Asked of the core after the page is up: "…" until it answers, not "—", which reads
-		 * as "no node" on a router slow to reply. */
-		const activeEl = E('div', { 'class': 'lc-ov-big' }, '…');
-		const activeSub = E('div', { 'class': 'lc-ov-sub' }, '');
 		const mainNode = uci.get('limcore', 'config', 'main_node') || 'nil';
-		activeSub.textContent = (mainNode === 'urltest') ? _('URLTest') :
-			(mainNode === 'nil') ? _('Disable') :
-			_('Main node');
-		const activeCard = card(_('Active node'), [ activeEl, activeSub ]);
+		const channel = uci.get('limcore', 'config', 'update_channel') === 'dev' ? 'dev' : 'release';
 
-		const modeCard = card(_('Routing mode'), [
-			E('div', { 'class': 'lc-ov-big' }, MODES[mode] || mode),
-			/* Russia proxies nothing but its rules: with none on, every site goes Direct. The
-			 * count means nothing in the other modes. */
-			(mode === 'proxy_banned_ru' && !rules.length)
-				? E('div', { 'class': 'lc-ov-sub', 'style': 'color:#d9534f' }, [
-					_('No proxy rules: all traffic goes Direct.') + ' ',
-					E('a', { 'href': L.url('admin/services/limcore/routing') }, _('Add a rule'))
-				])
-				: /^(proxy_banned_ru|bypass_cn|bypass_ir)$/.test(mode)
-					? E('div', { 'class': 'lc-ov-sub' }, _('%d proxy rules on').format(rules.length)) : ''
+		/* --- header --------------------------------------------------------------------- */
+		const versionChip = E('span', { 'class': 'lc-ov-chip mono' }, channel === 'dev' ? _('beta') : '…');
+		const brand = E('div', { 'class': 'lc-ov-brand' });
+		brand.innerHTML = LOGO;
+		brand.appendChild(E('h1', {}, 'LimCore'));
+		const header = E('header', { 'class': 'lc-ov-head' }, [
+			brand,
+			versionChip
 		]);
 
-		let activeTag = null;
-		const refreshActive = () => {
-			if (!running) {
-				activeEl.textContent = '—';
-				activeEl.style.color = '';
-				return Promise.resolve();
-			}
-			return L.resolveDefault(callActiveNode('main-out'), {}).then((ret) => {
-				if (!ret || ret.error || !ret.node) {
-					activeEl.textContent = _('No active node');
-					activeEl.style.color = 'gray';
-					activeTag = null;
-				} else {
-					/* With a single node as the main one there is no group to ask: the answer
-					 * is main-out itself, and the node behind it is the one configured. */
-					activeTag = /^cfg-.+-out$/.test(ret.node) ? ret.node
-						: (/^(nil|urltest)$/.test(mainNode) ? ret.node : 'cfg-' + mainNode + '-out');
-					const band = limcore.delayBand(ret.delay);
-					/* A provider's group is named the way its app names it. The member it is
-					 * on carries the provider's internal tag ("proxy-3"), which means nothing
-					 * to anyone, so it is not shown. */
-					/* A bypass is no node: the core reports it as a direct outbound called
-					 * main-out, which is no name to show anyone. */
-					const name = groupMain ? nodeLabel(mainNode) : tagLabel(activeTag);
-					dom.content(activeEl, limcore.renderNodeLabel(name +
-						((band === 'dead') ? ' — ' + _('timeout') : (band !== 'none') ? ' — ' + ret.delay + ' ms' : '')));
-					activeEl.style.color = limcore.delayColor(ret.delay);
-				}
-				/* In the pool the pick is either held on a node or left to URLTest. */
-				const held = isPool && /^cfg-.+-out$/.test(ret.selected || '');
-				/* A provider's auto-select group as the main node reports the member it is
-				 * on, and members have no tile: the group's own tile is the one to light. */
-				for (const row of nodeRows)
-					row.tile.classList.toggle('active', groupMain ? row.sid === mainNode
-					                                              : activeTag === 'cfg-' + row.sid + '-out');
-				autoTile.tile.classList.toggle('active', isPool && !held);
-				markLive();
-			});
+		/* --- status ------------------------------------------------------------------- */
+		const powerBtn = E('button', { 'class': 'lc-ov-power', 'type': 'button' }, svgIcon('power', 34));
+		const titleEl = E('div', { 'class': 'lc-ov-title' }, '…');
+		const viaName = E('strong', {}, '');
+		const viaProto = E('span', { 'class': 'mono muted' }, '');
+		const viaPing = E('span', { 'class': 'lc-ov-ping mono' }, '');
+		const viaEl = E('div', { 'class': 'lc-ov-via', 'style': 'display:none' }, [ E('span', {}, _('via')), viaName, viaProto, viaPing ]);
+		const howEl = E('div', { 'class': 'muted', 'style': 'font-size:12px' }, '');
+		const offEl = E('div', { 'class': 'muted', 'style': 'font-size:14px;display:none' }, '');
+		let howText = '', uptimeText = '';
+		const paintHow = () => { howEl.textContent = [ howText, uptimeText ].filter((x) => x).join(' · '); };
+
+		const meter = (label) => {
+			const v = E('div', { 'class': 'v' }, '—');
+			const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+			line.setAttribute('fill', 'none');
+			line.setAttribute('stroke', 'currentColor');
+			line.setAttribute('stroke-width', '1.5');
+			line.setAttribute('stroke-linejoin', 'round');
+			line.setAttribute('opacity', '.6');
+			line.setAttribute('points', '0,22 120,22');
+			const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+			svg.setAttribute('viewBox', '0 0 120 24');
+			svg.setAttribute('preserveAspectRatio', 'none');
+			svg.setAttribute('aria-hidden', 'true');
+			svg.appendChild(line);
+			return { v, line, hist: [], el: E('div', { 'class': 'lc-ov-meter' }, [ E('div', { 'class': 'muted', 'style': 'font-size:12px' }, label), v, svg ]) };
+		};
+		const downM = meter(_('Download speed')), upM = meter(_('Upload speed'));
+		const drawMeter = (m, rate) => {
+			m.hist.push(rate);
+			if (m.hist.length > 30) m.hist.shift();
+			m.v.textContent = (rate == null) ? '—' : fmtRate(rate);
+			const max = Math.max(1, ...m.hist.map((x) => x || 0));
+			const n = m.hist.length;
+			m.line.setAttribute('points', m.hist.map((x, i) =>
+				'%s,%s'.format(n > 1 ? (i * 120 / (n - 1)).toFixed(1) : '120', (22 - (x || 0) / max * 20).toFixed(1))).join(' '));
 		};
 
-		/* --- nodes, in the order the subscriptions give them --------------------------
-		 * A grid of small tiles rather than a list: thirty nodes one per line pushed
-		 * everything else off the screen. Clicking a tile makes it the node in use. */
+		const paintPower = (st) => {
+			const on = !!(st && st.running);
+			powerBtn.classList.toggle('on', on);
+			powerBtn.setAttribute('aria-label', on ? _('Turn the VPN off') : _('Turn the VPN on'));
+			powerBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+			titleEl.textContent = !st ? '…' : on ? _('Connected')
+				: st.enabled ? _('Starting…') : _('VPN is off');
+			viaEl.style.display = on ? '' : 'none';
+			howEl.style.display = on ? '' : 'none';
+			offEl.style.display = (st && !on) ? '' : 'none';
+			offEl.textContent = (st && st.enabled) ? _('LimCore is starting or could not start: the Diagnostics page says why.')
+				: _('Traffic goes direct, without the VPN. Press the button to turn it on.');
+			if (!features.core_type) {
+				offEl.style.display = '';
+				offEl.textContent = _('No core is installed: install it under System tools → Core and updates.');
+			}
+		};
+		paintPower(svc);
+
+		powerBtn.addEventListener('click', () => {
+			const on = !powerBtn.classList.contains('on');
+			if (!on && !confirm(_('Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on.')))
+				return;
+			powerBtn.disabled = true;
+			titleEl.textContent = on ? _('Starting…') : _('Stopping…');
+			/* enable/disable as well as start/stop, and first: a switch left off should stay
+			 * off across a reboot, and stopping a running core outlasts rpcd's wait. */
+			const steps = on ? [ 'enable', 'start' ] : [ 'disable', 'stop' ];
+			return steps.reduce((p, a) => p.then(() => L.resolveDefault(callServiceInit('limcore', a), {})), Promise.resolve())
+				.then(() => window.setTimeout(() => location.reload(), 1500));
+		});
+
+		const hero = E('section', { 'class': 'lc-ov-hero', 'aria-label': _('Status') }, [
+			powerBtn,
+			E('div', { 'class': 'lc-ov-state' }, [ titleEl, viaEl, howEl, offEl ]),
+			E('div', { 'class': 'lc-ov-meters' }, [ downM.el, upM.el ])
+		]);
+
+		/* Speed from the core's byte counters, two polls apart. */
+		let lastStats = null;
+		const refreshStats = () => L.resolveDefault(callOverviewStats(), null).then((st) => {
+			if (!st || !st.running) {
+				lastStats = null;
+				uptimeText = '';
+				drawMeter(downM, null); drawMeter(upM, null);
+				return paintHow();
+			}
+			const now = Date.now();
+			if (lastStats && st.down != null && lastStats.down != null && now > lastStats.at) {
+				const dt = (now - lastStats.at) / 1000;
+				drawMeter(downM, Math.max(0, (st.down - lastStats.down) / dt));
+				drawMeter(upM, Math.max(0, (st.up - lastStats.up) / dt));
+			}
+			lastStats = { at: now, down: st.down, up: st.up };
+			uptimeText = (st.uptime != null) ? _('running for %s').format(fmtUptime(st.uptime)) : '';
+			paintHow();
+		});
+
+		/* --- nodes, in the order the subscriptions give them ------------------------------ */
 		const AUTO = 'main-urltest-out';
 		const isPool = (mainNode === 'urltest');
 		const groupMain = nodes.some((n) => n['.name'] === mainNode && n.type === 'urltest');
@@ -313,75 +523,67 @@ return view.extend({
 			return uci.save().then(() => ui.changes.apply(true));
 		};
 
-		const makeTile = (sid, label) => {
-			const delay = E('span', { 'class': 'd' }, '');
-			const speed = E('div', { 'class': 's' }, '');
-			const tile = E('div', { 'class': 'lc-ov-node', 'title': label }, [
-				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), delay ]),
-				speed
+		const mini = (iconName, title, onClick, href) => E(href ? 'a' : 'button', {
+			'class': 'lc-ov-mini', 'type': href ? null : 'button', 'href': href || null,
+			'title': title, 'aria-label': title,
+			'click': (ev) => { ev.stopPropagation(); return onClick ? onClick(ev) : null; }
+		}, svgIcon(iconName, 14));
+
+		const liveHashes = (uci.get('limcore', 'subscription', 'subscription_url') || [])
+			.map((url) => limcore.calcStringMD5(url.replace(/#.*$/, '')));
+
+		const makeTile = (sid, label, sub) => {
+			const delay = E('span', { 'class': 'lc-ov-ping mono' }, '');
+			const speed = E('span', { 'class': 's mono' }, '');
+			const proto = E('span', { 'class': 'p mono' }, sub);
+			const tools = E('span', { 'class': 'lc-ov-tools' });
+			const tile = E('div', {
+				'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'role': 'button', 'tabindex': '0', 'title': label
+			}, [
+				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), tools, delay ]),
+				E('div', { 'class': 'low' }, [ proto, speed ])
 			]);
-			const row = { sid, delay, speed, tile };
+			const row = { sid, delay, speed, proto, tile };
 			tile.addEventListener('click', () => choose(tile, sid));
+			tile.addEventListener('keydown', (ev) => {
+				if (ev.target === tile && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); choose(tile, sid); }
+			});
 			/* One node's delay or speed on its own, without choosing it: the click stops here. */
 			if (sid) {
-				const live = (uci.get('limcore', 'subscription', 'subscription_url') || [])
-					.map(url => limcore.calcStringMD5(url.replace(/#.*$/, '')));
-				if (!live.includes(uci.get('limcore', sid, 'grouphash')))
-					tile.querySelector('.top').appendChild(E('a', {
-						'class': 'lc-ov-mini', href: L.url('admin/services/limcore/node') + '?edit=' + encodeURIComponent(sid),
-						title: _('Edit node'), 'aria-label': _('Edit node'), click: ev => ev.stopPropagation()
-					}, '✎'));
-				tile.querySelector('.top').appendChild(E('button', {
-					'class': 'lc-ov-mini', title: _('Export node'), 'aria-label': _('Export node'),
-					click: ev => { ev.stopPropagation(); return nodeShare.show(sid); }
-				}, '↗'));
-				tile.querySelector('.top').appendChild(E('button', {
-					'class': 'lc-ov-mini',
-					'title': _('Check the delay of this node'),
-					'click': (ev) => { ev.stopPropagation(); return runDelay([ row ]); }
-				}, '⏱'));
-				tile.querySelector('.top').appendChild(E('button', {
-					'class': 'lc-ov-mini',
-					'title': _('Check the speed of this node'),
-					'click': (ev) => { ev.stopPropagation(); return runSpeed([ row ]); }
-				}, '⇅'));
+				if (!liveHashes.includes(uci.get('limcore', sid, 'grouphash')))
+					tools.appendChild(mini('pencil', _('Edit node'), null,
+						L.url('admin/services/limcore/node') + '?edit=' + encodeURIComponent(sid)));
+				tools.appendChild(mini('share', _('Export node'), () => nodeShare.show(sid)));
+				tools.appendChild(mini('timer', _('Check the delay of this node'), () => runDelay([ row ])));
+				tools.appendChild(mini('gauge', _('Check the speed of this node'), () => runSpeed([ row ])));
 			}
 			return row;
 		};
 
-		const nodeRows = nodes.map((n) => makeTile(n['.name'], (pool.includes(n['.name']) ? '★ ' : '') + nodeLabel(n['.name'])));
+		const nodeRows = nodes.map((n) => makeTile(n['.name'], nodeLabel(n['.name']), protoLabel(n['.name'])));
 
-		/* Best node sits above the subscription groups rather than in one of them: its
-		 * pool is picked from every subscription at once, and from own nodes too. Choosing
-		 * it hands the choice to the pool, or turns the pool on. */
-		const autoTile = makeTile(null, '★ ' + _('Best node'));
-		autoTile.tile.classList.add('auto');
-		autoTile.speed.textContent = pool.length ? _('Nodes in the pool: %d').format(pool.length) : _('not set up yet');
-		/* Its settings open from a gear on the tile itself; the click stops there, so it
-		 * does not also choose the pool. */
-		autoTile.tile.appendChild(E('button', {
-			'class': 'lc-ov-gear',
-			'title': _('Pick the nodes'),
-			'click': (ev) => { ev.stopPropagation(); editPool(); }
-		}, '⚙'));
+		/* Best node sits first, over every subscription: its pool is picked from all of
+		 * them and from own nodes too. Choosing it hands the choice to the pool, or turns
+		 * the pool on. Its settings open from the gear. */
+		const autoTile = makeTile(null, _('Best node'), pool.length
+			? _('Picks the fastest of %d and leaves a node that stops answering').format(pool.length)
+			: _('Not set up yet: press the gear to pick its nodes'));
+		autoTile.proto.classList.remove('mono');
+		autoTile.tile.querySelector('.lc-ov-tools').appendChild(mini('gear', _('Pick the nodes'), () => editPool()));
+		autoTile.tile.querySelector('.lc-ov-tools').style.display = 'inline-flex';
 
 		/* Which nodes the pool measures and picks from, grouped the way the tiles are. */
 		const editPool = () => {
 			const checks = {};
 			const body = groups.map((g) => {
-				/* Every server on the tab, groups included. A provider sends a server as a
-				 * group when it carries several transports of one host (TLS, Reality,
-				 * XHTTP), and leaving groups out dropped six of Sworkle's ten servers from
-				 * the list. sing-box takes a group inside the pool as it is. */
-				const pickable = g.rows;
-				const picks = pickable.map((r) => {
+				const picks = g.rows.map((r) => {
 					const cb = E('input', { 'type': 'checkbox', 'checked': pool.includes(r.sid) ? '' : null });
 					checks[r.sid] = cb;
 					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', limcore.renderNodeLabel(nodeLabel(r.sid)) ]);
 				});
 				const setAll = (on) => (ev) => {
 					ev.preventDefault();
-					for (const r of pickable) checks[r.sid].checked = on;
+					for (const r of g.rows) checks[r.sid].checked = on;
 				};
 				return E('div', { 'class': 'lc-ov-poolgrp' }, [
 					E('div', { 'class': 'lc-ov-poolhead' }, [
@@ -418,19 +620,25 @@ return view.extend({
 			]);
 		};
 
-		const paint = (row, delay) => {
-			if (delay == null) { row.delay.textContent = _('no answer'); row.delay.style.color = '#c00'; }
-			else { row.delay.textContent = '%d ms'.format(delay); row.delay.style.color = limcore.delayColor(delay); }
+		const paintPing = (el, delay) => {
+			el.classList.remove('mid', 'bad');
+			if (delay == null || limcore.delayBand(delay) === 'dead') { el.textContent = '—'; el.classList.add('bad'); el.title = _('no answer'); return; }
+			el.textContent = '%d ms'.format(delay);
+			el.title = '';
+			const cls = pingClass(delay);
+			if (cls) el.classList.add(cls);
 		};
+		const paint = (row, delay) => paintPing(row.delay, delay);
 
-		/* Down / up in Mbit/s under the name, with the same bands as the Nodes page used:
-		 * below 10 is why video buffers, however well the node pings. Grey until final. */
+		/* Down / up in Mbit/s under the name. Below 10 is why video buffers, however well
+		 * the node pings. Grey until final. */
 		const paintSpeed = (row, r) => {
 			const el = row.speed;
 			el.title = '';
+			el.style.color = '';
 			if (r.state === 'error') {
 				el.textContent = '↓ – ↑ –';
-				el.style.color = '#c00';
+				el.style.color = '#c33';
 				if (r.error) el.title = r.error;
 				return;
 			}
@@ -439,22 +647,20 @@ return view.extend({
 			const fmt = (v) => (v == null) ? '–' : (v >= 100 ? v.toFixed(0) : v.toFixed(1));
 			if (r.state !== 'done' && dl == null) {
 				el.textContent = _('testing…');
-				el.style.color = 'gray';
+				el.style.opacity = '.6';
 				return;
 			}
+			el.style.opacity = (r.state !== 'done') ? '.6' : '';
 			el.textContent = '↓ %s ↑ %s'.format(fmt(dl), fmt(up));
-			el.style.color = (r.state !== 'done') ? 'gray'
-				: (dl == null) ? '#c00' : (dl >= 50) ? '#2e9e5b' : (dl >= 10) ? '#c80' : '#c00';
 		};
 
-		/* Both checks measure the group on screen: picking a group is picking the set of
-		 * nodes, and the two buttons next to each other mean the same set. */
+		/* Both checks measure the group on screen. */
 		const shownRows = () => (groups[shown]?.rows || []);
 		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
 
-		const sweepMsg = E('span', { 'class': 'lc-ov-sub', 'style': 'margin-left:.6em' }, '');
+		const sweepMsg = E('span', { 'class': 'muted', 'style': 'font-size:12px' }, '');
 		const runDelay = (rows) => {
-			for (const r of rows) { r.delay.textContent = '…'; r.delay.style.color = ''; }
+			for (const r of rows) { r.delay.textContent = '…'; r.delay.classList.remove('mid', 'bad'); }
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Testing…');
 			return callNodesProbeStart(rows.map((r) => r.sid).join(' ')).then((res) => {
@@ -486,17 +692,16 @@ return view.extend({
 			}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); });
 		};
 		const sweepBtn = E('button', {
-			'class': 'btn cbi-button cbi-button-action',
+			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
 			'click': ui.createHandlerFn(this, () => runDelay(shownRows()))
 		}, [ _('Check delay') ]);
 
 		/* One node at a time on the router, since two transfers over one line measure each
-		 * other; each result is painted the moment it is in. A press while another run is
-		 * going queues these nodes behind it rather than joining it. */
+		 * other. A press while another run is going queues these nodes behind it. */
 		let speedStopped = false;
 		const stopBtn = E('button', {
-			'class': 'btn cbi-button cbi-button-negative',
+			'class': 'lc-ov-btn stop', 'type': 'button',
 			'style': 'display:none',
 			'click': () => {
 				speedStopped = true;
@@ -548,8 +753,7 @@ return view.extend({
 
 						if (!st || st.running !== true) {
 							showStop(false);
-							/* A node the run never finished - not reached, or cut off by
-							 * Stop mid-transfer - keeps no half figure that reads as live. */
+							/* A node the run never finished keeps no half figure that reads as live. */
 							const final = {};
 							for (const r of ours)
 								if (r.state === 'done' || r.state === 'error') final[r.section] = true;
@@ -569,7 +773,7 @@ return view.extend({
 
 						if (Date.now() > deadline) {
 							showStop(false);
-							sweepMsg.style.color = '#c00';
+							sweepMsg.style.color = '#c33';
 							sweepMsg.textContent = _('Test timed out.');
 							return;
 						}
@@ -578,26 +782,30 @@ return view.extend({
 				return step();
 			}).catch((e) => {
 				showStop(false);
-				sweepMsg.style.color = '#c00';
+				sweepMsg.style.color = '#c33';
 				sweepMsg.textContent = e.message || _('Test failed');
 			});
 		};
 
 		const speedBtn = E('button', {
-			'class': 'btn cbi-button cbi-button-action',
+			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
 			'click': ui.createHandlerFn(this, () => runSpeed(shownRows()))
 		}, [ _('Check speed') ]);
 
-		/* Nodes grouped by subscription, the way desktop clients group them, named after
-		 * the subscription's profile-title when the provider sends one (saved by the
-		 * subscription update) and after the URL fragment or host otherwise. Nodes that
-		 * belong to no subscription form a group of their own, first. */
-		const titles = {};
-		for (const e of (uci.get('limcore', 'subscription', 'subscription_title') || [])) {
-			const m = e.match(/^([0-9a-f]{32}) (.+)$/);
-			if (m) titles[m[1]] = m[2];
-		}
+		/* Nodes grouped by subscription, named after the provider's profile-title when it
+		 * sends one and after the URL fragment or host otherwise. Own nodes come first,
+		 * split by the folders the Nodes page sorts them into. */
+		const byHash = (option) => {
+			const out = {};
+			for (const e of (uci.get('limcore', 'subscription', option) || [])) {
+				const m = e.match(/^([0-9a-f]{32}) (.+)$/);
+				if (m) out[m[1]] = m[2];
+			}
+			return out;
+		};
+		const titles = byHash('subscription_title');
+		const infos = byHash('subscription_info');
 		const groups = (uci.get('limcore', 'subscription', 'subscription_url') || []).map((url) => {
 			const hash = limcore.calcStringMD5(url.replace(/#.*$/, ''));
 			let fallback = url;
@@ -605,10 +813,9 @@ return view.extend({
 				const u = new URL(url);
 				fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
 			} catch (e) {}
-			return { hash, title: titles[hash] || fallback };
+			return { hash, title: titles[hash] || fallback, info: infos[hash] || null };
 		});
 		const known = groups.map((g) => g.hash);
-		/* Own nodes come first, split by the folders the Nodes page sorts them into. */
 		const isOwn = (sid) => !known.includes(uci.get('limcore', sid, 'grouphash'));
 		const folderOf = (sid) => String(uci.get('limcore', sid, 'folder') || '').trim();
 		const folders = [...new Set(nodes.filter((n) => isOwn(n['.name']) && folderOf(n['.name']))
@@ -630,9 +837,9 @@ return view.extend({
 			groups.sort((a, b) => rank(a) - rank(b));
 		}
 
-		const gridEl = E('div', { 'class': 'lc-ov-nodes' });
-		const tabsEl = E('div', { 'class': 'lc-ov-tabs' });
-		const subUpdateEl = E('div', { 'class': 'lc-ov-subupd' });
+		const gridEl = E('div', { 'class': 'lc-ov-grid' });
+		const tabsEl = E('div', { 'class': 'lc-ov-tabs', 'role': 'tablist', 'aria-label': _('Subscriptions') });
+		const subEl = E('div', { 'class': 'lc-ov-sub' });
 		let shown = groups.findIndex((g) => g.rows.some((r) => r.sid === mainNode));
 		try {
 			const back = sessionStorage.getItem('limcore-ov-group');
@@ -642,10 +849,11 @@ return view.extend({
 		} catch (e) {}
 		if (shown < 0) shown = 0;
 
-		const updateSub = (g) => {
+		const updateSub = (g, btn) => {
 			if (!confirm(_('Update subscription %s? If the provider changed anything, the core restarts at the end and the connection drops for a moment.').format(g.title)))
 				return;
-			dom.content(subUpdateEl, E('em', { 'class': 'lc-ov-sub' }, _('Fetching nodes…')));
+			btn.disabled = true;
+			btn.textContent = _('Fetching nodes…');
 			return fs.exec_direct('/etc/limcore/scripts/update_subscriptions.uc', [ g.hash ])
 				.then((out) => {
 					if (!String(out).includes('LIMCORE_SUB_OK'))
@@ -654,19 +862,50 @@ return view.extend({
 					try { sessionStorage.setItem('limcore-ov-group', g.hash); } catch (e) {}
 					location.reload();
 				})
-				.catch((err) => dom.content(subUpdateEl, E('span', { 'style': 'color:#c00' },
-					_('An error occurred during updating subscriptions: %s').format(err?.message || err))));
+				.catch((err) => {
+					btn.disabled = false;
+					btn.textContent = _('Update');
+					ui.addNotification(null, E('p', _('An error occurred during updating subscriptions: %s').format(err?.message || err)), 'error');
+				});
+		};
+
+		/* Traffic used and left, and until when, as the provider reports them in the
+		 * subscription-userinfo header. */
+		const quotaEl = (info) => {
+			if (!info) return '';
+			const [ up, down, total, expire ] = info.split(' ').map((x) => +x || 0);
+			const used = up + down;
+			const left = [];
+			const usedText = total ? _('Traffic: %s of %s').format(fmtBytes(used), fmtBytes(total))
+				: _('Traffic: %s').format(fmtBytes(used));
+			let until = '';
+			if (expire) {
+				const d = new Date(expire * 1000);
+				until = _('until %s').format(d.toLocaleDateString(document.documentElement.lang || undefined,
+					{ day: 'numeric', month: 'long', year: (d.getFullYear() !== new Date().getFullYear()) ? 'numeric' : undefined }));
+			}
+			left.push(E('div', { 'class': 't' }, [ E('span', {}, usedText), E('span', {}, until) ]));
+			if (total)
+				left.push(E('div', { 'class': 'track' },
+					E('div', { 'class': 'fillbar', 'style': 'width:%d%%'.format(Math.min(100, Math.round(used * 100 / total))) })));
+			return E('div', { 'class': 'lc-ov-quota' }, left);
 		};
 
 		const showGroup = (i) => {
 			shown = i;
 			const g = groups[i];
-			dom.content(gridEl, (g ? g.rows : []).map((r) => r.tile));
-			Array.prototype.forEach.call(tabsEl.children, (b, j) => b.classList.toggle('on', j === i));
-			dom.content(subUpdateEl, (g && g.hash) ? E('button', {
-				'class': 'btn cbi-button',
-				'click': ui.createHandlerFn(this, () => updateSub(g))
-			}, _('Update subscription')) : '');
+			dom.content(gridEl, [ nodes.length ? autoTile.tile : '' ].concat((g ? g.rows : []).map((r) => r.tile)));
+			Array.prototype.forEach.call(tabsEl.children, (b, j) => {
+				b.classList.toggle('on', j === i);
+				b.setAttribute('aria-selected', j === i ? 'true' : 'false');
+			});
+			if (g && g.hash) {
+				const btn = E('button', { 'class': 'lc-ov-btn fill', 'type': 'button' }, _('Update'));
+				btn.addEventListener('click', () => updateSub(g, btn));
+				dom.content(subEl, [ quotaEl(g.info) || E('span', { 'class': 'muted', 'style': 'flex:1;font-size:12px' },
+					_('%d servers').format(g.rows.length)), btn ]);
+			} else
+				dom.content(subEl, '');
 		};
 
 		/* The group the traffic is on, seen without opening every tab. */
@@ -693,6 +932,8 @@ return view.extend({
 		};
 		const renderTabs = () => tabsEl.replaceChildren(...groups.map((g, i) => E('button', {
 			'class': 'lc-ov-tab',
+			'type': 'button',
+			'role': 'tab',
 			'draggable': 'true',
 			'title': _('Drag to change the order'),
 			'click': () => showGroup(i),
@@ -707,7 +948,6 @@ return view.extend({
 				ev.preventDefault();
 				ev.dataTransfer.dropEffect = 'move';
 				clearDrop();
-				/* The tab lands before the one under it when moved left, after it when moved right. */
 				if (i !== dragFrom) ev.currentTarget.classList.add(i > dragFrom ? 'drop-after' : 'drop');
 			},
 			'drop': (ev) => {
@@ -718,110 +958,209 @@ return view.extend({
 				moveGroup(from, i);
 			},
 			'dragend': () => { dragFrom = -1; clearDrop(); }
-		}, [ limcore.renderNodeLabel(g.title), ' (%d)'.format(g.rows.length) ])));
+		}, [ limcore.renderNodeLabel(g.title), E('span', { 'class': 'muted' }, ' · %d'.format(g.rows.length)) ])));
 
-		/* Shown whenever there is a subscription, so its name is on screen even when it is
-		 * the only one. */
 		const withTabs = groups.length > 1 || groups.some((g) => g.hash);
 		if (withTabs)
 			renderTabs();
 		showGroup(shown);
 
-		const nodesCard = card(_('Nodes'), [
-			E('div', { 'class': 'lc-ov-nodeshead' }, [
-				E('div', { 'class': 'lc-ov-checks' }, [ sweepBtn, speedBtn, stopBtn, sweepMsg ]),
-				subUpdateEl
+		/* Asked of the core after the page is up: the name, protocol and delay of the node
+		 * the traffic is on. */
+		let activeTag = null;
+		const refreshActive = () => {
+			if (!running) {
+				for (const row of nodeRows) row.tile.classList.remove('active');
+				autoTile.tile.classList.remove('active');
+				markLive();
+				return Promise.resolve();
+			}
+			return L.resolveDefault(callActiveNode('main-out'), {}).then((ret) => {
+				if (!ret || ret.error || !ret.node) {
+					dom.content(viaName, _('no active node'));
+					viaProto.textContent = '';
+					viaPing.textContent = '';
+					activeTag = null;
+				} else {
+					/* With a single node as the main one there is no group to ask: the answer
+					 * is main-out itself, and the node behind it is the one configured. */
+					activeTag = /^cfg-.+-out$/.test(ret.node) ? ret.node
+						: (/^(nil|urltest)$/.test(mainNode) ? ret.node : 'cfg-' + mainNode + '-out');
+					/* A provider's group is named the way its app names it; the member it is on
+					 * carries the provider's internal tag, which means nothing to anyone. */
+					const sid = groupMain ? mainNode : (activeTag.match(/^cfg-(.+)-out$/) || [])[1];
+					dom.content(viaName, limcore.renderNodeLabel(groupMain ? nodeLabel(mainNode) : tagLabel(activeTag)));
+					viaProto.textContent = sid ? protoLabel(sid) : '';
+					if (limcore.delayBand(ret.delay) === 'none') { viaPing.textContent = ''; viaPing.className = 'lc-ov-ping mono'; }
+					else paintPing(viaPing, ret.delay);
+				}
+				/* In the pool the pick is either held on a node or left to URLTest. */
+				const held = isPool && /^cfg-.+-out$/.test(ret?.selected || '');
+				howText = isPool ? (held ? _('Held on this node by hand') : _('Best node picked it'))
+					: groupMain ? _('The provider\'s group picks the server') : _('Main node');
+				paintHow();
+				for (const row of nodeRows)
+					row.tile.classList.toggle('active', groupMain ? row.sid === mainNode
+					                                              : activeTag === 'cfg-' + row.sid + '-out');
+				autoTile.tile.classList.toggle('active', isPool && !held);
+				markLive();
+			});
+		};
+
+		/* The last delays measured, so the tiles are not blank until someone presses Check. */
+		L.resolveDefault(callNodesProbeStatus(), null).then((st) => {
+			if (!st || st.running) return;
+			for (const r of (st.results || [])) {
+				const row = rowOf(r.section);
+				if (row) paint(row, r.delay);
+			}
+		});
+
+		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
+			E('div', { 'class': 'lc-ov-bar' }, [
+				E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
+				sweepMsg, sweepBtn, speedBtn, stopBtn
 			]),
-			nodes.length ? E('div', { 'class': 'lc-ov-autorow' }, [ autoTile.tile ]) : '',
-			withTabs ? tabsEl : '',
-			nodes.length ? gridEl : E('em', {}, _('No nodes configured.')),
-			E('div', { 'class': 'lc-ov-sub', 'style': 'margin-top:.6em' }, isPool
-				? _('Click a node to hold traffic on it; the change is immediate. Automatic hands the choice back to the pool.')
-				: _('Click a node to make it the main node. LimCore restarts to apply it.'))
+			E('div', { 'class': 'lc-ov-card' }, [
+				withTabs ? tabsEl : '',
+				subEl,
+				nodes.length ? gridEl : E('em', {}, [ _('No nodes configured.') + ' ', E('a', { 'href': L.url('admin/services/limcore/node'), 'style': 'text-decoration:underline' }, _('Add a subscription')) ]),
+				E('div', { 'class': 'lc-ov-hint' }, isPool
+					? _('Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool.')
+					: _('Click a node to make it the main node. LimCore restarts to apply it.'))
+			])
 		]);
 
-		/* --- switches ---------------------------------------------------------------- */
-		const { input: svcSwitch, el: svcSwitchEl } = switchWidget(!!(svc && (svc.running || svc.enabled)));
-		if (!svc)
-			svcSwitch.disabled = true;
-		/* Read again until there is an answer, and on after that, so a restart that was
-		 * still under way when the page loaded does not leave the page saying so. */
-		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
-			const st = res?.limcore;
-			if (!st)
-				return;
-			paintCore(st);
-			running = !!st.running;
-			if (svcSwitch.dataset.busy !== '1') {
-				svcSwitch.checked = !!(st.running || st.enabled);
-				svcSwitch.disabled = false;
-			}
+		/* --- routing, devices --------------------------------------------------------------- */
+		const rowLink = (path, k, v, sub) => E('a', { 'class': 'lc-ov-row', 'href': L.url('admin/services/limcore/' + path) }, [
+			E('span', { 'class': 'k' }, sub ? [ k, E('small', {}, sub) ] : k),
+			v,
+			E('span', { 'class': 'muted', 'style': 'display:inline-flex' }, svgIcon('chevron', 16))
+		]);
+		const listNames = rules.map((r) => SOURCES[r.source] || r.source);
+		const listsVal = (mode === 'proxy_banned_ru' && !rules.length)
+			? E('span', { 'class': 'val warn' }, _('none: everything goes direct'))
+			: E('span', { 'class': 'val' }, listNames.length ? listNames.slice(0, 3).join(', ') + (listNames.length > 3 ? ' +%d'.format(listNames.length - 3) : '') : '—');
+		const devicesVal = E('span', { 'class': 'val mono' }, '…');
+		L.resolveDefault(callDevices(), null).then((ret) => {
+			const list = ret?.devices || [];
+			const online = list.filter((d) => d.online).length;
+			const paused = list.filter((d) => d.paused).length;
+			devicesVal.textContent = list.length ? (paused
+				? _('%d online · %d paused').format(online, paused)
+				: _('%d online of %d').format(online, list.length)) : '—';
 		});
-		poll.add(refreshSvc, 5);
-		svcSwitch.addEventListener('change', function() {
-			const on = svcSwitch.checked;
-			if (!on && !confirm(_('Stop LimCore? Traffic will go directly, without the proxy, until it is switched back on.'))) {
-				svcSwitch.checked = true;
-				return;
-			}
-			svcSwitch.disabled = true;
-			svcSwitch.dataset.busy = '1';
-			/* enable/disable as well as start/stop: a switch left off should stay off
-			 * across a reboot, not come back on by itself. enable/disable go first: they
-			 * are instant, while stopping a running core (firewall, dnsmasq, the core's
-			 * exit) outlasts rpcd's wait, and the disable that used to follow the timed-out
-			 * stop never landed — the service stayed in autostart and the switch came back
-			 * on after the reload. */
-			const steps = on ? [ 'enable', 'start' ] : [ 'disable', 'stop' ];
-			return steps.reduce((p, a) => p.then(() => L.resolveDefault(callServiceInit('limcore', a), {})), Promise.resolve())
-				.then(() => window.setTimeout(() => location.reload(), 1500));
-		});
-
-		const switchesCard = card(_('Quick switches'), [
-			E('div', { 'class': 'lc-ov-row' }, [ E('span', {}, 'LimCore'), svcSwitchEl ])
+		const routingBlock = E('div', { 'class': 'lc-ov-block' }, [
+			E('div', { 'class': 'lc-ov-bar' }, E('h2', { 'class': 'lc-ov-h' }, _('Routing'))),
+			E('div', { 'class': 'lc-ov-rows' }, [
+				rowLink('routing', MODES[mode] || mode, '', MODE_HINTS[mode]),
+				/^(proxy_banned_ru|bypass_cn|bypass_ir)$/.test(mode) ? rowLink('routing', _('Lists'), listsVal) : '',
+				rowLink('devices/control', _('Devices'), devicesVal)
+			].filter((x) => x))
 		]);
 
-		/* --- updates ------------------------------------------------------------------ */
-		const updatesEl = E('div', {}, E('em', { 'class': 'lc-ov-sub' }, _('Collecting data...')));
-		const updatesCard = card(_('Updates'), [ updatesEl ]);
-		/* The check runs in the background on the router (rpcd would answer nothing else while
-		 * it waited on GitHub): asked again every 3 s while it says it is still running. */
+		/* --- updates and channel -------------------------------------------------------- */
+		const updRows = E('div', { 'class': 'lc-ov-rows' }, E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Collecting data...'))));
+		const chanMsg = E('div', { 'class': 'lc-ov-hint' }, _('A new version installs by itself. The beta comes first and is tested less.'));
+		const segBtn = (id, label) => E('button', {
+			'type': 'button', 'class': (channel === id) ? 'on' : '', 'aria-pressed': (channel === id) ? 'true' : 'false',
+			'click': () => switchChannel(id)
+		}, label);
+		const channelRow = E('div', { 'class': 'lc-ov-row' }, [
+			E('span', { 'class': 'k' }, _('Channel')),
+			E('span', { 'class': 'lc-ov-seg', 'role': 'group', 'aria-label': _('Update channel') }, [
+				segBtn('release', _('Stable')), segBtn('dev', _('Beta'))
+			])
+		]);
+		const switchChannel = (to) => {
+			if (to === channel) return;
+			const question = (to === 'dev')
+				? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
+				: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
+			if (!confirm(question)) return;
+			Array.prototype.forEach.call(channelRow.querySelectorAll('button'), (b) => b.disabled = true);
+			chanMsg.textContent = _('Switching the channel…');
+			return L.resolveDefault(callSetChannel(to), {}).then((res) => {
+				if (!res || !res.result) throw new Error((res && res.error) || _('Could not change the channel'));
+				return L.resolveDefault(callAppUpdate(), {});
+			}).then((res) => {
+				if (!res || res.result === false) throw new Error((res && res.error) || _('Failed to launch update process'));
+				chanMsg.textContent = _('Installing the other channel\'s version… the page reloads by itself.');
+				let polls = 0;
+				const timer = window.setInterval(() => L.resolveDefault(callAppUpdateStatus(), {}).then((st) => {
+					polls++;
+					if ((st && st.finished) || polls > 150) {
+						window.clearInterval(timer);
+						if (st && st.finished && st.exit_code !== 0)
+							chanMsg.textContent = _('Update failed (exit code %d) — see /tmp/limcore-update.log').format(st.exit_code);
+						else
+							location.reload();
+					}
+				}), 2000);
+			}).catch((e) => {
+				chanMsg.textContent = e.message;
+				Array.prototype.forEach.call(channelRow.querySelectorAll('button'), (b) => b.disabled = false);
+			});
+		};
+
 		const showUpdates = (ret, tries) => {
 			if (ret && (ret.pending || ret.refreshing) && tries < 30)
 				window.setTimeout(() => L.resolveDefault(callCheckAll(''), null)
 					.then((next) => showUpdates(next, tries + 1)), 3000);
 			if (ret && ret.pending && tries < 30)
 				return;
-			if (!ret || !ret.components) {
-				dom.content(updatesEl, E('em', { 'style': 'color:#c0392b' }, _('Could not check components')));
-				return;
-			}
-			dom.content(updatesEl, ret.components.map((c) => {
-				let text, colour;
-				if (c.latest === null) { text = _('could not reach GitHub'); colour = '#c0392b'; }
-				else if (c.update_available) { text = '%s → %s'.format(c.installed, c.latest); colour = '#d35400'; }
-				else { text = _('up to date'); colour = 'green'; }
-				return E('div', { 'class': 'lc-ov-row' }, [ E('span', {}, c.name), E('span', { 'style': 'color:' + colour }, text) ]);
-			}));
+			/* "1.14.3-extended-2.7.3-lite" is sing-box-extended 2.7.3: the part people compare. */
+			const short = (v) => v ? String(v).replace(/^.*-extended-/, '').replace(/-lite$/, '') : v;
+			const rows = (!ret || !ret.components)
+				? [ E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Could not check components'))) ]
+				: ret.components.map((c) => {
+					let text, warn = false;
+					if (c.latest === null) text = (short(c.installed) || '?') + ' · ' + _('could not check');
+					else if (c.update_available) { text = '%s → %s'.format(short(c.installed), short(c.latest)); warn = true; }
+					else text = short(c.installed || c.latest) + ' · ' + _('latest');
+					const name = (c.name === 'LimCore App') ? 'LimCore'
+						: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
+					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : '') }, text) ]);
+				});
+			const app = ret?.components?.find((c) => c.name === 'LimCore App');
+			if (app && app.installed)
+				versionChip.textContent = app.installed + (channel === 'dev' ? ' · ' + _('beta') : '');
+			dom.content(updRows, rows.concat([ channelRow ]));
 		};
 		L.resolveDefault(callCheckAll(''), null).then((ret) => showUpdates(ret, 0));
 
+		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
+			E('div', { 'class': 'lc-ov-bar' }, [
+				E('h2', { 'class': 'lc-ov-h' }, _('Updates')),
+				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/services/limcore/system/core') }, _('Core and logs'))
+			]),
+			updRows,
+			chanMsg
+		]);
+
+		/* --- polling ------------------------------------------------------------------------ */
+		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
+			const st = res?.limcore;
+			if (!st || powerBtn.disabled)
+				return;
+			const was = running;
+			running = !!st.running;
+			paintPower(st);
+			if (running && !was) refreshActive();
+		});
+		poll.add(refreshSvc, 5);
 		refreshActive();
 		poll.add(refreshActive, 10);
+		refreshStats();
+		poll.add(refreshStats, 3);
 
-		return E([
+		return E('div', { 'class': 'lc-ov' }, [
 			E('style', {}, css),
-			E('h2', {}, _('Overview')),
-			E('div', { 'class': 'lc-ov-sub', 'style': 'display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:1em' }, [
-				E('a', { href: 'https://limcore.org', target: '_blank', rel: 'noopener noreferrer' }, _('Project website')),
-				E('a', { href: 'https://t.me/LimCoreVPN', target: '_blank', rel: 'noopener noreferrer' }, 'Telegram')
-			]),
-			E('div', { 'class': 'lc-ov-grid' }, [ statusCard, activeCard, modeCard ]),
-			nodesCard,
-			E('div', { 'class': 'lc-ov-grid', 'style': 'margin-top:1em' }, [ switchesCard, updatesCard ]),
-			E('div', { 'class': 'lc-ov-actions' }, [
-				pageLink('system/diagnostics', _('Diagnostics')),
-				pageLink('system/core', _('Logs'))
+			header,
+			hero,
+			E('div', { 'class': 'lc-ov-cols' }, [
+				nodesBlock,
+				E('aside', { 'class': 'lc-ov-side', 'aria-label': _('Summary') }, [ routingBlock, updatesBlock ])
 			])
 		]);
 	},

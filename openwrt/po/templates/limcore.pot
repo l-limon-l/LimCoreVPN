@@ -3824,3 +3824,177 @@ msgstr ""
 
 msgid "Could not change the channel"
 msgstr ""
+
+msgid "%d GB"
+msgstr ""
+
+msgid "%d MB"
+msgstr ""
+
+msgid "%d d %d h"
+msgstr ""
+
+msgid "%d h %d min"
+msgstr ""
+
+msgid "%d min"
+msgstr ""
+
+msgid "%d online of %d"
+msgstr ""
+
+msgid "%d online · %d paused"
+msgstr ""
+
+msgid "%d servers"
+msgstr ""
+
+msgid "%s GB"
+msgstr ""
+
+msgid "%s Mbit/s"
+msgstr ""
+
+msgid "%s kbit/s"
+msgstr ""
+
+msgid "A new version installs by itself. The beta comes first and is tested less."
+msgstr ""
+
+msgid "AI"
+msgstr ""
+
+msgid "Add a subscription"
+msgstr ""
+
+msgid "Best node picked it"
+msgstr ""
+
+msgid "Beta"
+msgstr ""
+
+msgid "Blocked sites through the VPN, the rest direct"
+msgstr ""
+
+msgid "Channel"
+msgstr ""
+
+msgid "Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool."
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Core (lite)"
+msgstr ""
+
+msgid "Core and logs"
+msgstr ""
+
+msgid "Everything through the VPN"
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+msgid "Held on this node by hand"
+msgstr ""
+
+msgid "Installing the other channel's version… the page reloads by itself."
+msgstr ""
+
+msgid "Iran direct, the rest through the VPN"
+msgstr ""
+
+msgid "LimCore is starting or could not start: the Diagnostics page says why."
+msgstr ""
+
+msgid "Lists"
+msgstr ""
+
+msgid "Mainland China direct, the rest through the VPN"
+msgstr ""
+
+msgid "No core is installed: install it under System tools → Core and updates."
+msgstr ""
+
+msgid "Not set up yet: press the gear to pick its nodes"
+msgstr ""
+
+msgid "Picks the fastest of %d and leaves a node that stops answering"
+msgstr ""
+
+msgid "Russia"
+msgstr ""
+
+msgid "Servers"
+msgstr ""
+
+msgid "Summary"
+msgstr ""
+
+msgid "Switching the channel…"
+msgstr ""
+
+msgid "The provider's group picks the server"
+msgstr ""
+
+msgid "Traffic goes direct, without the VPN. Press the button to turn it on."
+msgstr ""
+
+msgid "Traffic: %s"
+msgstr ""
+
+msgid "Traffic: %s of %s"
+msgstr ""
+
+msgid "Turn the VPN off"
+msgstr ""
+
+msgid "Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on."
+msgstr ""
+
+msgid "Turn the VPN on"
+msgstr ""
+
+msgid "Upload"
+msgstr ""
+
+msgid "VPN is off"
+msgstr ""
+
+msgid "Your own core config"
+msgstr ""
+
+msgid "Your own rules"
+msgstr ""
+
+msgid "beta"
+msgstr ""
+
+msgid "could not check"
+msgstr ""
+
+msgid "latest"
+msgstr ""
+
+msgid "no active node"
+msgstr ""
+
+msgid "none: everything goes direct"
+msgstr ""
+
+msgid "running for %s"
+msgstr ""
+
+msgid "until %s"
+msgstr ""
+
+msgid "via"
+msgstr ""
+
+msgid "Download speed"
+msgstr ""
+
+msgid "Upload speed"
+msgstr ""
