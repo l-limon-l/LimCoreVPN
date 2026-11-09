@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.30",
+    "date": "2026-11-09",
+    "ru": "Исправлено: после переподключения интернета у провайдера (например, PPPoE) LimCore продолжал работать со старыми настройками соединения, в том числе с DNS-сервером провайдера, который тот выдавал до переподключения, или с запасным 8.8.8.8, если роутер загрузился раньше, чем поднялся интернет. Из-за этого серверы VPN могли перестать находиться до перезагрузки роутера. Теперь при каждом подключении интернета настройки собираются заново.",
+    "en": "Fixed: after the provider's connection came back up (a PPPoE reconnect, for example) LimCore kept the old connection settings, including the provider's DNS server from before the reconnect, or the fallback 8.8.8.8 when the router booted before the internet was up. VPN servers could then stop resolving until the router was rebooted. The settings are now rebuilt every time the internet connection comes up."
+  },
+  {
     "version": "2.3.29",
     "date": "2026-11-08",
     "ru": "Исправлено: выключатель LimCore на странице «Обзор» мог не выключать службу насовсем. VPN останавливался, но после обновления страницы выключатель снова стоял включённым, а после перезагрузки роутера или обновления LimCore VPN запускался сам. Теперь выключенный LimCore остаётся выключенным, пока вы сами его не включите.",
