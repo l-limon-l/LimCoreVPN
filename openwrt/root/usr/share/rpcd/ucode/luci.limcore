@@ -23,11 +23,24 @@ const UPDATE_CHECK_SCRIPT = '/usr/share/limcore/scripts/update_check.uc';
 
 /* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
  * only: GitHub holds just the bridge release for old routers, and an older update.json there
- * would look like an update (the check is "differs", not "newer"). */
-const WRT_SITE = 'https://limcore.org/updates/openwrt';
+ * would look like an update (the check is "differs", not "newer").
+ * Two channels: release (updates/openwrt) and dev (updates/openwrt-dev, the builds being
+ * tested). uci limcore.config.update_channel picks one; limcore-update and update_check.uc
+ * read the same option. */
+const WRT_SITES = {
+	release: 'https://limcore.org/updates/openwrt',
+	dev: 'https://limcore.org/updates/openwrt-dev'
+};
+
+function wrt_channel() {
+	const c = cursor();
+	c.load('limcore');
+	return (c.get('limcore', 'config', 'update_channel') === 'dev') ? 'dev' : 'release';
+}
 
 function wrt_fetch(path, dest, timeout_ms) {
-	return system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(WRT_SITE + '/' + path)} 2>/dev/null`, timeout_ms);
+	const site = WRT_SITES[wrt_channel()];
+	return system(`wget -qO ${shellquote(dest)} --timeout=12 ${shellquote(site + '/' + path)} 2>/dev/null`, timeout_ms);
 }
 
 /* The version in update.json, or null. Retried once: one missed request is not a verdict. */
@@ -1827,13 +1840,15 @@ ${workers}
 				}
 			}
 
+			const channel = wrt_channel();
 			const latest = wrt_latest_version();
 			if (latest === null)
-				return { installed, error: 'could not read update.json from GitHub — blocked, or unreachable' };
+				return { installed, channel, error: 'could not read update.json from limcore.org — blocked, or unreachable' };
 
 			return {
 				installed,
 				latest,
+				channel,
 				/* String inequality, not ordering: a plain comparison would mis-rank 2.0.9
 				 * against 2.0.24, and v2.0 deliberately sorts below the old date tags. */
 				update_available: (installed !== null) && (installed !== latest)
@@ -1897,6 +1912,27 @@ ${workers}
 				const why = filter(split(out || '', '\n'), (l) => length(trim(l)))[0];
 				return { result: false, error: why ? substr(trim(why), 0, 200) : 'could not send the logs' };
 			}
+		}
+	},
+
+	/* Release or dev. Only the option is written: the core does not care, so nothing is
+	 * restarted. The page starts the update itself right after, which installs whatever the
+	 * new channel holds (older too: the check is "differs", not "newer"). */
+	app_set_channel: {
+		args: { channel: 'channel' },
+		call: function(req) {
+			const channel = req.args?.channel;
+			if (!(channel in [ 'release', 'dev' ]))
+				return { result: false, error: 'channel must be release or dev' };
+			const c = cursor();
+			c.load('limcore');
+			if (channel === 'dev')
+				c.set('limcore', 'config', 'update_channel', 'dev');
+			else
+				c.delete('limcore', 'config', 'update_channel');
+			c.commit('limcore');
+			system(`rm -f ${UPDATE_CHECK_CACHE}`);
+			return { result: true, channel };
 		}
 	},
 

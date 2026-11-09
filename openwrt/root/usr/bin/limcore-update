@@ -32,7 +32,12 @@ fi
 GH_MIRROR="${GH_MIRROR:-$(uci -q get limcore.config.github_mirror)}"
 export GH_MIRROR
 
+# Channel: release (updates/openwrt) or dev (updates/openwrt-dev, the builds being tested).
+# Set in LuCI («Система → Ядро и обновления») or with uci limcore.config.update_channel.
+CHANNEL=release
+[ "$(uci -q get limcore.config.update_channel)" = dev ] && CHANNEL=dev
 SITE_BASE="https://limcore.org/updates/openwrt"
+[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.org/updates/openwrt-dev"
 TMP="/tmp/limcore-install.sh"
 
 # A release file, from the site only: GitHub holds just the bridge release for old routers, and
@@ -100,7 +105,7 @@ if ! head -1 "$TMP" | grep -q '^#!/bin/sh'; then
 fi
 
 echo -e "${C}Запускаю обновление LimCore...${N}"
-sh "$TMP" --auto
+sh "$TMP" --auto --channel="$CHANNEL"
 RC=$?
 rm -f "$TMP"
 

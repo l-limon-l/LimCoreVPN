@@ -278,6 +278,13 @@ function buildLimCoreAppCard() {
 		expect: { '': {} }
 	});
 
+	const callSetChannel = rpc.declare({
+		object: 'luci.limcore',
+		method: 'app_set_channel',
+		params: ['channel'],
+		expect: { '': {} }
+	});
+
 	const callCheckAll = rpc.declare({
 		object: 'luci.limcore',
 		method: 'check_all_updates',
@@ -322,11 +329,40 @@ function buildLimCoreAppCard() {
 		}));
 	};
 
+	/* Release: what everyone gets. Dev: the builds being tested before they go to release.
+	   Switching installs the other channel's version at once, older included. */
+	const channelSel = E('select', { class: 'cbi-input-select', style: 'width:auto' }, [
+		E('option', { value: 'release' }, _('Stable')),
+		E('option', { value: 'dev' }, _('Beta (dev)'))
+	]);
+	channelSel.value = uci.get('limcore', 'config', 'update_channel') === 'dev' ? 'dev' : 'release';
+	channelSel.addEventListener('change', async function() {
+		const to = channelSel.value;
+		const question = (to === 'dev')
+			? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
+			: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
+		if (!confirm(question)) {
+			channelSel.value = (to === 'dev') ? 'release' : 'dev';
+			return;
+		}
+		channelSel.disabled = true;
+		const res = await L.resolveDefault(callSetChannel(to), {});
+		channelSel.disabled = false;
+		if (!res || !res.result) {
+			channelSel.value = (to === 'dev') ? 'release' : 'dev';
+			setMsg((res && res.error) || _('Could not change the channel'), 'red');
+			return;
+		}
+		updateBtn.click();
+	});
+
 	/* Says outright whether anything needs doing. The old wording — "Latest: v<tag>" in
 	   orange — left you comparing two version strings by eye to work out which was which. */
 	const versionEl = E('span', { style: 'margin-left:8px; font-size:0.9em; color:gray' }, '');
 
 	const showVersions = (ret) => {
+		if (ret && ret.channel)
+			channelSel.value = ret.channel;
 		if (!ret || ret.error) {
 			versionEl.style.color = '#c0392b';
 			versionEl.textContent = (ret && ret.error) ? ret.error : _('Check failed');
@@ -431,6 +467,10 @@ function buildLimCoreAppCard() {
 			checkBtn,
 			updateBtn,
 			msgEl
+		]),
+		E('div', { style: 'display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:6px' }, [
+			E('span', {}, _('Update channel')),
+			channelSel
 		]),
 		allEl,
 		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },

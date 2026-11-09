@@ -3806,3 +3806,21 @@ msgstr ""
 
 msgid "Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org."
 msgstr ""
+
+msgid "Update channel"
+msgstr ""
+
+msgid "Stable"
+msgstr ""
+
+msgid "Beta (dev)"
+msgstr ""
+
+msgid "Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break."
+msgstr ""
+
+msgid "Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have."
+msgstr ""
+
+msgid "Could not change the channel"
+msgstr ""

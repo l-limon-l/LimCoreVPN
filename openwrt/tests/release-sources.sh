@@ -18,11 +18,11 @@ exit 1
 SH
 chmod +x "$scratch/wget"
 
-check() { # check <script> <function> <hosts up> <expected urls…>
+check() { # check <script> <function> <hosts up> <expected urls…>   (CHANNEL from the environment)
 	script=$1 fn=$2 up=$3; shift 3
-	awk -v fn="$fn" '/^SITE_BASE=/ { print } $0 ~ "^" fn "\\(\\) \\{" { copying=1 } copying { print } copying && /^}$/ { exit }' "$script" > "$scratch/fn.sh"
+	awk -v fn="$fn" '/^SITE_BASE=/ || /^\[ "\$CHANNEL" = dev \] && SITE_BASE=/ { print } $0 ~ "^" fn "\\(\\) \\{" { copying=1 } copying { print } copying && /^}$/ { exit }' "$script" > "$scratch/fn.sh"
 	: > "$scratch/trace"
-	PATH="$scratch:$PATH" TRACE="$scratch/trace" UP="$up" GH_MIRROR=https://mirror.example \
+	PATH="$scratch:$PATH" CHANNEL="${CHANNEL:-release}" TRACE="$scratch/trace" UP="$up" GH_MIRROR=https://mirror.example \
 		sh -c ". '$scratch/fn.sh'; $fn update.json '$scratch/out'" || true
 	printf '%s\n' "$@" > "$scratch/expected"
 	if ! cmp -s "$scratch/trace" "$scratch/expected"; then
@@ -35,5 +35,8 @@ check "$base/install.sh" repo_dl limcore.org "$site"
 check "$base/install.sh" repo_dl "raw.githubusercontent.com mirror.example" "$site" "$site"
 check "$base/root/usr/bin/limcore-update" repo_fetch limcore.org "$site"
 check "$base/root/usr/bin/limcore-update" repo_fetch "raw.githubusercontent.com mirror.example" "$site"
+dev=https://limcore.org/updates/openwrt-dev/update.json
+CHANNEL=dev check "$base/install.sh" repo_dl limcore.org "$dev"
+CHANNEL=dev check "$base/root/usr/bin/limcore-update" repo_fetch limcore.org "$dev"
 printf '%s
-' 'PASS: release files come from limcore.org only, never GitHub or the mirror'
+' 'PASS: release files come from limcore.org only (updates/openwrt, or updates/openwrt-dev on the dev channel), never GitHub or the mirror'

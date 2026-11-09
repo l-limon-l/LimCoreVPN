@@ -21,15 +21,29 @@
 # Внимание: `sh <(wget -O- ...)` на OpenWrt НЕ работает — в busybox ash нет
 # process substitution; используйте форму с пайпом выше.
 
+# Канал обновлений: release (updates/openwrt) или dev (updates/openwrt-dev — сборки на проверке).
+# Копия этого файла в updates/openwrt-dev публикуется с DEFAULT_CHANNEL=dev, так что ручной запуск
+# установщика из папки канала переводит роутер на этот канал. --channel=release|dev задаёт явно;
+# обновление (--auto) без него остаётся на канале, записанном в uci.
+DEFAULT_CHANNEL=release
+
 AUTO=0
+CHANNEL=""
 for arg in "$@"; do
 	case "$arg" in
 		--auto|-y|--update|-u) AUTO=1 ;;
 		--core=*) CORE="${arg#--core=}" ;;
+		--channel=*) CHANNEL="${arg#--channel=}" ;;
 	esac
 done
 if [ -n "$AUTO_UPDATE" ] || [ -n "$NONINTERACTIVE" ]; then AUTO=1; fi
 case "$CORE" in full|lite|none|"") ;; *) CORE="" ;; esac
+if [ -z "$CHANNEL" ]; then
+	if [ "$AUTO" = 1 ] && [ "$(uci -q get limcore.config.update_channel)" = dev ]; then CHANNEL=dev
+	elif [ "$AUTO" = 1 ]; then CHANNEL=release
+	else CHANNEL=$DEFAULT_CHANNEL; fi
+fi
+case "$CHANNEL" in dev) ;; *) CHANNEL=release ;; esac
 
 # --- Вывод. Цвета и спиннер — только в терминале: в журнале обновления из LuCI
 #     (limcore-update) управляющие коды выглядели мусором.
@@ -104,6 +118,7 @@ mb()    { echo $(( ($1 + 1023) / 1024 )); }
 # --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/,
 #     только с сайта (на GitHub новых версий нет); при сбое — ещё одна попытка. repo_dl <путь> <файл>
 SITE_BASE="https://limcore.org/updates/openwrt"
+[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.org/updates/openwrt-dev"
 repo_dl() {
 	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	sleep 3
@@ -199,7 +214,12 @@ for asset in /www/luci-static/resources/limcore.js /www/luci-static/resources/li
 		chmod 0644 "$asset" || die "Не удалось восстановить права limcore.js."
 	fi
 done
-ok "LimCore $APPVER установлен"
+# Канал запоминается: дальше обновления идут из той же папки.
+if [ "$CHANNEL" = dev ]; then uci -q set limcore.config.update_channel=dev
+else uci -q delete limcore.config.update_channel; fi
+uci -q commit limcore
+if [ "$CHANNEL" = dev ]; then ok "LimCore $APPVER установлен ${Y}(бета-канал)${N}"
+else ok "LimCore $APPVER установлен"; fi
 
 # Русский язык интерфейса (по умолчанию — да)
 ask "Перевести интерфейс роутера на русский? [Д/н]"

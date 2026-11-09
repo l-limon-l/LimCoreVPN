@@ -16,10 +16,15 @@
 'use strict';
 
 import { access, lstat, popen, readfile, rename, unlink, writefile } from 'fs';
+import { cursor } from 'uci';
 
 const CACHE = '/tmp/limcore-update-check.json';
 const RUNNING = '/tmp/limcore-update-check.running';
-const WRT_SITE = 'https://limcore.org/updates/openwrt';
+/* The channel the router follows (uci limcore.config.update_channel): release or dev. */
+const uci = cursor();
+uci.load('limcore');
+const WRT_SITE = (uci.get('limcore', 'config', 'update_channel') === 'dev')
+	? 'https://limcore.org/updates/openwrt-dev' : 'https://limcore.org/updates/openwrt';
 const CORE_VERSION_CACHE = '/tmp/limcore-core-version.json';
 
 function shellquote(s) {
