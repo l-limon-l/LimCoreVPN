@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.4.0",
+    "date": "2026-11-09",
+    "ru": "ByeDPI и Zapret убраны: LimCore на роутере теперь только VPN. Пропали страница «Обход DPI», плитки ByeDPI и Zapret на «Обзоре» и их шаги в установщике.\nЕсли основным узлом был ByeDPI или Zapret, LimCore сам переключится на «Лучший узел» (если он настроен) или на первый узел из списка. Списки сайтов, которые шли через ByeDPI или Zapret, теперь идут через основной узел, а собственные правила маршрутизации с ними — напрямую.\nПакеты byedpi и zapret2 остаются на роутере, но LimCore их больше не запускает. Если они не нужны, удалите их в «Система → Программное обеспечение».",
+    "en": "ByeDPI and Zapret are removed: LimCore on the router is now a VPN app only. The \"DPI bypass\" page, the ByeDPI and Zapret tiles on the Overview and their installer steps are gone.\nIf ByeDPI or Zapret was the main node, LimCore switches by itself to \"Best node\" (when it is set up) or to the first node in the list. Site lists that went through ByeDPI or Zapret now go through the main node, and custom routing rules that used them go direct.\nThe byedpi and zapret2 packages stay on the router, but LimCore no longer starts them. If you don't need them, remove them in \"System → Software\"."
+  },
+  {
     "version": "2.3.31",
     "date": "2026-11-09",
     "ru": "Исправлено: на роутерах с 256 МБ памяти (например, Xiaomi AX3000T) ядро VPN могло занимать всё больше памяти, особенно с включённым списком Re-filter и после нескольких сохранений настроек, пока система не завершала его принудительно. Соединения через VPN на несколько секунд обрывались, стримы и звонки падали. Теперь ядро держится в пределах, рассчитанных по объёму памяти роутера, и вовремя освобождает лишнее.",
