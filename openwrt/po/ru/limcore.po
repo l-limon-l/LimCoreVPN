@@ -5404,3 +5404,15 @@ msgstr "Загрузка"
 
 msgid "Upload speed"
 msgstr "Отдача"
+
+msgid "Build"
+msgstr "Сборка"
+
+msgid "LimCore"
+msgstr "LimCore"
+
+msgid "Router"
+msgstr "Роутер"
+
+msgid "Service"
+msgstr "Служба"

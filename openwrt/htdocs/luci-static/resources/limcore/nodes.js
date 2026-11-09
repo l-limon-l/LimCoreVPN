@@ -1004,7 +1004,7 @@ function paintDelay(section_id, delay) {
 
 	if (delay == null) {
 		el.textContent = _('no answer');
-		el.style.color = '#c00';
+		el.style.color = limcore.delayColor(65535);
 		return;
 	}
 
@@ -1031,7 +1031,7 @@ function paintSpeed(section_id, row) {
 
 	if (row.state === 'error') {
 		el.textContent = '–';
-		el.style.color = '#c00';
+		el.style.color = limcore.delayColor(65535);
 		if (row.error)
 			el.title = row.error;
 		return;
@@ -1060,7 +1060,7 @@ function paintSpeed(section_id, row) {
 	}
 	/* Same shape of banding as the delay column, on the figure that decides whether media
 	 * loads: below 10 Mbit/s a node is why video buffers, however well it pings. */
-	el.style.color = (dl == null) ? '#c00' : (dl >= 50) ? '#0a0' : (dl >= 10) ? '#c80' : '#c00';
+	el.style.color = (dl == null) ? limcore.delayColor(65535) : (dl >= 50) ? 'currentColor' : (dl >= 10) ? limcore.delayColor(200) : limcore.delayColor(65535);
 }
 
 /* One sweep drives every rendered tab. Returns a promise so the button can stay disabled

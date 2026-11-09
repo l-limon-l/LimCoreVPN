@@ -14,18 +14,19 @@
 'require view';
 
 const css = '\
-.diag-section { margin-bottom: 1.5em; }\
-.diag-row { display:flex; align-items:baseline; margin:.35em 0; gap:.6em; }\
-.diag-label { min-width:11em; color:#888; font-size:.9em; flex-shrink:0; }\
-.diag-ok   { color: #2a2; font-weight: bold; }\
-.diag-fail { color: #c33; font-weight: bold; }\
-.diag-warn { color: #c80; font-weight: bold; }\
-.diag-gray { color: #888; }\
-.diag-pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; background: #18181b; color: #e4e4e7; border: 1px solid #27272a; padding: .6em .9em; white-space: pre-wrap; word-break: break-all; border-radius: 6px; margin: .4em 0 0; max-height: 16em; overflow-y: auto; }\
-.diag-input { padding:.25em .4em; border:1px solid #333; border-radius:3px; font-size:.9em; width:14em; background:#18181b; color:#e4e4e7; }\
+.diag-section { margin: 0 0 18px !important; padding: 18px 20px !important; border-radius: 22px !important; background: var(--lc-tile) !important; border: 1px solid var(--lc-edge) !important; }\
+.diag-section > h3 { margin: 0 0 12px !important; padding: 0 !important; font-size: 15px !important; font-weight: 600; border: 0 !important; background: none !important; }\
+.diag-row { display:flex; flex-wrap:wrap; align-items:center; margin:.45em 0; gap:.4em .8em; }\
+.diag-label { min-width:11em; color:var(--lc-muted); font-size:12.5px; flex-shrink:0; }\
+.diag-ok   { color: var(--lc-ok); font-weight: 600; }\
+.diag-fail { color: var(--lc-err); font-weight: 600; }\
+.diag-warn { color: var(--lc-warn); font-weight: 600; }\
+.diag-gray { color: var(--lc-muted); }\
+.diag-pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; background: var(--lc-well); color: inherit; border: 1px solid var(--lc-edge); padding: .7em 1em; white-space: pre-wrap; word-break: break-all; border-radius: 14px; margin: .4em 0 0; max-height: 16em; overflow-y: auto; }\
+.diag-input { padding:.35em .6em; border:1px solid var(--lc-field); border-radius:10px; font-size:13px; width:14em; background:var(--lc-well); color:inherit; }\
 .diag-btn { margin-right:.4em; }\
 .diag-port-line { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; margin: .1em 0; }\
-#diag-report-area { width: 100%; height: 22em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; white-space: pre; overflow: auto; background: #18181b; color: #e4e4e7; border: 1px solid #27272a; border-radius: 6px; padding: .6em; box-sizing: border-box; }\
+#diag-report-area { width: 100%; height: 22em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; white-space: pre; overflow: auto; background: var(--lc-well); color: inherit; border: 1px solid var(--lc-edge); border-radius: 16px; padding: .8em 1em; box-sizing: border-box; }\
 ';
 
 /* ── RPC declarations ─────────────────────────────────────────────────── */

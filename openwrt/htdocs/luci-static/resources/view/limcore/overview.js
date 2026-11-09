@@ -140,7 +140,8 @@ const css = '\
  --lc-selline: color-mix(in srgb, currentColor 50%, transparent);\
  --lc-muted: color-mix(in srgb, currentColor 66%, transparent);\
  --lc-good: color-mix(in srgb, currentColor 11%, transparent);\
- --lc-mid: rgba(214, 140, 0, .22); --lc-bad: rgba(214, 60, 60, .22);\
+ --lc-mid: color-mix(in srgb, #f0a830 16%, transparent); --lc-bad: color-mix(in srgb, #f0645a 16%, transparent);\
+ --lc-warn: color-mix(in srgb, #f0a830 72%, currentColor); --lc-err: color-mix(in srgb, #f0645a 74%, currentColor);\
  --lc-on: #2e7d32; --lc-halo: rgba(46, 125, 50, .18);\
  --lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;\
  --lc-ease: cubic-bezier(0.16, 1, 0.3, 1);\
@@ -171,7 +172,8 @@ const css = '\
 .lc-ov-via strong { font-weight: 600; }\
 .lc-ov-ping { display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
 .lc-ov-ping:empty { display: none; }\
-.lc-ov-ping.mid { background: var(--lc-mid); } .lc-ov-ping.bad { background: var(--lc-bad); }\
+.lc-ov-ping.mid { background: var(--lc-mid); color: var(--lc-warn); } .lc-ov-ping.bad { background: var(--lc-bad); color: var(--lc-err); }\
+.lc-ov-node .s.good { color: inherit; } .lc-ov-node .s.mid { color: var(--lc-warn); } .lc-ov-node .s.bad { color: var(--lc-err); }\
 .lc-ov-meters { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\
 .lc-ov-meter { padding: 16px 18px 14px; border-radius: 18px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
 .lc-ov-meter .v { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; margin-top: 4px; white-space: nowrap; }\
@@ -635,10 +637,10 @@ return view.extend({
 		const paintSpeed = (row, r) => {
 			const el = row.speed;
 			el.title = '';
-			el.style.color = '';
+			el.classList.remove('good', 'mid', 'bad');
 			if (r.state === 'error') {
 				el.textContent = '↓ – ↑ –';
-				el.style.color = '#c33';
+				el.classList.add('bad');
 				if (r.error) el.title = r.error;
 				return;
 			}
@@ -652,6 +654,9 @@ return view.extend({
 			}
 			el.style.opacity = (r.state !== 'done') ? '.6' : '';
 			el.textContent = '↓ %s ↑ %s'.format(fmt(dl), fmt(up));
+			/* The bands the Nodes page uses: under 10 Mbit/s is why video buffers. */
+			if (r.state === 'done')
+				el.classList.add((dl == null || dl < 10) ? 'bad' : (dl < 50) ? 'mid' : 'good');
 		};
 
 		/* Both checks measure the group on screen. */

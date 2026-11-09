@@ -5,7 +5,8 @@
  * work; nothing here sets a background behind the page itself. Same tokens as the overview.
  */
 
-body.lc-ui #view {
+body.lc-ui #view,
+body.lc-ui #tabmenu {
 	--lc-tile: color-mix(in srgb, currentColor 5.5%, transparent);
 	--lc-well: color-mix(in srgb, currentColor 3.5%, transparent);
 	--lc-chip: color-mix(in srgb, currentColor 9%, transparent);
@@ -18,6 +19,10 @@ body.lc-ui #view {
 	--lc-bad: rgba(214, 60, 60, .55);
 	--lc-badfill: rgba(214, 60, 60, .14);
 	--lc-on: #2e7d32;
+	/* Status colours: amber and red mixed with the theme's text so they read on light and dark. */
+	--lc-ok: currentColor;
+	--lc-warn: color-mix(in srgb, #f0a830 72%, currentColor);
+	--lc-err: color-mix(in srgb, #f0645a 74%, currentColor);
 	--lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;
 	font-variant-numeric: tabular-nums;
 	-webkit-font-smoothing: antialiased;
@@ -246,3 +251,49 @@ body.lc-ui #view .lc-log-window { border-radius: 16px; }
 /* --- the empty-table line ---------------------------------------------------------------------- */
 body.lc-ui #view .table .tr.placeholder .td,
 body.lc-ui #view .table .td.placeholder { white-space: nowrap; }
+
+/* --- LimCore's navigation: a segmented bar for the pages, chips for the sub-pages -------------- */
+body.lc-ui #tabmenu { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 0 0 26px; padding: 0; border: 0; background: none; }
+body.lc-ui #tabmenu ul.tabs {
+	display: flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 4px; list-style: none;
+	border: 1px solid var(--lc-edge); border-radius: 999px; background: var(--lc-tile); box-shadow: none; max-width: 100%;
+}
+body.lc-ui #tabmenu ul.tabs::before, body.lc-ui #tabmenu ul.tabs::after { display: none; }
+body.lc-ui #tabmenu ul.tabs > li { margin: 0; padding: 0; border: 0; background: none; float: none; list-style: none; }
+body.lc-ui #tabmenu ul.tabs > li::before, body.lc-ui #tabmenu ul.tabs > li::after,
+body.lc-ui #tabmenu ul.tabs > li > a::before, body.lc-ui #tabmenu ul.tabs > li > a::after { display: none; }
+body.lc-ui #tabmenu ul.tabs > li > a {
+	display: inline-flex; align-items: center; height: 34px; padding: 0 16px; margin: 0;
+	border: 0; border-radius: 999px; background: none; box-shadow: none;
+	color: var(--lc-muted); font-size: 13.5px; font-weight: 500; text-decoration: none; white-space: nowrap;
+	transition: background-color 120ms, color 120ms;
+}
+body.lc-ui #tabmenu ul.tabs > li > a:hover { color: inherit; background: var(--lc-well); }
+body.lc-ui #tabmenu ul.tabs > li.active > a { color: inherit; background: var(--lc-sel); font-weight: 600; }
+/* The second row: the sub-pages of the page chosen above, lighter, without a frame. */
+body.lc-ui #tabmenu ul.tabs + ul.tabs { padding: 0 0 0 6px; border: 0; background: none; gap: 6px; }
+body.lc-ui #tabmenu ul.tabs + ul.tabs > li > a {
+	height: 30px; padding: 0 13px; font-size: 12.5px; border: 1px solid transparent;
+}
+body.lc-ui #tabmenu ul.tabs + ul.tabs > li.active > a { background: var(--lc-chip); border-color: var(--lc-line); }
+@media (max-width: 600px) {
+	body.lc-ui #tabmenu ul.tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+	body.lc-ui #tabmenu ul.tabs > li > a { padding: 0 13px; }
+}
+
+/* --- rows the LimCore way (Core and updates) ------------------------------------------------- */
+body.lc-ui #view .lc-sys { width: 100%; }
+body.lc-ui #view .lc-ui-block { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+body.lc-ui #view .lc-ui-rows { border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge); overflow: hidden; }
+body.lc-ui #view .lc-ui-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 58px; padding: 12px 20px; }
+body.lc-ui #view .lc-ui-row + .lc-ui-row { border-top: 1px solid var(--lc-line); }
+body.lc-ui #view .lc-ui-row > .k { flex: 1 1 260px; min-width: 0; }
+body.lc-ui #view .lc-ui-row > .k > .t { font-size: 14px; line-height: 20px; font-weight: 500; }
+body.lc-ui #view .lc-ui-row > .k > .s { font-size: 12px; line-height: 1.5; color: var(--lc-muted); margin-top: 3px; }
+body.lc-ui #view .lc-ui-row > .k > .s strong { font-weight: 500; }
+body.lc-ui #view .lc-ui-row > .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+body.lc-ui #view .lc-ui-row > .acts > * { margin: 0 !important; }
+body.lc-ui #view .lc-ui-list { display: block; font-size: 12.5px; line-height: 1.7; }
+body.lc-ui #view .lc-ui-list:empty { display: none; }
+body.lc-ui #view .lc-ui-hint { font-size: 12px; line-height: 1.55; color: var(--lc-muted); padding: 0 6px; }
+body.lc-ui #view .lc-sys > h3.lc-ui-h { margin-top: 4px; }

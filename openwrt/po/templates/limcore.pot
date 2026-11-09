@@ -3998,3 +3998,15 @@ msgstr ""
 
 msgid "Upload speed"
 msgstr ""
+
+msgid "Build"
+msgstr ""
+
+msgid "LimCore"
+msgstr ""
+
+msgid "Router"
+msgstr ""
+
+msgid "Service"
+msgstr ""
