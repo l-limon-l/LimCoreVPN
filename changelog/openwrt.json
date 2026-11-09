@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.31",
+    "date": "2026-11-09",
+    "ru": "Исправлено: на роутерах с 256 МБ памяти (например, Xiaomi AX3000T) ядро VPN могло занимать всё больше памяти, особенно с включённым списком Re-filter и после нескольких сохранений настроек, пока система не завершала его принудительно. Соединения через VPN на несколько секунд обрывались, стримы и звонки падали. Теперь ядро держится в пределах, рассчитанных по объёму памяти роутера, и вовремя освобождает лишнее.",
+    "en": "Fixed: on routers with 256 MB of memory (Xiaomi AX3000T, for example) the VPN core could take more and more memory, especially with the Re-filter list on and after several settings saves, until the system killed it. Connections through the VPN dropped for a few seconds, streams and calls fell off. The core now stays within a limit worked out from the router's memory and frees what it no longer needs in time."
+  },
+  {
     "version": "2.3.30",
     "date": "2026-11-09",
     "ru": "Исправлено: после переподключения интернета у провайдера (например, PPPoE) LimCore продолжал работать со старыми настройками соединения, в том числе с DNS-сервером провайдера, который тот выдавал до переподключения, или с запасным 8.8.8.8, если роутер загрузился раньше, чем поднялся интернет. Из-за этого серверы VPN могли перестать находиться до перезагрузки роутера. Теперь при каждом подключении интернета настройки собираются заново.",
