@@ -1060,7 +1060,7 @@ function paintSpeed(section_id, row) {
 	}
 	/* Same shape of banding as the delay column, on the figure that decides whether media
 	 * loads: below 10 Mbit/s a node is why video buffers, however well it pings. */
-	el.style.color = (dl == null) ? limcore.delayColor(65535) : (dl >= 50) ? 'currentColor' : (dl >= 10) ? limcore.delayColor(200) : limcore.delayColor(65535);
+	el.style.color = (dl == null) ? limcore.delayColor(65535) : (dl >= 50) ? limcore.delayColor(50) : (dl >= 10) ? limcore.delayColor(200) : limcore.delayColor(65535);
 }
 
 /* One sweep drives every rendered tab. Returns a promise so the button can stay disabled

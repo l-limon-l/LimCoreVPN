@@ -413,7 +413,7 @@ return baseclass.extend({
 	   with a class. */
 	delayColor(delay) {
 		switch (this.delayBand(delay)) {
-			case 'good': return 'currentColor';
+			case 'good': return 'color-mix(in srgb, #4fae5f 72%, currentColor)';
 			case 'fair': return 'color-mix(in srgb, #f0a830 72%, currentColor)';
 			case 'none': return 'gray';
 			default:     return 'color-mix(in srgb, #f0645a 74%, currentColor)';

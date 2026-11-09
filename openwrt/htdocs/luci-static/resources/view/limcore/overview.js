@@ -139,7 +139,7 @@ const css = '\
  --lc-line: color-mix(in srgb, currentColor 14%, transparent);\
  --lc-selline: color-mix(in srgb, currentColor 50%, transparent);\
  --lc-muted: color-mix(in srgb, currentColor 66%, transparent);\
- --lc-good: color-mix(in srgb, currentColor 11%, transparent);\
+ --lc-good: color-mix(in srgb, #4fae5f 15%, transparent); --lc-ok: color-mix(in srgb, #4fae5f 72%, currentColor);\
  --lc-mid: color-mix(in srgb, #f0a830 16%, transparent); --lc-bad: color-mix(in srgb, #f0645a 16%, transparent);\
  --lc-warn: color-mix(in srgb, #f0a830 72%, currentColor); --lc-err: color-mix(in srgb, #f0645a 74%, currentColor);\
  --lc-on: #2e7d32; --lc-halo: rgba(46, 125, 50, .18);\
@@ -170,10 +170,10 @@ const css = '\
 .lc-ov-title { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; }\
 .lc-ov-via { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; line-height: 20px; }\
 .lc-ov-via strong { font-weight: 600; }\
-.lc-ov-ping { display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
+.lc-ov-ping { color: var(--lc-ok); display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
 .lc-ov-ping:empty { display: none; }\
 .lc-ov-ping.mid { background: var(--lc-mid); color: var(--lc-warn); } .lc-ov-ping.bad { background: var(--lc-bad); color: var(--lc-err); }\
-.lc-ov-node .s.good { color: inherit; } .lc-ov-node .s.mid { color: var(--lc-warn); } .lc-ov-node .s.bad { color: var(--lc-err); }\
+.lc-ov-node .s.good { color: var(--lc-ok); } .lc-ov-node .s.mid { color: var(--lc-warn); } .lc-ov-node .s.bad { color: var(--lc-err); }\
 .lc-ov-meters { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\
 .lc-ov-meter { padding: 16px 18px 14px; border-radius: 18px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
 .lc-ov-meter .v { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; margin-top: 4px; white-space: nowrap; }\
@@ -240,7 +240,8 @@ a.lc-ov-row:hover { background: var(--lc-well); }\
 .lc-ov-row .k { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }\
 .lc-ov-row .k small { display: block; font-size: 12px; line-height: 16px; color: var(--lc-muted); margin-top: 2px; }\
 .lc-ov-row .val { font-size: 12px; color: var(--lc-muted); text-align: right; }\
-.lc-ov-row .val.warn { color: inherit; font-weight: 600; }\
+.lc-ov-row .val.warn { color: var(--lc-warn); font-weight: 600; }\
+.lc-ov-row .val.ok { color: var(--lc-ok); }\
 .lc-ov-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
 .lc-ov-seg button { height: 28px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; cursor: pointer; font-size: 12px; transition: background-color 120ms; }\
 .lc-ov-seg button.on { background: var(--lc-sel); font-weight: 600; }\
@@ -1125,7 +1126,7 @@ return view.extend({
 					else text = short(c.installed || c.latest) + ' · ' + _('latest');
 					const name = (c.name === 'LimCore App') ? 'LimCore'
 						: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
-					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : '') }, text) ]);
+					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
 				});
 			const app = ret?.components?.find((c) => c.name === 'LimCore App');
 			if (app && app.installed)

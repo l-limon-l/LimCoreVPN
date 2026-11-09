@@ -19,8 +19,9 @@ body.lc-ui #tabmenu {
 	--lc-bad: rgba(214, 60, 60, .55);
 	--lc-badfill: rgba(214, 60, 60, .14);
 	--lc-on: #2e7d32;
-	/* Status colours: amber and red mixed with the theme's text so they read on light and dark. */
-	--lc-ok: currentColor;
+	/* Status colours: a soft green, amber and red, mixed with the theme's text so they read on
+	 * light and dark without glaring. Green, amber, red is what people read at a glance. */
+	--lc-ok: color-mix(in srgb, #4fae5f 72%, currentColor);
 	--lc-warn: color-mix(in srgb, #f0a830 72%, currentColor);
 	--lc-err: color-mix(in srgb, #f0645a 74%, currentColor);
 	--lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;
@@ -81,7 +82,7 @@ body.lc-ui #view .cbi-section-descr:empty { display: none; }
 /* The card: a section's own node, or each tab pane of a tabbed one. */
 body.lc-ui #view .cbi-section-node:not(.cbi-section-node-tabbed):has(> .cbi-value),
 body.lc-ui #view .cbi-section-node-tabbed > div[data-tab-active="true"]:has(> .cbi-value) {
-	padding: 4px 0; border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge);
+	padding: 4px 0; border-radius: 22px !important; background: var(--lc-tile); border: 1px solid var(--lc-edge) !important;
 }
 body.lc-ui #view .cbi-section-node-tabbed { border: 0; padding: 0; background: none; }
 /* Some themes hide an inactive tab with height 0 and visibility, which leaves nested
