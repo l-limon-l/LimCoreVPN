@@ -107,7 +107,7 @@ var callResumeAll = rpc.declare({
    then fall back to block layout and stack on top of each other while the body
    rows still look fine. Owning the grid keeps the header and the rows on
    identical columns under any theme. */
-var GRID_COLUMNS = 'minmax(0,2.4fr) minmax(0,1.2fr) minmax(0,0.9fr) minmax(0,1fr) minmax(0,1.6fr)';
+var GRID_COLUMNS = 'minmax(0,2.2fr) minmax(0,1.3fr) minmax(0,0.8fr) minmax(0,0.9fr) 17rem';
 
 function gridStyle(extra) {
 	return 'display:grid;grid-template-columns:' + GRID_COLUMNS +
@@ -127,8 +127,8 @@ return view.extend({
 		var titles = [ _('Device'), _('IP address'), _('Status'), _('Internet'), _('Action') ];
 
 		return E('div', {
-			'style': gridStyle('font-weight:600;padding:0 .25rem .5rem;' +
-			                   'border-bottom:1px solid rgba(128,128,128,.35)')
+			'class': 'lc-dev-head',
+			'style': gridStyle('')
 		}, titles.map(function(title, i) {
 			return E('div', {
 				'style': (i === titles.length - 1) ? 'text-align:right' : ''
@@ -171,8 +171,8 @@ return view.extend({
 					: E('span', { 'style': 'color:#0a0' }, _('Allowed'));
 
 			rows.push(E('div', {
-				'style': gridStyle('padding:.55rem .25rem;' +
-				                   'border-bottom:1px solid rgba(128,128,128,.15)')
+				'class': 'lc-dev-row',
+				'style': gridStyle('')
 			}, [
 				E('div', { 'style': 'min-width:0' }, [
 					E('div', { 'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, title),
@@ -182,15 +182,15 @@ return view.extend({
 				E('div', {}, presence),
 				E('div', {}, access),
 				E('div', { 'style': 'text-align:right;white-space:nowrap' }, [
-					E('button', { 'class': 'cbi-button cbi-button-neutral',
+					E('button', { 'class': 'cbi-button cbi-button-neutral lc-ui-sm',
 						'click': ui.createHandlerFn(this, 'handleVpnNode', dev) }, _('VPN')), ' ',
 					E('button', {
-						'class': 'cbi-button cbi-button-neutral',
+						'class': 'cbi-button cbi-button-neutral lc-ui-sm',
 						'click': ui.createHandlerFn(this, 'handleEdit', dev)
 					}, _('Rename')),
 					' ',
 					E('button', {
-						'class': dev.paused ? 'cbi-button cbi-button-positive' : 'cbi-button cbi-button-negative',
+						'class': dev.paused ? 'cbi-button cbi-button-positive lc-ui-sm' : 'cbi-button cbi-button-negative lc-ui-sm',
 						'click': ui.createHandlerFn(this, 'handleToggle', dev)
 					}, dev.paused ? _('Resume') : _('Pause'))
 				])
@@ -485,7 +485,7 @@ return view.extend({
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all.')),
 			E('div', { 'class': 'cbi-section' }, [
-				E('div', { 'style': 'overflow-x:auto' }, table)
+				E('div', { 'class': 'lc-dev-table' }, table)
 			]),
 			E('div', { 'class': 'cbi-page-actions' }, resumeAll)
 		]);

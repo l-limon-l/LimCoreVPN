@@ -195,8 +195,8 @@ function getRuntimeLog(o, name, _option_index, section_id, _in_table) {
 
 	return E([
 		E('style', [ css ]),
-		E('div', {'class': 'cbi-map'}, [
-			E('h3', {'name': 'content', 'style': 'align-items: center; display: flex;'}, [
+		E('div', {'class': 'cbi-map lc-ui-log'}, [
+			E('h3', {'name': 'content', 'style': 'align-items: center; display: flex; gap: 8px; flex-wrap: wrap;'}, [
 				_('%s log').format(name),
 				log_level_el || '',
 				E('button', {
@@ -459,7 +459,7 @@ function buildLimCoreAppCard() {
 		}
 	}, [ _('Update LimCore') ]);
 
-	return E('div', { style: 'margin-bottom:12px; padding:8px 10px; border:1px solid #ddd; border-radius:4px' }, [
+	return E('div', { 'class': 'lc-ui-card', style: 'margin-bottom:12px' }, [
 		E('div', { style: 'display:flex; align-items:center; flex-wrap:wrap; gap:6px' }, [
 			E('strong', {}, 'LimCore App (luci-app-limcore)'),
 			statusEl,
@@ -473,7 +473,7 @@ function buildLimCoreAppCard() {
 			channelSel
 		]),
 		allEl,
-		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
+		E('div', { style: 'margin-top:4px; font-size:0.9em; color:var(--lc-muted, #666)' },
 			_('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core is updated too.'))
 	]);
 }
@@ -507,7 +507,7 @@ function buildCoreCard(coreInfo) {
 		E('option', { value: 'full', selected: variant === 'full' || null }, _('Full')),
 		...(liteOk ? [ E('option', { value: 'lite', selected: variant === 'lite' || null }, _('Lite')) ] : [])
 	]);
-	const variantDesc = E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' },
+	const variantDesc = E('div', { style: 'margin-top:4px; font-size:0.9em; color:var(--lc-muted, #666)' },
 		_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'));
 
 	const statusEl = E('strong', {
@@ -639,7 +639,7 @@ function buildCoreCard(coreInfo) {
 		}
 	}, [ _('Remove') ]);
 
-	return E('div', { style: 'margin-bottom:12px; padding:8px 10px; border:1px solid #ddd; border-radius:4px' }, [
+	return E('div', { 'class': 'lc-ui-card', style: 'margin-bottom:12px' }, [
 		E('div', { style: 'display:flex; align-items:center; flex-wrap:wrap; gap:6px' }, [
 			E('strong', {}, name),
 			statusEl,
@@ -650,7 +650,7 @@ function buildCoreCard(coreInfo) {
 			removeBtn,
 			msgEl
 		]),
-		E('div', { style: 'margin-top:4px; font-size:0.9em; color:#666' }, desc),
+		E('div', { style: 'margin-top:4px; font-size:0.9em; color:var(--lc-muted, #666)' }, desc),
 		...(liteOk ? [ variantDesc ] : [])
 	]);
 }
@@ -719,7 +719,7 @@ return view.extend({
 			o.default = E('div', {}, [
 				E('strong', { 'style': 'color:red' }, _('No core installed')),
 				E('details', { 'style': 'margin-top:6px' }, [
-					E('summary', { 'style': 'cursor:pointer; color:#666; font-size:0.9em' }, _('I have a custom core path')),
+					E('summary', { 'style': 'cursor:pointer; color:var(--lc-muted, #666); font-size:0.9em' }, _('I have a custom core path')),
 					E('div', { 'style': 'margin-top:6px' }, [ pathInput, detectBtn, detectMsg ])
 				])
 			]);
@@ -737,7 +737,7 @@ return view.extend({
 		o = s.option(form.DummyValue, '_core_env');
 		const tmpMB     = coreInfo.tmp_free_kb     != null ? Math.round(coreInfo.tmp_free_kb     / 1024) : '?';
 		const overlayMB = coreInfo.overlay_free_kb != null ? Math.round(coreInfo.overlay_free_kb / 1024) : '?';
-		o.default = E('div', { style: 'font-size:0.9em; color:#555; padding:2px 0 6px' }, [
+		o.default = E('div', { style: 'font-size:0.9em; color:var(--lc-muted, #555); padding:2px 0 6px' }, [
 			_('Package manager') + ': ',
 			E('strong', {}, coreInfo.pkg_manager || _('none detected')),
 			E('span', { style: 'margin:0 8px' }, '|'),

@@ -10,6 +10,7 @@
 'require rpc';
 'require uci';
 'require view';
+'require limcore';
 
 const callSendLogs = rpc.declare({
 	object: 'luci.limcore',

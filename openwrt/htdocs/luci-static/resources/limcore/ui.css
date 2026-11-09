@@ -1,0 +1,248 @@
+/*
+ * LimCore's look on every LimCore page, over whatever LuCI theme is in use (bootstrap,
+ * luci-theme-limcore, material, argon…). limcore.js loads it and puts .lc-ui on <body>.
+ * Colours are the theme's own text colour mixed into tints, so light and dark themes both
+ * work; nothing here sets a background behind the page itself. Same tokens as the overview.
+ */
+
+body.lc-ui #view {
+	--lc-tile: color-mix(in srgb, currentColor 5.5%, transparent);
+	--lc-well: color-mix(in srgb, currentColor 3.5%, transparent);
+	--lc-chip: color-mix(in srgb, currentColor 9%, transparent);
+	--lc-sel: color-mix(in srgb, currentColor 12%, transparent);
+	--lc-edge: color-mix(in srgb, currentColor 7%, transparent);
+	--lc-line: color-mix(in srgb, currentColor 13%, transparent);
+	--lc-field: color-mix(in srgb, currentColor 22%, transparent);
+	--lc-selline: color-mix(in srgb, currentColor 50%, transparent);
+	--lc-muted: color-mix(in srgb, currentColor 66%, transparent);
+	--lc-bad: rgba(214, 60, 60, .55);
+	--lc-badfill: rgba(214, 60, 60, .14);
+	--lc-on: #2e7d32;
+	--lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* --- page title ---------------------------------------------------------------------- */
+body.lc-ui #view .cbi-map > h2,
+body.lc-ui #view > div > h2:first-child {
+	margin: 4px 0 6px; padding: 0 4px; border: 0; background: none;
+	font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em;
+}
+body.lc-ui #view .cbi-map-descr {
+	margin: 0 0 20px; padding: 0 4px; max-width: 760px;
+	font-size: 13px; line-height: 1.55; color: var(--lc-muted);
+}
+body.lc-ui #view .cbi-map > h2 + .cbi-section,
+body.lc-ui #view .cbi-map > h2 + div { margin-top: 18px; }
+
+/* --- tabs: a row of pills, the way the overview switches subscriptions ------------------ */
+body.lc-ui #view ul.cbi-tabmenu {
+	display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0 2px;
+	border: 0; background: none; list-style: none;
+}
+body.lc-ui #view ul.cbi-tabmenu::before,
+body.lc-ui #view ul.cbi-tabmenu::after { display: none; }
+body.lc-ui #view ul.cbi-tabmenu > li {
+	margin: 0; padding: 0; border: 0; background: none; float: none; list-style: none;
+}
+body.lc-ui #view ul.cbi-tabmenu > li > a {
+	display: inline-flex; align-items: center; height: 34px; padding: 0 16px; margin: 0;
+	border: 1px solid transparent; border-radius: 999px; background: var(--lc-chip);
+	color: inherit; font-size: 13px; font-weight: 500; text-decoration: none; box-shadow: none;
+	transition: background-color 120ms, border-color 120ms;
+}
+body.lc-ui #view ul.cbi-tabmenu > li > a:hover { background: var(--lc-sel); }
+body.lc-ui #view ul.cbi-tabmenu > li.cbi-tab > a {
+	background: var(--lc-sel); border-color: var(--lc-selline); font-weight: 600;
+}
+
+/* --- sections: a card of rows ------------------------------------------------------------ */
+body.lc-ui #view .cbi-section {
+	margin: 0 0 28px; padding: 0; border: 0; background: none; box-shadow: none;
+}
+body.lc-ui #view .cbi-section > h3,
+body.lc-ui #view .cbi-section > legend,
+body.lc-ui #view .cbi-section-node > h3,
+body.lc-ui #view h3.lc-ui-h {
+	margin: 4px 0 12px; padding: 0 6px; border: 0; background: none;
+	font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em;
+}
+body.lc-ui #view .cbi-section-descr {
+	margin: -4px 0 14px; padding: 0 6px; max-width: 760px; font-size: 12.5px; line-height: 1.55; color: var(--lc-muted);
+}
+body.lc-ui #view .cbi-section-descr:empty { display: none; }
+
+/* The card: a section's own node, or each tab pane of a tabbed one. */
+body.lc-ui #view .cbi-section-node:not(.cbi-section-node-tabbed):has(> .cbi-value),
+body.lc-ui #view .cbi-section-node-tabbed > div[data-tab-active="true"]:has(> .cbi-value) {
+	padding: 4px 0; border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge);
+}
+body.lc-ui #view .cbi-section-node-tabbed { border: 0; padding: 0; background: none; }
+/* Some themes hide an inactive tab with height 0 and visibility, which leaves nested
+ * sections spilling out of it; gone means gone. */
+body.lc-ui #view .cbi-section-node-tabbed > div[data-tab-active="false"] { display: none !important; }
+/* A section nested in a row (a list inside a tab) sits flat inside the card it is in. */
+body.lc-ui #view .cbi-value .cbi-section { margin: 0; }
+body.lc-ui #view .cbi-value .cbi-section-node-tabbed > div[data-tab-active="true"]:has(> .cbi-value) {
+	background: var(--lc-well);
+}
+
+/* Rows */
+body.lc-ui #view .cbi-value {
+	margin: 0; padding: 14px 20px; border: 0; background: none;
+}
+body.lc-ui #view .cbi-value + .cbi-value { border-top: 1px solid var(--lc-line); }
+body.lc-ui #view .cbi-value[data-widget="CBI.DummyValue"]:empty,
+body.lc-ui #view .cbi-value.hidden { display: none; }
+body.lc-ui #view .cbi-value-title {
+	font-size: 14px; line-height: 20px; font-weight: 500; padding-top: 7px;
+}
+body.lc-ui #view .cbi-value-description {
+	font-size: 12px; line-height: 1.5; color: var(--lc-muted); margin-top: 6px; padding: 0; background: none; border: 0;
+}
+body.lc-ui #view .cbi-value-description::before { display: none; }
+body.lc-ui #view .cbi-value-field { line-height: 1.4; }
+
+/* --- controls ------------------------------------------------------------------------------ */
+body.lc-ui #view input[type="text"],
+body.lc-ui #view input[type="password"],
+body.lc-ui #view input[type="number"],
+body.lc-ui #view input[type="url"],
+body.lc-ui #view input:not([type]),
+body.lc-ui #view select,
+body.lc-ui #view textarea,
+body.lc-ui #view .cbi-dropdown:not(.btn):not(.cbi-button) {
+	border-radius: 10px; border: 1px solid var(--lc-field); background-color: var(--lc-well);
+	color: inherit; box-shadow: none; min-height: 34px;
+	transition: border-color 120ms, background-color 120ms;
+}
+body.lc-ui #view textarea { padding: 10px 12px; font-family: var(--lc-mono); font-size: 12px; line-height: 1.5; }
+body.lc-ui #view input:focus,
+body.lc-ui #view select:focus,
+body.lc-ui #view textarea:focus,
+body.lc-ui #view .cbi-dropdown:not(.btn):focus-within {
+	border-color: var(--lc-selline); outline: none;
+}
+body.lc-ui #view select option { background: Canvas; color: CanvasText; }
+
+body.lc-ui #view .btn,
+body.lc-ui #view .cbi-button,
+body.lc-ui #view button.btn {
+	border-radius: 999px; min-height: 34px; padding: 0 16px; line-height: 32px;
+	border: 1px solid var(--lc-field); background: transparent; color: inherit;
+	font-size: 13px; font-weight: 500; box-shadow: none; text-shadow: none; background-image: none;
+	transition: transform 120ms, background-color 120ms, border-color 120ms;
+}
+body.lc-ui #view .btn:hover,
+body.lc-ui #view .cbi-button:hover { background: var(--lc-tile); border-color: var(--lc-selline); }
+body.lc-ui #view .btn:active,
+body.lc-ui #view .cbi-button:active { transform: scale(.97); }
+body.lc-ui #view .btn[disabled],
+body.lc-ui #view .cbi-button[disabled] { opacity: .45; transform: none; }
+/* The action that does the thing: filled with the theme's text colour, like the apps' primary button. */
+body.lc-ui #view .cbi-button-apply,
+body.lc-ui #view .cbi-button-action.important,
+body.lc-ui #view .cbi-button-positive,
+body.lc-ui #view .cbi-button-save,
+body.lc-ui #view .cbi-button-add {
+	border-color: transparent; background: var(--lc-chip);
+}
+body.lc-ui #view .cbi-button-apply:hover,
+body.lc-ui #view .cbi-button-positive:hover,
+body.lc-ui #view .cbi-button-save:hover,
+body.lc-ui #view .cbi-button-add:hover { background: var(--lc-sel); }
+body.lc-ui #view .cbi-button-negative,
+body.lc-ui #view .cbi-button-remove,
+body.lc-ui #view .cbi-button-reset {
+	border-color: var(--lc-bad);
+}
+body.lc-ui #view .cbi-button-negative:hover,
+body.lc-ui #view .cbi-button-remove:hover,
+body.lc-ui #view .cbi-button-reset:hover { background: var(--lc-badfill); border-color: var(--lc-bad); }
+
+/* Save & Apply: the bar at the end of a form */
+body.lc-ui #view .cbi-page-actions {
+	display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px;
+	margin: 8px 0 24px; padding: 12px; border-radius: 20px;
+	background: var(--lc-tile); border: 1px solid var(--lc-edge);
+}
+body.lc-ui #view .cbi-page-actions > * { margin: 0; float: none; }
+
+/* --- tables (lists of nodes, rules, devices) ------------------------------------------- */
+body.lc-ui #view .table,
+body.lc-ui #view table.cbi-section-table {
+	border-collapse: separate; border-spacing: 0; width: 100%;
+	border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge); overflow: hidden;
+}
+body.lc-ui #view .table .tr,
+body.lc-ui #view .table tr { background: none; }
+body.lc-ui #view .table .th,
+body.lc-ui #view .table th {
+	padding: 12px 14px; font-size: 12px; font-weight: 500; color: var(--lc-muted);
+	background: none; border: 0; border-bottom: 1px solid var(--lc-line); text-align: left;
+}
+body.lc-ui #view .table .td,
+body.lc-ui #view .table td {
+	padding: 12px 14px; border: 0; background: none; vertical-align: middle;
+}
+body.lc-ui #view .table .tr + .tr .td,
+body.lc-ui #view .table tr + tr td { border-top: 1px solid var(--lc-line); }
+body.lc-ui #view .table .tr.cbi-section-table-row:hover .td,
+body.lc-ui #view .table .tr:not(.table-titles):not(.cbi-section-table-titles):hover .td { background: var(--lc-well); }
+body.lc-ui #view .table .tr.placeholder .td,
+body.lc-ui #view .table .td.placeholder { color: var(--lc-muted); font-style: normal; padding: 20px 14px; }
+body.lc-ui #view .cbi-section-create { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* --- pre / logs / code ------------------------------------------------------------------- */
+body.lc-ui #view pre,
+body.lc-ui #view textarea[readonly] {
+	border-radius: 16px; background: var(--lc-well); border: 1px solid var(--lc-edge);
+	padding: 12px 14px; font-family: var(--lc-mono); font-size: 12px; line-height: 1.55;
+}
+body.lc-ui #view code { font-family: var(--lc-mono); font-size: .92em; padding: 1px 5px; border-radius: 6px; background: var(--lc-chip); }
+body.lc-ui #view pre code { padding: 0; background: none; }
+
+/* --- notices and dialogs ------------------------------------------------------------------ */
+body.lc-ui .alert-message { border-radius: 16px; }
+body.lc-ui .modal { border-radius: 24px; }
+body.lc-ui .modal .btn, body.lc-ui .modal .cbi-button { border-radius: 999px; }
+
+/* --- LimCore's own cards inside forms (core, updates) ------------------------------------- */
+body.lc-ui #view .lc-ui-card {
+	padding: 16px 18px; border-radius: 20px; background: var(--lc-well); border: 1px solid var(--lc-edge);
+}
+
+@media (max-width: 600px) {
+	body.lc-ui #view .cbi-value { padding: 12px 16px; }
+	body.lc-ui #view .cbi-map > h2 { font-size: 22px; line-height: 28px; }
+	body.lc-ui #view .cbi-page-actions { justify-content: stretch; }
+	body.lc-ui #view .cbi-page-actions > * { flex: 1 1 auto; }
+}
+
+/* --- smaller buttons in dense rows (device actions) ----------------------------------------- */
+body.lc-ui #view .lc-ui-sm { min-height: 30px; line-height: 28px; padding: 0 12px; font-size: 12px; }
+
+/* --- Device Control's table ------------------------------------------------------------------ */
+body.lc-ui #view .lc-dev-table {
+	overflow-x: auto; border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge);
+}
+body.lc-ui #view .lc-dev-table > div { min-width: 46rem; }
+body.lc-ui #view .lc-dev-head {
+	padding: 12px 18px; font-size: 12px; font-weight: 500; color: var(--lc-muted); border-bottom: 1px solid var(--lc-line);
+}
+body.lc-ui #view .lc-dev-row { padding: 12px 18px; transition: background-color 120ms; }
+body.lc-ui #view .lc-dev-row + .lc-dev-row { border-top: 1px solid var(--lc-line); }
+body.lc-ui #view .lc-dev-row:hover { background: var(--lc-well); }
+body.lc-ui #view .lc-dev-row strong { font-weight: 500; font-size: 14px; }
+body.lc-ui #view .lc-dev-row small { font-size: 12px; }
+body.lc-ui #view .lc-dev-row > div:last-child { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* --- logs on the Core and updates page ------------------------------------------------------- */
+body.lc-ui #view .lc-ui-log { width: 100%; align-self: stretch; margin-top: 8px; }
+body.lc-ui #view .lc-ui-log > h3 { margin: 12px 0 12px; padding: 0 6px; font-size: 15px; font-weight: 600; }
+body.lc-ui #view .lc-log-window { border-radius: 16px; }
+
+/* --- the empty-table line ---------------------------------------------------------------------- */
+body.lc-ui #view .table .tr.placeholder .td,
+body.lc-ui #view .table .td.placeholder { white-space: nowrap; }
