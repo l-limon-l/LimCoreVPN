@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.31",
+    "date": "2026-11-11",
+    "ru": "- Исправлено: флаг страны в названии сервера снова показывается картинкой, даже если в названии на персидском, арабском и других языках с письмом справа налево есть невидимые символы направления текста или флаг стоит в конце.\n- У серверов без флага больше нет значка-глобуса слева — название занимает всю ширину строки, как в Happ.",
+    "en": "- Fixed: a country flag in a server name is shown as a picture again, also when a Persian, Arabic or other right-to-left name has invisible text direction marks or the flag at the end.\n- Servers without a flag no longer show a globe on the left — the name takes the whole row, as in Happ."
+  },
+  {
     "version": "2.3.30",
     "date": "2026-11-11",
     "ru": "- Сообщение «Подписка «…» обновлена» можно выключить: «Настройки → Настройки интерфейса → Сообщения «Подписка обновлена»». По умолчанию оно включено; сообщения об ошибках показываются всегда.",
