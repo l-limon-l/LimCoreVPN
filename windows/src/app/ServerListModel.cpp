@@ -147,14 +147,43 @@ void ServerListModel::groupChanged(const QString &groupId)
     if (first >= 0) emit dataChanged(index(first), index(last), {FoldedRole, CollapsedRole, ProgressRole, SettledRole});
 }
 
+namespace {
+bool isRegionalIndicator(uint c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
+
+// Spaces and invisible format characters: right-to-left names often carry direction marks
+// (U+200E/F, U+202A–E, U+2066–9) or a BOM around the flag.
+bool isInvisible(uint c) { return QChar::isSpace(c) || QChar::category(c) == QChar::Other_Format; }
+
+QList<uint> trimInvisible(QList<uint> codes)
+{
+    while (!codes.isEmpty() && isInvisible(codes.first())) codes.removeFirst();
+    while (!codes.isEmpty() && isInvisible(codes.last())) codes.removeLast();
+    return codes;
+}
+
+QString fromCodes(const QList<uint> &codes)
+{
+    return QString::fromUcs4(reinterpret_cast<const char32_t *>(codes.constData()), codes.size());
+}
+
+QString flagCode(uint a, uint b) { return QString(QChar(u'a' + (a - 0x1F1E6))) + QChar(u'a' + (b - 0x1F1E6)); }
+}
+
 QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
 {
-    const QString trimmed = name.trimmed();
-    const QList<uint> codes = trimmed.toUcs4();
-    // Two regional indicators make a country flag (🇫🇮 → "fi").
-    if (codes.size() > 2 && codes[0] >= 0x1F1E6 && codes[0] <= 0x1F1FF && codes[1] >= 0x1F1E6 && codes[1] <= 0x1F1FF) {
-        const QString code = QString(QChar(u'a' + (codes[0] - 0x1F1E6))) + QChar(u'a' + (codes[1] - 0x1F1E6));
-        return {code, QString::fromUcs4(reinterpret_cast<const char32_t *>(codes.constData() + 2), codes.size() - 2).trimmed()};
+    const QList<uint> codes = trimInvisible(name.toUcs4());
+    const QString trimmed = fromCodes(codes);
+    // Two regional indicators make a country flag (🇫🇮 → "fi"), at the start of the name
+    // or, as right-to-left names often have it, at the end ("هلند 🇳🇱").
+    if (codes.size() > 2 && isRegionalIndicator(codes[0]) && isRegionalIndicator(codes[1])) {
+        const QList<uint> rest = trimInvisible(codes.mid(2));
+        if (!rest.isEmpty()) return {flagCode(codes[0], codes[1]), fromCodes(rest)};
+    }
+    const qsizetype n = codes.size();
+    if (n > 2 && isRegionalIndicator(codes[n - 2]) && isRegionalIndicator(codes[n - 1])
+        && !(n > 3 && isRegionalIndicator(codes[n - 3]))) {
+        const QList<uint> rest = trimInvisible(codes.first(n - 2));
+        if (!rest.isEmpty()) return {flagCode(codes[n - 2], codes[n - 1]), fromCodes(rest)};
     }
     // Other flags (🏳️, 🏴…) are dropped with their variation selectors and shown as a globe.
     if (!codes.isEmpty() && (codes[0] == 0x1F3F3 || codes[0] == 0x1F3F4)) {

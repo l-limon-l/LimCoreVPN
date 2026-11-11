@@ -1,6 +1,7 @@
 // The Decky control API against real settings and config builders, without starting a VPN.
 #include "ControlServer.h"
 #include "app/AppController.h"
+#include "app/ServerListModel.h"
 #include "core/AppPaths.h"
 
 #include <QJsonArray>
@@ -34,6 +35,19 @@ private slots:
     }
 
     void cleanup() { m_app->settings()->reset(); }
+
+    void splitFlagFindsFlagsInRightToLeftNames()
+    {
+        using P = QPair<QString, QString>;
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("🇫🇮 Финляндия")), P(QStringLiteral("fi"), QStringLiteral("Финляндия")));
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("Server")), P(QString(), QStringLiteral("Server")));
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("🇫🇮")), P(QString(), QStringLiteral("🇫🇮")));
+        // Direction marks around the flag, or the flag at the end.
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("\u200F🇳🇱 هلند - 51")), P(QStringLiteral("nl"), QStringLiteral("هلند - 51")));
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("\u2067🇳🇱\u2069 هلند - 51")), P(QStringLiteral("nl"), QStringLiteral("هلند - 51")));
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("آلمان 3 🇩🇪\u200F")), P(QStringLiteral("de"), QStringLiteral("آلمان 3")));
+        QCOMPARE(ServerListModel::splitFlag(QStringLiteral("\uFEFF 🇫🇮 Финляндия")), P(QStringLiteral("fi"), QStringLiteral("Финляндия")));
+    }
 
     void defaultRoutingKeepsTheCustomListAndMode()
     {

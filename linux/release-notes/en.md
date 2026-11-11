@@ -1,1 +1,1 @@
-Minor fixes and improvements
+- Fixed: a country flag in a server name is shown as a badge again, also when a Persian, Arabic or other right-to-left name has invisible text direction marks or the flag at the end.
