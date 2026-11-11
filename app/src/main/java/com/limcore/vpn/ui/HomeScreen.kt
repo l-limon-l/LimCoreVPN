@@ -61,9 +61,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -240,10 +237,9 @@ fun HomeScreen(
         HomeServerList(groups, selected?.id, pings, pingResult, pingColor, swipeRight, swipeLeft,
             collapsible, collapsed, refreshing, justUpdated, listState, actions, framed)
     }
-    // Messages ("Subscription updated", errors) drop in at the top of the screen, as in Happ.
-    Box(Modifier.fillMaxSize()) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.Transparent,
         modifier = Modifier.appBackground(),
     ) { padding ->
@@ -291,13 +287,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
-    SnackbarHost(
-        snackbar,
-        Modifier
-            .align(Alignment.TopCenter)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-    )
     }
 }
 
