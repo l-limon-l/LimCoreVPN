@@ -39,7 +39,8 @@ object LucideIcons {
     val Globe = icon(circle(12f, 12f, 10f), "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20")
     val ChevronUp = icon("m18 15-6-6-6 6")
     val ChevronDown = icon("m6 9 6 6 6-6")
-    val ChevronRight = icon("m9 18 6-6-6-6")
+    // Directional icons mirror in right-to-left languages (Persian, Arabic…).
+    val ChevronRight = icon("m9 18 6-6-6-6", mirrored = true)
     val Refresh = icon(
         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5",
         "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
@@ -78,7 +79,7 @@ object LucideIcons {
             "l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
         circle(12f, 12f, 3f),
     )
-    val ArrowLeft = icon("m12 19-7-7 7-7", "M19 12H5")
+    val ArrowLeft = icon("m12 19-7-7 7-7", "M19 12H5", mirrored = true)
     val ChevronsUpDown = icon("m7 15 5 5 5-5", "m7 9 5-5 5 5")
     val Check = icon("M20 6 9 17l-5-5")
     val Search = icon(circle(11f, 11f, 8f), "m21 21-4.3-4.3")
@@ -171,10 +172,14 @@ object LucideIcons {
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 
-    private fun icon(vararg paths: String): ImageVector = build(*paths).also { this.paths[it] = paths.toList() }
+    private fun icon(vararg paths: String, mirrored: Boolean = false): ImageVector =
+        build(*paths, mirrored = mirrored).also { this.paths[it] = paths.toList() }
 
-    private fun build(vararg paths: String): ImageVector =
-        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    private fun build(vararg paths: String, mirrored: Boolean = false): ImageVector =
+        ImageVector.Builder(
+            defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+            autoMirror = mirrored,
+        )
             .apply {
                 paths.forEach { d ->
                     addPath(

@@ -373,6 +373,11 @@
     <string name="sort_ping_happ">Sort by ping</string>
     <string name="sort_name_happ">Sort alphabetically</string>
     <string name="as_in_settings">As in settings</string>
+    <string name="subscription_updated">Subscription “%1$s” updated</string>
+    <plurals name="subscriptions_updated">
+        <item quantity="one">%1$d subscription updated</item>
+        <item quantity="other">%1$d subscriptions updated</item>
+    </plurals>
     <string name="sub_updated_notification">%1$s updated</string>
     <string name="sub_update_channel">Subscription updates</string>
     <string name="stats_server">Server</string>

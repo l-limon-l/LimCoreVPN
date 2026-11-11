@@ -22,9 +22,11 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.limcore.vpn.ui.LucideIcons
 
@@ -40,7 +42,9 @@ fun MorphIcon(
     size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
 ) {
-    val target = remember(icon) { strokesOf(icon) }
+    // Directional icons (autoMirror) point the other way in right-to-left languages.
+    val mirrored = icon.autoMirror && LocalLayoutDirection.current == LayoutDirection.Rtl
+    val target = remember(icon, mirrored) { strokesOf(icon, mirrored) }
     var plan by remember { mutableStateOf(MorphPlan.plan(target, target)) }
     // The icon the current plan leads to (plain holder: changing it shouldn't recompose).
     val planned = remember { arrayOf(target) }
@@ -70,10 +74,11 @@ fun MorphIcon(
     }
 }
 
-private val cache = HashMap<ImageVector, List<Stroke>>()
+private val cache = HashMap<Pair<ImageVector, Boolean>, List<Stroke>>()
 
-/** Strokes of a Lucide icon, each resampled evenly along its length. */
-fun strokesOf(icon: ImageVector): List<Stroke> = cache.getOrPut(icon) {
+/** Strokes of a Lucide icon, each resampled evenly along its length; [mirrored] flips them left to right. */
+fun strokesOf(icon: ImageVector, mirrored: Boolean = false): List<Stroke> = cache.getOrPut(icon to mirrored) {
+    if (mirrored) return@getOrPut strokesOf(icon).map { s -> s.copy(points = s.points.map { P(24f - it.x, it.y) }) }
     LucideIcons.pathsOf(icon).flatMap { d ->
         val measure = PathMeasure(PathParser().parsePathString(d).toPath().asAndroidPath(), false)
         buildList {

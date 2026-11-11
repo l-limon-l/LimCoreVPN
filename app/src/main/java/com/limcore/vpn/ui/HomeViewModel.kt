@@ -184,14 +184,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh(subscriptionId: String) = launchWithErrors {
         _refreshing.update { it + subscriptionId }
-        try {
+        val updated = try {
             repository.refresh(subscriptionId)
         } finally {
             _refreshing.update { it - subscriptionId }
         }
+        announceUpdated(listOf(updated))
         _justUpdated.update { it + subscriptionId }
         delay(1500)
         _justUpdated.update { it - subscriptionId }
+    }
+
+    /** "Subscription … updated" at the top of the home screen (as in Happ), after updates the user sees. */
+    private fun announceUpdated(updated: List<Subscription>) {
+        if (updated.isEmpty()) return
+        val res = getApplication<Application>().resources
+        _message.value = if (updated.size == 1) {
+            res.getString(R.string.subscription_updated, updated[0].title)
+        } else {
+            res.getQuantityString(R.plurals.subscriptions_updated, updated.size, updated.size)
+        }
     }
 
     private val _justUpdated = MutableStateFlow<Set<String>>(emptySet())
@@ -225,7 +237,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (onOpen.isNotEmpty()) {
                 _refreshing.value = onOpen
                 try {
-                    SubscriptionUpdater.updateDue(application) { it.id in onOpen }
+                    announceUpdated(SubscriptionUpdater.updateDue(application) { it.id in onOpen })
                 } finally {
                     _refreshing.value = emptySet()
                 }

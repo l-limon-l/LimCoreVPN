@@ -61,6 +61,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -237,9 +240,10 @@ fun HomeScreen(
         HomeServerList(groups, selected?.id, pings, pingResult, pingColor, swipeRight, swipeLeft,
             collapsible, collapsed, refreshing, justUpdated, listState, actions, framed)
     }
+    // Messages ("Subscription updated", errors) drop in at the top of the screen, as in Happ.
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.Transparent,
         modifier = Modifier.appBackground(),
     ) { padding ->
@@ -287,6 +291,13 @@ fun HomeScreen(
                 }
             }
         }
+    }
+    SnackbarHost(
+        snackbar,
+        Modifier
+            .align(Alignment.TopCenter)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    )
     }
 }
 
@@ -1163,7 +1174,9 @@ private fun ServerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            // Long names wrap to a second line instead of hiding behind the ping (as in Happ).
+            .heightIn(min = 54.dp)
+            .height(IntrinsicSize.Min)
             .background(rowColor)
             .onFocusChanged { focused = it.isFocused }
             .then(if (focused) Modifier.border(2.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
@@ -1180,12 +1193,13 @@ private fun ServerRow(
         Spacer(Modifier.width(13.dp))
         FlagBadge(flag, fallback = if (profile.isBalancer) LucideIcons.Zap else LucideIcons.Globe)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 name,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                lineHeight = 18.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

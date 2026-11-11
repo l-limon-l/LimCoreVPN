@@ -377,6 +377,13 @@
     <string name="sort_ping_happ">Сортировать по пингу</string>
     <string name="sort_name_happ">Сортировать по алфавиту</string>
     <string name="as_in_settings">Как в настройках</string>
+    <string name="subscription_updated">Подписка «%1$s» обновлена</string>
+    <plurals name="subscriptions_updated">
+        <item quantity="one">Обновлена %1$d подписка</item>
+        <item quantity="few">Обновлено %1$d подписки</item>
+        <item quantity="many">Обновлено %1$d подписок</item>
+        <item quantity="other">Обновлено %1$d подписки</item>
+    </plurals>
     <string name="sub_updated_notification">Обновлено: %1$s</string>
     <string name="sub_update_channel">Обновление подписок</string>
     <string name="stats_server">Сервер</string>

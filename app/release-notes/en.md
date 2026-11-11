@@ -1,1 +1,3 @@
-- Fixed: in «Manual input», field values now line up at the right edge instead of shifting with the length of the field name.
+- Fixed: long server names no longer hide behind the ping result — the name wraps to a second line.
+- After a subscription update a "Subscription “…” updated" message appears at the top of the screen, both for the refresh button and for updates on launch.
+- Fixed: in right-to-left languages (Arabic, Persian and others) the arrows of servers, groups and settings rows and the Back button point the right way.
