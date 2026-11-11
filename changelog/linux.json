@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.2",
+    "date": "2026-11-11",
+    "ru": "- Исправлено: флаг страны в названии сервера снова показывается значком, даже если в названии на персидском, арабском и других языках с письмом справа налево есть невидимые символы направления текста или флаг стоит в конце.",
+    "en": "- Fixed: a country flag in a server name is shown as a badge again, also when a Persian, Arabic or other right-to-left name has invisible text direction marks or the flag at the end."
+  },
+  {
     "version": "2.7.0",
     "date": "2026-11-05",
     "ru": "Мелкие исправления и улучшения",
