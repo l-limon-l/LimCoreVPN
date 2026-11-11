@@ -1194,8 +1194,11 @@ private fun ServerRow(
                 .background(barColor),
         )
         Spacer(Modifier.width(13.dp))
-        FlagBadge(flag, fallback = if (profile.isBalancer) LucideIcons.Zap else LucideIcons.Globe)
-        Spacer(Modifier.width(12.dp))
+        // Servers without a flag show no picture, as in Happ: the name gets the room. Balancers keep ⚡.
+        if (flag != null || profile.isBalancer) {
+            FlagBadge(flag, fallback = LucideIcons.Zap)
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 name,

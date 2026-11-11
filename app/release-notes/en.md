@@ -1,1 +1,2 @@
-- The "Subscription “…” updated" message can be turned off: «Settings → Interface settings → “Subscription updated” messages». It is on by default; error messages are always shown.
+- Fixed: a country flag in a server name is shown as a picture again, also when a Persian, Arabic or other right-to-left name has invisible text direction marks or the flag at the end.
+- Servers without a flag no longer show a globe on the left — the name takes the whole row, as in Happ.

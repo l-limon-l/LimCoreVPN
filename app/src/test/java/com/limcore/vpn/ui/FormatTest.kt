@@ -16,6 +16,11 @@ class FormatTest {
         assertEquals(null to "⚡ Автовыбор", splitFlag("⚡ Автовыбор"))
         assertEquals(null to "Server", splitFlag("Server"))
         assertEquals(null to "🇫🇮", splitFlag("🇫🇮"))
+        // Right-to-left names: direction marks around the flag, or the flag at the end.
+        assertEquals("🇳🇱" to "هلند - 51 روز", splitFlag("\u200F🇳🇱 هلند - 51 روز"))
+        assertEquals("🇳🇱" to "هلند - 51 روز", splitFlag("\u2067🇳🇱\u2069 هلند - 51 روز"))
+        assertEquals("🇩🇪" to "آلمان - سرور 3", splitFlag("آلمان - سرور 3 🇩🇪\u200F"))
+        assertEquals("🇫🇮" to "Финляндия", splitFlag("\uFEFF 🇫🇮 Финляндия"))
     }
 
     @Test

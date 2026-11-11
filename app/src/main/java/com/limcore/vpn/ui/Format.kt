@@ -34,17 +34,30 @@ fun formatDate(epochSeconds: Long): String = SimpleDateFormat("dd.MM.yyyy", RU).
 fun formatUpdatedFull(epochMillis: Long): String = SimpleDateFormat("dd.MM.yyyy HH:mm", RU).format(Date(epochMillis))
 
 /**
- * Splits a leading country flag ("🇫🇮 Финляндия") off a server name; it's drawn as a picture.
- * Other leading emoji (🏳️, ⚡️) stay in the name, as in Happ.
+ * Splits a country flag off a server name ("🇫🇮 Финляндия"); it's drawn as a picture.
+ * Right-to-left names often carry invisible direction marks (RLM, isolates) around the flag
+ * or put it at the end ("هلند 🇳🇱"): both are found too. Other emoji (🏳️, ⚡️) stay in the name,
+ * as in Happ.
  */
 fun splitFlag(name: String): Pair<String?, String> {
-    val trimmed = name.trim()
+    val trimmed = name.trimInvisible()
     if (trimmed.isEmpty()) return null to trimmed
     val iterator = java.text.BreakIterator.getCharacterInstance()
     iterator.setText(trimmed)
     val end = iterator.next()
-    val first = trimmed.substring(0, end)
-    val codePoint = first.codePointAt(0)
-    val isFlag = codePoint in 0x1F1E6..0x1F1FF
-    return if (isFlag && end < trimmed.length) first to trimmed.substring(end).trim() else null to trimmed
+    if (end < trimmed.length && trimmed.codePointAt(0).isRegionalIndicator()) {
+        val rest = trimmed.substring(end).trimInvisible()
+        if (rest.isNotEmpty()) return trimmed.substring(0, end) to rest
+    }
+    val start = iterator.last().let { iterator.previous() }
+    if (start > 0 && trimmed.codePointAt(start).isRegionalIndicator()) {
+        val rest = trimmed.substring(0, start).trimInvisible()
+        if (rest.isNotEmpty()) return trimmed.substring(start) to rest
+    }
+    return null to trimmed
 }
+
+private fun Int.isRegionalIndicator() = this in 0x1F1E6..0x1F1FF
+
+/** Trims spaces and invisible format characters (U+200E/F, U+202A–E, U+2066–9, BOM…). */
+private fun String.trimInvisible() = trim { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }
