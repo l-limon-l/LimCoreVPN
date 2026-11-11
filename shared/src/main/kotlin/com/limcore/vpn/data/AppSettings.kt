@@ -361,6 +361,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     /** Notify when a background update changed a subscription. */
     val subscriptionUpdateNotifications = boolPref("sub_update_notifications", false)
 
+    /** "Subscription … updated" at the bottom of the home screen after updates the user sees. */
+    val subscriptionUpdateMessages = boolPref("sub_update_messages", true)
+
     /** Measure delays of all subscriptions when the app is opened. */
     val pingOnOpen = boolPref("ping_on_open", false)
 

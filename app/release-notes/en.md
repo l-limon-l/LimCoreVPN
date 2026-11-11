@@ -1,1 +1,1 @@
-- App messages ("Subscription “…” updated", errors) appear at the bottom of the screen again, as before, now in the colours of the chosen theme («Settings → Colors»).
+- The "Subscription “…” updated" message can be turned off: «Settings → Interface settings → “Subscription updated” messages». It is on by default; error messages are always shown.

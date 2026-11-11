@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.org/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 67
-        versionName = "2.3.29"
+        versionCode = 68
+        versionName = "2.3.30"
 
         // One APK containing all supported architectures; no per-ABI outputs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

@@ -357,6 +357,8 @@
     <string name="reset_title">Reset</string>
     <string name="sub_groups">Groups</string>
     <string name="sub_update_notifications">Update notifications</string>
+    <string name="sub_update_messages">“Subscription updated” messages</string>
+    <string name="sub_update_messages_hint">A message at the bottom of the main screen after a subscription is updated by the refresh button or on launch. Errors are always shown.</string>
     <string name="sub_interval_hint_happ">Hours, 1 to 730. Empty: the provider\'s interval.</string>
     <string name="sub_interval_range">Hours, 1–730 (empty = provider\'s)</string>
     <string name="connect_on_open">Connect on open</string>

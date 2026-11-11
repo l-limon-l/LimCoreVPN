@@ -361,6 +361,8 @@
     <string name="reset_title">Сброс</string>
     <string name="sub_groups">Группы</string>
     <string name="sub_update_notifications">Уведомления обновления</string>
+    <string name="sub_update_messages">Сообщения «Подписка обновлена»</string>
+    <string name="sub_update_messages_hint">Сообщение внизу главного экрана после обновления подписки кнопкой или при запуске. Ошибки показываются всегда.</string>
     <string name="sub_interval_hint_happ">Часы, от 1 до 730. Пусто — как у провайдера.</string>
     <string name="sub_interval_range">Часы, 1–730 (пусто — как у провайдера)</string>
     <string name="connect_on_open">Подключаться при открытии</string>

@@ -95,6 +95,7 @@ fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
 fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
     val speedOnHome by settings.speedOnHome.state.collectAsStateWithLifecycle()
+    val updateMessages by settings.subscriptionUpdateMessages.state.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
     val liveUpdates by settings.liveUpdates.state.collectAsStateWithLifecycle()
     val swipeRight by settings.swipeRight.state.collectAsStateWithLifecycle()
@@ -110,6 +111,11 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             SwitchRow(stringResource(R.string.speed_on_home), speedOnHome) { settings.speedOnHome.set(it) }
         }
         HintText(stringResource(R.string.speed_on_home_hint))
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.sub_update_messages), updateMessages) { settings.subscriptionUpdateMessages.set(it) }
+        }
+        HintText(stringResource(R.string.sub_update_messages_hint))
         Spacer(Modifier.height(16.dp))
         SettingsGroup {
             ChoiceRow(

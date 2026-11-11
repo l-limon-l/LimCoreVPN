@@ -197,7 +197,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** "Subscription … updated" at the top of the home screen (as in Happ), after updates the user sees. */
     private fun announceUpdated(updated: List<Subscription>) {
-        if (updated.isEmpty()) return
+        if (updated.isEmpty() || !getApplication<Application>().app.settings.subscriptionUpdateMessages.value) return
         val res = getApplication<Application>().resources
         _message.value = if (updated.size == 1) {
             res.getString(R.string.subscription_updated, updated[0].title)
