@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.28",
+    "date": "2026-11-11",
+    "ru": "- Исправлено: длинные названия серверов больше не скрываются за результатом пинга — название переносится на вторую строку.\n- После обновления подписки вверху экрана появляется сообщение «Подписка «…» обновлена» — и при обновлении кнопкой, и при обновлении при запуске.\n- Исправлено: в языках с письмом справа налево (арабский, персидский и др.) стрелки у серверов, групп и пунктов настроек, а также кнопка «Назад» смотрят в правильную сторону.",
+    "en": "- Fixed: long server names no longer hide behind the ping result — the name wraps to a second line.\n- After a subscription update a \"Subscription “…” updated\" message appears at the top of the screen, both for the refresh button and for updates on launch.\n- Fixed: in right-to-left languages (Arabic, Persian and others) the arrows of servers, groups and settings rows and the Back button point the right way."
+  },
+  {
     "version": "2.3.27",
     "date": "2026-11-05",
     "ru": "- Исправлено: в «Ручном вводе» значения полей выровнены по правому краю и больше не сдвигаются в зависимости от длины названия поля.",
