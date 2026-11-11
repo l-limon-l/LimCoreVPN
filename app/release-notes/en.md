@@ -1,1 +1,1 @@
-- App messages ("Subscription “…” updated", errors) appear at the bottom of the screen again, as before.
+- App messages ("Subscription “…” updated", errors) appear at the bottom of the screen again, as before, now in the colours of the chosen theme («Settings → Colors»).

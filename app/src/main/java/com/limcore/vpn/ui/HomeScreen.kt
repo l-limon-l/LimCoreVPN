@@ -97,6 +97,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -239,7 +240,20 @@ fun HomeScreen(
     }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            // Messages in the app's own colours (Settings → Colors), like its cards, not Material's dark bar.
+            SnackbarHost(snackbar) { data ->
+                val colors = MaterialTheme.colorScheme
+                Snackbar(
+                    data,
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = colors.surfaceContainerHighest,
+                    contentColor = colors.onSurface,
+                    actionColor = colors.primary,
+                    dismissActionContentColor = colors.onSurfaceVariant,
+                )
+            }
+        },
         containerColor = Color.Transparent,
         modifier = Modifier.appBackground(),
     ) { padding ->
