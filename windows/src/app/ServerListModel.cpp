@@ -29,16 +29,13 @@ void ServerListModel::setFilter(const QString &filter)
 void ServerListModel::toggleGroup(const QString &groupId)
 {
     if (!m_settings.flag(QStringLiteral("subscriptions_collapse"))) return;
-    // A provider's subscriptions-collapse: 0 keeps its subscription open.
-    if (const Subscription *s = m_repository.subscription(groupId); s && !s->collapsible && !isClosed(groupId)) return;
     setOpen(groupId, isClosed(groupId));
 }
 
 void ServerListModel::toggleAll()
 {
     QStringList groups;
-    for (const auto &s : m_repository.data().subscriptions)
-        if (s.collapsible) groups << s.id;
+    for (const auto &s : m_repository.data().subscriptions) groups << s.id;
     groups << ManualGroup;
     bool anyClosed = false;
     for (const QString &id : groups) anyClosed = anyClosed || isClosed(id);
@@ -211,7 +208,7 @@ void ServerListModel::rebuild()
             if (filter.isEmpty() || p->name.toLower().contains(filter)) visible << p;
         if (!filter.isEmpty() && visible.isEmpty()) return;
         // "Сворачивание подписок" off: every group stays open.
-        const bool open = !canCollapse || (subscription && !subscription->collapsible) || !m_collapsed.contains(id) || !filter.isEmpty();
+        const bool open = !canCollapse || !m_collapsed.contains(id) || !filter.isEmpty();
         const int shown = int(visible.size());
         if (!open) visible.clear();
         switch (subscription && subscription->sort ? *subscription->sort : defaultSort) {

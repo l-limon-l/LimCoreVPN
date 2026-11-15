@@ -52,7 +52,6 @@ struct SubscriptionMeta {
     QStringList routingLinks;
     bool expandNow = false;
     /** subscriptions-collapse: false keeps the subscription open (it can't be collapsed). */
-    std::optional<bool> collapsible;
     std::optional<bool> autoConnect;
     std::optional<AutoConnectType> autoConnectType;
     std::optional<bool> expireNotify, expireBanner;

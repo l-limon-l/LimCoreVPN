@@ -47,7 +47,7 @@ Popup {
     }
     function submit() {
         if (!canAdd) return
-        if (editing) App.editSubscription(editId, nameField.input.text, urlField.input.text, hideSwitch.checked, editInfo.encrypted === true, insecureSwitch.checked, editInfo.hwidInCookie === true)
+        if (editing) App.editSubscription(editId, nameField.input.text, urlField.input.text, hideSwitch.checked, encryptedSwitch.checked, insecureSwitch.checked, editInfo.hwidInCookie === true)
         else if (type === "subscription") addSubscription(url, nameField.input.text.trim(), hideSwitch.checked, insecureSwitch.checked)
         else addConfig((type === "json" ? jsonArea.text : configArea.text).trim())
         close()
@@ -68,6 +68,7 @@ Popup {
         configArea.text = ""
         jsonArea.text = ""
         hideSwitch.checked = editing && editInfo.hideSettings === true
+        encryptedSwitch.checked = editing && editInfo.encrypted === true
         insecureSwitch.checked = editing && editInfo.allowInsecure === true
         nameField.input.forceActiveFocus()
     }
@@ -173,10 +174,11 @@ Popup {
                     subtitle: Theme.tr("Вы не сможете редактировать настройки сервера в этой подписке", "You won't be able to edit the servers of this subscription")
                 }
                 OptionSwitch {
+                    id: encryptedSwitch
                     title: Theme.tr("Зашифрованная подписка", "Encrypted subscription")
                     subtitle: Theme.tr("Ссылка, которую вы добавляете, зашифрована", "The link you're adding is encrypted")
-                    checked: dialog.editing && dialog.editInfo.encrypted === true
-                    enabled: false
+                    // Only a saved subscription has a hidden address to keep or show again.
+                    enabled: dialog.editing
                 }
                 OptionSwitch {
                     id: insecureSwitch

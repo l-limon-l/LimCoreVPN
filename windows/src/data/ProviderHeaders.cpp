@@ -25,11 +25,10 @@ Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 n
     r.pingOnOpen = meta.pingOnOpen.value_or(s.pingOnOpen);
     r.pingResult = meta.pingResult.value_or(s.pingResult);
     r.pingColor = meta.pingColor.value_or(s.pingColor);
-    // hide-settings / hide-url: the provider hides the servers' configs or the URL; the user's own
-    // choice to hide stays (only the provider's 0 shows the configs again, the URL never comes back).
-    r.hideSettings = meta.hideSettings.value_or(s.hideSettings);
-    r.encrypted = s.encrypted || meta.hideUrl.value_or(false);
-    r.collapsible = meta.collapsible.value_or(s.collapsible);
+    // hide-settings / hide-url: the provider hides the servers' configs or the URL until the user
+    // switches them in «Edit»; from then on the user's choice wins over every later update.
+    r.hideSettings = s.hideSettingsByUser.value_or(meta.hideSettings.value_or(s.hideSettings));
+    r.encrypted = s.encryptedByUser.value_or(s.encrypted || meta.hideUrl.value_or(false));
     r.pinned = meta.pinned.value_or(s.pinned);
     if (meta.sort) r.sort = meta.sort;
     r.updateOnOpen = meta.updateOnOpen.value_or(s.updateOnOpen);

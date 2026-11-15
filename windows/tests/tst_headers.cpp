@@ -78,7 +78,7 @@ QJsonValue field(const Subscription &s, const QString &key, const QJsonValue &ex
 {
     const QJsonObject o = s.toJson();
     if (o.contains(key)) return o.value(key);
-    if (expected.isBool()) return key == QLatin1String("autoUpdate") || key == QLatin1String("collapsible") || key == QLatin1String("routingEnabled");
+    if (expected.isBool()) return key == QLatin1String("autoUpdate") || key == QLatin1String("routingEnabled");
     if (expected.isDouble()) return 0;
     if (expected.isString()) return QString();
     return {};
@@ -163,6 +163,20 @@ private slots:
             ProviderHeaders::applyAppSettings(settings, SubscriptionParser::parseMeta(headersOf(e)).headers);
             QVERIFY2(snapshot() == before, qPrintable(header));
         }
+    }
+
+    void hideHeadersGiveWayToTheUsersSwitches()
+    {
+        const QMap<QString, QString> headers{{QStringLiteral("hide-settings"), QStringLiteral("1")}, {QStringLiteral("hide-url"), QStringLiteral("1")}};
+        Subscription mine = applied(base(), headers);
+        QVERIFY(mine.hideSettings);
+        QVERIFY(mine.encrypted);
+        // Turned off in «Edit»: later updates with the same headers leave them off, also after a save.
+        mine.hideSettings = mine.encrypted = false;
+        mine.hideSettingsByUser = mine.encryptedByUser = false;
+        const Subscription updated = applied(Subscription::fromJson(mine.toJson()), headers);
+        QVERIFY(!updated.hideSettings);
+        QVERIFY(!updated.encrypted);
     }
 
     void bodyLinesCountAsHeadersAndRealHeadersWin()

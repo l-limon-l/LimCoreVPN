@@ -992,8 +992,11 @@ void AppController::editSubscription(const QString &id, const QString &title, co
         const QString name = title.trimmed();
         s.customName = name == s.name ? QString() : name.left(127);
         if (!s.encrypted && !url.trimmed().isEmpty()) s.url = url.trimmed();
+        // A switch the user turned wins over the provider's hide-settings / hide-url from now on.
+        if (hideSettings != s.hideSettings) s.hideSettingsByUser = hideSettings;
+        if (encrypted != s.encrypted) s.encryptedByUser = encrypted;
         s.hideSettings = hideSettings;
-        s.encrypted = s.encrypted || encrypted;
+        s.encrypted = encrypted;
         s.allowInsecure = allowInsecure;
         s.hwidInCookie = hwidInCookie;
     });

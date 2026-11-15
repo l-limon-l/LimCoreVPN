@@ -232,11 +232,12 @@ QJsonObject Subscription::toJson() const
     put(o, "pingOnOpen", pingOnOpen, false);
     put(o, "pingResult", pingResult);
     put(o, "pingColor", pingColor);
-    put(o, "collapsible", collapsible, true);
     put(o, "customName", customName);
     put(o, "pinned", pinned, false);
     put(o, "hideSettings", hideSettings, false);
     put(o, "encrypted", encrypted, false);
+    if (hideSettingsByUser) o.insert(QStringLiteral("hideSettingsByUser"), *hideSettingsByUser);
+    if (encryptedByUser) o.insert(QStringLiteral("encryptedByUser"), *encryptedByUser);
     put(o, "allowInsecure", allowInsecure, false);
     put(o, "hwidInCookie", hwidInCookie, false);
     if (sendHwid) o.insert(QStringLiteral("sendHwid"), *sendHwid);
@@ -287,11 +288,12 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     s.pingOnOpen = boolean(o, "pingOnOpen", false);
     s.pingResult = str(o, "pingResult");
     s.pingColor = str(o, "pingColor");
-    s.collapsible = boolean(o, "collapsible", true);
     s.customName = str(o, "customName");
     s.pinned = boolean(o, "pinned", false);
     s.hideSettings = boolean(o, "hideSettings", false);
     s.encrypted = boolean(o, "encrypted", false);
+    if (o.value(QLatin1String("hideSettingsByUser")).isBool()) s.hideSettingsByUser = o.value(QLatin1String("hideSettingsByUser")).toBool();
+    if (o.value(QLatin1String("encryptedByUser")).isBool()) s.encryptedByUser = o.value(QLatin1String("encryptedByUser")).toBool();
     s.allowInsecure = boolean(o, "allowInsecure", false);
     s.hwidInCookie = boolean(o, "hwidInCookie", false);
     if (o.value(QLatin1String("sendHwid")).isBool()) s.sendHwid = o.value(QLatin1String("sendHwid")).toBool();

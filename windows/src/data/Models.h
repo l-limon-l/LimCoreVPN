@@ -117,14 +117,14 @@ struct Subscription {
     QString pingResult;
     /** ping-color: "LATENCY", "AVAILABILITY" or empty; the user's choice wins. */
     QString pingColor;
-    /** subscriptions-collapse: false keeps it open in the server list. */
-    bool collapsible = true;
     /** Name given by the user; overrides the provider's profile-title. */
     QString customName;
     bool pinned = false;
     bool hideSettings = false;
     /** The URL is never shown in the app. */
     bool encrypted = false;
+    /** The user's own choice in «Edit» for hideSettings / encrypted; empty = none, the provider's headers apply. */
+    std::optional<bool> hideSettingsByUser, encryptedByUser;
     /** Accept any TLS certificate when downloading. */
     bool allowInsecure = false;
     /** Also send the HWID as a cookie. */
