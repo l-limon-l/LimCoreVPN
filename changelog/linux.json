@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.3",
+    "date": "2026-11-15",
+    "ru": "- Подписку теперь всегда можно свернуть, даже если провайдер запретил сворачивание.\n- Скрытие настроек серверов и шифрование подписки, включённые провайдером, можно выключить: «⋯ → Редактировать» у подписки → «Скрыть настройки сервера» / «Зашифрованная подписка». Обновление подписки их больше не включает; включить снова можно там же.\n- Провайдерам: заголовок `subscriptions-collapse` больше не действует; `hide-settings` и `hide-url` действуют, пока пользователь сам не переключит эти настройки.",
+    "en": "- A subscription can now always be collapsed, even when the provider disallows it.\n- Hidden server settings and an encrypted subscription set by the provider can be turned off: the subscription's «⋯ → Edit» → «Hide server settings» / «Encrypted subscription». Subscription updates no longer turn them back on; turn them on again in the same place.\n- For providers: the `subscriptions-collapse` header no longer applies; `hide-settings` and `hide-url` apply until the user switches these settings themselves."
+  },
+  {
     "version": "2.7.2",
     "date": "2026-11-11",
     "ru": "- Исправлено: флаг страны в названии сервера снова показывается значком, даже если в названии на персидском, арабском и других языках с письмом справа налево есть невидимые символы направления текста или флаг стоит в конце.",
