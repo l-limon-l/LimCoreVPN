@@ -1,2 +1,3 @@
-- Fixed: a country flag in a server name is shown as a picture again, also when a Persian, Arabic or other right-to-left name has invisible text direction marks or the flag at the end.
-- Servers without a flag no longer show a globe on the left — the name takes the whole row, as in Happ.
+- A subscription can now always be collapsed, even when the provider disallows it.
+- Hidden server settings and an encrypted subscription set by the provider can be turned off: the subscription's «⋮ → Edit» → «Hide server settings» / «Encrypted subscription». Subscription updates no longer turn them back on; turn them on again in the same place.
+- For providers: the `subscriptions-collapse` header no longer applies; `hide-settings` and `hide-url` apply until the user switches these settings themselves.

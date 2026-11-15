@@ -110,6 +110,9 @@ data class Subscription(
     val hideSettings: Boolean = false,
     /** The URL is never shown in the app. */
     val encrypted: Boolean = false,
+    /** The user's own choice in «Edit» for [hideSettings] / [encrypted]; null = none, the provider's headers apply. */
+    val hideSettingsByUser: Boolean? = null,
+    val encryptedByUser: Boolean? = null,
     /** Accept any TLS certificate when downloading. */
     val allowInsecure: Boolean = false,
     /** Also send the HWID as a cookie, for panels behind proxies that strip custom headers. */
@@ -149,8 +152,6 @@ data class Subscription(
     val pingResult: PingResult? = null,
     /** ping-color: what the provider wants delay colors to say; the user's choice wins. */
     val pingColor: PingColor? = null,
-    /** subscriptions-collapse: false keeps it open on the home screen. */
-    val collapsible: Boolean = true,
     // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
     val deviceHwid: String = "",
     val deviceOs: String = "",

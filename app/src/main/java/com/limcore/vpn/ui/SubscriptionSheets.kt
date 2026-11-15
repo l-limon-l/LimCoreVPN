@@ -206,6 +206,9 @@ fun SubscriptionEditSheet(
                             customName = title.trim().takeIf { it != base.name } ?: "",
                             hideSettings = hideSettings,
                             encrypted = encrypted,
+                            // A switch the user turned wins over the provider's hide-settings / hide-url from now on.
+                            hideSettingsByUser = if (hideSettings != base.hideSettings) hideSettings else base.hideSettingsByUser,
+                            encryptedByUser = if (encrypted != base.encrypted) encrypted else base.encryptedByUser,
                             allowInsecure = allowInsecure,
                             hwidInCookie = hwidInCookie,
                         ),

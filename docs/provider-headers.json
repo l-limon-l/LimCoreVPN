@@ -573,11 +573,11 @@
    "whenAbsent": "keeps",
    "ru": {
     "values": "1 / 0",
-    "text": "Скрыть просмотр и правку конфигураций серверов подписки."
+    "text": "Скрыть просмотр и правку конфигураций серверов подписки. Пользователь может выключить это в «Изменить» подписки — тогда заголовок для неё больше не действует."
    },
    "en": {
     "values": "1 / 0",
-    "text": "Hide viewing and editing of the subscription's server configs."
+    "text": "Hide viewing and editing of the subscription's server configs. The user can turn it off in the subscription's «Edit»; the header then no longer applies to it."
    }
   },
   {
@@ -593,31 +593,11 @@
    "whenAbsent": "keeps",
    "ru": {
     "values": "1",
-    "text": "Никогда не показывать адрес подписки (необратимо)."
+    "text": "Не показывать адрес подписки. Пользователь может выключить «Зашифрованная подписка» в «Изменить» — тогда заголовок для неё больше не действует."
    },
    "en": {
     "values": "1",
-    "text": "Never show the subscription URL (can't be undone)."
-   }
-  },
-  {
-   "header": "subscriptions-collapse",
-   "value": "0",
-   "expect": {
-    "collapsible": false
-   },
-   "platforms": [
-    "android",
-    "desktop"
-   ],
-   "whenAbsent": "keeps",
-   "ru": {
-    "values": "1 / 0",
-    "text": "0 — подписку нельзя свернуть, она всегда открыта."
-   },
-   "en": {
-    "values": "1 / 0",
-    "text": "0 keeps the subscription open; it can't be collapsed."
+    "text": "Don't show the subscription URL. The user can turn off «Encrypted subscription» in the subscription's «Edit»; the header then no longer applies to it."
    }
   }
  ],
@@ -1722,6 +1702,12 @@
    "value": "1",
    "ru": "не поддерживается",
    "en": "not supported"
+  },
+  {
+   "header": "subscriptions-collapse",
+   "value": "0",
+   "ru": "сворачивать подписку или нет, решает пользователь",
+   "en": "whether a subscription folds is the user's choice"
   }
  ]
 }

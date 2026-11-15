@@ -382,7 +382,7 @@ private fun HomePromos(promo: List<PromoCard>) {
 @Composable
 private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, collapsed: Set<String>, actions: HomeActions) {
     if (groups.isEmpty() || !collapsible) return
-    val allCollapsed = groups.filter { it.subscription?.collapsible != false }.all { it.id in collapsed }
+    val allCollapsed = groups.all { it.id in collapsed }
     IconButton(onClick = { actions.onSetAllCollapsed(!allCollapsed) }) {
         MorphIcon(
             if (allCollapsed) LucideIcons.ChevronsUpDown else LucideIcons.ChevronsDownUp,
@@ -418,8 +418,7 @@ private fun HomeServerList(
                 val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
                 val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
                 Box(Modifier.animateItem()) {
-                    // A provider's subscriptions-collapse: 0 keeps its subscription open.
-                    val canCollapse = collapsible && group.subscription?.collapsible != false
+                    val canCollapse = collapsible
                     CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
                         GroupCard(
                             group,

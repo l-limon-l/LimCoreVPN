@@ -68,8 +68,6 @@ data class SubscriptionMeta(
     /** Routing links found as lines of the body ([SubscriptionParser.routingLinks]). */
     val routingLinks: List<String> = emptyList(),
     val expandNow: Boolean = false,
-    /** subscriptions-collapse: false keeps the subscription open (it can't be collapsed). */
-    val collapsible: Boolean? = null,
     val autoConnect: Boolean? = null,
     val autoConnectType: AutoConnectType? = null,
     val expireNotify: Boolean? = null,
@@ -255,7 +253,6 @@ object SubscriptionParser {
             routingEnabled = bool("routing-enable"),
             routing = text("routing"),
             expandNow = bool("subscriptions-expand-now") == true,
-            collapsible = bool("subscriptions-collapse"),
             autoConnect = bool("subscription-autoconnect"),
             autoConnectType = when (text("subscription-autoconnect-type")?.lowercase()) {
                 "lastused" -> AutoConnectType.LAST_USED

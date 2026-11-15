@@ -65,6 +65,22 @@ class ProviderHeadersTest {
     }
 
     @Test
+    fun `hide-settings and hide-url give way to the user's own switches`() {
+        val headers = SubscriptionParser.parseMeta(mapOf("hide-settings" to "1", "hide-url" to "1"))
+        val hidden = ProviderHeaders.apply(sub, headers)
+        assertTrue(hidden.hideSettings)
+        assertTrue(hidden.encrypted)
+        // The user turns both off in «Edit»: later updates with the same headers leave them off.
+        val mine = hidden.copy(hideSettings = false, encrypted = false, hideSettingsByUser = false, encryptedByUser = false)
+        val updated = ProviderHeaders.apply(mine, headers)
+        assertFalse(updated.hideSettings)
+        assertFalse(updated.encrypted)
+        // Turned on by the user: the provider's 0 doesn't show the configs again.
+        val on = ProviderHeaders.apply(sub.copy(hideSettings = true, hideSettingsByUser = true), SubscriptionParser.parseMeta(mapOf("hide-settings" to "0")))
+        assertTrue(on.hideSettings)
+    }
+
+    @Test
     fun `new-url wins over new-domain and only http urls are taken`() {
         val meta = SubscriptionParser.parseMeta(mapOf("new-url" to "https://x.example.org/a", "new-domain" to "y.example.org"))
         assertEquals("https://x.example.org/a", ProviderHeaders.movedUrl(sub.url, meta))

@@ -26,11 +26,10 @@ object ProviderHeaders {
             pingOnOpen = meta.pingOnOpen ?: subscription.pingOnOpen,
             pingResult = meta.pingResult ?: subscription.pingResult,
             pingColor = meta.pingColor ?: subscription.pingColor,
-            // hide-settings / hide-url: the provider hides the servers' configs or the URL; the user's own
-            // choice to hide stays (only the provider's 0 shows the configs again, the URL never comes back).
-            hideSettings = meta.hideSettings ?: subscription.hideSettings,
-            encrypted = subscription.encrypted || meta.hideUrl == true,
-            collapsible = meta.collapsible ?: subscription.collapsible,
+            // hide-settings / hide-url: the provider hides the servers' configs or the URL until the user
+            // switches them in «Edit»; from then on the user's choice wins over every later update.
+            hideSettings = subscription.hideSettingsByUser ?: meta.hideSettings ?: subscription.hideSettings,
+            encrypted = subscription.encryptedByUser ?: (subscription.encrypted || meta.hideUrl == true),
             pinned = meta.pinned ?: subscription.pinned,
             sort = meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,
@@ -76,7 +75,7 @@ object ProviderHeaders {
             if (affectsTunnel) tunnelChanged = true
         }
 
-        // subscriptions-collapse is ignored: how subscriptions fold is the user's choice. ping-result
+        // subscriptions-collapse is ignored (also per subscription): how subscriptions fold is the user's choice. ping-result
         // is the subscription's own (Subscription.pingResult), below the user's choice in Settings.
         settings.pingType.update(
             when (text("ping-type")) {

@@ -105,16 +105,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (status.value.state != VpnState.DISCONNECTED) LimVpnService.start(getApplication())
     }
 
-    fun toggleCollapsed(groupId: String) = _collapsed.update { if (groupId in it) it - groupId else if (collapsible(groupId)) it + groupId else it }
-
-    /** A provider's subscriptions-collapse: 0 keeps its subscription open. */
-    private fun collapsible(groupId: String) = data.value.subscriptions.firstOrNull { it.id == groupId }?.collapsible != false
+    fun toggleCollapsed(groupId: String) = _collapsed.update { if (groupId in it) it - groupId else it + groupId }
 
     fun setAllCollapsed(collapsed: Boolean) {
         _collapsed.value = if (collapsed) groupIds() else emptySet()
     }
 
-    private fun groupIds() = data.value.subscriptions.filter { it.collapsible }.map { it.id }.toSet() + MANUAL_GROUP
+    private fun groupIds() = data.value.subscriptions.map { it.id }.toSet() + MANUAL_GROUP
 
     /** A subscription whose server's certificate failed: offered again without the check (Happ asks the same). */
     private val _insecureOffer = MutableStateFlow<Pair<String, Subscription?>?>(null)
