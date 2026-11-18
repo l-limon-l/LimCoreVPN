@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.33",
+    "date": "2026-11-18",
+    "ru": "- Трафик приложений: видно, какие приложения сейчас пользуются VPN, с какой скоростью и сколько трафика они потратили за подключение. Пока VPN подключён, над кнопкой подключения слева есть кнопка с графиком (на планшете — в панели «Подключение»). Сортировка — «Скорость», «Объём» или «Имя»; «Скрыть системные» убирает службы Android и системные приложения без значка. Считается только трафик через VPN, на Android 10 и новее; с «Настройки → Настройки туннеля → Включить Xray TUN» трафик приложений не считается.",
+    "en": "- App traffic: see which apps are using the VPN right now, how fast, and how much traffic each has used this connection. While the VPN is connected, a chart button sits above the connect button on the left (on a tablet, in the «Connection» panel). Sort by «Speed», «Total» or «Name»; «Hide system» leaves out Android services and system apps without a launcher icon. Only traffic through the VPN is counted, on Android 10 and newer; with «Settings → Tunnel settings → Enable Xray TUN» app traffic isn't counted."
+  },
+  {
     "version": "2.3.32",
     "date": "2026-11-15",
     "ru": "- Подписку теперь всегда можно свернуть, даже если провайдер запретил сворачивание.\n- Скрытие настроек серверов и шифрование подписки, включённые провайдером, можно выключить: «⋮ → Изменить» у подписки → «Скрывать настройки серверов» / «Зашифрованная подписка». Обновление подписки их больше не включает; включить снова можно там же.\n- Провайдерам: заголовок `subscriptions-collapse` больше не действует; `hide-settings` и `hide-url` действуют, пока пользователь сам не переключит эти настройки.",
