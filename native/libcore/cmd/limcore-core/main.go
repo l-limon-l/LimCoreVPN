@@ -153,6 +153,7 @@ func dispatch(req request) (any, error) {
 			stopByedpi()
 			return nil, err
 		}
+		config = resolveServersForTun(config, plan != nil)
 		config = prepareStart(config)
 		config, splitTunnel, err = startCore(config, splitTunnel)
 		if err != nil {

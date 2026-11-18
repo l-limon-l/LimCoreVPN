@@ -35,13 +35,19 @@ QList<QJsonObject> serverObjects(const QJsonObject &outbound)
 /** Sets serverName/Host to [domain] wherever they were left to default to the address. */
 QJsonObject pinnedStream(QJsonObject stream, const QString &domain)
 {
-    if (stream.value(QStringLiteral("security")).toString() == QLatin1String("tls")) {
+    // Xray takes an empty Host from a TLS or REALITY server name: one the config set stays in charge.
+    const QString security = stream.value(QStringLiteral("security")).toString();
+    const auto serverName = [&](const char *key) { return stream.value(QLatin1String(key)).toObject().value(QStringLiteral("serverName")).toString(); };
+    const bool namedByConfig = (security == QLatin1String("tls") && !serverName("tlsSettings").isEmpty())
+        || (security == QLatin1String("reality") && !serverName("realitySettings").isEmpty());
+    if (security == QLatin1String("tls")) {
         QJsonObject tls = stream.value(QStringLiteral("tlsSettings")).toObject();
         if (tls.value(QStringLiteral("serverName")).toString().isEmpty()) {
             tls.insert(QStringLiteral("serverName"), domain);
             stream.insert(QStringLiteral("tlsSettings"), tls);
         }
     }
+    if (namedByConfig) return stream;
     for (const auto *key : {"wsSettings", "httpupgradeSettings", "xhttpSettings", "splithttpSettings"}) {
         if (!stream.value(QLatin1String(key)).isObject()) continue;
         QJsonObject transport = stream.value(QLatin1String(key)).toObject();

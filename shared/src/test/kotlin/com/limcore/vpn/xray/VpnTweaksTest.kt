@@ -102,6 +102,16 @@ class VpnTweaksTest {
     }
 
     @Test
+    fun `a server name set by the config keeps an empty host empty`() {
+        // Xray takes the Host from the SNI: pinning it to the address's name would change it.
+        val config = XrayConfigBuilder.fromOutbound(ws.copy(sni = "front.example.net", host = ""))
+        val resolved = parse(ServerResolver.apply(config, mapOf("srv.example.com" to "203.0.113.7")))
+        val stream = resolved["outbounds"]!!.jsonArray[0].jsonObject["streamSettings"]!!.jsonObject
+        assertEquals("front.example.net", stream["tlsSettings"]!!.jsonObject["serverName"]!!.jsonPrimitive.content)
+        assertNull(stream["wsSettings"]?.jsonObject?.get("host"))
+    }
+
+    @Test
     fun `doh json answer gives the first a record`() {
         val body = """{"Status":0,"Answer":[{"name":"x.","type":5,"data":"y."},{"name":"y.","type":1,"data":"198.51.100.4"}]}"""
         assertEquals("198.51.100.4", ServerResolver.parseAnswer(body))

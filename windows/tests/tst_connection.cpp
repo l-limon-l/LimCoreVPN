@@ -184,6 +184,16 @@ private slots:
         QCOMPARE(s(obj(stream[QStringLiteral("wsSettings")])[QStringLiteral("host")]), QStringLiteral("srv.example.com"));
     }
 
+    void serverNameSetByTheConfigKeepsAnEmptyHostEmpty()
+    {
+        // Xray takes the Host from the SNI: pinning it to the address's name would change it.
+        const QString config = X::fromOutbound(ShareLinkParser::parse(QStringLiteral("vless://id@srv.example.com:443?type=ws&security=tls&sni=front.example.net&path=%2Fws#WS"))->outbound);
+        const auto resolved = parse(ServerResolver::apply(config, {{QStringLiteral("srv.example.com"), QStringLiteral("203.0.113.7")}}));
+        const auto stream = obj(obj(arr(resolved[QStringLiteral("outbounds")])[0])[QStringLiteral("streamSettings")]);
+        QCOMPARE(s(obj(stream[QStringLiteral("tlsSettings")])[QStringLiteral("serverName")]), QStringLiteral("front.example.net"));
+        QVERIFY(!obj(stream[QStringLiteral("wsSettings")]).contains(QStringLiteral("host")));
+    }
+
     void dohJsonAnswerGivesTheFirstARecord()
     {
         QCOMPARE(ServerResolver::parseAnswer(R"({"Status":0,"Answer":[{"name":"x.","type":5,"data":"y."},{"name":"y.","type":1,"data":"198.51.100.4"}]})"),

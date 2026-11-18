@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math/rand"
 	"net"
 	"net/http"
 	"strings"
@@ -39,10 +40,13 @@ var (
 	failoverTimeout  = 5 * time.Second
 	// The pin is re-checked against the balancer's own choice every this many checks.
 	failoverRecheck = 20
+	// failoverProbe is replaced in tests.
+	failoverProbe = (*failover).probe
 )
 
 const (
 	failoverStrikes  = 2
+	failoverSample   = 3
 	failoverProbeURL = "https://www.gstatic.com/generate_204"
 )
 
@@ -262,7 +266,16 @@ func (f *failover) principal(tag string) []string {
 	return out
 }
 
+// anyAlive probes at most failoverSample of the tags. A balancer that spreads connections over
+// many servers (leastLoad with a wide baseline picks all of them) would otherwise get a new
+// connection to each of them every check, as many again as the observatory itself makes;
+// when the sampled ones all fail twice in a row the balancer's choice is as good as dead.
 func (f *failover) anyAlive(tags []string) bool {
+	if len(tags) > failoverSample {
+		shuffled := append([]string(nil), tags...)
+		rand.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		tags = shuffled[:failoverSample]
+	}
 	return f.fastest(tags) != ""
 }
 
@@ -275,7 +288,7 @@ func (f *failover) fastest(tags []string) string {
 	results := make(chan result, len(tags))
 	for _, tag := range tags {
 		go func(tag string) {
-			delay, err := f.probe(tag)
+			delay, err := failoverProbe(f, tag)
 			if err != nil {
 				delay = -1
 			}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 )
@@ -122,5 +123,31 @@ func TestFailoverTargets(t *testing.T) {
 	}
 	if balancers, probe := failoverTargets(`{"outbounds":[]}`); balancers != nil || probe != failoverProbeURL {
 		t.Fatalf("got %v %q", balancers, probe)
+	}
+}
+
+// A balancer spreading connections over many servers gets at most failoverSample probes a check.
+func TestFailoverSamplesWideChoice(t *testing.T) {
+	old := failoverProbe
+	t.Cleanup(func() { failoverProbe = old })
+	var mu sync.Mutex
+	probed := map[string]int{}
+	failoverProbe = func(_ *failover, tag string) (time.Duration, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		probed[tag]++
+		return time.Millisecond, nil
+	}
+	tags := []string{"p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11"}
+	f := &failover{}
+	if !f.anyAlive(tags) {
+		t.Fatal("alive members not found")
+	}
+	if len(probed) != failoverSample {
+		t.Fatalf("probed %d servers: %v", len(probed), probed)
+	}
+	probed = map[string]int{}
+	if !f.anyAlive(tags[:2]) || len(probed) != 2 {
+		t.Fatalf("a narrow choice is probed whole: %v", probed)
 	}
 }

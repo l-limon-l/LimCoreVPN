@@ -61,12 +61,17 @@ object ServerResolver {
     private fun pinnedStream(stream: JsonObject?, domain: String): JsonObject {
         val result = (stream ?: JsonObject(emptyMap())).toMutableMap()
         val security = (result["security"] as? JsonPrimitive)?.contentOrNull
+        fun serverName(key: String) = ((result[key] as? JsonObject)?.get("serverName") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        // Xray takes an empty Host from a TLS or REALITY server name: one the config set stays in charge.
+        val namedByConfig = (security == "tls" && serverName("tlsSettings").isNotEmpty()) ||
+            (security == "reality" && serverName("realitySettings").isNotEmpty())
         if (security == "tls") {
             val tls = (result["tlsSettings"] as? JsonObject).orEmpty()
             if ((tls["serverName"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) {
                 result["tlsSettings"] = JsonObject(tls + ("serverName" to JsonPrimitive(domain)))
             }
         }
+        if (namedByConfig) return JsonObject(result)
         for (key in listOf("wsSettings", "httpupgradeSettings", "xhttpSettings", "splithttpSettings")) {
             val transport = result[key] as? JsonObject ?: continue
             if ((transport["host"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) {
