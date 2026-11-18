@@ -18,6 +18,8 @@ object LucideIcons {
     val Activity = icon(
         "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
     )
+    /** Lucide chart-bar-decreasing: the App traffic button. */
+    val ChartBarDecreasing = icon("M3 3v16a2 2 0 0 0 2 2h16", "M7 6h12", "M7 11h8", "M7 16h3")
     val SquareTerminal = icon(
         "m7 11 2-2-2-2", "M11 13h4",
         "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",

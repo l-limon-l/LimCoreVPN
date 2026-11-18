@@ -693,4 +693,25 @@
     <string name="about_contact_hint">Send me bugs, questions and ideas for LimCore in Telegram or by email.</string>
     <string name="about_no_link_app">No app is available to open this link.</string>
     <string name="home_connection">Connection</string>
+    <string name="app_traffic">App traffic</string>
+    <string name="app_traffic_sort">Sort by</string>
+    <string name="app_traffic_sort_speed">Speed</string>
+    <string name="app_traffic_sort_total">Total</string>
+    <string name="app_traffic_sort_name">Name</string>
+    <string name="app_traffic_hide_system">Hide system</string>
+    <string name="app_traffic_hide_system_hint">Android services and system apps without a launcher icon</string>
+    <string name="app_traffic_apps">Apps</string>
+    <string name="app_traffic_now">Now</string>
+    <string name="app_traffic_session">This connection</string>
+    <string name="app_traffic_connections">connections: %1$d</string>
+    <string name="app_traffic_hidden">System hidden: %1$d</string>
+    <string name="app_traffic_unknown">Unidentified</string>
+    <string name="app_traffic_android">Android system</string>
+    <string name="app_traffic_system_uid">System: %1$s</string>
+    <string name="app_traffic_empty">No app has used the VPN yet.</string>
+    <string name="app_traffic_disconnected">Connect the VPN to see which apps use the internet through it: their speed right now and their traffic this connection.</string>
+    <string name="app_traffic_note">Only traffic through the VPN is counted, while it is on. Apps that bypass the VPN don\'t show up here.</string>
+    <string name="app_traffic_xray_tun">App traffic isn\'t counted with Xray TUN. It works with the default tunnel: turn off «Settings → Tunnel settings → Enable Xray TUN».</string>
+    <string name="app_traffic_proxy_only">Proxy-only mode has no tunnel, so app traffic isn\'t counted.</string>
+    <string name="app_traffic_old_android">App traffic needs Android 10 or newer.</string>
 </resources>

@@ -79,6 +79,9 @@ enum class PingColorChoice { PROVIDER, LATENCY, AVAILABILITY }
 /** What a swipe on a server does (Settings → Interface → Gestures). */
 enum class SwipeAction { PING, DELETE, EDIT, MENU, NONE }
 
+/** Order of the App traffic screen (Android): current speed, bytes this connection, name. */
+enum class AppTrafficSort { SPEED, TOTAL, NAME }
+
 /** Xray "fragment" of the TLS ClientHello (and optional UDP noise) against DPI. */
 data class FragmentSettings(
     val enabled: Boolean = false,
@@ -142,6 +145,10 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** Download and upload speed under the power button while connected. */
     val speedOnHome = boolPref("speed_on_home", true)
+
+    /** App traffic screen (Android): its order, and whether system apps and services are hidden. */
+    val appTrafficSort = enumPref("app_traffic_sort", AppTrafficSort.SPEED)
+    val appTrafficHideSystem = boolPref("app_traffic_hide_system", true)
 
     // Meme settings (Android): the thinking emoji instead of the orb, the "hmm" face instead of the shield.
     /** Delay tests show the thinking emoji (a GIF) instead of the orb. */

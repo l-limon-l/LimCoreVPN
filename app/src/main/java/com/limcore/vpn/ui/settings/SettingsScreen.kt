@@ -38,6 +38,8 @@ import com.limcore.vpn.xray.XrayConfigBuilder
 
 enum class SettingsRoute {
     MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET, MEME,
+    /** App traffic, opened from the home screen (back goes home). */
+    APP_TRAFFIC,
 }
 
 @Composable

@@ -703,4 +703,25 @@
     <string name="about_contact_hint">Пишите мне об ошибках, задавайте вопросы и предлагайте идеи для LimCore в Telegram или по почте.</string>
     <string name="about_no_link_app">Нет приложения, которое может открыть эту ссылку.</string>
     <string name="home_connection">Подключение</string>
+    <string name="app_traffic">Трафик приложений</string>
+    <string name="app_traffic_sort">Сортировка</string>
+    <string name="app_traffic_sort_speed">Скорость</string>
+    <string name="app_traffic_sort_total">Объём</string>
+    <string name="app_traffic_sort_name">Имя</string>
+    <string name="app_traffic_hide_system">Скрыть системные</string>
+    <string name="app_traffic_hide_system_hint">Службы Android и системные приложения без значка на рабочем столе</string>
+    <string name="app_traffic_apps">Приложения</string>
+    <string name="app_traffic_now">Сейчас</string>
+    <string name="app_traffic_session">За подключение</string>
+    <string name="app_traffic_connections">соединений: %1$d</string>
+    <string name="app_traffic_hidden">Скрыто системных: %1$d</string>
+    <string name="app_traffic_unknown">Не определено</string>
+    <string name="app_traffic_android">Система Android</string>
+    <string name="app_traffic_system_uid">Система: %1$s</string>
+    <string name="app_traffic_empty">Пока ни одно приложение не пользовалось VPN.</string>
+    <string name="app_traffic_disconnected">Подключитесь к VPN — здесь появятся приложения, которые используют интернет через VPN: их скорость сейчас и трафик за подключение.</string>
+    <string name="app_traffic_note">Учитывается только трафик через VPN, пока он включён. Приложения в обходе VPN сюда не попадают.</string>
+    <string name="app_traffic_xray_tun">В режиме Xray TUN трафик приложений не считается. Он доступен с туннелем по умолчанию: выключите «Настройки → Настройки туннеля → Включить Xray TUN».</string>
+    <string name="app_traffic_proxy_only">В режиме «только прокси» нет туннеля, поэтому трафик приложений не считается.</string>
+    <string name="app_traffic_old_android">Трафик приложений доступен на Android 10 и новее.</string>
 </resources>

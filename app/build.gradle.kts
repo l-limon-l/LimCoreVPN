@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.org/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 70
-        versionName = "2.3.32"
+        versionCode = 71
+        versionName = "2.3.33"
 
         // One APK containing all supported architectures; no per-ABI outputs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
@@ -41,8 +41,9 @@ android {
 
     externalNativeBuild {
         ndkBuild {
-            // git submodule, pinned to a release tag
-            path = file("../native/hev-socks5-tunnel/Android.mk")
+            // A build copy of the git submodule (pinned to a release tag) with LimCore's
+            // per-connection counters hooked in: see prepareHevSources below.
+            path = file("build/hev-socks5-tunnel/Android.mk")
         }
     }
 
@@ -199,6 +200,85 @@ val buildByedpi by tasks.registering(BuildByedpi::class) {
     minSdk = 26
     outputDir = layout.buildDirectory.dir("generated/byedpi")
 }
+
+// ---- hev-socks5-tunnel with per-connection counters (the "App traffic" screen) ----
+// The submodule stays untouched: its sources are copied into build/hev-socks5-tunnel,
+// native/hev-flows/*.{c,h} go into its src/, and a few lines hook the sessions into them.
+// Each hook must match its anchor exactly once, so a hev update that moves the code fails
+// the build here instead of silently counting nothing.
+
+abstract class PrepareHevSources : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val hevDir: DirectoryProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val flowsDir: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @get:Inject abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun prepare() {
+        val out = outputDir.get().asFile
+        fs.sync {
+            from(hevDir) { exclude(".git") }
+            from(flowsDir) { into("src") }
+            into(out)
+        }
+        fun hook(path: String, vararg edits: Pair<String, String>) {
+            val file = out.resolve(path)
+            var text = file.readText().replace("\r\n", "\n")
+            edits.forEach { (anchor, insert) ->
+                val n = text.split(anchor).size - 1
+                check(n == 1) { "hev $path: expected one \"$anchor\", found $n (hev updated? fix the hooks)" }
+                text = text.replace(anchor, anchor + insert)
+            }
+            file.writeText(text)
+        }
+        hook(
+            "src/hev-socks5-session-tcp.h",
+            "    int pcb_eof;\n" to "    struct _HevFlow *flow;\n",
+        )
+        hook(
+            "src/hev-socks5-session-udp.h",
+            "    int port;\n" to "    struct _HevFlow *flow;\n",
+        )
+        hook(
+            "src/hev-socks5-session-tcp.c",
+            "#include \"hev-socks5-session-tcp.h\"\n" to "#include \"hev-flows.h\"\n",
+            "self->queue = pbuf_free_header (self->queue, s);\n" to "            hev_flow_add_tx (self->flow, s);\n",
+            "hev_ring_buffer_write_finish (self->buffer, s);\n" to "            hev_flow_add_rx (self->flow, s);\n",
+            "    self->data.self = self;\n" to
+                "    self->flow = hev_flow_open (6, &pcb->remote_ip, pcb->remote_port, &pcb->local_ip, pcb->local_port);\n",
+            "LOG_D (\"%p socks5 session tcp destruct\", self);\n" to "    hev_flow_close (self->flow);\n",
+        )
+        hook(
+            "src/hev-socks5-session-udp.c",
+            "#include \"hev-socks5-session-udp.h\"\n" to "#include \"hev-flows.h\"\n",
+            "        LOG_D (\"%p socks5 session udp fwd f send\", self);\n        return -1;\n    }\n" to
+                "    for (i = 0; i < res; i++)\n        hev_flow_add_tx (self->flow, msgv[i].len);\n",
+            "        if (!msgv[i].addr || msgv[i].len == 0)\n            continue;\n" to
+                "        hev_flow_add_rx (self->flow, msgv[i].len);\n",
+            "    self->data.self = self;\n" to
+                "    self->flow = hev_flow_open (17, &pcb->remote_ip, pcb->remote_port, &pcb->local_ip, pcb->local_port);\n",
+            "LOG_D (\"%p socks5 session udp destruct\", self);\n" to "    hev_flow_close (self->flow);\n",
+        )
+        hook(
+            "src/hev-jni.c",
+            "#include \"hev-jni.h\"\n" to "#include \"hev-flows.h\"\n",
+            "    { \"TProxyGetStats\", \"()[J\", (void *)native_get_stats },\n" to
+                "    { \"TProxyGetFlows\", \"(I)[J\", (void *)hev_flows_jni_get },\n",
+            "    atomic_store_explicit (&is_running, 1, memory_order_release);\n" to "    hev_flows_reset ();\n",
+        )
+    }
+}
+
+val prepareHevSources by tasks.registering(PrepareHevSources::class) {
+    hevDir = rootProject.layout.projectDirectory.dir("native/hev-socks5-tunnel")
+    flowsDir = rootProject.layout.projectDirectory.dir("native/hev-flows")
+    outputDir = layout.buildDirectory.dir("hev-socks5-tunnel")
+}
+
+tasks.named("preBuild") { dependsOn(prepareHevSources) }
+tasks.matching { it.name.startsWith("configureNdkBuild") || it.name.startsWith("buildNdkBuild") }
+    .configureEach { dependsOn(prepareHevSources) }
 
 androidComponents {
     onVariants { variant ->

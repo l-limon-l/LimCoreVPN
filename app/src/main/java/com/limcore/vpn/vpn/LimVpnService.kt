@@ -126,6 +126,7 @@ class LimVpnService : VpnService() {
                 if (proxyOnly) {
                     // Happ's proxy mode: no VPN interface, apps connect to the local inbounds.
                     closeTunnel()
+                    AppTraffic.unavailable(AppTraffic.Availability.PROXY_ONLY)
                     Libcore.start(config, -1)
                     AppLog.i("proxy only: socks ${(inbound as LocalInbound.Proxy).port}")
                     onConnected(profile)
@@ -157,6 +158,9 @@ class LimVpnService : VpnService() {
                         writeText(HevTunnel.config(mtu, inbound.port, inbound.username, inbound.password, AppLog.hevLog))
                     }
                     check(HevTunnel.start(hevConfig, fd.fd)) { "hev-socks5-tunnel failed to start" }
+                    AppTraffic.start(this@LimVpnService)
+                } else {
+                    AppTraffic.unavailable(AppTraffic.Availability.XRAY_TUN)
                 }
                 AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
                 onConnected(profile)
@@ -354,6 +358,7 @@ class LimVpnService : VpnService() {
         connectJob?.cancel()
         trafficJob?.cancel()
         closeTunnel()
+        AppTraffic.clear()
         VpnController.traffic.value = Traffic()
         runCatching { app.stats.flush() }
     }

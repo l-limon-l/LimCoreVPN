@@ -8,7 +8,7 @@ enum class NavigationMotion { UP, DOWN, FORWARD, BACKWARD }
 enum class AppAddAction { SUBSCRIPTION, CLIPBOARD, QR, MANUAL, CONFIG, FILE, RECEIVE, GROUP }
 
 fun mainSection(route: SettingsRoute?): AppSection = when (route) {
-    null -> AppSection.SERVERS
+    null, SettingsRoute.APP_TRAFFIC -> AppSection.SERVERS
     SettingsRoute.STATISTICS -> AppSection.STATISTICS
     SettingsRoute.LOGS -> AppSection.LOGS
     SettingsRoute.ABOUT -> AppSection.ABOUT

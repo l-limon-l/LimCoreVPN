@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * hev-socks5-tunnel (native/hev-socks5-tunnel): moves packets between the VPN's tun and
- * Xray's local SOCKS inbound. Its JNI_OnLoad registers all four methods below on this
+ * Xray's local SOCKS inbound. Its JNI_OnLoad registers all the native methods below on this
  * class by name; if any is missing, loading the library fails.
  */
 object HevTunnel {
@@ -49,4 +49,14 @@ object HevTunnel {
     /** [tx packets, tx bytes, rx packets, rx bytes]. */
     @Suppress("FunctionName")
     private external fun TProxyGetStats(): LongArray?
+
+    /**
+     * Every connection of the tunnel with its byte counts, after waiting up to [waitMs]
+     * for a new one (native/hev-flows, hooked into the build copy of hev): 10 longs per
+     * connection (layout in vpn/AppTraffic). Closed connections come once more.
+     */
+    fun flows(waitMs: Int): LongArray = TProxyGetFlows(waitMs) ?: LongArray(0)
+
+    @Suppress("FunctionName")
+    private external fun TProxyGetFlows(waitMs: Int): LongArray?
 }

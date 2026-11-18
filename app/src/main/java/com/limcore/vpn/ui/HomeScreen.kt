@@ -145,6 +145,7 @@ import com.limcore.vpn.ui.theme.LocalPingColors
 import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.Pinger
+import com.limcore.vpn.vpn.AppTraffic
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import com.limcore.vpn.vpn.VpnStatus
@@ -189,6 +190,8 @@ class HomeActions(
     val onServerMenu: (Profile) -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenStatistics: () -> Unit,
+    /** The chart button by the power button: which apps use the VPN (vpn/AppTraffic). */
+    val onOpenAppTraffic: () -> Unit,
     val onOpenLogs: () -> Unit,
     val onOpenAbout: () -> Unit,
 )
@@ -295,6 +298,9 @@ fun HomeScreen(
                         Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
                             CollapseAllButton(groups, collapsible, collapsed, actions)
                         }
+                        Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
+                            AppTrafficButton(status.state == VpnState.CONNECTED, actions)
+                        }
                     }
                     HomePromos(promo)
                     Box(Modifier.weight(1f)) { serverList(false) }
@@ -316,8 +322,12 @@ private fun HomeConnectionPanel(
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                Text(stringResource(R.string.home_connection), style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.home_connection), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                AppTrafficButton(status.state == VpnState.CONNECTED, actions)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).focusGroup()) {
                 val compact = maxHeight < 480.dp
@@ -376,6 +386,16 @@ private fun ConnectionDetails(status: VpnStatus, selected: Profile?, modifier: M
 private fun HomePromos(promo: List<PromoCard>) {
     AnimatedVisibility(promo.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+    }
+}
+
+/** Opens App traffic while connected (Android 10+, where apps can be told apart). */
+@Composable
+private fun AppTrafficButton(connected: Boolean, actions: HomeActions) {
+    AnimatedVisibility(connected && AppTraffic.supported, enter = fadeIn(), exit = fadeOut()) {
+        IconButton(onClick = actions.onOpenAppTraffic) {
+            Icon(LucideIcons.ChartBarDecreasing, contentDescription = stringResource(R.string.app_traffic))
+        }
     }
 }
 

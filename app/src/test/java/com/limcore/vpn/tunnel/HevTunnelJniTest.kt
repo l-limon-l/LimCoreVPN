@@ -14,7 +14,8 @@ class HevTunnelJniTest {
 
     @Test
     fun `declares exactly the natives hev registers`() {
-        val source = File(System.getProperty("user.dir"), "../native/hev-socks5-tunnel/src/hev-jni.c").readText()
+        // The build copy with LimCore's hooks (prepareHevSources), which is what gets compiled.
+        val source = File(System.getProperty("user.dir"), "build/hev-socks5-tunnel/src/hev-jni.c").readText()
         val table = source.substringAfter("native_methods[] = {").substringBefore("};")
         val registered = Regex("""\{\s*"(\w+)",\s*"([^"]+)"""").findAll(table)
             .associate { it.groupValues[1] to it.groupValues[2] }

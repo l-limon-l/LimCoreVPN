@@ -104,6 +104,7 @@ import com.limcore.vpn.ui.settings.AboutScreen
 import com.limcore.vpn.ui.settings.AppInfo
 import com.limcore.vpn.ui.settings.FaqScreen
 import com.limcore.vpn.ui.settings.StatisticsScreen
+import com.limcore.vpn.ui.settings.AppTrafficScreen
 import com.limcore.vpn.ui.settings.InboundsScreen
 import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
 import com.limcore.vpn.ui.settings.MemeSettingsScreen
@@ -363,7 +364,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = route != null || page != null) {
             when {
                 page != null -> pageValue = null
-                else -> route = if (route == SettingsRoute.MAIN) null else SettingsRoute.MAIN
+                else -> route = if (route == SettingsRoute.MAIN || route == SettingsRoute.APP_TRAFFIC) null else SettingsRoute.MAIN
             }
         }
         // Screens on the way to the current one (home, settings, a section) keep their
@@ -457,6 +458,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onMessage = { toast(it) },
             )
+            SettingsRoute.APP_TRAFFIC -> AppTrafficScreen(app.settings, onBack = { setRoute(null) })
             else -> SettingsSubScreen(current, onBack = { setRoute(SettingsRoute.MAIN) }, reconnectIfRunning)
         }
     }
@@ -539,7 +541,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            SettingsRoute.MAIN -> Unit
+            SettingsRoute.MAIN, SettingsRoute.APP_TRAFFIC -> Unit
         }
     }
 
@@ -709,6 +711,7 @@ class MainActivity : ComponentActivity() {
                 onDeleteProfile = { viewModel.deleteProfile(it.id) },
                 onOpenSettings = { onOpenRoute(SettingsRoute.MAIN) },
                 onOpenStatistics = { onOpenRoute(SettingsRoute.STATISTICS) },
+                onOpenAppTraffic = { onOpenRoute(SettingsRoute.APP_TRAFFIC) },
                 onOpenLogs = { onOpenRoute(SettingsRoute.LOGS) },
                 onOpenAbout = { onOpenRoute(SettingsRoute.ABOUT) },
             ),
