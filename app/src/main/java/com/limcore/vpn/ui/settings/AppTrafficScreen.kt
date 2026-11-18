@@ -26,7 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppTrafficSort
+import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.formatBytes
 import com.limcore.vpn.ui.formatSpeed
@@ -55,17 +59,32 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Which apps use the VPN right now and how much they used this connection
- * (vpn/AppTraffic), opened by the chart button on the home screen.
+ * Which apps use the VPN right now and how much they used it (vpn/AppTraffic): the last
+ * connection with live speeds, or today / this month / all time from the saved history,
+ * also while the VPN is off. Opened by the chart button on the home screen.
  */
 @Composable
 fun AppTrafficScreen(settings: AppSettings, onBack: () -> Unit) {
     val context = LocalContext.current
     val status by VpnController.statusFlow.collectAsStateWithLifecycle()
     val availability by AppTraffic.availability.collectAsStateWithLifecycle()
-    val apps by AppTraffic.apps.collectAsStateWithLifecycle()
+    val session by AppTraffic.apps.collectAsStateWithLifecycle()
+    val historyVersion by AppTraffic.historyChanges.collectAsStateWithLifecycle()
     val sort by settings.appTrafficSort.state.collectAsStateWithLifecycle()
     val hideSystem by settings.appTrafficHideSystem.state.collectAsStateWithLifecycle()
+    val connected = status.state == VpnState.CONNECTED
+    // Connected: the live connection; otherwise today, unless the last connection is still there.
+    var period by rememberSaveable {
+        mutableStateOf(if (connected || AppTraffic.apps.value.isNotEmpty()) AppTraffic.Period.CONNECTION else AppTraffic.Period.TODAY)
+    }
+    var confirmReset by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppTraffic.load(context) } }
+    val live = period == AppTraffic.Period.CONNECTION
+    val apps = if (live) session else remember(period, historyVersion) { AppTraffic.usage(period) }
+    // Speed means nothing for a whole day: those periods sort by total.
+    val order = if (!live && sort == AppTrafficSort.SPEED) AppTrafficSort.TOTAL else sort
+    val speeds = live && connected
 
     // Names, icons and the system flag, read off the main thread once per uid.
     val labels = remember { mutableStateMapOf<Int, AppLabel>() }
@@ -78,12 +97,11 @@ fun AppTrafficScreen(settings: AppSettings, onBack: () -> Unit) {
     }
 
     SettingsPage(stringResource(R.string.app_traffic), onBack) {
-        val connected = status.state == VpnState.CONNECTED
         val notice = when {
             availability == AppTraffic.Availability.OLD_ANDROID -> R.string.app_traffic_old_android
-            !connected && apps.isEmpty() -> R.string.app_traffic_disconnected
-            availability == AppTraffic.Availability.XRAY_TUN -> R.string.app_traffic_xray_tun
-            availability == AppTraffic.Availability.PROXY_ONLY -> R.string.app_traffic_proxy_only
+            connected && availability == AppTraffic.Availability.XRAY_TUN -> R.string.app_traffic_xray_tun
+            connected && availability == AppTraffic.Availability.PROXY_ONLY -> R.string.app_traffic_proxy_only
+            live && !connected -> R.string.app_traffic_disconnected
             else -> null
         }
         if (notice != null) {
@@ -96,13 +114,20 @@ fun AppTrafficScreen(settings: AppSettings, onBack: () -> Unit) {
         val shown = known.filter { !hideSystem || labels[it.uid]?.system != true }
         val hidden = known.size - shown.size
 
-        SectionTitle(stringResource(R.string.app_traffic_now))
+        SectionTitle(stringResource(if (speeds) R.string.app_traffic_now else R.string.app_traffic_period))
         SettingsGroup {
-            Totals(shown)
+            Totals(shown, speeds)
+            SegmentedRow(
+                null,
+                AppTraffic.Period.entries,
+                period,
+                { stringResource(it.label) },
+                { period = it },
+            )
             SegmentedRow(
                 stringResource(R.string.app_traffic_sort),
-                AppTrafficSort.entries,
-                sort,
+                if (live) AppTrafficSort.entries else AppTrafficSort.entries - AppTrafficSort.SPEED,
+                order,
                 { stringResource(it.label) },
                 settings.appTrafficSort::set,
             )
@@ -114,54 +139,77 @@ fun AppTrafficScreen(settings: AppSettings, onBack: () -> Unit) {
             )
         }
 
-        if (connected || apps.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.app_traffic_apps) + if (shown.isNotEmpty()) " · ${shown.size}" else "")
-            val sorted = when (sort) {
-                AppTrafficSort.SPEED -> shown.sortedWith(
-                    compareByDescending<AppTraffic.AppUsage> { it.downloadRate + it.uploadRate }.thenByDescending { it.download + it.upload },
-                )
-                AppTrafficSort.TOTAL -> shown.sortedByDescending { it.download + it.upload }
-                AppTrafficSort.NAME -> shown.sortedBy { labels[it.uid]?.name?.lowercase() }
-            }
-            // Bars compare apps by what the list is sorted on (speed: current speed).
-            val scale = when (sort) {
-                AppTrafficSort.SPEED -> sorted.maxOfOrNull { it.downloadRate + it.uploadRate } ?: 0
-                else -> sorted.maxOfOrNull { it.download + it.upload } ?: 0
-            }
-            if (sorted.isEmpty()) {
-                InfoCard(stringResource(R.string.app_traffic_empty))
-            } else {
-                SettingsGroup {
-                    sorted.forEach { usage ->
-                        key(usage.uid) {
-                            val share = when {
-                                scale <= 0 -> 0f
-                                sort == AppTrafficSort.SPEED -> (usage.downloadRate + usage.uploadRate).toFloat() / scale
-                                else -> (usage.download + usage.upload).toFloat() / scale
-                            }
-                            AppRow(usage, labels[usage.uid], share)
+        SectionTitle(stringResource(R.string.app_traffic_apps) + if (shown.isNotEmpty()) " · ${shown.size}" else "")
+        val sorted = when (order) {
+            AppTrafficSort.SPEED -> shown.sortedWith(
+                compareByDescending<AppTraffic.AppUsage> { it.downloadRate + it.uploadRate }.thenByDescending { it.download + it.upload },
+            )
+            AppTrafficSort.TOTAL -> shown.sortedByDescending { it.download + it.upload }
+            AppTrafficSort.NAME -> shown.sortedBy { labels[it.uid]?.name?.lowercase() }
+        }
+        // Bars compare apps by what the list is sorted on (speed: current speed).
+        val bySpeed = order == AppTrafficSort.SPEED && speeds
+        val scale = if (bySpeed) {
+            sorted.maxOfOrNull { it.downloadRate + it.uploadRate } ?: 0
+        } else {
+            sorted.maxOfOrNull { it.download + it.upload } ?: 0
+        }
+        if (sorted.isEmpty()) {
+            InfoCard(stringResource(R.string.app_traffic_empty))
+        } else {
+            SettingsGroup {
+                sorted.forEach { usage ->
+                    key(usage.uid) {
+                        val share = when {
+                            scale <= 0 -> 0f
+                            bySpeed -> (usage.downloadRate + usage.uploadRate).toFloat() / scale
+                            else -> (usage.download + usage.upload).toFloat() / scale
                         }
+                        AppRow(usage, labels[usage.uid], share, speeds)
                     }
                 }
             }
-            if (hidden > 0) {
-                Text(
-                    stringResource(R.string.app_traffic_hidden, hidden),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp),
-                )
-            }
+        }
+        if (hidden > 0) {
             Text(
-                stringResource(R.string.app_traffic_note),
+                stringResource(R.string.app_traffic_hidden, hidden),
                 fontSize = 12.sp,
-                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp),
             )
         }
+        Text(
+            stringResource(R.string.app_traffic_note),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            NavigationRow(stringResource(R.string.app_traffic_reset), danger = true) { confirmReset = true }
+        }
+    }
+    if (confirmReset) {
+        ConfirmDialog(
+            title = stringResource(R.string.app_traffic_reset_confirm),
+            confirmLabel = R.string.reset,
+            onConfirm = {
+                confirmReset = false
+                AppTraffic.resetHistory()
+            },
+            onDismiss = { confirmReset = false },
+        )
     }
 }
+
+private val AppTraffic.Period.label: Int
+    get() = when (this) {
+        AppTraffic.Period.CONNECTION -> R.string.app_traffic_period_connection
+        AppTraffic.Period.TODAY -> R.string.app_traffic_period_today
+        AppTraffic.Period.MONTH -> R.string.app_traffic_period_month
+        AppTraffic.Period.ALL -> R.string.app_traffic_period_all
+    }
 
 private val AppTrafficSort.label: Int
     get() = when (this) {
@@ -170,9 +218,9 @@ private val AppTrafficSort.label: Int
         AppTrafficSort.NAME -> R.string.app_traffic_sort_name
     }
 
-/** Speed of the listed apps now, and their bytes this connection. */
+/** Speed of the listed apps now (while live), and their bytes in the period. */
 @Composable
-private fun Totals(apps: List<AppTraffic.AppUsage>) {
+private fun Totals(apps: List<AppTraffic.AppUsage>, speeds: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -182,18 +230,23 @@ private fun Totals(apps: List<AppTraffic.AppUsage>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("↓ ${formatSpeed(apps.sumOf { it.downloadRate })}", fontFamily = MonoFamily, fontSize = 16.sp)
-            Text("↑ ${formatSpeed(apps.sumOf { it.uploadRate })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
+            if (speeds) {
+                Text("↓ ${formatSpeed(apps.sumOf { it.downloadRate })}", fontFamily = MonoFamily, fontSize = 16.sp)
+                Text("↑ ${formatSpeed(apps.sumOf { it.uploadRate })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
+            } else {
+                Text("↓ ${formatBytes(apps.sumOf { it.download })}", fontFamily = MonoFamily, fontSize = 16.sp)
+                Text("↑ ${formatBytes(apps.sumOf { it.upload })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
+            }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.app_traffic_session), fontSize = 12.sp, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.app_traffic_total), fontSize = 12.sp, color = colors.onSurfaceVariant)
             Text(formatBytes(apps.sumOf { it.download + it.upload }), fontFamily = MonoFamily, fontSize = 15.sp)
         }
     }
 }
 
 @Composable
-private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float) {
+private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float, speeds: Boolean) {
     val colors = MaterialTheme.colorScheme
     val active = usage.downloadRate + usage.uploadRate > 0
     Row(
@@ -236,22 +289,32 @@ private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.widthIn(min = 84.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                "↓ ${formatSpeed(usage.downloadRate)}",
-                fontFamily = MonoFamily,
-                fontSize = 13.sp,
-                color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-            )
-            Text(
-                "↑ ${formatSpeed(usage.uploadRate)}",
-                fontFamily = MonoFamily,
-                fontSize = 12.sp,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-            )
+            if (speeds) {
+                Text(
+                    "↓ ${formatSpeed(usage.downloadRate)}",
+                    fontFamily = MonoFamily,
+                    fontSize = 13.sp,
+                    color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+                Text(
+                    "↑ ${formatSpeed(usage.uploadRate)}",
+                    fontFamily = MonoFamily,
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+            } else {
+                Text(
+                    formatBytes(usage.download + usage.upload),
+                    fontFamily = MonoFamily,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

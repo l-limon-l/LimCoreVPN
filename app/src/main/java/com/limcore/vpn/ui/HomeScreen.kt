@@ -299,7 +299,7 @@ fun HomeScreen(
                             CollapseAllButton(groups, collapsible, collapsed, actions)
                         }
                         Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
-                            AppTrafficButton(status.state == VpnState.CONNECTED, actions)
+                            AppTrafficButton(actions)
                         }
                     }
                     HomePromos(promo)
@@ -327,7 +327,7 @@ private fun HomeConnectionPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.home_connection), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                AppTrafficButton(status.state == VpnState.CONNECTED, actions)
+                AppTrafficButton(actions)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).focusGroup()) {
                 val compact = maxHeight < 480.dp
@@ -389,13 +389,12 @@ private fun HomePromos(promo: List<PromoCard>) {
     }
 }
 
-/** Opens App traffic while connected (Android 10+, where apps can be told apart). */
+/** Opens App traffic (Android 10+, where apps can be told apart), connected or not. */
 @Composable
-private fun AppTrafficButton(connected: Boolean, actions: HomeActions) {
-    AnimatedVisibility(connected && AppTraffic.supported, enter = fadeIn(), exit = fadeOut()) {
-        IconButton(onClick = actions.onOpenAppTraffic) {
-            Icon(LucideIcons.ChartBarDecreasing, contentDescription = stringResource(R.string.app_traffic))
-        }
+private fun AppTrafficButton(actions: HomeActions) {
+    if (!AppTraffic.supported) return
+    IconButton(onClick = actions.onOpenAppTraffic) {
+        Icon(LucideIcons.ChartBarDecreasing, contentDescription = stringResource(R.string.app_traffic))
     }
 }
 

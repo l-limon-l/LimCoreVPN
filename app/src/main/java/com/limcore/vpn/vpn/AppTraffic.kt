@@ -10,8 +10,12 @@ import com.limcore.vpn.tunnel.HevTunnel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.time.LocalDate
 
 /**
  * Which apps use the VPN and how fast ("App traffic", opened from the home screen).
@@ -20,8 +24,10 @@ import java.net.InetSocketAddress
  * hooked into the build copy of hev). This thread reads them, asks Android once per
  * connection which app owns it (the app's own address and port inside the tunnel and the
  * destination: ConnectivityManager.getConnectionOwnerUid, Android 10+, only for the
- * running VPN) and sums them per uid. Totals cover the current connection, server
- * switches included; a disconnect clears them. Apps that bypass the VPN never show up.
+ * running VPN) and sums them per uid. Session totals cover the last connection, server
+ * switches included, and stay after a disconnect until the next connect; per-day totals
+ * (filesDir/app-traffic.json, the last [KEEP_DAYS] days plus all time) feed the screen's
+ * Today / Month / All time, also while the VPN is off. Apps that bypass the VPN never show up.
  */
 object AppTraffic {
     /** Bytes of one app (uid) through the tunnel during the current connection. */
@@ -94,6 +100,7 @@ object AppTraffic {
     /** hev's tunnel is up: starts reading its connections (no-op if already reading). */
     fun start(context: Context) {
         if (!supported) return
+        load(context)
         availabilityState.value = Availability.READY
         synchronized(lock) {
             if (worker?.isAlive == true) return
@@ -114,12 +121,138 @@ object AppTraffic {
         publishAll(clearRates = true)
     }
 
-    /** The VPN is off: stop and forget this connection's totals. */
-    fun clear() {
+    /** The VPN is off: stop counting; the last connection's totals stay on screen. */
+    fun stop() {
         stopWorker()
+        publishAll(clearRates = true)
+        saveHistory(force = true)
+        if (supported) availabilityState.value = Availability.READY
+    }
+
+    /** A new connection (not a server switch) starts its totals from zero. */
+    fun newConnection() {
         synchronized(lock) { totals.clear() }
         appsState.value = emptyList()
-        if (supported) availabilityState.value = Availability.READY
+    }
+
+    // ---- Per-day history: the screen's Today / Month / All time ----
+
+    enum class Period { CONNECTION, TODAY, MONTH, ALL }
+
+    /** Days kept in the file; a month needs at most 31. */
+    private const val KEEP_DAYS = 62
+    private const val SAVE_MS = 60_000L
+
+    private var historyFile: File? = null
+    /** "yyyy-MM-dd" → uid → [download, upload]. */
+    private val days = HashMap<String, HashMap<Int, LongArray>>()
+    private val allTime = HashMap<Int, LongArray>()
+    private var dirty = false
+    private var lastSave = 0L
+    private val historyVersion = MutableStateFlow(0L)
+
+    /** Changes whenever the history does; the screen recomputes [usage] on it. */
+    val historyChanges: StateFlow<Long> = historyVersion.asStateFlow()
+
+    /** Reads filesDir/app-traffic.json once (the screen and the service both call it). */
+    fun load(context: Context) {
+        synchronized(lock) {
+            if (historyFile != null) return
+            val file = File(context.applicationContext.filesDir, "app-traffic.json")
+            historyFile = file
+            runCatching {
+                if (!file.exists()) return@runCatching
+                val json = JSONObject(file.readText())
+                json.optJSONObject("days")?.let { d ->
+                    d.keys().forEach { day -> days[day] = readUids(d.getJSONObject(day)) }
+                }
+                json.optJSONObject("all")?.let { allTime.putAll(readUids(it)) }
+            }.onFailure { AppLog.e("app traffic history", it) }
+        }
+        historyVersion.value++
+    }
+
+    /** Totals of [period] (not [Period.CONNECTION], which is [apps]); no speeds. */
+    fun usage(period: Period): List<AppUsage> = synchronized(lock) {
+        val today = LocalDate.now()
+        val sums = HashMap<Int, LongArray>()
+        fun add(map: Map<Int, LongArray>) = map.forEach { (uid, v) ->
+            val s = sums.getOrPut(uid) { LongArray(2) }
+            s[0] += v[0]
+            s[1] += v[1]
+        }
+        when (period) {
+            Period.CONNECTION -> Unit
+            Period.TODAY -> days[today.toString()]?.let(::add)
+            Period.MONTH -> days.forEach { (day, map) ->
+                val date = runCatching { LocalDate.parse(day) }.getOrNull()
+                if (date != null && date.year == today.year && date.month == today.month) add(map)
+            }
+            Period.ALL -> add(allTime)
+        }
+        sums.map { (uid, v) -> AppUsage(uid, v[0], v[1], 0, 0, 0) }
+    }
+
+    /** Forgets the history (and the last connection's totals). */
+    fun resetHistory() {
+        synchronized(lock) {
+            days.clear()
+            allTime.clear()
+            totals.clear()
+            dirty = true
+        }
+        appsState.value = emptyList()
+        saveHistory(force = true)
+        historyVersion.value++
+    }
+
+    private fun readUids(json: JSONObject): HashMap<Int, LongArray> {
+        val map = HashMap<Int, LongArray>()
+        json.keys().forEach { key ->
+            val uid = key.toIntOrNull() ?: return@forEach
+            val v = json.getJSONArray(key)
+            map[uid] = longArrayOf(v.getLong(0), v.getLong(1))
+        }
+        return map
+    }
+
+    /** Under [lock]. */
+    private fun record(uid: Int, down: Long, up: Long) {
+        for (map in listOf(days.getOrPut(LocalDate.now().toString()) { HashMap() }, allTime)) {
+            val v = map.getOrPut(uid) { LongArray(2) }
+            v[0] += down
+            v[1] += up
+        }
+        dirty = true
+    }
+
+    private fun saveHistory(force: Boolean) {
+        val text: String
+        val file: File
+        synchronized(lock) {
+            file = historyFile ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (!dirty || (!force && now - lastSave < SAVE_MS)) return
+            val oldest = LocalDate.now().minusDays(KEEP_DAYS.toLong()).toString()
+            days.keys.removeAll { it < oldest }
+            fun uids(map: Map<Int, LongArray>) = JSONObject().apply {
+                map.forEach { (uid, v) -> put(uid.toString(), JSONArray().put(v[0]).put(v[1])) }
+            }
+            text = JSONObject()
+                .put("days", JSONObject().apply { days.forEach { (day, map) -> put(day, uids(map)) } })
+                .put("all", uids(allTime))
+                .toString()
+            dirty = false
+            lastSave = now
+        }
+        runCatching {
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }.onFailure { AppLog.e("app traffic history save", it) }
     }
 
     private fun stopWorker() {
@@ -161,6 +294,7 @@ object AppTraffic {
                             t.download += down
                             t.windowUp += up
                             t.windowDown += down
+                            record(state.uid, down, up)
                         }
                     }
                     if (closed) flows.remove(id) else seen += id
@@ -170,9 +304,11 @@ object AppTraffic {
                 flows.keys.retainAll(seen)
             }
             val now = SystemClock.elapsedRealtime()
-            if (now - lastPublish >= PUBLISH_MS) {
+            if (now - lastPublish >= PUBLISH_MS && current()) {
                 publish(flows, now - lastPublish)
                 lastPublish = now
+                if (synchronized(lock) { dirty }) historyVersion.value++
+                saveHistory(force = false)
             }
             val pause = MIN_INTERVAL_MS - (SystemClock.elapsedRealtime() - started)
             if (pause > 0) runCatching { Thread.sleep(pause) }

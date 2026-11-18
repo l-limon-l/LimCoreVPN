@@ -85,6 +85,8 @@ class LimVpnService : VpnService() {
 
     private fun connect(profile: Profile) {
         connectJob?.cancel()
+        // App traffic: a fresh connection counts from zero, a server switch keeps counting.
+        if (VpnController.status.value.state == VpnState.DISCONNECTED) AppTraffic.newConnection()
         VpnController.status.value = VpnStatus(VpnState.CONNECTING, profile.id, profile.name)
         VpnController.direct.value = 0
         connectJob = scope.launch {
@@ -358,7 +360,7 @@ class LimVpnService : VpnService() {
         connectJob?.cancel()
         trafficJob?.cancel()
         closeTunnel()
-        AppTraffic.clear()
+        AppTraffic.stop()
         VpnController.traffic.value = Traffic()
         runCatching { app.stats.flush() }
     }
