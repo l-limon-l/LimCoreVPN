@@ -1,3 +1,2 @@
-- A subscription can now always be collapsed, even when the provider disallows it.
-- Hidden server settings and an encrypted subscription set by the provider can be turned off: the subscription's «⋯ → Edit» → «Hide server settings» / «Encrypted subscription». Subscription updates no longer turn them back on; turn them on again in the same place.
-- For providers: the `subscriptions-collapse` header no longer applies; `hide-settings` and `hide-url` apply until the user switches these settings themselves.
+- Fixed: in TUN mode new connections no longer hang for 4–60 seconds when connecting and then every few minutes, and automatic server choice (balancers) no longer drops all servers because of it. It mostly looked like the connection dropping all the time.
+- Automatic server choice checks servers in the background less often: half as many extra connections to them.
