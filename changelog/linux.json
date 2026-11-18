@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.4",
+    "date": "2026-11-18",
+    "ru": "- Исправлено: в режиме TUN новые соединения больше не зависают на 4–60 секунд при подключении и потом раз в несколько минут, а автовыбор сервера (балансировщик) больше не теряет все серверы из-за этого. Сильнее всего это было заметно как «постоянно падает коннект».\n- Автовыбор сервера реже проверяет серверы в фоне: вдвое меньше лишних соединений к ним.",
+    "en": "- Fixed: in TUN mode new connections no longer hang for 4–60 seconds when connecting and then every few minutes, and automatic server choice (balancers) no longer drops all servers because of it. It mostly looked like the connection dropping all the time.\n- Automatic server choice checks servers in the background less often: half as many extra connections to them."
+  },
+  {
     "version": "2.7.3",
     "date": "2026-11-15",
     "ru": "- Подписку теперь всегда можно свернуть, даже если провайдер запретил сворачивание.\n- Скрытие настроек серверов и шифрование подписки, включённые провайдером, можно выключить: «⋯ → Редактировать» у подписки → «Скрыть настройки сервера» / «Зашифрованная подписка». Обновление подписки их больше не включает; включить снова можно там же.\n- Провайдерам: заголовок `subscriptions-collapse` больше не действует; `hide-settings` и `hide-url` действуют, пока пользователь сам не переключит эти настройки.",
