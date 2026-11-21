@@ -160,6 +160,7 @@ func dispatch(req request) (any, error) {
 			stopByedpi()
 			return nil, err
 		}
+		dialGuardStart(config)
 		if plan != nil {
 			if err := startTunProvider(plan); err != nil {
 				_ = stopCore()

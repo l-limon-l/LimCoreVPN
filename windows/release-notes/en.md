@@ -1,5 +1,1 @@
-- Fixed: in TUN mode new connections no longer hang for 4–60 seconds when connecting and then every few minutes, and automatic server choice (balancers) no longer drops all servers because of it. It mostly looked like the connection dropping all the time.
-- Automatic server choice checks servers in the background less often: half as many extra connections to them.
-- A subscription can now always be collapsed, even when the provider disallows it.
-- Hidden server settings and an encrypted subscription set by the provider can be turned off: the subscription's «⋯ → Edit» → «Hide server settings» / «Encrypted subscription». Subscription updates no longer turn them back on; turn them on again in the same place.
-- For providers: the `subscriptions-collapse` header no longer applies; `hide-settings` and `hide-url` apply until the user switches these settings themselves.
+- Fixed: after a network adapter change, waking from sleep or Wi‑Fi reconnecting in TUN mode, the core could loop its own connections through the tunnel and load the CPU by 20% or more with no traffic at all. Now, while there is no network, LimCore waits for it and carries on as soon as it is back.

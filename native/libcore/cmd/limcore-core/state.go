@@ -17,6 +17,7 @@ func stopped() { onStopped() }
 
 // stopCore stops Xray and the byedpi it dialed through.
 func stopCore() error {
+	dialGuardStop()
 	disengageSplitTunnel()
 	stopTunProvider()
 	stopByedpi()
