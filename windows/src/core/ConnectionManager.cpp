@@ -623,6 +623,7 @@ void ConnectionManager::pollStats()
     all.removeDuplicates();
     m_core.stats(all, [this](const CoreStats &stats, const QString &error) {
         m_statsPending = false;
+        if (error.isEmpty() && !stats.cpuReport.isEmpty()) emit coreCpuReport(stats.cpuReport);
         if (!error.isEmpty() || !m_statsTimer.isActive()) return;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const double seconds = qMax(0.2, (now - m_lastStatsTime) / 1000.0);

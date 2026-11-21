@@ -81,6 +81,7 @@ class AppController : public QObject {
     Q_PROPERTY(bool telemetryEnabled READ telemetryEnabled CONSTANT)
     /** The last run crashed and error reports are set to "Ask": the window offers to send this. */
     Q_PROPERTY(bool crashPending READ crashPending NOTIFY crashPendingChanged)
+    Q_PROPERTY(bool cpuReportPending READ cpuReportPending NOTIFY cpuReportPendingChanged)
 
 public:
     explicit AppController(bool autostarted, QObject *parent = nullptr);
@@ -124,6 +125,10 @@ public:
     /** Sends the last run's crash report; [always] also sets error reports to "Send automatically". */
     Q_INVOKABLE void sendCrashReport(bool always);
     Q_INVOKABLE void declineCrashReport();
+    /** The core's high CPU report (error reports set to "Ask"): send it, or always send such reports. */
+    bool cpuReportPending() const { return !m_pendingCpuReport.isEmpty(); }
+    Q_INVOKABLE void sendCpuReport(bool always);
+    Q_INVOKABLE void declineCpuReport();
     /**
      * Sends the logs (scrubbed) to the developer; logsSent answers with the code for support.
      * [extra] is appended as is (the Decky plugin's own logs).
@@ -359,6 +364,7 @@ signals:
     void subscriptionRequested(const QString &id, const QString &what);
     void quitRequested();
     void crashPendingChanged();
+    void cpuReportPendingChanged();
     void logsSent(const QString &code, const QString &error);
 
 private:
@@ -394,6 +400,7 @@ private:
     std::unique_ptr<Telemetry> m_telemetry;
     /** The previous run's crash report (CrashGuard), until sent or declined. */
     QString m_pendingCrash;
+    QString m_pendingCpuReport;
     QTimer m_telemetryTimer;
     DeviceIdentity m_realDevice;
 

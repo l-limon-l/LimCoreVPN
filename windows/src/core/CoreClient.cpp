@@ -272,6 +272,7 @@ void CoreClient::stats(const QStringList &tags, std::function<void(const CoreSta
              stats.running = result.value(QStringLiteral("running")).toBool();
              stats.uplink = result.value(QStringLiteral("uplink")).toInteger();
              stats.downlink = result.value(QStringLiteral("downlink")).toInteger();
+             stats.cpuReport = result.value(QStringLiteral("cpuReport")).toString();
              const QJsonObject outbounds = result.value(QStringLiteral("outbounds")).toObject();
              for (auto it = outbounds.begin(); it != outbounds.end(); ++it) stats.outbounds.insert(it.key(), it.value().toInteger());
              done(stats, error);

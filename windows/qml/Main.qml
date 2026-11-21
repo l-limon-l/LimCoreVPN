@@ -287,6 +287,7 @@ ApplicationWindow {
     ConflictDialog {}
     ClockDialog {}
     CrashReportDialog {}
+    CpuReportDialog {}
 
     AddConfigDialog {
         id: addDialog

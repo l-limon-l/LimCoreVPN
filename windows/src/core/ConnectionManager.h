@@ -133,6 +133,8 @@ signals:
     void geoFailed(const QString &text);
     /** A connection with the routing profile left out ("Запустить") came up or failed. */
     void connectedWithoutRouting(bool ok);
+    /** The core used the processor heavily with little traffic; [report] says where the time went. */
+    void coreCpuReport(const QString &report);
 
 private:
     using Step = std::function<void(std::function<void()> finished)>;

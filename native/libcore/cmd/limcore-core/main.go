@@ -210,6 +210,7 @@ func dispatch(req request) (any, error) {
 			"uplink":    libcore.UplinkTotal(),
 			"downlink":  libcore.DownlinkTotal(),
 			"outbounds": outbounds,
+			"cpuReport": takeCPUReport(),
 		}, nil
 	case "delay":
 		config, err := serviceConfig(req.Config)

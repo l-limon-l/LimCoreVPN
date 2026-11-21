@@ -253,6 +253,16 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         const QString log = readLog(QStringLiteral("app")).right(16 * 1024) + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(32 * 1024);
         m_telemetry->reportError(QStringLiteral("[%1] %2").arg(mode, error), withoutHwid(log), Telemetry::classify(error));
     });
+    // The core noticed itself busy with little traffic: its profile goes as an error report with the logs' tail.
+    connect(m_connection.get(), &ConnectionManager::coreCpuReport, this, [this](const QString &report) {
+        AppLog::e(QStringLiteral("the core is using the processor heavily:\n") + report, AppLog::Tag::Core);
+        if (m_testMode) return;
+        const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
+        if (reports == QLatin1String("NEVER")) return;
+        m_pendingCpuReport = report;
+        if (reports == QLatin1String("ALWAYS")) sendCpuReport(false);
+        else emit cpuReportPendingChanged();
+    });
     // The daily ping, checked hourly: the app often runs for days.
     m_telemetryTimer.setInterval(60 * 60 * 1000);
     connect(&m_telemetryTimer, &QTimer::timeout, this, &AppController::pingTelemetry);
@@ -1514,6 +1524,23 @@ void AppController::declineCrashReport()
 {
     m_pendingCrash.clear();
     emit crashPendingChanged();
+}
+
+void AppController::sendCpuReport(bool always)
+{
+    if (always) m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+    if (m_pendingCpuReport.isEmpty()) return;
+    // A report carries about 3 KB of log (Telemetry EventLog): the service's last lines, then the core's.
+    const QString log = QStringLiteral("== service\n") + readLog(QStringLiteral("service")).right(1'000)
+                        + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(2'000);
+    m_telemetry->reportCrash(m_pendingCpuReport, withoutHwid(log), QStringLiteral("high-cpu"), true);
+    declineCpuReport();
+}
+
+void AppController::declineCpuReport()
+{
+    m_pendingCpuReport.clear();
+    emit cpuReportPendingChanged();
 }
 
 void AppController::sendLogs(const QString &note, const QString &extra)
