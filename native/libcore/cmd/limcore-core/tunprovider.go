@@ -257,6 +257,25 @@ var tunProvider struct {
 	cmd    *exec.Cmd
 	done   chan struct{}
 	config string // sing-box's config file, removed on stop
+	about  string // provider and options, for the CPU watch's report
+	tail   *tailBuffer
+}
+
+// tunProviderProcess: the running provider for the CPU watch.
+func tunProviderProcess() (watchedProcess, bool) {
+	tunProvider.Lock()
+	defer tunProvider.Unlock()
+	if tunProvider.cmd == nil || tunProvider.cmd.Process == nil {
+		return watchedProcess{}, false
+	}
+	about, tail := tunProvider.about, tunProvider.tail
+	return watchedProcess{
+		name: filepath.Base(tunProvider.cmd.Path),
+		pid:  tunProvider.cmd.Process.Pid,
+		detail: func() string {
+			return about + "\nlast output: " + tail.String()
+		},
+	}, true
 }
 
 func helperExecutable(base string) (string, error) {
@@ -363,6 +382,9 @@ func startTunProvider(plan *tunPlan) error {
 		return fmt.Errorf("%s quit: %s", label, tail.String())
 	}
 	tunProvider.cmd, tunProvider.done, tunProvider.config = cmd, done, configFile
+	tunProvider.tail = &tail
+	tunProvider.about = fmt.Sprintf("TUN provider %s: stack %q, MTU %d, per-app %s (%d apps), %d excluded routes",
+		label, plan.options.Stack, plan.options.MTU, plan.options.PerApp.Mode, len(plan.options.PerApp.Apps), len(plan.options.Excluded))
 	logf("%s started (via %s)", label, plan.physical)
 	return nil
 }
@@ -386,6 +408,7 @@ func stopTunProviderLocked() {
 		_ = os.Remove(tunProvider.config)
 	}
 	tunProvider.cmd, tunProvider.done, tunProvider.config = nil, nil, ""
+	tunProvider.about, tunProvider.tail = "", nil
 }
 
 // helperDataDir: the service's own directory (not a folder other users can write to), else temp.

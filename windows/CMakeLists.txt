@@ -48,6 +48,7 @@ add_library(limcore_logic STATIC
     src/core/Scrubber.h src/core/Scrubber.cpp
     src/core/Telemetry.h src/core/Telemetry.cpp
     src/core/CrashGuard.h src/core/CrashGuard.cpp
+    src/core/CpuWatch.h src/core/CpuWatch.cpp
     src/core/QrReader.h src/core/QrReader.cpp
     src/core/GeoData.h src/core/GeoData.cpp
     src/core/RoutingManager.h src/core/RoutingManager.cpp

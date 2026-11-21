@@ -175,6 +175,21 @@ var byedpi struct {
 	bind string
 }
 
+// byedpiProcess: the running byedpi for the CPU watch.
+func byedpiProcess() (watchedProcess, bool) {
+	byedpi.Lock()
+	defer byedpi.Unlock()
+	if byedpi.cmd == nil || byedpi.cmd.Process == nil {
+		return watchedProcess{}, false
+	}
+	args := byedpi.args
+	return watchedProcess{
+		name:   filepath.Base(byedpi.cmd.Path),
+		pid:    byedpi.cmd.Process.Pid,
+		detail: func() string { return "byedpi arguments: " + args },
+	}, true
+}
+
 // byedpiExecutable is ciadpi next to the core (the service's own copy in its install directory).
 func byedpiExecutable() (string, error) {
 	self, err := os.Executable()

@@ -4,6 +4,7 @@
 #include "core/AppLog.h"
 #include "core/ConnectionManager.h"
 #include "core/CoreClient.h"
+#include "core/CpuWatch.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
 #include "core/Promo.h"
@@ -125,7 +126,7 @@ public:
     /** Sends the last run's crash report; [always] also sets error reports to "Send automatically". */
     Q_INVOKABLE void sendCrashReport(bool always);
     Q_INVOKABLE void declineCrashReport();
-    /** The core's high CPU report (error reports set to "Ask"): send it, or always send such reports. */
+    /** A high CPU report, the core's or the app's own (error reports set to "Ask"): send it, or always send such reports. */
     bool cpuReportPending() const { return !m_pendingCpuReport.isEmpty(); }
     Q_INVOKABLE void sendCpuReport(bool always);
     Q_INVOKABLE void declineCpuReport();
@@ -380,6 +381,10 @@ private:
     QString withoutHwid(QString text) const;
     QString telemetryMode() const;
     void pingTelemetry();
+    /** A high CPU report goes out, waits for the dialog or is dropped, as error reports are set. */
+    void offerCpuReport(const QString &report);
+    /** The app's own high CPU report: what it was showing and doing (CpuWatch). */
+    QString appCpuReport(double cores) const;
 
     bool m_autostarted;
     bool m_testMode = false;
@@ -401,6 +406,8 @@ private:
     /** The previous run's crash report (CrashGuard), until sent or declined. */
     QString m_pendingCrash;
     QString m_pendingCpuReport;
+    CpuWatch m_cpuWatch;
+    qint64 m_startedMs = 0;
     QTimer m_telemetryTimer;
     DeviceIdentity m_realDevice;
 

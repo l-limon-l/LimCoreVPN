@@ -32,6 +32,11 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include <QScreen>
+#include <QSysInfo>
+#include <QThread>
+#include <QWindow>
+#include <iterator>
 #include <QSet>
 #include <QUrl>
 #include <QUuid>
@@ -254,15 +259,19 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         m_telemetry->reportError(QStringLiteral("[%1] %2").arg(mode, error), withoutHwid(log), Telemetry::classify(error));
     });
     // The core noticed itself busy with little traffic: its profile goes as an error report with the logs' tail.
+    // The report names the program: the core, the TUN provider (sing-box), byedpi or a DPI bypass.
     connect(m_connection.get(), &ConnectionManager::coreCpuReport, this, [this](const QString &report) {
-        AppLog::e(QStringLiteral("the core is using the processor heavily:\n") + report, AppLog::Tag::Core);
-        if (m_testMode) return;
-        const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
-        if (reports == QLatin1String("NEVER")) return;
-        m_pendingCpuReport = report;
-        if (reports == QLatin1String("ALWAYS")) sendCpuReport(false);
-        else emit cpuReportPendingChanged();
+        AppLog::e(QStringLiteral("a program of the connection is using the processor heavily:\n") + report, AppLog::Tag::Core);
+        offerCpuReport(report);
     });
+    // The app itself busy for a minute: what it was showing goes the same way.
+    m_startedMs = QDateTime::currentMSecsSinceEpoch();
+    connect(&m_cpuWatch, &CpuWatch::busy, this, [this](double cores) {
+        const QString report = appCpuReport(cores);
+        AppLog::e(QStringLiteral("LimCore is using the processor heavily:\n") + report, AppLog::Tag::Ui);
+        offerCpuReport(report);
+    });
+    if (!m_testMode) m_cpuWatch.start();
     // The daily ping, checked hourly: the app often runs for days.
     m_telemetryTimer.setInterval(60 * 60 * 1000);
     connect(&m_telemetryTimer, &QTimer::timeout, this, &AppController::pingTelemetry);
@@ -1526,13 +1535,64 @@ void AppController::declineCrashReport()
     emit crashPendingChanged();
 }
 
+void AppController::offerCpuReport(const QString &report)
+{
+    if (m_testMode) return;
+    const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
+    if (reports == QLatin1String("NEVER")) return;
+    // Both may come before the user answers: one dialog sends them together.
+    m_pendingCpuReport = m_pendingCpuReport.isEmpty() ? report : m_pendingCpuReport + QLatin1Char('\n') + report;
+    if (reports == QLatin1String("ALWAYS")) sendCpuReport(false);
+    else emit cpuReportPendingChanged();
+}
+
+QString AppController::appCpuReport(double cores) const
+{
+    // The first line names the program and nothing else: the error reports are grouped by it.
+    QStringList lines{QStringLiteral("high CPU in LimCore"),
+                      QStringLiteral("LimCore used %1 cores (of %2) for a minute").arg(cores, 0, 'f', 2).arg(QThread::idealThreadCount())};
+    static const char *apis[] = {"unknown", "software", "openvg", "opengl", "direct3d11", "vulkan", "metal", "null", "direct3d12"};
+    const int api = int(QQuickWindow::graphicsApi());
+    lines << QStringLiteral("LimCore %1, Qt %2, %3, graphics %4, platform %5, UI scale %6")
+                 .arg(QCoreApplication::applicationVersion(), QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(),
+                      QString::fromLatin1(api >= 0 && api < int(std::size(apis)) ? apis[api] : "other"), QGuiApplication::platformName(),
+                      m_settings->text(QStringLiteral("desktop_ui_scale")));
+    static const char *visibility[] = {"hidden", "auto", "windowed", "minimized", "maximized", "fullscreen"};
+    QStringList windows;
+    for (QWindow *window : QGuiApplication::topLevelWindows()) {
+        if (!window->isVisible()) continue;
+        const int v = int(window->visibility());
+        windows << QStringLiteral("%1 %2x%3 %4%5")
+                       .arg(QString::fromLatin1(window->metaObject()->className()))
+                       .arg(window->width()).arg(window->height())
+                       .arg(QString::fromLatin1(v >= 0 && v < int(std::size(visibility)) ? visibility[v] : "?"),
+                            window->isActive() ? QStringLiteral(" active") : QString());
+    }
+    lines << QStringLiteral("visible windows: %1").arg(windows.isEmpty() ? QStringLiteral("none (tray only)") : windows.join(QStringLiteral(", ")));
+    const auto screens = QGuiApplication::screens();
+    QStringList screenList;
+    for (QScreen *screen : screens)
+        screenList << QStringLiteral("%1x%2@%3 x%4").arg(screen->size().width()).arg(screen->size().height())
+                          .arg(qRound(screen->refreshRate())).arg(screen->devicePixelRatio());
+    lines << QStringLiteral("screens: %1").arg(screenList.join(QStringLiteral(", ")));
+    static const char *states[] = {"disconnected", "connecting", "connected", "disconnecting"};
+    lines << QStringLiteral("connection %1, mode %2, servers %3, running %4 min")
+                 .arg(QString::fromLatin1(states[int(m_connection->state()) & 3]), telemetryMode())
+                 .arg(m_servers->rowCount())
+                 .arg((QDateTime::currentMSecsSinceEpoch() - m_startedMs) / 60'000);
+    return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
 void AppController::sendCpuReport(bool always)
 {
     if (always) m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
     if (m_pendingCpuReport.isEmpty()) return;
-    // A report carries about 3 KB of log (Telemetry EventLog): the service's last lines, then the core's.
-    const QString log = QStringLiteral("== service\n") + readLog(QStringLiteral("service")).right(1'000)
-                        + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(2'000);
+    // A report carries about 3 KB of log (Telemetry EventLog): the app's own lines when it was the
+    // busy one, else the service's last lines, then the core's.
+    const QString log = m_pendingCpuReport.startsWith(QLatin1String("high CPU in LimCore\n"))
+                            ? QStringLiteral("== app\n") + readLog(QStringLiteral("app")).right(3'000)
+                            : QStringLiteral("== service\n") + readLog(QStringLiteral("service")).right(1'000)
+                                  + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(2'000);
     m_telemetry->reportCrash(m_pendingCpuReport, withoutHwid(log), QStringLiteral("high-cpu"), true);
     declineCpuReport();
 }

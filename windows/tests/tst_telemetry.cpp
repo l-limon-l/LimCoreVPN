@@ -1,4 +1,5 @@
 // Telemetry and Scrubber: the Kotlin TelemetryTest, ported.
+#include "core/CpuWatch.h"
 #include "core/CrashGuard.h"
 #include "core/Scrubber.h"
 #include "core/Telemetry.h"
@@ -49,6 +50,27 @@ class TelemetryTest : public QObject {
     }
 
 private slots:
+    // Half a core for a whole minute is reported once, then not for 6 hours; a short burst isn't.
+    void cpuWatchReportsBusyMinute()
+    {
+        CpuWatch watch;
+        const qint64 step = CpuWatch::SampleEveryMs;
+        qint64 at = 1'000'000, cpu = 0;
+        QVERIFY(watch.add(at, cpu) < 0);
+        // A 15 s burst at a full core, then idle: 15 s of CPU over a minute is 0.25 cores.
+        cpu += step;
+        for (int i = 0; i < CpuWatch::Window; ++i) QVERIFY(watch.add(at += step, cpu) < 0);
+        // A full core for a minute.
+        double cores = -1;
+        for (int i = 0; i < CpuWatch::Window && cores < 0; ++i) cores = watch.add(at += step, cpu += step);
+        QVERIFY2(cores >= CpuWatch::BusyCores, QByteArray::number(cores));
+        for (int i = 0; i < 20; ++i) QVERIFY(watch.add(at += step, cpu += step) < 0);
+        at += CpuWatch::ReportEveryMs;
+        cores = -1;
+        for (int i = 0; i <= CpuWatch::Window && cores < 0; ++i) cores = watch.add(at += step, cpu += step);
+        QVERIFY(cores > 0.9);
+        QVERIFY(CpuWatch::processCpuMs() >= 0);
+    }
     void init()
     {
         QFile::remove(m_dir.filePath(QStringLiteral("settings.json")));
