@@ -30,6 +30,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
@@ -1237,7 +1238,13 @@ private fun ServerRow(
         if (pingRequested) {
             Spacer(Modifier.width(8.dp))
             // The orb grows from a point while measuring, shrinks back, then the result pops in.
+            // The slot is as wide as the widest result from the start, so neither the orb (or the
+            // meme face) nor the label shifts when the result arrives or its digits change.
             Box(contentAlignment = Alignment.Center) {
+                if (!LocalPingAsIcon.current) {
+                    PingText(stringResource(R.string.ping_ms, 9999), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+                    PingText(stringResource(R.string.ping_timeout_label), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+                }
                 OrbMorph(active = ping == null, icon = null, size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = ping != null,
@@ -1308,16 +1315,25 @@ private fun PingLabel(ping: Long?) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         return
     }
-    Text(
+    PingText(
         if (ping == Pinger.FAILED) stringResource(R.string.ping_timeout_label) else stringResource(R.string.ping_ms, ping),
+        color = if (ping == Pinger.FAILED) dot else colors.onSurface,
+        background = dot.copy(alpha = 0.15f),
+    )
+}
+
+@Composable
+private fun PingText(text: String, color: Color, background: Color, modifier: Modifier = Modifier) {
+    Text(
+        text,
         // "876 ms" stays in this order in right-to-left languages too.
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         fontFamily = MonoFamily,
         fontSize = 12.sp,
-        color = if (ping == Pinger.FAILED) dot else colors.onSurface,
-        modifier = Modifier
+        color = color,
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(dot.copy(alpha = 0.15f))
+            .background(background)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
