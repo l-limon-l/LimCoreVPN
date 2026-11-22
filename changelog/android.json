@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.39",
+    "date": "2026-11-23",
+    "ru": "- Смайлики в «Настройки → Мем-настройки» перерисованы заново: теперь это векторная анимация, а не картинка. 🤔 вращается как в оригинальном меме, объёмная рука проходит вокруг головы, 😎 качает головой в такт. Оба смайлика чёткие на любом экране и плавные на любой частоте обновления.\n- Цвета смайликов: «Настройки → Мем-настройки». «Родные цвета» — как в оригинале. «Цвет темы» раскрашивает смайлики в цвета темы («Настройки → Цвета»). «Свои цвета» — отдельный цвет для лица, для глаз, бровей и рта, для руки 🤔, очков и перчатки 😎. «Вернуть родные цвета» сбрасывает их.",
+    "en": "- The emoji in «Settings → Meme settings» are redrawn from scratch: they are vector animations now, not pictures. 🤔 turns as in the original meme with a solid hand going round the head, 😎 nods to the beat. Both are sharp on any screen and smooth at any refresh rate.\n- Emoji colours: «Settings → Meme settings». «Original colours» — as in the original. «Theme colour» paints them in the theme's colours («Settings → Colors»). «Own colours» — a colour of your own for the face, for the eyes, brows and mouth, for the 🤔 hand, the 😎 glasses and glove. «Back to original colours» resets them."
+  },
+  {
     "version": "2.3.38",
     "date": "2026-11-23",
     "ru": "- Смайлики в «Настройки → Мем-настройки» (🤔 при проверке задержки и 😎 на кнопке подключения) теперь анимируются плавно, с частотой 60 кадров в секунду.\n- Смайликам можно сменить цвет: «Настройки → Мем-настройки → Цвет темы» окрашивает их в акцентный цвет темы («Настройки → Цвета»), «Свой цвет» — в любой выбранный. Лицо принимает сам цвет, рука и детали — его более тёмные оттенки. Вернуть как было: «Родные цвета».",
