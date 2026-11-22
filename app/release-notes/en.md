@@ -1,1 +1,1 @@
-- Fixed: the core could keep the CPU busy with almost no traffic and drain the battery until the VPN was reconnected. The cause was answers to DNS queries sent over TCP.
+- Switches in the app look neater: a sliding pill marks the chosen option and labels are no longer cut off. For example, the periods on the «App traffic» screen (the chart button on the home screen) now read in full; «Connection» there is now called «Session».
