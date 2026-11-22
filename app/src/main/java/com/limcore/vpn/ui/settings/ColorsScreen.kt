@@ -604,7 +604,7 @@ private fun DrawScope.drawChecker() {
  * next to the current color, [onReset] brings it back.
  */
 @Composable
-private fun ColorPickerDialog(
+internal fun ColorPickerDialog(
     title: String,
     initial: Color,
     onPick: (Color) -> Unit,

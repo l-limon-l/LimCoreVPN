@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import com.limcore.vpn.ui.OrbMorph
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.limcore.vpn.data.MemeFaceColor
+import com.limcore.vpn.ui.ConnectedMeme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -270,7 +275,14 @@ fun pingModeLabel(mode: PingMode) = when (mode) {
 }
 
 @Composable
-fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick: () -> Unit) {
+fun RadioRow(
+    title: String,
+    selected: Boolean,
+    subtitle: String? = null,
+    /** A colour chip at the end of the row. */
+    trailingColor: Color? = null,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -287,6 +299,10 @@ fun RadioRow(title: String, selected: Boolean, subtitle: String? = null, onClick
                 Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (trailingColor != null) {
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(28.dp).clip(CircleShape).background(trailingColor))
+        }
     }
 }
 
@@ -296,9 +312,17 @@ fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged:
     val pingFace by settings.memePingFace.state.collectAsStateWithLifecycle()
     val tileFace by settings.memeTileFace.state.collectAsStateWithLifecycle()
     val connectedFace by settings.memeConnectedFace.state.collectAsStateWithLifecycle()
+    val faceColor by settings.memeFaceColor.state.collectAsStateWithLifecycle()
+    val customColor by settings.memeFaceCustom.state.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.meme_settings), onBack) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-            OrbMorph(active = true, icon = null, size = 96.dp, dots = 120, dotScale = 1.6f, face = pingFace)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OrbMorph(active = true, icon = null, size = 96.dp, dots = 120, dotScale = 1.6f, face = true)
+            ConnectedMeme(Modifier.size(84.dp), contentDescription = stringResource(R.string.meme_connected_face))
         }
         SettingsGroup {
             SwitchRow(stringResource(R.string.meme_ping_face), pingFace) { settings.memePingFace.set(it) }
@@ -319,6 +343,38 @@ fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged:
             }
         }
         HintText(stringResource(R.string.meme_connected_face_hint))
+        Spacer(Modifier.height(16.dp))
+        SettingsGroup {
+            RadioRow(stringResource(R.string.meme_color_original), faceColor == MemeFaceColor.ORIGINAL) {
+                settings.memeFaceColor.set(MemeFaceColor.ORIGINAL)
+            }
+            RadioRow(stringResource(R.string.meme_color_theme), faceColor == MemeFaceColor.THEME) {
+                settings.memeFaceColor.set(MemeFaceColor.THEME)
+            }
+            RadioRow(
+                stringResource(R.string.meme_color_custom),
+                faceColor == MemeFaceColor.CUSTOM,
+                subtitle = stringResource(R.string.meme_color_custom_hint),
+                trailingColor = Color(customColor),
+            ) {
+                settings.memeFaceColor.set(MemeFaceColor.CUSTOM)
+                picking = true
+            }
+        }
+        HintText(stringResource(R.string.meme_color_hint))
+    }
+    if (picking) {
+        ColorPickerDialog(
+            title = stringResource(R.string.meme_color_custom),
+            initial = Color(customColor),
+            onPick = {
+                settings.memeFaceCustom.set(it.copy(alpha = 1f).toArgb())
+                picking = false
+            },
+            onReset = null,
+            onDismiss = { picking = false },
+            showAlpha = false,
+        )
     }
 }
 

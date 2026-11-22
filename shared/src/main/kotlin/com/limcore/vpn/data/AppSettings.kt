@@ -9,6 +9,9 @@ enum class AppLanguage(val tag: String?) { AUTO(null), ENGLISH("en"), RUSSIAN("r
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** Colour of the meme emoji: as drawn, toned in the theme's accent, or toned in a colour of the user's. */
+enum class MemeFaceColor { ORIGINAL, THEME, CUSTOM }
+
 enum class FontSize(val scale: Float) { SMALL(0.9f), NORMAL(1f), LARGE(1.15f) }
 
 /** VPN: a tunnel for all (or chosen) apps. PROXY: only local SOCKS/HTTP inbounds, no VPN (Happ's proxy mode). */
@@ -157,6 +160,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val memeTileFace = boolPref("meme_tile_face", false)
     /** Animate the connected VPN button instead of showing the shield. */
     val memeConnectedFace = boolPref("meme_connected_face", false)
+    /** Colour of both animated emoji; [memeFaceCustom] (ARGB) is used with CUSTOM. */
+    val memeFaceColor = enumPref("meme_face_color", MemeFaceColor.ORIGINAL)
+    val memeFaceCustom = intPref("meme_face_custom", 0xFF64B5F6.toInt())
 
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.

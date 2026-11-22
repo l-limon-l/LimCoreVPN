@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -19,33 +20,39 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.limcore.vpn.R
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-/** Original clip: 13 transparent 100px frames at 25 fps, stored in a 5 × 3 sheet.
- * A sprite sheet also works on Android 8, without an animated-image decoder.
+/** 30 transparent 100 px frames (0.5 s at 60 fps: the 13-frame 25 fps clip with motion-interpolated
+ * frames between) in a 6 × 5 sheet. A sprite sheet also works on Android 8, without an
+ * animated-image decoder. The frame follows the clock, so it keeps pace on 90 and 120 Hz screens.
  */
 @Composable
 fun ConnectedMeme(modifier: Modifier = Modifier, contentDescription: String) {
     val sprite = ImageBitmap.imageResource(R.drawable.meme_connected)
+    val tint = memeColorFilter()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            frame = 0
+            val start = withFrameMillis { it }
             while (isActive) {
-                delay(40)
-                frame = (frame + 1) % 13
+                withFrameMillis { now -> frame = ((now - start) * FRAMES / PERIOD_MS % FRAMES).toInt() }
             }
         }
     }
     Canvas(modifier.semantics { this.contentDescription = contentDescription }) {
         drawImage(
             sprite,
-            srcOffset = IntOffset(frame % 5 * 100, frame / 5 * 100),
-            srcSize = IntSize(100, 100),
+            srcOffset = IntOffset(frame % COLUMNS * CELL, frame / COLUMNS * CELL),
+            srcSize = IntSize(CELL, CELL),
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            colorFilter = tint,
             filterQuality = FilterQuality.Medium,
         )
     }
 }
+
+private const val FRAMES = 30
+private const val COLUMNS = 6
+private const val CELL = 100
+private const val PERIOD_MS = 500L

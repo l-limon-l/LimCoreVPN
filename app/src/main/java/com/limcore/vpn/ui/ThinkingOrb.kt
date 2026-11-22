@@ -87,10 +87,11 @@ fun ThinkingOrb(
 
 const val ORB_PERIOD_MS = 4800
 
-// The thinking emoji of the meme settings: 30 frames (1.2 s, 25 fps, with alpha) in a
-// 6 × 5 sheet of 192 px cells, res/drawable-nodpi/meme_think.webp.
-private const val MEME_FRAMES = 30
-private const val MEME_COLUMNS = 6
+// The thinking emoji of the meme settings: 72 frames (1.2 s at 60 fps, with alpha; the
+// 25 fps original with motion-interpolated frames between) in a 12 × 6 sheet of 192 px
+// cells, res/drawable-nodpi/meme_think.webp.
+private const val MEME_FRAMES = 72
+private const val MEME_COLUMNS = 12
 private const val MEME_PERIOD_MS = 1200
 
 /** Geometry of [ThinkingOrb], kept free of Android so it can be tested. */
@@ -201,6 +202,7 @@ fun OrbMorph(
 private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, dots: Int, dotScale: Float, color: Color, face: Boolean) {
     val base = remember(dots) { OrbMath.sphere(dots) }
     val sprite = if (face) ImageBitmap.imageResource(R.drawable.meme_think) else null
+    val tint = if (face) memeColorFilter() else null
     val frame by rememberInfiniteTransition(label = "memeFrames").animateFloat(
         initialValue = 0f,
         targetValue = MEME_FRAMES.toFloat(),
@@ -253,6 +255,7 @@ private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, do
                     dstOffset = IntOffset((center.x - drawn / 2f).toInt(), (center.y - drawn / 2f).toInt()),
                     dstSize = IntSize(drawn, drawn),
                     alpha = k,
+                    colorFilter = tint,
                     filterQuality = FilterQuality.Medium,
                 )
             }

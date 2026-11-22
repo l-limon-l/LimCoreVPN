@@ -1,1 +1,2 @@
-- Fixed: during a ping test the orb (or the emoji) and the result jumped to the left when the number appeared or its digit count changed. They now stay in place.
+- The emoji in «Settings → Meme settings» (🤔 in delay tests and 😎 on the connection button) now animate smoothly at 60 frames per second.
+- The emoji can change colour: «Settings → Meme settings → Theme colour» tones them in the theme's accent («Settings → Colors»), «Own colour» in any colour you pick. The face takes the colour itself, the hand and details its darker shades. To go back: «Original colours».
