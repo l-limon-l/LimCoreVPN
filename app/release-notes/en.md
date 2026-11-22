@@ -1,1 +1,1 @@
-- Switches in the app look neater: a sliding pill marks the chosen option and labels are no longer cut off. For example, the periods on the «App traffic» screen (the chart button on the home screen) now read in full; «Connection» there is now called «Session».
+- Fixed: during a ping test the orb (or the emoji) and the result jumped to the left when the number appeared or its digit count changed. They now stay in place.
