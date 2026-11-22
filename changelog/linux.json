@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.7",
+    "date": "2026-11-22",
+    "ru": "- Исправлено: в режиме TUN ядро могло само по себе нагружать процессор на целое ядро почти без трафика и не отпускать даже после закрытия LimCore. Причина была в ответах на DNS-запросы, приходившие по TCP (так их отправляет TUN через sing-box и tun2proxy).\n- Если ядро, сам LimCore или программы, которые работают вместе с подключением (sing-box, ByeDPI, zapret), целую минуту сильно нагружают процессор почти без трафика, LimCore замечает это и предлагает отправить разработчику отчёт: какая программа нагружала, замер нагрузки и конец логов, без адресов, ссылок и ключей. «Отправить» — отправить один раз, «Всегда отправлять» — дальше такие отчёты уходят сами. Как часто спрашивать, выбирается в «Настройки → Отчёты об ошибках»: «Спрашивать», «Отправлять сами» или «Не отправлять».",
+    "en": "- Fixed: in TUN mode the core could keep a whole CPU core busy with almost no traffic, even after LimCore was closed. The cause was answers to DNS queries sent over TCP (the way TUN through sing-box and tun2proxy sends them).\n- If the core, LimCore itself or the programs running with the connection (sing-box, ByeDPI, zapret) keep the CPU busy for a whole minute with almost no traffic, LimCore notices and offers to send the developer a report: which program it was, a CPU measurement and the end of the logs, without addresses, links or keys. «Send» sends it once, «Always send» sends such reports by itself from then on. How often to ask is set in «Settings → Error reports»: «Ask», «Send automatically» or «Don't send»."
+  },
+  {
     "version": "2.7.4",
     "date": "2026-11-18",
     "ru": "- Исправлено: в режиме TUN новые соединения больше не зависают на 4–60 секунд при подключении и потом раз в несколько минут, а автовыбор сервера (балансировщик) больше не теряет все серверы из-за этого. Сильнее всего это было заметно как «постоянно падает коннект».\n- Автовыбор сервера реже проверяет серверы в фоне: вдвое меньше лишних соединений к ним.",
