@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.38",
+    "date": "2026-11-23",
+    "ru": "- Смайлики в «Настройки → Мем-настройки» (🤔 при проверке задержки и 😎 на кнопке подключения) теперь анимируются плавно, с частотой 60 кадров в секунду.\n- Смайликам можно сменить цвет: «Настройки → Мем-настройки → Цвет темы» окрашивает их в акцентный цвет темы («Настройки → Цвета»), «Свой цвет» — в любой выбранный. Лицо принимает сам цвет, рука и детали — его более тёмные оттенки. Вернуть как было: «Родные цвета».",
+    "en": "- The emoji in «Settings → Meme settings» (🤔 in delay tests and 😎 on the connection button) now animate smoothly at 60 frames per second.\n- The emoji can change colour: «Settings → Meme settings → Theme colour» tones them in the theme's accent («Settings → Colors»), «Own colour» in any colour you pick. The face takes the colour itself, the hand and details its darker shades. To go back: «Original colours»."
+  },
+  {
     "version": "2.3.37",
     "date": "2026-11-23",
     "ru": "- Исправлено: при проверке пинга шарик (или смайлик) и результат дёргались влево, когда появлялось число или менялось количество цифр. Теперь они стоят на месте.",
