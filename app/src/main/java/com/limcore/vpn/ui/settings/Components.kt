@@ -19,6 +19,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -46,9 +59,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -369,15 +379,66 @@ fun <T> SegmentedRow(title: String?, options: List<T>, selected: T, label: @Comp
     }
 }
 
+/**
+ * A pill track with a thumb that slides to the chosen option. No check mark (M3's ate a
+ * quarter of each segment, so four options clipped their labels); labels shrink to fit.
+ */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-            ) { Text(label(option), maxLines = 1) }
+    val colors = MaterialTheme.colorScheme
+    val index = options.indexOf(selected).coerceAtLeast(0)
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainerLow)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), CircleShape)
+            .padding(4.dp),
+    ) {
+        val segment = maxWidth / options.size.coerceAtLeast(1)
+        val thumb by animateDpAsState(
+            segment * index,
+            spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+            label = "segment",
+        )
+        Box(
+            Modifier
+                .offset(x = thumb)
+                .width(segment)
+                .fillMaxHeight()
+                .shadow(2.dp, CircleShape)
+                .background(colors.secondaryContainer, CircleShape),
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            options.forEachIndexed { i, option ->
+                val active = i == index
+                val textColor by animateColorAsState(
+                    if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    label = "segmentText",
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .selectable(selected = active, role = Role.RadioButton) { onSelect(option) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        label(option),
+                        maxLines = 1,
+                        color = { textColor },
+                        style = LocalTextStyle.current.merge(
+                            fontSize = 14.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        ),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+                    )
+                }
+            }
         }
     }
 }

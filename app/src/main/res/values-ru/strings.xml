@@ -714,7 +714,7 @@
     <string name="app_traffic_now">Сейчас</string>
     <string name="app_traffic_total">Всего</string>
     <string name="app_traffic_period">Период</string>
-    <string name="app_traffic_period_connection">Подключение</string>
+    <string name="app_traffic_period_connection">Сеанс</string>
     <string name="app_traffic_period_today">Сегодня</string>
     <string name="app_traffic_period_month">Месяц</string>
     <string name="app_traffic_period_all">Всё время</string>

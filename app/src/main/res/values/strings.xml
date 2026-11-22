@@ -704,7 +704,7 @@
     <string name="app_traffic_now">Now</string>
     <string name="app_traffic_total">Total</string>
     <string name="app_traffic_period">Period</string>
-    <string name="app_traffic_period_connection">Connection</string>
+    <string name="app_traffic_period_connection">Session</string>
     <string name="app_traffic_period_today">Today</string>
     <string name="app_traffic_period_month">Month</string>
     <string name="app_traffic_period_all">All time</string>
