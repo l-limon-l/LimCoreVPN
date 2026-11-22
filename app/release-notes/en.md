@@ -1,1 +1,1 @@
-- «App traffic» also works while the VPN is off: the chart button above the connect button is now always there. Pick a period at the top of the screen: «Connection» is the last connection, with speeds while the VPN is on; «Today», «Month» and «All time» show how much each app used through the VPN in that time. «Reset app statistics» is at the bottom of the screen.
+- Fixed: the core could keep the CPU busy with almost no traffic and drain the battery until the VPN was reconnected. The cause was answers to DNS queries sent over TCP.
