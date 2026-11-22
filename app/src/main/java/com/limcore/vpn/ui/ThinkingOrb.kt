@@ -35,12 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.app
-import com.limcore.vpn.R
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import com.limcore.vpn.meme.ThinkingMeme
+import androidx.compose.ui.graphics.drawscope.scale
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
@@ -87,12 +83,6 @@ fun ThinkingOrb(
 
 const val ORB_PERIOD_MS = 4800
 
-// The thinking emoji of the meme settings: 72 frames (1.2 s at 60 fps, with alpha; the
-// 25 fps original with motion-interpolated frames between) in a 12 × 6 sheet of 192 px
-// cells, res/drawable-nodpi/meme_think.webp.
-private const val MEME_FRAMES = 72
-private const val MEME_COLUMNS = 12
-private const val MEME_PERIOD_MS = 1200
 
 /** Geometry of [ThinkingOrb], kept free of Android so it can be tested. */
 object OrbMath {
@@ -201,13 +191,12 @@ fun OrbMorph(
 @Composable
 private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, dots: Int, dotScale: Float, color: Color, face: Boolean) {
     val base = remember(dots) { OrbMath.sphere(dots) }
-    val sprite = if (face) ImageBitmap.imageResource(R.drawable.meme_think) else null
-    val tint = if (face) memeColorFilter() else null
-    val frame by rememberInfiniteTransition(label = "memeFrames").animateFloat(
+    val memeColors = if (face) memeColors() else null
+    val memeTime by rememberInfiniteTransition(label = "memeLoop").animateFloat(
         initialValue = 0f,
-        targetValue = MEME_FRAMES.toFloat(),
-        animationSpec = infiniteRepeatable(tween(MEME_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "frame",
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(ThinkingMeme.PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "memeTime",
     )
     val targets = remember(icon, dots) { icon?.let { OrbMath.iconTargets(strokesOf(it), base) } }
     val phase by rememberInfiniteTransition(label = "orbMorphSpin").animateFloat(
@@ -241,23 +230,11 @@ private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, do
                 }
             }
         }
-        if (sprite != null) {
-            // The emoji grows in as the icon fades and spins at the GIF's own pace.
+        if (memeColors != null) {
+            // The emoji grows in as the icon fades and turns at the GIF's own pace.
             val k = (m.coerceIn(0f, 1f) * (2 - m.coerceIn(0f, 1f)))
-            val cell = sprite.width / MEME_COLUMNS
-            val index = frame.toInt().coerceIn(0, MEME_FRAMES - 1)
-            val drawn = (side * k).toInt()
-            if (drawn > 0) {
-                drawImage(
-                    sprite,
-                    srcOffset = IntOffset((index % MEME_COLUMNS) * cell, (index / MEME_COLUMNS) * cell),
-                    srcSize = IntSize(cell, cell),
-                    dstOffset = IntOffset((center.x - drawn / 2f).toInt(), (center.y - drawn / 2f).toInt()),
-                    dstSize = IntSize(drawn, drawn),
-                    alpha = k,
-                    colorFilter = tint,
-                    filterQuality = FilterQuality.Medium,
-                )
+            if (k > 0f) {
+                scale(k, center) { drawMeme(ThinkingMeme.frame(memeTime), memeColors, alpha = k) }
             }
             return@Canvas
         }

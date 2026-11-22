@@ -560,9 +560,14 @@
     <string name="meme_connected_face_hint">Show an animated emoji instead of the shield while the VPN is connected.</string>
     <string name="meme_color_original">Original colours</string>
     <string name="meme_color_theme">Theme colour</string>
-    <string name="meme_color_custom">Own colour</string>
-    <string name="meme_color_custom_hint">Tap to choose the colour</string>
-    <string name="meme_color_hint">The emoji are toned in the theme\'s accent (Settings → Colors) or in your colour: the face takes the colour itself, the hand and details its darker shades.</string>
+    <string name="meme_color_custom">Own colours</string>
+    <string name="meme_color_hint">«Theme colour» paints the emoji in the theme\'s colours (Settings → Colors). «Own colours» lets you choose a colour for each part.</string>
+    <string name="meme_part_face">Face</string>
+    <string name="meme_part_details">Eyes, brows and mouth</string>
+    <string name="meme_part_hand">Hand 🤔</string>
+    <string name="meme_part_glasses">Glasses 😎</string>
+    <string name="meme_part_glove">Glove 😎</string>
+    <string name="meme_color_reset">Back to original colours</string>
     <string name="clock_title">Wrong date and time</string>
     <string name="clock_text">This device\'s clock is %1$d min off from the subscription servers\' time, so VMess and REALITY servers refuse the connection. Turn on automatic date and time.</string>
     <string name="clock_settings">Time settings</string>

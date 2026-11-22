@@ -574,9 +574,14 @@
     <string name="meme_connected_face_hint">При включённом VPN вместо щита показывается анимированный смайлик.</string>
     <string name="meme_color_original">Родные цвета</string>
     <string name="meme_color_theme">Цвет темы</string>
-    <string name="meme_color_custom">Свой цвет</string>
-    <string name="meme_color_custom_hint">Нажмите, чтобы выбрать цвет</string>
-    <string name="meme_color_hint">Смайлики окрашиваются в акцентный цвет темы («Настройки → Цвета») или в ваш цвет: лицо принимает сам цвет, рука и детали — его более тёмные оттенки.</string>
+    <string name="meme_color_custom">Свои цвета</string>
+    <string name="meme_color_hint">«Цвет темы» раскрашивает смайлики в цвета темы («Настройки → Цвета»). «Свои цвета» — свой цвет для каждой части.</string>
+    <string name="meme_part_face">Лицо</string>
+    <string name="meme_part_details">Глаза, брови и рот</string>
+    <string name="meme_part_hand">Рука 🤔</string>
+    <string name="meme_part_glasses">Очки 😎</string>
+    <string name="meme_part_glove">Перчатка 😎</string>
+    <string name="meme_color_reset">Вернуть родные цвета</string>
     <string name="clock_title">Неверные дата и время</string>
     <string name="clock_text">Часы устройства расходятся с временем серверов подписки на %1$d мин. Из-за этого серверы VMess и REALITY отклоняют подключение. Включите автоматическую дату и время.</string>
     <string name="clock_settings">Настройки времени</string>

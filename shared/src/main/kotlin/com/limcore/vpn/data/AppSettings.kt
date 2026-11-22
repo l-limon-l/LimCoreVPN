@@ -1,6 +1,7 @@
 package com.limcore.vpn.data
 
 import kotlinx.serialization.json.Json
+import com.limcore.vpn.meme.MemeColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,9 +161,12 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val memeTileFace = boolPref("meme_tile_face", false)
     /** Animate the connected VPN button instead of showing the shield. */
     val memeConnectedFace = boolPref("meme_connected_face", false)
-    /** Colour of both animated emoji; [memeFaceCustom] (ARGB) is used with CUSTOM. */
+    /** Colours of both animated emoji; [memeColors] (one per part) are used with CUSTOM. */
     val memeFaceColor = enumPref("meme_face_color", MemeFaceColor.ORIGINAL)
-    val memeFaceCustom = intPref("meme_face_custom", 0xFF64B5F6.toInt())
+    val memeColors = Pref(
+        read = { prefs.getString("meme_colors", null)?.let { MemeColors.decode(it) } ?: MemeColors.ORIGINAL },
+        write = { putString("meme_colors", it.encode()) },
+    )
 
     /**
      * true: Xray's own tun inbound (gVisor) reads the VPN interface.

@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.limcore.vpn.data.MemeFaceColor
+import com.limcore.vpn.meme.MemeColors
+import com.limcore.vpn.meme.MemeRole
 import com.limcore.vpn.ui.ConnectedMeme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -313,8 +315,8 @@ fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged:
     val tileFace by settings.memeTileFace.state.collectAsStateWithLifecycle()
     val connectedFace by settings.memeConnectedFace.state.collectAsStateWithLifecycle()
     val faceColor by settings.memeFaceColor.state.collectAsStateWithLifecycle()
-    val customColor by settings.memeFaceCustom.state.collectAsStateWithLifecycle()
-    var picking by remember { mutableStateOf(false) }
+    val customColors by settings.memeColors.state.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf<MemeRole?>(null) }
     SettingsPage(stringResource(R.string.meme_settings), onBack) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -351,30 +353,65 @@ fun MemeSettingsScreen(settings: AppSettings, onBack: () -> Unit, onTileChanged:
             RadioRow(stringResource(R.string.meme_color_theme), faceColor == MemeFaceColor.THEME) {
                 settings.memeFaceColor.set(MemeFaceColor.THEME)
             }
-            RadioRow(
-                stringResource(R.string.meme_color_custom),
-                faceColor == MemeFaceColor.CUSTOM,
-                subtitle = stringResource(R.string.meme_color_custom_hint),
-                trailingColor = Color(customColor),
-            ) {
+            RadioRow(stringResource(R.string.meme_color_custom), faceColor == MemeFaceColor.CUSTOM) {
                 settings.memeFaceColor.set(MemeFaceColor.CUSTOM)
-                picking = true
             }
         }
         HintText(stringResource(R.string.meme_color_hint))
+        if (faceColor == MemeFaceColor.CUSTOM) {
+            Spacer(Modifier.height(8.dp))
+            SettingsGroup {
+                MemeRole.entries.forEach { role ->
+                    MemeColorRow(stringResource(memeRoleLabel(role)), Color(customColors[role])) { picking = role }
+                }
+                NavigationRow(stringResource(R.string.meme_color_reset)) { settings.memeColors.set(MemeColors.ORIGINAL) }
+            }
+        }
     }
-    if (picking) {
+    picking?.let { role ->
         ColorPickerDialog(
-            title = stringResource(R.string.meme_color_custom),
-            initial = Color(customColor),
+            title = stringResource(memeRoleLabel(role)),
+            initial = Color(customColors[role]),
             onPick = {
-                settings.memeFaceCustom.set(it.copy(alpha = 1f).toArgb())
-                picking = false
+                settings.memeColors.set(customColors.with(role, it.copy(alpha = 1f).toArgb()))
+                picking = null
             },
-            onReset = null,
-            onDismiss = { picking = false },
+            onReset = if (customColors[role] != MemeColors.ORIGINAL[role]) {
+                {
+                    settings.memeColors.set(customColors.with(role, MemeColors.ORIGINAL[role]))
+                    picking = null
+                }
+            } else {
+                null
+            },
+            onDismiss = { picking = null },
+            default = Color(MemeColors.ORIGINAL[role]),
             showAlpha = false,
         )
+    }
+}
+
+private fun memeRoleLabel(role: MemeRole) = when (role) {
+    MemeRole.FACE -> R.string.meme_part_face
+    MemeRole.DETAILS -> R.string.meme_part_details
+    MemeRole.HAND -> R.string.meme_part_hand
+    MemeRole.GLASSES -> R.string.meme_part_glasses
+    MemeRole.GLOVE -> R.string.meme_part_glove
+}
+
+/** A part of the meme emoji and its colour; opens the colour picker. */
+@Composable
+private fun MemeColorRow(title: String, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Box(Modifier.size(28.dp).clip(CircleShape).background(color))
     }
 }
 
