@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.36",
+    "date": "2026-11-22",
+    "ru": "- Переключатели в приложении стали аккуратнее: выбранный вариант отмечает плавно скользящая подложка, а подписи больше не обрезаются. Например, периоды на экране «Трафик приложений» (кнопка с графиком на главном экране) теперь читаются целиком; «Подключение» там называется «Сеанс».",
+    "en": "- Switches in the app look neater: a sliding pill marks the chosen option and labels are no longer cut off. For example, the periods on the «App traffic» screen (the chart button on the home screen) now read in full; «Connection» there is now called «Session»."
+  },
+  {
     "version": "2.3.35",
     "date": "2026-11-22",
     "ru": "- Исправлено: ядро могло само по себе нагружать процессор почти без трафика и разряжать батарею, пока VPN не переподключат. Причина была в ответах на DNS-запросы, приходившие по TCP.",
