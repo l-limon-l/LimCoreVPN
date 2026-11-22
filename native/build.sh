@@ -22,6 +22,8 @@ fi
 
 cd "$SRC"
 mkdir -p "$BIN" "$(dirname "$OUT")"
+# Xray with LimCore's patches (native/xray-patch) in native/build/xray-core, which go.mod points at.
+go run ./cmd/xray-patch >/dev/null
 # Build the gomobile/gobind versions pinned in go.mod; gomobile finds gobind on PATH.
 go build -o "$BIN/" golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 export PATH="$BIN:$PATH"

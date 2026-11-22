@@ -26,6 +26,7 @@ case "${1:-android}" in
         [[ "$ACTUAL" == "$EXPECTED" ]] || { echo 'Signing certificate mismatch' >&2; exit 1; }
         GO_REPORT="${LIMCORE_ENV_ROOT:-$LIMCORE_STATE}/go-tests-task.jsonl"
         echo "Go test results: $GO_REPORT"
+        (cd native/libcore && go run ./cmd/xray-patch)
         (cd native/libcore && go vet ./...)
         (cd native/libcore && go test -count=1 -json ./...) > "$GO_REPORT"
         sha256sum "$APK"
@@ -33,7 +34,7 @@ case "${1:-android}" in
     linux)
         . /etc/os-release
         [[ "$ID" == ubuntu && "$VERSION_ID" == 22.04 ]] || { echo 'Use the Ubuntu 22.04 build container; see docs/agent-builds.md.' >&2; exit 1; }
-        (cd native/libcore && go vet ./cmd/limcore-core/ && go test ./cmd/limcore-core/)
+        (cd native/libcore && go run ./cmd/xray-patch && go vet ./cmd/limcore-core/ && go test ./cmd/limcore-core/)
         bash linux/build.sh Release --tests
         bash linux/package.sh
         bash linux/packages.sh

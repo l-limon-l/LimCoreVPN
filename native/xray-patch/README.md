@@ -1,0 +1,18 @@
+# Xray-core patches
+
+Whole copies of the Xray-core files LimCore changes, laid over the version `native/libcore/go.mod`
+requires. `go run ./cmd/xray-patch` (in native/libcore) builds `native/build/xray-core` from the
+module and these files; go.mod's `replace` points at it. The build scripts run it (native/build.sh,
+windows/cmake/CoreFiles.cmake, desktop/build.gradle.kts, scripts/build-agent.sh); run it by hand
+before `go test`/`go vet` in a fresh checkout.
+
+`originals.sha256` holds the upstream files' checksums. After `go get github.com/xtls/xray-core@<commit>`
+cmd/xray-patch stops when one of them changed: port the change marked `LimCore patch` to the new
+file, or drop the patch (and its line) once upstream fixes the bug.
+
+- `common/buf/writer.go`, `proxy/dns/dns.go`: the dns outbound answers hijacked A/AAAA queries from
+  a goroutine each and wrote them into one `BufferToBytesWriter` at once; they shared its buffer
+  cache, one answer was lost and its goroutine spun forever on writes of 0 bytes, a whole CPU core
+  (TCP DNS from sing-box/tun2proxy, logs REC9-Z5DY). The writer now takes one MultiBuffer at a time
+  and returns `io.ErrShortWrite` instead of looping on 0 bytes; the dns outbound serializes its
+  answers. Test: `TestPipelinedTCPDNSAnswersAll` (native/libcore/xraypatch_test.go).

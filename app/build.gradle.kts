@@ -107,6 +107,7 @@ val buildLibcore by tasks.registering(Exec::class) {
     val nativeDir = rootProject.layout.projectDirectory.dir("native")
     inputs.files(fileTree(nativeDir.dir("libcore")) { include("**/*.go", "go.mod", "go.sum"); exclude("**/*_test.go") })
         .withPropertyName("sources")
+    inputs.dir(nativeDir.dir("xray-patch")).withPropertyName("xrayPatch")
     inputs.file(nativeDir.file("build.sh")).withPropertyName("script")
     outputs.file(libcoreAar)
     outputs.cacheIf { true }

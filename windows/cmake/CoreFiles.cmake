@@ -118,12 +118,16 @@ else()
     set(LIMCORE_CORE_EXE "${LIMCORE_RESOURCES_DIR}/limcore-core")
     set(core_goos linux)
 endif()
+# Xray with LimCore's patches (native/xray-patch): cmd/xray-patch prepares native/build/xray-core,
+# which go.mod's replace points at.
+file(GLOB_RECURSE xray_patch_sources CONFIGURE_DEPENDS "${LIMCORE_REPO}/native/xray-patch/*")
 add_custom_command(
     OUTPUT "${LIMCORE_CORE_EXE}"
+    COMMAND ${CMAKE_COMMAND} -E env GOTOOLCHAIN=${go_toolchain} "${LIMCORE_GO_EXE}" run ./cmd/xray-patch
     COMMAND ${CMAKE_COMMAND} -E env GOOS=${core_goos} GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=${go_toolchain}
         "${LIMCORE_GO_EXE}" build -trimpath "-ldflags=-s -w -buildid= -checklinkname=0" -o "${LIMCORE_CORE_EXE}" ./cmd/limcore-core
     WORKING_DIRECTORY "${LIMCORE_REPO}/native/libcore"
-    DEPENDS ${core_sources}
+    DEPENDS ${core_sources} ${xray_patch_sources}
     COMMENT "Building limcore-core (Xray-core via native/libcore)"
     VERBATIM
 )

@@ -67,3 +67,6 @@ tool (
 	golang.org/x/mobile/cmd/gobind
 	golang.org/x/mobile/cmd/gomobile
 )
+
+// Xray with LimCore's patches (native/xray-patch); prepared by `go run ./cmd/xray-patch`.
+replace github.com/xtls/xray-core => ../build/xray-core
