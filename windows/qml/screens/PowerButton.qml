@@ -114,10 +114,10 @@ Item {
             color: button.connected ? (button.accent ? Theme.inkOnPrimary : Theme.pingGood) : Theme.inkMuted
             Behavior on color { ColorAnimation { duration: 400 } }
         }
-        MemeSprite {
+        MemeFace {
             anchors.centerIn: parent
             width: 76; height: 76
-            connectedFace: true
+            cool: true
             visible: button.connected && App.settings.meme_connected_face
         }
         MouseArea {

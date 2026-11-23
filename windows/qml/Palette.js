@@ -341,6 +341,19 @@ function plain(p, fields) {
     return n
 }
 
+/** The meme emoji's original colours: face, details, hand, glasses, glove (ui/MemeScene's roles). */
+const MEME_ORIGINAL = ["#FFCB4C", "#65471B", "#F19020", "#111A24", "#D2D2D2"]
+
+/** The user's colours from Android's "#AARRGGBB,…" setting; the original ones when it isn't that. */
+function memeColors(text) {
+    const parts = String(text || "").split(",").map(c => normalize(c))
+    return parts.length === MEME_ORIGINAL.length && parts.every(c => parse(c) !== null) ? parts : MEME_ORIGINAL
+}
+
+function writeMemeColors(colors) {
+    return colors.map(c => { const v = parse(c); return "#" + hex2(v.a * 255) + hex2(v.r) + hex2(v.g) + hex2(v.b) }).join(",")
+}
+
 /** Start and end of a CSS linear-gradient at [degrees] over a w × h box (corners get the end colors). */
 function gradientLine(degrees, w, h) {
     const rad = degrees * Math.PI / 180

@@ -68,6 +68,19 @@ QtObject {
     readonly property color pingGood: scheme.PING_GOOD
     readonly property color pingMedium: scheme.PING_MEDIUM
     readonly property color pingBad: scheme.PING_BAD
+    // The widest delay result (PingLabel): its place is kept from the start of a test, so neither
+    // the orb nor the result shifts when the number arrives or its digits change.
+    readonly property real pingSlot: Math.ceil(Math.max(pingWidest.advanceWidth, pingTimeout.advanceWidth)) + 12
+    readonly property TextMetrics pingWidest: TextMetrics { font.family: theme.mono; font.pixelSize: 11; text: "9999" + theme.tr(" мс", " ms") }
+    readonly property TextMetrics pingTimeout: TextMetrics { font.family: theme.mono; font.pixelSize: 11; text: theme.tr("Таймаут", "Timeout") }
+
+    // The meme emoji's colours (Settings → Meme settings): face, details, hand, glasses, glove.
+    // In the theme's colours the face takes the accent, eyes, brows and mouth the colour drawn on it.
+    readonly property var memeThemeColors: [scheme.PRIMARY, scheme.ON_PRIMARY, Palette.lerp(scheme.PRIMARY, scheme.ON_PRIMARY, 0.3),
+        Palette.lerp(scheme.ON_PRIMARY, "#000000", 0.35), Palette.lerp(scheme.ON_SURFACE, scheme.PRIMARY, 0.25)]
+    readonly property var memeOwnColors: Palette.memeColors(App.settings.meme_colors)
+    readonly property var memeColors: App.settings.meme_face_color === "THEME" ? memeThemeColors
+                                    : App.settings.meme_face_color === "CUSTOM" ? memeOwnColors : Palette.MEME_ORIGINAL
 
     // The palette's gradients: the accent runs from primary to tertiary (power button, section
     // titles); the background (window and panels, BackgroundFill) is tinted by the accent where it

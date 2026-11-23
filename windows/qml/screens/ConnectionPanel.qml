@@ -160,7 +160,7 @@ Rectangle {
             Item {
                 visible: selectedBox.measured
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(20, selectedPing.width)
+                width: selectedPing.asIcon ? 20 : Math.max(20, Theme.pingSlot)
                 height: 20
                 PingIcon {
                     anchors.centerIn: parent

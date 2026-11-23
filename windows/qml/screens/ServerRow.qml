@@ -83,7 +83,7 @@ Item {
             anchors.right: edit.visible ? edit.left : parent.right
             anchors.rightMargin: edit.visible ? 4 : 14
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(28, label.width)
+            width: row.measured && !label.asIcon ? Math.max(28, Theme.pingSlot) : 28
             height: 24
             PingIcon {
                 anchors.centerIn: parent

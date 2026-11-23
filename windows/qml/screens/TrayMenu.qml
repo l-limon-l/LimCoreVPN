@@ -368,10 +368,10 @@ Window {
                             dotScale: 2.2
                             color: menu.connected ? Theme.pingGood : Theme.inkOnPrimary
                         }
-                        MemeSprite {
+                        MemeFace {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 22; height: 22
-                            connectedFace: true
+                            cool: true
                             visible: menu.connected && App.settings.meme_connected_face
                         }
                         LText {
@@ -492,7 +492,7 @@ Window {
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             readonly property bool measured: trayRow.pingId.length > 0 && (App.pingRevision, App.pingOf(trayRow.pingId)) !== undefined
-            width: measured ? Math.max(18, pingPill.width) : 0
+            width: !measured ? 0 : pingPill.asIcon ? 18 : Math.max(18, Theme.pingSlot)
             height: 18
             PingIcon {
                 anchors.centerIn: parent

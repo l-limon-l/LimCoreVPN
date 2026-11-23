@@ -2,8 +2,13 @@
 // into strokes, and morph plans start and end at their icons.
 #include "data/DeepLink.h"
 #include "ui/Icons.h"
+#include "ui/MemeScene.h"
 
+#include <QDir>
+#include <QImage>
+#include <QPainter>
 #include <QTest>
+#include <algorithm>
 
 using namespace limcore;
 
@@ -23,6 +28,72 @@ class Ui : public QObject {
     Q_OBJECT
 
 private slots:
+    // MemeSceneTest of the Kotlin apps.
+    void memePathsFlattenIntoContours()
+    {
+        const auto box = meme::parsePath(QStringLiteral("M0 0h10v10H0z"));
+        QCOMPARE(box.size(), 1);
+        QVERIFY(same(box[0], {{0, 0}, {10, 0}, {10, 10}, {0, 10}}));
+        // A relative moveto after z starts from the closed contour's start; implicit commands repeat.
+        const auto two = meme::parsePath(QStringLiteral("M1 1l2 0 0 2zm5 0l1 1"));
+        QCOMPARE(two.size(), 2);
+        QVERIFY(same(two[1], {{6, 1}, {7, 2}}));
+        const auto curve = meme::parsePath(QStringLiteral("M0 0C0 10 10 10 10 0s10-10 10 0"), 8)[0];
+        QVERIFY(same({curve[8], curve.last()}, {{10, 0}, {20, 0}}));
+    }
+
+    void memeLoopsStayInTheirBoxAndAreSeamless()
+    {
+        for (int k = 0; k < 60; ++k)
+            for (const auto &frame : {meme::thinkingFrame(k / 60.0), meme::coolFrame(k / 60.0)}) {
+                const qreal margin = frame.box * 0.08;
+                for (const auto &shape : frame.shapes)
+                    for (const auto &c : shape.contours)
+                        for (const QPointF &p : c)
+                            QVERIFY(p.x() >= -margin && p.x() <= frame.box + margin && p.y() >= -margin && p.y() <= frame.box + margin);
+            }
+        const auto numbers = [](const meme::Frame &frame) {
+            QList<qreal> out;
+            for (const auto &shape : frame.shapes)
+                for (const auto &c : shape.contours)
+                    for (const QPointF &p : c) out << p.x() << p.y();
+            std::sort(out.begin(), out.end());
+            return out;
+        };
+        for (const auto &scene : {meme::thinkingFrame, meme::coolFrame}) {
+            const auto a = numbers(scene(0)), b = numbers(scene(0.99999));
+            QCOMPARE(a.size(), b.size());
+            for (qsizetype i = 0; i < a.size(); ++i) QVERIFY(qAbs(a[i] - b[i]) < 0.01);
+        }
+    }
+
+    void memeTonesMixTowardsBlackAndWhite()
+    {
+        QCOMPARE(meme::toned(QColor(255, 255, 255), -0.5), QColor(127, 127, 127));
+        QCOMPARE(meme::toned(QColor(0x12, 0x34, 0x56), -1), QColor(0, 0, 0));
+        QCOMPARE(meme::toned(QColor(0x12, 0x34, 0x56, 128), 1), QColor(255, 255, 255, 128));
+    }
+
+    /** LIMCORE_MEME_SHEETS=<folder>: contact sheets of both loops for checking them by eye. */
+    void memeContactSheets()
+    {
+        const QString folder = qEnvironmentVariable("LIMCORE_MEME_SHEETS");
+        if (folder.isEmpty()) QSKIP("LIMCORE_MEME_SHEETS isn't set");
+        QDir().mkpath(folder);
+        const auto sheet = [&](const QString &name, int frames, int columns, meme::Frame (*scene)(qreal)) {
+            constexpr int cell = 192;
+            QImage image(columns * cell, (frames + columns - 1) / columns * cell, QImage::Format_ARGB32_Premultiplied);
+            image.fill(QColor(0x30, 0x30, 0x30));
+            QPainter painter(&image);
+            for (int k = 0; k < frames; ++k)
+                meme::paint(&painter, scene(k / qreal(frames)), meme::originalColors(), QRectF(k % columns * cell, k / columns * cell, cell, cell));
+            painter.end();
+            QVERIFY(image.save(folder + name));
+        };
+        sheet(QStringLiteral("/think.png"), 12, 6, meme::thinkingFrame);
+        sheet(QStringLiteral("/cool.png"), 12, 6, meme::coolFrame);
+    }
+
     void addKeepsPlainUrlsAndDecodesEncodedOnes()
     {
         auto link = DeepLink::parse(QStringLiteral("happ://add/https://sub.example.com/s/abc?x=%2F"));

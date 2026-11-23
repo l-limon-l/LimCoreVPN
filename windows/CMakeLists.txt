@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.7.7 LANGUAGES C CXX)
+project(LimCore VERSION 2.7.8 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -96,6 +96,7 @@ target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSI
 # Lucide icons, their morphing and the orb: drawn by C++ for QML, tested on their own.
 add_library(limcore_icons STATIC
     src/ui/Icons.h src/ui/Icons.cpp src/ui/IconPaths.cpp
+    src/ui/MemeScene.h src/ui/MemeScene.cpp
 )
 target_include_directories(limcore_icons PUBLIC src)
 target_link_libraries(limcore_icons PUBLIC Qt6::Core Qt6::Gui)
@@ -167,13 +168,14 @@ qt_add_qml_module(LimCore
     SOURCES
         src/ui/MorphIcon.h src/ui/MorphIcon.cpp
         src/ui/FlagIcon.h src/ui/FlagIcon.cpp
+        src/ui/MemeFace.h src/ui/MemeFace.cpp
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
         qml/Format.js
         qml/Palette.js
         qml/Routing.js
-        qml/components/MemeSprite.qml
+        qml/components/MemeFace.qml
         qml/components/PingIcon.qml
         qml/components/MorphIcon.qml
         qml/screens/settings/MemeSettings.qml
@@ -268,8 +270,6 @@ qt_add_qml_module(LimCore
     RESOURCES
         ${flag_files}
         ${promo_files}
-        resources/memes/think.png
-        resources/memes/connected.png
         resources/memes/smirk.svg
         resources/limcore.png
 )

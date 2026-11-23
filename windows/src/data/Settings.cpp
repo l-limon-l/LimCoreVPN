@@ -54,6 +54,9 @@ QVariantMap defaults()
         {QStringLiteral("meme_ping_face"), false},
         {QStringLiteral("meme_tile_face"), false},
         {QStringLiteral("meme_connected_face"), false},
+        // The emoji's colours: ORIGINAL, THEME or CUSTOM ("#AARRGGBB" per part; empty = the original ones).
+        {QStringLiteral("meme_face_color"), QStringLiteral("ORIGINAL")},
+        {QStringLiteral("meme_colors"), QString()},
         // Connection
         {QStringLiteral("desktop_tunnel_mode"), QStringLiteral("TUN")},
         {QStringLiteral("desktop_bypass_local"), true},

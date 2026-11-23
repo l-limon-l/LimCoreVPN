@@ -172,6 +172,8 @@ const css = '\
 .lc-ov-via strong { font-weight: 600; }\
 .lc-ov-ping { color: var(--lc-ok); display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
 .lc-ov-ping:empty { display: none; }\
+.lc-ov-node .lc-ov-ping { flex: none; min-width: calc(7ch + 14px); text-align: center; }\
+.lc-ov-node .lc-ov-ping:empty { display: inline-block; visibility: hidden; }\
 .lc-ov-ping.mid { background: var(--lc-mid); color: var(--lc-warn); } .lc-ov-ping.bad { background: var(--lc-bad); color: var(--lc-err); }\
 .lc-ov-node .s.good { color: var(--lc-ok); } .lc-ov-node .s.mid { color: var(--lc-warn); } .lc-ov-node .s.bad { color: var(--lc-err); }\
 .lc-ov-meters { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\
