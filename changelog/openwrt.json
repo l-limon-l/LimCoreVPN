@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.4.8",
+    "date": "2026-11-24",
+    "ru": "Новый сервис Steam в правилах маршрутизации: «LimCore → Маршрутизация → Правила прокси → Добавить → Источник → Steam». Через VPN идут магазин, сообщество, вход и обновление клиента; загрузка игр и игровой трафик остаются напрямую, чтобы не тратить трафик VPN и не повышать пинг. Чтобы отключить, снимите галочку «Включить» в строке правила или удалите его.",
+    "en": "New Steam service in the routing rules: \"LimCore → Routing → Proxy Rules → Add → Source → Steam\". The store, community, sign-in and client updates go through the VPN; game downloads and game traffic stay direct, so they use no VPN traffic and the ping does not grow. To turn it off, clear \"Enable\" in the rule's row or delete the rule."
+  },
+  {
     "version": "2.4.7",
     "date": "2026-11-23",
     "ru": "Исправлено: на главной странице LimCore название узла и кнопки рядом с ним сдвигались, когда появлялся результат проверки задержки или менялось количество цифр. Теперь они стоят на месте.",
