@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.10",
+    "date": "2026-11-24",
+    "ru": "- Исправлено: проверка пинга серверов, в конфигурации которых есть цепочки через «loopback», зацикливалась и загружала процессор (высокая загрузка limcore-core). Такие серверы теперь проверяются через свою цепочку.\n- Исправлено: с такими серверами «Настройки прокси для приложений» в режиме, когда через VPN идут только выбранные программы, могли зациклить соединения.\n- Исправлено: если правила сервера отправляют соединение по кругу, LimCore теперь разрывает его, а не загружает процессор.",
+    "en": "- Fixed: the ping test of servers whose configuration has “loopback” chains went round in circles and kept the processor busy (high CPU in limcore-core). Such servers are now tested through their own chain.\n- Fixed: with such servers, Per-app proxy in the mode where only the chosen programs use the VPN could send connections round in circles.\n- Fixed: when a server's rules send a connection in a circle, LimCore now closes it instead of keeping the processor busy."
+  },
+  {
     "version": "2.7.9",
     "date": "2026-11-24",
     "ru": "- Исправлено: окно «Обнаружено конфликтующее ПО» открывалось заново после каждого изменения списка в «Настройки прокси для приложений» и других настроек, из-за которых VPN переподключается. Теперь оно появляется при запуске LimCore, при подключении и если при переподключении найдена новая конфликтующая программа.",
