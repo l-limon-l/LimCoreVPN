@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "$1" >> /tmp/e2e/service.log
+case "$1" in stop) : > /tmp/e2e/stopped ;; start) rm -f /tmp/e2e/stopped ;; esac

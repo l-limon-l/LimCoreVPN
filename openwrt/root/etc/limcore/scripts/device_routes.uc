@@ -14,7 +14,8 @@ function device_mode(device) {
 
 function device_mac(device) {
 	const mac = lc(trim(device?.mac || ''));
-	return match(mac, MAC_RE) ? mac : null;
+	/* ^ and $ stop at newlines in some releases of ucode */
+	return (length(mac) == 17 && match(mac, MAC_RE)) ? mac : null;
 }
 
 /* MAC matching follows DHCP address changes. A deleted target fails closed. */

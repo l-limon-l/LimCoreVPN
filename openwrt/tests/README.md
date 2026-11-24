@@ -7,20 +7,18 @@ node --test openwrt/tests/node-import.test.cjs openwrt/tests/node-share.test.cjs
 sh openwrt/tests/package-modes.sh
 sh openwrt/tests/installer-update.sh
 sh openwrt/tests/release-sources.sh
-python3 openwrt/tests/subscription-import.py
 python3 openwrt/tests/device-rpc.py
 ucode openwrt/tests/device-routes.uc
-ucode -L "$PWD/openwrt/root/etc/limcore/scripts" openwrt/tests/link-parser.uc
+sh openwrt/tests/ucode.sh
 ```
 
 The Node import and share tests run the production link parser (`links_parse.uc`) and need ucode
 (`UCODE` names another interpreter).
 
-The Python tests execute extracted production functions in ucode with synthetic
-data and in-memory configuration mocks. They do not modify router configuration
-or invoke the live device-route RPC. Both support `--emit FILE` for running the
-generated fixture on OpenWrt; `--ucode PATH` selects the interpreter.
-The subscription test also accepts `--module-dir DIR` for locally built modules.
+`ucode.sh` runs `ucode/<module>/test_*.uc` beside the scripts; run it in WSL and on a router. `ucode/firewall/test_packets.sh`
+(root, Linux; copy the scripts beside it) sends real packets through the generated firewall.
+
+`device-rpc.py` executes extracted production functions in ucode with in-memory mocks.
 
 The folder regression reproduces copying ten nodes to another folder, then two
 favourites to a third: the source retains ten, the copy ten, and favourites two.

@@ -139,35 +139,6 @@ else
 	mkdir -p "$TEMP_PKG_DIR/CONTROL/"
 
 	if [ "$LEGACY" == "legacy" ]; then
-		SUBSC_UC="$TEMP_PKG_DIR/etc/limcore/scripts/update_subscriptions.uc"
-		cat > /tmp/lc_legacy_patch.py << 'PYEOF'
-import sys
-path = sys.argv[1]
-with open(path) as f:
-    c = f.read()
-c = c.replace("import { md5 } from 'digest';\n", "")
-c = c.replace("import { open } from 'fs';", "import { open, popen } from 'fs';")
-md5_fn = """
-function md5(s) {
-\tconst tmp = '/tmp/.lc_md5tmp';
-\tconst f = open(tmp, 'w');
-\tif (!f) return '';
-\tf.write(s);
-\tf.close();
-\tconst fd = popen('md5sum < /tmp/.lc_md5tmp');
-\tif (!fd) return '';
-\tconst out = trim(fd.read('line'));
-\tfd.close();
-\treturn split(out, ' ')[0] || '';
-}
-
-"""
-c = c.replace("/* UCI config start */", md5_fn + "/* UCI config start */")
-with open(path, 'w') as f:
-    f.write(c)
-PYEOF
-		python3 /tmp/lc_legacy_patch.py "$SUBSC_UC"
-		rm -f /tmp/lc_legacy_patch.py
 		IPK_DEPS="libc, firewall4, kmod-nft-tproxy"
 	else
 		IPK_DEPS="libc, firewall4, kmod-nft-tproxy, ucode-mod-digest"

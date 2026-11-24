@@ -63,8 +63,7 @@ infra_state() {
 	done
 }
 
-# Same content, with a missing file equal to an empty one: firewall_pre writes nothing for
-# an empty chain, and stop_service leaves an empty line behind.
+# Same content, with a missing file equal to an empty one: stop_service leaves an empty line behind.
 same_file() {
 	cmp -s "$1" "$2" 2>/dev/null && return 0
 	[ -z "$(cat "$1" 2>/dev/null | tr -d ' \t\r\n')" ] && [ -z "$(cat "$2" 2>/dev/null | tr -d ' \t\r\n')" ]
@@ -296,11 +295,7 @@ start_service() {
 	echo > "$RUN_DIR/core.log"
 
 	# Setup firewall
-	# Strip CR: a CRLF-tainted template (e.g. transferred from Windows) would otherwise
-	# emit CRLF into the nft file, which nft rejects wholesale — silently dropping every
-	# limcore chain since fw4 loads all-or-nothing.
-	ucode "$LC_DIR/scripts/firewall_pre.uc"
-	utpl -S "$LC_DIR/scripts/firewall_post.ut" | tr -d '\r' > "$RUN_DIR/fw4_post.nft"
+	ucode "$LC_DIR/scripts/firewall.uc"
 	fw4 reload >"/dev/null" 2>&1
 
 	# Subscription auto-update cron. This install half was dropped in the init rewrite
@@ -340,6 +335,17 @@ start_service() {
 	log "$(basename $PROG) started."
 }
 
+# fw4 empties its table on a reload but leaves chains and sets it does not know: everything of
+# ours is removed, whatever release made it. Emptied first, since chains jump to one another.
+remove_chains() {
+	local chains sets i
+	chains="$(nft list table inet fw4 2>/dev/null | sed -n 's/^\tchain \(limcore_[a-zA-Z0-9_]*\) {$/\1/p')"
+	sets="$(nft list table inet fw4 2>/dev/null | sed -n 's/^\tset \(limcore_[a-zA-Z0-9_]*\) {$/\1/p')"
+	for i in $chains; do nft flush chain inet fw4 "$i"; done 2>/dev/null
+	for i in $chains; do nft delete chain inet fw4 "$i"; done 2>/dev/null
+	for i in $sets; do nft delete set inet fw4 "$i"; done 2>/dev/null
+}
+
 stop_service() {
 	rm -f "$RUN_DIR/infra.state"
 	sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
@@ -361,28 +367,11 @@ stop_service() {
 	ip -6 route del local ::/0 dev lo table "$table_mark" 2>"/dev/null"
 
 	# Nftables rules
-	for i in "limcore_dstnat_redir" "limcore_output_redir" \
-		 "limcore_redirect" "limcore_redirect_proxy" \
-		 "limcore_redirect_proxy_port" "limcore_redirect_lanac" \
-		 "limcore_mangle_prerouting" "limcore_mangle_output" \
-		 "limcore_mangle_tproxy" "limcore_mangle_tproxy_port" \
-		 "limcore_mangle_tproxy_lanac" "limcore_mangle_mark" \
-		 "limcore_mangle_tun" "limcore_mangle_tun_mark" \
-		 "limcore_quic"; do  # limcore_quic: ByeDPI's QUIC block, left by releases before 2.4.0
-		nft flush chain inet fw4 "$i"
-		nft delete chain inet fw4 "$i"
-	done 2>"/dev/null"
-	for i in "limcore_local_addr_v4" "limcore_local_addr_v6" \
-		 "limcore_wan_proxy_addr_v4" "limcore_wan_proxy_addr_v6" \
-		 "limcore_wan_direct_addr_v4" "limcore_wan_direct_addr_v6" \
-		 "limcore_routing_port"; do
-		nft flush set inet fw4 "$i"
-		nft delete set inet fw4 "$i"
-	done 2>"/dev/null"
 	echo 2>"/dev/null" > "$RUN_DIR/fw4_forward.nft"
 	echo 2>"/dev/null" > "$RUN_DIR/fw4_input.nft"
 	echo 2>"/dev/null" > "$RUN_DIR/fw4_post.nft"
 	fw4 reload >"/dev/null" 2>&1
+	remove_chains
 
 	# Remove DNS hijack
 	rm -rf "$DNSMASQ_DIR/../dnsmasq-limcore.conf" "$DNSMASQ_DIR"
@@ -444,8 +433,10 @@ soft_reload() {
 		return 1
 	fi
 
-	LIMCORE_FW_DIR="$next" ucode "$LC_DIR/scripts/firewall_pre.uc"
-	utpl -S "$LC_DIR/scripts/firewall_post.ut" | tr -d '\r' > "$next/fw4_post.nft"
+	if ! LIMCORE_FW_DIR="$next" ucode "$LC_DIR/scripts/firewall.uc"; then
+		rm -rf "$next"
+		return 1
+	fi
 	local f
 	for f in fw4_forward.nft fw4_input.nft fw4_post.nft; do
 		if ! same_file "$next/$f" "$RUN_DIR/$f"; then

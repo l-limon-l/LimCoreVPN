@@ -479,7 +479,7 @@ function over_quic(type_, transport, alpn) {
 	return !length(filter(alpn, (a) => trim(a) !== 'h3'));
 }
 
-/* The node's xhttp_opts (see xhttpOpts in limcore.uc), merged into an xhttp transport. */
+/* The node's xhttp_opts (see xhttpOptions in link.uc), merged into an xhttp transport. */
 function merge_xhttp_opts(tr, node) {
 	if (type(tr) !== 'object' || node.transport !== 'xhttp' || isEmpty(node.xhttp_opts))
 		return;
@@ -730,7 +730,7 @@ function generate_outbound(node) {
 
 /* Push outbound(s) for a node. For ShadowTLS-wrapped Shadowsocks, first pushes the
  * hidden ShadowTLS transport outbound, then the Shadowsocks outbound with detour set. */
-/* An auto-select group from a subscription (see apply_balancers in update_subscriptions.uc):
+/* An auto-select group from a subscription (see xrayServers in subscription.uc):
  * a node of type urltest naming, by label, other nodes of the same subscription. */
 function group_members(sid) {
 	const g = uci.get_all(uciconfig, sid);

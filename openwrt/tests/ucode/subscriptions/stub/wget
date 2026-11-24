@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands for wget: serves stub data by URL; nothing comes while the core runs if STUB_BEHIND is set.
+{ for a in "$@"; do printf '[%s]' "$a"; done; echo; } >> /tmp/e2e/wget.log
+eval url="\${$#}"
+[ -n "$STUB_BEHIND" ] && [ ! -e /tmp/e2e/stopped ] && exit 4
+case "$url" in
+https://a.example.com/*) printf 'trojan://pw@s1.example.com:443#One\nvless://x@bad host:1#Bad\nhysteria2://pw@s2.example.com#Two\n' > "$2" ;;
+https://endless.example.com/*) cat /dev/zero > "$2" ;;
+*) exit 8 ;;
+esac

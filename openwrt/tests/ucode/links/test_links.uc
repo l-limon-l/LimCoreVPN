@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* LimCore - link parser tests. Copyright (C) 2026 l_limon_l */
-/* Run: ucode -L "$PWD/openwrt/root/etc/limcore/scripts" openwrt/tests/link-parser.uc */
+/* Run: openwrt/tests/ucode.sh links */
 'use strict';
 
 import * as m from 'link';

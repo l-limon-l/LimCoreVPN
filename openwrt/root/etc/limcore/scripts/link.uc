@@ -77,6 +77,13 @@ function missing(env, feature) {
 	return (env.features ?? {})[feature] ? null : { error: 'unsupported', feature: feature };
 }
 
+/* The whole text matches. Whether ^ and $ stop at newlines, and what the flag `s` does, differs
+   between releases of ucode, so text with a newline never gets that far. */
+function whole(s, pattern) {
+	return index(s, '
+') < 0 && !!match(s, pattern);
+}
+
 /* ---- text decoding ---- */
 
 function swap(s, from, to) {
@@ -163,7 +170,7 @@ function readScheme(s) {
 		return null;
 	s = trim(s);
 	let i = index(s, '://');
-	if (i < 1 || i > 32 || !match(substr(s, 0, i), /^[A-Za-z][A-Za-z0-9+.-]*$/))
+	if (i < 1 || i > 32 || !whole(substr(s, 0, i), /^[A-Za-z][A-Za-z0-9+.-]*$/))
 		return null;
 	let parts = cutAt(substr(s, i + 3), '#');
 	return { scheme: lc(substr(s, 0, i)), body: parts[0], fragment: percentDecode(parts[1]) };
@@ -336,7 +343,7 @@ const TRANSPORTS = {
 	ws: function(q) {
 		let path = q.path ?? '', i = rindex(path, '?ed=');
 		let early = i < 0 ? '' : substr(path, i + 4);
-		if (!match(early, /^[0-9]+$/))
+		if (!whole(early, /^[0-9]+$/))
 			return { ws_host: q.host, ws_path: path };
 		return {
 			ws_host: q.host,
@@ -670,7 +677,7 @@ for (let kind, desc in KINDS)
 
 function validDefault(kind, value) {
 	if (kind == 'port')
-		return match(value, /^[1-9][0-9]{0,4}$/) && int(value) <= 65535;
+		return whole(value, /^[1-9][0-9]{0,4}$/) && int(value) <= 65535;
 	return length(value) > 0 && !match(value, /[[:space:]\/]/);
 }
 

@@ -1175,22 +1175,21 @@ const methods = {
 
 			const nft_present = length(nft_lines) > 0;
 
-			/* UDP TPROXY chains: the full mangle chain plus its _port/_mark companions,
-			 * so the counter on the "tproxy → core" rule (UDP into LimCore) is visible
-			 * alongside the rules that return UDP before it. These chains only exist when
-			 * the UDP-tproxy firewall block was emitted (proxy_mode=tproxy + a UDP node). */
-			let udp_lines = [];
-			let uchains = ['limcore_mangle_tproxy_port', 'limcore_mangle_mark', 'limcore_mangle_tproxy'];
-			for (let ch in uchains) {
-				fd = popen('nft list chain inet fw4 ' + ch + ' 2>/dev/null');
-				if (fd) {
-					for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-						const l = trim(line);
-						if (length(l) > 0)
-							push(udp_lines, l);
-					}
-					fd.close();
+			/* The chains that take UDP (limcore_udp*), with their counters. They exist only in
+			 * modes that take UDP at all. */
+			let udp_lines = [], in_chain = false;
+			fd = popen('nft list table inet fw4 2>/dev/null');
+			if (fd) {
+				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
+					const l = trim(line);
+					if (match(line, /^\tchain limcore_udp/))
+						in_chain = true;
+					if (in_chain && length(l))
+						push(udp_lines, l);
+					if (l === '}')
+						in_chain = false;
 				}
+				fd.close();
 			}
 
 			return {

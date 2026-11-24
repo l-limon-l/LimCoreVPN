@@ -8,6 +8,10 @@
 
 /* No /sbin/validate_data here: it is two processes for every node of a subscription. */
 export function validate(kind, value) {
+	/* ^ and $ stop at newlines in some releases of ucode */
+	if (index(value, '
+') >= 0)
+		return false;
 	if (kind == 'port')
 		return match(value, /^[0-9]{1,5}$/) && int(value, 10) >= 1 && int(value, 10) <= 65535;
 	if (index(value, ':') >= 0)
