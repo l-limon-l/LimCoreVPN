@@ -10,7 +10,11 @@ sh openwrt/tests/release-sources.sh
 python3 openwrt/tests/subscription-import.py
 python3 openwrt/tests/device-rpc.py
 ucode openwrt/tests/device-routes.uc
+ucode -L "$PWD/openwrt/root/etc/limcore/scripts" openwrt/tests/link-parser.uc
 ```
+
+The Node import and share tests run the production link parser (`links_parse.uc`) and need ucode
+(`UCODE` names another interpreter).
 
 The Python tests execute extracted production functions in ucode with synthetic
 data and in-memory configuration mocks. They do not modify router configuration

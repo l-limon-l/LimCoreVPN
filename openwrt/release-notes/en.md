@@ -1,1 +1,3 @@
-New Steam service in the routing rules: "LimCore → Routing → Proxy Rules → Add → Source → Steam". The store, community, sign-in and client updates go through the VPN; game downloads and game traffic stay direct, so they use no VPN traffic and the ping does not grow. To turn it off, clear "Enable" in the rule's row or delete the rule.
+Server links are now read the same way when pasted on the node page and in subscriptions. `socks5://` links are accepted, and a link without a port gets the protocol's usual one.
+Fixed: user names and passwords with special characters (such as `@`, `:`, `/` as %-codes) were lost when a link was imported.
+Fixed: Trojan links pasted on the node page lost REALITY, ALPN and the TLS fingerprint; XHTTP links from subscriptions lost their padding settings; TUIC and Hysteria2 ignored the permission for insecure TLS.

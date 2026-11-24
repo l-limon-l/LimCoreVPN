@@ -5,9 +5,7 @@
  * Headless import of proxy share-link(s) (vless://, vmess://, trojan://, ss://,
  * hysteria://, hysteria2://, tuic://, …) into limcore `node` sections. This is
  * the SSH/agent-callable equivalent of the browser-only "Import share links"
- * button (handleLinkImport / parseShareLink) in the LuCI node view. It reuses the
- * shared parser in node_parse.uc — the SAME parse_uri the subscription importer
- * uses — so there is no second link-parsing implementation to drift out of sync.
+ * button of the LuCI node page; all of them use the parser in link.uc.
  *
  * Usage:  ucode import_link.uc <path-to-file-with-one-link-per-line | single-link> [label]
  * Output: one JSON line, e.g.
@@ -21,9 +19,15 @@
 
 import { readfile } from 'fs';
 import { cursor } from 'uci';
-import { parse_uri } from 'node_parse';
+import { connect } from 'ubus';
+import { parseLink } from 'link';
+import { importFeatures, validate } from 'link_env';
 
 const uciconfig = 'limcore';
+const env = {
+	validate,
+	features: importFeatures(connect()?.call('luci.limcore', 'singbox_get_features', {}))
+};
 
 function emit(o) { printf('%s\n', o); }
 
@@ -73,7 +77,7 @@ for (let line in lines) {
 	if (!length(line))
 		continue;
 
-	const config = parse_uri(line);
+	const config = parseLink(line, env).node;
 	if (type(config) !== 'object' || !config.type) {
 		failed++;
 		continue;

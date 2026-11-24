@@ -7,7 +7,7 @@
 
 'use strict';
 
-import { access, basename, error, lstat, popen, readfile, writefile } from 'fs';
+import { access, basename, error, lstat, open, popen, readfile, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 
 /* Kanged from ucode/luci */
@@ -722,6 +722,29 @@ const methods = {
 			}
 
 			return { result };
+		}
+	},
+
+	/* Pasted share links, parsed by the scripts' own parser (links_parse.uc). The links hold
+	 * secrets: they go through a file only root can read, which the script removes. */
+	links_parse: {
+		args: { lines: [], features: {} },
+		call: function(req) {
+			const lines = req.args?.lines;
+			if (type(lines) !== 'array' || length(lines) > 500)
+				return { error: 'bad request' };
+			const now = clock();
+			const path = `/tmp/limcore-links.${now[0]}.${now[1]}`;
+			const file = open(path, 'wx', 0600);
+			if (!file)
+				return { error: 'no temporary file' };
+			file.write(sprintf('%J', { lines, features: req.args.features ?? {} }));
+			file.close();
+			const fd = popen(`ucode /etc/limcore/scripts/links_parse.uc ${path} 2>/dev/null`);
+			const out = fd?.read('all');
+			fd?.close();
+			unlink(path);
+			try { return json(out); } catch (e) { return { error: 'parser failed' }; }
 		}
 	},
 

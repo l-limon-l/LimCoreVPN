@@ -4,15 +4,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const linksParse = require('./links-parse.cjs');
 const { loadModule } = require('./luci-module-loader.cjs');
 const os = require('node:os');
 const root = path.resolve(__dirname, '../htdocs/luci-static/resources/limcore');
 const qrcode = loadModule(path.join(root, 'qrcode.js'));
 const share = loadModule(path.join(root, 'node-share.js'), { uci: {}, ui: {}, qrcode, _: x => x });
-const source = fs.readFileSync(path.join(root, 'nodes.js'), 'utf8');
-const scope = vm.createContext({ URL, URLSearchParams, limcore: { decodeBase64Str: x => Buffer.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), 'binary').toString('utf8'), shadowsocks_encrypt_methods: ['aes-128-gcm'] } });
-vm.runInContext(source.slice(source.indexOf('function parseShareLink('), source.indexOf('/* Share-link batches')), scope);
 const features = { with_utls: true, with_quic: true, with_wireguard: true, with_gvisor: true, with_naive_outbound: true };
 const common = { label: 'Тест · 日本', address: '2001:db8::1', port: '443' };
 test('LuCI contract rejects the raw-object factory that broke 2.3.11', () => {
@@ -35,10 +32,11 @@ const cases = [
 ];
 for (const node of cases) test(node.type + ' link preserves connection values after reimport', () => {
   const encoded = share.encode(node);
-  const decoded = scope.parseShareLink(encoded, features);
+  const decoded = linksParse([encoded], features).results[0].node;
   assert.ok(decoded, node.type + ' cannot be reimported');
   for (const [key, value] of Object.entries(node)) {
     if (key === 'vmess_alterid') assert.equal(String(decoded[key]), value);
+    else if (key === 'xhttp_headers') assert.deepEqual(JSON.parse(decoded[key]), JSON.parse(value));
     else assert.equal(JSON.stringify(decoded[key]), JSON.stringify(value), key);
   }
 });

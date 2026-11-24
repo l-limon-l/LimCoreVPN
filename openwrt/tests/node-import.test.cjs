@@ -6,12 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
+const linksParse = require('./links-parse.cjs');
 const source = fs.readFileSync(path.resolve(__dirname, '../htdocs/luci-static/resources/limcore/nodes.js'), 'utf8');
 function fixture(initial = []) {
   const nodes = Object.fromEntries(initial.map(n => [n['.name'], { ...n }]));
-  const scope = vm.createContext({ URL, URLSearchParams, TextDecoder, Uint8Array,
-    limcore: { calcStringMD5: text => crypto.createHash('md5').update(text).digest('hex'),
-      decodeBase64Str: text => Buffer.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), 'binary').toString('utf8'), shadowsocks_encrypt_methods: ['aes-128-gcm'] },
+  const scope = vm.createContext({
+    limcore: { calcStringMD5: text => crypto.createHash('md5').update(text).digest('hex') },
+    rpc: { declare: () => async (lines, features) => linksParse(lines, features) },
     parseVpnLink: async () => { throw new Error('invalid compressed link'); },
     uci: {
       sections: () => Object.values(nodes), get: (_c, sid) => nodes[sid]?.['.type'],
@@ -19,7 +20,7 @@ function fixture(initial = []) {
       set: (_c, sid, key, value) => { nodes[sid][key] = value; }
     }
   });
-  vm.runInContext(source.slice(source.indexOf('function parseShareLink('), source.indexOf('const callNodesProbeStart')), scope);
+  vm.runInContext(source.slice(source.indexOf('const callLinksParse'), source.indexOf('const callNodesProbeStart')), scope);
   return { scope, nodes };
 }
 const features = { with_utls: true, with_quic: true, with_wireguard: true, with_gvisor: true };
@@ -69,7 +70,7 @@ test('video regression: copying ten nodes, then two favourites leaves the source
 });
 test('bad lines and duplicate lines are reported by number without aborting valid lines', async () => {
   const { scope } = fixture();
-  const batch = await scope.parseImportedLinks([uri(0), 'not-a-link', uri(1) + '%ZZ', uri(0), 'vpn://broken', uri(2)].join('\n'), features);
+  const batch = await scope.parseImportedLinks([uri(0), 'not-a-link', uri(1).replace(':443', ':99999'), uri(0), 'vpn://broken', uri(2)].join('\n'), features);
   assert.equal(batch.configs.length, 2);
   assert.deepEqual(Array.from(batch.invalidLines).sort((a, b) => a - b), [2, 3, 5]);
   assert.deepEqual(Array.from(batch.duplicateLines), [4]);
