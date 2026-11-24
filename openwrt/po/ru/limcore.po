@@ -5420,3 +5420,9 @@ msgstr "Роутер"
 
 msgid "Service"
 msgstr "Служба"
+
+msgid "%s uploaded, %d bytes."
+msgstr "Загружено: %s, %d байт."
+
+msgid "%s was not uploaded: %s"
+msgstr "Не загружено: %s. Причина: %s"
