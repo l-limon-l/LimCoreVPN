@@ -15,23 +15,6 @@ done
 [ -f "/www/luci-static/resources/icons/loading.gif" ] && \
 	sed -i "s,/loading.svg,/loading.gif,g" "/www/luci-static/resources/view/limcore/status.js"
 
-# Drop the pre-rename firewall includes. They live in /etc/config/firewall, which no
-# package owns, so removing luci-app-re-homeproxy leaves them behind pointing at
-# /var/run/homeproxy/*.nft — paths this package never creates again. fw4 would then be
-# reloading includes whose files are gone.
-uci -q batch <<-EOF >"/dev/null"
-	delete firewall.homeproxy_pre
-	delete firewall.homeproxy_forward
-	delete firewall.homeproxy_input
-	delete firewall.homeproxy_post
-	commit firewall
-EOF
-
-# Same for the old dnsmasq drop-in: it carries a conf-dir= line pointing at a directory
-# the new layout no longer creates, and dnsmasq refuses to start on a missing conf-dir.
-rm -f /tmp/dnsmasq.d/dnsmasq-homeproxy.conf
-rm -rf /tmp/dnsmasq.d/dnsmasq-homeproxy.d
-
 uci -q batch <<-EOF >"/dev/null"
 	delete firewall.limcore_pre
 

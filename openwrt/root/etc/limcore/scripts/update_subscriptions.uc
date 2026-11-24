@@ -1630,7 +1630,7 @@ function fetch_all() {
 function main() {
 	const before = config_snapshot();
 
-	/* Fetched with the core up. Stopping it first, as HomeProxy did, took the whole
+	/* Fetched with the core up. Stopping it first took the whole
 	 * network offline for the length of the download plus a restart on every update,
 	 * nightly ones included, even when the provider had changed nothing. The router's own
 	 * requests pass through the core's routing, and a subscription host is not a blocked

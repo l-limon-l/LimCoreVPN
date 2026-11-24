@@ -252,12 +252,6 @@ export function removeBlankAttrs(res) {
 	return content;
 };
 
-export function validateHostname(hostname) {
-	return (match(hostname, /^[a-zA-Z0-9_]+$/) != null ||
-		(match(hostname, /^[a-zA-Z0-9_][a-zA-Z0-9_%-.]*[a-zA-Z0-9]$/) &&
-			match(hostname, /[^0-9.]/)));
-};
-
 export function validation(datatype, data) {
 	if (!datatype || !data)
 		return null;

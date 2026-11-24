@@ -124,18 +124,12 @@ default_prerm || exit $?
 		--info "description:LimCore - modern multi-core proxy platform" \
 		--info "arch:noarch" \
 		--info "origin:$PKG_NAME" \
-		--info "url:https://github.com/l-limon-l/LimCoreWRT" \
+		--info "url:https://limcore.org" \
 		--info "maintainer:l_limon_l" \
 		--script "post-install:$TEMP_DIR/post-install" \
 		--script "post-upgrade:$TEMP_DIR/post-upgrade" \
 		--script "pre-deinstall:$TEMP_DIR/pre-deinstall" \
 		--info "depends:libc firewall4 ucode-mod-digest" \
-		--info "provides:luci-app-re-homeproxy" \
-		--info "provides:luci-app-homeproxy" \
-		--info "provides:luci-app-homeproxy-hiddify" \
-		--info "replaces:luci-app-re-homeproxy" \
-		--info "replaces:luci-app-homeproxy" \
-		--info "replaces:luci-app-homeproxy-hiddify" \
 		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
 		--files "$TEMP_PKG_DIR" \
 		--output "$TEMP_DIR/${PKG_NAME}_${PKG_VERSION}.apk"
@@ -179,19 +173,11 @@ PYEOF
 		IPK_DEPS="libc, firewall4, kmod-nft-tproxy, ucode-mod-digest"
 	fi
 
-	# Rename handling (ipk): do NOT Provides the old names. opkg treats an installed
-	# package that is also Provided as *satisfying* the dependency and then never
-	# fires Conflicts — so old + new would coexist. Dropping Provides and keeping
-	# Conflicts+Replaces makes opkg cleanly replace the old pkg. (Nothing depends on
-	# the old names: the i18n packages depend on $PKG_NAME.) The apk path uses the
-	# Alpine rename idiom instead: provides + replaces (see the apk mkpkg call above).
 	cat > "$TEMP_PKG_DIR/CONTROL/control" <<-EOF
 		Package: $PKG_NAME
 		Version: $PKG_VERSION
 		Depends: $IPK_DEPS
-		Conflicts: luci-app-re-homeproxy luci-app-homeproxy luci-app-homeproxy-hiddify
-		Replaces: luci-app-re-homeproxy luci-app-homeproxy luci-app-homeproxy-hiddify
-		Source: https://github.com/l-limon-l/LimCoreWRT
+		Source: https://limcore.org
 		SourceName: $PKG_NAME
 		Section: luci
 		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
@@ -272,7 +258,7 @@ if [ "$PKG_MGR" == "apk" ]; then
 		--info "description:Russian translation for luci-app-limcore" \
 		--info "arch:noarch" \
 		--info "origin:$I18N_PKG_NAME" \
-		--info "url:https://github.com/l-limon-l/LimCoreWRT" \
+		--info "url:https://limcore.org" \
 		--info "maintainer:l_limon_l" \
 		--info "depends:$PKG_NAME" \
 		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
@@ -285,9 +271,7 @@ else
 		Package: $I18N_PKG_NAME
 		Version: $PKG_VERSION
 		Depends: $PKG_NAME
-		Conflicts: luci-i18n-homeproxy-ru
-		Replaces: luci-i18n-homeproxy-ru
-		Source: https://github.com/l-limon-l/LimCoreWRT
+		Source: https://limcore.org
 		SourceName: $I18N_PKG_NAME
 		Section: luci
 		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
@@ -332,11 +316,9 @@ if [ "$PKG_MGR" == "apk" ]; then
 		--info "description:Chinese Simplified translation for luci-app-limcore" \
 		--info "arch:noarch" \
 		--info "origin:$I18N_ZH_PKG_NAME" \
-		--info "url:https://github.com/l-limon-l/LimCoreWRT" \
+		--info "url:https://limcore.org" \
 		--info "maintainer:l_limon_l" \
 		--info "depends:$PKG_NAME" \
-		--info "provides:luci-i18n-homeproxy-zh-cn" \
-		--info "replaces:luci-i18n-homeproxy-zh-cn" \
 		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
 		--files "$I18N_ZH_TEMP_PKG_DIR" \
 		--output "$I18N_ZH_TEMP_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}.apk"
@@ -347,9 +329,7 @@ else
 		Package: $I18N_ZH_PKG_NAME
 		Version: $PKG_VERSION
 		Depends: $PKG_NAME
-		Conflicts: luci-i18n-homeproxy-zh-cn
-		Replaces: luci-i18n-homeproxy-zh-cn
-		Source: https://github.com/l-limon-l/LimCoreWRT
+		Source: https://limcore.org
 		SourceName: $I18N_ZH_PKG_NAME
 		Section: luci
 		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
@@ -394,11 +374,9 @@ if [ "$PKG_MGR" == "apk" ]; then
 		--info "description:Farsi (Persian) translation for luci-app-limcore" \
 		--info "arch:noarch" \
 		--info "origin:$I18N_FA_PKG_NAME" \
-		--info "url:https://github.com/l-limon-l/LimCoreWRT" \
+		--info "url:https://limcore.org" \
 		--info "maintainer:l_limon_l" \
 		--info "depends:$PKG_NAME" \
-		--info "provides:luci-i18n-homeproxy-fa" \
-		--info "replaces:luci-i18n-homeproxy-fa" \
 		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
 		--files "$I18N_FA_TEMP_PKG_DIR" \
 		--output "$I18N_FA_TEMP_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}.apk"
@@ -409,9 +387,7 @@ else
 		Package: $I18N_FA_PKG_NAME
 		Version: $PKG_VERSION
 		Depends: $PKG_NAME
-		Conflicts: luci-i18n-homeproxy-fa
-		Replaces: luci-i18n-homeproxy-fa
-		Source: https://github.com/l-limon-l/LimCoreWRT
+		Source: https://limcore.org
 		SourceName: $I18N_FA_PKG_NAME
 		Section: luci
 		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH

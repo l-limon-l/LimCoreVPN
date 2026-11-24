@@ -25,12 +25,6 @@ Run this command over SSH on your OpenWrt router (supports APK, OPKG, and 23.05 
 wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 ```
 
-If limcore.org is unreachable, the same installer from GitHub:
-
-```bash
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
-```
-
 ### 💬 Contact
 - **Telegram**: [t.me/LimCoreChannel](https://t.me/LimCoreChannel)
 
@@ -52,12 +46,6 @@ wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 ### 📦 Установка и использование
 
 Выполните команду по SSH на вашем роутере OpenWrt (поддерживает APK, OPKG и 23.05 legacy):
-
-```bash
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
-```
-
-Если limcore.org недоступен — тот же установщик с GitHub:
 
 ```bash
 wget -qO- https://limcore.org/updates/openwrt/install.sh | sh

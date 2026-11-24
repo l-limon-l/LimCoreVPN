@@ -193,6 +193,14 @@ if [ "$PM" = apk ]; then
 	# /etc/apk/keys/ и сначала пробовал с проверкой — но ключ есть только на apk-пути, на opkg его
 	# нет вовсе, и разное поведение двух веток стоило больше, чем давало. Пакеты в релизах
 	# по-прежнему подписываются в CI, так что проверку можно вернуть, не пересобирая их.
+	# Сборки до 2.4.9 объявляли псевдонимы (provides). Если псевдоним записан в world, apk не даст
+	# поставить сборку, где его больше нет, поэтому сначала убираем такие записи.
+	for lc_pkg in luci-app-limcore luci-i18n-limcore-ru luci-i18n-limcore-zh-cn luci-i18n-limcore-fa; do
+		for lc_alias in $(apk info -P "$lc_pkg" 2>/dev/null | sed -n 's/^\(luci-[a-z0-9-]*\)\([<>=~].*\)*$/\1/p'); do
+			case "$lc_alias" in *limcore*) continue ;; esac
+			sed -i "/^$lc_alias\([<>=~@].*\)*$/d" /etc/apk/world
+		done
+	done
 	spin "устанавливаю пакет" apk add --allow-untrusted /tmp/app.$EXT ||
 		{ show_tail "$SPIN_OUT"; die "apk add завершился ошибкой."; }
 else
