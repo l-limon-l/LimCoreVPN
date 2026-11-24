@@ -1,5 +1,6 @@
 // Ipv4RoutesTest, TrafficStatsTest, the ServerResolver part of VpnTweaksTest and the desktop
 // app's DesktopConfigTest of the Kotlin apps: the configs the Windows app hands to the core.
+#include "core/ConflictNotice.h"
 #include "core/ConnectionManager.h"
 #include "data/Settings.h"
 #include "data/ProviderHeaders.h"
@@ -589,6 +590,40 @@ private slots:
     {
         QCOMPARE(SystemProxy::bypassList(false, QStringLiteral(" a.com; b.com,\na.com")), QStringLiteral("a.com;b.com"));
         QVERIFY(SystemProxy::bypassList(true, {}).endsWith(QLatin1String("192.168.*;<local>")));
+    }
+
+    // A change of the per-app list reconnects the VPN: the conflicting software window stays closed.
+    void conflictWindowOpensOncePerConnection()
+    {
+        using State = ConnectionManager::State;
+        using Reason = ConflictNotice::Reason;
+        ConflictNotice notice;
+        QVERIFY(!notice.onState(State::Connecting));
+        QCOMPARE(notice.onState(State::Connected), std::optional(Reason::NewConnection));
+        QVERIFY(!notice.onState(State::Connected));
+        for (int edit = 0; edit < 3; ++edit) {
+            QVERIFY(!notice.onState(State::Connecting));
+            QCOMPARE(notice.onState(State::Connected), std::optional(Reason::Reconnect));
+        }
+        // Switched off and on by the user, or a reconnect that failed: a new connection again.
+        QVERIFY(!notice.onState(State::Disconnecting));
+        QVERIFY(!notice.onState(State::Disconnected));
+        QVERIFY(!notice.onState(State::Connecting));
+        QCOMPARE(notice.onState(State::Connected), std::optional(Reason::NewConnection));
+        QVERIFY(!notice.onState(State::Connecting));
+        QVERIFY(!notice.onState(State::Disconnected));
+        QVERIFY(!notice.onState(State::Connecting));
+        QCOMPARE(notice.onState(State::Connected), std::optional(Reason::NewConnection));
+
+        const QStringList zapret{QStringLiteral("zapret (winws.exe)")};
+        const QStringList both = zapret + QStringList{QStringLiteral("GoodbyeDPI (goodbyedpi.exe)")};
+        QVERIFY(ConflictNotice::shows(Reason::NewConnection, zapret, zapret));
+        QVERIFY(!ConflictNotice::shows(Reason::NewConnection, {}, zapret));
+        QVERIFY(!ConflictNotice::shows(Reason::Reconnect, zapret, zapret));
+        QVERIFY(!ConflictNotice::shows(Reason::Reconnect, {}, zapret));
+        QVERIFY(!ConflictNotice::shows(Reason::Reconnect, zapret, both));
+        QVERIFY(ConflictNotice::shows(Reason::Reconnect, both, zapret));
+        QVERIFY(ConflictNotice::shows(Reason::Reconnect, zapret, {}));
     }
 
     void autoCredentialsAreGeneratedOnceAndKept()

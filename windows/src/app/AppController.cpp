@@ -204,13 +204,12 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
     // Like Happ, a DPI bypass (zapret, GoodbyeDPI) is pointed out on opening the app and on
-    // connecting, and can be stopped: its resent packets miss the VPN's binding and loop through
+    // connecting (not on every automatic reconnect, see ConflictNotice), and can be stopped: its resent packets miss the VPN's binding and loop through
     // the tunnel (on a Steam Deck zapret took the whole network down). The core finds it, see
     // interceptors.go.
     connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
-        const bool connected = m_connection->state() == ConnectionManager::State::Connected;
-        if (connected && !m_wasConnected && !m_testMode) checkInterceptors();
-        m_wasConnected = connected;
+        const auto reason = m_conflictNotice.onState(m_connection->state());
+        if (reason && !m_testMode) checkInterceptors(*reason);
     });
     // Updates are not optional: a new version found on start or every hour is
     // downloaded and installed right away. A connection that was up comes back after it.
@@ -324,7 +323,7 @@ void AppController::start()
                     else AppLog::i(QStringLiteral("Xray %1, assets %2").arg(m_core->xrayVersion(), QDir::toNativeSeparators(AppPaths::coreDir())), AppLog::Tag::Core);
                     updateOnStart();
                     m_routing->checkGeoFiles();
-                    if (!m_testMode) checkInterceptors();
+                    if (!m_testMode) checkInterceptors(ConflictNotice::Reason::NewConnection);
                     // The global switch, or a subscription's own (its provider's subscription-ping-onopen-enabled).
                     if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
                     else
@@ -422,17 +421,18 @@ void AppController::setTestMode(bool on)
     if (on) m_core->setExecutable(QStringLiteral("self-test-no-core.exe"), QString());
 }
 
-void AppController::checkInterceptors()
+void AppController::checkInterceptors(ConflictNotice::Reason reason)
 {
-    m_core->call(QStringLiteral("interceptors"), {}, 5000, [this](const QJsonObject &result, const QString &error) {
+    m_core->call(QStringLiteral("interceptors"), {}, 5000, [this, reason](const QJsonObject &result, const QString &error) {
         if (!error.isEmpty()) return;
         QStringList names, programs;
         for (const auto &v : result.value(QStringLiteral("names")).toArray()) names << v.toString();
         for (const auto &v : result.value(QStringLiteral("labels")).toArray()) programs << v.toString();
+        const bool show = ConflictNotice::shows(reason, programs, m_interceptorPrograms);
         setInterceptor(names.join(QStringLiteral(", ")), programs);
         if (names.isEmpty()) return;
         AppLog::i(programs.join(QStringLiteral(", ")) + QStringLiteral(" is running and may break the VPN"), AppLog::Tag::Init);
-        emit interceptorFound();
+        if (show) emit interceptorFound();
     });
 }
 

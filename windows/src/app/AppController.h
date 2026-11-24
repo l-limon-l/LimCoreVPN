@@ -2,6 +2,7 @@
 
 #include "app/ServerListModel.h"
 #include "core/AppLog.h"
+#include "core/ConflictNotice.h"
 #include "core/ConnectionManager.h"
 #include "core/CoreClient.h"
 #include "core/CpuWatch.h"
@@ -424,11 +425,10 @@ private:
     void routingOutcome(const RoutingManager::Outcome &out, int skippedRules);
     QString m_message;
     QTimer m_messageTimer;
-    /** The connection was up at the last status change (the interceptor check runs once per connection). */
-    bool m_wasConnected = false;
+    ConflictNotice m_conflictNotice;
     QString m_interceptor;
     QStringList m_interceptorPrograms;
-    void checkInterceptors();
+    void checkInterceptors(ConflictNotice::Reason reason);
     void setInterceptor(const QString &name, const QStringList &programs = {});
     int m_clockSkewMinutes = 0;
     bool m_clockWarned = false;

@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.7.8 LANGUAGES C CXX)
+project(LimCore VERSION 2.7.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,7 @@ add_library(limcore_logic STATIC
     src/core/CoreClient.h src/core/CoreClient.cpp
     src/core/ServiceManager.h
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
+    src/core/ConflictNotice.h
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
     src/core/Promo.h src/core/Promo.cpp
