@@ -245,6 +245,13 @@ func profileSummary(d time.Duration) string {
 	return summarizeProfile(p)
 }
 
+// reportName writes package!function: with a dot, "runtime.memmove" looks like a host name to the
+// report scrubber, which would hide it.
+func reportName(name string) string {
+	slash := strings.LastIndexByte(name, '/') + 1
+	return name[:slash] + strings.ReplaceAll(name[slash:], ".", "!")
+}
+
 func summarizeProfile(p *profile.Profile) string {
 	index := 0
 	for i, t := range p.SampleType {
@@ -291,7 +298,7 @@ func summarizeProfile(p *profile.Profile) string {
 			if i == cpuTopFunctions {
 				break
 			}
-			fmt.Fprintf(&b, "%5.1f%% %s\n", float64(values[name])*100/float64(total), name)
+			fmt.Fprintf(&b, "%5.1f%% %s\n", float64(values[name])*100/float64(total), reportName(name))
 		}
 	}
 	write("flat", flat)

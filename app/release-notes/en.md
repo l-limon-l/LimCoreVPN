@@ -1,2 +1,2 @@
-- The emoji in «Settings → Meme settings» are redrawn from scratch: they are vector animations now, not pictures. 🤔 turns as in the original meme with a solid hand going round the head, 😎 nods to the beat. Both are sharp on any screen and smooth at any refresh rate.
-- Emoji colours: «Settings → Meme settings». «Original colours» — as in the original. «Theme colour» paints them in the theme's colours («Settings → Colors»). «Own colours» — a colour of your own for the face, for the eyes, brows and mouth, for the 🤔 hand, the 😎 glasses and glove. «Back to original colours» resets them.
+- Fixed: the ping test of servers whose configuration has “loopback” chains went round in circles, kept the processor busy and drained the battery. Such servers are now tested through their own chain.
+- Fixed: when a server's rules send a connection in a circle, LimCore now closes it instead of keeping the processor busy.

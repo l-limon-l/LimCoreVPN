@@ -184,7 +184,9 @@ QString withPerApp(const QString &configJson, const QString &mode, const QString
     if (target.first.isEmpty()) {
         for (const auto &o : outbounds) {
             const QString protocol = str(o, "protocol");
-            if (protocol == QLatin1String("freedom") || protocol == QLatin1String("blackhole") || protocol == QLatin1String("dns")) continue;
+            if (protocol == QLatin1String("freedom") || protocol == QLatin1String("blackhole") || protocol == QLatin1String("dns")
+                || protocol == QLatin1String("loopback"))
+                continue;
             if (!str(o, "tag").isEmpty()) target = {QStringLiteral("outboundTag"), str(o, "tag")};
             break;
         }
@@ -197,7 +199,18 @@ QString withPerApp(const QString &configJson, const QString &mode, const QString
     // Only the chosen apps use the proxy: whatever else reaches the core goes direct.
     const bool only = mode == QLatin1String("ON");
     if (only) added << QJsonObject{{QStringLiteral("network"), QStringLiteral("tcp,udp")}, {QStringLiteral("outboundTag"), PerAppDirectTag}};
-    return compact(withDirectRules(config, added, only));
+    if (XrayConfigBuilder::loopbackTags(config).isEmpty()) return compact(withDirectRules(config, added, only));
+    // Loopback outbounds send their traffic through the rules again, still as the app's: the
+    // process rule would return it to the loopback (or the proxy dialing through it) endlessly.
+    // Only what comes into the core gets the per-app rules, the loopbacks keep the config's.
+    QJsonArray entries;
+    for (const auto &in : objects(config.value(QStringLiteral("inbounds"))))
+        if (!str(in, "tag").isEmpty()) entries << str(in, "tag");
+    if (!entries.contains(XrayConfigBuilder::TunTag)) entries << XrayConfigBuilder::TunTag;
+    const QString dnsTag = str(config.value(QStringLiteral("dns")).toObject(), "tag");
+    if (!dnsTag.isEmpty()) entries << dnsTag;
+    for (auto &r : added) r.insert(QStringLiteral("inboundTag"), entries);
+    return compact(withDirectRules(config, added, false));
 }
 
 QString withoutTunIpv6(const QString &configJson)

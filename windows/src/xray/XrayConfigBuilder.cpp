@@ -570,7 +570,73 @@ QJsonObject withLocalProxy(QJsonObject config, const LocalProxy &proxy)
     return config;
 }
 
-QJsonObject retargetRules(QJsonObject routing, const QSet<QString> &replacedTags)
+QStringList inboundTagsOf(const QJsonObject &rule)
+{
+    const auto value = rule.value(QStringLiteral("inboundTag"));
+    if (value.isString()) return value.toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QStringList tags;
+    for (const auto &t : value.toArray())
+        if (t.isString()) tags << t.toString();
+    return tags;
+}
+
+/**
+ * What a delay test keeps of the config's routing when it has loopback outbounds: where their
+ * traffic goes. Without those rules it would match the test's own catch-all and come back to the
+ * loopback (or to the proxy dialing through it) endlessly. Rules with other conditions (sites, IPs)
+ * are left out, they may need geo files; a balancer is replaced by its first member, as a test core
+ * has no observatory; what no rule takes goes to the first outbound, as in Xray.
+ */
+QJsonArray loopbackRules(const QJsonObject &config, const QStringList &loopTags)
+{
+    static const QSet<QString> Keys{QStringLiteral("inboundTag"), QStringLiteral("network"), QStringLiteral("port"), QStringLiteral("type"),
+                                    QStringLiteral("ruleTag"), QStringLiteral("outboundTag"), QStringLiteral("balancerTag")};
+    const QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+    const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
+    QSet<QString> loopbacks;
+    for (const auto &v : outbounds)
+        if (str(v.toObject(), QStringLiteral("protocol")) == QLatin1String("loopback")) loopbacks.insert(str(v.toObject(), QStringLiteral("tag")));
+    auto memberOf = [&](const QString &balancerTag) {
+        for (const auto &b : routing.value(QStringLiteral("balancers")).toArray()) {
+            if (str(b.toObject(), QStringLiteral("tag")) != balancerTag) continue;
+            for (const auto &v : outbounds) {
+                const QString tag = str(v.toObject(), QStringLiteral("tag"));
+                if (tag.isEmpty() || loopbacks.contains(tag)) continue;
+                for (const auto &s : b.toObject().value(QStringLiteral("selector")).toArray())
+                    if (s.isString() && tag.startsWith(s.toString())) return tag;
+            }
+        }
+        return QString();
+    };
+    QJsonArray kept;
+    for (const auto &v : routing.value(QStringLiteral("rules")).toArray()) {
+        QJsonObject rule = v.toObject();
+        bool plain = !rule.isEmpty();
+        for (const QString &key : rule.keys()) plain = plain && Keys.contains(key);
+        if (!plain) continue;
+        const bool any = !rule.contains(QStringLiteral("inboundTag"));
+        QStringList tags;
+        const QStringList named = any ? loopTags : inboundTagsOf(rule);
+        for (const QString &t : named)
+            if (loopTags.contains(t)) tags << t;
+        if (tags.isEmpty()) continue;
+        if (rule.contains(QStringLiteral("balancerTag"))) {
+            rule.insert(QStringLiteral("outboundTag"), memberOf(str(rule, QStringLiteral("balancerTag"))));
+            rule.remove(QStringLiteral("balancerTag"));
+        }
+        const QString target = str(rule, QStringLiteral("outboundTag"));
+        if (target.isEmpty() || (any && loopbacks.contains(target))) continue;
+        rule.insert(QStringLiteral("inboundTag"), strings(tags));
+        kept.append(rule);
+    }
+    const QString first = outbounds.isEmpty() ? QString() : str(outbounds.first().toObject(), QStringLiteral("tag"));
+    if (!first.isEmpty())
+        kept.append(QJsonObject{{QStringLiteral("inboundTag"), strings(loopTags)}, {QStringLiteral("network"), QStringLiteral("tcp,udp")}, {QStringLiteral("outboundTag"), first}});
+    return kept;
+}
+
+/** [loopTags]: tags loopback outbounds use too, their traffic must keep matching the rules. */
+QJsonObject retargetRules(QJsonObject routing, const QSet<QString> &replacedTags, const QStringList &loopTags)
 {
     if (!routing.value(QStringLiteral("rules")).isArray()) return routing;
     QJsonArray retargeted;
@@ -591,7 +657,7 @@ QJsonObject retargetRules(QJsonObject routing, const QSet<QString> &replacedTags
         }
         QStringList updated;
         for (const QString &n : names)
-            if (!replacedTags.contains(n) && !updated.contains(n)) updated << n;
+            if ((!replacedTags.contains(n) || loopTags.contains(n)) && !updated.contains(n)) updated << n;
         if (!updated.contains(TunTag)) updated << TunTag;
         obj.insert(QStringLiteral("inboundTag"), strings(updated));
         retargeted.append(obj);
@@ -642,6 +708,18 @@ QString standaloneConfig(const QString &name, const Outbound &outbound)
 }
 
 }  // namespace
+
+QStringList loopbackTags(const QJsonObject &config)
+{
+    QStringList tags;
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        const QJsonObject o = v.toObject();
+        if (str(o, QStringLiteral("protocol")) != QLatin1String("loopback")) continue;
+        const QString tag = str(o.value(QStringLiteral("settings")).toObject(), QStringLiteral("inboundTag"));
+        if (!tag.isEmpty() && !tags.contains(tag)) tags << tag;
+    }
+    return tags;
+}
 
 QString build(const Profile &profile, const LocalInbound &inbound)
 {
@@ -754,7 +832,9 @@ QString buildForDelayTest(const Profile &profile, const QString &target)
             pickFirstProxy = false;
         }
     }
+    const QStringList loopTags = loopbackTags(config);
     QJsonArray rules;
+    if (!loopTags.isEmpty()) rules = loopbackRules(config, loopTags);
     if (!targetTag.isEmpty()) rules.append(QJsonObject{{QStringLiteral("network"), QStringLiteral("tcp,udp")}, {QStringLiteral("outboundTag"), targetTag}});
     QJsonObject result{
         {QStringLiteral("log"), QJsonObject{{QStringLiteral("loglevel"), QStringLiteral("none")}}},
@@ -949,7 +1029,7 @@ QString adaptJson(const QString &configJson, const LocalInbound &inbound)
     policy.insert(QStringLiteral("system"), system);
     adapted.insert(QStringLiteral("policy"), policy);
     if (config.value(QStringLiteral("routing")).isObject())
-        adapted.insert(QStringLiteral("routing"), retargetRules(config.value(QStringLiteral("routing")).toObject(), replacedTags));
+        adapted.insert(QStringLiteral("routing"), retargetRules(config.value(QStringLiteral("routing")).toObject(), replacedTags, loopbackTags(config)));
     return text(adapted);
 }
 

@@ -420,6 +420,22 @@ private slots:
         }
     }
 
+    void perAppRulesLeaveLoopbackTrafficToTheConfig()
+    {
+        // A loopback's traffic is still the chosen app's: the process rule would return it there forever.
+        const QString config = QStringLiteral(
+            R"({"inbounds":[{"tag":"tun-in","protocol":"tun"}],)"
+            R"("outbounds":[{"tag":"chain","protocol":"loopback","settings":{"inboundTag":"chain-in"}},{"tag":"proxy","protocol":"vless"}],)"
+            R"("routing":{"rules":[{"inboundTag":["chain-in"],"outboundTag":"proxy"},{"network":"tcp,udp","outboundTag":"chain"}]}})");
+        const auto doc = QJsonDocument::fromJson(DesktopConfig::withPerApp(config, QStringLiteral("ON"), {QStringLiteral("curl")}).toUtf8()).object();
+        const auto list = doc[QStringLiteral("routing")].toObject()[QStringLiteral("rules")].toArray();
+        QCOMPARE(list.size(), 4);
+        for (int i = 0; i < 2; ++i) QCOMPARE(list.at(i).toObject()[QStringLiteral("inboundTag")].toArray(), QJsonArray{QStringLiteral("tun-in")});
+        QCOMPARE(list.at(0).toObject()[QStringLiteral("outboundTag")].toString(), QStringLiteral("proxy"));
+        QCOMPARE(list.at(1).toObject()[QStringLiteral("outboundTag")].toString(), DesktopConfig::PerAppDirectTag);
+        QCOMPARE(list.at(2).toObject()[QStringLiteral("inboundTag")].toArray(), QJsonArray{QStringLiteral("chain-in")});
+    }
+
     void logsGoToFilesTheLogsScreenReads()
     {
         Setup setup;

@@ -1,1 +1,3 @@
-- Fixed: the “Conflicting software detected” window opened again after every change of the list in Per-app proxy and of other settings that reconnect the VPN. It now appears when LimCore starts, on connecting, and when a reconnect finds a new conflicting program.
+- Fixed: the ping test of servers whose configuration has “loopback” chains went round in circles and kept the processor busy (high CPU in limcore-core). Such servers are now tested through their own chain.
+- Fixed: with such servers, Per-app proxy in the mode where only the chosen programs use the VPN could send connections round in circles.
+- Fixed: when a server's rules send a connection in a circle, LimCore now closes it instead of keeping the processor busy.

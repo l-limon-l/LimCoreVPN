@@ -223,6 +223,36 @@ private slots:
         QCOMPARE(arr(config[QStringLiteral("outbounds")]).size(), 4);
     }
 
+    void delayTestsKeepWhereLoopbackTrafficGoes()
+    {
+        const auto profile = jsonProfile(QStringLiteral(R"({"inbounds": [{"tag": "socks", "protocol": "socks"}],
+             "outbounds": [{"tag": "fragment20", "protocol": "vless"}, {"tag": "fragment20-legacy-chain", "protocol": "loopback", "settings": {"inboundTag": "legacy-in"}},
+                           {"tag": "wl", "protocol": "vless"}],
+             "routing": {"balancers": [{"tag": "auto", "selector": ["fragment20"]}, {"tag": "legacy", "selector": ["wl"]}],
+               "rules": [{"inboundTag": ["legacy-in"], "domain": ["geosite:x"], "outboundTag": "fragment20"}, {"inboundTag": ["legacy-in"], "balancerTag": "legacy"},
+                         {"inboundTag": ["socks"], "balancerTag": "auto"}, {"network": "tcp,udp", "outboundTag": "fragment20-legacy-chain"}]}})"),
+                                         QStringLiteral("Auto"));
+        const auto config = parse(X::buildForDelayTest(profile, QStringLiteral("fragment20-legacy-chain")));
+        const auto rules = arr(obj(config[QStringLiteral("routing")])[QStringLiteral("rules")]);
+        QCOMPARE(rules.size(), 3);
+        QCOMPARE(tags(arr(obj(rules[0])[QStringLiteral("inboundTag")])), QStringList{QStringLiteral("legacy-in")});
+        QCOMPARE(s(obj(rules[0])[QStringLiteral("outboundTag")]), QStringLiteral("wl"));
+        QVERIFY(!obj(rules[0]).contains(QStringLiteral("balancerTag")));
+        QCOMPARE(tags(arr(obj(rules[1])[QStringLiteral("inboundTag")])), QStringList{QStringLiteral("legacy-in")});
+        QCOMPARE(s(obj(rules[1])[QStringLiteral("outboundTag")]), QStringLiteral("fragment20"));
+        QVERIFY(!obj(rules[2]).contains(QStringLiteral("inboundTag")));
+        QCOMPARE(s(obj(rules[2])[QStringLiteral("outboundTag")]), QStringLiteral("fragment20-legacy-chain"));
+    }
+
+    void rulesKeepALoopbacksTagThatAnInboundHadToo()
+    {
+        const auto config = parse(X::adaptJson(QStringLiteral(R"({"inbounds": [{"tag": "chain", "protocol": "socks"}],
+            "outbounds": [{"tag": "loop", "protocol": "loopback", "settings": {"inboundTag": "chain"}}, {"tag": "proxy", "protocol": "vless"}],
+            "routing": {"rules": [{"inboundTag": ["chain"], "outboundTag": "proxy"}, {"outboundTag": "loop", "network": "tcp"}]}})")));
+        const auto rule = obj(arr(obj(config[QStringLiteral("routing")])[QStringLiteral("rules")])[0]);
+        QCOMPARE(tags(arr(rule[QStringLiteral("inboundTag")])), (QStringList{QStringLiteral("chain"), QStringLiteral("tun-in")}));
+    }
+
     void localProxyAddsSocksAndHttpInboundsThatFollowTunRules()
     {
         const QString adapted = X::adaptJson(QStringLiteral(R"({"inbounds": [{"tag": "socks", "protocol": "socks", "port": 10808}],

@@ -21,3 +21,9 @@ file, or drop the patch (and its line) once upstream fixes the bug.
   a mutex in `common/protocol/dns/io.go` `TCPWriter.WriteMessage`). Waiting for a release with it; on
   that bump drop the `proxy/dns/dns.go` patch, keep the `writer.go` 0-byte guard (not taken upstream),
   and check `TestPipelinedTCPDNSAnswersAll` passes.
+
+- `proxy/loopback/loopback.go`: a loopback outbound routes its traffic again under its inboundTag;
+  rules that send that back to the same loopback made an endless recursion (a delay test of a
+  balancer member that is a loopback, whole cores busy, "high CPU in limcore-core" from 2.7.9).
+  After 8 passes of one connection it now fails with "routing loop". Test:
+  `TestLoopbackLoopEnds` (native/libcore/xraypatch_test.go).

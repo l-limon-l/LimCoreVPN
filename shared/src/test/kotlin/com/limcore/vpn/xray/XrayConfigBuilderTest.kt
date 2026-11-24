@@ -202,6 +202,39 @@ class XrayConfigBuilderTest {
     }
 
     @Test
+    fun `delay tests keep where loopback traffic goes`() {
+        val json = """
+            {"inbounds": [{"tag": "socks", "protocol": "socks"}],
+             "outbounds": [{"tag": "fragment20", "protocol": "vless"},
+                           {"tag": "fragment20-legacy-chain", "protocol": "loopback", "settings": {"inboundTag": "legacy-in"}},
+                           {"tag": "wl", "protocol": "vless"}],
+             "routing": {"balancers": [{"tag": "auto", "selector": ["fragment20"]}, {"tag": "legacy", "selector": ["wl"]}],
+               "rules": [{"inboundTag": ["legacy-in"], "domain": ["geosite:x"], "outboundTag": "fragment20"},
+                         {"inboundTag": ["legacy-in"], "balancerTag": "legacy"}, {"inboundTag": ["socks"], "balancerTag": "auto"},
+                         {"network": "tcp,udp", "outboundTag": "fragment20-legacy-chain"}]}}
+        """.trimIndent()
+        val profile = com.limcore.vpn.data.Profile("id", "Auto", xrayJson = json)
+        val rules = parse(XrayConfigBuilder.buildForDelayTest(profile, "fragment20-legacy-chain"))["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("wl", "fragment20", "fragment20-legacy-chain"), rules.map { it["outboundTag"]!!.jsonPrimitive.content })
+        assertTrue(rules.none { "balancerTag" in it })
+        for (rule in rules.take(2)) assertEquals(listOf("legacy-in"), rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertTrue("inboundTag" !in rules[2])
+    }
+
+    @Test
+    fun `rules keep a loopback tag that an inbound had too`() {
+        val config = parse(
+            XrayConfigBuilder.adaptJson(
+                """{"inbounds": [{"tag": "chain", "protocol": "socks"}],
+                "outbounds": [{"tag": "loop", "protocol": "loopback", "settings": {"inboundTag": "chain"}}, {"tag": "proxy", "protocol": "vless"}],
+                "routing": {"rules": [{"inboundTag": ["chain"], "outboundTag": "proxy"}, {"network": "tcp", "outboundTag": "loop"}]}}""",
+            ),
+        )
+        val rule = config["routing"]!!.jsonObject["rules"]!!.jsonArray[0].jsonObject
+        assertEquals(listOf("chain", "tun-in"), rule["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
     fun `local proxy adds socks and http inbounds that follow tun rules`() {
         val original = """{"inbounds": [{"tag": "socks", "protocol": "socks", "port": 10808}],
             "outbounds": [{"tag": "proxy", "protocol": "freedom"}],

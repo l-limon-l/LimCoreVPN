@@ -666,6 +666,7 @@ object XrayConfigBuilder {
             putJsonObject("routing") {
                 put("domainStrategy", "AsIs")
                 putJsonArray("rules") {
+                    loopbackRules(config, outbounds).forEach { add(it) }
                     if (targetTag != null) {
                         addJsonObject {
                             put("network", "tcp,udp")
@@ -676,6 +677,60 @@ object XrayConfigBuilder {
             }
         }
         return result.toString()
+    }
+
+    /** The inbound tags under which the config's loopback outbounds send their traffic through the rules again. */
+    private fun loopbackTags(config: JsonObject): List<String> = (config["outbounds"] as? JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .filter { it.string("protocol") == "loopback" }
+        .mapNotNull { (it["settings"] as? JsonObject)?.string("inboundTag") }
+        .filter { it.isNotEmpty() }
+        .distinct()
+
+    private val LOOPBACK_RULE_KEYS = setOf("inboundTag", "network", "port", "type", "ruleTag", "outboundTag", "balancerTag")
+
+    /**
+     * What a delay test keeps of the config's routing when it has loopback outbounds: where their
+     * traffic goes. Without those rules it would match the test's own catch-all and come back to the
+     * loopback (or to the proxy dialing through it) endlessly. Rules with other conditions (sites, IPs)
+     * are left out, they may need geo files; a balancer is replaced by its first member, as a test core
+     * has no observatory; what no rule takes goes to the first outbound, as in Xray.
+     */
+    private fun loopbackRules(config: JsonObject, outbounds: List<JsonObject>): List<JsonObject> {
+        val loopTags = loopbackTags(config)
+        if (loopTags.isEmpty()) return emptyList()
+        val routing = config["routing"] as? JsonObject
+        val loopbacks = outbounds.filter { it.string("protocol") == "loopback" }.mapNotNull { it.string("tag") }.toSet()
+        fun memberOf(balancerTag: String?): String? {
+            val balancer = (routing?.get("balancers") as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }.firstOrNull { it.string("tag") == balancerTag } ?: return null
+            val prefixes = (balancer["selector"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            return outbounds.mapNotNull { it.string("tag") }
+                .firstOrNull { tag -> tag.isNotEmpty() && tag !in loopbacks && prefixes.any { tag.startsWith(it) } }
+        }
+        return buildList {
+            for (rule in (routing?.get("rules") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }) {
+                if (rule.isEmpty() || rule.keys.any { it !in LOOPBACK_RULE_KEYS }) continue
+                val any = "inboundTag" !in rule
+                val named = when (val value = rule["inboundTag"]) {
+                    null -> loopTags
+                    is JsonPrimitive -> value.contentOrNull.orEmpty().split(',')
+                    else -> rule.inboundTags()
+                }
+                val tags = named.filter { it in loopTags }
+                if (tags.isEmpty()) continue
+                val target = if ("balancerTag" in rule) memberOf(rule.string("balancerTag")) else rule.string("outboundTag")
+                if (target.isNullOrEmpty() || any && target in loopbacks) continue
+                add(JsonObject(rule - "balancerTag" + ("inboundTag" to JsonArray(tags.map(::JsonPrimitive))) + ("outboundTag" to JsonPrimitive(target))))
+            }
+            outbounds.firstOrNull()?.string("tag")?.takeIf { it.isNotEmpty() }?.let { first ->
+                add(buildJsonObject {
+                    putJsonArray("inboundTag") { loopTags.forEach { add(it) } }
+                    put("network", "tcp,udp")
+                    put("outboundTag", first)
+                })
+            }
+        }
     }
 
     /** Address of the server behind [tag] (or the first proxy outbound), for TCP/ICMP pings. */
@@ -838,18 +893,19 @@ object XrayConfigBuilder {
             policy?.forEach { (k, v) -> if (k != "system") put(k, v) }
             put("system", JsonObject((policy?.get("system") as? JsonObject).orEmpty() + statsPolicy()))
         }
-        (config["routing"] as? JsonObject)?.let { adapted["routing"] = retargetRules(it, replacedTags) }
+        (config["routing"] as? JsonObject)?.let { adapted["routing"] = retargetRules(it, replacedTags, loopbackTags(config)) }
         return JsonObject(adapted).toString()
     }
 
-    private fun retargetRules(routing: JsonObject, replacedTags: Set<String>): JsonObject {
+    /** [loopTags]: tags loopback outbounds use too, their traffic must keep matching the rules. */
+    private fun retargetRules(routing: JsonObject, replacedTags: Set<String>, loopTags: List<String>): JsonObject {
         val rules = routing["rules"] as? JsonArray ?: return routing
         val retargeted = rules.map { rule ->
             val obj = rule as? JsonObject ?: return@map rule
             val tags = obj["inboundTag"] as? JsonArray ?: return@map rule
             val names = tags.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             if (names.none { it in replacedTags }) return@map rule
-            val updated = (names.filterNot { it in replacedTags } + TUN_TAG).distinct()
+            val updated = (names.filterNot { it in replacedTags && it !in loopTags } + TUN_TAG).distinct()
             JsonObject(obj + ("inboundTag" to JsonArray(updated.map(::JsonPrimitive))))
         }
         return JsonObject(routing + ("rules" to JsonArray(retargeted)))

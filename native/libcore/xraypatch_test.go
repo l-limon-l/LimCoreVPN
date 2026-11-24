@@ -2,6 +2,9 @@ package libcore
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -87,4 +90,44 @@ func pipelinedDNS(dialer proxy.Dialer, names int) error {
 		delete(want, answer.Id)
 	}
 	return nil
+}
+
+// A loopback outbound whose traffic the rules send back to it (a delay test used to make such a
+// config for a balancer member that is a loopback): unpatched Xray recursed until the process ran
+// out of stack, at full speed even after the instance was closed. The patched one gives up at once.
+func TestLoopbackLoopEnds(t *testing.T) {
+	start := time.Now()
+	_, err := MeasureDelay(`{"log":{"loglevel":"none"},"outbounds":[
+		{"tag":"direct","protocol":"freedom"},
+		{"tag":"chain","protocol":"loopback","settings":{"inboundTag":"chain-in"}}],
+	"routing":{"rules":[{"network":"tcp,udp","outboundTag":"chain"}]}}`,
+		"http://127.0.0.1:9/", 5000, "GET", DelayModeSingle)
+	if err == nil {
+		t.Fatal("a looping config answered")
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("the loop lasted %v", took)
+	}
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	if mem.StackInuse > 64<<20 {
+		t.Fatalf("%d MB of stacks: something still recurses", mem.StackInuse>>20)
+	}
+}
+
+// The delay test of a loopback member as the builders make it: the config's rules for the
+// loopback's traffic stay, so the test goes through the chain.
+func TestLoopbackMemberDelay(t *testing.T) {
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer hs.Close()
+	ms, err := MeasureDelay(`{"log":{"loglevel":"none"},"outbounds":[
+		{"tag":"chain","protocol":"loopback","settings":{"inboundTag":"chain-in"}},
+		{"tag":"direct","protocol":"freedom","settings":{"finalRules":[{"action":"allow","ip":["127.0.0.0/8"]}]}}],
+	"routing":{"rules":[{"inboundTag":["chain-in"],"outboundTag":"direct"},{"network":"tcp,udp","outboundTag":"chain"}]}}`,
+		hs.URL, 5000, "GET", DelayModeSingle)
+	if err != nil || ms < 0 {
+		t.Fatalf("delay %d, %v", ms, err)
+	}
 }

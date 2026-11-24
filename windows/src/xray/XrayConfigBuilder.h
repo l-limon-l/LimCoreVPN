@@ -110,6 +110,9 @@ std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QStrin
 std::optional<QPair<QString, int>> wireGuardEndpoint(const QJsonObject &settings);
 /** Outbound tags the config's balancers can choose from. */
 QStringList balancerMembers(const Profile &profile);
+
+/** The inbound tags under which the config's loopback outbounds send their traffic through the rules again. */
+QStringList loopbackTags(const QJsonObject &config);
 /** A complete config around a single parsed server. */
 QString fromOutbound(const Outbound &outbound, const LocalInbound &inbound = LocalInbound::tun());
 /** The config shown in the server editor, pretty-printed. */
