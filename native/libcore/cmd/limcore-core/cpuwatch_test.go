@@ -38,13 +38,13 @@ func TestProcessCPUTime(t *testing.T) {
 	}
 }
 
-// The busy function shows up in the summary.
+// The busy function shows up in the summary, under a name the report scrubber leaves alone.
 func TestProfileSummary(t *testing.T) {
 	stop := make(chan struct{})
 	go spin(stop)
 	summary := profileSummary(time.Second)
 	close(stop)
-	if !strings.Contains(summary, "== flat") || !strings.Contains(summary, "limcore-core.spin") {
+	if !strings.Contains(summary, "== flat") || !strings.Contains(summary, "limcore-core!spin") {
 		t.Fatalf("summary:\n%s", summary)
 	}
 	t.Log(summary)
