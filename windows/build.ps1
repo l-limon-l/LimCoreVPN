@@ -1,7 +1,8 @@
-# Builds the Qt app and runs its tests:  windows\build.ps1 [-Config Release|Debug] [-NoTests]
+# Builds the Qt app and runs its tests:  windows\build.ps1 [-Config Release|Debug] [-NoTests] [-SelfTest]
+# -SelfTest also runs the interface self-test (7 minutes, opens windows and needs the focus).
 # Needs the MSVC build tools, Qt 6.8 for msvc2022_64 ($env:LIMCORE_QT or
 # ~\.limcore-tools\qt\6.8.3\msvc2022_64), CMake and Ninja (on PATH or from Python's cmake/ninja packages).
-param([string]$Config = "Release", [switch]$NoTests)
+param([string]$Config = "Release", [switch]$NoTests, [switch]$SelfTest)
 $ErrorActionPreference = "Stop"
 
 $qt = if ($env:LIMCORE_QT) { $env:LIMCORE_QT } else { "$env:USERPROFILE\.limcore-tools\qt\6.8.3\msvc2022_64" }
@@ -34,6 +35,7 @@ cmake --build $build
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if (-not $NoTests) {
     $env:PATH = "$qt\bin;$env:PATH"
-    ctest --test-dir $build --output-on-failure
+    $skip = if ($SelfTest) { @() } else { @("-E", "selftest") }
+    ctest --test-dir $build --output-on-failure @skip
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }

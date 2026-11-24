@@ -50,6 +50,7 @@ if(WIN32)
 endif()
 
 # The app clicks through its whole interface on a scratch copy of the data (src/app/SelfTest).
+# The build scripts leave it out; windows\build.ps1 -SelfTest runs it.
 add_test(NAME selftest COMMAND LimCore)
 set_tests_properties(selftest PROPERTIES
     ENVIRONMENT "LIMCORE_SELFTEST=${CMAKE_BINARY_DIR}/selftest.txt;LIMCORE_CORE_DIR=${LIMCORE_RESOURCES_DIR}"
