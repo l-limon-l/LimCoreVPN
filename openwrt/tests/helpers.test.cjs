@@ -150,11 +150,11 @@ test('TLS versions and cipher suites', () => {
 	assert.deepEqual(h.tls_versions, ['1.0', '1.1', '1.2', '1.3']);
 
 	const expected = ['TLS_AES_128_GCM_SHA256', 'TLS_AES_256_GCM_SHA384', 'TLS_CHACHA20_POLY1305_SHA256'];
-	for (const exchange of ['RSA', 'ECDHE_RSA', 'ECDHE_ECDSA']) {
+	/* No static RSA: the core refuses it. */
+	for (const exchange of ['ECDHE_RSA', 'ECDHE_ECDSA']) {
 		for (const cipher of ['AES_128_CBC_SHA', 'AES_256_CBC_SHA', 'AES_128_GCM_SHA256', 'AES_256_GCM_SHA384'])
 			expected.push(`TLS_${exchange}_WITH_${cipher}`);
-		if (exchange !== 'RSA')
-			expected.push(`TLS_${exchange}_WITH_CHACHA20_POLY1305_SHA256`);
+		expected.push(`TLS_${exchange}_WITH_CHACHA20_POLY1305_SHA256`);
 	}
 	assert.deepEqual([...h.tls_cipher_suites].sort(), expected.sort());
 });
