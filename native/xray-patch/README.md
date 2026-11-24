@@ -16,3 +16,8 @@ file, or drop the patch (and its line) once upstream fixes the bug.
   (TCP DNS from sing-box/tun2proxy, logs REC9-Z5DY). The writer now takes one MultiBuffer at a time
   and returns `io.ErrShortWrite` instead of looping on 0 bytes; the dns outbound serializes its
   answers. Test: `TestPipelinedTCPDNSAnswersAll` (native/libcore/xraypatch_test.go).
+
+  Upstream: XTLS/Xray-core#7462, fixed in main by 8c7447f ("DNS outbound: Add lock to TCP DNS handler",
+  a mutex in `common/protocol/dns/io.go` `TCPWriter.WriteMessage`). Waiting for a release with it; on
+  that bump drop the `proxy/dns/dns.go` patch, keep the `writer.go` 0-byte guard (not taken upstream),
+  and check `TestPipelinedTCPDNSAnswersAll` passes.
