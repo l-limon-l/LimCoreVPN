@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.11",
+    "date": "2026-11-24",
+    "ru": "- Исправлено: не подключались в режиме TUN серверы с параметром bbrProfile (ошибка «bbrProfile: file paths are not allowed»).\n- Исправлено: на компьютерах без видеокарты или драйвера для неё (например, в виртуальной машине) открытое окно LimCore сильно загружало процессор. Теперь в таком случае окно само рисуется без ускорения. Выбрать вручную: «Настройки → Настройки интерфейса → Графический бэкенд» («OpenGL» — всегда с ускорением, «Без ускорения (ЦП)» — всегда без него, «По умолчанию» — выбирает LimCore).\n- Анимация кнопки подключения меньше нагружает процессор и видеокарту, а пока окно свёрнуто, останавливается.",
+    "en": "- Fixed: servers with the bbrProfile option did not connect in TUN mode (the error “bbrProfile: file paths are not allowed”).\n- Fixed: on computers without a graphics card or a driver for it (a virtual machine, for example) the open LimCore window kept the processor busy. The window is now drawn without acceleration there by itself. To choose by hand: Settings → Interface settings → Graphics backend (OpenGL is always accelerated, Software (CPU) never, Default leaves it to LimCore).\n- The animation of the connect button takes less of the processor and the graphics card, and stops while the window is minimized."
+  },
+  {
     "version": "2.7.10",
     "date": "2026-11-24",
     "ru": "- Исправлено: проверка пинга серверов, в конфигурации которых есть цепочки через «loopback», зацикливалась и загружала процессор (высокая загрузка limcore-core). Такие серверы теперь проверяются через свою цепочку.\n- Исправлено: с такими серверами «Настройки прокси для приложений» в режиме, когда через VPN идут только выбранные программы, могли зациклить соединения.\n- Исправлено: если правила сервера отправляют соединение по кругу, LimCore теперь разрывает его, а не загружает процессор.",
