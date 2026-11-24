@@ -2077,6 +2077,8 @@ if (!isEmpty(main_node)) {
 				? ['lc-ru-github', 'lc-ru-github-ip']
 				: (cfg.source === 'aws')
 				? ['lc-ru-aws', 'lc-ru-aws-ip']
+				: (cfg.source === 'steam')
+				? ['lc-ru-steam', 'lc-ru-steam-ip']
 				: ['lc-ru-' + cfg.source];
 			push(config.route.rules, {
 				rule_set: rule_sets,
@@ -2166,6 +2168,30 @@ if (!isEmpty(main_node)) {
 						tag: 'lc-ru-epicgames',
 						format: 'binary',
 						url: 'https://limcore.org/updates/routing/epicgames.srs',
+						download_detour: 'direct-out',
+						update_interval: '1d'
+					});
+			} else if (cfg.source === 'steam') {
+				/* Store, community, sign-in and client updates, which sit on Akamai and Fastly.
+				 * Game downloads (steamcontent.com) and game traffic (UDP) are left out on
+				 * purpose: gigabytes and ping. The IP half is the login servers the client
+				 * reaches by bare address: Valve's own networks, TCP 27015-27050 only, since
+				 * the download caches and game servers live in the same blocks. */
+				if (!has_ruleset('lc-ru-steam'))
+					push(config.route.rule_set, {
+						type: 'remote',
+						tag: 'lc-ru-steam',
+						format: 'binary',
+						url: 'https://limcore.org/updates/routing/steam.srs',
+						download_detour: 'direct-out',
+						update_interval: '1d'
+					});
+				if (!has_ruleset('lc-ru-steam-ip'))
+					push(config.route.rule_set, {
+						type: 'remote',
+						tag: 'lc-ru-steam-ip',
+						format: 'binary',
+						url: 'https://limcore.org/updates/routing/steam_ip.srs',
 						download_detour: 'direct-out',
 						update_interval: '1d'
 					});

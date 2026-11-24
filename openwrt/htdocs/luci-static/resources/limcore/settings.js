@@ -827,6 +827,7 @@ const SettingsView = view.extend({
 		so.value('discord', _('Discord'));
 		so.value('digitalocean', _('DigitalOcean cloud hosting'));
 		so.value('epicgames', _('Epic Games (launcher, store, EOS)'));
+		so.value('steam', _('Steam (store, community, sign-in; game downloads stay direct)'));
 		so.value('anydesk', _('AnyDesk (relay network)'));
 		so.value('github', _('GitHub (site, git, releases)'));
 		so.value('aws', _('AWS (game servers on Amazon: EC2, GameLift)'));

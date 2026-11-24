@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "domain_suffix": [
+        "steampowered.com",
+        "steamcommunity.com",
+        "steamstatic.com",
+        "steamusercontent.com",
+        "steamserver.net",
+        "steam-api.com",
+        "steam-chat.com",
+        "steamgames.com",
+        "steamconnecttest.com",
+        "steamdeck.com",
+        "steamos.cloud",
+        "steam.tv",
+        "s.team",
+        "valvesoftware.com",
+        "valve.net"
+      ],
+      "domain": [
+        "steamcdn-a.akamaihd.net",
+        "steamcommunity-a.akamaihd.net",
+        "steamcommunity-a.akamaihd.net.edgesuite.net",
+        "steamstore-a.akamaihd.net",
+        "steamusercontent-a.akamaihd.net",
+        "steamuserimages-a.akamaihd.net",
+        "steamvideo-a.akamaihd.net",
+        "steambroadcast.akamaized.net",
+        "steammobile.akamaized.net"
+      ],
+      "domain_regex": [
+        "^steam(cloud|ugc)[a-z0-9-]*\\.(storage\\.googleapis\\.com|blob\\.core\\.windows\\.net)$"
+      ]
+    }
+  ]
+}

@@ -33,6 +33,8 @@ compile ai_ip ai/ip.json
 compile google_ai google_ai/domain.json
 compile epicgames epicgames/domain.json
 compile anydesk anydesk/domain.json
+compile steam steam/domain.json
+compile steam_ip steam/ip.json
 compile github github/domain.json
 compile github_ip github/ip.json
 compile aws aws/domain.json

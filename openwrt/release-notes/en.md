@@ -1,1 +1,1 @@
-Fixed: on LimCore's overview page a node's name and the buttons next to it shifted when the delay result appeared or its digits changed. They now stay in place.
+New Steam service in the routing rules: "LimCore → Routing → Proxy Rules → Add → Source → Steam". The store, community, sign-in and client updates go through the VPN; game downloads and game traffic stay direct, so they use no VPN traffic and the ping does not grow. To turn it off, clear "Enable" in the rule's row or delete the rule.

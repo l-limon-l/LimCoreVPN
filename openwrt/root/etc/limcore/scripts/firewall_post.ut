@@ -106,6 +106,16 @@ const proxy_calls = uci.get(cfgname, 'config', 'proxy_calls') === '1';
 if (routing_port && proxy_calls)
 	routing_port += ',19294-19344,50000-51412,51414-65530,3478-3497,16384-16387,16393-16402';
 
+/* Steam's login servers answer on TCP 27015-27050, outside the common-port list, so the
+ * steam rule would see only half of the sign-in. TCP only: on UDP the same ports are game
+ * servers, and those stay direct. */
+let steam_rule = false;
+uci.foreach(cfgname, 'proxy_ru_rule', (cfg) => {
+	if (cfg.enabled === '1' && cfg.source === 'steam')
+		steam_rule = true;
+});
+const tcp_port_extra = (steam_rule && routing_mode !== 'custom' && routing_mode !== 'global') ? 'tcp dport != 27015-27050 ' : '';
+
 /* Telegram is matched by address rather than by port, because its call reflectors do not
  * sit on a fixed range the way Discord's do. Observed on a live group call: media went to
  * 91.108.9.118:32000 and 91.108.9.131:32001, ports in none of the ranges above, and every
@@ -309,7 +319,7 @@ chain limcore_redirect_proxy {
 
 chain limcore_redirect_proxy_port {
 	{% if (routing_port): %}
-	tcp dport != @limcore_routing_port counter return
+	{{ tcp_port_extra }}tcp dport != @limcore_routing_port counter return
 	{% endif %}
 	goto limcore_redirect_proxy
 }
@@ -630,7 +640,7 @@ chain limcore_mangle_lanac {
 chain limcore_mangle_tun_mark {
 	{% if (routing_port): %}
 	{% if (proxy_mode === 'tun'): %}
-	tcp dport != @limcore_routing_port counter return
+	{{ tcp_port_extra }}tcp dport != @limcore_routing_port counter return
 	{% endif /* proxy_mode */ %}
 	udp dport != @limcore_routing_port counter return
 	{% endif /* routing_port */ %}
