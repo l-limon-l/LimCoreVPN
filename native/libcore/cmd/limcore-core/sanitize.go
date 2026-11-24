@@ -49,6 +49,11 @@ func checkValue(key string, value any) error {
 	switch v := value.(type) {
 	case map[string]any:
 		for k, child := range v {
+			// A TLS debugging aid that writes to a file; connections don't need it.
+			if strings.EqualFold(k, "masterKeyLog") {
+				delete(v, k)
+				continue
+			}
 			if err := checkValue(k, child); err != nil {
 				return err
 			}
@@ -67,7 +72,8 @@ func checkValue(key string, value any) error {
 
 func checkString(key, value string) error {
 	lower := strings.ToLower(key)
-	if strings.HasSuffix(lower, "file") && value != "" {
+	// certificateFile, keyFile, file, …; "bbrProfile" (Hysteria's quicParams) only ends like them.
+	if strings.HasSuffix(lower, "file") && !strings.HasSuffix(lower, "profile") && value != "" {
 		return fmt.Errorf("%s: file paths are not allowed", key)
 	}
 	// geosite/geoip lists from other files: "ext:name.dat:tag" must stay in the asset directory.

@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.7.10 LANGUAGES C CXX)
+project(LimCore VERSION 2.7.11 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,7 +60,7 @@ add_library(limcore_logic STATIC
 set(LIMCORE_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 if(WIN32)
     target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
-    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32)
+    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi)
     target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     target_sources(limcore_logic PRIVATE

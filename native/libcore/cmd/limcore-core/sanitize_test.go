@@ -101,6 +101,14 @@ func TestSanitizeKeepsInstalledProfiles(t *testing.T) {
 }
 
 func TestSanitizeKeepsNormalConfigs(t *testing.T) {
+	quic := `{"outbounds":[{"streamSettings":{"finalmask":{"quicParams":{"congestion":"bbr","bbrProfile":"aggressive"}}}}]}`
+	if out, err := sanitizeConfig(quic, "logs"); err != nil || !strings.Contains(out, "aggressive") {
+		t.Errorf("bbrProfile: %v, %s", err, out)
+	}
+	keyLog := `{"outbounds":[{"streamSettings":{"tlsSettings":{"serverName":"a.test","MasterKeyLog":"C:\\x.log"}}}]}`
+	if out, err := sanitizeConfig(keyLog, "logs"); err != nil || strings.Contains(strings.ToLower(out), "masterkeylog") || !strings.Contains(out, "a.test") {
+		t.Errorf("masterKeyLog: %v, %s", err, out)
+	}
 	good := `{"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"example.com","port":443}]},` +
 		`"streamSettings":{"network":"xhttp","xhttpSettings":{"path":"/api"}}}],` +
 		`"routing":{"rules":[{"domain":["geosite:ru","ext:custom.dat:ads"],"outboundTag":"direct"}]}}`

@@ -38,6 +38,11 @@ std::optional<int> readInt(bool machine, const QString &key, const QString &name
 bool writeString(const QString &key, const QString &name, const QString &value);
 bool writeInt(const QString &key, const QString &name, int value);
 void deleteValue(const QString &key, const QString &name);
+
+/** The graphics adapter Direct3D uses by default, empty if there is none. */
+QString graphicsAdapter();
+/** Whether that adapter is Windows' own CPU renderer (no graphics card, or no driver for it). */
+bool softwareGraphics();
 #else
 /** The AppImage the app runs from ($APPIMAGE), empty when it runs from a build folder. */
 QString appImage();

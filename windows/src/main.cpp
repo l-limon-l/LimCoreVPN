@@ -26,6 +26,7 @@
 #include <QFontDatabase>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QSGRendererInterface>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -144,25 +145,35 @@ void waitForRestartedApp(QStringList &args)
 #endif
 }
 
+/** The user chose OpenGL in the settings: it's used even where the CPU does its drawing. */
+bool g_openGlChosen = false;
+
 /** Graphics backend selection must happen before the interface exists. */
 void applyStartupSettings()
 {
     QFile f(AppPaths::dataDir() + QStringLiteral("/settings.json"));
-    if (!f.open(QIODevice::ReadOnly)) return;
-    const QJsonObject s = QJsonDocument::fromJson(f.readAll()).object();
-    const QString api = s.value(QStringLiteral("desktop_render_api")).toString();
+    QString api;
+    if (f.open(QIODevice::ReadOnly))
+        api = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("desktop_render_api")).toString();
+    if (api == QLatin1String("OPENGL")) {
+        g_openGlChosen = true;
+        return QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    }
+    if (api == QLatin1String("SOFTWARE")) return QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #ifdef Q_OS_WIN
-    if (api == QLatin1String("DIRECT3D")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-    else
+    if (api == QLatin1String("DIRECT3D")) return QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
+    // Without a graphics card (a virtual machine, no driver) Windows does Direct3D on the CPU: the
+    // connected window alone took two cores of it. Qt's own CPU drawing needs a fiftieth of that.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND") && qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND") && WindowsSystem::softwareGraphics())
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #endif
-    if (api == QLatin1String("OPENGL")) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-    else if (api == QLatin1String("SOFTWARE")) QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 
 #ifndef Q_OS_WIN
 /**
  * Linux without working OpenGL (a virtual machine, a broken driver): Qt Quick would abort, so
- * the window is drawn by the CPU instead. Asked once the application exists, before any window.
+ * the window is drawn by the CPU instead; also when Mesa does OpenGL on the CPU, which costs far
+ * more than Qt's own drawing. Asked once the application exists, before any window.
  */
 void fallBackToSoftware()
 {
@@ -171,10 +182,12 @@ void fallBackToSoftware()
     QOffscreenSurface surface;
     surface.create();
     if (context.create() && context.makeCurrent(&surface)) {
+        const QByteArray renderer(reinterpret_cast<const char *>(context.functions()->glGetString(GL_RENDERER)));
         context.doneCurrent();
-        return;
+        const bool cpu = renderer.contains("llvmpipe") || renderer.contains("softpipe") || renderer.contains("swrast");
+        if (!cpu || g_openGlChosen) return;
     }
-    qWarning("OpenGL isn't available: drawing without acceleration");
+    qWarning("OpenGL isn't available or is done by the CPU: drawing without acceleration");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 #endif

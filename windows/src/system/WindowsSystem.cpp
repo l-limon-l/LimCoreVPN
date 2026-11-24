@@ -8,6 +8,7 @@
 #include <QSysInfo>
 
 #include <windows.h>
+#include <dxgi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
@@ -117,6 +118,42 @@ QString machineId()
                                   .value_or(qEnvironmentVariable("USERNAME") + qEnvironmentVariable("COMPUTERNAME"));
     return id;
 }
+
+namespace {
+
+struct Adapter {
+    QString name;
+    bool software = false;
+};
+
+/** Adapter 0 is the one Direct3D (and so Qt) takes when none is named. */
+const Adapter &defaultAdapter()
+{
+    static const Adapter adapter = [] {
+        Adapter a;
+        IDXGIFactory1 *factory = nullptr;
+        if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&factory)))) return a;
+        IDXGIAdapter1 *first = nullptr;
+        if (SUCCEEDED(factory->EnumAdapters1(0, &first))) {
+            DXGI_ADAPTER_DESC1 desc{};
+            if (SUCCEEDED(first->GetDesc1(&desc))) {
+                a.name = QString::fromWCharArray(desc.Description);
+                // Microsoft Basic Render Driver: named by its ids on systems that don't set the flag.
+                a.software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c);
+            }
+            first->Release();
+        }
+        factory->Release();
+        return a;
+    }();
+    return adapter;
+}
+
+}  // namespace
+
+QString graphicsAdapter() { return defaultAdapter().name; }
+
+bool softwareGraphics() { return defaultAdapter().software; }
 
 QString osName() { return QStringLiteral("Windows"); }
 

@@ -1552,11 +1552,19 @@ QString AppController::appCpuReport(double cores) const
     QStringList lines{QStringLiteral("high CPU in LimCore"),
                       QStringLiteral("LimCore used %1 cores (of %2) for a minute").arg(cores, 0, 'f', 2).arg(QThread::idealThreadCount())};
     static const char *apis[] = {"unknown", "software", "openvg", "opengl", "direct3d11", "vulkan", "metal", "null", "direct3d12"};
-    const int api = int(QQuickWindow::graphicsApi());
+    // What the window really draws with: QQuickWindow::graphicsApi() names the default one even when the CPU draws.
+    int api = int(QQuickWindow::graphicsApi());
+    for (QWindow *window : QGuiApplication::topLevelWindows())
+        if (auto *quick = qobject_cast<QQuickWindow *>(window); quick && quick->isVisible() && quick->rendererInterface())
+            api = int(quick->rendererInterface()->graphicsApi());
     lines << QStringLiteral("LimCore %1, Qt %2, %3, graphics %4, platform %5, UI scale %6")
                  .arg(QCoreApplication::applicationVersion(), QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(),
                       QString::fromLatin1(api >= 0 && api < int(std::size(apis)) ? apis[api] : "other"), QGuiApplication::platformName(),
                       m_settings->text(QStringLiteral("desktop_ui_scale")));
+#ifdef Q_OS_WIN
+    lines << QStringLiteral("graphics adapter: %1%2").arg(WindowsSystem::graphicsAdapter(),
+                                                          WindowsSystem::softwareGraphics() ? QStringLiteral(" (CPU)") : QString());
+#endif
     static const char *visibility[] = {"hidden", "auto", "windowed", "minimized", "maximized", "fullscreen"};
     QStringList windows;
     for (QWindow *window : QGuiApplication::topLevelWindows()) {

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import LimCore
 
 // Happ's power button: a dark disc in rings, the outer ring breathing while connecting. The
@@ -19,12 +20,15 @@ Item {
     height: 260
 
     // Two waves, half a cycle apart, spreading from the button and fading out.
+    // They move 23 px a second and never stop while connected: 30 steps a second look the same as
+    // every frame of the display (each redraws the window), and none are needed out of sight.
     property real wave: 0
-    NumberAnimation on wave {
-        running: button.connected
-        from: 0; to: 1
-        duration: 2600
-        loops: Animation.Infinite
+    readonly property int windowState: Window.window ? Window.window.visibility : Window.Windowed
+    Timer {
+        running: button.connected && button.visible && button.windowState !== Window.Hidden && button.windowState !== Window.Minimized
+        repeat: true
+        interval: 33
+        onTriggered: button.wave = (Date.now() % 2600) / 2600
     }
     property real waves: connected ? 1 : 0
     Behavior on waves { NumberAnimation { duration: 600 } }

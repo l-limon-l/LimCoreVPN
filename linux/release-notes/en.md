@@ -1,3 +1,3 @@
-- Fixed: the ping test of servers whose configuration has “loopback” chains went round in circles and kept the processor busy (high CPU in limcore-core). Such servers are now tested through their own chain.
-- Fixed: with such servers, Per-app proxy in the mode where only the chosen programs use the VPN could send connections round in circles.
-- Fixed: when a server's rules send a connection in a circle, LimCore now closes it instead of keeping the processor busy.
+- Fixed: servers with the bbrProfile option did not connect in TUN mode (the error “bbrProfile: file paths are not allowed”).
+- Fixed: on computers without a graphics card or a driver for it (a virtual machine, for example) the open LimCore window kept the processor busy. The window is now drawn without acceleration there by itself. To choose by hand: Settings → Interface settings → Graphics backend (OpenGL is always accelerated, Software (CPU) never, Default leaves it to LimCore).
+- The animation of the connect button takes less of the processor and the graphics card, and stops while the window is minimized.
