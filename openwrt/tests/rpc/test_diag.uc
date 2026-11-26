@@ -150,6 +150,59 @@ report = call(io, 'diag_report').report;
 check('slow report', [ io.clock() - 1000 <= 40000, index(report, 'line 60') >= 0 ], [ true, true ]);
 check('broken report', type(call(fakeIo({ run: () => die('broken') }), 'diag_report').report), 'string');
 
+/* ---- diag_nftables ---- */
+
+const NFT = join('\n', [
+	'table inet fw4 {',
+	'\tchain input {',
+	'\t\ttype filter hook input priority filter; policy accept;',
+	'\t\tjump limcore_input comment "limcore"',
+	'\t}',
+	'\tchain limcore_udp_pre {',
+	'\t\tmeta l4proto udp th dport { 53, 443 } tproxy ip to 127.0.0.1:7893 meta mark set 0x1',
+	'',
+	'\t\tcounter return',
+	'\t}',
+	'\tchain limcore_tcp {',
+	'\t\tredirect to :7892',
+	'\t}',
+	'\tchain limcore_udp_out {',
+	'\t\tmeta mark 0x1 return',
+	'\t}',
+	'}',
+	''
+]);
+const UCI = "limcore.config=limcore\nlimcore.config.proxy_mode='redirect_tproxy'\nlimcore.config.main_node='a'\n" +
+	"limcore.infra.redirect_port='7892'\nlimcore.infra.tproxy_port='7893'\nlimcore.infra.dns_port='5333'\n" +
+	"limcore.config.bypass_cn='0'\nlimcore.control.lan_proxy_mode='all'\r\nlimcore.infra.intercept_dns='1'\n  limcore.x.firewall_mode='fw4'  \n";
+function nft(table) {
+	let io = fakeIo({ run: answers(table) });
+	return [ call(io, 'diag_nftables'), io.log ];
+}
+const NO_NFT = { nft_present: false, nft_rules: '', uci_firewall: '', udp_tproxy: '' };
+got = nft({ 'nft list table inet fw4': NFT, 'uci show limcore': UCI });
+check('nftables', got[0], {
+	nft_present: true,
+	nft_rules: 'jump limcore_input comment "limcore"\nchain limcore_udp_pre {\nchain limcore_tcp {\nchain limcore_udp_out {',
+	uci_firewall: "limcore.config.proxy_mode='redirect_tproxy'\nlimcore.infra.redirect_port='7892'\nlimcore.infra.tproxy_port='7893'\n" +
+		"limcore.infra.dns_port='5333'\nlimcore.config.bypass_cn='0'\nlimcore.control.lan_proxy_mode='all'\n" +
+		"limcore.infra.intercept_dns='1'\nlimcore.x.firewall_mode='fw4'",
+	udp_tproxy: 'chain limcore_udp_pre {\nmeta l4proto udp th dport { 53, 443 } tproxy ip to 127.0.0.1:7893 meta mark set 0x1\n' +
+		'counter return\n}\nchain limcore_udp_out {\nmeta mark 0x1 return\n}'
+});
+check('nftables commands', map(got[1], (e) => [ e.argv, e.timeout <= 5000 ]),
+	[ [ [ 'nft', 'list', 'table', 'inet', 'fw4' ], true ], [ [ 'uci', 'show', 'limcore' ], true ] ]);
+got = nft({ 'uci show limcore': UCI })[0];
+check('no nft', [ got.nft_present, got.nft_rules, got.udp_tproxy, length(got.uci_firewall) > 0 ], [ false, '', '', true ]);
+check('nft fails', nft({ 'nft ': { code: 1, out: NFT }, 'uci ': { code: 1, out: UCI } })[0], NO_NFT);
+check('nft hangs', nft({ 'nft ': { code: 0, out: NFT, takes: 99999 }, 'uci show limcore': UCI })[0].nft_present, false);
+check('nothing of ours', nft({ 'nft ': 'table inet fw4 {\n\tchain input {\n\t}\n}\n', 'uci ': 'limcore.config.main_node=a\n' })[0], NO_NFT);
+check('unclosed chain', nft({ 'nft ': 'chain limcore_udp {\n  x\n' })[0].udp_tproxy, 'chain limcore_udp {\nx');
+check('one-line chain', nft({ 'nft ': 'chain limcore_udp_x { return }\nchain other {\n y\n}\n' })[0].udp_tproxy,
+	'chain limcore_udp_x { return }');
+check('big listing', nft({ 'nft ': { code: 0, out: 'limcore ' + sprintf('%2000000s', '') } })[0].nft_present, true);
+check('broken io', call(fakeIo({ run: () => die('broken') }), 'diag_nftables'), NO_NFT);
+
 /* ---- clash_active_node ---- */
 
 const PROXIES = {
@@ -246,7 +299,7 @@ for (let method, entry in diagMethods(broken))
 	check(method + ' does not throw', type(entry.call({ args: { tag: 'x' } })), 'object');
 
 check('exported', sort(keys(diagMethods(fakeIo({})))), sort([
-	'diag_core_check', 'diag_config_check', 'diag_dns_ru', 'diag_service_restart', 'diag_report', 'clash_active_node'
+	'diag_core_check', 'diag_config_check', 'diag_dns_ru', 'diag_service_restart', 'diag_report', 'diag_nftables', 'clash_active_node'
 ]));
 
 finish('rpc_diag');

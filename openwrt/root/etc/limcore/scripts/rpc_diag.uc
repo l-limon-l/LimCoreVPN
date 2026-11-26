@@ -307,6 +307,68 @@ function activeNode(io, helpers, tag) {
 	};
 }
 
+/* ---- the firewall ---- */
+
+const NFT_LIMIT = 5000;
+const NFT_OUTPUT = 1048576;
+const UCI_WORDS = [ 'proxy_mode', 'redirect_port', 'tproxy_port', 'dns_port', 'bypass', 'firewall', 'intercept' ];
+const NO_FIREWALL = { nft_present: false, nft_rules: '', uci_firewall: '', udp_tproxy: '' };
+
+/* The output of a command, or '' when it fails, is missing or the router cannot run it. */
+function output(io, argv) {
+	try {
+		let answer = io.capture(argv, NFT_LIMIT, { quiet: true, limit: NFT_OUTPUT });
+		return (answer?.code == 0 && type(answer.out) == 'string') ? answer.out : '';
+	}
+	catch (e) {
+		return '';
+	}
+}
+
+function holdsAny(line, words) {
+	for (let word in words)
+		if (index(line, word) >= 0)
+			return true;
+	return false;
+}
+
+function braces(line, brace) {
+	return length(split(line, brace)) - 1;
+}
+
+/* The chains named limcore_udp…, from their `chain … {` line to the closing brace. */
+function udpChains(listing) {
+	let out = [], depth = 0;
+	for (let line in lines(listing)) {
+		let text = trim(line);
+		if (depth <= 0) {
+			if (!startsWith(text, 'chain limcore_udp') || braces(text, '{') == 0)
+				continue;
+			depth = 0;
+		}
+		if (length(text))
+			push(out, text);
+		depth += braces(text, '{') - braces(text, '}');
+	}
+	return join('\n', out);
+}
+
+function nftCheck(io) {
+	let listing = output(io, [ 'nft', 'list', 'table', 'inet', 'fw4' ]), rules = [], settings = [];
+	for (let line in lines(listing))
+		if (index(line, 'limcore') >= 0)
+			push(rules, trim(line));
+	for (let line in lines(output(io, [ 'uci', 'show', 'limcore' ])))
+		if (holdsAny(line, UCI_WORDS))
+			push(settings, trim(line));
+	return {
+		nft_present: length(rules) > 0,
+		nft_rules: join('\n', rules),
+		uci_firewall: join('\n', settings),
+		udp_tproxy: udpChains(listing)
+	};
+}
+
 /* ---- the methods ---- */
 
 /* helpers: LimCore's own warm_delay(leaf) and the file its answers may be cached in (cache_file) */
@@ -324,6 +386,7 @@ export function diagMethods(io, helpers) {
 			}, { result: false })
 		},
 		diag_report: { call: guarded(() => report(io)) },
+		diag_nftables: { call: guarded(() => nftCheck(io), NO_FIREWALL) },
 		clash_active_node: {
 			args: { tag: 'tag' },
 			call: guarded((args) => activeNode(io, helpers, args.tag))

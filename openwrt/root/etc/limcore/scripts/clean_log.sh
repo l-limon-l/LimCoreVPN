@@ -1,42 +1,36 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 l_limon_l
 #
-# Copyright (C) 2022-2023 ImmortalWrt.org
+# Keeps the service's logs on tmpfs (RAM) small. Runs until procd kills it.
 
-NAME="limcore"
+RUN_DIR="${LIMCORE_RUN_DIR:-/var/run/limcore}"
+INTERVAL="${LIMCORE_LOG_INTERVAL:-180}"
 
-log_max_size="50"           #KB
-runaway_size=$((log_max_size * 10))
-main_log_file="/var/run/$NAME/daemon.log"
-core_log_file="/var/run/$NAME/core.log"
-
-size_kb() {
-	echo $(( $(wc -c < "$1" 2>/dev/null || echo 0) / 1024 ))
+# Size of a file in whole KiB (0 when missing).
+size_kib() {
+	[ -f "$1" ] || { echo 0; return; }
+	echo $(( $(wc -c < "$1") / 1024 ))
 }
 
-# Keep one generation instead of emptying. Truncating on overflow threw away the only
-# record of whatever filled the log in the first place — usually a burst of errors, i.e.
-# precisely what someone would want to read afterwards.
-#
-# The copy is deliberate, and `mv` here is a bug that cost a router: sing-box holds the
-# log open and writes by inode, so moving the file does not make it let go — it keeps
-# writing into core.log.1 while core.log stays empty forever. Rotation then never fires
-# again (it only ever measures core.log), and the rotated file grows without bound. These
-# logs live in /var/run, which is tmpfs, so that growth is RAM: on a 240 MB router it ate
-# everything in about eighteen hours and took LuCI and ssh down with it. Copy-then-truncate
-# keeps the inode, so the writer stays pointed at a file we can still empty.
-while true; do
-	sleep 180
-	for i in "$main_log_file" "$core_log_file"; do
-		# An instance that predates this fix still has its writer stuck on the rotated
-		# file, and nothing else would ever cap it. Truncating in place bounds the damage
-		# without waiting for a restart.
-		[ "$(size_kb "$i.1")" -ge "$runaway_size" ] && : > "$i.1"
+# Rotation copies the log and then empties it in place (": >"). It never
+# moves or recreates the file: the core keeps the log open and writes by
+# inode, so after a mv its writes would go on into the moved file while the
+# new log stayed empty, and nothing would cap the moved one any more.
+check_log() {
+	log="$1"
+	if [ -s "$log" ] && [ "$(size_kib "$log")" -ge 50 ]; then
+		cp "$log" "$log.1" && : > "$log"
+	fi
+	# A big .1 left by an older release whose writer still points at it.
+	if [ -s "$log.1" ] && [ "$(size_kib "$log.1")" -ge 500 ]; then
+		: > "$log.1"
+	fi
+}
 
-		[ -s "$i" ] || continue
-		[ "$(size_kb "$i")" -ge "$log_max_size" ] && {
-			cp -f "$i" "$i.1"
-			: > "$i"
-		}
+while :; do
+	for name in daemon.log core.log; do
+		check_log "$RUN_DIR/$name" 2>/dev/null
 	done
+	sleep "$INTERVAL"
 done
