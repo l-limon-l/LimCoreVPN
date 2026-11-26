@@ -15,6 +15,8 @@
 #
 # Ядро без вопросов: --core=full (полное, с GitHub), --core=lite (лёгкое, с limcore.org),
 # --core=none (не ставить); то же переменной CORE=full|lite|none.
+# Тема LimCore для веб-интерфейса без вопроса: --theme=yes|no (или THEME=yes|no). Где тема уже
+# стоит, установщик и обновления её обновляют; обновление (--auto) не ставит её туда, где её нет.
 # Полное ядро скачивается из релизов на GitHub; при заблокированном GitHub можно указать зеркало:
 #   GH_MIRROR=https://my.mirror sh install.sh
 # (зеркало также пишется в uci, чтобы делегированные загрузки тоже его использовали).
@@ -33,11 +35,13 @@ for arg in "$@"; do
 	case "$arg" in
 		--auto|-y|--update|-u) AUTO=1 ;;
 		--core=*) CORE="${arg#--core=}" ;;
+		--theme=*) THEME="${arg#--theme=}" ;;
 		--channel=*) CHANNEL="${arg#--channel=}" ;;
 	esac
 done
 if [ -n "$AUTO_UPDATE" ] || [ -n "$NONINTERACTIVE" ]; then AUTO=1; fi
 case "$CORE" in full|lite|none|"") ;; *) CORE="" ;; esac
+case "$THEME" in yes|no|"") ;; *) THEME="" ;; esac
 if [ -z "$CHANNEL" ]; then
 	if [ "$AUTO" = 1 ] && [ "$(uci -q get limcore.config.update_channel)" = dev ]; then CHANNEL=dev
 	elif [ "$AUTO" = 1 ]; then CHANNEL=release
@@ -274,6 +278,39 @@ if ! is_no "$REPLY"; then
 	LANG_N=$(printf '%s\n' "$SPIN_OUT" | sed -n 's/^pages=//p')
 	if [ -n "$LANG_N" ] && [ "$LANG_N" -gt 0 ]; then ok "русский язык установлен (страниц LuCI: $LANG_N)"
 	else ok "русский язык установлен"; fi
+fi
+
+# Тема LimCore для веб-интерфейса (openwrt/theme). Уже стоит — обновляем без вопроса; нет —
+# спрашиваем (по умолчанию да), обновление (--auto) её не навязывает. Включает её как тему LuCI
+# сам пакет при первой установке (uci-defaults), смена темы потом остаётся за пользователем.
+theme_installed() {
+	if [ "$PM" = apk ]; then apk info -e luci-theme-limcore >/dev/null 2>&1
+	else opkg status luci-theme-limcore 2>/dev/null | grep -q '^Status:.* installed'; fi
+}
+THEME_WANT=0
+if [ -n "$(mf "@.theme.$KIND.file")" ]; then
+	case "$THEME" in
+		yes) THEME_WANT=1 ;;
+		no) ;;
+		*)
+			if theme_installed; then THEME_WANT=1
+			elif [ "$AUTO" != 1 ]; then
+				ask "Поставить тему LimCore для веб-интерфейса роутера? [Д/н]"
+				is_no "$REPLY" || THEME_WANT=1
+			fi ;;
+	esac
+fi
+if [ "$THEME_WANT" = 1 ]; then
+	install_theme() {
+		pkg_dl "theme.$KIND" /tmp/theme.$EXT || return 1
+		if [ "$PM" = apk ]; then apk add --allow-untrusted /tmp/theme.$EXT
+		else opkg install --force-downgrade /tmp/theme.$EXT; fi
+		lc_rc=$?
+		rm -f /tmp/theme.$EXT
+		return $lc_rc
+	}
+	if spin "ставлю тему LimCore $(mf @.theme.version)" install_theme; then ok "тема LimCore установлена"
+	else show_tail "$SPIN_OUT"; warn "тему LimCore поставить не удалось — оформление остаётся прежним"; fi
 fi
 
 # Прописываем зеркало в бэкенд, чтобы делегированные загрузки тоже его использовали

@@ -8,3 +8,5 @@ native/xray-patch/** text eol=lf
 gradlew text eol=lf
 openwrt/Makefile text eol=lf
 openwrt/po/** text eol=lf
+openwrt/theme/** text eol=lf
+*.woff2 binary

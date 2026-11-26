@@ -4,8 +4,9 @@
 #
 # fakeroot sh build-ipk.sh <apk|ipk> [release] [legacy]
 #
-# Builds luci-app-limcore and its translations into this folder. The second argument is
-# only for the callers: the version is always PKG_VERSION of the Makefile.
+# Builds luci-app-limcore and its translations into this folder, and the LuCI theme
+# (../theme) as luci-theme-limcore. The second argument is only for the callers: the app's
+# version is always PKG_VERSION of the Makefile, the theme's that of theme/Makefile.
 # With APK_SIGN_KEY the apk packages are signed.
 set -eu
 umask 022
@@ -44,7 +45,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
-	SOURCE_DATE_EPOCH=$(cd "$tree" && find Makefile LICENSE root htdocs po -type f -printf '%T@\n' |
+	SOURCE_DATE_EPOCH=$(cd "$tree" && find Makefile LICENSE root htdocs po theme/Makefile theme/htdocs theme/ucode theme/root -type f -printf '%T@\n' |
 		sort -n | tail -n 1 | cut -d . -f 1)
 fi
 export SOURCE_DATE_EPOCH
@@ -205,3 +206,20 @@ for lang in ru; do
 	sh "$out/normalize-package-modes.sh" "$work/$name"
 	"pack_$format" "$name" "$title, translation ($code)" "$APP" "$work/$name"
 done
+
+# The LuCI theme, versioned on its own (theme/Makefile: PKG_VERSION-rPKG_RELEASE). Its
+# uci-defaults step makes it LuCI's theme on the first install; default_postinst runs it.
+theme=$tree/theme
+version=$(sed -n 's/^PKG_VERSION:=//p' "$theme/Makefile" | tr -d '\r')-r$(sed -n 's/^PKG_RELEASE:=//p' "$theme/Makefile" | tr -d '\r')
+license=$(sed -n 's/^PKG_LICENSE:=//p' "$theme/Makefile" | tr -d '\r')
+[ "$version" != -r ] && [ -n "$license" ] || die 'no version in theme/Makefile'
+name=luci-theme-limcore
+stage=$work/$name
+mkdir -p "$stage/www" "$stage/usr/share/ucode/luci" "$stage/usr/share/doc/$name"
+cp -R "$theme/htdocs/." "$stage/www"
+cp -R "$theme/ucode/." "$stage/usr/share/ucode/luci"
+cp -R "$theme/root/." "$stage"
+cp "$theme/LICENSE" "$stage/usr/share/doc/$name/LICENSE"
+: > "$work/conffiles"
+sh "$out/normalize-package-modes.sh" "$stage"
+"pack_$format" "$name" 'LimCore theme for LuCI' 'luci-base' "$stage"

@@ -1,4 +1,2 @@
-- Country flags in node names now show on every LimCore page and on Windows: outside the Overview they used to read as letters in a box ("FI", "DE"). In plain dropdowns, which cannot show a picture, the letters are left out.
-- Setting descriptions on LimCore's pages are wider, so the rows are shorter and tidier.
-- The active URLTest node in Routing shows as soon as the page opens, not after a few seconds of a dash.
-- Fixed: a scroll bar could appear to the right of LimCore's tabs.
+- The LimCore theme for the router's web interface now comes with LimCore. The installer asks "Install the LimCore theme for the router's web interface?" (yes by default); without the question: `install.sh --theme=yes` or `--theme=no`. Where the theme is installed, LimCore's updates update it too. To go back to the previous look: System → System → Language and Style → Design.
+- Theme 1.0.4: headings are set in Inter.
