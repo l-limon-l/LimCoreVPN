@@ -1,19 +1,19 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
-#: htdocs/luci-static/resources/limcore.js:193
-#: htdocs/luci-static/resources/view/limcore/overview.js:834
+#: htdocs/luci-static/resources/limcore.js:270
+#: htdocs/luci-static/resources/view/limcore/overview.js:835
 msgid "Own nodes"
 msgstr "Свои узлы"
 
-#: htdocs/luci-static/resources/limcore.js:216
+#: htdocs/luci-static/resources/limcore.js:293
 #: htdocs/luci-static/resources/limcore/nodes.js:414
 #: htdocs/luci-static/resources/limcore/settings.js:449
-#: htdocs/luci-static/resources/view/limcore/overview.js:630
+#: htdocs/luci-static/resources/view/limcore/overview.js:631
 msgid "no answer"
 msgstr "нет ответа"
 
-#: htdocs/luci-static/resources/limcore.js:216
+#: htdocs/luci-static/resources/limcore.js:293
 msgid "%d ms"
 msgstr "%d мс"
 
@@ -161,14 +161,14 @@ msgstr "Выбрать"
 #: htdocs/luci-static/resources/limcore/node-selection.js:126
 #: htdocs/luci-static/resources/limcore/nodes.js:893
 #: htdocs/luci-static/resources/limcore/nodes.js:910
-#: htdocs/luci-static/resources/view/limcore/overview.js:706
+#: htdocs/luci-static/resources/view/limcore/overview.js:707
 msgid "Check delay"
 msgstr "Проверить задержку"
 
 #: htdocs/luci-static/resources/limcore/node-selection.js:127
 #: htdocs/luci-static/resources/limcore/nodes.js:860
 #: htdocs/luci-static/resources/limcore/nodes.js:877
-#: htdocs/luci-static/resources/view/limcore/overview.js:802
+#: htdocs/luci-static/resources/view/limcore/overview.js:803
 msgid "Check speed"
 msgstr "Проверить скорость"
 
@@ -226,7 +226,7 @@ msgstr "Ссылка слишком длинная для QR-кода. Скоп�
 
 #: htdocs/luci-static/resources/limcore/node-share.js:178
 #: htdocs/luci-static/resources/limcore/nodes.js:2072
-#: htdocs/luci-static/resources/view/limcore/overview.js:561
+#: htdocs/luci-static/resources/view/limcore/overview.js:562
 msgid "Export node"
 msgstr "Экспорт узла"
 
@@ -268,50 +268,50 @@ msgstr "Проверяю…"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:489
 #: htdocs/luci-static/resources/limcore/nodes.js:634
-#: htdocs/luci-static/resources/view/limcore/overview.js:676
-#: htdocs/luci-static/resources/view/limcore/overview.js:739
+#: htdocs/luci-static/resources/view/limcore/overview.js:677
+#: htdocs/luci-static/resources/view/limcore/overview.js:740
 msgid "could not start the test"
 msgstr "не удалось запустить проверку"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:503
 #: htdocs/luci-static/resources/limcore/nodes.js:700
-#: htdocs/luci-static/resources/view/limcore/overview.js:689
-#: htdocs/luci-static/resources/view/limcore/overview.js:773
+#: htdocs/luci-static/resources/view/limcore/overview.js:690
+#: htdocs/luci-static/resources/view/limcore/overview.js:774
 msgid "Tested %d of %d nodes."
 msgstr "Проверено узлов: %d из %d."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:507
 #: htdocs/luci-static/resources/limcore/nodes.js:710
-#: htdocs/luci-static/resources/view/limcore/overview.js:692
-#: htdocs/luci-static/resources/view/limcore/overview.js:780
+#: htdocs/luci-static/resources/view/limcore/overview.js:693
+#: htdocs/luci-static/resources/view/limcore/overview.js:781
 msgid "Testing… %d of %d"
 msgstr "Проверка… %d из %d"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:513
 #: htdocs/luci-static/resources/limcore/nodes.js:715
-#: htdocs/luci-static/resources/view/limcore/overview.js:694
-#: htdocs/luci-static/resources/view/limcore/overview.js:785
+#: htdocs/luci-static/resources/view/limcore/overview.js:695
+#: htdocs/luci-static/resources/view/limcore/overview.js:786
 msgid "Test timed out."
 msgstr "Время проверки истекло."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:521
 #: htdocs/luci-static/resources/limcore/nodes.js:725
 #: htdocs/luci-static/resources/limcore/settings.js:439
-#: htdocs/luci-static/resources/view/limcore/overview.js:700
-#: htdocs/luci-static/resources/view/limcore/overview.js:794
+#: htdocs/luci-static/resources/view/limcore/overview.js:701
+#: htdocs/luci-static/resources/view/limcore/overview.js:795
 msgid "Test failed"
 msgstr "Проверка не удалась"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:562
-#: htdocs/luci-static/resources/view/limcore/overview.js:466
-#: htdocs/luci-static/resources/view/limcore/overview.js:717
+#: htdocs/luci-static/resources/view/limcore/overview.js:467
+#: htdocs/luci-static/resources/view/limcore/overview.js:718
 msgid "Stopping…"
 msgstr "Останавливаю…"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:566
 #: htdocs/luci-static/resources/limcore/nodes.js:577
-#: htdocs/luci-static/resources/view/limcore/overview.js:720
-#: htdocs/luci-static/resources/view/limcore/overview.js:723
+#: htdocs/luci-static/resources/view/limcore/overview.js:721
+#: htdocs/luci-static/resources/view/limcore/overview.js:724
 msgid "Stop"
 msgstr "Остановить"
 
@@ -336,34 +336,34 @@ msgid "upload…"
 msgstr "отдача…"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:598
-#: htdocs/luci-static/resources/view/limcore/overview.js:654
+#: htdocs/luci-static/resources/view/limcore/overview.js:655
 msgid "testing…"
 msgstr "проверяю…"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:616
-#: htdocs/luci-static/resources/view/limcore/overview.js:448
-#: htdocs/luci-static/resources/view/limcore/overview.js:466
-#: htdocs/luci-static/resources/view/limcore/overview.js:733
+#: htdocs/luci-static/resources/view/limcore/overview.js:449
+#: htdocs/luci-static/resources/view/limcore/overview.js:467
+#: htdocs/luci-static/resources/view/limcore/overview.js:734
 msgid "Starting…"
 msgstr "Запускаю…"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:637
-#: htdocs/luci-static/resources/view/limcore/overview.js:742
+#: htdocs/luci-static/resources/view/limcore/overview.js:743
 msgid "A test was already running — showing it."
 msgstr "Проверка уже шла — показываю её."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:639
-#: htdocs/luci-static/resources/view/limcore/overview.js:745
+#: htdocs/luci-static/resources/view/limcore/overview.js:746
 msgid "Queued — these nodes are measured once the running test finishes."
 msgstr "В очереди — эти узлы проверятся, когда закончится текущая проверка."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:699
-#: htdocs/luci-static/resources/view/limcore/overview.js:772
+#: htdocs/luci-static/resources/view/limcore/overview.js:773
 msgid "Stopped — %d of %d nodes measured."
 msgstr "Остановлено — измерено узлов: %d из %d."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:708
-#: htdocs/luci-static/resources/view/limcore/overview.js:779
+#: htdocs/luci-static/resources/view/limcore/overview.js:780
 msgid "Queued — %d nodes waiting for the running test."
 msgstr "В очереди — %d узлов ждут окончания текущей проверки."
 
@@ -1744,7 +1744,7 @@ msgid "Nodes"
 msgstr "Узлы"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2144
-#: htdocs/luci-static/resources/view/limcore/overview.js:849
+#: htdocs/luci-static/resources/view/limcore/overview.js:850
 msgid "Subscriptions"
 msgstr "Подписки"
 
@@ -1881,12 +1881,12 @@ msgid "Fetching nodes, please wait..."
 msgstr "Загрузка узлов, подождите..."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2359
-#: htdocs/luci-static/resources/view/limcore/overview.js:868
+#: htdocs/luci-static/resources/view/limcore/overview.js:869
 msgid "the update did not finish, the LimCore log has the details"
 msgstr "обновление не завершилось, подробности в журнале LimCore"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2364
-#: htdocs/luci-static/resources/view/limcore/overview.js:876
+#: htdocs/luci-static/resources/view/limcore/overview.js:877
 msgid "An error occurred during updating subscriptions: %s"
 msgstr "Ошибка при обновлении подписок: %s"
 
@@ -1947,7 +1947,7 @@ msgid "an http:// or https:// address"
 msgstr "адрес http:// или https://"
 
 #: htdocs/luci-static/resources/limcore/settings.js:28
-#: htdocs/luci-static/resources/view/limcore/overview.js:1067
+#: htdocs/luci-static/resources/view/limcore/overview.js:1068
 #: root/usr/share/luci/menu.d/luci-app-limcore.json:25
 msgid "Routing"
 msgstr "Маршрутизация"
@@ -2035,7 +2035,7 @@ msgid "Traffic is held on this node."
 msgstr "Трафик закреплён за этим узлом."
 
 #: htdocs/luci-static/resources/limcore/settings.js:431
-#: htdocs/luci-static/resources/view/limcore/overview.js:519
+#: htdocs/luci-static/resources/view/limcore/overview.js:520
 msgid "Could not switch"
 msgstr "Не удалось переключить"
 
@@ -2052,7 +2052,7 @@ msgid "Test now"
 msgstr "Проверить сейчас"
 
 #: htdocs/luci-static/resources/limcore/settings.js:506
-#: htdocs/luci-static/resources/view/limcore/overview.js:1008
+#: htdocs/luci-static/resources/view/limcore/overview.js:1009
 msgid "Main node"
 msgstr "Основной узел"
 
@@ -2219,17 +2219,17 @@ msgid "Iran (bypass domestic)"
 msgstr "Иран (внутреннее напрямую)"
 
 #: htdocs/luci-static/resources/limcore/settings.js:613
-#: htdocs/luci-static/resources/view/limcore/overview.js:290
+#: htdocs/luci-static/resources/view/limcore/overview.js:291
 msgid "Global"
 msgstr "Глобальный"
 
 #: htdocs/luci-static/resources/limcore/settings.js:614
-#: htdocs/luci-static/resources/view/limcore/overview.js:291
+#: htdocs/luci-static/resources/view/limcore/overview.js:292
 msgid "Custom routing"
 msgstr "Своя маршрутизация"
 
 #: htdocs/luci-static/resources/limcore/settings.js:615
-#: htdocs/luci-static/resources/view/limcore/overview.js:292
+#: htdocs/luci-static/resources/view/limcore/overview.js:293
 msgid "Custom JSON"
 msgstr "Свой JSON"
 
@@ -2658,12 +2658,12 @@ msgid "Default route is through the proxy. %s domains and IPs (geosite + geoip) 
 msgstr "По умолчанию трафик идёт через прокси. Домены и IP-адреса %s (geosite + geoip) автоматически идут напрямую. Правила, добавленные здесь, — исключения для отдельных сервисов, которые применяются раньше этой основы: например, пустить какой-то сервис напрямую или через отдельный узел."
 
 #: htdocs/luci-static/resources/limcore/settings.js:877
-#: htdocs/luci-static/resources/view/limcore/overview.js:288
+#: htdocs/luci-static/resources/view/limcore/overview.js:289
 msgid "China"
 msgstr "Китай"
 
 #: htdocs/luci-static/resources/limcore/settings.js:877
-#: htdocs/luci-static/resources/view/limcore/overview.js:289
+#: htdocs/luci-static/resources/view/limcore/overview.js:290
 msgid "Iran"
 msgstr "Иран"
 
@@ -3633,7 +3633,7 @@ msgid "IP address"
 msgstr "IP-адрес"
 
 #: htdocs/luci-static/resources/view/limcore/devices.js:101
-#: htdocs/luci-static/resources/view/limcore/overview.js:474
+#: htdocs/luci-static/resources/view/limcore/overview.js:475
 msgid "Status"
 msgstr "Состояние"
 
@@ -3716,7 +3716,7 @@ msgstr "Не удалось сохранить маршрут устройств
 
 #: htdocs/luci-static/resources/view/limcore/devices.js:293
 #: htdocs/luci-static/resources/view/limcore/devices.js:375
-#: htdocs/luci-static/resources/view/limcore/overview.js:622
+#: htdocs/luci-static/resources/view/limcore/overview.js:623
 msgid "Save"
 msgstr "Сохранить"
 
@@ -4043,369 +4043,369 @@ msgstr "Скачивание"
 msgid "Sensitive values (passwords, keys, UUIDs) are redacted."
 msgstr "Чувствительные данные (пароли, ключи, UUID) скрыты."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:287
+#: htdocs/luci-static/resources/view/limcore/overview.js:288
 msgid "Russia"
 msgstr "Россия"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:296
+#: htdocs/luci-static/resources/view/limcore/overview.js:297
 msgid "Blocked sites through the VPN, the rest direct"
 msgstr "Заблокированное через VPN, остальное напрямую"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:297
+#: htdocs/luci-static/resources/view/limcore/overview.js:298
 msgid "Mainland China direct, the rest through the VPN"
 msgstr "Материковый Китай напрямую, остальное через VPN"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:298
+#: htdocs/luci-static/resources/view/limcore/overview.js:299
 msgid "Iran direct, the rest through the VPN"
 msgstr "Иран напрямую, остальное через VPN"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:299
+#: htdocs/luci-static/resources/view/limcore/overview.js:300
 msgid "Everything through the VPN"
 msgstr "Всё через VPN"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:300
+#: htdocs/luci-static/resources/view/limcore/overview.js:301
 msgid "Your own rules"
 msgstr "Свои правила"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:301
+#: htdocs/luci-static/resources/view/limcore/overview.js:302
 msgid "Your own core config"
 msgstr "Свой конфиг ядра"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:306
+#: htdocs/luci-static/resources/view/limcore/overview.js:307
 msgid "AI"
 msgstr "ИИ"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:313
+#: htdocs/luci-static/resources/view/limcore/overview.js:314
 msgid "Group"
 msgstr "Группа"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:345
+#: htdocs/luci-static/resources/view/limcore/overview.js:346
 msgid "%d GB"
 msgstr "%d ГБ"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:346
+#: htdocs/luci-static/resources/view/limcore/overview.js:347
 msgid "%s GB"
 msgstr "%s ГБ"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:347
+#: htdocs/luci-static/resources/view/limcore/overview.js:348
 msgid "%d MB"
 msgstr "%d МБ"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:352
 #: htdocs/luci-static/resources/view/limcore/overview.js:353
+#: htdocs/luci-static/resources/view/limcore/overview.js:354
 msgid "%s Mbit/s"
 msgstr "%s Мбит/с"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:354
+#: htdocs/luci-static/resources/view/limcore/overview.js:355
 msgid "%s kbit/s"
 msgstr "%s кбит/с"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:359
+#: htdocs/luci-static/resources/view/limcore/overview.js:360
 msgid "%d d %d h"
 msgstr "%d д %d ч"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:360
+#: htdocs/luci-static/resources/view/limcore/overview.js:361
 msgid "%d h %d min"
 msgstr "%d ч %d мин"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:361
+#: htdocs/luci-static/resources/view/limcore/overview.js:362
 msgid "%d min"
 msgstr "%d мин"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:394
-#: htdocs/luci-static/resources/view/limcore/overview.js:1140
+#: htdocs/luci-static/resources/view/limcore/overview.js:395
+#: htdocs/luci-static/resources/view/limcore/overview.js:1141
 msgid "beta"
 msgstr "бета"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:409
+#: htdocs/luci-static/resources/view/limcore/overview.js:410
 msgid "via"
 msgstr "через"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:431
+#: htdocs/luci-static/resources/view/limcore/overview.js:432
 msgid "Download speed"
 msgstr "Скорость скачивания"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:431
+#: htdocs/luci-static/resources/view/limcore/overview.js:432
 msgid "Upload speed"
 msgstr "Отдача"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:445
+#: htdocs/luci-static/resources/view/limcore/overview.js:446
 msgid "Turn the VPN off"
 msgstr "Выключить VPN"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:445
+#: htdocs/luci-static/resources/view/limcore/overview.js:446
 msgid "Turn the VPN on"
 msgstr "Включить VPN"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:447
+#: htdocs/luci-static/resources/view/limcore/overview.js:448
 msgid "Connected"
 msgstr "Подключено"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:448
+#: htdocs/luci-static/resources/view/limcore/overview.js:449
 msgid "VPN is off"
 msgstr "VPN выключен"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:452
+#: htdocs/luci-static/resources/view/limcore/overview.js:453
 msgid "LimCore is starting or could not start: the Diagnostics page says why."
 msgstr "LimCore запускается или не смог запуститься: причину покажет «Диагностика»."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:453
+#: htdocs/luci-static/resources/view/limcore/overview.js:454
 msgid "Traffic goes direct, without the VPN. Press the button to turn it on."
 msgstr "Трафик идёт напрямую, без VPN. Нажмите кнопку, чтобы включить."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:456
+#: htdocs/luci-static/resources/view/limcore/overview.js:457
 msgid "No core is installed: install it under System tools → Core and updates."
 msgstr "Ядро не установлено: поставьте его в «Система → Ядро и обновления»."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:463
+#: htdocs/luci-static/resources/view/limcore/overview.js:464
 msgid "Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on."
 msgstr "Выключить VPN? Трафик пойдёт напрямую, без VPN, пока его снова не включат."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:496
+#: htdocs/luci-static/resources/view/limcore/overview.js:497
 msgid "running for %s"
 msgstr "работает %s"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:523
-#: htdocs/luci-static/resources/view/limcore/overview.js:573
-#: htdocs/luci-static/resources/view/limcore/overview.js:615
+#: htdocs/luci-static/resources/view/limcore/overview.js:524
+#: htdocs/luci-static/resources/view/limcore/overview.js:574
+#: htdocs/luci-static/resources/view/limcore/overview.js:616
 msgid "Best node"
 msgstr "Лучший узел"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:524
+#: htdocs/luci-static/resources/view/limcore/overview.js:525
 msgid "Make %s the main node? LimCore restarts and the connection drops for a few seconds."
 msgstr "Сделать %s основным узлом? LimCore перезапустится, связь пропадёт на несколько секунд."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:559
+#: htdocs/luci-static/resources/view/limcore/overview.js:560
 msgid "Edit node"
 msgstr "Редактировать узел"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:562
+#: htdocs/luci-static/resources/view/limcore/overview.js:563
 msgid "Check the delay of this node"
 msgstr "Проверить задержку этого узла"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:563
+#: htdocs/luci-static/resources/view/limcore/overview.js:564
 msgid "Check the speed of this node"
 msgstr "Проверить скорость этого узла"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:574
+#: htdocs/luci-static/resources/view/limcore/overview.js:575
 msgid "Picks the fastest of %d and leaves a node that stops answering"
 msgstr "Сам выбирает самый быстрый из %d и уходит с упавшего"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:575
+#: htdocs/luci-static/resources/view/limcore/overview.js:576
 msgid "Not set up yet: press the gear to pick its nodes"
 msgstr "Ещё не настроен: нажмите шестерёнку и выберите серверы"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:577
+#: htdocs/luci-static/resources/view/limcore/overview.js:578
 msgid "Pick the nodes"
 msgstr "Из каких выбирать"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:596
+#: htdocs/luci-static/resources/view/limcore/overview.js:597
 msgid "check all"
 msgstr "отметить все"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:597
+#: htdocs/luci-static/resources/view/limcore/overview.js:598
 msgid "uncheck all"
 msgstr "снять все"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:606
+#: htdocs/luci-static/resources/view/limcore/overview.js:607
 msgid "Pick at least one node."
 msgstr "Выберите хотя бы один узел."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:616
+#: htdocs/luci-static/resources/view/limcore/overview.js:617
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
 msgstr "«Лучший узел» меряет эти узлы и держит трафик на самом быстром, уходя с узла, который перестал отвечать.<br>Можно смешивать узлы из разных подписок.<br>Сохранение перезапустит LimCore."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:623
+#: htdocs/luci-static/resources/view/limcore/overview.js:624
 msgid "Save and turn on"
 msgstr "Сохранить и включить"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:861
+#: htdocs/luci-static/resources/view/limcore/overview.js:862
 msgid "Update subscription %s? If the provider changed anything, the core restarts at the end and the connection drops for a moment."
 msgstr "Обновить подписку %s? Если провайдер что-то поменял, в конце ядро перезапустится и связь на мгновение прервётся."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:864
+#: htdocs/luci-static/resources/view/limcore/overview.js:865
 msgid "Fetching nodes…"
 msgstr "Загрузка узлов…"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:875
-#: htdocs/luci-static/resources/view/limcore/overview.js:911
+#: htdocs/luci-static/resources/view/limcore/overview.js:876
+#: htdocs/luci-static/resources/view/limcore/overview.js:912
 #: htdocs/luci-static/resources/view/limcore/status.js:314
 msgid "Update"
 msgstr "Обновить"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:887
+#: htdocs/luci-static/resources/view/limcore/overview.js:888
 msgid "Traffic: %s of %s"
 msgstr "Трафик: %s из %s"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:888
+#: htdocs/luci-static/resources/view/limcore/overview.js:889
 msgid "Traffic: %s"
 msgstr "Трафик: %s"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:892
+#: htdocs/luci-static/resources/view/limcore/overview.js:893
 msgid "until %s"
 msgstr "до %s"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:914
+#: htdocs/luci-static/resources/view/limcore/overview.js:915
 msgid "%d servers"
 msgstr "Серверов: %d"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:938
+#: htdocs/luci-static/resources/view/limcore/overview.js:939
 msgid "Could not save the order of the groups."
 msgstr "Не удалось сохранить порядок групп."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:946
+#: htdocs/luci-static/resources/view/limcore/overview.js:947
 msgid "Drag to change the order"
 msgstr "Перетащите, чтобы поменять порядок"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:988
+#: htdocs/luci-static/resources/view/limcore/overview.js:989
 msgid "no active node"
 msgstr "нет активного узла"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1007
+#: htdocs/luci-static/resources/view/limcore/overview.js:1008
 msgid "Held on this node by hand"
 msgstr "Закреплён вручную"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1007
+#: htdocs/luci-static/resources/view/limcore/overview.js:1008
 msgid "Best node picked it"
 msgstr "Лучший узел выбрал сам"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1008
+#: htdocs/luci-static/resources/view/limcore/overview.js:1009
 msgid "The provider's group picks the server"
 msgstr "Сервер выбирает группа провайдера"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1032
-#: htdocs/luci-static/resources/view/limcore/overview.js:1034
+#: htdocs/luci-static/resources/view/limcore/overview.js:1033
+#: htdocs/luci-static/resources/view/limcore/overview.js:1035
 msgid "Servers"
 msgstr "Серверы"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1040
+#: htdocs/luci-static/resources/view/limcore/overview.js:1041
 msgid "No nodes configured."
 msgstr "Узлов пока нет."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1040
+#: htdocs/luci-static/resources/view/limcore/overview.js:1041
 msgid "Add a subscription"
 msgstr "Добавить подписку"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1042
+#: htdocs/luci-static/resources/view/limcore/overview.js:1043
 msgid "Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool."
 msgstr "Нажатие на сервер сразу переводит трафик на него, без перезапуска. «Лучший узел» возвращает выбор пулу."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1043
+#: htdocs/luci-static/resources/view/limcore/overview.js:1044
 msgid "Click a node to make it the main node. LimCore restarts to apply it."
 msgstr "Нажмите на узел, чтобы сделать его основным. LimCore перезапустится, чтобы применить выбор."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1055
+#: htdocs/luci-static/resources/view/limcore/overview.js:1056
 msgid "none: everything goes direct"
 msgstr "нет: всё идёт напрямую"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1063
+#: htdocs/luci-static/resources/view/limcore/overview.js:1064
 msgid "%d online · %d paused"
 msgstr "%d в сети · %d на паузе"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1064
+#: htdocs/luci-static/resources/view/limcore/overview.js:1065
 msgid "%d online of %d"
 msgstr "%d в сети из %d"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1070
+#: htdocs/luci-static/resources/view/limcore/overview.js:1071
 msgid "Lists"
 msgstr "Списки"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1071
+#: htdocs/luci-static/resources/view/limcore/overview.js:1072
 #: root/usr/share/luci/menu.d/luci-app-limcore.json:37
 msgid "Devices"
 msgstr "Устройства"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1076
+#: htdocs/luci-static/resources/view/limcore/overview.js:1077
 #: htdocs/luci-static/resources/view/limcore/status.js:533
 msgid "Collecting data..."
 msgstr "Сбор данных..."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1077
+#: htdocs/luci-static/resources/view/limcore/overview.js:1078
 msgid "A new version installs by itself. The beta comes first and is tested less."
 msgstr "Новая версия ставится сама. Бета приходит раньше всех и проверена меньше."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1083
+#: htdocs/luci-static/resources/view/limcore/overview.js:1084
 msgid "Channel"
 msgstr "Канал"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1084
+#: htdocs/luci-static/resources/view/limcore/overview.js:1085
 #: htdocs/luci-static/resources/view/limcore/status.js:276
 msgid "Update channel"
 msgstr "Канал обновлений"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1085
+#: htdocs/luci-static/resources/view/limcore/overview.js:1086
 #: htdocs/luci-static/resources/view/limcore/status.js:118
 msgid "Stable"
 msgstr "Стабильный"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1085
+#: htdocs/luci-static/resources/view/limcore/overview.js:1086
 msgid "Beta"
 msgstr "Бета"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1091
+#: htdocs/luci-static/resources/view/limcore/overview.js:1092
 #: htdocs/luci-static/resources/view/limcore/status.js:250
 msgid "Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break."
 msgstr "Перейти на бета-канал? LimCore сразу поставит последнюю бета-сборку и дальше будет обновляться бетами. Они проверены меньше и могут работать с ошибками."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1092
+#: htdocs/luci-static/resources/view/limcore/overview.js:1093
 #: htdocs/luci-static/resources/view/limcore/status.js:251
 msgid "Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have."
 msgstr "Перейти на стабильный канал? LimCore сразу поставит текущий стабильный выпуск, даже если он старше установленной беты."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1095
+#: htdocs/luci-static/resources/view/limcore/overview.js:1096
 msgid "Switching the channel…"
 msgstr "Переключаю канал…"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1097
+#: htdocs/luci-static/resources/view/limcore/overview.js:1098
 #: htdocs/luci-static/resources/view/limcore/status.js:265
 msgid "Could not change the channel"
 msgstr "Не удалось сменить канал"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1100
+#: htdocs/luci-static/resources/view/limcore/overview.js:1101
 #: htdocs/luci-static/resources/view/limcore/status.js:239
 msgid "Failed to launch update process"
 msgstr "Не удалось запустить процесс обновления"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1101
+#: htdocs/luci-static/resources/view/limcore/overview.js:1102
 msgid "Installing the other channel's version… the page reloads by itself."
 msgstr "Ставлю версию другого канала… страница перезагрузится сама."
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1108
+#: htdocs/luci-static/resources/view/limcore/overview.js:1109
 #: htdocs/luci-static/resources/view/limcore/status.js:209
 msgid "Update failed (exit code %d) — see /tmp/limcore-update.log"
 msgstr "Обновление не удалось (код выхода %d) — смотрите /tmp/limcore-update.log"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1128
+#: htdocs/luci-static/resources/view/limcore/overview.js:1129
 #: htdocs/luci-static/resources/view/limcore/status.js:161
 msgid "Could not check components"
 msgstr "Не удалось проверить компоненты"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1131
+#: htdocs/luci-static/resources/view/limcore/overview.js:1132
 msgid "could not check"
 msgstr "не удалось проверить"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1133
+#: htdocs/luci-static/resources/view/limcore/overview.js:1134
 msgid "latest"
 msgstr "последняя"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1135
+#: htdocs/luci-static/resources/view/limcore/overview.js:1136
 msgid "Core (lite)"
 msgstr "Ядро (лёгкое)"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1135
+#: htdocs/luci-static/resources/view/limcore/overview.js:1136
 #: htdocs/luci-static/resources/view/limcore/status.js:612
 msgid "Core"
 msgstr "Ядро"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1147
+#: htdocs/luci-static/resources/view/limcore/overview.js:1148
 msgid "Updates"
 msgstr "Обновления"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1148
+#: htdocs/luci-static/resources/view/limcore/overview.js:1149
 msgid "Core and logs"
 msgstr "Ядро и журналы"
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1176
+#: htdocs/luci-static/resources/view/limcore/overview.js:1177
 msgid "Summary"
 msgstr "Сводка"
 
