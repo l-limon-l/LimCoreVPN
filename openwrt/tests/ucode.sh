@@ -24,7 +24,7 @@ for module; do
 	for t in "$tmp"/t/test_*.uc; do
 		echo "== $module: ${t##*/}"
 		# The stubs replace uci and ubus for the modules that import them.
-		(cd "$tmp/t" && ucode -L "$tmp/t/stub" -L "$tmp/t" "$t" > "$tmp/out" 2>&1) || failed=1
+		(cd "$tmp/t" && ucode -L "$tmp/t/stub" -L "$tmp/t" "$t" "$tmp/t" > "$tmp/out" 2>&1) || failed=1
 		tail -n "${TAIL:-3}" "$tmp/out"
 	done
 done
