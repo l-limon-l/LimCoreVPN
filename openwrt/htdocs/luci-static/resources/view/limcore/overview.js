@@ -1015,12 +1015,17 @@ return view.extend({
 			});
 		};
 
-		/* The last delays measured, so the tiles are not blank until someone presses Check. */
+		/* The last delays measured, kept on the router across checks of other groups and
+		 * the reload after a node is chosen, so the tiles are not blank until someone
+		 * presses Check. While a check runs its own figures are newer. */
 		L.resolveDefault(callNodesProbeStatus(), null).then((st) => {
-			if (!st || st.running) return;
-			for (const r of (st.results || [])) {
-				const row = rowOf(r.section);
-				if (row) paint(row, r.delay);
+			if (!st) return;
+			const last = Object.assign({}, st.last || {});
+			if (st.running)
+				for (const r of (st.results || [])) last[r.section] = r.delay;
+			for (const sid in last) {
+				const row = rowOf(sid);
+				if (row) paint(row, last[sid]);
 			}
 		});
 

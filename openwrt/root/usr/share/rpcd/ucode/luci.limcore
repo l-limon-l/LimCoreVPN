@@ -80,6 +80,10 @@ const NP_DONE   = '/tmp/limcore-node-probe.done';
  * the button spinning until the page was reloaded. Running is this marker present and the
  * done-marker not. */
 const NP_RUNNING = '/tmp/limcore-node-probe.running';
+/* Every node's last measured delay, JSON { sid: ms | null }. A check measures only the group
+ * on screen and the overview loads anew once a node is chosen, so each run's results are
+ * merged into this file and stay until the router restarts. ~50 bytes a node. */
+const NP_LAST    = '/tmp/limcore-node-delays.json';
 const ST_PORT    = 5340;
 const ST_CFG     = '/tmp/limcore-speedtest.json';
 const ST_LOG     = '/tmp/limcore-speedtest.log';
@@ -244,6 +248,43 @@ function warm_delay(raw) {
 			delay = ms;
 	}
 	return (delay != null && delay < 1) ? 1 : delay;
+}
+
+/* The finished lines of NP_RESULT as [{ section, delay }]. */
+function np_results() {
+	let results = [];
+	for (let line in split(trim(readfile(NP_RESULT) || ''), '
+')) {
+		line = trim(line);
+		let m = match(line, /^cfg-(.+)-out (FAIL|[0-9]+)$/);
+		if (m) {
+			push(results, { section: m[1], delay: (m[2] === 'FAIL') ? null : int(m[2]) });
+			continue;
+		}
+
+		m = match(line, /^cfg-(.+)-out warm ?(.*)$/);
+		if (m)
+			push(results, { section: m[1], delay: warm_delay(m[2]) });
+	}
+	return results;
+}
+
+/* NP_LAST with these results merged in, nodes that no longer exist dropped. */
+function np_last(results) {
+	let last;
+	try { last = json(readfile(NP_LAST) || '{}'); } catch (e) { last = null; }
+	if (type(last) !== 'object') last = {};
+	if (!length(results)) return last;
+	for (let r in results)
+		last[r.section] = r.delay;
+	const uci = cursor();
+	uci.load('limcore');
+	for (let sid in keys(last))
+		if (uci.get('limcore', sid) !== 'node')
+			delete last[sid];
+	writefile(NP_LAST + '.tmp', sprintf('%J', last));
+	system(`mv -f ${NP_LAST}.tmp ${NP_LAST}`);
+	return last;
 }
 
 
@@ -577,6 +618,8 @@ const methods = {
 			if (!core)
 				return { result: false, error: 'no core installed' };
 
+			/* A finished run nobody collected keeps its figures. */
+			if (access(NP_DONE)) np_last(np_results());
 			system(`rm -f ${NP_RESULT} ${NP_DONE} ${NP_RUNNING} ${NP_LOG} ${NP_CFG}`);
 
 			/* The probe config carries only the nodes asked for (all of them when the caller
@@ -676,27 +719,16 @@ ${workers}
 
 	nodes_probe_status: {
 		call: function() {
-			let results = [];
-			for (let line in split(trim(readfile(NP_RESULT) || ''), '\n')) {
-				line = trim(line);
-				let m = match(line, /^cfg-(.+)-out (FAIL|[0-9]+)$/);
-				if (m) {
-					push(results, { section: m[1], delay: (m[2] === 'FAIL') ? null : int(m[2]) });
-					continue;
-				}
-
-				m = match(line, /^cfg-(.+)-out warm ?(.*)$/);
-				if (m)
-					push(results, { section: m[1], delay: warm_delay(m[2]) });
-			}
+			const results = np_results();
 
 			/* access() answers true or null, and null travels over ubus as a JSON null that
 			 * reads as neither running nor finished. Force it to a boolean. */
 			const running = !!access(NP_RUNNING) && !access(NP_DONE);
+			const last = np_last(running ? [] : results);
 			if (!running)
 				system(`rm -f ${NP_RESULT} ${NP_DONE} ${NP_RUNNING} ${NP_LOG} ${NP_CFG}`);
 
-			return { running, results };
+			return { running, results, last };
 		}
 	},
 

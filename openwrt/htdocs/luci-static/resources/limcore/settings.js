@@ -166,9 +166,29 @@ function nodeLabel(node) {
 	return address + ':' + port;
 }
 
-/* Servers inside a provider's auto-select group (member_of) are not offered. */
-function nodeChoices() {
-	return uci.sections(CONFIG, 'node').filter((s) => !s.member_of).map((s) => [ s['.name'], nodeLabel(s) ]);
+/* The last delays the node checks measured (limcore.loadNodeDelays), shown after the names. */
+let nodeDelays = {};
+
+/* Servers inside a provider's auto-select group (member_of) are not offered. In the order of
+ * the overview's groups; `plain` leaves out the delays, `grouped` puts the group's name in
+ * front (for the multi-choice lists, which cannot show group headings). */
+function nodeChoices(how) {
+	const out = [];
+	for (const g of limcore.nodeGroups())
+		for (const sid of g.nodes) {
+			const label = nodeLabel(uci.get(CONFIG, sid) || {});
+			if (how === 'plain') out.push([ sid, label ]);
+			else out.push([ sid, (how === 'grouped' ? g.title + ' › ' : '') + label + limcore.delaySuffix(nodeDelays, sid) ]);
+		}
+	return out;
+}
+
+/* A node dropdown shows the nodes under their groups' headings. */
+function groupNodes(option) {
+	const render = option.renderWidget;
+	option.renderWidget = function(...args) {
+		return limcore.groupNodeSelect(render.apply(this, args));
+	};
 }
 
 const dnsServerChoices = () => enabledSections('dns_server').map((s) => [ s['.name'], labelOf(s) ]);
@@ -479,6 +499,7 @@ function liveControls(nodes) {
 
 function buildRoutingTab(s, features, live) {
 	const nodes = nodeChoices();
+	const nodeList = nodeChoices('grouped');
 	const pool = { main_node: 'urltest' };
 	let o;
 
@@ -528,7 +549,7 @@ function buildRoutingTab(s, features, live) {
 	o.depends(pool);
 
 	o = s.taboption('routing', limcore.CBIStaticList, 'main_urltest_nodes', _('URLTest nodes'), _('List of nodes to test.'));
-	setChoices(o, nodes);
+	setChoices(o, nodeList);
 	o.rmempty = false;
 	o.depends(pool);
 
@@ -546,12 +567,13 @@ function buildRoutingTab(s, features, live) {
 
 	o = s.taboption('routing', form.ListValue, 'main_udp_node', _('Main UDP node'));
 	setChoices(o, [ [ 'nil', _('Disable') ], [ 'same', _('Same as main node') ], [ 'urltest', _('URLTest') ] ].concat(nodes));
+	groupNodes(o);
 	o.default = 'nil';
 	o.rmempty = false;
 	o.depends({ routing_mode: NO_CUSTOM_NO_RU, proxy_mode: NOT_REDIRECT });
 
 	o = s.taboption('routing', limcore.CBIStaticList, 'main_udp_urltest_nodes', _('URLTest nodes'), _('List of nodes to test.'));
-	setChoices(o, nodes);
+	setChoices(o, nodeList);
 	o.rmempty = false;
 	o.depends('main_udp_node', 'urltest');
 
@@ -860,6 +882,7 @@ function proxyRulesDescription(mode) {
 function buildProxyRulesTab(s) {
 	const mode = storedMode();
 	const nodes = nodeChoices();
+	const nodeList = nodeChoices('grouped');
 	let o;
 
 	o = s.taboption('ru_rules', form.SectionValue, '_ru_rules', form.GridSection, 'proxy_ru_rule');
@@ -912,11 +935,12 @@ function buildProxyRulesTab(s) {
 
 	o = ss.option(form.ListValue, 'node', _('Node'));
 	setChoices(o, [ [ 'main-out', _('Same as main node') ], [ 'urltest', _('Separate URLTest') ] ].concat(nodes));
+	groupNodes(o);
 	o.rmempty = false;
 	o.editable = true;
 
 	o = ss.option(limcore.CBIStaticList, 'urltest_nodes', _('URLTest nodes'), _('List of nodes to test.'));
-	setChoices(o, nodes);
+	setChoices(o, nodeList);
 	o.rmempty = false;
 	o.modalonly = true;
 	o.depends('node', 'urltest');
@@ -965,6 +989,7 @@ function addLabelAndEnable(ss, type, tab) {
 
 function buildRoutingNodeTab(s) {
 	const nodes = nodeChoices();
+	const nodeList = nodeChoices('grouped');
 	const grid = addGrid(s, 'routing_node', 'routing_node', _('Routing node'), _('Add a routing node'));
 	const ss = grid.subsection;
 	let o;
@@ -978,6 +1003,7 @@ function buildRoutingNodeTab(s) {
 	const mode = storedMode();
 	setChoices(o, (mode == 'custom' || mode == 'custom_json' ? [] : [ [ 'main-out', _('Same as main node') ] ])
 		.concat([ [ 'urltest', _('URLTest') ] ], nodes));
+	groupNodes(o);
 	o.validate = (sid, value) => limcore.validateUniqueValue(CONFIG, 'routing_node', 'node', sid, value);
 	o.editable = true;
 
@@ -1020,7 +1046,7 @@ function buildRoutingNodeTab(s) {
 	o.depends({ node: 'urltest', '!reverse': true });
 
 	o = ss.option(limcore.CBIStaticList, 'urltest_nodes', _('URLTest nodes'), _('List of nodes to test.'));
-	setChoices(o, nodes);
+	setChoices(o, nodeList);
 	o.validate = function(sid) {
 		if (!sid)
 			return true;
@@ -1770,14 +1796,16 @@ return baseclass.extend({
 					uci.load(CONFIG),
 					uci.load('luci'),
 					limcore.getBuiltinFeatures(),
-					network.getHostHints()
+					network.getHostHints(),
+					limcore.loadNodeDelays()
 				]);
 			},
 
 			render(data) {
 				const features = data[2] || {};
 				const hosts = data[3];
-				const live = liveControls(nodeChoices());
+				nodeDelays = data[4] || {};
+				const live = liveControls(nodeChoices('plain'));
 				const { map, section } = buildMap(name, features, hosts, live);
 
 				/* Only the Routing page shows the pool controls. */

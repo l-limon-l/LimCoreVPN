@@ -5,7 +5,15 @@
 
 'use strict';
 'require baseclass';
+'require rpc';
+'require uci';
 'require limcore.helpers as helpers';
+
+const callNodesProbeStatus = rpc.declare({
+	object: 'luci.limcore',
+	method: 'nodes_probe_status',
+	expect: { '': {} }
+});
 
 const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cp cr cu cv cw cx cy cz de dg dj dk dm do dz ec ee eg eh er es et eu fi fj fk fm fo fr ga gb gb-eng gb-sct gb-wls gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu ic id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pc pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um un us uy uz va vc ve vg vi vn vu wf ws xk xx ye yt za zm zw'.split(' '));
 
@@ -146,5 +154,89 @@ return baseclass.extend({
 
 			return E([ E('style', {}, offPage.length ? css : ''), node ]);
 		});
+	},
+
+	/* The node groups in the overview's order: own nodes by folder, then each subscription
+	 * under its profile-title (or the URL's fragment or host), sorted as the overview's
+	 * tabs were dragged. [{ key, title, nodes: [sid…] }], empty groups left out. Servers
+	 * inside a provider's auto-select group (member_of) are left out unless `members`. */
+	nodeGroups(members) {
+		const byHash = (option) => {
+			const out = {};
+			for (const e of L.toArray(uci.get('limcore', 'subscription', option))) {
+				const m = String(e).match(/^([0-9a-f]{32}) (.+)$/);
+				if (m) out[m[1]] = m[2];
+			}
+			return out;
+		};
+		const titles = byHash('subscription_title');
+		const subs = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map((url) => {
+			const hash = helpers.calcStringMD5(url.replace(/#.*$/, ''));
+			let fallback = url;
+			try {
+				const u = new URL(url);
+				fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
+			} catch (e) {}
+			return { key: hash, title: titles[hash] || fallback, nodes: [] };
+		});
+		const byKey = {};
+		for (const g of subs) byKey[g.key] = g;
+		const folders = {};
+		for (const n of uci.sections('limcore', 'node')) {
+			if (n.member_of && !members) continue;
+			const g = byKey[n.grouphash];
+			if (g) { g.nodes.push(n['.name']); continue; }
+			const f = String(n.folder || '').trim();
+			(folders[f] = folders[f] || []).push(n['.name']);
+		}
+		const own = Object.keys(folders).sort((a, b) => a.localeCompare(b))
+			.map((f) => ({ key: 'folder:' + f, title: f || _('Own nodes'), nodes: folders[f] }));
+		/* The overview puts the unnamed folder first. */
+		own.sort((a, b) => (a.key === 'folder:' ? -1 : b.key === 'folder:' ? 1 : 0));
+		const groups = own.concat(subs).filter((g) => g.nodes.length);
+		const saved = L.toArray(uci.get('limcore', 'config', 'group_order'));
+		if (saved.length) {
+			const at = new Map(groups.map((g, i) => [ g, i ]));
+			const rank = (g) => { const i = saved.indexOf(g.key); return (i < 0) ? saved.length + at.get(g) : i; };
+			groups.sort((a, b) => rank(a) - rank(b));
+		}
+		return groups;
+	},
+
+	/* The delays the last node checks measured, { sid: ms | null (no answer) }. They are
+	 * kept on the router until it restarts, so every page can show them. */
+	loadNodeDelays() {
+		return L.resolveDefault(callNodesProbeStatus(), {}).then((st) => st?.last || {});
+	},
+
+	/* " · 85 ms", " · no answer" or "" for a node never checked, after a name in a list. */
+	delaySuffix(delays, sid) {
+		if (!delays || !(sid in delays)) return '';
+		const d = delays[sid];
+		return (d == null || this.delayBand(d) === 'dead') ? ' · ' + _('no answer') : ' · ' + _('%d ms').format(d);
+	},
+
+	/* Puts the node options of a rendered <select> widget into <optgroup>s, one per group of
+	 * nodeGroups(), in that order. Choices that are not nodes (Direct, URLTest…) stay on top.
+	 * Takes the widget node (or a promise of it) and hands it back. */
+	groupNodeSelect(widget, members) {
+		const apply = (node) => {
+			const groups = this.nodeGroups(members);
+			for (const select of (node?.querySelectorAll?.('select') || [])) {
+				if (select.multiple) continue;
+				const opts = new Map([...select.options].map((o) => [ o.value, o ]));
+				const value = select.value;
+				for (const g of groups) {
+					const inside = g.nodes.map((sid) => opts.get(sid)).filter(Boolean);
+					if (!inside.length) continue;
+					const og = E('optgroup', { 'label': g.title });
+					for (const o of inside) og.appendChild(o);
+					select.appendChild(og);
+				}
+				select.value = value;
+			}
+			return node;
+		};
+		return (widget && typeof widget.then === 'function') ? widget.then(apply) : apply(widget);
 	}
 });

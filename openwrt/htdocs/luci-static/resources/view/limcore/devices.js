@@ -68,38 +68,6 @@ function nodeName(sid) {
 	return uci.get('limcore', sid, 'label') || uci.get('limcore', sid, 'address') || sid;
 }
 
-/* Nodes grouped the way the overview groups them: own nodes by folder first, then each
- * subscription under its profile-title (or the URL's fragment or host). */
-function nodeGroups() {
-	var titles = {};
-	L.toArray(uci.get('limcore', 'subscription', 'subscription_title')).forEach(function(e) {
-		var m = String(e).match(/^([0-9a-f]{32}) (.+)$/);
-		if (m) titles[m[1]] = m[2];
-	});
-	var subs = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map(function(url) {
-		var hash = limcore.calcStringMD5(url.replace(/#.*$/, '')), fallback = url;
-		try {
-			var u = new URL(url);
-			fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
-		} catch (e) {}
-		return { hash: hash, title: titles[hash] || fallback, nodes: [] };
-	});
-	var byHash = {}, folders = {}, groups = [];
-	subs.forEach(function(g) { byHash[g.hash] = g; });
-	uci.sections('limcore', 'node').forEach(function(n) {
-		/* A provider's server with a balancer is one group node; its members carry member_of
-		 * and stay out of the list, as on the overview. A device pinned to a member keeps it. */
-		if (n.member_of) return;
-		var g = byHash[n.grouphash];
-		if (g) return g.nodes.push(n['.name']);
-		var f = String(n.folder || '').trim();
-		(folders[f] = folders[f] || []).push(n['.name']);
-	});
-	Object.keys(folders).sort(function(a, b) { return a.localeCompare(b); }).forEach(function(f) {
-		groups.push({ title: f || _('Own nodes'), nodes: folders[f] });
-	});
-	return groups.concat(subs.filter(function(g) { return g.nodes.length; }));
-}
 
 var callResumeAll = rpc.declare({
 	object: 'luci.limcore',
@@ -246,9 +214,10 @@ return view.extend({
 		/* Held while the dialog is up: the poll must not redraw the table under it. */
 		this.busy = true;
 		var close = function() { self.busy = false; ui.hideModal(); };
-		return uci.load('limcore').then(function() {
+		return Promise.all([ uci.load('limcore'), limcore.loadNodeDelays() ]).then(function(data) {
+			var delays = data[1] || {};
 			var mode = dev.vpn_mode || '', node = dev.vpn_node || '';
-			var groups = nodeGroups();
+			var groups = limcore.nodeGroups();
 			var radios = [], picker, search, list, chosen, save;
 
 			var refreshChosen = function() {
@@ -275,6 +244,10 @@ return view.extend({
 						}, [ limcore.renderNodeLabel(nodeName(sid)),
 							(uci.get('limcore', sid, 'type') === 'urltest')
 								? E('small', {}, ' · ' + _('auto-select'))
+								: '',
+							(sid in delays)
+								? E('small', { 'style': 'color:' + limcore.delayColor(delays[sid] == null ? 65535 : delays[sid]) },
+									limcore.delaySuffix(delays, sid))
 								: '' ]));
 					});
 				});
