@@ -1,531 +1,420 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Copyright (C) 2023-2025 ImmortalWrt.org
+ * Copyright (C) 2026 l_limon_l
  */
 
 'use strict';
 'require dom';
-'require limcore';
 'require poll';
 'require rpc';
 'require uci';
-'require ui';
 'require view';
+'require limcore';
 
-const css = '\
-.diag-section { margin: 0 0 18px !important; padding: 18px 20px !important; border-radius: 22px !important; background: var(--lc-tile) !important; border: 1px solid var(--lc-edge) !important; }\
-.diag-section > h3 { margin: 0 0 12px !important; padding: 0 !important; font-size: 15px !important; font-weight: 600; border: 0 !important; background: none !important; }\
-.diag-row { display:flex; flex-wrap:wrap; align-items:center; margin:.45em 0; gap:.4em .8em; }\
-.diag-label { min-width:11em; color:var(--lc-muted); font-size:12.5px; flex-shrink:0; }\
-.diag-ok   { color: var(--lc-ok); font-weight: 600; }\
-.diag-fail { color: var(--lc-err); font-weight: 600; }\
-.diag-warn { color: var(--lc-warn); font-weight: 600; }\
-.diag-gray { color: var(--lc-muted); }\
-.diag-pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; background: var(--lc-well); color: inherit; border: 1px solid var(--lc-edge); padding: .7em 1em; white-space: pre-wrap; word-break: break-all; border-radius: 14px; margin: .4em 0 0; max-height: 16em; overflow-y: auto; }\
-.diag-input { padding:.35em .6em; border:1px solid var(--lc-field); border-radius:10px; font-size:13px; width:14em; background:var(--lc-well); color:inherit; }\
-.diag-btn { margin-right:.4em; }\
-.diag-port-line { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; margin: .1em 0; }\
-#diag-report-area { width: 100%; height: 22em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .85em; line-height: 1.4; white-space: pre; overflow: auto; background: var(--lc-well); color: inherit; border: 1px solid var(--lc-edge); border-radius: 16px; padding: .8em 1em; box-sizing: border-box; }\
-';
+const CONFIG = 'limcore';
+const STYLE_ID = 'lc-diag-style';
 
-/* ── RPC declarations ─────────────────────────────────────────────────── */
+const STYLE = [
+	'.diag-section{border-radius:22px;background:var(--lc-tile);border:1px solid var(--lc-edge);padding:18px 20px;margin-bottom:18px}',
+	'.diag-section h3{font-size:15px;font-weight:600;margin:0 0 10px}',
+	'.diag-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:4px 0}',
+	'.diag-label{min-width:11em;color:var(--lc-muted);font-size:12.5px}',
+	'.diag-ok{color:var(--lc-ok);font-weight:bold}',
+	'.diag-warn{color:var(--lc-warn);font-weight:bold}',
+	'.diag-fail{color:var(--lc-err);font-weight:bold}',
+	'.diag-gray{color:var(--lc-muted)}',
+	'.diag-pre{font-family:monospace;font-size:12px;background:var(--lc-well);border-radius:14px;padding:8px 10px;' +
+		'margin:4px 0;max-height:16em;overflow:auto;white-space:pre-wrap;word-break:break-word}',
+	'.diag-port{font-family:monospace;font-size:12px;line-height:1.5}',
+	'.diag-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}',
+	'#diag-report-area{width:100%;height:22em;box-sizing:border-box;font-family:monospace;font-size:12px;' +
+		'white-space:pre;overflow-wrap:normal;overflow:auto;border-radius:16px;padding:10px;background:var(--lc-field)}'
+].join('\n');
 
-const callCoreCheck = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_core_check',
-	expect: { '': {} }
-});
+const SITES = [
+	[ 'baidu', 'Baidu' ], [ 'google', 'Google' ], [ 'youtube', 'YouTube' ], [ 'yandex', 'Yandex' ], [ 'speedtest', 'Speedtest' ]
+];
 
-const callConfigCheck = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_config_check',
-	expect: { '': {} }
-});
+const NOT_A_NODE = [ 'urltest', 'same', 'nil', '' ];
 
-const callDnsRu = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_dns_ru',
-	expect: { '': {} }
-});
+/* A failed call (no reply at all) is null. */
+function declare(method, params) {
+	const call = rpc.declare({ object: 'luci.limcore', method, params: params || [] });
 
-const callNftables = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_nftables',
-	expect: { '': {} }
-});
+	return (...args) => Promise.resolve().then(() => call(...args))
+		.then((reply) => (reply != null && typeof reply === 'object') ? reply : null, () => null);
+}
 
+const callCoreCheck = declare('diag_core_check');
+const callConfigCheck = declare('diag_config_check');
+const callDnsCheck = declare('diag_dns_ru');
+const callNftCheck = declare('diag_nftables');
+const callReport = declare('diag_report');
+const callServiceRestart = declare('diag_service_restart');
+const callConnectionCheck = declare('connection_check', ['site']);
+const callActiveNode = declare('clash_active_node', ['tag']);
 
-const callReport = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_report',
-	expect: { '': {} }
-});
+/* ---- Common pieces ---- */
 
-const callServiceRestart = rpc.declare({
-	object: 'luci.limcore',
-	method: 'diag_service_restart',
-	expect: { '': {} }
-});
+function badge(ok, text) {
+	if (ok)
+		return E('span', { 'class': 'diag-ok' }, [ '✓ ' + (text || _('OK')) ]);
+	if (ok == null)
+		return E('span', { 'class': 'diag-warn' }, [ '? ' + (text || '?') ]);
+	return E('span', { 'class': 'diag-fail' }, [ '✗ ' + (text || _('FAIL')) ]);
+}
 
-const callConnCheck = rpc.declare({
-	object: 'luci.limcore',
-	method: 'connection_check',
-	params: ['site'],
-	expect: { '': {} }
-});
+const diagRow = (label, value) =>
+	E('div', { 'class': 'diag-row' }, [ E('span', { 'class': 'diag-label' }, [ label ]), value ]);
 
-const callActiveNode = rpc.declare({
-	object: 'luci.limcore',
-	method: 'clash_active_node',
-	params: ['tag'],
-	expect: { '': {} }
-});
+const pre = (text, style) => E('pre', { 'class': 'diag-pre', 'style': style || null }, [ text ? String(text) : '(empty)' ]);
 
-/* Resolve a sing-box outbound tag (cfg-<section>-out) to its UCI label. */
-function resolveTag(tag) {
-	const m = tag && tag.match(/^cfg-(.+)-out$/);
-	if (m) {
-		const label = uci.get('limcore', m[1], 'label');
-		if (label) return label;
+const waiting = (text) => E('em', { 'class': 'diag-gray' }, [ text || _('Testing…') ]);
+
+const code = (text) => E('code', {}, [ String(text) ]);
+
+const failure = (text) => E('span', { 'class': 'diag-fail' }, [ String(text) ]);
+
+/* No reply at all: "RPC error" (D2); a reply with `error`: that error. Else null. */
+function problem(reply) {
+	if (reply == null)
+		return failure(_('RPC error'));
+	if (reply.error)
+		return failure(reply.error);
+	return null;
+}
+
+function isNode(name) {
+	return name != null && !NOT_A_NODE.includes(name);
+}
+
+function tagName(tag) {
+	const own = /^cfg-(.+)-out$/.exec(tag || '');
+
+	if (own)
+		return uci.get(CONFIG, own[1], 'label') || tag;
+
+	if (tag === 'main-out' || tag === 'main-udp-out') {
+		const node = uci.get(CONFIG, 'config', (tag === 'main-out') ? 'main_node' : 'main_udp_node');
+
+		if (isNode(node))
+			return uci.get(CONFIG, node, 'label') || tag;
 	}
-	/* Fixed aggregate tags → name the configured node behind them. */
-	const specials = { 'main-out': 'main_node', 'main-udp-out': 'main_udp_node' };
-	if (specials[tag]) {
-		const v = uci.get('limcore', 'config', specials[tag]);
-		if (v && !['urltest', 'same', 'nil', ''].includes(v)) {
-			const label = uci.get('limcore', v, 'label');
-			if (label) return label;
-		}
-	}
+
 	return tag;
 }
 
-/* ── DOM helpers ──────────────────────────────────────────────────────── */
+const DELAY_CLASS = { good: 'diag-ok', fair: 'diag-warn', bad: 'diag-fail', dead: 'diag-fail', none: 'diag-gray' };
 
-function statusBadge(ok, text) {
-	/* ucode serialises booleans as integers 0/1 — use loose checks so both
-	   JS booleans and integers work. null/undefined → "uncertain" (orange ?). */
-	const isOk   = !!ok;
-	const isWarn = ok == null;    /* catches null AND undefined */
-	const icon   = isOk ? '✓ ' : isWarn ? '? ' : '✗ ';
-	const cls    = isOk ? 'diag-ok' : isWarn ? 'diag-warn' : 'diag-fail';
-	const label  = text || (isOk ? _('OK') : isWarn ? '?' : _('FAIL'));
-	return E('strong', { 'class': cls }, icon + label);
+function activeNode(reply) {
+	if (!reply || reply.error || !reply.node)
+		return E('span', { 'class': 'diag-gray' }, [ _('No active node') ]);
+
+	const band = limcore.delayBand(reply.delay);
+	let text = tagName(reply.node) + (reply.type ? ' (%s)'.format(reply.type) : '');
+
+	if (band === 'dead')
+		text += ' — ' + _('timeout');
+	else if (band !== 'none')
+		text += ' — %s ms'.format(reply.delay);
+
+	return E('strong', { 'class': DELAY_CLASS[band], 'style': 'color:' + limcore.delayColor(reply.delay) }, [ text ]);
 }
 
-function row(label, value) {
-	return E('div', { 'class': 'diag-row' }, [
-		E('span', { 'class': 'diag-label' }, label),
-		E('span', {}, value)
+function section(title, tools, body) {
+	return E('div', { 'class': 'diag-section' }, [
+		E('h3', {}, [ title ]),
+		tools ? E('div', { 'class': 'diag-tools' }, tools) : '',
+		body
 	]);
 }
 
-function pre(text) {
-	return E('div', { 'class': 'diag-pre' }, text || _('(empty)'));
-}
+const actionButton = (label, handler, style) =>
+	E('button', { 'class': 'cbi-button cbi-button-' + (style || 'action'), 'click': handler }, [ label ]);
 
-function sectionCard(title, id, rows) {
-	return E('div', { 'class': 'cbi-section diag-section' }, [
-		E('h3', {}, title),
-		E('div', { 'id': id }, rows)
-	]);
-}
+/* ---- Checks: each fills its own box and resolves when done ---- */
 
-function spinner(el, label) {
-	dom.content(el, E('em', { 'class': 'diag-gray' }, label || _('Testing…')));
-}
+function checkCore(box) {
+	dom.content(box, waiting(_('Checking core…')));
 
-/* ── Section builders ─────────────────────────────────────────────────── */
+	return callCoreCheck().then((reply) => {
+		const bad = problem(reply);
 
-function buildConnectivitySection(view, coreType) {
-	const items = [];   /* manual checks; the section's run() fires them together */
+		if (bad)
+			return dom.content(box, bad);
 
-	function siteRow(label, site) {
-		const resultEl = E('strong', { 'class': 'diag-gray' }, _('unchecked'));
-		function run() {
-			dom.content(resultEl, E('em', { 'class': 'diag-gray' }, _('Testing…')));
-			return L.resolveDefault(callConnCheck(site), {}).then(function(ret) {
-				dom.content(resultEl, statusBadge(!!ret.result, ret.result ? _('passed') : _('failed')));
-			});
-		}
-		items.push(run);
-		const btn = E('button', { 'class': 'btn cbi-button cbi-button-action diag-btn',
-			'click': ui.createHandlerFn(view, run) }, [ _('Check') ]);
-		return E('div', { 'class': 'diag-row' }, [ E('span', { 'class': 'diag-label' }, label), btn, resultEl ]);
-	}
+		let ports = reply.listen_ports;
 
-	/* Active node — live status (which node sing-box has selected), auto-updating;
-	 * sing-box can't report exit IP, so this stands in for the IP rows. */
-	/* Live active-node row. `tag` selects which outbound group to resolve:
-	   undefined → the main (TCP) node via GLOBAL; 'main-udp-out' → the dedicated UDP node. */
-	function activeNodeRow(labelText, tag) {
-		const resultEl = E('span', { 'class': 'diag-gray' }, '—');
-		poll.add(L.bind(function() {
-			return L.resolveDefault(callActiveNode(tag), {}).then(function(ret) {
-				if (ret && !ret.error && ret.node) {
-					const type  = ret.type ? ' (' + ret.type + ')' : '';
-					/* Banded by the shared helper, like every other delay in the app:
-					   65535 ms is URLTest's timeout sentinel (confirmed dead), a delay
-					   over the bands is slow enough to move off, and no delay at all is
-					   unmeasured (gray, no number). */
-					const band = limcore.delayBand(ret.delay);
-					const clsFor = { good: 'diag-ok', fair: 'diag-warn', bad: 'diag-fail',
-					                 dead: 'diag-fail', none: 'diag-gray' };
-					const cls = clsFor[band];
-					let dStr = '';
-					if (band === 'dead') dStr = ' — ' + _('timeout');
-					else if (band !== 'none') dStr = ' — ' + ret.delay + ' ms';
-					dom.content(resultEl, E('strong', {
-							'class': cls,
-							/* The colour from the helper as well: diag-warn is this page's orange
-							   for warnings, and a delay has to wear the yellow it wears in the
-							   node grid. */
-							'style': 'color:' + limcore.delayColor(ret.delay)
-						}, resolveTag(ret.node) + type + dStr));
-				} else {
-					dom.content(resultEl, E('span', { 'class': 'diag-gray' }, _('No active node')));
-				}
-			});
-		}));
-		return E('div', { 'class': 'diag-row' }, [ E('span', { 'class': 'diag-label' }, labelText), resultEl ]);
-	}
+		if (typeof ports === 'string')
+			ports = ports.split('\n');
+		ports = (Array.isArray(ports) ? ports : []).filter((line) => String(line).trim() !== '');
 
-	const rows = [
-		siteRow(_('Baidu'),     'baidu'),
-		siteRow(_('Google'),    'google'),
-		siteRow(_('YouTube'),   'youtube'),
-		siteRow(_('Yandex'),    'yandex'),
-		siteRow(_('Speedtest'), 'speedtest')
-	];
-
-	/* sing-box can't report an exit IP, so show the live Active Node instead. */
-	if (coreType === 'singbox')
-		rows.push(activeNodeRow(_('Active Node')));
-
-	/* Dedicated UDP node — only the modes that expose "Main UDP node" in the UI set it
-	   (Global + the bypass_cn/bypass_ir reverse modes; proxy_banned_ru/custom don't, and
-	   'redirect' proxy mode has no UDP path). Show which node currently carries UDP. */
-	const udpNode   = uci.get('limcore', 'config', 'main_udp_node');
-	const proxyMode = uci.get('limcore', 'config', 'proxy_mode');
-	if (udpNode && !['nil', 'same', ''].includes(udpNode) && proxyMode !== 'redirect')
-		rows.push(activeNodeRow(_('Active UDP Node'), 'main-udp-out'));
-
-	return {
-		el: sectionCard(_('Connectivity'), 'diag-connectivity', rows),
-		run: function() { return Promise.all(items.map(function(fn) { return fn(); })); }
-	};
-}
-
-function buildCoreSection(view) {
-	const resultsEl   = E('div', {});
-	const restartMsgEl = E('span', { 'class': 'diag-gray', 'style': 'font-size:.9em' });
-
-	function run() {
-		spinner(resultsEl, _('Checking core…'));
-		return L.resolveDefault(callCoreCheck(), {}).then(function(ret) {
-			if (!ret || ret.error) {
-				dom.content(resultsEl, E('span', { 'class': 'diag-fail' }, ret ? ret.error : _('RPC error')));
-				return;
-			}
-
-			const portLines = (ret.listen_ports && ret.listen_ports.length)
-				? ret.listen_ports.map(function(l) { return E('div', { 'class': 'diag-port-line' }, l); })
-				: [ E('em', { 'class': 'diag-gray' }, _('none detected')) ];
-
-			dom.content(resultsEl, [
-				row(_('sing-box'),        statusBadge(ret.singbox_installed,  ret.singbox_installed  ? _('installed') : _('not found'))),
-				ret.binary ? row(_('Active binary'), E('code', {}, ret.binary)) : null,
-				ret.version ? row(_('Version'), E('span', { 'class': 'diag-pre', 'style': 'max-height:5em' }, ret.version)) : null,
-				row(_('Running'),         statusBadge(ret.running, ret.running ? _('yes') + (ret.pid ? ' (PID ' + ret.pid + ')' : '') : _('no'))),
-				row(_('Listening ports'), E('div', {}, portLines))
-			].filter(Boolean));
-		});
-	}
-
-	function restart() {
-		dom.content(restartMsgEl, E('em', { 'class': 'diag-gray' }, _('Restarting… (may take ~5 s)')));
-		return L.resolveDefault(callServiceRestart(), {}).then(function(ret) {
-			if (ret && ret.result) {
-				dom.content(restartMsgEl, statusBadge(true, _('Service restarted')));
-				/* Refresh core status after restart */
-				return run();
-			} else {
-				dom.content(restartMsgEl, statusBadge(false,
-					_('Restart failed') + (ret && ret.exit_code != null ? ' (exit ' + ret.exit_code + ')' : '')));
-			}
-		});
-	}
-
-	return {
-		el: sectionCard(_('Core & System'), 'diag-core', [
-			E('div', { 'class': 'diag-row' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action diag-btn',
-					'click': ui.createHandlerFn(view, run)
-				}, _('Check')),
-				E('button', {
-					'class': 'btn cbi-button cbi-button-negative diag-btn',
-					'click': ui.createHandlerFn(view, restart)
-				}, _('Restart Service')),
-				restartMsgEl
-			]),
-			resultsEl
-		]),
-		run: run
-	};
-}
-
-function buildConfigSection(view) {
-	const resultsEl = E('div', {});
-
-	function run() {
-		spinner(resultsEl, _('Checking config…'));
-		return L.resolveDefault(callConfigCheck(), {}).then(function(ret) {
-			if (!ret || ret.error) {
-				dom.content(resultsEl, E('span', { 'class': 'diag-fail' }, ret ? ret.error : _('RPC error')));
-				return;
-			}
-
-			dom.content(resultsEl, [
-				row(_('Valid'),       statusBadge(ret.valid)),
-				ret.size_bytes != null ? row(_('Size'), (ret.size_bytes / 1024).toFixed(1) + ' KB') : null,
-				ret.stats ? row(_('Inbounds'),    String(ret.stats.inbounds)) : null,
-				ret.stats ? row(_('Outbounds'),   String(ret.stats.outbounds)) : null,
-				ret.stats ? row(_('Rules'),       String(ret.stats.rules)) : null,
-				ret.stats ? row(_('DNS servers'), String(ret.stats.dns_servers)) : null,
-				ret.check_output ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, _('Check output')),
-					pre(ret.check_output)
-				]) : null
-			].filter(Boolean));
-		});
-	}
-
-	return {
-		el: sectionCard(_('Configuration'), 'diag-config', [
-			E('div', { 'class': 'diag-row' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action diag-btn',
-					'click': ui.createHandlerFn(view, run)
-				}, _('Check'))
-			]),
-			resultsEl
-		]),
-		run: run
-	};
-}
-
-function buildDnsSection(view) {
-	const resultsEl = E('div', {});
-
-	const cardEl = sectionCard(_('DNS Tests'), 'diag-dns', [
-		E('div', { 'class': 'diag-row' }, [
-			E('button', {
-				'class': 'btn cbi-button cbi-button-action diag-btn',
-				'click': ui.createHandlerFn(view, run)
-			}, _('Test'))
-		]),
-		resultsEl
-	]);
-	cardEl.style.display = 'none';
-
-	function run() {
-		spinner(resultsEl, _('Testing DNS…'));
-		return L.resolveDefault(callDnsRu(), {}).then(function(ret) {
-			if (ret.skip) {
-				cardEl.style.display = 'none';
-				return;
-			}
-			cardEl.style.display = '';
-			if (ret.error) {
-				dom.content(resultsEl, E('span', { 'class': 'diag-fail' }, ret.error));
-				return;
-			}
-
-			const regionDomain = ret.region_domain || '?';
-			dom.content(resultsEl, [
-				E('div', { 'style': 'font-weight:bold; margin:.4em 0 .2em' },
-					(ret.region_label ? ret.region_label + ' ' : '') + _('DNS (direct)')),
-				row(_('Server'), E('code', {}, ret.region_server || '?')),
-				row(regionDomain, statusBadge(ret.region_ok,
-					ret.region_ok ? _('Resolved') : _('No answer — check server address'))),
-				ret.region_output ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, 'nslookup ' + regionDomain),
-					pre(ret.region_output)
-				]) : null,
-
-				E('div', { 'style': 'font-weight:bold; margin:.8em 0 .2em' }, _('Secure DNS')),
-				ret.secure_server ? row(_('Server'), E('code', {}, ret.secure_server)) : null,
-				row(_('Bootstrap'), E('code', {}, ret.bootstrap || '?')),
-				row('andrevi.ch', statusBadge(ret.secure_ok,
-					ret.secure_ok ? _('Resolved via proxy') : _('No answer — check proxy and proxy list'))),
-				ret.secure_output ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, 'nslookup andrevi.ch'),
-					pre(ret.secure_output)
-				]) : null
-			].filter(Boolean));
-		});
-	}
-
-	return { el: cardEl, run: run };
-}
-
-function buildNftSection(view) {
-	const resultsEl = E('div', {});
-
-	function run() {
-		spinner(resultsEl, _('Reading nftables…'));
-		return L.resolveDefault(callNftables(), {}).then(function(ret) {
-			if (ret.error) {
-				dom.content(resultsEl, E('span', { 'class': 'diag-fail' }, ret.error));
-				return;
-			}
-
-			dom.content(resultsEl, [
-				row(_('LimCore chains'), statusBadge(ret.nft_present,
-				    ret.nft_present ? _('found') : _('not found — firewall rules may be missing'))),
-				ret.nft_rules ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, _('Matched lines in fw4')),
-					pre(ret.nft_rules)
-				]) : null,
-				ret.udp_tproxy ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, _('UDP TPROXY counters (UDP into LimCore)')),
-					pre(ret.udp_tproxy)
-				]) : null,
-				ret.uci_firewall ? E('div', {}, [
-					E('div', { 'class': 'diag-label' }, _('UCI firewall settings')),
-					pre(ret.uci_firewall)
-				]) : null
-			].filter(Boolean));
-		});
-	}
-
-	return {
-		el: sectionCard(_('Network Intercept'), 'diag-nft', [
-			E('div', { 'class': 'diag-row' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action diag-btn',
-					'click': ui.createHandlerFn(view, run)
-				}, _('Check'))
-			]),
-			resultsEl
-		]),
-		run: run
-	};
-}
-
-
-function buildReportSection(view) {
-	const textArea = E('textarea', {
-		'id': 'diag-report-area',
-		'readonly': true,
-		'placeholder': _('Click Generate to collect diagnostics…')
+		dom.content(box, [
+			diagRow('sing-box', badge(reply.singbox_installed, reply.singbox_installed ? _('installed') : _('not found'))),
+			reply.binary ? diagRow(_('Active binary'), code(reply.binary)) : '',
+			reply.version ? diagRow(_('Version'), pre(reply.version, 'max-height:5em')) : '',
+			diagRow(_('Running'), badge(reply.running,
+				reply.running ? _('yes') + (reply.pid ? ' (PID %s)'.format(reply.pid) : '') : _('no'))),
+			diagRow(_('Listening ports'), ports.length
+				? E('div', {}, ports.map((line) => E('div', { 'class': 'diag-port' }, [ String(line) ])))
+				: E('span', { 'class': 'diag-gray' }, [ _('none detected') ]))
+		]);
 	});
-
-	function run() {
-		textArea.value = _('Collecting diagnostics — this may take a few seconds…');
-		return L.resolveDefault(callReport(), {}).then(function(ret) {
-			textArea.value = ret.report || _('(empty)');
-		});
-	}
-
-	function copy() {
-		textArea.select();
-		document.execCommand('copy');
-	}
-
-	function download() {
-		const text = textArea.value;
-		if (!text || text === _('Click Generate to collect diagnostics…')) return;
-		const now = new Date();
-		const pad = (n) => String(n).padStart(2, '0');
-		const stamp = now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) +
-		              '_' + pad(now.getHours()) + '-' + pad(now.getMinutes()) + '-' + pad(now.getSeconds());
-		const blob = new Blob([text], { type: 'text/plain' });
-		const url  = URL.createObjectURL(blob);
-		const a    = E('a', { href: url, download: 'limcore-diagnostics-' + stamp + '.txt' });
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
-	}
-
-	return {
-		el: sectionCard(_('Diagnostics Report'), 'diag-report', [
-			E('div', { 'class': 'diag-row' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action diag-btn',
-					'click': ui.createHandlerFn(view, run)
-				}, _('Generate')),
-				E('button', {
-					'class': 'btn cbi-button diag-btn',
-					'click': ui.createHandlerFn(view, copy)
-				}, _('Copy')),
-				E('button', {
-					'class': 'btn cbi-button diag-btn',
-					'click': ui.createHandlerFn(view, download)
-				}, _('Download')),
-				E('em', { 'class': 'diag-gray', 'style': 'font-size:.85em' },
-					_('Sensitive values (passwords, keys, UUIDs) are redacted.'))
-			]),
-			textArea
-		])
-	};
 }
 
-/* ── View ─────────────────────────────────────────────────────────────── */
+function checkConfig(box) {
+	dom.content(box, waiting(_('Checking config…')));
+
+	return callConfigCheck().then((reply) => {
+		const bad = problem(reply);
+
+		if (bad)
+			return dom.content(box, bad);
+
+		const stats = (reply.stats && typeof reply.stats === 'object') ? reply.stats : {};
+		const stat = (label, key) => (stats[key] != null) ? diagRow(label, E('span', {}, [ String(stats[key]) ])) : '';
+
+		dom.content(box, [
+			diagRow(_('Valid'), badge(reply.valid)),
+			(reply.size_bytes != null)
+				? diagRow(_('Size'), E('span', {}, [ '%s KB'.format((Number(reply.size_bytes) / 1024).toFixed(1)) ]))
+				: '',
+			stat(_('Inbounds'), 'inbounds'),
+			stat(_('Outbounds'), 'outbounds'),
+			stat(_('Rules'), 'rules'),
+			stat(_('DNS servers'), 'dns_servers'),
+			reply.check_output ? E('div', {}, [ diagRow(_('Check output'), ''), pre(reply.check_output) ]) : ''
+		]);
+	});
+}
+
+function checkDns(card, box) {
+	dom.content(box, waiting(_('Testing DNS…')));
+
+	return callDnsCheck().then((reply) => {
+		if (reply && reply.skip) {
+			card.style.display = 'none';
+			return;
+		}
+
+		card.style.display = '';
+
+		const bad = problem(reply);
+
+		if (bad)
+			return dom.content(box, bad);
+
+		dom.content(box, [
+			E('div', {}, [ E('strong', {}, [ (reply.region_label || '') + ' ' + _('DNS (direct)') ]) ]),
+			diagRow(_('Server'), code(reply.region_server || '?')),
+			diagRow(reply.region_domain || '?', badge(reply.region_ok,
+				reply.region_ok ? _('Resolved') : _('No answer — check server address'))),
+			reply.region_output ? E('div', {}, [ diagRow('nslookup ' + reply.region_domain, ''), pre(reply.region_output) ]) : '',
+			E('div', { 'style': 'margin-top:8px' }, [ E('strong', {}, [ _('Secure DNS') ]) ]),
+			reply.secure_server ? diagRow(_('Server'), code(reply.secure_server)) : '',
+			diagRow(_('Bootstrap'), code(reply.bootstrap || '?')),
+			diagRow('andrevi.ch', badge(reply.secure_ok,
+				reply.secure_ok ? _('Resolved via proxy') : _('No answer — check proxy and proxy list'))),
+			reply.secure_output ? E('div', {}, [ diagRow('nslookup andrevi.ch', ''), pre(reply.secure_output) ]) : ''
+		]);
+	});
+}
+
+function checkNftables(box) {
+	dom.content(box, waiting(_('Reading nftables…')));
+
+	return callNftCheck().then((reply) => {
+		const bad = problem(reply);
+
+		if (bad)
+			return dom.content(box, bad);
+
+		const block = (label, text) => text ? E('div', {}, [ diagRow(label, ''), pre(text) ]) : '';
+
+		dom.content(box, [
+			diagRow(_('LimCore chains'), badge(reply.nft_present,
+				reply.nft_present ? _('found') : _('not found — firewall rules may be missing'))),
+			block(_('Matched lines in fw4'), reply.nft_rules),
+			block(_('UDP TPROXY counters (UDP into LimCore)'), reply.udp_tproxy),
+			block(_('UCI firewall settings'), reply.uci_firewall)
+		]);
+	});
+}
+
+function checkSite(site, box) {
+	dom.content(box, waiting(_('Testing…')));
+
+	return callConnectionCheck(site).then((reply) => {
+		const bad = problem(reply);
+
+		dom.content(box, bad || badge(reply.result, reply.result ? _('passed') : _('failed')));
+	});
+}
+
+/* ---- Report ---- */
+
+const pad = (n) => String(n).padStart(2, '0');
+
+function reportFileName(now) {
+	return 'limcore-diagnostics-%s-%s-%s_%s-%s-%s.txt'.format(now.getFullYear(), pad(now.getMonth() + 1),
+		pad(now.getDate()), pad(now.getHours()), pad(now.getMinutes()), pad(now.getSeconds()));
+}
 
 return view.extend({
-	load: function() {
+	load() {
 		return Promise.all([
-			L.resolveDefault(limcore.getBuiltinFeatures(), {}),
-			uci.load('limcore')
+			L.resolveDefault(Promise.resolve().then(() => limcore.getBuiltinFeatures()), {}),
+			uci.load(CONFIG)
 		]);
 	},
 
-	render: function(data) {
+	render(data) {
 		const features = (data && data[0]) || {};
-		document.head.appendChild(E('style', {}, [ css ]));
 
-		const core   = buildCoreSection(this);
-		const config = buildConfigSection(this);
-		const dns    = buildDnsSection(this);
-		const nft    = buildNftSection(this);
-		const conn   = buildConnectivitySection(this, features.core_type || null);
-		const report = buildReportSection(this);
+		if (!document.getElementById(STYLE_ID))
+			document.head.appendChild(E('style', { 'id': STYLE_ID }, [ STYLE ]));
 
-		dns.run();
+		/* Core & System */
+		const coreBox = E('div');
+		const restartMessage = E('span');
+		const runCore = () => checkCore(coreBox);
+		const restart = () => {
+			dom.content(restartMessage, waiting(_('Restarting… (may take ~5 s)')));
 
-		const runAll = ui.createHandlerFn(this, function() {
-			return Promise.all([
-				core.run(),
-				config.run(),
-				nft.run(),
-				conn.run()
-			]);
+			return callServiceRestart().then((reply) => {
+				if (reply == null)
+					return dom.content(restartMessage, failure(_('RPC error')));
+
+				if (reply.result) {
+					dom.content(restartMessage, badge(true, _('Service restarted')));
+					return runCore();
+				}
+
+				dom.content(restartMessage, badge(false,
+					_('Restart failed') + ((reply.exit_code != null) ? ' (exit %s)'.format(reply.exit_code) : '')));
+			});
+		};
+
+		/* Configuration */
+		const configBox = E('div');
+		const runConfig = () => checkConfig(configBox);
+
+		/* DNS */
+		const dnsBox = E('div');
+		const dnsCard = section(_('DNS Tests'), [ actionButton(_('Test'), () => checkDns(dnsCard, dnsBox)) ], dnsBox);
+		dnsCard.style.display = 'none';
+
+		/* nftables */
+		const nftBox = E('div');
+		const runNft = () => checkNftables(nftBox);
+
+		/* Connectivity */
+		const siteRuns = [];
+		const siteRows = SITES.map(([ site, name ]) => {
+			const result = E('span', { 'class': 'diag-gray' }, [ _('unchecked') ]);
+			const run = () => checkSite(site, result);
+
+			siteRuns.push(run);
+			return diagRow(name, E('span', {}, [ actionButton(_('Check'), run), ' ', result ]));
 		});
 
+		const nodeRows = [];
+		const watchNode = (label, tag) => {
+			const value = E('span', { 'class': 'diag-gray' }, [ '—' ]);
+
+			poll.add(() => callActiveNode(tag).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
+			nodeRows.push(diagRow(label, value));
+		};
+
+		if (features.core_type === 'singbox')
+			watchNode(_('Active Node'), undefined);
+
+		const udpNode = uci.get(CONFIG, 'config', 'main_udp_node');
+
+		if (udpNode && ![ 'nil', 'same' ].includes(udpNode) && uci.get(CONFIG, 'config', 'proxy_mode') !== 'redirect')
+			watchNode(_('Active UDP Node'), 'main-udp-out');
+
+		/* Report */
+		const collecting = _('Collecting diagnostics — this may take a few seconds…');
+		const reportStatus = E('span');
+		const area = E('textarea', {
+			'id': 'diag-report-area',
+			'readonly': '',
+			'wrap': 'off',
+			'placeholder': _('Click Generate to collect diagnostics…')
+		});
+
+		const generateReport = () => {
+			area.value = collecting;
+			dom.content(reportStatus, '');
+
+			return callReport().then((reply) => {
+				if (reply == null)
+					dom.content(reportStatus, failure(_('RPC error')));
+
+				area.value = (reply && reply.report) || '(empty)';
+			});
+		};
+
+		const copyReport = () => {
+			area.select();
+
+			if (navigator.clipboard && navigator.clipboard.writeText)
+				return navigator.clipboard.writeText(area.value).catch(() => document.execCommand('copy'));
+
+			document.execCommand('copy');
+		};
+
+		/* Only a report is saved, never the waiting text (D3). */
+		const downloadReport = () => {
+			const text = area.value;
+
+			if (!text || text === collecting || text === '(empty)')
+				return;
+
+			const url = URL.createObjectURL(new Blob([ text ], { type: 'text/plain' }));
+			const link = E('a', { 'href': url, 'download': reportFileName(new Date()), 'style': 'display:none' });
+
+			document.body.appendChild(link);
+			link.click();
+			document.body.removeChild(link);
+			URL.revokeObjectURL(url);
+		};
+
+		const runAll = () => Promise.all([ runCore(), runConfig(), runNft(), ...siteRuns.map((run) => run()) ]);
+
+		/* The DNS card shows itself once it has something to say. */
+		checkDns(dnsCard, dnsBox);
+
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, _('LimCore Diagnostics')),
-			E('div', { 'class': 'cbi-section', 'style': 'padding-bottom:.5em' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action important',
-					'click': runAll
-				}, _('Run All Tests')),
-				E('em', { 'class': 'diag-gray', 'style': 'margin-left:.8em; font-size:.9em' },
-					_('Runs Core, Config, Network, and Connectivity checks simultaneously.'))
+			E('h2', {}, [ _('LimCore Diagnostics') ]),
+			E('div', { 'class': 'cbi-section' }, [
+				E('div', { 'class': 'diag-tools' }, [
+					actionButton(_('Run All Tests'), runAll, 'action important'),
+					E('em', { 'class': 'diag-gray' }, [ _('Runs Core, Config, Network, and Connectivity checks simultaneously.') ])
+				])
 			]),
-			core.el,
-			config.el,
-			dns.el,
-			nft.el,
-			conn.el,
-			report.el
+			section(_('Core & System'), [
+				actionButton(_('Check'), runCore),
+				actionButton(_('Restart Service'), restart, 'negative'),
+				restartMessage
+			], coreBox),
+			section(_('Configuration'), [ actionButton(_('Check'), runConfig) ], configBox),
+			dnsCard,
+			section(_('Network Intercept'), [ actionButton(_('Check'), runNft) ], nftBox),
+			section(_('Connectivity'), null, E('div', {}, [ ...siteRows, ...nodeRows ])),
+			section(_('Diagnostics Report'), [
+				actionButton(_('Generate'), generateReport),
+				actionButton(_('Copy'), copyReport, 'neutral'),
+				actionButton(_('Download'), downloadReport, 'neutral'),
+				E('em', { 'class': 'diag-gray' }, [ _('Sensitive values (passwords, keys, UUIDs) are redacted.') ]),
+				reportStatus
+			], area)
 		]);
 	},
 
+	handleSave: null,
 	handleSaveApply: null,
-	handleSave:      null,
-	handleReset:     null
+	handleReset: null
 });

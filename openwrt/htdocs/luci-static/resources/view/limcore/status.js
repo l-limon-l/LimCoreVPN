@@ -1,666 +1,590 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Copyright (C) 2022-2025 ImmortalWrt.org
+ * Copyright (C) 2026 l_limon_l
  */
 
 'use strict';
 'require dom';
 'require form';
 'require fs';
-'require limcore';
 'require poll';
 'require rpc';
 'require uci';
 'require ui';
 'require view';
+'require limcore';
 
-/* Thanks to luci-app-aria2 */
-const css = '\
-.lc-log-window {\
-	padding: 10px;\
-	text-align: left;\
-	max-height: 420px;\
-	overflow-y: auto;\
-	background: #18181b;\
-	color: #e4e4e7;\
-	border-radius: 6px;\
-	border: 1px solid #27272a;\
-	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\
-	font-size: 0.85rem;\
-	line-height: 1.4;\
-}\
-.lc-log-window pre {\
-	padding: 0;\
-	word-break: break-all;\
-	white-space: pre-wrap;\
-	margin: 0;\
-	font-family: inherit;\
-	color: inherit;\
-	background: transparent;\
-	border: 0;\
-}\
-.description {\
-	background-color: #33ccff;\
-}';
+const CONFIG = 'limcore';
 
-const lc_dir = '/var/run/limcore';
+/* The ACL allows exactly this script, run directly (its #! line names ucode). */
+const CORE_MGMT = '/usr/share/limcore/scripts/core_mgmt.uc';
+const LOW_SPACE_KB = 30720;
 
-/* Map a sing-box outbound tag to its human-readable UCI label */
-function resolveTag(tag) {
-	const m = tag && tag.match(/^cfg-(.+)-out$/);
-	if (m) {
-		const label = uci.get('limcore', m[1], 'label');
-		if (label) return label;
-	}
-	/* Fixed tags: look up the backing UCI section via the 'main' config section */
-	const specials = { 'main-out': 'main_node', 'main-udp-out': 'main_udp_node' };
-	if (specials[tag]) {
-		const section = uci.get('limcore', 'main', specials[tag]);
-		if (section) {
-			const label = uci.get('limcore', section, 'label');
-			if (label) return label;
+const asObject = (reply) => (reply != null && typeof reply === 'object') ? reply : {};
+
+/* Every call resolves; a failure gives {}. */
+function safe(call) {
+	return (...args) => Promise.resolve().then(() => call(...args)).then(asObject, () => ({}));
+}
+
+function coreMgmt(action, ...args) {
+	return safe(() => fs.exec_direct(CORE_MGMT, [ action, ...args.map((arg) => (arg == null) ? '' : String(arg)) ], 'json'))();
+}
+
+const declare = (method, params) => safe(rpc.declare({
+	object: 'luci.limcore',
+	method,
+	params: params || [],
+	expect: { '': {} }
+}));
+
+const callInitAction = safe(rpc.declare({
+	object: 'rc',
+	method: 'init',
+	params: ['name', 'action'],
+	expect: { '': {} }
+}));
+
+const callAppCheckUpdate = declare('app_check_update');
+const callCheckAllUpdates = declare('check_all_updates', ['refresh']);
+const callAppSetChannel = declare('app_set_channel', ['channel']);
+const callAppUpdate = declare('app_update');
+const callAppUpdateStatus = declare('app_update_status');
+const callDetectCustomCore = declare('detect_custom_core', ['path']);
+const callLogClean = declare('log_clean', ['type']);
+
+/* ---- Small pieces of the look ---- */
+
+const TONES = { ok: '--lc-ok', warn: '--lc-warn', err: '--lc-err', muted: '--lc-muted' };
+
+function paint(node, text, tone, extra) {
+	node.setAttribute('style', (tone ? 'color:var(%s);'.format(TONES[tone]) : '') + (extra || ''));
+	dom.content(node, (text == null) ? '' : String(text));
+	return node;
+}
+
+function button(label, style, handler) {
+	return E('button', { 'class': 'cbi-button' + (style ? ' cbi-button-' + style : ''), 'click': handler }, [ label ]);
+}
+
+function setPositive(node, on) {
+	if (on)
+		node.classList.add('cbi-button-positive');
+	else
+		node.classList.remove('cbi-button-positive');
+}
+
+function row(title, line, controls, extraClass) {
+	return E('div', { 'class': 'lc-ui-row' + (extraClass ? ' ' + extraClass : '') }, [
+		E('div', { 'class': 'k' }, [
+			E('div', { 'class': 't' }, title),
+			(line != null) ? E('div', { 'class': 's' }, line) : ''
+		]),
+		E('div', { 'class': 'acts' }, controls || [])
+	]);
+}
+
+function card(rows, hint, style) {
+	return E('div', { 'class': 'lc-ui-block' }, [
+		E('div', { 'class': 'lc-ui-rows', 'style': style || null }, rows),
+		hint ? E('div', { 'class': 'lc-ui-hint' }, hint) : ''
+	]);
+}
+
+const heading = (text) => E('h3', { 'class': 'lc-ui-h' }, [ text ]);
+
+function select(choices, value, onchange, style) {
+	const node = E('select', { 'class': 'cbi-input-select', 'style': style || null, 'change': onchange },
+		Object.keys(choices).map((key) => E('option', { 'value': key }, [ choices[key] ])));
+
+	node.value = value;
+	return node;
+}
+
+/* ---- LimCore card ---- */
+
+function renderLimcoreCard() {
+	const status = paint(E('strong'), _('Installed'), 'ok');
+	const version = E('span');
+	const message = E('span');
+	const components = E('div');
+	let channel = (uci.get(CONFIG, 'config', 'update_channel') === 'dev') ? 'dev' : 'release';
+	let componentTimer = null;
+	let updateTimer = null;
+
+	const checkButton = button(_('Check update'), null, () => checkNow());
+	const updateButton = button(_('Update LimCore'), 'action', () => startUpdate());
+	const channelSelect = select({ release: _('Stable'), dev: _('Beta (dev)') }, channel, () => changeChannel());
+
+	function showVersions(reply) {
+		if (reply.channel) {
+			channel = reply.channel;
+			channelSelect.value = reply.channel;
+		}
+
+		if (reply.error || (!reply.installed && !reply.latest))
+			return paint(version, reply.error || _('Check failed'), 'err');
+
+		if (reply.update_available) {
+			paint(version, _('Update available: %s → %s').format(reply.installed, reply.latest), 'warn');
+			setPositive(updateButton, true);
+		}
+		else {
+			paint(version, _('Up to date (%s)').format(reply.installed || reply.latest), 'ok');
+			setPositive(updateButton, false);
 		}
 	}
-	return tag;
-}
 
-function getConnStat(o, site) {
-	const callConnStat = rpc.declare({
-		object: 'luci.limcore',
-		method: 'connection_check',
-		params: ['site'],
-		expect: { '': {} }
-	});
+	const waitComponents = () => paint(components, _('Checking every installed component…'), 'muted', 'font-style:italic');
 
-	o.default = E('div', { 'style': 'cbi-value-field' }, [
-		E('button', {
-			'class': 'btn cbi-button cbi-button-action',
-			'click': ui.createHandlerFn(this, () => {
-				return L.resolveDefault(callConnStat(site), {}).then((ret) => {
-                                        let ele = o.default.firstElementChild.nextElementSibling;
-					if (ret.result) {
-						ele.style.setProperty('color', 'var(--lc-ok)');
-                                                ele.innerHTML = _('passed');
-					} else {
-						ele.style.setProperty('color', 'var(--lc-err)');
-                                                ele.innerHTML = _('failed');
-					}
-				});
-			})
-		}, [ _('Check') ]),
-		' ',
-		E('strong', { 'style': 'color:var(--lc-muted)' }, _('unchecked')),
-	]);
-}
-
-function getRuntimeLog(o, name, _option_index, section_id, _in_table) {
-	const filename = o.option.split('_')[1];
-
-	let section, log_level_el;
-	switch (filename) {
-	case 'daemon':
-		section = null;
-		break;
-	case 'core':
-		section = 'config';
-		break;
+	function askComponents(refresh, tries) {
+		return callCheckAllUpdates(refresh).then((reply) => showComponents(reply, tries));
 	}
 
-	if (section) {
-		const selected = uci.get('limcore', section, 'log_level') || 'warn';
-		const choices = {
-			trace: _('Trace'),
-			debug: _('Debug'),
-			info: _('Info'),
-			warn: _('Warn'),
-			error: _('Error'),
-			fatal: _('Fatal'),
-			panic: _('Panic')
-		};
+	function showComponents(reply, tries) {
+		if (componentTimer != null) {
+			clearTimeout(componentTimer);
+			componentTimer = null;
+		}
 
-		log_level_el = E('select', {
-			'id': o.cbid(section_id),
-			'class': 'cbi-input-select',
-			'style': 'margin-left: 4px; width: 6em;',
-			'change': ui.createHandlerFn(this, (ev) => {
-				uci.set('limcore', section, 'log_level', ev.target.value);
-				return o.map.save(null, true).then(() => {
-					ui.changes.apply(true);
-				});
-			})
-		});
+		if ((reply.pending || reply.refreshing) && tries < 30)
+			componentTimer = setTimeout(() => {
+				componentTimer = null;
+				askComponents('', tries + 1);
+			}, 3000);
 
-		Object.keys(choices).forEach((v) => {
-			log_level_el.appendChild(E('option', {
-				'value': v,
-				'selected': (v === selected) ? '' : null
-			}, [ choices[v] ]));
+		if (reply.pending && tries < 30)
+			return waitComponents();
+
+		if (!Array.isArray(reply.components))
+			return paint(components, _('Could not check components'), 'err', 'font-style:italic');
+
+		components.removeAttribute('style');
+		dom.content(components, reply.components.map((item) => {
+			if (item.latest == null)
+				return paint(E('div'), _('%s — could not reach GitHub').format(item.name), 'err');
+			if (item.update_available)
+				return paint(E('div'), _('%s — update available: %s → %s').format(item.name, item.installed, item.latest), 'warn');
+			return paint(E('div'), _('%s — up to date (%s)').format(item.name, item.installed || item.latest), 'ok');
+		}));
+	}
+
+	function checkNow() {
+		checkButton.disabled = true;
+		paint(version, _('Checking…'), 'muted');
+		waitComponents();
+
+		return Promise.all([ callAppCheckUpdate(), callCheckAllUpdates('1') ]).then((replies) => {
+			showVersions(replies[0]);
+			showComponents(replies[1], 0);
+			checkButton.disabled = false;
 		});
 	}
 
-	const callLogClean = rpc.declare({
-		object: 'luci.limcore',
-		method: 'log_clean',
-		params: ['type'],
-		expect: { '': {} }
-	});
+	/* Stop polling: the button comes back, the status word says how it ended. */
+	function finishUpdate(word, wordTone, text, tone) {
+		if (updateTimer != null) {
+			clearTimeout(updateTimer);
+			updateTimer = null;
+		}
+		updateButton.disabled = false;
+		paint(status, word, wordTone);
+		paint(message, text, tone);
+	}
 
-	const log_textarea = E('div', {
-		'id': 'log_textarea_' + filename,
-		'class': 'lc-log-window'
-	}, [
-		E('img', {
-			'src': L.resource('icons/loading.svg'),
-			'alt': _('Loading'),
-			'style': 'vertical-align:middle'
-		}),
-		' ',
-		_('Collecting data...')
-	]);
+	function pollUpdate(polls) {
+		updateTimer = setTimeout(() => {
+			updateTimer = null;
+			callAppUpdateStatus().then((reply) => {
+				polls++;
 
-	let preEl = null;
-
-	poll.add(L.bind(() => {
-		return fs.read_direct(String.format('%s/%s.log', lc_dir, filename), 'text')
-		.then((res) => {
-			const textContent = res.trim() || _('Log is empty.');
-			const isAtBottom = (log_textarea.scrollHeight - log_textarea.scrollTop - log_textarea.clientHeight) < 30;
-
-			if (!preEl || log_textarea.querySelector('img')) {
-				preEl = E('pre', {}, [ textContent ]);
-				dom.content(log_textarea, preEl);
-				log_textarea.scrollTop = log_textarea.scrollHeight;
-			} else {
-				if (preEl.textContent !== textContent) {
-					preEl.textContent = textContent;
-					if (isAtBottom) {
-						log_textarea.scrollTop = log_textarea.scrollHeight;
+				if (reply.finished) {
+					if (Number(reply.exit_code) === 0) {
+						finishUpdate(_('Updated'), 'ok', _('LimCore successfully updated! Reloading...'), 'ok');
+						setTimeout(() => window.location.reload(), 2000);
 					}
+					else
+						finishUpdate(_('Installed'), 'err',
+							_('Update failed (exit code %d) — see /tmp/limcore-update.log').format(reply.exit_code), 'err');
+					return;
 				}
-			}
-		}).catch((err) => {
-			const errText = err.toString().includes('NotFoundError')
-				? _('Log file does not exist.')
-				: _('Unknown error: %s').format(err);
 
-			if (!preEl || log_textarea.querySelector('img')) {
-				preEl = E('pre', {}, [ errText ]);
-				dom.content(log_textarea, preEl);
-			} else {
-				preEl.textContent = errText;
+				if (reply.interrupted)
+					return finishUpdate(_('Installed'), 'err',
+						_('Update was interrupted before it finished — see /tmp/limcore-update.log'), 'err');
+
+				if (reply.running)
+					paint(message, _('Updating LimCore & dependencies in background...'), 'muted');
+
+				if (polls >= 150)
+					return finishUpdate(_('Installed'), 'err',
+						_('Update is still running after 5 minutes — check /tmp/limcore-update.log'), 'warn');
+
+				pollUpdate(polls);
+			});
+		}, 2000);
+	}
+
+	function startUpdate() {
+		updateButton.disabled = true;
+		paint(status, _('Updating...'), 'warn');
+		paint(message, _('Starting LimCore update...'), 'muted');
+
+		return callAppUpdate().then((reply) => {
+			/* Only a launched update is worth polling (T3). */
+			if (reply.result !== true) {
+				updateButton.disabled = false;
+				paint(status, _('Installed'), 'ok');
+				paint(message, reply.error || _('Failed to launch update process'), 'err');
+				return;
 			}
+
+			pollUpdate(0);
 		});
-	}));
+	}
 
-	return E([
-		E('style', [ css ]),
-		E('div', {'class': 'cbi-map lc-ui-log'}, [
-			E('h3', {'name': 'content', 'style': 'align-items: center; display: flex; gap: 8px; flex-wrap: wrap;'}, [
-				_('%s log').format(name),
-				log_level_el || '',
-				E('button', {
-					'class': 'btn cbi-button cbi-button-action',
-					'style': 'margin-left: 4px;',
-					'click': ui.createHandlerFn(this, () => {
-						return L.resolveDefault(callLogClean(filename), {});
-					})
-				}, [ _('Clean log') ])
-			]),
-			E('div', {'class': 'cbi-section'}, [
-				log_textarea,
-				E('div', {'style': 'text-align:right'},
-					E('small', {}, _('Refresh every %s seconds.').format(L.env.pollinterval))
-				)
+	function changeChannel() {
+		const next = channelSelect.value;
+		const question = (next === 'dev')
+			? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
+			: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
+
+		if (!confirm(question)) {
+			channelSelect.value = channel;
+			return Promise.resolve();
+		}
+
+		channelSelect.disabled = true;
+
+		return callAppSetChannel(next).then((reply) => {
+			channelSelect.disabled = false;
+
+			if (!reply.result) {
+				channelSelect.value = channel;
+				paint(message, reply.error || _('Could not change the channel'), 'err');
+				return;
+			}
+
+			channel = next;
+			return startUpdate();
+		});
+	}
+
+	const node = card([
+		row('LimCore', [ status, ' · ', version, ' ', message ], [ checkButton, ' ', updateButton ]),
+		row(_('Update channel'), null, [ channelSelect ]),
+		E('div', { 'class': 'lc-ui-row lc-ui-list' }, [ components ])
+	], _('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core is updated too.'));
+
+	callAppCheckUpdate().then(showVersions);
+	askComponents('', 0);
+
+	return node;
+}
+
+/* ---- Core card ---- */
+
+function renderCoreCard(info) {
+	const core = info.singbox || {};
+	const pkgManager = info.pkg_manager;
+	const state = {
+		installed: !!core.installed,
+		version: core.version || null,
+		variant: core.variant || null,
+		selected: (info.variant === 'lite' && info.lite_arch) ? 'lite' : 'full'
+	};
+
+	const status = E('strong');
+	const remote = E('span');
+	const message = E('span');
+
+	const checkButton = button(_('Check update'), null, () => checkRemote());
+	const installButton = button('', 'action', () => install());
+	const removeButton = button(_('Remove'), 'negative', () => remove());
+
+	if (!pkgManager)
+		installButton.setAttribute('title', _('No supported package manager detected'));
+
+	function label() {
+		if (!state.installed)
+			return _('Install');
+		if (state.variant && state.variant !== state.selected)
+			return _('Switch');
+		return _('Update');
+	}
+
+	const relabel = () => dom.content(installButton, label());
+	const enableInstall = (on) => { installButton.disabled = !on || !pkgManager; };
+
+	function showStatus() {
+		if (state.installed)
+			paint(status, 'v' + (state.version || '?'), 'ok');
+		else
+			paint(status, _('Not installed'), 'muted');
+	}
+
+	function checkRemote() {
+		checkButton.disabled = true;
+		paint(remote, _('Checking...'), 'muted');
+
+		return coreMgmt('check_remote', state.selected).then((reply) => {
+			checkButton.disabled = false;
+			setPositive(installButton, false);
+
+			if (reply.error)
+				return paint(remote, reply.error, 'err');
+			if (!reply.version)
+				return paint(remote, _('Check failed'), 'err');
+			if (!state.installed || (state.variant && state.variant !== state.selected))
+				return paint(remote, _('Available: v%s').format(reply.version), 'muted');
+			if (reply.version === state.version)
+				return paint(remote, _('Up to date (v%s)').format(reply.version), 'ok');
+
+			paint(remote, _('Update available: v%s → v%s').format(state.version, reply.version), 'warn');
+			setPositive(installButton, true);
+		});
+	}
+
+	function fail(text) {
+		showStatus();
+		enableInstall(true);
+		removeButton.disabled = !state.installed;
+		paint(message, text, 'err');
+	}
+
+	async function install() {
+		const variant = state.selected;
+		const step = (text) => paint(message, text, 'muted');
+
+		installButton.disabled = true;
+		removeButton.disabled = true;
+		paint(status, _('Installing...'), 'muted');
+
+		step(_('Checking requirements...'));
+		const plan = await coreMgmt('prepare_install', variant);
+		if (plan.error)
+			return fail(plan.error);
+
+		step(_('Downloading...'));
+		const download = await coreMgmt('download_pkg', plan.dl_url, plan.tmp_path, plan.dl_size || 0, plan.sha256);
+		if (!download.result)
+			return fail(download.error || _('Download failed'));
+
+		step(_('Installing package...'));
+		const installed = await coreMgmt('install_pkg', plan.tmp_path, pkgManager);
+		if (!installed.result)
+			return fail(installed.error || _('Installation failed'));
+
+		step(_('Installing kernel modules...'));
+		await coreMgmt('install_kmods', pkgManager);
+
+		const fresh = asObject((await coreMgmt('info')).singbox);
+		if (!fresh.installed)
+			return fail(_('Package installed but the sing-box binary is missing — retry the installation'));
+
+		state.installed = true;
+		state.version = fresh.version || null;
+		state.variant = fresh.variant || variant;
+
+		paint(status, state.version ? 'v' + state.version : _('Installed'), 'ok');
+		relabel();
+		setPositive(installButton, false);
+		enableInstall(true);
+		removeButton.disabled = false;
+		paint(message, _('Installed successfully'), 'ok');
+	}
+
+	function remove() {
+		installButton.disabled = true;
+		removeButton.disabled = true;
+		paint(message, _('Removing...'), 'muted');
+
+		return coreMgmt('remove').then((reply) => {
+			if (!reply.result) {
+				enableInstall(true);
+				removeButton.disabled = false;
+				return paint(message, reply.error || _('Removal failed'), 'err');
+			}
+
+			state.installed = false;
+			state.version = null;
+			state.variant = null;
+			paint(status, _('Not installed'), 'muted');
+			relabel();
+			setPositive(installButton, false);
+			paint(message, _('Removed successfully'), 'ok');
+			enableInstall(true);
+			removeButton.disabled = true;
+		});
+	}
+
+	/* Free space: a number under what a full core needs in red (T6). */
+	function space(kb) {
+		if (kb == null || kb === '' || isNaN(Number(kb)))
+			return E('span', {}, [ '?' ]);
+
+		const node = E('span', {}, [ String(Math.round(Number(kb) / 1024)) ]);
+
+		if (Number(kb) < LOW_SPACE_KB)
+			node.setAttribute('style', 'color:var(--lc-err)');
+
+		return node;
+	}
+
+	showStatus();
+	relabel();
+	enableInstall(true);
+	removeButton.disabled = !state.installed;
+
+	const rows = [
+		row('sing-box-extended', [ status, ' ', remote, ' ', message ],
+			[ checkButton, ' ', installButton, ' ', removeButton ])
+	];
+
+	if (info.lite_arch)
+		rows.push(row(_('Build'),
+			_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'),
+			[ select({ full: _('Full'), lite: _('Lite') }, state.selected, (ev) => {
+				state.selected = ev.target.value;
+				paint(remote, '');
+				relabel();
+			}) ]));
+
+	rows.push(row(_('Router'), [
+		(pkgManager || _('none detected')) + ' · ' + (info.arch || '?') + ' · ',
+		_('Free /tmp'), ': ', space(info.tmp_free_kb), ' MB · ',
+		_('Free overlay'), ': ', space(info.overlay_free_kb), ' MB'
+	]));
+
+	return card(rows, _('Extended sing-box with additional protocols including AmneziaWG and TrustTunnel support. Created by shtorm-7.'));
+}
+
+/* ---- No core ---- */
+
+function renderNoCore() {
+	const input = E('input', {
+		'class': 'cbi-input-text',
+		'type': 'text',
+		'placeholder': '/path/to/sing-box',
+		'style': 'width:260px',
+		'value': uci.get(CONFIG, 'config', 'custom_core_path') || ''
+	});
+	const message = E('span');
+	const detectButton = button(_('Detect'), 'action', () => {
+		const path = String(input.value || '').trim();
+
+		if (!path)
+			return Promise.resolve();
+
+		detectButton.disabled = true;
+		paint(message, _('Detecting...'), 'muted');
+
+		return callDetectCustomCore(path).then((reply) => {
+			detectButton.disabled = false;
+
+			if (reply.result)
+				paint(message, _('Detected') + ': sing-box' + (reply.version ? ' v' + reply.version : '') +
+					' — ' + _('reload page to apply'), 'ok');
+			else
+				paint(message, reply.error || _('Detection failed'), 'err');
+		});
+	});
+
+	return E('div', { 'class': 'lc-ui-rows', 'style': 'margin-bottom:12px' }, [
+		row(paint(E('strong'), _('No core installed'), 'err'), [
+			E('details', {}, [
+				E('summary', {}, [ _('I have a custom core path') ]),
+				E('div', {}, [ input, ' ', detectButton, ' ', message ])
 			])
 		])
 	]);
 }
 
-const CORE_MGMT = '/usr/share/limcore/scripts/core_mgmt.uc';
+/* ---- Service ---- */
 
-const callServiceInit = rpc.declare({
-	object: 'rc',
-	method: 'init',
-	params: ['name', 'action'],
-	expect: { '': {} }
-});
+function renderService() {
+	return E('div', { 'class': 'lc-ui-rows' }, [
+		row(_('Restart LimCore'),
+			_('Restarts the core with the saved settings. If it fails to start, the network loses internet until LimCore is stopped.'),
+			[ button(_('Restart'), 'reset', () => {
+				if (!confirm(_('Restart LimCore now? The connection drops for a few seconds.')))
+					return Promise.resolve();
 
-function callCoreInfo() {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'info'], 'json');
-}
-
-function callCoreCheckRemote(variant) {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'check_remote', variant || ''], 'json');
-}
-
-function callCorePrepare(variant) {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'prepare_install', variant || ''], 'json');
-}
-
-function callCoreDownload(url, tmpPath, expectedSize, sha256) {
-	return fs.exec_direct('/usr/bin/ucode',
-		[CORE_MGMT, 'download_pkg', url, tmpPath, String(expectedSize || 0), sha256 || ''], 'json');
-}
-
-function callCoreInstallPkg(tmpPath, pkgManager) {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'install_pkg', tmpPath, pkgManager], 'json');
-}
-
-function callCoreInstallKmods(pkgManager) {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'install_kmods', pkgManager], 'json');
-}
-
-function callCoreRemove() {
-	return fs.exec_direct('/usr/bin/ucode', [CORE_MGMT, 'remove'], 'json');
-}
-
-function buildLimCoreAppCard() {
-	const statusEl = E('strong', { style: 'color:var(--lc-ok)' }, _('Installed'));
-	const msgEl = E('span', { style: 'margin-left:8px; font-size:0.9em' }, '');
-	const setMsg = (txt, color) => { msgEl.textContent = txt; msgEl.style.color = color || 'var(--lc-muted)'; };
-
-	const callAppUpdate = rpc.declare({
-		object: 'luci.limcore',
-		method: 'app_update',
-		expect: { '': {} }
-	});
-
-	const callAppUpdateStatus = rpc.declare({
-		object: 'luci.limcore',
-		method: 'app_update_status',
-		expect: { '': {} }
-	});
-
-	const callAppCheckUpdate = rpc.declare({
-		object: 'luci.limcore',
-		method: 'app_check_update',
-		expect: { '': {} }
-	});
-
-	const callSetChannel = rpc.declare({
-		object: 'luci.limcore',
-		method: 'app_set_channel',
-		params: ['channel'],
-		expect: { '': {} }
-	});
-
-	const callCheckAll = rpc.declare({
-		object: 'luci.limcore',
-		method: 'check_all_updates',
-		params: ['refresh'],
-		expect: { '': {} }
-	});
-
-	/* One line per installed component, so "is anything out of date" is answerable at a
-	   glance instead of by opening each card in turn. */
-	const allEl = E('div', { style: 'margin-top:6px; font-size:0.9em' }, '');
-
-	/* The check runs in the background on the router: while it says so, ask again every 3 s
-	   and show what there is meanwhile. */
-	let allPoll = null;
-	const showAll = (ret, tries) => {
-		tries = tries || 0;
-		window.clearTimeout(allPoll);
-		if (ret && (ret.pending || ret.refreshing) && tries < 30)
-			allPoll = window.setTimeout(() => L.resolveDefault(callCheckAll(''), {})
-				.then((next) => showAll(next, tries + 1)), 3000);
-		if (ret && ret.pending && tries < 30) {
-			dom.content(allEl, E('em', { style: 'color:var(--lc-muted)' }, _('Checking every installed component…')));
-			return;
-		}
-		if (!ret || !ret.components) {
-			dom.content(allEl, E('em', { style: 'color:var(--lc-err)' }, _('Could not check components')));
-			return;
-		}
-		dom.content(allEl, ret.components.map(function(c) {
-			let text, colour;
-			if (c.latest === null) {
-				text = _('%s — could not reach GitHub').format(c.name);
-				colour = 'var(--lc-err)';
-			} else if (c.update_available) {
-				text = _('%s — update available: %s → %s').format(c.name, c.installed, c.latest);
-				colour = 'var(--lc-warn)';
-			} else {
-				text = _('%s — up to date (%s)').format(c.name, c.installed || c.latest);
-				colour = 'var(--lc-ok)';
-			}
-			return E('div', { style: 'color:' + colour }, text);
-		}));
-	};
-
-	/* Release: what everyone gets. Dev: the builds being tested before they go to release.
-	   Switching installs the other channel's version at once, older included. */
-	const channelSel = E('select', { class: 'cbi-input-select', style: 'width:auto' }, [
-		E('option', { value: 'release' }, _('Stable')),
-		E('option', { value: 'dev' }, _('Beta (dev)'))
+				return callInitAction('limcore', 'restart').then(() =>
+					ui.addNotification(null, E('p', {}, [ _('LimCore is restarting.') ]), 'info'));
+			}) ])
 	]);
-	channelSel.value = uci.get('limcore', 'config', 'update_channel') === 'dev' ? 'dev' : 'release';
-	channelSel.addEventListener('change', async function() {
-		const to = channelSel.value;
-		const question = (to === 'dev')
-			? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
-			: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
-		if (!confirm(question)) {
-			channelSel.value = (to === 'dev') ? 'release' : 'dev';
+}
+
+/* ---- Logs ---- */
+
+const LOG_STYLE = '.lc-log-view{height:420px;overflow:auto;margin:0;padding:8px 10px;border-radius:8px;' +
+	'background:#111;color:#ddd;font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}';
+
+const LEVELS = {
+	trace: _('Trace'), debug: _('Debug'), info: _('Info'), warn: _('Warn'),
+	error: _('Error'), fatal: _('Fatal'), panic: _('Panic')
+};
+
+function renderLog(map, title, type) {
+	const box = E('div', { 'class': 'lc-log-view' }, [
+		E('img', { 'src': L.resource('icons/loading.svg'), 'alt': _('Loading'), 'style': 'vertical-align:middle' }),
+		' ', _('Collecting data...')
+	]);
+	let shown = null;
+
+	function show(text) {
+		if (shown == null) {
+			shown = text;
+			dom.content(box, text);
+			box.scrollTop = box.scrollHeight;
 			return;
 		}
-		channelSel.disabled = true;
-		const res = await L.resolveDefault(callSetChannel(to), {});
-		channelSel.disabled = false;
-		if (!res || !res.result) {
-			channelSel.value = (to === 'dev') ? 'release' : 'dev';
-			setMsg((res && res.error) || _('Could not change the channel'), 'var(--lc-err)');
+
+		if (text === shown)
 			return;
-		}
-		updateBtn.click();
-	});
 
-	/* Says outright whether anything needs doing. The old wording — "Latest: v<tag>" in
-	   orange — left you comparing two version strings by eye to work out which was which. */
-	const versionEl = E('span', { style: 'margin-left:8px; font-size:0.9em; color:var(--lc-muted)' }, '');
+		const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight <= 30;
 
-	const showVersions = (ret) => {
-		if (ret && ret.channel)
-			channelSel.value = ret.channel;
-		if (!ret || ret.error) {
-			versionEl.style.color = 'var(--lc-err)';
-			versionEl.textContent = (ret && ret.error) ? ret.error : _('Check failed');
-			return;
-		}
-		if (ret.update_available) {
-			versionEl.style.color = 'var(--lc-warn)';
-			versionEl.textContent = _('Update available: %s → %s').format(ret.installed, ret.latest);
-			updateBtn.classList.add('cbi-button-positive');
-		} else {
-			versionEl.style.color = 'var(--lc-ok)';
-			versionEl.textContent = _('Up to date (%s)').format(ret.installed || ret.latest);
-			updateBtn.classList.remove('cbi-button-positive');
-		}
-	};
+		shown = text;
+		dom.content(box, text);
+		if (atBottom)
+			box.scrollTop = box.scrollHeight;
+	}
 
-	const checkBtn = E('button', {
-		class: 'btn cbi-button',
-		style: 'margin-left:4px',
-		click: async function() {
-			checkBtn.disabled = true;
-			versionEl.style.color = 'var(--lc-muted)';
-			versionEl.textContent = _('Checking…');
-			dom.content(allEl, E('em', { style: 'color:var(--lc-muted)' }, _('Checking every installed component…')));
-			/* refresh: the cache exists to stop page loads burning the hourly GitHub
-			   budget, but pressing the button is an explicit request for fresh data. */
-			const [app, all] = await Promise.all([
-				L.resolveDefault(callAppCheckUpdate(), {}),
-				L.resolveDefault(callCheckAll('1'), {})
-			]);
-			showVersions(app);
-			showAll(all);
-			checkBtn.disabled = false;
-		}
-	}, [ _('Check update') ]);
+	poll.add(() => Promise.resolve()
+		.then(() => fs.read_direct('/var/run/limcore/%s.log'.format(type), 'text'))
+		.then((text) => show(String(text || '').trim() || _('Log is empty.')), (err) => {
+			const said = String(err && err.name) + ' ' + String(err && err.message) + ' ' + String(err);
 
-	/* Check once when the page opens, so the answer is already on screen. Cached server
-	   side, so reloading the page costs no API quota. */
-	L.resolveDefault(callAppCheckUpdate(), {}).then(showVersions);
-	L.resolveDefault(callCheckAll(''), {}).then((ret) => showAll(ret));
+			show(/NotFoundError/.test(said)
+				? _('Log file does not exist.')
+				: _('Unknown error: %s').format((err && err.message) || err));
+		}), L.env.pollinterval);
 
-	const updateBtn = E('button', {
-		class: 'btn cbi-button cbi-button-action',
-		style: 'margin-left:4px',
-		click: async function() {
-			updateBtn.disabled = true;
-			statusEl.textContent = _('Updating...');
-			statusEl.style.color = 'var(--lc-warn)';
-			setMsg(_('Starting LimCore update...'), 'var(--lc-muted)');
+	const controls = [];
 
-			const res = await L.resolveDefault(callAppUpdate(), {});
-			if (!res || res.result === false) {
-				updateBtn.disabled = false;
-				statusEl.textContent = _('Installed');
-				statusEl.style.color = 'var(--lc-ok)';
-				setMsg(res.error || _('Failed to launch update process'), 'var(--lc-err)');
-				return;
-			}
+	if (type === 'core') {
+		const current = uci.get(CONFIG, 'config', 'log_level');
 
-			const stop = (text, color, reload) => {
-				clearInterval(timer);
-				updateBtn.disabled = false;
-				statusEl.textContent = reload ? _('Updated') : _('Installed');
-				statusEl.style.color = reload ? 'var(--lc-ok)' : 'var(--lc-err)';
-				setMsg(text, color);
-				if (reload)
-					setTimeout(() => { window.location.reload(); }, 2000);
-			};
+		controls.push(select(LEVELS, LEVELS[current] ? current : 'warn', (ev) => {
+			uci.set(CONFIG, 'config', 'log_level', ev.target.value);
+			return map.save(null, true).then(() => ui.changes.apply(true));
+		}, 'width:6em'), ' ');
+	}
 
-			/* Don't equate "process gone" with "update succeeded": the updater writes an
-			   explicit completion marker, and its absence means it was killed mid-run. */
-			let pollCount = 0;
-			var timer = setInterval(async () => {
-				pollCount++;
-				const st = await L.resolveDefault(callAppUpdateStatus(), {});
+	controls.push(button(_('Clean log'), 'action', () => callLogClean(type)));
 
-				/* finished wins over running: the completion marker is authoritative, and
-				   a stale PID file must never keep the page spinning. */
-				if (st && st.finished) {
-					if (st.exit_code === 0)
-						stop(_('LimCore successfully updated! Reloading...'), 'var(--lc-ok)', true);
-					else
-						stop(_('Update failed (exit code %d) — see /tmp/limcore-update.log').format(st.exit_code),
-						     'var(--lc-err)', false);
-				} else if (st && st.running) {
-					setMsg(_('Updating LimCore & dependencies in background...'), 'var(--lc-muted)');
-				} else if (st && st.interrupted) {
-					stop(_('Update was interrupted before it finished — see /tmp/limcore-update.log'), 'var(--lc-err)', false);
-				}
-
-				if (pollCount > 150)
-					stop(_('Update is still running after 5 minutes — check /tmp/limcore-update.log'), 'var(--lc-warn)', false);
-			}, 2000);
-		}
-	}, [ _('Update LimCore') ]);
-
-	statusEl.style.fontWeight = '500';
-	versionEl.style.marginLeft = '0';
-	msgEl.style.marginLeft = '0';
-	return E('div', { 'class': 'lc-ui-block' }, [
-		E('div', { 'class': 'lc-ui-rows' }, [
-			lcRow('LimCore', [ statusEl, ' · ', versionEl, msgEl ], [ checkBtn, updateBtn ]),
-			lcRow(_('Update channel'), null, [ channelSel ]),
-			E('div', { 'class': 'lc-ui-row lc-ui-list' }, allEl)
+	return E('div', { 'class': 'cbi-map lc-ui-log' }, [
+		E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' }, [
+			E('h3', {}, [ _('%s log').format(title) ]),
+			E('div', {}, controls)
 		]),
-		E('div', { 'class': 'lc-ui-hint' },
-			_('A newer LimCore installs by itself: the router checks when the service starts and then every hour.<br>The button installs the latest release now. Pressing it again also repairs a half-finished install. The core is updated too.'))
-	]);
-}
-
-/* A settings row the LimCore way: the name (and a line under it) on the left, controls on
- * the right. */
-function lcRow(title, sub, actions) {
-	return E('div', { 'class': 'lc-ui-row' }, [
-		E('div', { 'class': 'k' }, [ E('div', { 'class': 't' }, title), sub ? E('div', { 'class': 's' }, sub) : '' ]),
-		(actions && actions.length) ? E('div', { 'class': 'acts' }, actions) : ''
-	]);
-}
-
-function buildCoreCard(coreInfo) {
-	const name = 'sing-box-extended';
-	const pkgMgr = coreInfo.pkg_manager;
-	const coreData = coreInfo.singbox || {};
-	const canInstall = !!pkgMgr;
-
-	const desc = _('Extended sing-box with additional protocols including AmneziaWG and TrustTunnel support. Created by shtorm-7.');
-
-	let installed = coreData.installed || false;
-	let version   = coreData.version   || null;
-	let installedVariant = coreData.variant || null;
-
-	/* Full: shtorm-7's own package from GitHub, every feature. Lite: the same source and
-	 * version built by LimCore with what a router needs, half the flash, from limcore.org.
-	 * Offered only where a lite build exists for the router's architecture. */
-	const liteOk = !!coreInfo.lite_arch;
-	let variant = (coreInfo.variant === 'lite' && liteOk) ? 'lite' : 'full';
-	const variantSel = E('select', {
-		class: 'cbi-input-select',
-		style: 'width:auto',
-		change: function() {
-			variant = this.value;
-			remoteEl.textContent = '';
-			updateInstallLabel();
-		}
-	}, [
-		E('option', { value: 'full', selected: variant === 'full' || null }, _('Full')),
-		...(liteOk ? [ E('option', { value: 'lite', selected: variant === 'lite' || null }, _('Lite')) ] : [])
-	]);
-	const variantDesc = E('span', {},
-		_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'));
-
-	const statusEl = E('strong', {
-		style: installed ? 'color:var(--lc-ok)' : 'color:var(--lc-muted)'
-	}, installed ? 'v' + version : _('Not installed'));
-
-	const msgEl = E('span', { style: 'margin-left:8px; font-size:0.9em' }, '');
-	const setMsg = (txt, color) => { msgEl.textContent = txt; msgEl.style.color = color || 'var(--lc-muted)'; };
-
-	const remoteEl = E('span', { style: 'font-size:0.9em; color:var(--lc-muted)' }, '');
-
-	const checkBtn = E('button', {
-		class: 'btn cbi-button',
-		click: async function() {
-			checkBtn.disabled = true;
-			remoteEl.textContent = _('Checking...');
-			remoteEl.style.color = 'var(--lc-muted)';
-			const ret = await L.resolveDefault(callCoreCheckRemote(variant), {});
-			checkBtn.disabled = false;
-			/* Say what to do, not just what exists. "Latest: v1.2.3" in orange meant the
-			   reader had to compare two version strings themselves to find out whether
-			   that was good news. */
-			if (ret.error) {
-				remoteEl.textContent = ret.error;
-				remoteEl.style.color = 'var(--lc-err)';
-			} else if (!installed || installedVariant !== variant) {
-				remoteEl.textContent = _('Available: v%s').format(ret.version);
-				remoteEl.style.color = 'var(--lc-muted)';
-			} else if (version === ret.version) {
-				remoteEl.textContent = _('Up to date (v%s)').format(version);
-				remoteEl.style.color = 'var(--lc-ok)';
-			} else {
-				remoteEl.textContent = _('Update available: v%s → v%s').format(version, ret.version);
-				remoteEl.style.color = 'var(--lc-warn)';
-				installBtn.classList.add('cbi-button-positive');
-			}
-		}
-	}, [ _('Check update') ]);
-
-	const doInstall = async () => {
-		const prevInstalled = installed;
-		const prevVersion   = version;
-		installBtn.disabled = true;
-		removeBtn.disabled  = true;
-		statusEl.textContent = _('Installing...');
-		statusEl.style.color = 'var(--lc-muted)';
-
-		const fail = (msg) => {
-			installed = prevInstalled;
-			version   = prevVersion;
-			statusEl.textContent = installed ? 'v' + (version || '?') : _('Not installed');
-			statusEl.style.color = installed ? 'var(--lc-ok)' : 'var(--lc-muted)';
-			installBtn.disabled = false;
-			removeBtn.disabled  = !installed;
-			setMsg(msg, 'var(--lc-err)');
-		};
-
-		setMsg(_('Checking requirements...'), 'var(--lc-muted)');
-		const prep = await L.resolveDefault(callCorePrepare(variant), {});
-		if (prep.error) return fail(prep.error);
-
-		setMsg(_('Downloading...'), 'var(--lc-muted)');
-		const dl = await L.resolveDefault(callCoreDownload(prep.dl_url, prep.tmp_path, prep.dl_size, prep.sha256), {});
-		if (!dl.result) return fail(dl.error || _('Download failed'));
-
-		setMsg(_('Installing package...'), 'var(--lc-muted)');
-		const inst = await L.resolveDefault(callCoreInstallPkg(prep.tmp_path, prep.pkg_manager), {});
-		if (!inst.result) return fail(inst.error || _('Installation failed'));
-
-		setMsg(_('Installing kernel modules...'), 'var(--lc-muted)');
-		await L.resolveDefault(callCoreInstallKmods(prep.pkg_manager), {});
-
-		/* Trust the fresh probe, not the installer's exit code: a package can register
-		 * without its binary ever landing on disk. */
-		const fresh = await L.resolveDefault(callCoreInfo(), {});
-		const fd = fresh.singbox || {};
-		if (!fd.installed)
-			return fail(_('Package installed but the sing-box binary is missing — retry the installation'));
-
-		installed = true;
-		version   = fd.version || null;
-		installedVariant = fd.variant || variant;
-		statusEl.textContent = version ? 'v' + version : _('Installed');
-		statusEl.style.color = 'var(--lc-ok)';
-		updateInstallLabel();
-		installBtn.disabled = false;
-		removeBtn.disabled  = false;
-		setMsg(_('Installed successfully'), 'var(--lc-ok)');
-	};
-
-	const installBtn = E('button', {
-		class: 'btn cbi-button cbi-button-action',
-		style: 'margin-left:4px',
-		disabled: !canInstall || null,
-		title: canInstall ? '' : _('No supported package manager detected'),
-		click: function() { return doInstall(); }
-	}, [ installed ? _('Update') : _('Install') ]);
-
-	const updateInstallLabel = () => {
-		installBtn.textContent = !installed ? _('Install')
-			: (installedVariant && installedVariant !== variant) ? _('Switch') : _('Update');
-	};
-	updateInstallLabel();
-
-	const removeBtn = E('button', {
-		class: 'btn cbi-button cbi-button-negative',
-		style: 'margin-left:4px',
-		disabled: !installed || null,
-		click: async function() {
-			removeBtn.disabled  = true;
-			installBtn.disabled = true;
-			setMsg(_('Removing...'), 'var(--lc-muted)');
-
-			const ret = await L.resolveDefault(callCoreRemove(), {});
-
-			installBtn.disabled = false;
-			if (ret.result) {
-				installed = false;
-				version   = null;
-				installedVariant = null;
-				statusEl.textContent = _('Not installed');
-				statusEl.style.color = 'var(--lc-muted)';
-				updateInstallLabel();
-				setMsg(_('Removed successfully'), 'var(--lc-ok)');
-			} else {
-				removeBtn.disabled = false;
-				setMsg(ret.error || _('Removal failed'), 'var(--lc-err)');
-			}
-		}
-	}, [ _('Remove') ]);
-
-	statusEl.style.fontWeight = '500';
-	msgEl.style.marginLeft = '0';
-	installBtn.style.marginLeft = '0';
-	removeBtn.style.marginLeft = '0';
-	const tmpMB     = coreInfo.tmp_free_kb     != null ? Math.round(coreInfo.tmp_free_kb     / 1024) : '?';
-	const overlayMB = coreInfo.overlay_free_kb != null ? Math.round(coreInfo.overlay_free_kb / 1024) : '?';
-	const low = (kb) => (kb != null && kb < 30720) ? 'color:var(--lc-err)' : '';
-	return E('div', { 'class': 'lc-ui-block' }, [
-		E('div', { 'class': 'lc-ui-rows' }, [
-			lcRow(name, [ statusEl, ' ', remoteEl, ' ', msgEl ], [ checkBtn, installBtn, removeBtn ]),
-			liteOk ? lcRow(_('Build'), variantDesc, [ variantSel ]) : '',
-			lcRow(_('Router'), [
-				(coreInfo.pkg_manager || _('none detected')) + ' · ' + (coreInfo.arch || '?') + ' · ',
-				_('Free /tmp') + ': ', E('span', { style: low(coreInfo.tmp_free_kb) }, tmpMB + ' MB'), ' · ',
-				_('Free overlay') + ': ', E('span', { style: low(coreInfo.overlay_free_kb) }, overlayMB + ' MB')
-			], [])
-		]),
-		E('div', { 'class': 'lc-ui-hint' }, desc)
+		box,
+		E('div', { 'style': 'text-align:right' }, [
+			E('small', {}, [ _('Refresh every %s seconds.').format(L.env.pollinterval) ])
+		])
 	]);
 }
 
@@ -668,106 +592,43 @@ return view.extend({
 	load() {
 		return Promise.all([
 			limcore.getBuiltinFeatures(),
-			L.resolveDefault(callCoreInfo(), {}),
-			uci.load('limcore')
+			coreMgmt('info'),
+			uci.load(CONFIG)
 		]);
 	},
 
-	render([features, coreInfo]) {
-		let m, s, o;
-
-		m = new form.Map('limcore', _('Core and updates'));
-
-		let noCoreEl = '';
-		if (!features.core_type) {
-			const callDetectCustomCore = rpc.declare({
-				object: 'luci.limcore',
-				method: 'detect_custom_core',
-				params: ['path'],
-				expect: { '': {} }
-			});
-
-			const savedPath = uci.get('limcore', 'config', 'custom_core_path') || '';
-			const pathInput = E('input', {
-				'type': 'text',
-				'class': 'cbi-input-text',
-				'value': savedPath,
-				'placeholder': '/path/to/sing-box',
-				'style': 'width:260px; margin-right:4px'
-			});
-			const detectMsg = E('span', { 'style': 'margin-left:8px; font-size:0.9em; color:var(--lc-muted)' }, '');
-			const detectBtn = E('button', {
-				'class': 'btn cbi-button cbi-button-action',
-				'click': async function() {
-					const path = pathInput.value.trim();
-					if (!path) return;
-					detectBtn.disabled = true;
-					detectMsg.textContent = _('Detecting...');
-					detectMsg.style.color = 'var(--lc-muted)';
-					const ret = await L.resolveDefault(callDetectCustomCore(path), {});
-					detectBtn.disabled = false;
-					if (ret.result) {
-						detectMsg.textContent = _('Detected') + ': sing-box' + (ret.version ? ' v' + ret.version : '') + ' — ' + _('reload page to apply');
-						detectMsg.style.color = 'var(--lc-ok)';
-					} else {
-						detectMsg.textContent = ret.error || _('Detection failed');
-						detectMsg.style.color = 'var(--lc-err)';
-					}
-				}
-			}, [ _('Detect') ]);
-
-			noCoreEl = E('div', { 'class': 'lc-ui-row' }, [
-				E('strong', { 'style': 'color:var(--lc-err)' }, _('No core installed')),
-				E('details', { 'style': 'margin-top:6px' }, [
-					E('summary', { 'style': 'cursor:pointer; color:var(--lc-muted, #666); font-size:0.9em' }, _('I have a custom core path')),
-					E('div', { 'style': 'margin-top:6px' }, [ pathInput, detectBtn, detectMsg ])
-				])
-			]);
-		}
-
-		/* The page itself: LimCore, its core and the service, as cards of rows the way the
-		 * overview draws them. The logs stay form options below: their level is a setting. */
-		s = m.section(form.NamedSection, 'config', 'limcore');
-		s.anonymous = true;
-		o = s.option(form.DummyValue, '_system_page');
-		o.render = () => {
-			const restartBtn = E('button', {
-				'class': 'btn cbi-button cbi-button-reset',
-				'click': () => {
-					if (!confirm(_('Restart LimCore now? The connection drops for a few seconds.')))
-						return;
-					return L.resolveDefault(callServiceInit('limcore', 'restart'), {}).then(() => {
-						ui.addNotification(null, E('p', _('LimCore is restarting.')), 'info');
-					});
-				}
-			}, _('Restart'));
-			return E('div', { 'class': 'lc-sys' }, [
-				E('h3', { 'class': 'lc-ui-h' }, 'LimCore'),
-				buildLimCoreAppCard(),
-				E('h3', { 'class': 'lc-ui-h' }, _('Core')),
-				noCoreEl ? E('div', { 'class': 'lc-ui-rows', 'style': 'margin-bottom:12px' }, noCoreEl) : '',
-				buildCoreCard(coreInfo),
-				E('h3', { 'class': 'lc-ui-h' }, _('Service')),
-				E('div', { 'class': 'lc-ui-rows' }, lcRow(_('Restart LimCore'),
-					_('Restarts the core with the saved settings. If it fails to start, the network loses internet until LimCore is stopped.'),
-					[ restartBtn ]))
-			]);
-		};
-
+	render(data) {
+		const features = asObject(data[0]);
+		const info = asObject(data[1]);
+		const m = new form.Map(CONFIG, _('Core and updates'));
+		let s, o;
 
 		s = m.section(form.NamedSection, 'config', 'limcore');
 		s.anonymous = true;
+		o = s.option(form.DummyValue, '_cards');
+		o.render = () => E('div', { 'class': 'lc-sys' }, [
+			heading('LimCore'),
+			renderLimcoreCard(),
+			heading(_('Core')),
+			features.core_type ? '' : renderNoCore(),
+			renderCoreCard(info),
+			heading(_('Service')),
+			renderService()
+		]);
 
-		o = s.option(form.DummyValue, '_daemon_logview');
-		o.render = L.bind(getRuntimeLog, this, o, _('LimCore'));
-
-		o = s.option(form.DummyValue, '_core_logview');
-		o.render = L.bind(getRuntimeLog, this, o, _('core client'));
+		s = m.section(form.NamedSection, 'config', 'limcore');
+		s.anonymous = true;
+		o = s.option(form.DummyValue, '_logs');
+		o.render = () => E('div', { 'class': 'lc-sys' }, [
+			E('style', {}, [ LOG_STYLE ]),
+			renderLog(m, 'LimCore', 'daemon'),
+			renderLog(m, _('core client'), 'core')
+		]);
 
 		return m.render();
 	},
 
-	handleSaveApply: null,
 	handleSave: null,
+	handleSaveApply: null,
 	handleReset: null
 });

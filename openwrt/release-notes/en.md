@@ -1,2 +1,1 @@
-Diagnostics, the connection check and core management were rewritten.
-The DNS check in diagnostics again asks through the router's own DNS, as devices on the network do.
+The Nodes, Routing, DNS, Access policies, Server settings, Core and updates and Diagnostics pages were rewritten; they look and work as before.

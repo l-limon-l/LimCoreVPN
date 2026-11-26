@@ -4,7 +4,7 @@
 		"read": {
 			"file": {
 				"/etc/limcore/scripts/update_subscriptions.uc": [ "exec" ],
-				"/usr/bin/ucode": [ "exec" ],
+				"/usr/share/limcore/scripts/core_mgmt.uc": [ "exec" ],
 				"/var/run/limcore/daemon.log": [ "read" ],
 				"/var/run/limcore/core.log": [ "read" ]
 			},

@@ -1,219 +1,26 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Copyright (C) 2022-2025 ImmortalWrt.org
+ * Copyright (C) 2026 l_limon_l
  */
 
 'use strict';
+'require baseclass';
 'require form';
 'require fs';
 'require rpc';
 'require uci';
 'require ui';
 'require view';
-'require baseclass';
-
 'require limcore';
 'require limcore.node-selection as nodeSelection';
 'require limcore.node-share as nodeShare';
 'require tools.widgets as widgets';
 
-function allowInsecureConfirm(ev, _section_id, value) {
-	if (value === '1' && !confirm(_('Are you sure to allow insecure?')))
-		ev.target.firstElementChild.checked = null;
-}
+/* The Nodes page: own nodes (grid and edit dialog), their import, the subscriptions and the
+ * ping settings. Blocks marked KEPT are carried over unchanged. */
 
-async function parseVpnLink(uri) {
-	/* AmneziaVPN vpn:// share format: base64url(qCompress(JSON))
-	 * qCompress = 4-byte big-endian uncompressed length + zlib stream */
-	const b64 = uri.slice(6).replace(/-/g, '+').replace(/_/g, '/');
-	const binary = atob(b64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++)
-		bytes[i] = binary.charCodeAt(i);
-
-	const ds = new DecompressionStream('deflate');
-	const writer = ds.writable.getWriter();
-	const reader = ds.readable.getReader();
-	writer.write(bytes.slice(4)); // skip 4-byte qCompress length header
-	writer.close();
-
-	const chunks = [];
-	let res;
-	while (!(res = await reader.read()).done)
-		chunks.push(res.value);
-
-	const decoded = JSON.parse(new TextDecoder().decode(
-		new Uint8Array(chunks.reduce((a, c) => [...a, ...c], []))
-	));
-
-	const container = decoded.containers?.find(c => c.container === decoded.defaultContainer)
-	               || decoded.containers?.[0];
-	if (!container) return null;
-
-	const label = decoded.description || decoded.hostName || null;
-
-	switch (container.container) {
-	case 'amnezia-awg':
-	case 'amnezia-awg2': {
-		const awg = container.awg;
-		if (!awg) return null;
-		/* detailed fields live inside last_config as a JSON string */
-		let cfg = awg;
-		if (awg.last_config) {
-			try { cfg = Object.assign({}, awg, JSON.parse(awg.last_config)); } catch(e) {}
-		}
-		const clientIp = cfg.client_ip || '';
-		const localAddr = clientIp.includes('/') ? clientIp : (clientIp ? clientIp + '/32' : null);
-		return {
-			label: (label || (cfg.hostName + ':' + cfg.port) || 'AmneziaWG') + '-awg',
-			type: 'amneziawg',
-			address: cfg.hostName || decoded.hostName,
-			port: String(cfg.port || awg.port),
-			wireguard_local_address: localAddr ? [localAddr] : null,
-			wireguard_private_key: cfg.client_priv_key,
-			wireguard_peer_public_key: cfg.server_pub_key,
-			wireguard_pre_shared_key: cfg.psk_key || null,
-			wireguard_mtu: cfg.mtu || null,
-			wireguard_persistent_keepalive_interval: awgKeepalive(cfg.persistent_keep_alive),
-			amnezia_jc: awg.Jc,
-			amnezia_jmin: awg.Jmin,
-			amnezia_jmax: awg.Jmax,
-			amnezia_s1: awg.S1,
-			amnezia_s2: awg.S2,
-			amnezia_s3: awg.S3 || null,
-			amnezia_s4: awg.S4 || null,
-			amnezia_h1: awg.H1,
-			amnezia_h2: awg.H2,
-			amnezia_h3: awg.H3,
-			amnezia_h4: awg.H4,
-			amnezia_i1: awg.I1 || null,
-			amnezia_i2: awg.I2 || null,
-			amnezia_i3: awg.I3 || null,
-			amnezia_i4: awg.I4 || null,
-			amnezia_i5: awg.I5 || null,
-			...Object.fromEntries(AWG3_FIELDS.map(([ k, opt ]) => [ opt, cfg[k] || awg[k] || null ])),
-			...Object.fromEntries(AWG3_FLAGS.map(([ k, opt ]) => [ opt, awgFlag(cfg[k] ?? awg[k]) ])),
-		};
-	}
-	case 'amnezia-xray': {
-		const xray = container.xray;
-		if (!xray?.last_config) return null;
-		let xrayCfg;
-		try { xrayCfg = JSON.parse(xray.last_config); } catch(e) { return null; }
-
-		const outbound = xrayCfg.outbounds?.find(
-			o => !['freedom', 'blackhole', 'dns'].includes(o.protocol)
-		);
-		if (!outbound) return null;
-
-		const stream = outbound.streamSettings || {};
-		/* Xray network → limcore transport */
-		const netMap = { ws: 'ws', grpc: 'grpc', h2: 'http', http: 'http',
-		                 httpupgrade: 'httpupgrade', xhttp: 'xhttp', splithttp: 'xhttp' };
-		const transport = netMap[stream.network] || null;
-		const security = stream.security || 'none';
-
-		let config = {
-			label: (label || (decoded.hostName + ':' + xray.port) || outbound.protocol) + '-XRay',
-			transport: transport,
-		};
-
-		/* TLS / Reality */
-		if (security === 'reality') {
-			const r = stream.realitySettings || {};
-			Object.assign(config, {
-				tls: '1',
-				tls_reality: '1',
-				tls_sni: r.serverName || null,
-				tls_utls: r.fingerprint || null,
-				tls_reality_public_key: r.publicKey || null,
-				tls_reality_short_id: r.shortId || null,
-			});
-		} else if (security === 'tls') {
-			const t = stream.tlsSettings || {};
-			Object.assign(config, {
-				tls: '1',
-				tls_sni: t.serverName || null,
-				tls_insecure: t.allowInsecure ? '1' : '0',
-				tls_utls: t.fingerprint || null,
-			});
-		}
-
-		/* Transport details */
-		if (transport === 'ws') {
-			const ws = stream.wsSettings || {};
-			config.ws_path = ws.path || null;
-			config.transport_host = ws.headers?.Host || null;
-		} else if (transport === 'grpc') {
-			config.grpc_servicename = (stream.grpcSettings || {}).serviceName || null;
-		} else if (transport === 'xhttp') {
-			const xhttpCfg = stream.xhttpSettings || stream.splithttpSettings || {};
-			config.http_path = xhttpCfg.path || null;
-			config.http_host = xhttpCfg.host || null;
-			config.xhttp_mode = xhttpCfg.mode || null;
-			config.xhttp_padding_bytes = xhttpCfg.xPaddingBytes || xhttpCfg.x_padding_bytes || null;
-			config.xhttp_sc_max_each_post_bytes = xhttpCfg.scMaxEachPostBytes || xhttpCfg.sc_max_each_post_bytes || null;
-			config.xhttp_sc_min_posts_interval_ms = xhttpCfg.scMinPostsIntervalMs || xhttpCfg.sc_min_posts_interval_ms || null;
-		}
-
-		/* Protocol-specific fields */
-		switch (outbound.protocol) {
-		case 'vless': {
-			const vnext = outbound.settings?.vnext?.[0];
-			if (!vnext) return null;
-			const user = vnext.users?.[0] || {};
-			return Object.assign(config, {
-				type: 'vless',
-				address: vnext.address,
-				port: String(vnext.port),
-				uuid: user.id,
-				vless_flow: (security === 'reality' || security === 'tls') ? (user.flow || null) : null,
-			});
-		}
-		case 'vmess': {
-			const vnext = outbound.settings?.vnext?.[0];
-			if (!vnext) return null;
-			const user = vnext.users?.[0] || {};
-			return Object.assign(config, {
-				type: 'vmess',
-				address: vnext.address,
-				port: String(vnext.port),
-				uuid: user.id,
-				vmess_alter_id: String(user.alterId || 0),
-			});
-		}
-		case 'trojan': {
-			const server = outbound.settings?.servers?.[0];
-			if (!server) return null;
-			return Object.assign(config, {
-				type: 'trojan',
-				address: server.address,
-				port: String(server.port),
-				password: server.password,
-			});
-		}
-		case 'shadowsocks': {
-			const server = outbound.settings?.servers?.[0];
-			if (!server) return null;
-			return Object.assign(config, {
-				type: 'shadowsocks',
-				address: server.address,
-				port: String(server.port),
-				password: server.password,
-				shadowsocks_encrypt_method: server.method,
-			});
-		}
-		default:
-			return null;
-		}
-	}
-	default:
-		/* amnezia-openvpn, amnezia-ipsec, unknown — skip silently */
-		return null;
-	}
-}
-
+/* KEPT K1: carried over word for word */
 /* AmneziaWG 3.x options, as the .conf (and Amnezia's own JSON) names them, with the UCI
  * option each is kept in. Values are numbers or ranges ("100-120"), the key a string.
  * RandomTrailers and DisableCookies have no field in the core's config, so they are not
@@ -235,70 +42,247 @@ const AWG3_FLAGS = [
 const awgFlag = (v) => /^(on|true|1|yes)$/i.test(String(v ?? '').trim()) ? '1' : null;
 /* PersistentKeepalive may come as a range ("25-35"); the core takes one number. */
 const awgKeepalive = (v) => (String(v ?? '').match(/^\s*(\d+)/) || [])[1] || null;
+/* END KEPT K1 */
 
-function parseWireGuardConf(text) {
-	const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-	let section = null;
-	const iface = {}, peer = {};
+/* ---- Amnezia vpn:// links ---- */
 
-	for (const line of lines) {
-		if (line === '[Interface]') { section = 'interface'; continue; }
-		if (line === '[Peer]')      { section = 'peer';      continue; }
-		const eq = line.indexOf('=');
-		if (eq < 0) continue;
-		const key = line.slice(0, eq).trim();
-		const val = line.slice(eq + 1).trim();
-		if (section === 'interface') iface[key] = val;
-		else if (section === 'peer') peer[key] = val;
-	}
+/* Empty strings, undefined and objects are not stored; numbers and booleans become strings. */
+function scalar(value) {
+	if (value == null || value === '' || typeof value === 'object')
+		return null;
 
-	if (!iface.PrivateKey || !peer.PublicKey || !peer.Endpoint) return null;
-
-	const lastColon = peer.Endpoint.lastIndexOf(':');
-	const host = peer.Endpoint.slice(0, lastColon);
-	const port = peer.Endpoint.slice(lastColon + 1);
-
-	const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1 || AWG3_FIELDS.some(([ k ]) => iface[k]));
-
-	const node = {
-		label:                   isAWG ? 'AmneziaWG' : 'WireGuard',
-		type:                    isAWG ? 'amneziawg' : 'wireguard',
-		address:                 host.replace(/^\[|\]$/g, ''),
-		port:                    port,
-		wireguard_private_key:   iface.PrivateKey,
-		wireguard_peer_public_key: peer.PublicKey,
-		wireguard_pre_shared_key:  peer.PresharedKey || null,
-		wireguard_local_address: iface.Address ? iface.Address.split(',').map(a => a.trim()) : null,
-		wireguard_mtu:           iface.MTU || null,
-		wireguard_persistent_keepalive_interval: awgKeepalive(peer.PersistentKeepalive),
-	};
-
-	if (isAWG) {
-		node.amnezia_jc   = iface.Jc   || null;
-		node.amnezia_jmin = iface.Jmin  || null;
-		node.amnezia_jmax = iface.Jmax  || null;
-		node.amnezia_s1   = iface.S1   || null;
-		node.amnezia_s2   = iface.S2   || null;
-		node.amnezia_s3   = iface.S3   || null;
-		node.amnezia_s4   = iface.S4   || null;
-		node.amnezia_h1   = iface.H1   || null;
-		node.amnezia_h2   = iface.H2   || null;
-		node.amnezia_h3   = iface.H3   || null;
-		node.amnezia_h4   = iface.H4   || null;
-		node.amnezia_i1   = iface.I1   || null;
-		node.amnezia_i2   = iface.I2   || null;
-		node.amnezia_i3   = iface.I3   || null;
-		node.amnezia_i4   = iface.I4   || null;
-		node.amnezia_i5   = iface.I5   || null;
-		for (const [ k, opt ] of AWG3_FIELDS)
-			node[opt] = iface[k] || null;
-		for (const [ k, opt ] of AWG3_FLAGS)
-			node[opt] = awgFlag(iface[k]);
-	}
-
-	return node;
+	return String(value);
 }
 
+function firstScalar(...values) {
+	for (const value of values) {
+		const text = scalar(value);
+
+		if (text != null)
+			return text;
+	}
+
+	return null;
+}
+
+function compactNode(node) {
+	const result = {};
+
+	for (const key of Object.keys(node)) {
+		const value = node[key];
+
+		if (Array.isArray(value)) {
+			const list = value.map(scalar).filter((item) => item != null);
+
+			if (list.length)
+				result[key] = list;
+		}
+		else if (scalar(value) != null) {
+			result[key] = scalar(value);
+		}
+	}
+
+	return result;
+}
+
+function parseJSON(text) {
+	try {
+		return JSON.parse(text);
+	}
+	catch (err) {
+		return null;
+	}
+}
+
+/* base64url of a 4-byte big-endian length followed by a zlib stream of JSON. */
+async function decodeVpnPayload(line) {
+	let data = line.slice('vpn://'.length).trim().replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+
+	data += '='.repeat((4 - data.length % 4) % 4);
+
+	const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+
+	if (bytes.length < 5)
+		throw new Error('short vpn:// link');
+
+	const stream = new Blob([ bytes.subarray(4) ]).stream().pipeThrough(new DecompressionStream('deflate'));
+
+	return JSON.parse(await new Response(stream).text());
+}
+
+function amneziaAwgNode(doc, container, baseLabel) {
+	const awg = container.awg;
+
+	if (!awg || typeof awg !== 'object')
+		return null;
+
+	let cfg = awg;
+
+	if (awg.last_config != null) {
+		const last = parseJSON(awg.last_config);
+
+		if (last && typeof last === 'object')
+			cfg = Object.assign({}, awg, last);
+	}
+
+	const clientIp = scalar(cfg.client_ip);
+	const node = {
+		label: (baseLabel || '%s:%s'.format(cfg.hostName, cfg.port)) + '-awg',
+		type: 'amneziawg',
+		address: firstScalar(cfg.hostName, doc.hostName),
+		port: firstScalar(cfg.port, awg.port),
+		wireguard_local_address: clientIp ? [ clientIp.includes('/') ? clientIp : clientIp + '/32' ] : null,
+		wireguard_private_key: cfg.client_priv_key,
+		wireguard_peer_public_key: cfg.server_pub_key,
+		wireguard_pre_shared_key: cfg.psk_key,
+		wireguard_mtu: cfg.mtu,
+		wireguard_persistent_keepalive_interval: awgKeepalive(cfg.persistent_keep_alive)
+	};
+
+	for (const key of [ 'Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3', 'H4', 'I1', 'I2', 'I3', 'I4', 'I5' ])
+		node['amnezia_' + key.toLowerCase()] = awg[key];
+
+	for (const [ key, option ] of AWG3_FIELDS)
+		node[option] = firstScalar(cfg[key], awg[key]);
+
+	for (const [ key, option ] of AWG3_FLAGS)
+		node[option] = awgFlag(cfg[key] ?? awg[key]);
+
+	return compactNode(node);
+}
+
+const XRAY_TRANSPORTS = {
+	ws: 'ws', grpc: 'grpc', h2: 'http', http: 'http', httpupgrade: 'httpupgrade', xhttp: 'xhttp', splithttp: 'xhttp'
+};
+
+function amneziaXrayNode(doc, container, baseLabel) {
+	const xray = container.xray;
+	const conf = (xray && xray.last_config != null) ? parseJSON(xray.last_config) : null;
+
+	if (!conf || typeof conf !== 'object')
+		return null;
+
+	const outbound = (Array.isArray(conf.outbounds) ? conf.outbounds : []).find((ob) =>
+		ob && ![ 'freedom', 'blackhole', 'dns' ].includes(ob.protocol));
+
+	if (!outbound)
+		return null;
+
+	const stream = outbound.streamSettings || {};
+	const settings = outbound.settings || {};
+	const transport = XRAY_TRANSPORTS[stream.network] || null;
+	const node = {
+		label: (baseLabel || '%s:%s'.format(doc.hostName, xray.port)) + '-XRay',
+		transport: transport
+	};
+
+	let secure = false;
+
+	if (stream.security === 'reality') {
+		const reality = stream.realitySettings || {};
+
+		secure = true;
+		Object.assign(node, {
+			tls: '1', tls_reality: '1', tls_sni: reality.serverName, tls_utls: reality.fingerprint,
+			tls_reality_public_key: reality.publicKey, tls_reality_short_id: reality.shortId
+		});
+	}
+	else if (stream.security === 'tls') {
+		const tls = stream.tlsSettings || {};
+
+		secure = true;
+		Object.assign(node, {
+			tls: '1', tls_sni: tls.serverName, tls_insecure: tls.allowInsecure ? '1' : '0', tls_utls: tls.fingerprint
+		});
+	}
+
+	if (transport === 'ws') {
+		const ws = stream.wsSettings || {};
+
+		node.ws_path = ws.path;
+		node.ws_host = ws.headers?.Host;
+	}
+	else if (transport === 'grpc') {
+		node.grpc_servicename = (stream.grpcSettings || {}).serviceName;
+	}
+	else if (transport === 'xhttp') {
+		const xs = stream.xhttpSettings || stream.splithttpSettings || {};
+
+		Object.assign(node, {
+			http_path: xs.path,
+			http_host: xs.host,
+			xhttp_mode: xs.mode,
+			xhttp_padding_bytes: firstScalar(xs.xPaddingBytes, xs.x_padding_bytes),
+			xhttp_sc_max_each_post_bytes: firstScalar(xs.scMaxEachPostBytes, xs.sc_max_each_post_bytes),
+			xhttp_sc_min_posts_interval_ms: firstScalar(xs.scMinPostsIntervalMs, xs.sc_min_posts_interval_ms)
+		});
+	}
+
+	switch (outbound.protocol) {
+	case 'vless':
+	case 'vmess': {
+		const server = Array.isArray(settings.vnext) ? settings.vnext[0] : null;
+
+		if (!server)
+			return null;
+
+		const user = (Array.isArray(server.users) ? server.users[0] : null) || {};
+
+		Object.assign(node, { type: outbound.protocol, address: server.address, port: scalar(server.port), uuid: user.id });
+
+		if (outbound.protocol === 'vless')
+			node.vless_flow = secure ? user.flow : null;
+		else
+			node.vmess_alterid = String(user.alterId || 0);
+		break;
+	}
+	case 'trojan':
+	case 'shadowsocks': {
+		const server = Array.isArray(settings.servers) ? settings.servers[0] : null;
+
+		if (!server)
+			return null;
+
+		Object.assign(node, { type: outbound.protocol, address: server.address, port: scalar(server.port), password: server.password });
+
+		if (outbound.protocol === 'shadowsocks')
+			node.shadowsocks_encrypt_method = server.method;
+		break;
+	}
+	default:
+		return null;
+	}
+
+	return compactNode(node);
+}
+
+/* Amnezia's own share format. Throws or returns null for what it cannot read. */
+async function parseVpnLink(line) {
+	const doc = await decodeVpnPayload(line);
+
+	if (!doc || typeof doc !== 'object')
+		return null;
+
+	const containers = Array.isArray(doc.containers) ? doc.containers : [];
+	const container = containers.find((c) => c && c.container === doc.defaultContainer) || containers[0];
+
+	if (!container || typeof container !== 'object')
+		return null;
+
+	const baseLabel = scalar(doc.description) || scalar(doc.hostName) || null;
+
+	switch (container.container) {
+	case 'amnezia-awg':
+	case 'amnezia-awg2':
+		return amneziaAwgNode(doc, container, baseLabel);
+	case 'amnezia-xray':
+		return amneziaXrayNode(doc, container, baseLabel);
+	default:
+		return null;
+	}
+}
+
+/* KEPT K2: carried over word for word */
 const callLinksParse = rpc.declare({
 	object: 'luci.limcore',
 	method: 'links_parse',
@@ -391,7 +375,8 @@ function storeImportedNodes(configs, configName, folder, allowInsecure, packetEn
 	});
 	return { added, duplicates };
 }
-
+/* END KEPT K2 */
+/* KEPT K3: carried over word for word */
 const callNodesProbeStart = rpc.declare({
 	object: 'luci.limcore',
 	method: 'nodes_probe_start',
@@ -928,1371 +913,1331 @@ function addSweepButton(s, tabname, key, belongs) {
 	};
 	o.description = _('Measures every node on this tab at once, through a temporary core.<br>The running connection is not touched and nothing is switched — this only shows which nodes answer and how fast.');
 }
+/* END KEPT K3 */
 
-function renderNodeSettings(section, data, features, main_node, routing_mode) {
-	let s = section, o;
-	s.rowcolors = true;
-	s.sortable = true;
-	s.nodescriptions = true;
-	s.modaltitle = L.bind(limcore.loadModalTitle, this, _('Node'), _('Add a node'), data[0]);
-	s.sectiontitle = L.bind(limcore.loadDefaultLabel, this, data[0]);
+/* ---- Router-side .conf parser ---- */
 
+const callConfParse = rpc.declare({
+	object: 'luci.limcore',
+	method: 'conf_parse',
+	params: [ 'text' ],
+	reject: true
+});
 
-	o = s.option(form.Value, 'label', _('Label'));
-	o.load = L.bind(limcore.loadDefaultLabel, this, data[0]);
-	o.validate = L.bind(limcore.validateUniqueValue, this, data[0], 'node', 'label');
-	o.modalonly = true;
+/* ---- Small helpers ---- */
 
-	/* Blank until a sweep runs. A remembered figure would be worse than none: node
-	 * latency is exactly the thing that changes between the measurement and the moment
-	 * someone reads it, and a stale green number invites switching to a dead node. */
-	o = s.option(form.DummyValue, '_delay', _('Delay'));
-	o.modalonly = false;
-	/* A plain string, because the grid stringifies this anyway. */
-	o.cfgvalue = function(section_id) {
-		return '–';
+const expecting = (what) => _('Expecting: %s').format(what);
+
+const notify = (text, kind) => ui.addNotification(null, E('p', {}, [ text ]), kind);
+
+/* The dialog's elements, by LuCI's ids. */
+const widgetOf = (sid, option) => document.getElementById('cbid.limcore.%s.%s'.format(sid, option));
+
+const checkboxOf = (sid, option) => widgetOf(sid, option)?.querySelector('input[type="checkbox"]') || null;
+
+function descriptionOf(sid, option) {
+	for (let el = widgetOf(sid, option)?.nextElementSibling; el; el = el.nextElementSibling)
+		if (el.classList?.contains('cbi-value-description'))
+			return el;
+
+	return null;
+}
+
+function setDescription(sid, option, html) {
+	const el = descriptionOf(sid, option);
+
+	if (el)
+		el.innerHTML = html;
+}
+
+/* A flag that lowers TLS checks asks first; declined, the box is unchecked again. */
+function confirmInsecure(ev, sid, value) {
+	if (value === '1' && !confirm(_('Are you sure to allow insecure?'))) {
+		const box = checkboxOf(sid, this.option);
+
+		if (box)
+			box.checked = false;
+	}
+}
+
+/* One depends() per type, each with the same extra conditions. */
+function dependsTypes(o, types, extra) {
+	for (const type of types)
+		o.depends(Object.assign({ type }, extra || {}));
+}
+
+function addValues(o, pairs) {
+	for (const pair of pairs) {
+		if (Array.isArray(pair))
+			o.value(pair[0], pair[1]);
+		else
+			o.value(pair);
+	}
+}
+
+const TLS_FORCED = [ 'anytls', 'hysteria', 'hysteria2', 'shadowtls', 'tuic' ];
+const PASSWORD_REQUIRED = [ 'anytls', 'shadowsocks', 'shadowtls', 'trojan' ];
+const CERT_PATH = '/etc/limcore/certs/client_ca.pem';
+const ECH_PATH = '/etc/limcore/certs/client_ech_conf.pem';
+const UPDATE_SCRIPT = '/etc/limcore/scripts/update_subscriptions.uc';
+
+const D1 = () => _('Specifies the period of time (in seconds) after which a health check will be performed using a ping frame if no frames have been received on the connection.<br/>Please note that a ping response is considered a received frame, so if there is no other traffic on the connection, the health check will be executed every interval.');
+const D2 = () => _('Specifies the timeout duration (in seconds) after sending a PING frame, within which a response must be received.<br/>If a response to the PING frame is not received within the specified timeout duration, the connection will be closed.');
+
+/* ---- Which nodes are own ---- */
+
+let liveCache = { key: null, hashes: new Set() };
+
+function liveSubscriptions() {
+	const urls = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map(String);
+	const key = urls.join('\n');
+
+	if (liveCache.key !== key) {
+		const hashes = urls.map((url) => {
+			const cut = url.indexOf('#');
+
+			return limcore.calcStringMD5(cut < 0 ? url : url.slice(0, cut));
+		});
+
+		liveCache = { key, hashes: new Set(hashes) };
+	}
+
+	return liveCache.hashes;
+}
+
+/* No grouphash, or that of a subscription no longer listed. */
+function ownNode(sid) {
+	const hash = uci.get('limcore', sid, 'grouphash');
+
+	return !hash || !liveSubscriptions().has(hash);
+}
+
+function shownOwn(sid) {
+	return ownNode(sid) && (ownFolder == null || nodeFolder(sid) === ownFolder);
+}
+
+function isOwnNodeSection(sid) {
+	return uci.get('limcore', sid, '.type') === 'node' && ownNode(sid);
+}
+
+/* ---- Imports ---- */
+
+function folderValue(folderEl) {
+	return String(folderEl.querySelector('input')?.value || '').trim();
+}
+
+/* Saves what is staged and redraws the page's map. */
+function commitImport(map) {
+	return Promise.resolve(uci.save())
+		.then(() => map.load())
+		.then(() => map.reset());
+}
+
+function showLinkImport(map, features) {
+	const textarea = new ui.Textarea('', { rows: 10, placeholder: 'vless://…' });
+	const folderEl = folderInput(ownNode);
+
+	const doImport = () => {
+		const folder = folderValue(folderEl);
+
+		return parseImportedLinks(String(textarea.getValue() || ''), features).then((batch) => {
+			if (!batch.configs.length && !batch.invalidLines.length) {
+				ui.hideModal();
+				return;
+			}
+
+			const result = storeImportedNodes(batch.configs, 'limcore', folder,
+				uci.get('limcore', 'subscription', 'allow_insecure'),
+				uci.get('limcore', 'subscription', 'packet_encoding'));
+
+			const report = () => {
+				notify(_('Imported: %s. Already present: %s. Invalid or unsupported: %s.').format(
+					result.added, result.duplicates + batch.duplicateLines.length, batch.invalidLines.length), 'info');
+
+				if (batch.invalidLines.length)
+					notify(_('Could not import lines: %s. Check the link format and protocol support.').format(
+						batch.invalidLines.slice().sort((a, b) => a - b).join(', ')), 'info');
+			};
+
+			if (!result.added) {
+				report();
+				return;
+			}
+
+			return commitImport(map).then(() => {
+				ui.hideModal();
+				report();
+			});
+		}).catch(() => {
+			notify(_('Could not save imported nodes. No successful import was confirmed.'), 'error');
+		});
 	};
 
-	/* Next to the delay rather than in a table of its own below the button: the two are
-	 * read together — the whole point is that a node can be quick to answer and slow to
-	 * carry — and a second table repeated the node names for no gain. Blank until a sweep
-	 * runs, for the same reason the delay is. */
-	o = s.option(form.DummyValue, '_speed', _('Speed, Mbit/s'));
-	o.modalonly = false;
-	o.cfgvalue = function(section_id) {
-		return '–';
-	};
+	ui.showModal(_('Import share links'), [
+		E('p', {}, _('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).')),
+		textarea.render(),
+		folderEl,
+		E('div', { 'class': 'right' }, [
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+			' ',
+			E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, doImport) }, _('Import'))
+		])
+	]);
+}
 
-	/* Per-row check, because "all of them" is not the only question a node list raises:
-	 * a subscription of a dozen nodes takes minutes to sweep for speed, and someone who
-	 * suspects one node should not have to run the other eleven to look at it. The button
-	 * measures that node's delay and then its speed, writing into this row's own two
-	 * cells — the same cells a full sweep fills, so the figures are the same figures. If a
-	 * sweep is already running, this node joins its queue rather than fighting it for the
-	 * uplink. */
-	o = s.option(form.Button, '_check', _('Check'));
-	o.modalonly = false;
-	o.editable = true;
-	o.inputstyle = 'action';
-	o.inputtitle = _('Check');
-	o.onclick = function(ev, section_id) {
-		const btn = ev.target;
-		const label = btn.textContent;
-		btn.disabled = true;
-		btn.textContent = _('Testing…');
+/* A label already used anywhere gets -2, -3… (link imports count within the folder instead). */
+function freeConfLabel(label) {
+	const taken = new Set(uci.sections('limcore', 'node').map((sec) => sec.label).filter(Boolean));
 
-		/* The row reports itself in its delay and speed cells, so the sweep's message
-		 * element has nowhere to go and is deliberately detached. */
-		const msgEl = E('span', {});
-		const one = [ { '.name': section_id } ];
+	if (!taken.has(label))
+		return label;
 
-		return runNodeSweep(msgEl, one)
-			.then(() => runSpeedtestSweep(msgEl, one))
-			.catch(() => {})
-			.then(() => {
-				btn.disabled = false;
-				btn.textContent = label;
+	let n = 2;
+
+	while (taken.has(label + '-' + n))
+		n++;
+
+	return label + '-' + n;
+}
+
+function storeConfNode(node, folder) {
+	const config = Object.assign({}, node);
+
+	if (config.label)
+		config.label = freeConfLabel(String(config.label));
+
+	if (folder)
+		config.folder = folder;
+
+	const sid = uci.add('limcore', 'node');
+
+	for (const key of Object.keys(config)) {
+		const value = config[key];
+
+		if (value == null)
+			continue;
+
+		uci.set('limcore', sid, key, Array.isArray(value) ? value.map(String) : String(value));
+	}
+
+	return config;
+}
+
+function readFileText(file) {
+	if (typeof file.text === 'function')
+		return file.text();
+
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(reader.error);
+		reader.readAsText(file);
+	});
+}
+
+function showConfImport(map) {
+	const fileEl = E('input', { 'type': 'file', 'accept': '.conf' });
+	const folderEl = folderInput(ownNode);
+
+	const doImport = () => {
+		const file = fileEl.files?.[0];
+
+		if (!file) {
+			ui.hideModal();
+			return;
+		}
+
+		const folder = folderValue(folderEl);
+
+		return readFileText(file)
+			.then((text) => callConfParse(text))
+			.catch(() => null)
+			.then((reply) => {
+				if (!reply || reply.error || !reply.node || typeof reply.node !== 'object') {
+					ui.hideModal();
+					notify(_('No valid WireGuard/AmneziaWG config found.'), 'error');
+					return;
+				}
+
+				let stored;
+
+				try {
+					stored = storeConfNode(reply.node, folder);
+				}
+				catch (err) {
+					return Promise.reject(err);
+				}
+
+				return commitImport(map).then(() => {
+					ui.hideModal();
+					notify(_('Successfully imported node: %s').format(stored.label ?? ''), 'info');
+
+					const warnings = L.toArray(reply.warnings).filter((w) => w != null && w !== '');
+
+					if (warnings.length)
+						ui.addNotification(null, warnings.map((w) => E('p', {}, [ String(w) ])), 'info');
+				});
+			})
+			.catch(() => {
+				notify(_('Could not save imported nodes. No successful import was confirmed.'), 'error');
 			});
 	};
 
-	o = s.option(form.ListValue, 'type', _('Type'));
-	o.value('direct', _('Direct'));
-	o.value('anytls', _('AnyTLS'));
-	o.value('http', _('HTTP'));
-	if (features.with_quic) {
-		o.value('hysteria', _('Hysteria'));
-		o.value('hysteria2', _('Hysteria2'));
-		o.value('mieru', _('Mieru'));
-	}
-	o.value('shadowsocks', _('Shadowsocks'));
-	o.value('shadowtls', _('ShadowTLS'));
-	if (features.with_naive_outbound)
-		o.value('naive', _('NaïveProxy'));
-	o.value('socks', _('Socks'));
-	o.value('ssh', _('SSH'));
-	o.value('trojan', _('Trojan'));
+	ui.showModal(_('Import .conf file'), [
+		E('p', {}, _('Select a WireGuard or AmneziaWG .conf file.')),
+		fileEl,
+		folderEl,
+		E('div', { 'class': 'right' }, [
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+			' ',
+			E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, doImport) }, _('Import'))
+		])
+	]);
+}
+
+/* ---- The own nodes grid and its dialog ---- */
+
+function typeChoices(features) {
+	const types = [ [ 'direct', _('Direct') ], [ 'anytls', _('AnyTLS') ], [ 'http', _('HTTP') ] ];
+
 	if (features.with_quic)
-		o.value('tuic', _('Tuic'));
+		types.push([ 'hysteria', _('Hysteria') ], [ 'hysteria2', _('Hysteria2') ], [ 'mieru', _('Mieru') ]);
+
+	types.push([ 'shadowsocks', _('Shadowsocks') ], [ 'shadowtls', _('ShadowTLS') ]);
+
+	if (features.with_naive_outbound)
+		types.push([ 'naive', _('NaïveProxy') ]);
+
+	types.push([ 'socks', _('Socks') ], [ 'ssh', _('SSH') ], [ 'trojan', _('Trojan') ]);
+
+	if (features.with_quic)
+		types.push([ 'tuic', _('Tuic') ]);
+
 	if (features.with_wireguard && features.with_gvisor)
-		o.value('wireguard', _('WireGuard'));
-	o.value('amneziawg', _('AmneziaWG'));
-	o.value('vless', _('VLESS'));
-	o.value('vmess', _('VMess'));
-	o.rmempty = false;
+		types.push([ 'wireguard', _('WireGuard') ]);
 
-	o = s.option(form.Value, 'address', _('Address'));
-	o.datatype = 'host';
-	o.depends({'type': 'direct', '!reverse': true});
-	o.rmempty = false;
+	types.push([ 'amneziawg', _('AmneziaWG') ], [ 'vless', _('VLESS') ], [ 'vmess', _('VMess') ]);
 
-	o = s.option(form.Value, 'port', _('Port'));
-	o.datatype = 'port';
-	o.depends('type', 'anytls');
-	o.depends('type', 'http');
-	o.depends('type', 'hysteria');
-	o.depends('type', 'hysteria2');
-	o.depends('type', 'naive');
-	o.depends('type', 'shadowsocks');
-	o.depends('type', 'shadowtls');
-	o.depends('type', 'socks');
-	o.depends('type', 'ssh');
-	o.depends('type', 'trojan');
-	o.depends('type', 'tuic');
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
+	return types;
+}
 
-	o = s.option(form.Value, 'username', _('Username'));
-	o.depends('type', 'http');
-	o.depends('type', 'mieru');
-	o.depends('type', 'naive');
-	o.depends('type', 'socks');
-	o.depends('type', 'ssh');
+function onTransportChange(features, ev, sid, value) {
+	setDescription(sid, 'transport',
+		(value === 'http') ? _('TLS is not enforced. If TLS is not configured, plain HTTP 1.1 is used.') :
+		(value === 'quic') ? _('No additional encryption support: It\'s basically duplicate encryption.') :
+		_('No TCP transport, plain HTTP is merged into the HTTP transport.'));
+
+	const tls = !!checkboxOf(sid, 'tls')?.checked;
+	let idle = null, ping = null;
+
+	if ((value === 'http' && tls) || (value === 'grpc' && !features.with_grpc)) {
+		idle = D1();
+		ping = D2();
+	}
+	else if (value === 'grpc' && features.with_grpc) {
+		idle = _('If the transport doesn\'t see any activity after a duration of this time (in seconds), it pings the client to check if the connection is still active.');
+		ping = _('The timeout (in seconds) that after performing a keepalive check, the client will wait for activity. If no activity is detected, the connection will be closed.');
+	}
+
+	if (idle != null) {
+		setDescription(sid, 'http_idle_timeout', idle);
+		setDescription(sid, 'http_ping_timeout', ping);
+	}
+}
+
+function validateAwgRange(sid, value) {
+	return /^(?:\d+(?:-\d+)?)?$/.test(String(value ?? '').trim()) ? true : expecting(_('a number or a range, e.g. 100-120'));
+}
+
+function validateVlessEncryption(sid, value) {
+	const text = String(value ?? '').trim();
+
+	if (!text || text === 'none')
+		return true;
+
+	const parts = text.split('.');
+
+	if (!parts[0].startsWith('mlkem'))
+		return _('Unsupported encryption scheme — sing-box only implements ML-KEM here.');
+
+	if (parts.length < 4)
+		return _('Incomplete encryption string: expected suite.mode.rtt.key');
+
+	return true;
+}
+
+function buildNodeOptions(ss, features) {
+	let o;
+
+	/* General */
+	o = ss.option(form.Value, 'label', _('Label'));
+	o.load = function(sid) { return limcore.loadDefaultLabel('limcore', sid); };
+	o.validate = function(sid, value) { return limcore.validateUniqueValue('limcore', 'node', 'label', sid, value); };
 	o.modalonly = true;
 
-	o = s.option(form.Value, 'password', _('Password'));
-	o.password = true;
-	o.depends('type', 'anytls');
-	o.depends('type', 'http');
-	o.depends('type', 'hysteria2');
-	o.depends('type', 'mieru');
-	o.depends('type', 'naive');
-	o.depends('type', 'shadowsocks');
-	o.depends('type', 'ssh');
-	o.depends('type', 'trojan');
-	o.depends('type', 'tuic');
-	o.depends({'type': 'shadowtls', 'shadowtls_version': '2'});
-	o.depends({'type': 'shadowtls', 'shadowtls_version': '3'});
-	o.depends({'type': 'socks', 'socks_version': '5'});
-	o.validate = function(section_id, value) {
-		if (section_id) {
-			let type = this.section.formvalue(section_id, 'type');
-			let required_type = [ 'anytls', 'shadowsocks', 'shadowtls', 'trojan' ];
+	o = ss.option(form.Value, 'folder', _('Folder'),
+		_('Own nodes with the same folder are shown together, here and on the overview. Empty: no folder.'));
+	o.modalonly = true;
+	o.load = function(sid) {
+		const value = uci.get('limcore', sid, 'folder');
 
-			if (required_type.includes(type)) {
-				if (type === 'shadowsocks') {
-					let encmode = this.section.formvalue(section_id, 'shadowsocks_encrypt_method');
-					if (encmode === 'none')
-						return true;
-				}
-				if (!value)
-					return _('Expecting: %s').format(_('non-empty value'));
-			}
+		/* A node just added lands in the folder on screen. */
+		if (value == null && uci.get('limcore', sid, 'type') == null)
+			return ownFolder || null;
+
+		return value;
+	};
+	/* A plain field: LuCI's combobox jumped the dialog to its top. */
+	o.renderWidget = function(sid, index, value) {
+		const field = new ui.Textfield(value, {
+			id: this.cbid(sid), placeholder: _('No folder'), optional: true, validate: this.getValidator(sid)
+		}).render();
+		const names = [ ...new Set([ ...ownFolders(ownNode), ...(newFolder ? [ newFolder ] : []) ]) ];
+
+		field.querySelector('input')?.setAttribute('list', 'lc-folder-list');
+		field.appendChild(E('datalist', { 'id': 'lc-folder-list' }, names.map((f) => E('option', { 'value': f }))));
+
+		return field;
+	};
+
+	o = ss.option(form.DummyValue, '_delay', _('Delay'));
+	o.cfgvalue = () => '–';
+	o.modalonly = false;
+
+	o = ss.option(form.DummyValue, '_speed', _('Speed, Mbit/s'));
+	o.cfgvalue = () => '–';
+	o.modalonly = false;
+
+	o = ss.option(form.Button, '_check', _('Check'));
+	o.editable = true;
+	o.inputstyle = 'action';
+	o.inputtitle = _('Check');
+	o.modalonly = false;
+	o.onclick = function(ev, sid) {
+		const btn = ev?.currentTarget || ev?.target || null;
+		const caption = btn ? btn.textContent : null;
+		const msgEl = E('span', {}, '');
+		const sections = [ { '.name': sid } ];
+
+		if (btn) {
+			btn.disabled = true;
+			btn.textContent = _('Testing…');
 		}
 
-		return true;
-	}
-	o.modalonly = true;
+		return Promise.resolve()
+			.then(() => runNodeSweep(msgEl, sections))
+			.then(() => runSpeedtestSweep(msgEl, sections))
+			.catch(() => {})
+			.then(() => {
+				if (btn) {
+					btn.textContent = caption;
+					btn.disabled = false;
+				}
+			});
+	};
 
-	/* Direct config */
-	o = s.option(form.ListValue, 'proxy_protocol', _('Proxy protocol'),
-		_('Write proxy protocol in the connection header.'));
-	o.value('', _('Disable'));
-	o.value('1', _('v1'));
-	o.value('2', _('v2'));
-	o.depends('type', 'direct');
-	o.modalonly = true;
-
-	/* AnyTLS config start */
-	o = s.option(form.Value, 'anytls_idle_session_check_interval', _('Idle session check interval'),
-		_('Interval checking for idle sessions, in seconds.'));
-	o.datatype = 'uinteger';
-	o.placeholder = '30';
-	o.depends('type', 'anytls');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'anytls_idle_session_timeout', _('Idle session check timeout'),
-		_('In the check, close sessions that have been idle for longer than this, in seconds.'));
-	o.datatype = 'uinteger';
-	o.placeholder = '30';
-	o.depends('type', 'anytls');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'anytls_min_idle_session', _('Minimum idle sessions'),
-		_('In the check, at least the first <code>n</code> idle sessions are kept open.'));
-	o.datatype = 'uinteger';
-	o.placeholder = '0';
-	o.depends('type', 'anytls');
-	o.modalonly = true;
-	/* AnyTLS config end */
-
-	/* Hysteria (2) config start */
-	o = s.option(form.DynamicList, 'hysteria_hopping_port', _('Hopping port'));
-	o.depends('type', 'hysteria');
-	o.depends('type', 'hysteria2');
-	o.validate = limcore.validatePortRange;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'hysteria_hop_interval', _('Hop interval'),
-		_('Port hopping interval in seconds.'));
-	o.datatype = 'uinteger';
-	o.placeholder = '30';
-	o.depends({'type': 'hysteria', 'hysteria_hopping_port': /[\s\S]/});
-	o.depends({'type': 'hysteria2', 'hysteria_hopping_port': /[\s\S]/});
-	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'hysteria_protocol', _('Protocol'));
-	o.value('udp');
-	/* WeChat-Video / FakeTCP are unsupported by sing-box currently
-	 * o.value('wechat-video');
-	 * o.value('faketcp');
-	 */
-	o.default = 'udp';
-	o.depends('type', 'hysteria');
+	o = ss.option(form.ListValue, 'type', _('Type'));
+	addValues(o, typeChoices(features));
 	o.rmempty = false;
-	o.modalonly = true;
 
-	o = s.option(form.ListValue, 'hysteria_auth_type', _('Authentication type'));
-	o.value('', _('Disable'));
-	o.value('base64', _('Base64'));
-	o.value('string', _('String'));
-	o.depends('type', 'hysteria');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'hysteria_auth_payload', _('Authentication payload'));
-	o.password = true
-	o.depends({'type': 'hysteria', 'hysteria_auth_type': /[\s\S]/});
+	o = ss.option(form.Value, 'address', _('Address'));
+	o.datatype = 'host';
 	o.rmempty = false;
-	o.modalonly = true;
+	o.depends({ type: 'direct', '!reverse': true });
 
-	o = s.option(form.ListValue, 'hysteria_obfs_type', _('Obfuscate type'));
-	o.value('', _('Disable'));
-	o.value('salamander', _('Salamander'));
-	o.depends('type', 'hysteria2');
-	o.modalonly = true;
+	o = ss.option(form.Value, 'port', _('Port'));
+	o.datatype = 'port';
+	o.rmempty = false;
+	dependsTypes(o, [ 'anytls', 'http', 'hysteria', 'hysteria2', 'naive', 'shadowsocks', 'shadowtls', 'socks',
+		'ssh', 'trojan', 'tuic', 'vless', 'vmess', 'wireguard', 'amneziawg' ]);
 
-	o = s.option(form.Value, 'hysteria_obfs_password', _('Obfuscate password'));
+	o = ss.option(form.Value, 'username', _('Username'));
+	o.modalonly = true;
+	dependsTypes(o, [ 'http', 'mieru', 'naive', 'socks', 'ssh' ]);
+
+	o = ss.option(form.Value, 'password', _('Password'));
 	o.password = true;
-	o.depends('type', 'hysteria');
-	o.depends({'type': 'hysteria2', 'hysteria_obfs_type': /[\s\S]/});
 	o.modalonly = true;
+	dependsTypes(o, [ 'anytls', 'http', 'hysteria2', 'mieru', 'naive', 'shadowsocks', 'ssh', 'trojan', 'tuic' ]);
+	o.depends({ type: 'shadowtls', shadowtls_version: '2' });
+	o.depends({ type: 'shadowtls', shadowtls_version: '3' });
+	o.depends({ type: 'socks', socks_version: '5' });
+	o.validate = function(sid, value) {
+		const type = this.section.formvalue(sid, 'type');
 
-	o = s.option(form.Value, 'hysteria_down_mbps', _('Max download speed'),
-		_('Max download speed in Mbps.'));
+		if (value || !PASSWORD_REQUIRED.includes(type))
+			return true;
+
+		if (type === 'shadowsocks' && this.section.formvalue(sid, 'shadowsocks_encrypt_method') === 'none')
+			return true;
+
+		return expecting(_('non-empty value'));
+	};
+
+	o = ss.option(form.ListValue, 'proxy_protocol', _('Proxy protocol'), _('Write proxy protocol in the connection header.'));
+	addValues(o, [ [ '', _('Disable') ], [ '1', _('v1') ], [ '2', _('v2') ] ]);
+	o.modalonly = true;
+	o.depends('type', 'direct');
+
+	/* AnyTLS */
+	for (const [ option, title, description, placeholder ] of [
+		[ 'anytls_idle_session_check_interval', _('Idle session check interval'),
+			_('Interval checking for idle sessions, in seconds.'), '30' ],
+		[ 'anytls_idle_session_timeout', _('Idle session check timeout'),
+			_('In the check, close sessions that have been idle for longer than this, in seconds.'), '30' ],
+		[ 'anytls_min_idle_session', _('Minimum idle sessions'),
+			_('In the check, at least the first <code>n</code> idle sessions are kept open.'), '0' ]
+	]) {
+		o = ss.option(form.Value, option, title, description);
+		o.datatype = 'uinteger';
+		o.placeholder = placeholder;
+		o.modalonly = true;
+		o.depends('type', 'anytls');
+	}
+
+	/* Hysteria / Hysteria2 */
+	o = ss.option(form.DynamicList, 'hysteria_hopping_port', _('Hopping port'));
+	o.validate = function(sid, value) { return limcore.validatePortRange(sid, value); };
+	o.modalonly = true;
+	dependsTypes(o, [ 'hysteria', 'hysteria2' ]);
+
+	o = ss.option(form.Value, 'hysteria_hop_interval', _('Hop interval'), _('Port hopping interval in seconds.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'hysteria');
-	o.depends('type', 'hysteria2');
+	o.placeholder = '30';
 	o.modalonly = true;
+	dependsTypes(o, [ 'hysteria', 'hysteria2' ], { hysteria_hopping_port: /\S/ });
 
-	o = s.option(form.Value, 'hysteria_up_mbps', _('Max upload speed'),
-		_('Max upload speed in Mbps.'));
+	o = ss.option(form.ListValue, 'hysteria_protocol', _('Protocol'));
+	o.value('udp');
+	o.default = 'udp';
+	o.rmempty = false;
+	o.modalonly = true;
+	o.depends('type', 'hysteria');
+
+	o = ss.option(form.ListValue, 'hysteria_auth_type', _('Authentication type'));
+	addValues(o, [ [ '', _('Disable') ], [ 'base64', _('Base64') ], [ 'string', _('String') ] ]);
+	o.modalonly = true;
+	o.depends('type', 'hysteria');
+
+	o = ss.option(form.Value, 'hysteria_auth_payload', _('Authentication payload'));
+	o.password = true;
+	o.rmempty = false;
+	o.modalonly = true;
+	o.depends({ type: 'hysteria', hysteria_auth_type: /\S/ });
+
+	o = ss.option(form.ListValue, 'hysteria_obfs_type', _('Obfuscate type'));
+	addValues(o, [ [ '', _('Disable') ], [ 'salamander', _('Salamander') ] ]);
+	o.modalonly = true;
+	o.depends('type', 'hysteria2');
+
+	o = ss.option(form.Value, 'hysteria_obfs_password', _('Obfuscate password'));
+	o.password = true;
+	o.modalonly = true;
+	o.depends('type', 'hysteria');
+	o.depends({ type: 'hysteria2', hysteria_obfs_type: /\S/ });
+
+	o = ss.option(form.Value, 'hysteria_down_mbps', _('Max download speed'), _('Max download speed in Mbps.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'hysteria');
-	o.depends('type', 'hysteria2');
 	o.modalonly = true;
+	dependsTypes(o, [ 'hysteria', 'hysteria2' ]);
 
-	o = s.option(form.Value, 'hysteria_recv_window_conn', _('QUIC stream receive window'),
+	o = ss.option(form.Value, 'hysteria_up_mbps', _('Max upload speed'), _('Max upload speed in Mbps.'));
+	o.datatype = 'uinteger';
+	o.modalonly = true;
+	dependsTypes(o, [ 'hysteria', 'hysteria2' ]);
+
+	o = ss.option(form.Value, 'hysteria_recv_window_conn', _('QUIC stream receive window'),
 		_('The QUIC stream-level flow control window for receiving data.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'hysteria');
 	o.modalonly = true;
+	o.depends('type', 'hysteria');
 
-	o = s.option(form.Value, 'hysteria_revc_window', _('QUIC connection receive window'),
+	/* Spelled so: the generator reads this name. */
+	o = ss.option(form.Value, 'hysteria_revc_window', _('QUIC connection receive window'),
 		_('The QUIC connection-level flow control window for receiving data.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'hysteria');
 	o.modalonly = true;
+	o.depends('type', 'hysteria');
 
-	o = s.option(form.Flag, 'hysteria_disable_mtu_discovery', _('Disable Path MTU discovery'),
+	o = ss.option(form.Flag, 'hysteria_disable_mtu_discovery', _('Disable Path MTU discovery'),
 		_('Disables Path MTU Discovery (RFC 8899). Packets will then be at most 1252 (IPv4) / 1232 (IPv6) bytes in size.'));
-	o.depends('type', 'hysteria');
 	o.modalonly = true;
-	/* Hysteria (2) config end */
+	o.depends('type', 'hysteria');
 
-	/* Shadowsocks config start */
-	o = s.option(form.ListValue, 'shadowsocks_encrypt_method', _('Encrypt method'));
-	for (let i of limcore.shadowsocks_encrypt_methods)
-		o.value(i);
-	/* Stream ciphers */
-	o.value('aes-128-ctr');
-	o.value('aes-192-ctr');
-	o.value('aes-256-ctr');
-	o.value('aes-128-cfb');
-	o.value('aes-192-cfb');
-	o.value('aes-256-cfb');
-	o.value('chacha20');
-	o.value('chacha20-ietf');
-	o.value('rc4-md5');
+	/* Shadowsocks, ShadowTLS, Socks */
+	o = ss.option(form.ListValue, 'shadowsocks_encrypt_method', _('Encrypt method'));
+	addValues(o, [ ...limcore.shadowsocks_encrypt_methods,
+		'aes-128-ctr', 'aes-192-ctr', 'aes-256-ctr', 'aes-128-cfb', 'aes-192-cfb', 'aes-256-cfb',
+		'chacha20', 'chacha20-ietf', 'rc4-md5' ]);
 	o.default = 'aes-128-gcm';
-	o.depends('type', 'shadowsocks');
 	o.rmempty = false;
 	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'shadowsocks_plugin', _('Plugin'));
-	o.value('', _('none'));
-	o.value('obfs-local');
-	o.value('v2ray-plugin');
 	o.depends('type', 'shadowsocks');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'shadowsocks_plugin_opts', _('Plugin opts'));
+	o = ss.option(form.ListValue, 'shadowsocks_plugin', _('Plugin'));
+	addValues(o, [ [ '', _('none') ], 'obfs-local', 'v2ray-plugin' ]);
+	o.modalonly = true;
+	o.depends('type', 'shadowsocks');
+
+	o = ss.option(form.Value, 'shadowsocks_plugin_opts', _('Plugin opts'));
+	o.modalonly = true;
 	o.depends('shadowsocks_plugin', 'obfs-local');
 	o.depends('shadowsocks_plugin', 'v2ray-plugin');
-	o.modalonly = true;
-	/* Shadowsocks config end */
 
-	/* ShadowTLS transport (overlay for Shadowsocks) */
-	o = s.option(form.Flag, 'shadowtls_enabled', _('ShadowTLS transport'),
+	o = ss.option(form.Flag, 'shadowtls_enabled', _('ShadowTLS transport'),
 		_('Wrap this Shadowsocks connection in ShadowTLS for TLS camouflage.'));
+	o.rmempty = false;
+	o.modalonly = true;
 	o.depends('type', 'shadowsocks');
-	o.rmempty = false;
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'shadowtls_password', _('ShadowTLS password'));
+	o = ss.option(form.Value, 'shadowtls_password', _('ShadowTLS password'));
 	o.password = true;
-	o.depends({'type': 'shadowsocks', 'shadowtls_enabled': '1'});
 	o.modalonly = true;
+	o.depends({ type: 'shadowsocks', shadowtls_enabled: '1' });
 
-	/* ShadowTLS config */
-	o = s.option(form.ListValue, 'shadowtls_version', _('ShadowTLS version'));
-	o.value('1', _('v1'));
-	o.value('2', _('v2'));
-	o.value('3', _('v3'));
+	o = ss.option(form.ListValue, 'shadowtls_version', _('ShadowTLS version'));
+	addValues(o, [ [ '1', _('v1') ], [ '2', _('v2') ], [ '3', _('v3') ] ]);
 	o.default = '1';
+	o.rmempty = false;
+	o.modalonly = true;
 	o.depends('type', 'shadowtls');
-	o.depends({'type': 'shadowsocks', 'shadowtls_enabled': '1'});
-	o.rmempty = false;
-	o.modalonly = true;
+	o.depends({ type: 'shadowsocks', shadowtls_enabled: '1' });
 
-	/* Socks config */
-	o = s.option(form.ListValue, 'socks_version', _('Socks version'));
-	o.value('4', _('Socks4'));
-	o.value('4a', _('Socks4A'));
-	o.value('5', _('Socks5'));
+	o = ss.option(form.ListValue, 'socks_version', _('Socks version'));
+	addValues(o, [ [ '4', _('Socks4') ], [ '4a', _('Socks4A') ], [ '5', _('Socks5') ] ]);
 	o.default = '5';
+	o.rmempty = false;
+	o.modalonly = true;
 	o.depends('type', 'socks');
+
+	/* SSH */
+	o = ss.option(form.Value, 'ssh_client_version', _('Client version'), _('Random version will be used if empty.'));
+	o.modalonly = true;
+	o.depends('type', 'ssh');
+
+	o = ss.option(form.DynamicList, 'ssh_host_key', _('Host key'), _('Accept any if empty.'));
+	o.modalonly = true;
+	o.depends('type', 'ssh');
+
+	o = ss.option(form.DynamicList, 'ssh_host_key_algo', _('Host key algorithms'));
+	o.modalonly = true;
+	o.depends('type', 'ssh');
+
+	o = ss.option(form.DynamicList, 'ssh_priv_key', _('Private key'));
+	o.password = true;
+	o.modalonly = true;
+	o.depends('type', 'ssh');
+
+	o = ss.option(form.Value, 'ssh_priv_key_pp', _('Private key passphrase'));
+	o.password = true;
+	o.modalonly = true;
+	o.depends('type', 'ssh');
+
+	/* Mieru */
+	o = ss.option(form.ListValue, 'mieru_protocol', _('Protocol'));
+	addValues(o, [ [ 'TCP', _('TCP') ], [ 'UDP', _('UDP') ], [ 'TCP_AND_UDP', _('TCP and UDP') ] ]);
 	o.rmempty = false;
 	o.modalonly = true;
-
-	/* SSH config start */
-	o = s.option(form.Value, 'ssh_client_version', _('Client version'),
-		_('Random version will be used if empty.'));
-	o.depends('type', 'ssh');
-	o.modalonly = true;
-
-	o = s.option(form.DynamicList, 'ssh_host_key', _('Host key'),
-		_('Accept any if empty.'));
-	o.depends('type', 'ssh');
-	o.modalonly = true;
-
-	o = s.option(form.DynamicList, 'ssh_host_key_algo', _('Host key algorithms'))
-	o.depends('type', 'ssh');
-	o.modalonly = true;
-
-	o = s.option(form.DynamicList, 'ssh_priv_key', _('Private key'));
-	o.password = true;
-	o.depends('type', 'ssh');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'ssh_priv_key_pp', _('Private key passphrase'));
-	o.password = true;
-	o.depends('type', 'ssh');
-	o.modalonly = true;
-	/* SSH config end */
-
-	/* Mieru config start */
-	o = s.option(form.ListValue, 'mieru_protocol', _('Protocol'));
-	o.value('TCP', _('TCP'));
-	o.value('UDP', _('UDP'));
-	o.value('TCP_AND_UDP', _('TCP and UDP'));
 	o.depends('type', 'mieru');
-	o.rmempty = false;
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'mieru_port_range', _('Port range'),
+	o = ss.option(form.Value, 'mieru_port_range', _('Port range'),
 		_('Port range for the Mieru connection, e.g. %s.').format('<code>8080-8180</code>'));
-	o.depends('type', 'mieru');
 	o.rmempty = false;
 	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'mieru_multiplexing', _('Multiplexing'));
-	o.value('', _('Default'));
-	o.value('MULTIPLEXING_OFF', _('Off'));
-	o.value('MULTIPLEXING_LOW', _('Low'));
-	o.value('MULTIPLEXING_MIDDLE', _('Middle'));
-	o.value('MULTIPLEXING_HIGH', _('High'));
 	o.depends('type', 'mieru');
+
+	o = ss.option(form.ListValue, 'mieru_multiplexing', _('Multiplexing'));
+	addValues(o, [ [ '', _('Default') ], [ 'MULTIPLEXING_OFF', _('Off') ], [ 'MULTIPLEXING_LOW', _('Low') ],
+		[ 'MULTIPLEXING_MIDDLE', _('Middle') ], [ 'MULTIPLEXING_HIGH', _('High') ] ]);
 	o.modalonly = true;
+	o.depends('type', 'mieru');
 
-	/* Mieru config end */
-
-	/* TUIC config start */
-	o = s.option(form.Value, 'uuid', _('UUID'));
+	/* TUIC, VLESS, VMess */
+	o = ss.option(form.Value, 'uuid', _('UUID'));
 	o.password = true;
-	o.depends('type', 'tuic');
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
-	o.validate = limcore.validateUUID;
+	o.validate = function(sid, value) { return limcore.validateUUID(sid, value); };
 	o.modalonly = true;
+	dependsTypes(o, [ 'tuic', 'vless', 'vmess' ]);
 
-	o = s.option(form.ListValue, 'tuic_congestion_control', _('Congestion control algorithm'),
+	o = ss.option(form.ListValue, 'tuic_congestion_control', _('Congestion control algorithm'),
 		_('QUIC congestion control algorithm.'));
-	o.value('cubic', _('CUBIC'));
-	o.value('new_reno', _('New Reno'));
-	o.value('bbr', _('BBR'));
+	addValues(o, [ [ 'cubic', _('CUBIC') ], [ 'new_reno', _('New Reno') ], [ 'bbr', _('BBR') ] ]);
 	o.default = 'cubic';
-	o.depends('type', 'tuic');
 	o.rmempty = false;
 	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'tuic_udp_relay_mode', _('UDP relay mode'),
-		_('UDP packet relay mode.'));
-	o.value('', _('Default'));
-	o.value('native', _('Native'));
-	o.value('quic', _('QUIC'));
 	o.depends('type', 'tuic');
-	o.modalonly = true;
 
-	o = s.option(form.Flag, 'tuic_udp_over_stream', _('UDP over stream'),
+	o = ss.option(form.ListValue, 'tuic_udp_relay_mode', _('UDP relay mode'), _('UDP packet relay mode.'));
+	addValues(o, [ [ '', _('Default') ], [ 'native', _('Native') ], [ 'quic', _('QUIC') ] ]);
+	o.modalonly = true;
+	o.depends('type', 'tuic');
+
+	o = ss.option(form.Flag, 'tuic_udp_over_stream', _('UDP over stream'),
 		_('This is the TUIC port of the UDP over TCP protocol, designed to provide a QUIC stream based UDP relay mode that TUIC does not provide.'));
-	o.depends({'type': 'tuic','tuic_udp_relay_mode': ''});
 	o.modalonly = true;
+	o.depends({ type: 'tuic', tuic_udp_relay_mode: '' });
 
-	o = s.option(form.Flag, 'tuic_enable_zero_rtt', _('Enable 0-RTT handshake'),
-		_('Enable 0-RTT QUIC connection handshake on the client side. This is not impacting much on the performance, as the protocol is fully multiplexed.<br/>' +
-			'Disabling this is highly recommended, as it is vulnerable to replay attacks.'));
+	o = ss.option(form.Flag, 'tuic_enable_zero_rtt', _('Enable 0-RTT handshake'),
+		_('Enable 0-RTT QUIC connection handshake on the client side. This is not impacting much on the performance, as the protocol is fully multiplexed.<br/>Disabling this is highly recommended, as it is vulnerable to replay attacks.'));
+	o.modalonly = true;
 	o.depends('type', 'tuic');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'tuic_heartbeat', _('Heartbeat interval'),
+	o = ss.option(form.Value, 'tuic_heartbeat', _('Heartbeat interval'),
 		_('Interval for sending heartbeat packets for keeping the connection alive (in seconds).'));
 	o.datatype = 'uinteger';
 	o.default = '10';
+	o.modalonly = true;
 	o.depends('type', 'tuic');
-	o.modalonly = true;
-	/* Tuic config end */
 
-	/* VMess / VLESS config start */
-	o = s.option(form.ListValue, 'vless_flow', _('Flow'));
-	o.value('', _('None'));
-	o.value('xtls-rprx-vision');
+	o = ss.option(form.ListValue, 'vless_flow', _('Flow'));
+	addValues(o, [ [ '', _('None') ], 'xtls-rprx-vision' ]);
+	o.modalonly = true;
 	o.depends('type', 'vless');
-	o.modalonly = true;
 
-	o = s.option(form.TextValue, 'vless_encryption', _('Encryption'),
+	o = ss.option(form.TextValue, 'vless_encryption', _('Encryption'),
 		_('Post-quantum VLESS encryption (ML-KEM), as the server issued it. Leave empty for a plain VLESS handshake.<br>Padding parameters Xray keeps here have no sing-box equivalent and are dropped by themselves; suite, mode, the 0-RTT flag and the key are kept.'));
-	o.depends('type', 'vless');
 	o.rows = 3;
 	o.monospace = true;
+	o.validate = validateVlessEncryption;
 	o.modalonly = true;
-	o.validate = function(section_id, value) {
-		if (!value || !value.trim() || value.trim() === 'none')
-			return true;
-		const parts = value.trim().split('.');
-		if (!/^mlkem/.test(parts[0]))
-			return _('Unsupported encryption scheme — sing-box only implements ML-KEM here.');
-		if (parts.length < 4)
-			return _('Incomplete encryption string: expected suite.mode.rtt.key');
-		return true;
-	};
+	o.depends('type', 'vless');
 
-	o = s.option(form.Value, 'vmess_alterid', _('Alter ID'),
+	o = ss.option(form.Value, 'vmess_alterid', _('Alter ID'),
 		_('Legacy protocol support (VMess MD5 Authentication) is provided for compatibility purposes only, use of alterId > 1 is not recommended.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'vmess');
 	o.modalonly = true;
+	o.depends('type', 'vmess');
 
-	o = s.option(form.ListValue, 'vmess_encrypt', _('Encrypt method'));
-	o.value('auto');
-	o.value('none');
-	o.value('zero');
-	o.value('aes-128-gcm');
-	o.value('chacha20-poly1305');
+	o = ss.option(form.ListValue, 'vmess_encrypt', _('Encrypt method'));
+	addValues(o, [ 'auto', 'none', 'zero', 'aes-128-gcm', 'chacha20-poly1305' ]);
 	o.default = 'auto';
-	o.depends('type', 'vmess');
 	o.rmempty = false;
 	o.modalonly = true;
+	o.depends('type', 'vmess');
 
-	o = s.option(form.Flag, 'vmess_global_padding', _('Global padding'),
+	o = ss.option(form.Flag, 'vmess_global_padding', _('Global padding'),
 		_('Protocol parameter. Will waste traffic randomly if enabled (enabled by default in v2ray and cannot be disabled).'));
-	o.default = o.enabled;
-	o.depends('type', 'vmess');
+	o.default = '1';
 	o.rmempty = false;
 	o.modalonly = true;
+	o.depends('type', 'vmess');
 
-	o = s.option(form.Flag, 'vmess_authenticated_length', _('Authenticated length'),
+	o = ss.option(form.Flag, 'vmess_authenticated_length', _('Authenticated length'),
 		_('Protocol parameter. Enable length block encryption.'));
-	o.depends('type', 'vmess');
 	o.modalonly = true;
-	/* VMess config end */
+	o.depends('type', 'vmess');
 
-	/* Transport config start */
-	o = s.option(form.ListValue, 'transport', _('Transport'),
+	/* Transport */
+	o = ss.option(form.ListValue, 'transport', _('Transport'),
 		_('No TCP transport, plain HTTP is merged into the HTTP transport.'));
-	o.value('', _('None'));
-	o.value('grpc', _('gRPC'));
-	o.value('http', _('HTTP'));
-	o.value('httpupgrade', _('HTTPUpgrade'));
-	o.value('quic', _('QUIC'));
-	o.value('ws', _('WebSocket'));
-	o.value('xhttp', _('XHTTP'));
-	o.depends('type', 'trojan');
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
-	o.onchange = function(ev, section_id, value) {
-		let desc = this.map.findElement('id', 'cbid.limcore.%s.transport'.format(section_id)).nextElementSibling;
-		if (value === 'http')
-			desc.innerHTML = _('TLS is not enforced. If TLS is not configured, plain HTTP 1.1 is used.');
-		else if (value === 'quic')
-			desc.innerHTML = _('No additional encryption support: It\'s basically duplicate encryption.');
-		else
-			desc.innerHTML = _('No TCP transport, plain HTTP is merged into the HTTP transport.');
-
-		let tls = this.map.findElement('id', 'cbid.limcore.%s.tls'.format(section_id)).firstElementChild;
-		if ((value === 'http' && tls.checked) || (value === 'grpc' && !features.with_grpc)) {
-			this.map.findElement('id', 'cbid.limcore.%s.http_idle_timeout'.format(section_id)).nextElementSibling.innerHTML =
-				_('Specifies the period of time (in seconds) after which a health check will be performed using a ping frame if no frames have been received on the connection.<br/>' +
-					'Please note that a ping response is considered a received frame, so if there is no other traffic on the connection, the health check will be executed every interval.');
-
-			this.map.findElement('id', 'cbid.limcore.%s.http_ping_timeout'.format(section_id)).nextElementSibling.innerHTML =
-				_('Specifies the timeout duration (in seconds) after sending a PING frame, within which a response must be received.<br/>' +
-					'If a response to the PING frame is not received within the specified timeout duration, the connection will be closed.');
-		} else if (value === 'grpc' && features.with_grpc) {
-			this.map.findElement('id', 'cbid.limcore.%s.http_idle_timeout'.format(section_id)).nextElementSibling.innerHTML =
-				_('If the transport doesn\'t see any activity after a duration of this time (in seconds), it pings the client to check if the connection is still active.');
-
-			this.map.findElement('id', 'cbid.limcore.%s.http_ping_timeout'.format(section_id)).nextElementSibling.innerHTML =
-				_('The timeout (in seconds) that after performing a keepalive check, the client will wait for activity. If no activity is detected, the connection will be closed.');
-		}
-	}
+	addValues(o, [ [ '', _('None') ], [ 'grpc', _('gRPC') ], [ 'http', _('HTTP') ], [ 'httpupgrade', _('HTTPUpgrade') ],
+		[ 'quic', _('QUIC') ], [ 'ws', _('WebSocket') ], [ 'xhttp', _('XHTTP') ] ]);
+	o.onchange = function(ev, sid, value) { return onTransportChange(features, ev, sid, value); };
 	o.modalonly = true;
+	dependsTypes(o, [ 'trojan', 'vless', 'vmess' ]);
 
-	/* gRPC config start */
-	o = s.option(form.Value, 'grpc_servicename', _('gRPC service name'));
+	o = ss.option(form.Value, 'grpc_servicename', _('gRPC service name'));
+	o.modalonly = true;
 	o.depends('transport', 'grpc');
-	o.modalonly = true;
 
 	if (features.with_grpc) {
-		o = s.option(form.Flag, 'grpc_permit_without_stream', _('gRPC permit without stream'),
+		o = ss.option(form.Flag, 'grpc_permit_without_stream', _('gRPC permit without stream'),
 			_('If enabled, the client transport sends keepalive pings even with no active connections.'));
-		o.depends('transport', 'grpc');
 		o.modalonly = true;
+		o.depends('transport', 'grpc');
 	}
-	/* gRPC config end */
 
-	/* HTTP(Upgrade) config start */
-	o = s.option(form.DynamicList, 'http_host', _('Host'));
+	o = ss.option(form.DynamicList, 'http_host', _('Host'));
 	o.datatype = 'hostname';
+	o.modalonly = true;
 	o.depends('transport', 'http');
 	o.depends('transport', 'xhttp');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'httpupgrade_host', _('Host'));
+	o = ss.option(form.Value, 'httpupgrade_host', _('Host'));
 	o.datatype = 'hostname';
-	o.depends('transport', 'httpupgrade');
 	o.modalonly = true;
+	o.depends('transport', 'httpupgrade');
 
-	o = s.option(form.Value, 'http_path', _('Path'));
+	o = ss.option(form.Value, 'http_path', _('Path'));
+	o.modalonly = true;
 	o.depends('transport', 'http');
 	o.depends('transport', 'httpupgrade');
 	o.depends('transport', 'xhttp');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'http_method', _('Method'));
-	o.value('GET', _('GET'));
-	o.value('PUT', _('PUT'));
+	o = ss.option(form.Value, 'http_method', _('Method'));
+	addValues(o, [ [ 'GET', _('GET') ], [ 'PUT', _('PUT') ] ]);
+	o.modalonly = true;
 	o.depends('transport', 'http');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'http_idle_timeout', _('Idle timeout'),
-		_('Specifies the period of time (in seconds) after which a health check will be performed using a ping frame if no frames have been received on the connection.<br/>' +
-			'Please note that a ping response is considered a received frame, so if there is no other traffic on the connection, the health check will be executed every interval.'));
+	o = ss.option(form.Value, 'http_idle_timeout', _('Idle timeout'), D1());
 	o.datatype = 'uinteger';
-	o.depends('transport', 'grpc');
-	o.depends({'transport': 'http', 'tls': '1'});
 	o.modalonly = true;
+	o.depends('transport', 'grpc');
+	o.depends({ transport: 'http', tls: '1' });
 
-	o = s.option(form.Value, 'http_ping_timeout', _('Ping timeout'),
-		_('Specifies the timeout duration (in seconds) after sending a PING frame, within which a response must be received.<br/>' +
-			'If a response to the PING frame is not received within the specified timeout duration, the connection will be closed.'));
+	o = ss.option(form.Value, 'http_ping_timeout', _('Ping timeout'), D2());
 	o.datatype = 'uinteger';
+	o.modalonly = true;
 	o.depends('transport', 'grpc');
-	o.depends({'transport': 'http', 'tls': '1'});
-	o.modalonly = true;
-	/* HTTP config end */
+	o.depends({ transport: 'http', tls: '1' });
 
-	/* WebSocket config start */
-	o = s.option(form.Value, 'ws_host', _('Host'));
+	o = ss.option(form.Value, 'ws_host', _('Host'));
+	o.modalonly = true;
 	o.depends('transport', 'ws');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'ws_path', _('Path'));
+	o = ss.option(form.Value, 'ws_path', _('Path'));
+	o.modalonly = true;
 	o.depends('transport', 'ws');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'websocket_early_data', _('Early data'),
-		_('Allowed payload size is in the request.'));
+	o = ss.option(form.Value, 'websocket_early_data', _('Early data'), _('Allowed payload size is in the request.'));
 	o.datatype = 'uinteger';
 	o.value('2048');
-	o.depends('transport', 'ws');
 	o.modalonly = true;
+	o.depends('transport', 'ws');
 
-	o = s.option(form.Value, 'websocket_early_data_header', _('Early data header name'));
+	o = ss.option(form.Value, 'websocket_early_data_header', _('Early data header name'));
 	o.value('Sec-WebSocket-Protocol');
+	o.modalonly = true;
 	o.depends('transport', 'ws');
-	o.modalonly = true;
-	/* WebSocket config end */
 
-	/* XHTTP config start */
-	o = s.option(form.ListValue, 'xhttp_mode', _('XHTTP mode'));
-	o.value('auto', _('Auto'));
-	o.value('packet-up', _('Packet up'));
-	o.value('packet-down', _('Packet down'));
-	o.value('stream-up', _('Stream up'));
-	o.value('stream-down', _('Stream down'));
-	o.value('bidi', _('Bidi'));
+	o = ss.option(form.ListValue, 'xhttp_mode', _('XHTTP mode'));
+	addValues(o, [ [ 'auto', _('Auto') ], [ 'packet-up', _('Packet up') ], [ 'packet-down', _('Packet down') ],
+		[ 'stream-up', _('Stream up') ], [ 'stream-down', _('Stream down') ], [ 'bidi', _('Bidi') ] ]);
+	o.modalonly = true;
 	o.depends('transport', 'xhttp');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'xhttp_headers', _('Extra headers'),
-		_('JSON object, e.g. {"X-Header": "value"}. Leave empty for none.'));
+	for (const [ option, title, description, datatype ] of [
+		[ 'xhttp_headers', _('Extra headers'), _('JSON object, e.g. {"X-Header": "value"}. Leave empty for none.') ],
+		[ 'xhttp_padding_bytes', _('Padding bytes'), _('Random padding length range, e.g. 100-1000. Leave empty for the core default.') ],
+		[ 'xhttp_sc_max_each_post_bytes', _('Max bytes per POST'), _('packet-up mode: max body size of each upload POST, e.g. 1000000-1000000.') ],
+		[ 'xhttp_sc_min_posts_interval_ms', _('Min POST interval (ms)'), _('packet-up mode: minimum interval between upload POSTs in ms, e.g. 30-30.') ],
+		[ 'xhttp_download_host', _('Download host'), _('Split download: host (Host header / :authority) for the download direction. Leave empty to reuse the upload host.') ],
+		[ 'xhttp_download_path', _('Download path'), _('Split download: path for the download direction. Leave empty to reuse the upload path.') ],
+		[ 'xhttp_download_server', _('Download server'), _('Optional separate server address for the download direction. Empty reuses the main server; set it explicitly when the download direction uses a different endpoint.'), 'host' ],
+		[ 'xhttp_download_port', _('Download port'), null, 'port' ],
+		[ 'xhttp_download_sni', _('Download TLS server name'), _('TLS SNI for the download direction (often a different CDN/edge host than the upload).') ]
+	]) {
+		o = ss.option(form.Value, option, title, description);
+		if (datatype)
+			o.datatype = datatype;
+		o.modalonly = true;
+		o.depends('transport', 'xhttp');
+	}
+
+	o = ss.option(form.ListValue, 'xhttp_download_alpn', _('Download ALPN'));
+	addValues(o, [ [ '', _('Default') ], 'h2', 'h3', 'http/1.1' ]);
+	o.modalonly = true;
 	o.depends('transport', 'xhttp');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'xhttp_padding_bytes', _('Padding bytes'),
-		_('Random padding length range, e.g. 100-1000. Leave empty for the core default.'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_sc_max_each_post_bytes', _('Max bytes per POST'),
-		_('packet-up mode: max body size of each upload POST, e.g. 1000000-1000000.'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_sc_min_posts_interval_ms', _('Min POST interval (ms)'),
-		_('packet-up mode: minimum interval between upload POSTs in ms, e.g. 30-30.'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	/* XHTTP split download ("dl=h2"/"dl=h3"): the download direction may use a
-	 * separate host/path/server and TLS (different SNI/ALPN) from the upload.
-	 * Leave these empty to use a single bidirectional stream. */
-	o = s.option(form.Value, 'xhttp_download_host', _('Download host'),
-		_('Split download: host (Host header / :authority) for the download direction. Leave empty to reuse the upload host.'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_download_path', _('Download path'),
-		_('Split download: path for the download direction. Leave empty to reuse the upload path.'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_download_server', _('Download server'),
-		_('Optional separate server address for the download direction. Empty reuses the main server; set it explicitly when the download direction uses a different endpoint.'));
-	o.datatype = 'host';
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_download_port', _('Download port'));
-	o.datatype = 'port';
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'xhttp_download_sni', _('Download TLS server name'),
-		_('TLS SNI for the download direction (often a different CDN/edge host than the upload).'));
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'xhttp_download_alpn', _('Download ALPN'));
-	o.value('', _('Default'));
-	o.value('h2');
-	o.value('h3');
-	o.value('http/1.1');
-	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-
-	o = s.option(form.Flag, 'xhttp_download_insecure', _('Download allow insecure'),
+	o = ss.option(form.Flag, 'xhttp_download_insecure', _('Download allow insecure'),
 		_('Allow insecure TLS for the download direction. Use only for testing.'));
-	o.default = o.disabled;
+	o.default = '0';
+	o.modalonly = true;
 	o.depends('transport', 'xhttp');
-	o.modalonly = true;
-	/* XHTTP config end */
 
-	o = s.option(form.ListValue, 'packet_encoding', _('Packet encoding'));
-	o.value('', _('none'));
-	o.value('packetaddr', _('packet addr (v2ray-core v5+)'));
-	o.value('xudp', _('Xudp (Xray-core)'));
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
+	o = ss.option(form.ListValue, 'packet_encoding', _('Packet encoding'));
+	addValues(o, [ [ '', _('none') ], [ 'packetaddr', _('packet addr (v2ray-core v5+)') ], [ 'xudp', _('Xudp (Xray-core)') ] ]);
 	o.modalonly = true;
-	/* Transport config end */
+	dependsTypes(o, [ 'vless', 'vmess' ]);
 
-	/* Wireguard config start */
-	o = s.option(form.DynamicList, 'wireguard_local_address', _('Local address'),
+	/* WireGuard / AmneziaWG */
+	const wgTypes = [ 'wireguard', 'amneziawg' ];
+	const base64Key = function(sid, value) { return limcore.validateBase64Key(44, sid, value); };
+
+	o = ss.option(form.DynamicList, 'wireguard_local_address', _('Local address'),
 		_('List of IP (v4 or v6) addresses prefixes to be assigned to the interface.'));
 	o.datatype = 'cidr';
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
 	o.rmempty = false;
 	o.modalonly = true;
+	dependsTypes(o, wgTypes);
 
-	o = s.option(form.Value, 'wireguard_private_key', _('Private key'),
-		_('WireGuard requires base64-encoded private keys.'));
+	o = ss.option(form.Value, 'wireguard_private_key', _('Private key'), _('WireGuard requires base64-encoded private keys.'));
 	o.password = true;
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
-	o.validate = L.bind(limcore.validateBase64Key, this, 44);
+	o.validate = base64Key;
 	o.rmempty = false;
 	o.modalonly = true;
+	dependsTypes(o, wgTypes);
 
-	o = s.option(form.Value, 'wireguard_peer_public_key', _('Peer pubkic key'),
-		_('WireGuard peer public key.'));
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
-	o.validate = L.bind(limcore.validateBase64Key, this, 44);
+	/* The typo is the msgid. */
+	o = ss.option(form.Value, 'wireguard_peer_public_key', _('Peer pubkic key'), _('WireGuard peer public key.'));
+	o.validate = base64Key;
 	o.rmempty = false;
 	o.modalonly = true;
+	dependsTypes(o, wgTypes);
 
-	o = s.option(form.Value, 'wireguard_pre_shared_key', _('Pre-shared key'),
-		_('WireGuard pre-shared key.'));
+	o = ss.option(form.Value, 'wireguard_pre_shared_key', _('Pre-shared key'), _('WireGuard pre-shared key.'));
 	o.password = true;
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
-	o.validate = L.bind(limcore.validateBase64Key, this, 44);
+	o.validate = base64Key;
 	o.modalonly = true;
+	dependsTypes(o, wgTypes);
 
-	o = s.option(form.DynamicList, 'wireguard_reserved', _('Reserved field bytes'));
+	o = ss.option(form.DynamicList, 'wireguard_reserved', _('Reserved field bytes'));
 	o.datatype = 'integer';
-	o.depends('type', 'wireguard');
 	o.modalonly = true;
+	o.depends('type', 'wireguard');
 
-	o = s.option(form.Value, 'wireguard_mtu', _('MTU'));
+	o = ss.option(form.Value, 'wireguard_mtu', _('MTU'));
 	o.datatype = 'range(0,9000)';
 	o.placeholder = '1408';
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
 	o.modalonly = true;
+	dependsTypes(o, wgTypes);
 
-	o = s.option(form.Value, 'wireguard_persistent_keepalive_interval', _('Persistent keepalive interval'),
+	o = ss.option(form.Value, 'wireguard_persistent_keepalive_interval', _('Persistent keepalive interval'),
 		_('In seconds. Disabled by default.'));
 	o.datatype = 'uinteger';
-	o.depends('type', 'wireguard');
-	o.depends('type', 'amneziawg');
 	o.modalonly = true;
-	/* Wireguard config end */
+	dependsTypes(o, wgTypes);
 
-	/* AmneziaWG config start */
-	o = s.option(form.Value, 'amnezia_jc', _('Jc'),
-		_('Junk packet count.'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_jmin', _('Jmin'),
-		_('Junk packet minimum size.'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_jmax', _('Jmax'),
-		_('Junk packet maximum size.'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_s1', _('S1'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_s2', _('S2'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_s3', _('S3'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_s4', _('S4'));
-	o.datatype = 'uinteger';
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_h1', _('H1'),
-		_('Magic header range, e.g. 426560850-1096521767'));
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_h2', _('H2'),
-		_('Magic header range, e.g. 1603445073-1836768565'));
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_h3', _('H3'),
-		_('Magic header range, e.g. 2047861992-2141668339'));
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_h4', _('H4'),
-		_('Magic header range, e.g. 2141792848-2142674170'));
-	o.depends('type', 'amneziawg');
-	o.rmempty = false;
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_i1', _('I1'),
-		_('Optional cookie byte sequence in &lt;b 0x...&gt; format.'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_i2', _('I2'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_i3', _('I3'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_i4', _('I4'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	o = s.option(form.Value, 'amnezia_i5', _('I5'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	/* AmneziaWG 3.x. J1–J3 and ITime (1.5) are gone: the core rejects a config that has
-	 * them, so a node that set one stopped LimCore. */
-	const awgRange = function(section_id, value) {
-		return (!value || /^\d+(-\d+)?$/.test(value)) ? true : _('Expecting: %s').format(_('a number or a range, e.g. 100-120'));
-	};
-	o = s.option(form.Value, 'amnezia_header_protection_key', _('Header protection key'),
-		_('AmneziaWG 3.x. Leave empty unless the server sets it.'));
-	o.depends('type', 'amneziawg');
-	o.modalonly = true;
-
-	for (const [ opt, title ] of [
-		[ 'amnezia_content_padding_addition', _('Content padding addition') ],
-		[ 'amnezia_rekey_after_time',         _('Rekey after time') ],
-		[ 'amnezia_rekey_timeout',            _('Rekey timeout') ],
-		[ 'amnezia_reject_after_time',        _('Reject after time') ],
-		[ 'amnezia_keepalive_timeout',        _('Keepalive timeout') ],
-		[ 'amnezia_max_handshake_attempts',   _('Max handshake attempts') ]
+	for (const [ option, title, description, required ] of [
+		[ 'amnezia_jc', _('Jc'), _('Junk packet count.'), true ],
+		[ 'amnezia_jmin', _('Jmin'), _('Junk packet minimum size.'), true ],
+		[ 'amnezia_jmax', _('Jmax'), _('Junk packet maximum size.'), true ],
+		[ 'amnezia_s1', _('S1'), null, true ],
+		[ 'amnezia_s2', _('S2'), null, true ],
+		[ 'amnezia_s3', _('S3'), null, false ],
+		[ 'amnezia_s4', _('S4'), null, false ]
 	]) {
-		o = s.option(form.Value, opt, title);
-		o.validate = awgRange;
-		o.depends('type', 'amneziawg');
+		o = ss.option(form.Value, option, title, description);
+		o.datatype = 'uinteger';
+		if (required)
+			o.rmempty = false;
 		o.modalonly = true;
+		o.depends('type', 'amneziawg');
 	}
-	for (const [ opt, title ] of [
+
+	for (const [ option, title, description ] of [
+		[ 'amnezia_h1', _('H1'), _('Magic header range, e.g. 426560850-1096521767') ],
+		[ 'amnezia_h2', _('H2'), _('Magic header range, e.g. 1603445073-1836768565') ],
+		[ 'amnezia_h3', _('H3'), _('Magic header range, e.g. 2047861992-2141668339') ],
+		[ 'amnezia_h4', _('H4'), _('Magic header range, e.g. 2141792848-2142674170') ]
+	]) {
+		o = ss.option(form.Value, option, title, description);
+		o.rmempty = false;
+		o.modalonly = true;
+		o.depends('type', 'amneziawg');
+	}
+
+	for (const [ option, title, description ] of [
+		[ 'amnezia_i1', _('I1'), _('Optional cookie byte sequence in &lt;b 0x...&gt; format.') ],
+		[ 'amnezia_i2', _('I2') ],
+		[ 'amnezia_i3', _('I3') ],
+		[ 'amnezia_i4', _('I4') ],
+		[ 'amnezia_i5', _('I5') ],
+		[ 'amnezia_header_protection_key', _('Header protection key'), _('AmneziaWG 3.x. Leave empty unless the server sets it.') ]
+	]) {
+		o = ss.option(form.Value, option, title, description);
+		o.modalonly = true;
+		o.depends('type', 'amneziawg');
+	}
+
+	for (const [ option, title ] of [
+		[ 'amnezia_content_padding_addition', _('Content padding addition') ],
+		[ 'amnezia_rekey_after_time', _('Rekey after time') ],
+		[ 'amnezia_rekey_timeout', _('Rekey timeout') ],
+		[ 'amnezia_reject_after_time', _('Reject after time') ],
+		[ 'amnezia_keepalive_timeout', _('Keepalive timeout') ],
+		[ 'amnezia_max_handshake_attempts', _('Max handshake attempts') ]
+	]) {
+		o = ss.option(form.Value, option, title);
+		o.validate = validateAwgRange;
+		o.modalonly = true;
+		o.depends('type', 'amneziawg');
+	}
+
+	for (const [ option, title ] of [
 		[ 'amnezia_random_trailers', _('Random trailers') ],
 		[ 'amnezia_disable_cookies', _('Disable cookies') ]
 	]) {
-		o = s.option(form.Flag, opt, title,
+		o = ss.option(form.Flag, option, title,
 			_('AmneziaWG 3.1. Takes effect once the installed sing-box-extended supports it; until then it is left out of the config.'));
-		o.depends('type', 'amneziawg');
 		o.modalonly = true;
+		o.depends('type', 'amneziawg');
 	}
-	/* AmneziaWG config end */
 
-	/* Mux config start */
-	o = s.option(form.Flag, 'multiplex', _('Multiplex'));
-	o.depends('type', 'shadowsocks');
-	o.depends('type', 'trojan');
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
+	/* Multiplex */
+	o = ss.option(form.Flag, 'multiplex', _('Multiplex'));
 	o.modalonly = true;
+	dependsTypes(o, [ 'shadowsocks', 'trojan', 'vless', 'vmess' ]);
 
-	o = s.option(form.ListValue, 'multiplex_protocol', _('Protocol'),
-		_('Multiplex protocol.'));
-	o.value('h2mux');
-	o.value('smux');
-	o.value('yamux');
+	o = ss.option(form.ListValue, 'multiplex_protocol', _('Protocol'), _('Multiplex protocol.'));
+	addValues(o, [ 'h2mux', 'smux', 'yamux' ]);
 	o.default = 'h2mux';
-	o.depends('multiplex', '1');
 	o.rmempty = false;
 	o.modalonly = true;
-
-	o = s.option(form.Value, 'multiplex_max_connections', _('Maximum connections'));
-	o.datatype = 'uinteger';
 	o.depends('multiplex', '1');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'multiplex_min_streams', _('Minimum streams'),
+	o = ss.option(form.Value, 'multiplex_max_connections', _('Maximum connections'));
+	o.datatype = 'uinteger';
+	o.modalonly = true;
+	o.depends('multiplex', '1');
+
+	o = ss.option(form.Value, 'multiplex_min_streams', _('Minimum streams'),
 		_('Minimum multiplexed streams in a connection before opening a new connection.'));
 	o.datatype = 'uinteger';
-	o.depends('multiplex', '1');
 	o.modalonly = true;
+	o.depends('multiplex', '1');
 
-	o = s.option(form.Value, 'multiplex_max_streams', _('Maximum streams'),
-		_('Maximum multiplexed streams in a connection before opening a new connection.<br/>' +
-			'Conflict with <code>%s</code> and <code>%s</code>.').format(
-				_('Maximum connections'), _('Minimum streams')));
+	o = ss.option(form.Value, 'multiplex_max_streams', _('Maximum streams'),
+		_('Maximum multiplexed streams in a connection before opening a new connection.<br/>Conflict with <code>%s</code> and <code>%s</code>.')
+			.format(_('Maximum connections'), _('Minimum streams')));
 	o.datatype = 'uinteger';
-	o.depends({'multiplex': '1', 'multiplex_max_connections': '', 'multiplex_min_streams': ''});
 	o.modalonly = true;
+	o.depends({ multiplex: '1', multiplex_max_connections: '', multiplex_min_streams: '' });
 
-	o = s.option(form.Flag, 'multiplex_padding', _('Enable padding'));
+	o = ss.option(form.Flag, 'multiplex_padding', _('Enable padding'));
+	o.modalonly = true;
 	o.depends('multiplex', '1');
-	o.modalonly = true;
 
-	o = s.option(form.Flag, 'multiplex_brutal', _('Enable TCP Brutal'),
-		_('Enable TCP Brutal congestion control algorithm'));
+	o = ss.option(form.Flag, 'multiplex_brutal', _('Enable TCP Brutal'), _('Enable TCP Brutal congestion control algorithm'));
+	o.modalonly = true;
 	o.depends('multiplex', '1');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'multiplex_brutal_down', _('Download bandwidth'),
-		_('Download bandwidth in Mbps.'));
+	o = ss.option(form.Value, 'multiplex_brutal_down', _('Download bandwidth'), _('Download bandwidth in Mbps.'));
 	o.datatype = 'uinteger';
+	o.modalonly = true;
 	o.depends('multiplex_brutal', '1');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'multiplex_brutal_up', _('Upload bandwidth'),
-		_('Upload bandwidth in Mbps.'));
+	o = ss.option(form.Value, 'multiplex_brutal_up', _('Upload bandwidth'), _('Upload bandwidth in Mbps.'));
 	o.datatype = 'uinteger';
-	o.depends('multiplex_brutal', '1');
 	o.modalonly = true;
-	/* Mux config end */
+	o.depends('multiplex_brutal', '1');
 
-	/* TLS config start */
-	o = s.option(form.Flag, 'tls', _('TLS'));
-	o.depends('type', 'anytls');
-	o.depends('type', 'http');
-	o.depends('type', 'hysteria');
-	o.depends('type', 'hysteria2');
-	o.depends('type', 'naive');
-	o.depends('type', 'shadowtls');
-	o.depends('type', 'trojan');
-	o.depends('type', 'tuic');
-	o.depends('type', 'vless');
-	o.depends('type', 'vmess');
-	o.validate = function(section_id, _value) {
-		if (section_id) {
-			let type = this.map.lookupOption('type', section_id)[0].formvalue(section_id);
-			let tls = this.map.findElement('id', 'cbid.limcore.%s.tls'.format(section_id)).firstElementChild;
+	/* TLS */
+	o = ss.option(form.Flag, 'tls', _('TLS'));
+	o.modalonly = true;
+	dependsTypes(o, [ 'anytls', 'http', 'hysteria', 'hysteria2', 'naive', 'shadowtls', 'trojan', 'tuic', 'vless', 'vmess' ]);
+	/* These types run over TLS only: the box is ticked and locked. */
+	o.validate = function(sid, value) {
+		const box = checkboxOf(sid, 'tls');
 
-			if (['anytls', 'hysteria', 'hysteria2', 'shadowtls', 'tuic'].includes(type)) {
-				tls.checked = true;
-				tls.disabled = true;
-			} else {
-				tls.disabled = null;
+		if (box) {
+			if (TLS_FORCED.includes(this.section.formvalue(sid, 'type'))) {
+				box.checked = true;
+				box.disabled = true;
+			}
+			else {
+				box.disabled = false;
 			}
 		}
 
 		return true;
-	}
-	o.modalonly = true;
+	};
 
-	o = s.option(form.Value, 'tls_sni', _('TLS SNI'),
+	const shadowTls = { type: 'shadowsocks', shadowtls_enabled: '1' };
+
+	o = ss.option(form.Value, 'tls_sni', _('TLS SNI'),
 		_('Used to verify the hostname on the returned certificates unless insecure is given.'));
-	o.depends('tls', '1');
-	o.depends({'type': 'shadowsocks', 'shadowtls_enabled': '1'});
 	o.modalonly = true;
+	o.depends('tls', '1');
+	o.depends(shadowTls);
 
-	o = s.option(form.DynamicList, 'tls_alpn', _('TLS ALPN'),
+	o = ss.option(form.DynamicList, 'tls_alpn', _('TLS ALPN'),
 		_('List of supported application level protocols, in order of preference.'));
-	o.depends('tls', '1');
 	o.modalonly = true;
+	o.depends('tls', '1');
 
-	o = s.option(form.Flag, 'tls_insecure', _('Allow insecure'),
-		_('Allow insecure connection at TLS client.') +
-		'<br/>' +
+	o = ss.option(form.Flag, 'tls_insecure', _('Allow insecure'),
+		_('Allow insecure connection at TLS client.') + '<br/>' +
 		_('This is <strong>DANGEROUS</strong>, your traffic is almost like <strong>PLAIN TEXT</strong>! Use at your own risk!'));
-	o.depends('tls', '1');
-	o.depends({'type': 'shadowsocks', 'shadowtls_enabled': '1'});
-	o.onchange = allowInsecureConfirm;
+	o.onchange = confirmInsecure;
 	o.modalonly = true;
-
-	o = s.option(form.ListValue, 'tls_min_version', _('Minimum TLS version'),
-		_('The minimum TLS version that is acceptable.'));
-	o.value('', _('default'));
-	for (let i of limcore.tls_versions)
-		o.value(i);
 	o.depends('tls', '1');
-	o.modalonly = true;
+	o.depends(shadowTls);
 
-	o = s.option(form.ListValue, 'tls_max_version', _('Maximum TLS version'),
-		_('The maximum TLS version that is acceptable.'));
-	o.value('', _('default'));
-	for (let i of limcore.tls_versions)
-		o.value(i);
+	o = ss.option(form.ListValue, 'tls_min_version', _('Minimum TLS version'), _('The minimum TLS version that is acceptable.'));
+	addValues(o, [ [ '', _('default') ], ...limcore.tls_versions ]);
+	o.modalonly = true;
 	o.depends('tls', '1');
-	o.modalonly = true;
 
-	o = s.option(limcore.CBIStaticList, 'tls_cipher_suites', _('Cipher suites'),
+	o = ss.option(form.ListValue, 'tls_max_version', _('Maximum TLS version'), _('The maximum TLS version that is acceptable.'));
+	addValues(o, [ [ '', _('default') ], ...limcore.tls_versions ]);
+	o.modalonly = true;
+	o.depends('tls', '1');
+
+	/* The description talks of curves, but it is the msgid. */
+	o = ss.option(limcore.CBIStaticList, 'tls_cipher_suites', _('Cipher suites'),
 		_('The elliptic curves that will be used in an ECDHE handshake, in preference order. If empty, the default will be used.'));
-	for (let i of limcore.tls_cipher_suites)
-		o.value(i);
-	o.depends('tls', '1');
+	addValues(o, limcore.tls_cipher_suites);
 	o.optional = true;
 	o.modalonly = true;
+	o.depends('tls', '1');
 
-	o = s.option(form.Flag, 'tls_self_sign', _('Append self-signed certificate'),
+	o = ss.option(form.Flag, 'tls_self_sign', _('Append self-signed certificate'),
 		_('If you have the root certificate, use this option instead of allowing insecure.'));
-	o.depends('tls_insecure', '0');
 	o.modalonly = true;
+	o.depends('tls_insecure', '0');
 
-	o = s.option(form.Value, 'tls_cert_path', _('Certificate path'),
-		_('The path to the server certificate, in PEM format.'));
-	o.value('/etc/limcore/certs/client_ca.pem');
-	o.depends('tls_self_sign', '1');
-	o.validate = limcore.validateCertificatePath;
+	o = ss.option(form.Value, 'tls_cert_path', _('Certificate path'), _('The path to the server certificate, in PEM format.'));
+	o.value(CERT_PATH);
+	o.validate = function(sid, value) { return limcore.validateCertificatePath(sid, value); };
 	o.rmempty = false;
 	o.modalonly = true;
+	o.depends('tls_self_sign', '1');
 
-	o = s.option(form.Button, '_upload_cert', _('Upload certificate'),
+	o = ss.option(form.Button, '_upload_cert', _('Upload certificate'),
 		_('<strong>Save your configuration before uploading files!</strong>'));
 	o.inputstyle = 'action';
 	o.inputtitle = _('Upload...');
-	o.depends({'tls_self_sign': '1', 'tls_cert_path': '/etc/limcore/certs/client_ca.pem'});
-	o.onclick = L.bind(limcore.uploadCertificate, this, _('certificate'), 'client_ca');
+	o.onclick = function(ev) { return limcore.uploadCertificate(_('certificate'), 'client_ca', ev); };
 	o.modalonly = true;
+	o.depends({ tls_self_sign: '1', tls_cert_path: CERT_PATH });
 
-	o = s.option(form.Flag, 'tls_ech', _('Enable ECH'),
+	o = ss.option(form.Flag, 'tls_ech', _('Enable ECH'),
 		_('ECH (Encrypted Client Hello) is a TLS extension that allows a client to encrypt the first part of its ClientHello message.'));
+	o.modalonly = true;
 	o.depends('tls', '1');
-	o.modalonly = true;
 
-	o = s.option(form.Value, 'tls_ech_config_path', _('ECH config path'),
+	o = ss.option(form.Value, 'tls_ech_config_path', _('ECH config path'),
 		_('The path to the ECH config, in PEM format. If empty, load from DNS will be attempted.'));
-	o.value('/etc/limcore/certs/client_ech_conf.pem');
-	o.depends('tls_ech', '1');
+	o.value(ECH_PATH);
 	o.modalonly = true;
+	o.depends('tls_ech', '1');
 
-	o = s.option(form.Button, '_upload_ech_config', _('Upload ECH config'),
+	o = ss.option(form.Button, '_upload_ech_config', _('Upload ECH config'),
 		_('<strong>Save your configuration before uploading files!</strong>'));
 	o.inputstyle = 'action';
 	o.inputtitle = _('Upload...');
-	o.depends({'tls_ech': '1', 'tls_ech_config_path': '/etc/limcore/certs/client_ech_conf.pem'});
-	o.onclick = L.bind(limcore.uploadCertificate, this, _('ECH config'), 'client_ech_conf');
+	o.onclick = function(ev) { return limcore.uploadCertificate(_('ECH config'), 'client_ech_conf', ev); };
 	o.modalonly = true;
+	o.depends({ tls_ech: '1', tls_ech_config_path: ECH_PATH });
 
 	if (features.with_utls) {
-		o = s.option(form.ListValue, 'tls_utls', _('uTLS fingerprint'),
+		o = ss.option(form.ListValue, 'tls_utls', _('uTLS fingerprint'),
 			_('uTLS is a fork of "crypto/tls", which provides ClientHello fingerprinting resistance.'));
-		o.value('', _('Disable'));
-		o.value('360');
-		o.value('android');
-		o.value('chrome');
-		o.value('edge');
-		o.value('firefox');
-		o.value('ios');
-		o.value('qq');
-		o.value('random');
-		o.value('randomized');
-		o.value('safari');
-		o.depends({'tls': '1', 'type': /^((?!hysteria2?|tuic$).)+$/});
-		o.depends({'type': 'shadowsocks', 'shadowtls_enabled': '1'});
-		o.validate = function(section_id, value) {
-			if (section_id) {
-				let tls_reality = this.map.findElement('id', 'cbid.limcore.%s.tls_reality'.format(section_id)).firstElementChild;
-				if (tls_reality.checked && !value)
-					return _('Expecting: %s').format(_('non-empty value'));
+		addValues(o, [ [ '', _('Disable') ], '360', 'android', 'chrome', 'edge', 'firefox', 'ios', 'qq', 'random',
+			'randomized', 'safari' ]);
+		o.validate = function(sid, value) {
+			const reality = this.section.formvalue(sid, 'tls_reality') === '1';
+			const flow = this.section.formvalue(sid, 'vless_flow');
 
-				let vless_flow = this.map.lookupOption('vless_flow', section_id)[0].formvalue(section_id);
-				if ((tls_reality.checked || vless_flow) && ['360', 'android'].includes(value))
-					return _('Unsupported fingerprint!');
-			}
+			if (reality && !value)
+				return expecting(_('non-empty value'));
+
+			if ((reality || flow) && [ '360', 'android' ].includes(value))
+				return _('Unsupported fingerprint!');
 
 			return true;
-		}
+		};
 		o.modalonly = true;
+		/* QUIC types cannot be dressed as a browser. */
+		o.depends({ tls: '1', type: /^(?!(?:hysteria|hysteria2|tuic)$)/ });
+		o.depends(shadowTls);
 
-		o = s.option(form.Flag, 'tls_reality', _('REALITY'));
-		o.depends({'tls': '1', 'type': 'anytls'});
-		o.depends({'tls': '1', 'type': 'vless'});
+		o = ss.option(form.Flag, 'tls_reality', _('REALITY'));
 		o.modalonly = true;
+		o.depends({ tls: '1', type: 'anytls' });
+		o.depends({ tls: '1', type: 'vless' });
 
-		o = s.option(form.Value, 'tls_reality_public_key', _('REALITY public key'));
+		o = ss.option(form.Value, 'tls_reality_public_key', _('REALITY public key'));
 		o.password = true;
-		o.depends('tls_reality', '1');
 		o.rmempty = false;
 		o.modalonly = true;
-
-		o = s.option(form.Value, 'tls_reality_short_id', _('REALITY short ID'));
-		o.password = true;
 		o.depends('tls_reality', '1');
+
+		o = ss.option(form.Value, 'tls_reality_short_id', _('REALITY short ID'));
+		o.password = true;
 		o.modalonly = true;
+		o.depends('tls_reality', '1');
 	}
-	/* TLS config end */
 
-	/* Extra settings start */
-	o = s.option(form.Flag, 'tcp_fast_open', _('TCP fast open'));
+	/* Extra */
+	o = ss.option(form.Flag, 'tcp_fast_open', _('TCP fast open'));
 	o.modalonly = true;
 
-	o = s.option(form.Flag, 'tcp_multi_path', _('MultiPath TCP'));
+	o = ss.option(form.Flag, 'tcp_multi_path', _('MultiPath TCP'));
 	o.modalonly = true;
 
-	o = s.option(form.Flag, 'udp_fragment', _('UDP Fragment'),
-		_('Enable UDP fragmentation.'));
+	o = ss.option(form.Flag, 'udp_fragment', _('UDP Fragment'), _('Enable UDP fragmentation.'));
 	o.modalonly = true;
 
-	o = s.option(widgets.DeviceSelect, 'bind_interface', _('Binded interface'),
-		_('The network interface to bind to.'));
+	o = ss.option(widgets.DeviceSelect, 'bind_interface', _('Binded interface'), _('The network interface to bind to.'));
 	o.multiple = false;
 	o.noaliases = true;
 	o.modalonly = true;
 
-	o = s.option(form.Flag, 'udp_over_tcp', _('UDP over TCP'),
+	o = ss.option(form.Flag, 'udp_over_tcp', _('UDP over TCP'),
 		_('Enable the SUoT protocol, requires server support. Conflict with multiplex.'));
+	o.modalonly = true;
 	o.depends('type', 'socks');
-	o.depends({'type': 'shadowsocks', 'multiplex': '0'});
-	o.modalonly = true;
+	o.depends({ type: 'shadowsocks', multiplex: '0' });
 
-	o = s.option(form.ListValue, 'udp_over_tcp_version', _('SUoT version'));
-	o.value('1', _('v1'));
-	o.value('2', _('v2'));
+	o = ss.option(form.ListValue, 'udp_over_tcp_version', _('SUoT version'));
+	addValues(o, [ [ '1', _('v1') ], [ '2', _('v2') ] ]);
 	o.default = '2';
-	o.depends('udp_over_tcp', '1');
 	o.modalonly = true;
-	/* Extra settings end */
+	o.depends('udp_over_tcp', '1');
 
-	return s;
+	/* Last column of the grid. */
+	o = ss.option(form.Button, '_share_node', _('Export node'));
+	o.editable = true;
+	o.inputtitle = _('Link / QR');
+	o.modalonly = false;
+	o.onclick = function(ev, sid) { return nodeShare.show(sid); };
 }
 
-const NodesView = view.extend({
-	load() {
-		return Promise.all([
-			uci.load('limcore'),
-			limcore.getBuiltinFeatures()
-		]);
+/* ---- Subscriptions ---- */
+
+function countSubscriptionNodes() {
+	return uci.sections('limcore', 'node').filter((sec) => sec.grouphash && !sec.member_of).length;
+}
+
+/* Every subscription node goes, hidden members included; what pointed at them is let go. */
+function removeSubscriptionNodes() {
+	const removed = new Set();
+
+	for (const sec of uci.sections('limcore', 'node'))
+		if (sec.grouphash)
+			removed.add(sec['.name']);
+
+	for (const sid of removed)
+		uci.remove('limcore', sid);
+
+	for (const option of [ 'main_node', 'main_udp_node' ])
+		if (removed.has(uci.get('limcore', 'config', option)))
+			uci.set('limcore', 'config', option, 'nil');
+
+	for (const option of [ 'main_urltest_nodes', 'main_udp_urltest_nodes' ]) {
+		const pool = uci.get('limcore', 'config', option);
+
+		if (Array.isArray(pool))
+			uci.set('limcore', 'config', option, pool.filter((sid) => !removed.has(sid)));
+	}
+
+	return removed;
+}
+
+/* ---- Module ---- */
+
+return baseclass.extend({
+	page(name) {
+		const builder = this;
+
+		return view.extend({
+			page: name,
+
+			load() {
+				return Promise.all([
+					uci.load('limcore'),
+					limcore.getBuiltinFeatures()
+				]);
+			},
+
+			render(data) {
+				const features = data[1] || {};
+
+				/* A link from the overview: open that node's folder, then its dialog. */
+				let editSid = null;
+
+				try {
+					editSid = new URLSearchParams(window.location.search).get('edit');
+				}
+				catch (err) { }
+
+				if (editSid && isOwnNodeSection(editSid))
+					ownFolder = nodeFolder(editSid);
+
+				const m = new form.Map('limcore', _('Nodes'));
+				const s = m.section(form.NamedSection, 'subscription', 'limcore');
+
+				s.tab('node', _('Nodes'));
+				s.tab('subscription', _('Subscriptions'));
+
+				const grid = builder.buildNodeTab(m, s, features);
+
+				builder.buildSubscriptionTab(m, s, data, features);
+				builder.buildPingTab(s);
+
+				return limcore.renderPage(m, s, s.tab_names).then((node) => {
+					if (editSid && /^[A-Za-z0-9_]+$/.test(editSid) && isOwnNodeSection(editSid))
+						window.setTimeout(() => grid.renderMoreOptionsModal(editSid), 0);
+
+					return node;
+				});
+			}
+		});
 	},
 
-	render(data) {
-		let m, s, o, ss, so;
-		let main_node = uci.get(data[0], 'config', 'main_node');
-		let routing_mode = uci.get(data[0], 'config', 'routing_mode');
-		let features = data[1];
+	buildNodeTab(m, s, features) {
+		const selection = nodeSelection.create({
+			map: m,
+			visible: shownOwn,
+			folder: () => ownFolder,
+			folders: () => ownFolders(ownNode),
+			delay: runNodeSweep,
+			speed: runSpeedtestSweep
+		});
 
-		m = new form.Map('limcore', _('Nodes'));
-
-		s = m.section(form.NamedSection, 'subscription', 'limcore');
-
-		/* Node settings start */
-		/* User nodes start */
-		/* The nodes added here by hand, and only those. Subscription nodes belong to the
-		 * provider — every update rewrites them, so an edit made here would not last —
-		 * and they are picked from the overview, grouped by subscription. */
-		s.tab('node', _('Nodes'));
-		/* Own = not from a subscription that still exists, so a node left behind by a
-		 * removed one stays reachable here instead of vanishing from every page. */
-		const liveSubs = (uci.get(data[0], 'subscription', 'subscription_url') || [])
-			.map((u) => limcore.calcStringMD5(u.replace(/#.*$/, '')));
-		const requestedEdit = new URLSearchParams(window.location.search).get('edit');
-		const ownNode = (section_id) => !liveSubs.includes(uci.get(data[0], section_id, 'grouphash'));
-		if (requestedEdit && ownNode(requestedEdit)) ownFolder = nodeFolder(requestedEdit);
-		const shownOwn = (sid) => ownNode(sid) && (ownFolder == null || nodeFolder(sid) === ownFolder);
 		addFolderBar(s, 'node', ownNode, () => selection.refresh());
 		addSweepButton(s, 'node', 'own', shownOwn);
 		addSpeedtestButton(s, 'node', 'own', shownOwn);
-		o = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
-		ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
+
+		const sv = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
+		const ss = sv.subsection;
+
 		ss.addremove = true;
+		ss.rowcolors = true;
+		ss.sortable = true;
+		ss.nodescriptions = true;
 		ss.filter = ownNode;
-		const ownNodeSection = ss;
-		o = ss.option(form.Button, '_share_node', _('Export node'));
-		o.modalonly = false; o.editable = true; o.inputtitle = _('Link / QR');
-		o.onclick = (_ev, sid) => nodeShare.show(sid);
-		const selection = nodeSelection.create({
-			map: m, visible: shownOwn, folder: () => ownFolder,
-			folders: () => ownFolders(ownNode), delay: runNodeSweep, speed: runSpeedtestSweep
-		});
-		ss.renderContents = function(/* ... */) {
-			const el = form.GridSection.prototype.renderContents.apply(this, arguments);
-			Promise.resolve(el).then((node) => {
-				applyOwnFolder(node, ownNode);
-				selection.attach(node);
-			});
-			return el;
-		};
-		/* Own nodes only: the folder option means nothing on a subscription's node, which
-		 * the next update rewrites anyway. */
-		o = ss.option(form.Value, 'folder', _('Folder'),
-			_('Own nodes with the same folder are shown together, here and on the overview. Empty: no folder.'));
-		o.modalonly = true;
-		o.load = function(section_id) {
-			const v = uci.get(data[0], section_id, 'folder');
-			/* A node added while a folder is on screen goes into it. */
-			return (v == null && !uci.get(data[0], section_id, 'type')) ? (ownFolder || null) : v;
-		};
-		/* A plain field offering the folders there are: LuCI's dropdown with a free entry
-		 * jumped the dialog back to its top. */
-		o.renderWidget = function(/* ... */) {
-			const el = form.Value.prototype.renderWidget.apply(this, arguments);
-			const input = el.querySelector('input');
-			if (input) {
-				input.setAttribute('list', 'lc-folder-list');
-				input.setAttribute('placeholder', _('No folder'));
-				el.appendChild(E('datalist', { 'id': 'lc-folder-list' },
-					[...new Set([ ...ownFolders(ownNode), ...(newFolder ? [ newFolder ] : []) ])]
-						.map((f) => E('option', { 'value': f }))));
-			}
-			return el;
-		};
-		/* Right under the label, not at the end of a form forty fields long. */
-		ss.children.splice(1, 0, ss.children.pop());
-		/* Import subscription links start */
-		/* Thanks to luci-app-shadowsocks-libev */
-		ss.handleLinkImport = function() {
-			let textarea = new ui.Textarea();
-			const folderEl = folderInput(ownNode);
-			ui.showModal(_('Import share links'), [
-				E('p', _('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).')),
-				textarea.render(),
-				folderEl,
-				E('div', { class: 'right' }, [
-					E('button', {
-						class: 'btn',
-						click: ui.hideModal
-					}, [ _('Cancel') ]),
-					'',
-					E('button', {
-						class: 'btn cbi-button-action',
-						click: ui.createHandlerFn(this, function() {
-							return parseImportedLinks(textarea.getValue(), features).then(batch => {
-								if (!batch.configs.length && !batch.invalidLines.length) return ui.hideModal();
-								const result = storeImportedNodes(batch.configs, data[0],
-									folderEl.querySelector('input').value.trim(),
-									uci.get(data[0], 'subscription', 'allow_insecure'),
-									uci.get(data[0], 'subscription', 'packet_encoding'));
-								const notify = () => {
-									ui.addNotification(null, E('p', _('Imported: %s. Already present: %s. Invalid or unsupported: %s.').format(
-										result.added, result.duplicates + batch.duplicateLines.length, batch.invalidLines.length)), 'info');
-									if (batch.invalidLines.length)
-										ui.addNotification(null, E('p', _('Could not import lines: %s. Check the link format and protocol support.').format(
-											batch.invalidLines.sort((a, b) => a - b).join(', '))));
-								};
-								if (!result.added) return notify();
-								return uci.save().then(L.bind(this.map.load, this.map))
-									.then(L.bind(this.map.reset, this.map)).then(() => { ui.hideModal(); notify(); });
-							}).catch(() => ui.addNotification(null, E('p', _('Could not save imported nodes. No successful import was confirmed.'))));
-						})
-					}, [ _('Import') ])
-				])
-			])
-		}
-		ss.handleConfImport = function() {
-			const fileInput = E('input', { type: 'file', accept: '.conf', style: 'display:block;margin:8px 0' });
-			const folderEl = folderInput(ownNode);
-			ui.showModal(_('Import .conf file'), [
-				E('p', _('Select a WireGuard or AmneziaWG .conf file.')),
-				fileInput,
-				folderEl,
-				E('div', { class: 'right' }, [
-					E('button', { class: 'btn', click: ui.hideModal }, [ _('Cancel') ]),
-					' ',
-					E('button', {
-						class: 'btn cbi-button-action',
-						click: ui.createHandlerFn(this, function() {
-							const file = fileInput.files[0];
-							if (!file) return ui.hideModal();
+		ss.modaltitle = (sid) => limcore.loadModalTitle(_('Node'), _('Add a node'), 'limcore', sid);
+		ss.sectiontitle = (sid) => limcore.loadDefaultLabel('limcore', sid);
 
-							return new Promise((resolve) => {
-								const reader = new FileReader();
-								reader.onload = (ev) => resolve(ev.target.result);
-								reader.readAsText(file);
-							}).then((text) => {
-								const config = parseWireGuardConf(text);
-								if (!config) {
-									ui.hideModal();
-									return ui.addNotification(null, E('p', _('No valid WireGuard/AmneziaWG config found.')));
-								}
+		ss.renderSectionAdd = function(extraClass) {
+			const row = limcore.renderSectionAdd(this, extraClass);
+			const disabled = m.readonly || null;
 
-								const existingLabels = new Set(
-									uci.sections(data[0], 'node').map(s => s.label).filter(Boolean)
-								);
-								if (existingLabels.has(config.label)) {
-									const base = config.label;
-									let n = 2;
-									while (existingLabels.has(base + '-' + n)) n++;
-									config.label = base + '-' + n;
-								}
-
-								const folder = folderEl.querySelector('input').value.trim();
-								if (folder)
-									config.folder = folder;
-								const sid = uci.add(data[0], 'node');
-								for (const [k, v] of Object.entries(config))
-									if (v != null) uci.set(data[0], sid, k, Array.isArray(v) ? v : String(v));
-
-								return uci.save()
-									.then(L.bind(this.map.load, this.map))
-									.then(L.bind(this.map.reset, this.map))
-									.then(L.ui.hideModal)
-									.then(() => ui.addNotification(null, E('p', _('Successfully imported node: %s').format(config.label))))
-									.catch(() => {});
-							});
-						})
-					}, [ _('Import') ])
-				])
-			]);
-		}
-
-		ss.renderSectionAdd = function(/* ... */) {
-			let el = form.GridSection.prototype.renderSectionAdd.apply(this, arguments),
-				nameEl = el.querySelector('.cbi-section-create-name');
-
-			ui.addValidator(nameEl, 'uciname', true, (v) => {
-				let button = el.querySelector('.cbi-section-create > .cbi-button-add');
-				let uciconfig = this.uciconfig || this.map.config;
-
-				if (!v) {
-					button.disabled = true;
-					return true;
-				} else if (uci.get(uciconfig, v)) {
-					button.disabled = true;
-					return _('Expecting: %s').format(_('unique UCI identifier'));
-				} else {
-					button.disabled = null;
-					return true;
-				}
-			}, 'blur', 'keyup');
-
-			el.appendChild(E('button', {
+			row.appendChild(E('button', {
 				'class': 'cbi-button cbi-button-add',
 				'title': _('Import share links'),
-				'click': ui.createHandlerFn(this, 'handleLinkImport')
+				'disabled': disabled,
+				'click': ui.createHandlerFn(this, () => showLinkImport(m, features))
 			}, [ _('Import share links') ]));
-
-			el.appendChild(E('button', {
+			row.appendChild(E('button', {
 				'class': 'cbi-button cbi-button-add',
 				'title': _('Import .conf file'),
-				'click': ui.createHandlerFn(this, 'handleConfImport')
+				'disabled': disabled,
+				'click': ui.createHandlerFn(this, () => showConfImport(m))
 			}, [ _('Import .conf') ]));
 
-			return el;
-		}
-		/* Import subscription links end */
-		/* User nodes end */
+			return row;
+		};
 
-		/* Node settings end */
+		ss.renderContents = function(...args) {
+			return Promise.resolve(form.GridSection.prototype.renderContents.apply(this, args)).then((node) => {
+				applyOwnFolder(node, ownNode);
+				selection.attach(node);
+				return node;
+			});
+		};
 
-		/* Subscriptions settings start */
-		s.tab('subscription', _('Subscriptions'));
+		buildNodeOptions(ss, features);
+
+		return ss;
+	},
+
+	buildSubscriptionTab(m, s, data, features) {
+		let o;
 
 		o = s.taboption('subscription', form.Flag, 'auto_update', _('Auto update'),
 			_('Auto update subscriptions and geodata.'));
 		o.rmempty = false;
 
-		/* Every hour by default, as Happ does: an update that finds nothing new leaves the
-		 * core running, so checking often costs nothing but the download. */
 		o = s.taboption('subscription', form.ListValue, 'auto_update_interval', _('Update interval'),
 			_('The connection is not interrupted when the provider has changed nothing; when it has, LimCore restarts for a few seconds.'));
 		o.value('1', _('Every hour'));
-		for (const h of [ 2, 3, 4, 6, 12 ])
-			o.value(String(h), _('Every %d hours').format(h));
+		for (const hours of [ 2, 3, 4, 6, 12 ])
+			o.value(String(hours), _('Every %d hours').format(hours));
 		o.value('24', _('Once a day'));
 		o.default = '1';
 		o.depends('auto_update', '1');
 
 		o = s.taboption('subscription', form.ListValue, 'auto_update_time', _('Update time'));
-		for (let i = 0; i < 24; i++)
-			o.value(i, i + ':00');
+		for (let hour = 0; hour < 24; hour++)
+			o.value(String(hour), '%d:00'.format(hour));
 		o.default = '2';
-		o.depends('auto_update_interval', '24');
-		/* Kept while hidden, so going back to once a day finds the hour chosen before. */
 		o.retain = true;
+		o.depends('auto_update_interval', '24');
 
 		o = s.taboption('subscription', form.Flag, 'update_via_proxy', _('Update via proxy'),
 			_('Update subscriptions via proxy.'));
@@ -2300,31 +2245,30 @@ const NodesView = view.extend({
 
 		o = s.taboption('subscription', form.DynamicList, 'subscription_url', _('Subscription URL-s'),
 			_('Support Hysteria, Shadowsocks, Trojan, v2rayN (VMess), and XTLS (VLESS) online configuration delivery standard.'));
-		o.validate = function(section_id, value) {
-			if (section_id && value) {
-				try {
-					let url = new URL(value);
-					if (!url.hostname)
-						return _('Expecting: %s').format(_('valid URL'));
-				}
-				catch(e) {
-					return _('Expecting: %s').format(_('valid URL'));
-				}
-			}
+		o.validate = function(sid, value) {
+			if (!value)
+				return true;
 
-			return true;
-		}
+			try {
+				if (new URL(value).host)
+					return true;
+			}
+			catch (err) { }
+
+			return expecting(_('valid URL'));
+		};
 
 		o = s.taboption('subscription', form.Value, 'user_agent', _('User-Agent'));
 		o.placeholder = 'Wget/1.21 (LimCore, like v2rayN)';
 
-		o = s.taboption('subscription', form.Value, 'hwid', _('HWID'));
-		o.description = _('Unique Hardware ID sent to the VPN provider for subscription updates. Generated from router hardware. Copy this value and send it to your VPN provider bot.');
+		o = s.taboption('subscription', form.Value, 'hwid', _('HWID'),
+			_('Unique Hardware ID sent to the VPN provider for subscription updates. Generated from router hardware. Copy this value and send it to your VPN provider bot.'));
 		o.rmempty = false;
-		o.load = function(section_id) {
-			return uci.get('limcore', section_id, 'hwid') || uci.get('limcore', 'config', 'hwid') || '';
+		o.load = function(sid) {
+			return uci.get('limcore', sid, 'hwid') || uci.get('limcore', 'config', 'hwid') || '';
 		};
 
+		/* KEPT K5: carried over word for word */
 		/* A HWID of its own per saved subscription, as the apps have: "<hash> <hwid>" entries in
 		 * subscription_hwid, the hash being the nodes' grouphash. Providers with device limits
 		 * count each HWID as a device. A subscription added just now gets its field once saved. */
@@ -2369,97 +2313,83 @@ const NodesView = view.extend({
 			o.validate = (_sid, value) => /\s/.test(String(value || '').trim())
 				? _('Expecting: %s').format(_('no spaces')) : true;
 		}
+		/* END KEPT K5 */
 
 		o = s.taboption('subscription', form.Flag, 'allow_insecure', _('Allow insecure'),
-			_('Allow insecure connection by default when add nodes from subscriptions.') +
-			'<br/>' +
+			_('Allow insecure connection by default when add nodes from subscriptions.') + '<br/>' +
 			_('This is <strong>DANGEROUS</strong>, your traffic is almost like <strong>PLAIN TEXT</strong>! Use at your own risk!'));
 		o.rmempty = false;
-		o.onchange = allowInsecureConfirm;
+		o.onchange = confirmInsecure;
 
 		o = s.taboption('subscription', form.ListValue, 'packet_encoding', _('Default packet encoding'));
-		o.value('', _('none'));
-		o.value('packetaddr', _('packet addr (v2ray-core v5+)'));
-		o.value('xudp', _('Xudp (Xray-core)'));
+		addValues(o, [ [ '', _('none') ], [ 'packetaddr', _('packet addr (v2ray-core v5+)') ], [ 'xudp', _('Xudp (Xray-core)') ] ]);
 
 		o = s.taboption('subscription', form.Button, '_save_subscriptions', _('Save subscriptions settings'),
 			_('NOTE: Save current settings before updating subscriptions.'));
 		o.inputstyle = 'apply';
 		o.inputtitle = _('Save current settings');
 		o.onclick = function() {
-			return this.map.save(null, true).then(() => {
-				ui.changes.apply(true);
-			});
-		}
+			return m.save(null, true).then(() => ui.changes.apply(true));
+		};
+
+		const urlCount = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).length;
 
 		o = s.taboption('subscription', form.Button, '_update_subscriptions', _('Update nodes from subscriptions'));
 		o.inputstyle = 'apply';
-		o.inputtitle = function(section_id) {
-			let sublist = uci.get(data[0], section_id, 'subscription_url') || [];
-			if (sublist.length > 0) {
-				return _('Update %s subscriptions').format(sublist.length);
-			} else {
-				this.readonly = true;
-				return _('No subscription available')
-			}
+		if (urlCount) {
+			o.inputtitle = _('Update %s subscriptions').format(urlCount);
+		}
+		else {
+			o.inputtitle = _('No subscription available');
+			o.readonly = true;
 		}
 		o.onclick = function() {
 			ui.showModal(_('Updating subscriptions'), [
 				E('p', { 'class': 'spinning' }, _('Fetching nodes, please wait...'))
 			]);
 
-			return fs.exec_direct('/etc/limcore/scripts/update_subscriptions.uc').then((out) => {
-				if (!String(out).includes('LIMCORE_SUB_OK'))
+			return Promise.resolve()
+				.then(() => fs.exec_direct(UPDATE_SCRIPT))
+				.then((output) => {
+					if (String(output ?? '').includes('LIMCORE_SUB_OK')) {
+						window.location.reload();
+						return;
+					}
+
 					throw new Error(_('the update did not finish, the LimCore log has the details'));
-				return location.reload();
-			}).catch((err) => {
-				ui.hideModal();
-				ui.addNotification(null, E('p', _('An error occurred during updating subscriptions: %s').format(err?.message || err)));
-				return this.map.reset();
-			});
-		}
+				})
+				.catch((err) => {
+					ui.hideModal();
+					ui.addNotification(null, E('p', {},
+						_('An error occurred during updating subscriptions: %s').format(err?.message ?? err)), 'error');
+					return m.reset();
+				});
+		};
+
+		const nodeCount = countSubscriptionNodes();
 
 		o = s.taboption('subscription', form.Button, '_remove_subscriptions', _('Remove all nodes from subscriptions'));
 		o.inputstyle = 'reset';
-		o.inputtitle = function() {
-			/* Counted as the servers the overview shows: the hidden members of a
-			 * provider's group go with it, but counting them made "60 nodes" out of 24. */
-			let subnodes = [];
-			uci.sections(data[0], 'node', (res) => {
-				if (res.grouphash && !res.member_of)
-					subnodes = subnodes.concat(res['.name'])
-			});
-
-			if (subnodes.length > 0) {
-				return _('Remove %s nodes').format(subnodes.length);
-			} else {
-				this.readonly = true;
-				return _('No subscription node');
-			}
+		if (nodeCount) {
+			o.inputtitle = _('Remove %s nodes').format(nodeCount);
+		}
+		else {
+			o.inputtitle = _('No subscription node');
+			o.readonly = true;
 		}
 		o.onclick = function() {
-			let subnodes = [];
-			uci.sections(data[0], 'node', (res) => {
-				if (res.grouphash)
-					subnodes = subnodes.concat(res['.name'])
-			});
-
-			for (let i in subnodes)
-				uci.remove(data[0], subnodes[i]);
-
-			if (subnodes.includes(uci.get(data[0], 'config', 'main_node')))
-				uci.set(data[0], 'config', 'main_node', 'nil');
-
-			if (subnodes.includes(uci.get(data[0], 'config', 'main_udp_node')))
-				uci.set(data[0], 'config', 'main_udp_node', 'nil');
-
-			this.inputtitle = _('%s nodes removed').format(subnodes.length);
+			removeSubscriptionNodes();
+			this.inputtitle = _('%s nodes removed').format(nodeCount);
 			this.readonly = true;
 
-			return this.map.save(null, true);
-		}
-		/* Subscriptions settings end */
+			return m.save(null, true);
+		};
+	},
 
+	buildPingTab(s) {
+		let ss, o;
+
+		/* KEPT K6: carried over word for word */
 		/* Ping settings start */
 		/* How every delay on these pages and the overview is taken - the choices Happ offers.
 		 * Read by rpcd on each check, so a saved change counts from the next press and the
@@ -2523,20 +2453,6 @@ const NodesView = view.extend({
 			return /^https?:\/\/[^\s'"`$\\]+$/.test(value) ? true : _('Expecting: %s').format(_('an http:// or https:// address'));
 		};
 		/* Ping settings end */
-
-		const rendered = limcore.renderPage(m, s, s.tab_names);
-		if (this.page === 'node' && requestedEdit && /^[A-Za-z0-9_]+$/.test(requestedEdit) &&
-			uci.get(data[0], requestedEdit) === 'node' && ownNode(requestedEdit))
-			return Promise.resolve(rendered).then(el => {
-				window.setTimeout(() => ownNodeSection.renderMoreOptionsModal(requestedEdit), 0);
-				return el;
-			});
-		return rendered;
-	}
-});
-
-return baseclass.extend({
-	page(page) {
-		return NodesView.extend({ page: page });
+		/* END KEPT K6 */
 	}
 });
