@@ -2045,7 +2045,9 @@ const SettingsView = view.extend({
 			return callWriteDomainList('proxy_list', value);
 		}
 		so.remove = function(/* ... */) {
-			let routing_mode = this.section.formvalue('config', 'routing_mode');
+			/* routing_mode lives in section config, not in this one: ask the map, else the saved value. */
+			const found = this.map.lookupOption('routing_mode', 'config');
+			const routing_mode = found ? found[0].formvalue('config') : uci.get('limcore', 'config', 'routing_mode');
 			if (routing_mode !== 'custom')
 				return callWriteDomainList('proxy_list', '');
 			return true;
@@ -2077,7 +2079,9 @@ const SettingsView = view.extend({
 			return callWriteDomainList('direct_list', value);
 		}
 		so.remove = function(/* ... */) {
-			let routing_mode = this.section.formvalue('config', 'routing_mode');
+			/* routing_mode lives in section config, not in this one: ask the map, else the saved value. */
+			const found = this.map.lookupOption('routing_mode', 'config');
+			const routing_mode = found ? found[0].formvalue('config') : uci.get('limcore', 'config', 'routing_mode');
 			if (routing_mode !== 'custom')
 				return callWriteDomainList('direct_list', '');
 			return true;
