@@ -10,3 +10,7 @@ openwrt/Makefile text eol=lf
 openwrt/po/** text eol=lf
 openwrt/theme/** text eol=lf
 *.woff2 binary
+openwrt/theme/**/*.png binary
+openwrt/theme/**/*.jpg binary
+openwrt/theme/**/*.ico binary
+openwrt/theme/**/*.woff2 binary
