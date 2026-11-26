@@ -1,1 +1,1 @@
-The last service scripts (log cleanup, scheduled subscription updates) and the firewall check in diagnostics were rewritten.
+Fixed: LimCore's pages could fail to load with "XHR request timed out" while the active node answered slowly or not at all: the active node's delay is now measured in the background and holds up no other request.

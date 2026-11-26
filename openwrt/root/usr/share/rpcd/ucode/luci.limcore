@@ -1486,14 +1486,25 @@ for (let name, method in baseMethods(io))
 for (let name, method in diagMethods(io, {
 	/* The node in use, measured warm through the running core's own delay port (DELAY_PORT leads to main-out),
 	 * so the status line shows the figure the node list and the pool test show. A core started from a config
-	 * older than the port refuses at once, and the core's own last figure is shown. */
+	 * older than the port refuses at once, and the core's own last figure is shown.
+	 * The measurement runs in the background and this answers with the previous one: on a slow or dead node
+	 * curl waits up to 24 s, and rpcd, which answers one call at a time, kept every page's calls waiting that
+	 * long — the overview, routing and diagnostics pages poll this, and a page loading meanwhile failed with
+	 * "XHR request timed out". Until a first measurement is there, the core's own last figure is shown. */
 	warm_delay: function(leaf) {
-		const fd = popen(measure_cmd(tag_sid(leaf), DELAY_PORT, ''));
-		if (!fd)
+		const sid = tag_sid(leaf);
+		if (!sid || !match(sid, /^[A-Za-z0-9_]+$/))
 			return null;
-		const delay = warm_delay(fd.read('all'));
-		fd.close();
-		return delay;
+		const out = `${WARM_CACHE}-${sid}`, busy = `${out}.running`, now = time();
+		const started = lstat(busy);
+		if (!started || now - started.mtime > 60) {
+			writefile(busy, '');
+			const script = `${measure_cmd(sid, DELAY_PORT, '')} >${out}.new 2>/dev/null; mv -f ${out}.new ${out}; rm -f ${busy}`;
+			if (system(`setsid sh -c ${shellquote(script)} </dev/null >/dev/null 2>&1 &`) != 0)
+				unlink(busy);
+		}
+		const last = lstat(out);
+		return (last && now - last.mtime < 120) ? warm_delay(readfile(out)) : null;
 	},
 	cache_file: WARM_CACHE
 }))
