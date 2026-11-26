@@ -1,1 +1,1 @@
-The package and its installation steps were rewritten; settings are kept on an update as before.
+The Russian translation of the interface was redone: strings left from the former translation were translated anew, unused ones removed, missing ones added.

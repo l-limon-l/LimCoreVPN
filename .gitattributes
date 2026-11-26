@@ -7,3 +7,4 @@ native/xray-patch/** text eol=lf
 *.md text eol=lf
 gradlew text eol=lf
 openwrt/Makefile text eol=lf
+openwrt/po/** text eol=lf
