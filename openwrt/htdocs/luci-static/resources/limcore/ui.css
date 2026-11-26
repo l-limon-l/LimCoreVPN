@@ -108,6 +108,10 @@ body.lc-ui #view .cbi-value-description {
 	font-size: 12px; line-height: 1.5; color: var(--lc-muted); margin-top: 6px; padding: 0; background: none; border: 0;
 }
 body.lc-ui #view .cbi-value-description::before { display: none; }
+/* The theme caps descriptions at 256px, a narrow column of lines with half the row empty. */
+body.lc-ui #view .cbi-value-title .cbi-value-description,
+body.lc-ui #view .cbi-value > .cbi-value-description { max-width: min(100%, 560px); }
+body.lc-ui #view .cbi-value { column-gap: 32px; }
 body.lc-ui #view .cbi-value-field { line-height: 1.4; }
 
 /* --- controls ------------------------------------------------------------------------------ */

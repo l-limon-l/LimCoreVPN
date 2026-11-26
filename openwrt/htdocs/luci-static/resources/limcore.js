@@ -24,6 +24,72 @@ if (!document.getElementById('lc-ui-css')) {
 	document.body.classList.add('lc-ui');
 }
 
+function renderNodeLabel(value) {
+	const text = String(value == null ? '' : value);
+	const children = [];
+	const flags = /[\u{1f1e6}-\u{1f1ff}]{2}|\u{1f3f4}[\u{e0061}-\u{e007a}]+\u{e007f}/gu;
+	let at = 0, match;
+	while ((match = flags.exec(text)) != null) {
+		children.push(text.slice(at, match.index));
+		const points = [...match[0]].map((c) => c.codePointAt(0));
+		let code = points.length === 2
+			? points.map((p) => String.fromCharCode(p - 0x1f1e6 + 97)).join('')
+			: points.slice(1, -1).map((p) => String.fromCharCode(p - 0xe0000)).join('');
+		if (/^gb(eng|sct|wls)$/.test(code)) code = 'gb-' + code.slice(2);
+		if (nodeFlagCodes.has(code)) {
+			const ns = 'http://www.w3.org/2000/svg';
+			const svg = document.createElementNS(ns, 'svg');
+			svg.setAttribute('class', 'lc-node-flag');
+			svg.setAttribute('viewBox', '0 0 512 512');
+			svg.setAttribute('role', 'img');
+			svg.setAttribute('aria-label', code.toUpperCase());
+			svg.setAttribute('style', 'display:inline-block;vertical-align:middle;width:1.1em;height:1.1em;max-width:none;margin-right:.15em');
+			const use = document.createElementNS(ns, 'use');
+			use.setAttribute('href', L.resource('limcore/flags/flags.svg') + '#' + code);
+			svg.appendChild(use);
+			children.push(svg);
+		} else children.push(match[0]);
+		at = flags.lastIndex;
+	}
+	children.push(text.slice(at));
+	return E('span', { 'class': 'lc-node-label' }, children);
+}
+
+/* Flags in any text of LimCore's pages are drawn from the sprite as renderNodeLabel does: Windows
+ * has no flag emoji and shows "FI" in a box. A <select>'s options can hold text only, so there
+ * the flag is dropped where the system cannot draw it. */
+const FLAG_RE = /[\u{1f1e6}-\u{1f1ff}]{2}|\u{1f3f4}[\u{e0061}-\u{e007a}]+\u{e007f}/u;
+const FLAG_RE_ALL = /[\u{1f1e6}-\u{1f1ff}]{2}\s?|\u{1f3f4}[\u{e0061}-\u{e007a}]+\u{e007f}\s?/gu;
+const flagEmoji = (() => {
+	try {
+		const c = document.createElement('canvas');
+		c.width = c.height = 32;
+		const x = c.getContext('2d', { willReadFrequently: true });
+		x.textBaseline = 'top';
+		x.font = '24px sans-serif';
+		x.fillText('\u{1f1eb}\u{1f1ee}', 0, 0);
+		const d = x.getImageData(0, 0, 32, 32).data;
+		for (let i = 0; i < d.length; i += 4)
+			if (d[i + 3] > 128 && (Math.abs(d[i] - d[i + 1]) > 40 || Math.abs(d[i + 1] - d[i + 2]) > 40))
+				return true;
+		return false;
+	} catch (e) { return true; }
+})();
+
+function flagScan() {
+	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+		acceptNode: (n) => (FLAG_RE.test(n.data) &&
+			!n.parentElement?.closest('option, select, textarea, script, style, svg, .lc-node-label, [contenteditable]'))
+			? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+	});
+	const found = [];
+	while (walker.nextNode()) found.push(walker.currentNode);
+	for (const n of found) n.replaceWith(renderNodeLabel(n.data));
+	if (!flagEmoji)
+		for (const o of document.querySelectorAll('option'))
+			if (FLAG_RE.test(o.text)) o.text = o.text.replace(FLAG_RE_ALL, '');
+}
+
 /* The sliding pill of limcore.org's menus, on LimCore's tab bars and node lists: it rests on the
  * chosen item and glides to the one under the pointer. It lies over the items (pointer-events
  * none) and is a translucent tint, so the items keep their own look underneath. Bars are found
@@ -80,7 +146,12 @@ function slideAttach(bar, spec) {
 		if (pill.parentNode !== bar) bar.appendChild(pill);
 		if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; rest(); }); }
 	}).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: [ 'class' ] });
+	/* Measured again whenever the bar's size changes: ui.css arrives after the first
+	 * measure, and a pill sized by the theme's bare tabs overflowed the bar. */
+	if (window.ResizeObserver) new ResizeObserver(() => rest(true)).observe(bar);
 	window.addEventListener('resize', () => rest(true));
+	document.getElementById('lc-ui-css')?.addEventListener('load', () => rest(true));
+	document.fonts?.ready?.then(() => rest(true));
 	rest(true);
 }
 
@@ -96,9 +167,10 @@ if (!window.__lcSlide) {
 	new MutationObserver(() => {
 		if (pending) return;
 		pending = true;
-		requestAnimationFrame(() => { pending = false; slideScan(); });
+		requestAnimationFrame(() => { pending = false; slideScan(); flagScan(); });
 	}).observe(document.body, { childList: true, subtree: true });
 	slideScan();
+	flagScan();
 }
 
 return baseclass.extend({
@@ -126,36 +198,7 @@ return baseclass.extend({
 
 	/* One local sprite avoids an emoji font and hundreds of small files on router
 	 * flash. SVG use elements need the SVG namespace; LuCI's E() creates HTML nodes. */
-	renderNodeLabel(value) {
-		const text = String(value == null ? '' : value);
-		const children = [];
-		const flags = /[\u{1f1e6}-\u{1f1ff}]{2}|\u{1f3f4}[\u{e0061}-\u{e007a}]+\u{e007f}/gu;
-		let at = 0, match;
-		while ((match = flags.exec(text)) != null) {
-			children.push(text.slice(at, match.index));
-			const points = [...match[0]].map((c) => c.codePointAt(0));
-			let code = points.length === 2
-				? points.map((p) => String.fromCharCode(p - 0x1f1e6 + 97)).join('')
-				: points.slice(1, -1).map((p) => String.fromCharCode(p - 0xe0000)).join('');
-			if (/^gb(eng|sct|wls)$/.test(code)) code = 'gb-' + code.slice(2);
-			if (nodeFlagCodes.has(code)) {
-				const ns = 'http://www.w3.org/2000/svg';
-				const svg = document.createElementNS(ns, 'svg');
-				svg.setAttribute('class', 'lc-node-flag');
-				svg.setAttribute('viewBox', '0 0 512 512');
-				svg.setAttribute('role', 'img');
-				svg.setAttribute('aria-label', code.toUpperCase());
-				svg.setAttribute('style', 'display:inline-block;vertical-align:middle;width:1.1em;height:1.1em;max-width:none;margin-right:.15em');
-				const use = document.createElementNS(ns, 'use');
-				use.setAttribute('href', L.resource('limcore/flags/flags.svg') + '#' + code);
-				svg.appendChild(use);
-				children.push(svg);
-			} else children.push(match[0]);
-			at = flags.lastIndex;
-		}
-		children.push(text.slice(at));
-		return E('span', { 'class': 'lc-node-label' }, children);
-	},
+	renderNodeLabel,
 
 	/* Latency bands, shared by every page that shows a delay.
 	 *

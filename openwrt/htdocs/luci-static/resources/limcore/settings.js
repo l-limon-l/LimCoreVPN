@@ -461,7 +461,7 @@ function liveControls(nodes) {
 		nameOf,
 
 		renderActive() {
-			view.text = E('div', { 'style': 'color:gray' }, [ '—' ]);
+			view.text = E('div', { 'style': 'color:gray' }, [ '…' ]);
 			view.select = E('select', { 'class': 'cbi-input-select', 'change': (ev) => choose(ev.target.value) });
 			view.message = E('span', { 'style': 'margin-left:.5em' });
 			view.row = E('div', { 'style': 'display:none;margin-top:.4em' }, [ view.select, view.message ]);
@@ -1815,7 +1815,11 @@ return baseclass.extend({
 				this.live = live;
 				this.map = map;
 
-				return limcore.renderPage(map, section, PAGES[name].tabs);
+				/* The active node at once, not on the poll's first tick five seconds later. */
+				return limcore.renderPage(map, section, PAGES[name].tabs).then((node) => {
+					if (name == 'routing') window.setTimeout(() => L.resolveDefault(live.refresh(), null), 0);
+					return node;
+				});
 			}
 		});
 	}

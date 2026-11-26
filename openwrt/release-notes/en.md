@@ -1,2 +1,4 @@
-- LimCore's page tabs, the subscription tabs on the Overview and the node list in Devices → VPN got a smooth highlight that glides to the item under the pointer and back to the chosen one.
-- Fixed: the gear on the Overview's "Best node" tile sat in the middle of the tile instead of at its right edge.
+- Country flags in node names now show on every LimCore page and on Windows: outside the Overview they used to read as letters in a box ("FI", "DE"). In plain dropdowns, which cannot show a picture, the letters are left out.
+- Setting descriptions on LimCore's pages are wider, so the rows are shorter and tidier.
+- The active URLTest node in Routing shows as soon as the page opens, not after a few seconds of a dash.
+- Fixed: a scroll bar could appear to the right of LimCore's tabs.
