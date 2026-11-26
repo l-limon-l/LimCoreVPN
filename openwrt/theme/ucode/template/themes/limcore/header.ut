@@ -94,7 +94,7 @@
 		<meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
 		<meta name="color-scheme" content="light dark">
 		<meta name="view-transition" content="same-origin">
-		<link rel="stylesheet" href="{{ media }}/main.css">
+		<link rel="stylesheet" href="{{ media }}/main.css?v={{ pkgs_update_time ?? icon_cache_version }}">
 		<link rel="icon" href="{{ media }}/images/{{ logo_png }}?v={{ icon_cache_version }}" sizes="32x32">
 		{% if (node?.css): %}
 		<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">

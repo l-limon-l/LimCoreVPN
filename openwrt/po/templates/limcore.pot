@@ -1,19 +1,19 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
-#: htdocs/luci-static/resources/limcore.js:313
+#: htdocs/luci-static/resources/limcore.js:318
 #: htdocs/luci-static/resources/view/limcore/overview.js:835
 msgid "Own nodes"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:336
+#: htdocs/luci-static/resources/limcore.js:341
 #: htdocs/luci-static/resources/limcore/nodes.js:414
 #: htdocs/luci-static/resources/limcore/settings.js:449
 #: htdocs/luci-static/resources/view/limcore/overview.js:631
 msgid "no answer"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:336
+#: htdocs/luci-static/resources/limcore.js:341
 msgid "%d ms"
 msgstr ""
 

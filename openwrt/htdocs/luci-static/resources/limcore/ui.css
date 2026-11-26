@@ -322,12 +322,6 @@ body.lc-ui #tabmenu ul.tabs.lc-has-slide > li.active > a { background: none; }
 body.lc-ui #tabmenu ul.tabs.lc-has-slide > li > a[data-under] { color: inherit; }
 body.lc-ui #tabmenu ul.tabs + ul.tabs.lc-has-slide > li.active > a { border-color: transparent; }
 body.lc-ui #tabmenu ul.tabs + ul.tabs.lc-has-slide > .lc-slide-pill.cur { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 13%, transparent); }
-body.lc-ui #view ul.cbi-tabmenu.lc-has-slide > li > a:hover,
-body.lc-ui #view ul.cbi-tabmenu.lc-has-slide > li.cbi-tab > a { background: var(--lc-chip); border-color: transparent; }
-body.lc-ui #view ul.cbi-tabmenu.lc-has-slide > .lc-slide-pill.cur,
-.lc-ov-tabs.lc-has-slide > .lc-slide-pill.cur { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 50%, transparent); }
-.lc-ov-tabs.lc-has-slide > .lc-ov-tab:hover,
-.lc-ov-tabs.lc-has-slide > .lc-ov-tab.on { background: var(--lc-chip); border-color: transparent; }
 .lc-dev-list.lc-has-slide > .lc-dev-node:hover,
 .lc-dev-list.lc-has-slide > .lc-dev-node.on { background: none; }
 .lc-dev-list.lc-has-slide > .lc-slide-pill { border-radius: 0; background: color-mix(in srgb, currentColor 12%, transparent); }

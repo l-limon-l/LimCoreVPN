@@ -15,12 +15,17 @@ const callNodesProbeStatus = rpc.declare({
 	expect: { '': {} }
 });
 
+/* LuCI's own scripts carry ?v=<time the package database last changed>, so an update fetches
+ * them anew. Files LimCore links itself carry the same, or the browser kept the previous
+ * ui.css beside the new scripts after an update. */
+const resourceQuery = L.env?.resource_version ? '?v=' + encodeURIComponent(L.env.resource_version) : '';
+
 const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cp cr cu cv cw cx cy cz de dg dj dk dm do dz ec ee eg eh er es et eu fi fj fk fm fo fr ga gb gb-eng gb-sct gb-wls gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu ic id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pc pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um un us uy uz va vc ve vg vi vn vu wf ws xk xx ye yt za zm zw'.split(' '));
 
 /* LimCore's look (limcore/ui.css) on every LimCore page, over whatever theme LuCI uses.
  * Every LimCore view loads this module, so this is the one place to put it. */
 if (!document.getElementById('lc-ui-css')) {
-	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') }));
+	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + resourceQuery }));
 	document.body.classList.add('lc-ui');
 }
 
@@ -45,7 +50,7 @@ function renderNodeLabel(value) {
 			svg.setAttribute('aria-label', code.toUpperCase());
 			svg.setAttribute('style', 'display:inline-block;vertical-align:middle;width:1.1em;height:1.1em;max-width:none;margin-right:.15em');
 			const use = document.createElementNS(ns, 'use');
-			use.setAttribute('href', L.resource('limcore/flags/flags.svg') + '#' + code);
+			use.setAttribute('href', L.resource('limcore/flags/flags.svg') + resourceQuery + '#' + code);
 			svg.appendChild(use);
 			children.push(svg);
 		} else children.push(match[0]);
@@ -90,14 +95,14 @@ function flagScan() {
 			if (FLAG_RE.test(o.text)) o.text = o.text.replace(FLAG_RE_ALL, '');
 }
 
-/* The sliding pill of limcore.org's menus, on LimCore's tab bars and node lists: it rests on the
+/* The sliding pill of limcore.org's menus, on the bars whose items sit in one strip (the page
+ * tabs and the device node list; separate chips keep their own hover, a pill crossing their gaps
+ * covered the next chip): it rests on the
  * chosen item and glides to the one under the pointer. It lies over the items (pointer-events
  * none) and is a translucent tint, so the items keep their own look underneath. Bars are found
  * as the pages draw them; a bar that redraws its items is followed by a MutationObserver. */
 const SLIDE_BARS = [
 	{ bar: '#tabmenu ul.tabs', item: ':scope > li > a', current: ':scope > li.active > a' },
-	{ bar: '#view ul.cbi-tabmenu', item: ':scope > li > a', current: ':scope > li.cbi-tab > a' },
-	{ bar: '.lc-ov-tabs', item: ':scope > .lc-ov-tab', current: ':scope > .lc-ov-tab.on' },
 	{ bar: '.lc-dev-list', item: ':scope > .lc-dev-node', current: ':scope > .lc-dev-node.on' }
 ];
 const slideReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
