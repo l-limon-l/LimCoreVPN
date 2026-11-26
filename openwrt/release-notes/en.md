@@ -1,1 +1,2 @@
-LimCore's service on the router was rewritten. On start it now removes firewall rules left by earlier versions.
+Diagnostics, the connection check and core management were rewritten.
+The DNS check in diagnostics again asks through the router's own DNS, as devices on the network do.

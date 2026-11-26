@@ -9,6 +9,9 @@
 
 import { access, basename, error, lstat, open, popen, readfile, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
+import { baseMethods } from '/etc/limcore/scripts/rpc_base.uc';
+import { diagMethods } from '/etc/limcore/scripts/rpc_diag.uc';
+import { systemIo } from '/etc/limcore/scripts/system_io.uc';
 
 /* Kanged from ucode/luci */
 function shellquote(s) {
@@ -81,13 +84,7 @@ function core_version_output(path) {
 	return out;
 }
 
-function hasKernelModule(kmod) {
-	const modname = replace(replace(kmod, /\.ko$/, ''), /-/g, '_');
-	return !!access('/sys/module/' + modname);
-}
-
 const LC_DIR = '/etc/limcore';
-const RUN_DIR = '/var/run/limcore';
 const UPDATE_BIN = '/usr/bin/limcore-update';
 const UPDATE_LOG = '/tmp/limcore-update.log';
 const UPDATE_PID = '/tmp/limcore-update.pid';
@@ -510,39 +507,6 @@ function np_core_supports_mac() {
 }
 
 const methods = {
-	acllist_read: {
-		args: { type: 'type' },
-		call: function(req) {
-			if (index(['direct_list', 'proxy_list'], req.args?.type) === -1)
-				return { content: null, error: 'illegal type' };
-
-			const filecontent = readfile(`${LC_DIR}/resources/${req.args?.type}.txt`);
-			return { content: filecontent };
-		}
-	},
-	acllist_write: {
-		args: { type: 'type', content: 'content' },
-		call: function(req) {
-			if (index(['direct_list', 'proxy_list'], req.args?.type) === -1)
-				return { result: false, error: 'illegal type' };
-
-			const file = `${LC_DIR}/resources/${req.args?.type}.txt`;
-			let content = req.args?.content;
-
-			/* Sanitize content */
-			if (content) {
-				content = trim(content);
-				content = replace(content, /\r\n?/g, '\n');
-				if (!match(content, /\n$/))
-					content += '\n';
-			}
-
-			system(`mkdir -p ${LC_DIR}/resources`);
-			writefile(file, content);
-
-			return { result: true };
-		}
-	},
 
 	/* The order of the overview's node groups (own folders and subscriptions), dragged
 	 * there. Committed by the uci library rather than through LuCI's apply: a commit over
@@ -569,162 +533,6 @@ const methods = {
 		}
 	},
 
-	certificate_write: {
-		args: { filename: 'filename' },
-		call: function(req) {
-			const writeCertificate = (filename, priv) => {
-				const tmpcert = '/tmp/limcore_certificate.tmp';
-				const filestat = lstat(tmpcert);
-
-				if (!filestat || filestat.type !== 'file' || filestat.size <= 0) {
-					system(`rm -f ${tmpcert}`);
-					return { result: false, error: 'empty certificate file' };
-				}
-
-				let filecontent = readfile(tmpcert);
-				if (is_binary(filecontent)) {
-					system(`rm -f ${tmpcert}`);
-					return { result: false, error: 'illegal file type: binary' };
-				}
-
-				/* Kanged from luci-proto-openconnect */
-				const beg = priv ? /^-----BEGIN (RSA|EC) PRIVATE KEY-----$/ : /^-----BEGIN CERTIFICATE-----$/,
-				      end = priv ? /^-----END (RSA|EC) PRIVATE KEY-----$/ : /^-----END CERTIFICATE-----$/,
-				      lines = split(trim(filecontent), /[\r\n]/);
-				let start = false, i;
-
-				for (i = 0; i < length(lines); i++) {
-					if (match(lines[i], beg))
-						start = true;
-					else if (start && !b64dec(lines[i]) && length(lines[i]) !== 64)
-						break;
-				}
-
-				if (!start || i < length(lines) - 1 || !match(lines[i], end)) {
-					system(`rm -f ${tmpcert}`);
-					return { result: false, error: 'this does not look like a correct PEM file' };
-				}
-
-				/* Sanitize certificate */
-				filecontent = trim(filecontent);
-				filecontent = replace(filecontent, /\r\n?/g, '\n');
-				if (!match(filecontent, /\n$/))
-					filecontent += '\n';
-
-				system(`mkdir -p ${LC_DIR}/certs`);
-				writefile(`${LC_DIR}/certs/${filename}.pem`, filecontent);
-				system(`rm -f ${tmpcert}`);
-
-				return { result: true };
-			};
-
-			const filename = req.args?.filename;
-			switch (filename) {
-			case 'client_ca':
-			case 'server_publickey':
-				return writeCertificate(filename, false);
-				break;
-			case 'server_privatekey':
-				return writeCertificate(filename, true);
-				break;
-			default:
-				return { result: false, error: 'illegal cerificate filename' };
-				break;
-			}
-		}
-	},
-
-	connection_check: {
-		args: { site: 'site' },
-		call: function(req) {
-			let url;
-			switch(req.args?.site) {
-			case 'baidu':
-				url = 'https://www.baidu.com';
-				break;
-			case 'google':
-				url = 'https://www.google.com';
-				break;
-			case 'yandex':
-				url = 'https://ya.ru';
-				break;
-			case 'speedtest':
-				url = 'https://www.speedtest.net';
-				break;
-			case 'youtube':
-				url = 'https://www.youtube.com';
-				break;
-			default:
-				return { result: false, error: 'illegal site' };
-				break;
-			}
-
-			return { result: (system(`/usr/bin/wget --spider -qT3 ${url} 2>"/dev/null"`, 3100) === 0) };
-		}
-	},
-
-	log_clean: {
-		args: { type: 'type' },
-		call: function(req) {
-			if (index(['daemon', 'core'], req.args?.type) === -1)
-				return { result: false, error: 'illegal type' };
-
-			const filestat = lstat(`${RUN_DIR}/${req.args?.type}.log`);
-			if (filestat)
-				writefile(`${RUN_DIR}/${req.args?.type}.log`, '');
-			return { result: true };
-		}
-	},
-
-	singbox_generator: {
-		args: { type: 'type', params: 'params' },
-		call: function(req) {
-			if (index(['ech-keypair', 'uuid', 'reality-keypair', 'vapid-keypair', 'wg-keypair'], req.args?.type) === -1)
-				return { result: false, error: 'illegal type' };
-
-			const type = req.args?.type;
-			let result = {};
-
-			const fd = popen('/usr/bin/sing-box generate ' + type + ` ${req.args?.params || ''}`);
-			if (fd) {
-				let ech_cfg_set = false;
-				let ech_key_set = false;
-
-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					if (type === 'uuid')
-						result.uuid = trim(line);
-					else if (type in ['reality-keypair', 'vapid-keypair', 'wg-keypair']) {
-						let priv = match(trim(line), /PrivateKey: (.*)/);
-						if (priv)
-							result.private_key = priv[1];
-						let pub = match(trim(line), /PublicKey: (.*)/);
-						if (pub)
-							result.public_key = pub[1];
-					} else if (type in ['ech-keypair']) {
-						if (trim(line) === '-----BEGIN ECH CONFIGS-----')
-							ech_cfg_set = true;
-						else if (trim(line) === '-----BEGIN ECH KEYS-----')
-							ech_key_set = true;
-
-						if (ech_cfg_set)
-							result.ech_cfg = result.ech_cfg ? result.ech_cfg + '\n' + trim(line) : trim(line) ;
-						if (ech_key_set)
-							result.ech_key = result.ech_key ? result.ech_key + '\n' + trim(line) : trim(line) ;
-
-						if (trim(line) === '-----END ECH CONFIGS-----')
-							ech_cfg_set = false;
-						else if (trim(line) === '-----END ECH KEYS-----')
-							ech_key_set = false;
-					}
-				}
-
-				fd.close();
-			}
-
-			return { result };
-		}
-	},
-
 	/* Pasted share links, parsed by the scripts' own parser (links_parse.uc). The links hold
 	 * secrets: they go through a file only root can read, which the script removes. */
 	links_parse: {
@@ -745,66 +553,6 @@ const methods = {
 			fd?.close();
 			unlink(path);
 			try { return json(out); } catch (e) { return { error: 'parser failed' }; }
-		}
-	},
-
-	singbox_get_features: {
-		call: function() {
-			let features = {};
-
-				const core = get_active_core();
-				const core_binary = core ? core.path : null;
-				if (core) {
-					features.core_type = core.type;
-					if (core.custom)
-						features.core_custom = true;
-				}
-
-				if (core_binary) {
-					const out = core_version_output(core_binary);
-
-					const verMatch = match(out, / version v?(\S+)/);
-					if (verMatch)
-						features.version = verMatch[1];
-
-					const tagsMatch = match(out, /\nTags: ([^\n]+)/);
-					if (tagsMatch)
-						for (let tag in split(tagsMatch[1], ','))
-							features[trim(tag)] = true;
-				}
-
-				features.lc_has_ip_full = !!access('/usr/libexec/ip-full');
-				features.lc_has_tcp_brutal = hasKernelModule('brutal.ko');
-				features.lc_has_tproxy = hasKernelModule('nft_tproxy.ko') || !!access('/etc/modules.d/nft-tproxy');
-				features.lc_has_tun = hasKernelModule('tun.ko') || !!access('/etc/modules.d/30-tun');
-
-				features.available_cores = [];
-				if (access('/usr/bin/sing-box')) push(features.available_cores, 'singbox');
-
-				return features;
-		}
-	},
-
-	detect_custom_core: {
-		args: { path: 'path' },
-		call: function(req) {
-			const path = req.args?.path;
-			if (!path || length(path) === 0)
-				return { result: false, error: 'No path provided' };
-			if (!access(path))
-				return { result: false, error: 'File not found: ' + path };
-			let out = '';
-			let fd = popen(shellquote(path) + ' version 2>&1');
-			if (fd) { out = trim(fd.read('all')); fd.close(); }
-			if (length(out) === 0)
-				return { result: false, error: 'Binary produced no output' };
-			if (!match(out, /sing.box|singbox/))
-				return { result: false, error: 'Not a sing-box compatible binary. Output: ' + substr(out, 0, 120) };
-			const verMatch = match(out, / version v?(\S+)/);
-			const version = verMatch ? verMatch[1] : null;
-			system('uci set limcore.config.custom_core_path=' + shellquote(path));
-			system('uci commit limcore');
-			return { result: true, type: 'singbox', version: version };
 		}
 	},
 
@@ -840,313 +588,6 @@ const methods = {
 				}
 			}
 			return { running: !!pid, uptime, up, down, memory };
-		}
-	},
-
-	clash_active_node: {
-		args: { tag: 'tag' },
-		call: function(req) {
-			const fd = popen('wget -qO- --timeout=3 http://127.0.0.1:9090/proxies');
-			if (!fd)
-				return { error: 'failed to run wget' };
-			const raw = trim(fd.read('all'));
-			fd.close();
-			if (!length(raw))
-				return { error: 'Clash API not reachable' };
-			let data;
-			try {
-				data = json(raw);
-			} catch(e) {
-				return { error: 'invalid JSON from Clash API' };
-			}
-			const proxies = data?.proxies || {};
-
-			const lastDelay = (name) => {
-				const h = proxies[name]?.history;
-				return (h && length(h)) ? h[length(h) - 1].delay : null;
-			};
-
-			/* The node in use, measured warm through the running core's own delay port
-			 * (DELAY_PORT, which leads to main-out) so this line shows the figure the node
-			 * list and the pool test show. Cached for half a minute per node, because the
-			 * page polls this every few seconds. A core started from a config older than the
-			 * port refuses at once, and the core's own last figure is shown until it is
-			 * restarted. */
-			const warmMain = (leaf) => {
-				const now = time();
-				const c = split(trim(readfile(WARM_CACHE) || ''), ' ');
-				if (length(c) === 3 && c[1] === leaf && now - int(c[0]) < 30)
-					return (c[2] === '-') ? null : int(c[2]);
-				let d = null;
-				const wfd = popen(measure_cmd(tag_sid(leaf), DELAY_PORT, ''));
-				if (wfd) {
-					d = warm_delay(wfd.read('all'));
-					wfd.close();
-				}
-				writefile(WARM_CACHE, `${now} ${leaf} ${(d == null) ? '-' : d}`);
-				return d;
-			};
-			const shownDelay = (group, leaf) => {
-				const w = (group === 'main-out' && leaf) ? warmMain(leaf) : null;
-				return (w != null) ? w : lastDelay(leaf);
-			};
-
-			const isGroup = (name) => {
-				const t = proxies[name]?.type;
-				return t === 'URLTest' || t === 'Fallback' || t === 'Selector';
-			};
-
-			/* main-out is a selector wrapping the URLTest pool whenever the pool can be
-			 * pinned by hand, so a group's choice is now a group of its own often enough
-			 * that following exactly one step would report 'main-urltest-out' as the node
-			 * in use — a tag, where the reader is looking for the name of a server. Walk
-			 * down to the leaf instead, remembering the outermost selector on the way: that
-			 * is the group a pin lives in, and whether it is holding the pool or one node
-			 * is what the page needs in order to say which of the two is happening. */
-			const descend = (startTag) => {
-				let seen = {}, chain = [], leaf = startTag;
-				let selectorTag = null, selectorNow = null, selectorAll = null;
-				while (leaf && isGroup(leaf) && proxies[leaf].now && !seen[leaf]) {
-					seen[leaf] = true;
-					push(chain, leaf);
-					if (!selectorTag && proxies[leaf].type === 'Selector') {
-						selectorTag = leaf;
-						selectorNow = proxies[leaf].now;
-						/* What the group may be switched to, straight from the running
-						 * core: a pool edited on the page but not applied yet is not what
-						 * the selector holds, and offering those names would be offering a
-						 * choice the core would refuse. */
-						selectorAll = proxies[leaf].all || [];
-					}
-					leaf = proxies[leaf].now;
-				}
-				return { leaf, chain, selectorTag, selectorNow, selectorAll };
-			};
-
-			/* Focused query: resolve a specific group/leaf (e.g. 'main-udp-out' for the
-			 * dedicated UDP node) instead of following GLOBAL. */
-			const wantTag = req?.args?.tag;
-			if (wantTag) {
-				const p = proxies[wantTag];
-				if (!p)
-					return { error: 'no active proxy node' };
-				if (isGroup(wantTag) && p.now) {
-					const d = descend(wantTag);
-					return {
-						node: d.leaf, type: proxies[d.leaf]?.type || null, delay: shownDelay(wantTag, d.leaf),
-						group: wantTag, group_type: p.type,
-						selector: d.selectorTag, selected: d.selectorNow, options: d.selectorAll
-					};
-				}
-				return { node: wantTag, type: p.type || null, delay: shownDelay(wantTag, wantTag), group: null, group_type: null };
-			}
-
-			/* Follow GLOBAL -> proxy group -> leaf node */
-			let groupName = null;
-			let groupType = null;
-			let nodeName  = null;
-
-			const nonProxy = (name) => name === 'direct-out' || name === 'block-out' || !name;
-			let selectorName = null, selectorNow = null, selectorAll = null;
-			const globalNow = proxies['GLOBAL']?.now;
-			if (globalNow && proxies[globalNow] && !nonProxy(globalNow)) {
-				const g = proxies[globalNow];
-				if (isGroup(globalNow)) {
-					const d = descend(globalNow);
-					groupName    = globalNow;
-					groupType    = g.type;
-					nodeName     = d.leaf;
-					selectorName = d.selectorTag;
-					selectorNow  = d.selectorNow;
-					selectorAll  = d.selectorAll;
-				} else {
-					/* GLOBAL points directly to a leaf node */
-					nodeName = globalNow;
-				}
-			}
-
-			/* Fallback: first URLTest/Fallback/Selector group */
-			if (!nodeName) {
-				for (let name in proxies) {
-					if (name === 'GLOBAL') continue;
-					const p = proxies[name];
-					if (isGroup(name) && p.now) {
-						const d = descend(name);
-						groupName    = name;
-						groupType    = p.type;
-						nodeName     = d.leaf;
-						selectorName = d.selectorTag;
-						selectorNow  = d.selectorNow;
-						selectorAll  = d.selectorAll;
-						break;
-					}
-				}
-			}
-
-			/* Last fallback: main-out (route-based modes) */
-			if (!nodeName && proxies['main-out'])
-				nodeName = 'main-out';
-
-			if (!nodeName)
-				return { error: 'no active proxy node' };
-
-			return {
-				node:       nodeName,
-				type:       proxies[nodeName]?.type || null,
-				delay:      shownDelay((nodeName === 'main-out') ? 'main-out' : groupName, nodeName),
-				group:      groupName,
-				group_type: groupType,
-				selector:   selectorName,
-				selected:   selectorNow,
-				options:    selectorAll
-			};
-		}
-	},
-
-	diag_core_check: {
-		call: function() {
-			const core = get_active_core();
-			const binary = core ? core.path : null;
-			const proc_name = core ? core.proc_name : 'sing-box';
-
-			const result = {
-				singbox_installed: !!access('/usr/bin/sing-box'),
-				binary:            binary,
-				version:           null,
-				running:           false,
-				pid:               null,
-				listen_ports:      []
-			};
-
-			if (!binary)
-				return result;
-
-			result.version = trim(core_version_output(binary));
-
-			let fd = popen('pidof ' + shellquote(proc_name) + ' 2>/dev/null');
-			if (fd) {
-				const pid = trim(fd.read('all'));
-				fd.close();
-				result.running = length(pid) > 0;
-				result.pid = length(pid) > 0 ? pid : null;
-			}
-
-			fd = popen('netstat -tlnup 2>/dev/null');
-			if (fd) {
-				const ports = [];
-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					if (match(line, /sing.box/))
-						push(ports, trim(line));
-				}
-				fd.close();
-				result.listen_ports = ports;
-			}
-
-			return result;
-		}
-	},
-
-	diag_config_check: {
-		call: function() {
-			const core = get_active_core();
-			const binary = core ? core.path : null;
-			const config_path = RUN_DIR + '/core.json';
-
-			if (!binary)
-				return { valid: false, check_output: 'No core binary found', stats: {} };
-
-			const stat = lstat(config_path);
-			if (!stat)
-				return { valid: false, check_output: 'Config not found: ' + config_path, stats: {} };
-
-			/* JSON parse first — it's the validity signal for cores without a `check` command */
-			let stats = { outbounds: 0, rules: 0, inbounds: 0, dns_servers: 0 };
-			let parse_ok = false;
-			const content = readfile(config_path);
-			if (content) {
-				try {
-					const cfg = json(content);
-					stats.outbounds    = length(cfg.outbounds || []);
-					stats.rules        = length((cfg.route || {}).rules || []);
-					stats.inbounds     = length(cfg.inbounds || []);
-					stats.dns_servers  = length(((cfg.dns || {}).servers) || []);
-					parse_ok = true;
-				} catch(e) {}
-			}
-
-			/* sing-box has a real config validator */
-			let check_output;
-			let fd = popen(shellquote(binary) + ' check -c ' + shellquote(config_path) + ' 2>&1');
-			if (fd) { check_output = trim(fd.read('all')); fd.close(); }
-			const valid = (system(shellquote(binary) + ' check -c ' + shellquote(config_path) + ' >/dev/null 2>&1') === 0);
-
-			return {
-				valid:        valid,
-				check_output: check_output,
-				size_bytes:   stat.size,
-				stats:        stats
-			};
-		}
-	},
-
-	diag_dns_ru: {
-		call: function() {
-			let fd = popen('uci get limcore.config.routing_mode 2>/dev/null');
-			if (!fd) return { skip: true };
-			const mode = trim(fd.read('all'));
-			fd.close();
-
-			/* The DNS test runs in every selective mode. Region is data: the resolver
-			 * tag and the domestic anchor domain (must be in the region's geosite so it
-			 * routes to the region resolver) differ; the secure-dns test is shared. */
-			const REGION_DIAG = {
-				proxy_banned_ru: { tag: 'russia-dns', label: 'Russia', domain: 'mail.ru' },
-				bypass_cn:       { tag: 'region-dns', label: 'China',  domain: 'baidu.com' },
-				bypass_ir:       { tag: 'region-dns', label: 'Iran',   domain: 'aparat.com' }
-			};
-			const rd = REGION_DIAG[mode];
-			if (!rd) return { skip: true };
-
-			/* Get the region resolver + secure-dns server address from running config */
-			const content = readfile(RUN_DIR + '/core.json');
-			if (!content) return { error: 'Config not found — is the service running?' };
-			let cfg;
-			try { cfg = json(content); } catch(e) { return { error: 'Config parse error' }; }
-
-			let region_server = null;
-			let secure_server = null;
-			const dns_servers = (cfg.dns || {}).servers || [];
-			for (let s in dns_servers) {
-				if (s.tag === rd.tag) region_server = s.server || s.address;
-				if (s.tag === 'secure-dns') secure_server = s.server || s.address;
-			}
-			if (!region_server) return { error: rd.tag + ' server not found in config — regenerate and restart' };
-
-			/* Test 1: domestic anchor via default resolver — if LimCore routes it to the region resolver, it resolves */
-			let region_ok = false;
-			let region_out = '';
-			fd = popen('nslookup ' + rd.domain + ' 2>&1');
-			if (fd) { region_out = trim(fd.read('all')); fd.close(); }
-			region_ok = !!match(region_out, /Name:/);
-
-			/* Test 2: andrevi.ch via default resolver — LimCore routes to secure-dns via proxy */
-			let secure_ok = false;
-			let secure_out = '';
-			fd = popen('nslookup andrevi.ch 2>&1');
-			if (fd) { secure_out = trim(fd.read('all')); fd.close(); }
-			secure_ok = !!match(secure_out, /Name:/);
-
-			return {
-				region_label:  rd.label,
-				region_domain: rd.domain,
-				region_server: region_server,
-				region_ok:     region_ok,
-				region_output: region_out,
-				secure_server: secure_server,
-				bootstrap:     region_server,
-				secure_ok:     secure_ok,
-				secure_output: secure_out
-			};
 		}
 	},
 
@@ -1198,131 +639,6 @@ const methods = {
 				uci_firewall: join('\n', uci_lines),
 				udp_tproxy: join('\n', udp_lines)
 			};
-		}
-	},
-
-	diag_service_restart: {
-		call: function() {
-			const exit_code = system('/etc/init.d/limcore restart >/dev/null 2>&1');
-			return { result: exit_code === 0, exit_code: exit_code };
-		}
-	},
-
-	diag_report: {
-		call: function() {
-			const lines = [];
-			const add = (s) => push(lines, s);
-
-			add('# LimCore Diagnostics Report');
-			let fd = popen('date 2>/dev/null');
-			if (fd) { add('# Generated: ' + trim(fd.read('all'))); fd.close(); }
-			add('');
-
-			add('## System');
-			fd = popen('cat /etc/openwrt_release 2>/dev/null');
-			if (fd) { add(trim(fd.read('all'))); fd.close(); }
-			fd = popen('uname -a 2>/dev/null');
-			if (fd) { add('Kernel: ' + trim(fd.read('all'))); fd.close(); }
-			add('');
-
-			add('## Core Binary');
-			const core = get_active_core();
-			const binary = core ? core.path : null;
-			const proc_name = core ? core.proc_name : 'sing-box';
-			if (binary) {
-				add(trim(core_version_output(binary)));
-				fd = popen('pidof ' + shellquote(proc_name) + ' 2>/dev/null');
-				if (fd) { const pid = trim(fd.read('all')); fd.close(); add('PID: ' + (length(pid) > 0 ? pid : 'not running')); }
-			} else {
-				add('No core binary found');
-			}
-			add('');
-
-			add('## Listening Ports');
-			fd = popen('netstat -tlnup 2>/dev/null');
-			if (fd) {
-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
-					if (match(line, /sing.box/))
-						add(trim(line));
-				}
-				fd.close();
-			}
-			add('');
-
-			add('## Kernel Modules');
-			fd = popen('lsmod 2>/dev/null | grep -E "nft_tproxy|tun|xt_socket"');
-			if (fd) { const out = trim(fd.read('all')); fd.close(); add(length(out) > 0 ? out : '(none matched)'); }
-			add('');
-
-			add('## DNS Tests');
-			let mode_fd = popen('uci get limcore.config.routing_mode 2>/dev/null');
-			if (mode_fd) {
-				const routing_mode = trim(mode_fd.read('all'));
-				mode_fd.close();
-				const REGION_DIAG = {
-					proxy_banned_ru: { tag: 'russia-dns', label: 'Russia', domain: 'mail.ru' },
-					bypass_cn:       { tag: 'region-dns', label: 'China',  domain: 'baidu.com' },
-					bypass_ir:       { tag: 'region-dns', label: 'Iran',   domain: 'aparat.com' }
-				};
-				const rd = REGION_DIAG[routing_mode];
-				if (rd) {
-					let region_server = null;
-					let secure_server = null;
-					const dns_servers = ((() => { try { return json(readfile(RUN_DIR + '/core.json')); } catch(e) { return {}; } })().dns || {}).servers || [];
-					for (let s in dns_servers) {
-						if (s.tag === rd.tag) region_server = s.server || s.address;
-						if (s.tag === 'secure-dns') secure_server = s.server || s.address;
-					}
-					add('Mode: ' + routing_mode);
-					add(rd.label + ' DNS server: ' + (region_server || 'not found'));
-					add('Secure DNS server: ' + (secure_server || 'not found'));
-					add('Bootstrap: ' + (region_server || 'not found'));
-					let dns_fd = popen('nslookup ' + rd.domain + ' 2>&1');
-					if (dns_fd) { add('nslookup ' + rd.domain + ':\n' + trim(dns_fd.read('all'))); dns_fd.close(); }
-					dns_fd = popen('nslookup andrevi.ch 2>&1');
-					if (dns_fd) { add('nslookup andrevi.ch:\n' + trim(dns_fd.read('all'))); dns_fd.close(); }
-				} else {
-					add('Mode: ' + routing_mode + ' (DNS test runs in selective modes only)');
-				}
-			}
-			add('');
-
-			add('## Connectivity');
-			/* Same site probes as the interactive Connectivity card (connection_check),
-			 * captured into the report so a copy/download carries them. Exit-IP rows
-			 * (Direct IP / Proxy IP) are intentionally omitted — they are interactive
-			 * and expose addresses. */
-			let conn_sites = [
-				['Baidu',     'https://www.baidu.com'],
-				['Google',    'https://www.google.com'],
-				['YouTube',   'https://www.youtube.com'],
-				['Yandex',    'https://ya.ru'],
-				['Speedtest', 'https://www.speedtest.net']
-			];
-			for (let site in conn_sites) {
-				const conn_ok = (system(`/usr/bin/wget --spider -qT3 ${site[1]} 2>"/dev/null"`, 3100) === 0);
-				add(sprintf('%-11s %s', site[0] + ':', conn_ok ? 'OK' : 'FAIL'));
-			}
-			add('');
-
-			add('## Daemon Log (last 50 lines)');
-			fd = popen('tail -n 50 ' + RUN_DIR + '/daemon.log 2>/dev/null');
-			if (fd) {
-				for (let line = fd.read('line'); length(line); line = fd.read('line'))
-					add(replace(trim(line), /https?:\/\/[^ \t\n]+/, '[REDACTED_URL]'));
-				fd.close();
-			}
-			add('');
-
-			add('## Core Log (last 50 lines)');
-			fd = popen('tail -n 50 ' + RUN_DIR + '/core.log 2>/dev/null');
-			if (fd) {
-				for (let line = fd.read('line'); length(line); line = fd.read('line'))
-					add(replace(trim(line), /https?:\/\/[^ \t\n]+/, '[REDACTED_URL]'));
-				fd.close();
-			}
-
-			return { report: join('\n', lines) };
 		}
 	},
 
@@ -2252,5 +1568,25 @@ ${workers}
 		}
 	}
 };
+
+/* The methods of docs/openwrt-spec/rpc.md (settings files, certificates, the core's tools, diagnostics) */
+const io = systemIo();
+for (let name, method in baseMethods(io))
+	methods[name] = method;
+for (let name, method in diagMethods(io, {
+	/* The node in use, measured warm through the running core's own delay port (DELAY_PORT leads to main-out),
+	 * so the status line shows the figure the node list and the pool test show. A core started from a config
+	 * older than the port refuses at once, and the core's own last figure is shown. */
+	warm_delay: function(leaf) {
+		const fd = popen(measure_cmd(tag_sid(leaf), DELAY_PORT, ''));
+		if (!fd)
+			return null;
+		const delay = warm_delay(fd.read('all'));
+		fd.close();
+		return delay;
+	},
+	cache_file: WARM_CACHE
+}))
+	methods[name] = method;
 
 return { 'luci.limcore': methods };

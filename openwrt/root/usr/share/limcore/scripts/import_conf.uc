@@ -1,140 +1,20 @@
 #!/usr/bin/ucode
 /*
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 l_limon_l
  *
- * Headless import of a WireGuard / AmneziaWG `.conf` file into a limcore
- * `node` section. This is the SSH/agent-callable equivalent of the browser-only
- * `parseWireGuardConf()` + "Import .conf" button in the LuCI node view — kept
- * field-for-field in sync with it.
- *
- * Usage:  ucode import_conf.uc <path-to-.conf> [label]
- * Output: one JSON line, e.g. { "result": true, "section": "awg…", "label": "…", "type": "amneziawg" }
- *         or { "error": "…" } with a non-zero exit code.
+ * import_conf.uc <file> [label]: a WireGuard or AmneziaWG .conf into the nodes.
  */
 'use strict';
+import { importConf } from '/etc/limcore/scripts/import_nodes.uc';
+import { systemIo } from '/etc/limcore/scripts/system_io.uc';
 
-import { readfile } from 'fs';
-import { cursor } from 'uci';
-
-const uciconfig = 'limcore';
-
-function emit(o) { printf('%s\n', o); }
-
-/* Dependency-free stable hash (FNV-1a, 32-bit) for an idempotent section name.
- * Deliberately NOT using `digest`/md5: ucode-mod-digest is absent on OpenWrt 23.05
- * (the legacy build strips it), and that target's build patch only rewrites
- * update_subscriptions.uc — not this script. Pure ucode works everywhere. */
-function strhash(s) {
-	let h = 2166136261;
-	const n = length(s);
-	for (let i = 0; i < n; i++) {
-		h = (h ^ ord(s, i)) & 0xFFFFFFFF;
-		h = (h * 16777619) & 0xFFFFFFFF;
-	}
-	return sprintf('%08x', h);
+let reply;
+try {
+	reply = importConf(systemIo(), ARGV[0], ARGV[1]);
 }
-
-const path = ARGV[0];
-const want_label = ARGV[1];
-
-if (!path) {
-	emit({ error: 'usage: import_conf.uc <path-to-.conf> [label]' });
-	exit(1);
+catch (e) {
+	reply = { error: 'internal error: ' + (e.message ?? e) };
 }
-
-const text = readfile(path);
-if (!text) {
-	emit({ error: `cannot read file: ${path}` });
-	exit(1);
-}
-
-/* ---- parse (mirror of parseWireGuardConf in node.js) ---- */
-const rawlines = split(text, '\n');
-let section = null;
-let iface = {}, peer = {};
-
-for (let i = 0; i < length(rawlines); i++) {
-	let line = trim(rawlines[i]);
-	if (!length(line) || substr(line, 0, 1) === '#')
-		continue;
-	if (line === '[Interface]') { section = 'interface'; continue; }
-	if (line === '[Peer]')      { section = 'peer';      continue; }
-	let eq = index(line, '=');
-	if (eq < 0)
-		continue;
-	let key = trim(substr(line, 0, eq));
-	let val = trim(substr(line, eq + 1));
-	if (section === 'interface') iface[key] = val;
-	else if (section === 'peer') peer[key] = val;
-}
-
-if (!iface.PrivateKey || !peer.PublicKey || !peer.Endpoint) {
-	emit({ error: 'not a valid WireGuard/AmneziaWG .conf (missing PrivateKey / PublicKey / Endpoint)' });
-	exit(1);
-}
-
-/* split Endpoint host:port on the LAST colon (IPv6 literal safe) */
-const ep = peer.Endpoint;
-const lc = rindex(ep, ':');
-let host = (lc >= 0) ? substr(ep, 0, lc) : ep;
-const port = (lc >= 0) ? substr(ep, lc + 1) : '';
-host = replace(host, '[', '');
-host = replace(host, ']', '');
-
-/* AmneziaWG 3.x options: .conf name → UCI option (see AWG3_FIELDS in nodes.js). */
-const AWG3 = {
-	HeaderProtectionKey: 'amnezia_header_protection_key',
-	ContentPaddingAddition: 'amnezia_content_padding_addition',
-	RekeyAfterTime: 'amnezia_rekey_after_time',
-	RekeyTimeout: 'amnezia_rekey_timeout',
-	RejectAfterTime: 'amnezia_reject_after_time',
-	KeepaliveTimeout: 'amnezia_keepalive_timeout',
-	MaxHandshakeAttempts: 'amnezia_max_handshake_attempts'
-};
-
-const isAWG = !!(iface.Jc || iface.Jmin || iface.Jmax || iface.H1 || length(filter(keys(AWG3), (k) => iface[k])));
-
-let node = {
-	label: want_label || (isAWG ? 'AmneziaWG' : 'WireGuard'),
-	type: isAWG ? 'amneziawg' : 'wireguard',
-	address: host,
-	port: port,
-	wireguard_private_key: iface.PrivateKey,
-	wireguard_peer_public_key: peer.PublicKey
-};
-if (peer.PresharedKey) node.wireguard_pre_shared_key = peer.PresharedKey;
-if (iface.Address)     node.wireguard_local_address = map(split(iface.Address, ','), (a) => trim(a));
-if (iface.MTU)         node.wireguard_mtu = iface.MTU;
-/* PersistentKeepalive may come as a range ("25-35"); the core takes one number. */
-const keepalive = match(peer.PersistentKeepalive || '', /^\s*([0-9]+)/);
-if (keepalive)         node.wireguard_persistent_keepalive_interval = keepalive[1];
-
-if (isAWG) {
-	const awg = {
-		amnezia_jc: iface.Jc, amnezia_jmin: iface.Jmin, amnezia_jmax: iface.Jmax,
-		amnezia_s1: iface.S1, amnezia_s2: iface.S2, amnezia_s3: iface.S3, amnezia_s4: iface.S4,
-		amnezia_h1: iface.H1, amnezia_h2: iface.H2, amnezia_h3: iface.H3, amnezia_h4: iface.H4,
-		amnezia_i1: iface.I1, amnezia_i2: iface.I2, amnezia_i3: iface.I3, amnezia_i4: iface.I4, amnezia_i5: iface.I5
-	};
-	for (let k, opt in AWG3)
-		awg[opt] = iface[k];
-	/* AWG 3.1 switches, written "on" by Amnezia; kept as UCI booleans. */
-	for (let k, opt in { RandomTrailers: 'amnezia_random_trailers', DisableCookies: 'amnezia_disable_cookies' })
-		if (match(trim(iface[k] || ''), /^(on|true|1|yes)$/i))
-			awg[opt] = '1';
-	for (let k in awg)
-		if (awg[k] != null && awg[k] !== '')
-			node[k] = awg[k];
-}
-
-/* ---- write the node section (idempotent: same file → same section name) ---- */
-const uci = cursor();
-uci.load(uciconfig);
-
-const sid = 'awg' + strhash(text);
-uci.set(uciconfig, sid, 'node');
-for (let k in node)
-	uci.set(uciconfig, sid, k, node[k]);
-uci.commit(uciconfig);
-
-emit({ result: true, section: sid, label: node.label, type: node.type });
+printf('%J\n', reply);
+exit(reply.result ? 0 : 1);
