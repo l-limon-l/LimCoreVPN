@@ -28,6 +28,12 @@ const STEAM_PORTS = '27015-27050';
 const TELEGRAM = ['91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.20.0/22',
 	'91.108.56.0/22', '95.161.64.0/20', '149.154.160.0/20', '185.76.151.0/24'];
 
+/* Rockstar's own networks (GTA Online, RDR2 Online). With calls proxied, the wide UDP ranges caught the game's
+ * peer-to-peer traffic: some players saw the VPN's address, others the home one, and the session split. */
+const GAMES = ['192.81.240.0/21', '185.56.64.0/22', '104.255.104.0/22'];
+const GAME_P2P_PORT = '6672';
+const GAME_SERVICE_PORTS = '61455-61500';
+
 const RESERVED_V4 = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
 	'192.0.0.0/24', '192.0.2.0/24', '192.31.196.0/24', '192.52.193.0/24', '192.88.99.0/24', '192.168.0.0/16',
 	'192.175.48.0/24', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4'];
@@ -163,6 +169,8 @@ function settings(raw, problems) {
 
 	let cfg = {
 		custom,
+		/* Only where the default is direct: elsewhere letting the game past would split it the same way */
+		games: routing_mode === 'proxy_banned_ru',
 		mechanisms: { ...MODES[proxy_mode] },
 		tun_mode: proxy_mode in ['redirect_tun', 'tun'],
 		ipv6: string('config', 'ipv6_support') === '1',
@@ -193,6 +201,7 @@ function settings(raw, problems) {
 			map(filter(raw.devices ?? [], (device) => device_mode(device) === mode), (device) => device.mac));
 	cfg.lists.reserved = addresses('reserved', RESERVED_V4, RESERVED_V6);
 	cfg.lists.telegram = addresses('telegram', TELEGRAM);
+	cfg.lists.games = addresses('games', GAMES);
 
 	const wanted = raw.config?.routing_port;
 	if (length(items(wanted)) && wanted !== 'all') {
@@ -255,6 +264,8 @@ function destination(cfg, who) {
 	push(rows, row('dst', 'wan_direct', 'pass'));
 	if (who === 'lan')
 		push(rows, row('src', 'lan_gaming_mode', 'take'));
+	if (who === 'lan' && cfg.games)
+		push(rows, row('game', null, 'pass'));
 	return [...rows, row('any', null, 'ports')];
 }
 
@@ -325,6 +336,7 @@ function conditions(cfg, test, list) {
 	case 'src': return in_list(cfg, list, 'saddr');
 	case 'dst': return in_list(cfg, list, 'daddr');
 	case 'dns': return ['udp dport 53'];
+	case 'game': return [`udp sport ${GAME_P2P_PORT}`, `udp dport ${GAME_SERVICE_PORTS}`, 'ip daddr @limcore_games_ip4'];
 	case 'self': return [is_marked(cfg.self_mark)];
 	case 'reply': return ['ct direction reply'];
 	case 'lo': return ['iifname "lo"'];
@@ -347,7 +359,7 @@ function set(name, kind, elements) {
 function sets(cfg) {
 	let out = '';
 	for (let name, list in cfg.lists) {
-		if (name === 'telegram' && !cfg.ports?.telegram)
+		if ((name === 'telegram' && !cfg.ports?.telegram) || (name === 'games' && !cfg.games))
 			continue;
 		out += set(`limcore_${name}_mac`, 'ether_addr', list.mac);
 		out += set(`limcore_${name}_ip4`, 'ipv4_addr', list.ip4);

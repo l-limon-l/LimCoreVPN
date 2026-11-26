@@ -190,7 +190,9 @@ const ROWS = [
 	[['dst wan_proxy', 'dst wan_direct'], L], [['dst wan_proxy', 'src lan_gaming_mode'], L],
 	[['dst reserved'], P], [['dst reserved', 'src lan_global_proxy', 'src lan_gaming_mode'], P],
 	[['src lan_global_proxy'], L], [['src lan_global_proxy', 'dst wan_direct'], L], [['src lan_global_proxy', 'src lan_gaming_mode'], L],
-	[['dst wan_direct'], P], [['dst wan_direct', 'src lan_gaming_mode'], P], [['src lan_gaming_mode'], T]
+	[['dst wan_direct'], P], [['dst wan_direct', 'src lan_gaming_mode'], P], [['src lan_gaming_mode'], T],
+	[['game'], P], [['game', 'src lan_gaming_mode'], T], [['game', 'src lan_global_proxy'], L], [['game', 'dst wan_proxy'], L],
+	[['game', 'dst wan_direct'], P], [['game', 'src device_node'], T], [['game', 'src device_direct'], P]
 ];
 for (let mode, parts in { redirect: ['redirect'], redirect_tproxy: ['redirect', 'tproxy'], redirect_tun: ['redirect', 'tun'], tun: ['tun'] })
 	for (let kind in parts) {
@@ -219,6 +221,9 @@ for (let mode, parts in { redirect: ['redirect'], redirect_tproxy: ['redirect', 
 		equal(`${mode} ${kind} lists not used`, verdict(cfg, kind, 'prerouting', ['src lan_direct']), L);
 		equal(`${mode} ${kind} custom global`, verdict(custom, kind, 'prerouting', ['src lan_global_proxy', 'dst wan_direct']), P);
 		equal(`${mode} ${kind} custom gaming`, verdict(custom, kind, 'prerouting', ['src lan_gaming_mode']), T);
+		for (let other in ['custom', 'global', 'bypass_cn'])
+			equal(`${mode} ${kind} ${other}: the game is not let past`,
+				verdict(make({ ...raw(), config: { proxy_mode: mode, routing_mode: other } }).cfg, kind, 'prerouting', ['game']), L);
 		equal(`${mode} ${kind} no listen`, verdict(make({ config: { proxy_mode: mode } }).cfg, kind, 'prerouting', ['not_listen']), L);
 
 		each([
@@ -226,6 +231,7 @@ for (let mode, parts in { redirect: ['redirect'], redirect_tproxy: ['redirect', 
 			[['dst reserved'], P], [['dst wan_proxy', 'dst reserved'], L], [['dst wan_direct'], P],
 			[['src lan_gaming_mode', 'dst wan_direct'], P], [['src lan_gaming_mode'], L], [['src lan_global_proxy', 'dst wan_direct'], P],
 			[['src device_direct'], L], [['to_tun'], index(mode, 'tun') >= 0 ? P : L]
+			, [['game'], L]
 		], (packet, want) => equal(`${mode} ${kind} output ${packet}`, verdict(listed, kind, 'output', packet), by(want, kind)));
 	}
 
@@ -306,6 +312,13 @@ for (let proxy_mode in ['redirect', 'redirect_tproxy', 'redirect_tun', 'tun'])
 	has('dns first', post, 'chain dstnat {\n\tjump limcore_dns\n\tmeta nfproto ipv4 meta l4proto { tcp } jump limcore_tcp\n}');
 	has('output nat', post, 'type nat hook output priority filter - 105; policy accept;');
 	hasnt('every port', make({}).post, 'limcore_ports');
+	has('game p2p', post, 'udp sport 6672 counter return');
+	has('rockstar services', post, 'udp dport 61455-61500 counter return');
+	has('rockstar networks', post, 'ip daddr @limcore_games_ip4 counter return');
+	has('rockstar set', post, 'set limcore_games_ip4 {');
+	const custom_post = make({ config: { routing_port: '443', proxy_calls: '1', routing_mode: 'custom' } }).post;
+	hasnt('no game row in custom', custom_post, 'udp sport 6672');
+	hasnt('no game set in custom', custom_post, 'limcore_games');
 	const none = make({ control: { listen_interfaces: ['bad name'] } });
 	has('no valid interface: nothing from devices', none.post, 'chain limcore_tcp {\n\tcounter return\n');
 	hasnt('no valid interface: no dns', none.post, 'DNS hijack');

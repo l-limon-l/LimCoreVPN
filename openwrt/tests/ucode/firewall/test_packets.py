@@ -213,7 +213,9 @@ def probe(proto, dst, port, opt):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, opt['dev'].encode())
         if 'src' in opt:
             s.setsockopt(*((socket.SOL_IP, 15, 1) if family == socket.AF_INET else (socket.IPPROTO_IPV6, 78, 1)))
-            s.bind((opt['src'], 0))
+            s.bind((opt['src'], opt.get('sport', 0)))
+        elif 'sport' in opt:
+            s.bind(('::' if family == socket.AF_INET6 else '0.0.0.0', opt['sport']))
         s.connect((dst, port))
         if proto == 'udp':
             s.send(b'hi')
@@ -263,6 +265,7 @@ def mac(n): return f'02:00:00:00:00:{n}'
 DST = {
     'plain': ('8.8.8.8', '2606::8'), 'proxied': ('9.9.9.9', '2606::9'), 'proxied reserved': ('10.9.9.9', 'fd09::9'),
     'bypassed': ('1.1.1.1', '2606::1'), 'reserved': ('10.1.1.1', '2001:db8::1'), 'telegram': ('149.154.167.50', None),
+    'rockstar': ('192.81.241.10', None),
     'router': ('5.5.5.1', '2a00:5::1'), 'router lan': ('192.168.77.1', 'fd77::1')
 }
 
@@ -532,6 +535,14 @@ def expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru'
         for who in ('router',) if lan_mode == 'listed_only' else ('plain', 'router'):
             want(who, 'Telegram on any port', 'T' if more.get('proxy_calls') and proto == 'udp' else 'L', proto,
                  DST['telegram'][0], 5555)
+        # Rockstar's games go direct in proxy_banned_ru, calls proxied or not; elsewhere as any traffic
+        if lan_mode != 'listed_only':
+            game = routing == 'proxy_banned_ru'
+            calls = 'L' if ports == 'all' else 'T' if more.get('proxy_calls') else 'P'
+            if proto == 'udp':
+                want('plain', 'GTA P2P', 'P' if game else calls, proto, DST['plain'][0], 51000, sport=6672)
+                want('plain', 'Rockstar UDP', 'P' if game else calls, proto, DST['plain'][0], 61456)
+            want('plain', 'Rockstar 443', 'P' if game else 'L', proto, DST['rockstar'][0], 443)
     if mode == 'redirect_tun':
         want('router', 'already going to the tun', 'TUN', 'tcp', '8.8.8.8', 443, dev='singtun0')
     return out

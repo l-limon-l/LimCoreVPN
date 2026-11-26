@@ -1,5 +1,4 @@
-Subscription updates and the firewall rules were rewritten. Nodes, their order, groups and the selected node are kept on an update; a node the provider only renamed stays the same node.
-DNS queries over TCP now go through the router too, as those over UDP do.
-The folder you put a subscription's node in is no longer reset by an update.
-Fixed: WireGuard and TUIC nodes from sing-box subscriptions lost their public key and 0-RTT.
-Fixed: the certificate upload buttons on the node and server pages.
+Fixed: GTA Online kicked you out of the session every 10–15 minutes with «Proxy calls» on — traffic of Rockstar's games now always goes direct.
+Fixed: in the «Custom» routing mode any save of the settings emptied the «Proxy Domain List» and «Direct Domain List».
+Fixed: on the «Server Settings» page the Hysteria QUIC connection receive window never reached the server.
+The Chinese and Persian translations of the interface were removed.
