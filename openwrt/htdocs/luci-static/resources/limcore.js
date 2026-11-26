@@ -24,6 +24,83 @@ if (!document.getElementById('lc-ui-css')) {
 	document.body.classList.add('lc-ui');
 }
 
+/* The sliding pill of limcore.org's menus, on LimCore's tab bars and node lists: it rests on the
+ * chosen item and glides to the one under the pointer. It lies over the items (pointer-events
+ * none) and is a translucent tint, so the items keep their own look underneath. Bars are found
+ * as the pages draw them; a bar that redraws its items is followed by a MutationObserver. */
+const SLIDE_BARS = [
+	{ bar: '#tabmenu ul.tabs', item: ':scope > li > a', current: ':scope > li.active > a' },
+	{ bar: '#view ul.cbi-tabmenu', item: ':scope > li > a', current: ':scope > li.cbi-tab > a' },
+	{ bar: '.lc-ov-tabs', item: ':scope > .lc-ov-tab', current: ':scope > .lc-ov-tab.on' },
+	{ bar: '.lc-dev-list', item: ':scope > .lc-dev-node', current: ':scope > .lc-dev-node.on' }
+];
+const slideReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const slideHover = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+
+function slideAttach(bar, spec) {
+	bar.classList.add('lc-has-slide');
+	const pill = E('span', { 'class': 'lc-slide-pill', 'aria-hidden': 'true' });
+	bar.appendChild(pill);
+	let under = null, shown = false, hovering = null;
+	const items = () => [...bar.querySelectorAll(spec.item)];
+	const place = (el, instant) => {
+		if (under && under !== el) under.removeAttribute('data-under');
+		under = el;
+		if (!el || !el.offsetWidth) { pill.style.opacity = '0'; shown = false; return; }
+		el.setAttribute('data-under', '');
+		const jump = instant || !shown || slideReduce;
+		if (jump) pill.style.transition = 'none';
+		pill.style.width = el.offsetWidth + 'px';
+		pill.style.height = el.offsetHeight + 'px';
+		pill.style.transform = 'translate(' + el.offsetLeft + 'px,' + el.offsetTop + 'px)';
+		pill.style.borderRadius = getComputedStyle(el).borderRadius;
+		pill.classList.toggle('cur', el === bar.querySelector(spec.current));
+		pill.style.opacity = '1';
+		if (jump) { void pill.offsetWidth; pill.style.transition = ''; }
+		shown = true;
+	};
+	const rest = (instant) => place(hovering || bar.querySelector(spec.current), instant);
+	if (slideHover) {
+		bar.addEventListener('pointerover', (ev) => {
+			const it = items().find((x) => x.contains(ev.target));
+			if (it && it !== hovering) { hovering = it; place(it); }
+		});
+		bar.addEventListener('pointerleave', () => { hovering = null; rest(); });
+	}
+	bar.addEventListener('focusin', (ev) => {
+		const it = items().find((x) => x.contains(ev.target));
+		if (it) place(it);
+	});
+	bar.addEventListener('focusout', (ev) => { if (!bar.contains(ev.relatedTarget)) rest(); });
+	/* The chosen item changes (a click, a page redraw) or items come and go. */
+	let queued = false;
+	new MutationObserver((records) => {
+		if (records.every((r) => r.target === pill)) return;
+		if (hovering && !bar.contains(hovering)) hovering = null;
+		if (pill.parentNode !== bar) bar.appendChild(pill);
+		if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; rest(); }); }
+	}).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: [ 'class' ] });
+	window.addEventListener('resize', () => rest(true));
+	rest(true);
+}
+
+function slideScan() {
+	for (const spec of SLIDE_BARS)
+		for (const bar of document.querySelectorAll(spec.bar))
+			if (!bar.classList.contains('lc-has-slide')) slideAttach(bar, spec);
+}
+
+if (!window.__lcSlide) {
+	window.__lcSlide = true;
+	let pending = false;
+	new MutationObserver(() => {
+		if (pending) return;
+		pending = true;
+		requestAnimationFrame(() => { pending = false; slideScan(); });
+	}).observe(document.body, { childList: true, subtree: true });
+	slideScan();
+}
+
 return baseclass.extend({
 	dns_strategy: helpers.dns_strategy,
 	shadowsocks_encrypt_methods: helpers.shadowsocks_encrypt_methods,

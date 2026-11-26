@@ -1,1 +1,2 @@
-Fixed: in Devices → VPN the highlight of the chosen node in the list could sit above its text (with a larger font or page zoom).
+- LimCore's page tabs, the subscription tabs on the Overview and the node list in Devices → VPN got a smooth highlight that glides to the item under the pointer and back to the chosen one.
+- Fixed: the gear on the Overview's "Best node" tile sat in the middle of the tile instead of at its right edge.
