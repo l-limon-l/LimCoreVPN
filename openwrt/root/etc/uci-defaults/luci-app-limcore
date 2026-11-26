@@ -1,7 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 l_limon_l
 
-# Public LuCI files must be readable by uhttpd after either install or upgrade.
-# Include the top-level module: fixing just the two directories leaves HTTP 403.
 for asset in /www/luci-static/resources/limcore.js /www/luci-static/resources/limcore /www/luci-static/resources/view/limcore; do
 	[ -e "$asset" ] || continue
 	if [ -d "$asset" ]; then
@@ -11,41 +11,6 @@ for asset in /www/luci-static/resources/limcore.js /www/luci-static/resources/li
 		chmod 0644 "$asset"
 	fi
 done
-
-[ -f "/www/luci-static/resources/icons/loading.gif" ] && \
-	sed -i "s,/loading.svg,/loading.gif,g" "/www/luci-static/resources/view/limcore/status.js"
-
-uci -q batch <<-EOF >"/dev/null"
-	delete firewall.limcore_pre
-
-	delete firewall.limcore_forward
-	set firewall.limcore_forward=include
-	set firewall.limcore_forward.type=nftables
-	set firewall.limcore_forward.path="/var/run/limcore/fw4_forward.nft"
-	set firewall.limcore_forward.position="chain-pre"
-	set firewall.limcore_forward.chain="forward"
-
-	delete firewall.limcore_input
-	set firewall.limcore_input=include
-	set firewall.limcore_input.type=nftables
-	set firewall.limcore_input.path="/var/run/limcore/fw4_input.nft"
-	set firewall.limcore_input.position="chain-pre"
-	set firewall.limcore_input.chain="input"
-
-	delete firewall.limcore_post
-	set firewall.limcore_post=include
-	set firewall.limcore_post.type=nftables
-	set firewall.limcore_post.path="/var/run/limcore/fw4_post.nft"
-	set firewall.limcore_post.position="table-post"
-	commit firewall
-EOF
-
-# App updates are mandatory; remove obsolete controls saved by older releases.
-uci -q delete limcore.config.app_auto_update || :
-uci -q delete limcore.config.app_auto_update_days || :
-uci -q delete limcore.config.app_auto_update_hour || :
-uci -q commit limcore
-
 if [ -z "$(uci -q get limcore.config.hwid)" ]; then
 	MAC=$(cat /sys/class/net/br-lan/address 2>/dev/null || cat /sys/class/net/eth0/address 2>/dev/null || cat /etc/machine-id 2>/dev/null)
 	[ -n "$MAC" ] || MAC="limcore-default-hwid-key"
@@ -59,7 +24,6 @@ if [ -z "$(uci -q get limcore.config.hwid)" ]; then
 	uci set limcore.config.hwid="$GEN_HWID"
 	uci commit limcore
 fi
-
 # Device Control. Set the modes explicitly rather than trusting the ones the package
 # carried: git on Windows does not record the executable bit, and luci.mk copies root/
 # preserving whatever modes it finds — so a package built from a Windows checkout can
@@ -92,7 +56,13 @@ fi
 # The update card's cached check names the version that was installed before this one.
 rm -f /tmp/limcore-update-check.json
 
-/etc/init.d/limcore-netpause enable >/dev/null 2>&1
-/etc/init.d/limcore-netpause start  >/dev/null 2>&1
+# A changed default of the conffile is set beside the kept one; the user's file stays, and the default lives in
+# /usr/share/limcore/limcore.default, so the copy would only clutter /etc/config.
+rm -f /etc/config/limcore.apk-new /etc/config/limcore-opkg
+
+sh /etc/limcore/scripts/firewall_includes.sh
+
+/etc/init.d/limcore-netpause enable
+/etc/init.d/limcore-netpause start
 
 exit 0

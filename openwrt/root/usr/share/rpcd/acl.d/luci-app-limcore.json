@@ -1,17 +1,17 @@
 {
 	"luci-app-limcore": {
-		"description": "Grant access to limcore configuration",
+		"description": "Grant access to LimCore",
 		"read": {
 			"file": {
 				"/etc/limcore/scripts/update_subscriptions.uc": [ "exec" ],
 				"/usr/share/limcore/scripts/core_mgmt.uc": [ "exec" ],
-				"/var/run/limcore/daemon.log": [ "read" ],
-				"/var/run/limcore/core.log": [ "read" ]
+				"/var/run/limcore/core.log": [ "read" ],
+				"/var/run/limcore/daemon.log": [ "read" ]
 			},
 			"ubus": {
-				"service": [ "list" ],
+				"luci.limcore": [ "*" ],
 				"rc": [ "list" ],
-				"luci.limcore": [ "*" ]
+				"service": [ "list" ]
 			},
 			"uci": [ "limcore" ]
 		},

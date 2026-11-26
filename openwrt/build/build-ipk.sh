@@ -1,263 +1,207 @@
-#!/bin/bash
-# SPDX-License-Identifier: GPL-2.0-only
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 l_limon_l
 #
-# Copyright (C) 2023 Tianling Shen <cnsztl@immortalwrt.org>
-
-set -o errexit
-set -o pipefail
-
-# Signing setup uses umask 077; public package files must not inherit it.
+# fakeroot sh build-ipk.sh <apk|ipk> [release] [legacy]
+#
+# Builds luci-app-limcore and its translations into this folder. The second argument is
+# only for the callers: the version is always PKG_VERSION of the Makefile.
+# With APK_SIGN_KEY the apk packages are signed.
+set -eu
 umask 022
+export LC_ALL=C TZ=UTC
 
-PKG_MGR="${1:-apk}"
-RELEASE_TYPE="${2:-snapshot}"
-LEGACY="${3:-}"
+APP=luci-app-limcore
+URL=https://limcore.org
+MAINTAINER=l_limon_l
 
-export PKG_SOURCE_DATE_EPOCH="$(date "+%s")"
-export SOURCE_DATE_EPOCH="$PKG_SOURCE_DATE_EPOCH"
+die() { echo "build-ipk.sh: $*" >&2; exit 1; }
+usage() { die 'usage: build-ipk.sh <apk|ipk> [release] [legacy]'; }
 
-BASE_DIR="$(cd "$(dirname $0)"; pwd)"
-PKG_DIR="$BASE_DIR/.."
+format=${1:-}
+legacy=
+[ "${2:-}" != legacy ] || legacy=-legacy
+case "${3:-}" in
+'') ;;
+legacy) legacy=-legacy ;;
+*) usage ;;
+esac
+case "$format$legacy" in
+apk) tools='po2lmo apk' ;;
+ipk|ipk-legacy) tools='po2lmo ipkg-build' ;;
+*) usage ;;
+esac
 
-function get_mk_value() {
-	awk -F "$1:=" '{print $2}' "$PKG_DIR/Makefile" | tr -d '\r' | xargs
+[ "$(id -u)" = 0 ] || die 'run it in fakeroot'
+for tool in $tools; do
+	command -v "$tool" >/dev/null || die "$tool is missing"
+done
+
+out=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+tree=$(dirname "$out")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+	SOURCE_DATE_EPOCH=$(cd "$tree" && find Makefile LICENSE root htdocs po -type f -printf '%T@\n' |
+		sort -n | tail -n 1 | cut -d . -f 1)
+fi
+export SOURCE_DATE_EPOCH
+
+setting() {
+	sed -n "s/^$1:=//p" "$tree/Makefile" | tr -d '\r' | grep . || die "no $1 in the Makefile"
 }
 
-PKG_NAME="$(get_mk_value "PKG_NAME")"
-# The version is set by hand in the Makefile: 2.0, then 2.0.1, 2.0.2 for fixes and 2.1
-# for larger updates. The release tag is "v" + this version.
-PKG_VERSION="$(get_mk_value "PKG_VERSION")"
+block() {
+	awk -v start="define Package/\$(PKG_NAME)/$1" '
+		{ sub(/\r$/, "") }
+		$0 == start { found = 1; next }
+		found && $0 == "endef" { exit }
+		found { gsub(/\$\$/, "$"); print }
+	' "$tree/Makefile" | grep . || die "no $1 block in the Makefile"
+}
 
-TEMP_DIR="$(mktemp -d -p $BASE_DIR)"
-TEMP_PKG_DIR="$TEMP_DIR/$PKG_NAME"
-mkdir -p "$TEMP_PKG_DIR/lib/upgrade/keep.d/"
-mkdir -p "$TEMP_PKG_DIR/www/"
-if [ "$PKG_MGR" == "apk" ]; then
-	mkdir -p "$TEMP_PKG_DIR/lib/apk/packages/"
-else
-	mkdir -p "$TEMP_PKG_DIR/CONTROL/"
-fi
+translate() { # <po folder> <lang> <stage>
+	local dir="$3/usr/lib/lua/luci/i18n" po name
+	mkdir -p "$dir"
+	for po in "$tree/po/$1"/*.po; do
+		name=$(basename "$po" .po)
+		po2lmo "$po" "$dir/$name.$2.lmo"
+		[ -s "$dir/$name.$2.lmo" ] || die "$po has no translations"
+	done
+}
 
-cp -fpR "$PKG_DIR/htdocs"/* "$TEMP_PKG_DIR/www/"
-cp -fpR "$PKG_DIR/root"/* "$TEMP_PKG_DIR/"
+# Ownership and times, the last step before packing
+seal() {
+	chown -R 0:0 "$1"
+	find "$1" -exec touch -hd "@$SOURCE_DATE_EPOCH" {} +
+}
 
-cat > "$TEMP_PKG_DIR/lib/upgrade/keep.d/$PKG_NAME" <<-EOF
-/etc/limcore/certs/
-/etc/limcore/ruleset/
-/etc/limcore/resources/direct_list.txt
-/etc/limcore/resources/proxy_list.txt
+# The scripts follow those of OpenWrt's build system: the defaults of its functions.sh
+# and the package's own step
+apk_script() { # <package> <default action, shell> <own step, file>
+	cat <<-EOF
+		#!/bin/sh
+		[ "\${IPKG_NO_SCRIPT}" = 1 ] && exit 0
+		export root="\${IPKG_INSTROOT}"
+		export pkgname="$1"
+		if [ -s "\${IPKG_INSTROOT}/lib/functions.sh" ]; then
+			. "\${IPKG_INSTROOT}/lib/functions.sh"
+			$2
+		fi
+	EOF
+	cat "$3"
+	echo 'exit 0'
+}
+
+pack_apk() { # <package> <title> <depends> <stage>
+	local meta="$4/lib/apk/packages" file
+	(cd "$4" && find . -type f,l | sed 's/^\.//' | sort) > "$work/list"
+	mkdir -p "$meta"
+	mv "$work/list" "$meta/$1.list"
+	if [ -s "$work/conffiles" ]; then
+		cp "$work/conffiles" "$meta/$1.conffiles"
+		while read -r file; do
+			echo "$file $(sha256sum < "$4$file" | cut -d ' ' -f 1)"
+		done < "$work/conffiles" > "$meta/$1.conffiles_static"
+	fi
+	apk_script "$1" 'add_group_and_user; default_postinst' "$work/postinst" > "$work/post-install"
+	apk_script "$1" 'export PKG_UPGRADE=1; add_group_and_user; default_postinst' "$work/postinst" > "$work/post-upgrade"
+	apk_script "$1" 'default_prerm' "$work/prerm" > "$work/pre-deinstall"
+	seal "$4"
+	apk mkpkg --info "name:$1" --info "version:$version" --info "description:$2" --info arch:noarch \
+		--info "license:$license" --info "url:$URL" --info "maintainer:$MAINTAINER" --info "depends:$3" \
+		--script "post-install:$work/post-install" --script "post-upgrade:$work/post-upgrade" \
+		--script "pre-deinstall:$work/pre-deinstall" ${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
+		--files "$4" --output "$out/$1_${version}_all.apk"
+}
+
+pack_ipk() { # <package> <title> <depends> <stage>
+	local control="$4/CONTROL"
+	mkdir "$control"
+	# ipkg-build fills in the size
+	cat > "$control/control" <<-EOF
+		Package: $1
+		Version: $version
+		Depends: $3
+		Section: luci
+		Architecture: all
+		Installed-Size: 0
+		Source: $URL
+		Maintainer: $MAINTAINER
+		Description: $2
+	EOF
+	[ ! -s "$work/conffiles" ] || cp "$work/conffiles" "$control/conffiles"
+	{
+		echo '#!/bin/sh'
+		cat "$work/postinst"
+	} > "$control/postinst-pkg"
+	# default_postinst runs postinst-pkg
+	cat > "$control/postinst" <<-'EOF'
+		#!/bin/sh
+		[ "${IPKG_NO_SCRIPT}" = 1 ] && exit 0
+		if [ -s "${IPKG_INSTROOT}/lib/functions.sh" ]; then
+			. "${IPKG_INSTROOT}/lib/functions.sh"
+			default_postinst "$0" "$@"
+		elif [ -f "$0-pkg" ]; then
+			. "$0-pkg"
+		fi
+	EOF
+	{
+		cat <<-'EOF'
+			#!/bin/sh
+			[ "${IPKG_NO_SCRIPT}" = 1 ] && exit 0
+			if [ -s "${IPKG_INSTROOT}/lib/functions.sh" ]; then
+				. "${IPKG_INSTROOT}/lib/functions.sh"
+				default_prerm "$0" "$@"
+			fi
+		EOF
+		cat "$work/prerm"
+		echo 'exit 0'
+	} > "$control/prerm"
+	chmod 0755 "$control/postinst" "$control/postinst-pkg" "$control/prerm"
+	seal "$4"
+	mkdir -p "$work/ipk"
+	ipkg-build "$4" "$work/ipk" >/dev/null
+	mv "$work/ipk/$1_${version}_all.ipk" "$out/$1_${version}_all$legacy.ipk"
+}
+
+version=$(setting PKG_VERSION)
+license=$(setting PKG_LICENSE)
+title=$(setting LUCI_TITLE)
+
+main=$work/$APP
+mkdir -p "$main/www" "$main/usr/share/limcore" "$main/lib/upgrade/keep.d"
+cp -R "$tree/root/." "$main"
+cp -R "$tree/htdocs/." "$main/www"
+cp "$tree/LICENSE" "$main/usr/share/limcore/LICENSE"
+rm -rf "$main/etc/capabilities"
+block conffiles | grep '^/etc/config/' > "$work/conffiles"
+block conffiles | grep -v '^/etc/config/' > "$main/lib/upgrade/keep.d/$APP"
+block postinst > "$work/postinst"
+block prerm > "$work/prerm"
+sh "$out/normalize-package-modes.sh" "$main"
+
+case "$format$legacy" in
+apk) depends='libc firewall4 ucode-mod-digest' ;;
+ipk) depends='libc, firewall4, kmod-nft-tproxy, ucode-mod-digest' ;;
+ipk-legacy) depends='libc, firewall4, kmod-nft-tproxy' ;;
+esac
+"pack_$format" "$APP" "$title" "$depends" "$main"
+
+# Translations have no settings, uci-defaults or rpcd methods: LuCI's caches are all they touch
+: > "$work/conffiles"
+echo ':' > "$work/prerm"
+cat > "$work/postinst" <<'EOF'
+[ -n "${IPKG_INSTROOT}" ] || rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 EOF
 
-bash "$BASE_DIR/normalize-package-modes.sh" "$TEMP_PKG_DIR"
-
-if [ "$PKG_MGR" == "apk" ]; then
-	find "$TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$TEMP_PKG_DIR/lib/apk/packages/$PKG_NAME.list"
-	echo "/etc/config/limcore" >> "$TEMP_PKG_DIR/lib/apk/packages/$PKG_NAME.conffiles"
-	cat "$TEMP_PKG_DIR/lib/apk/packages/$PKG_NAME.conffiles" | while IFS= read -r file; do
-		[ -f "$TEMP_PKG_DIR/$file" ] || continue
-		sha256sum "$TEMP_PKG_DIR/$file" | sed "s,$TEMP_PKG_DIR/,," >> "$TEMP_PKG_DIR/lib/apk/packages/$PKG_NAME.conffiles_static"
-	done
-
-	echo -e '#!/bin/sh
-[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
-[ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
-. ${IPKG_INSTROOT}/lib/functions.sh
-export root="${IPKG_INSTROOT}"
-export pkgname="'"$PKG_NAME"'"
-add_group_and_user
-default_postinst
-[ -n "${IPKG_INSTROOT}" ] || { rm -f /tmp/luci-indexcache.*
-	rm -rf /tmp/luci-modulecache/
-	# Full restart, NOT kill -HUP: SIGHUP only reloads ACLs/session, so rpcd keeps the
-	# OLD ucode method set from /usr/share/rpcd/ucode/. Any release that adds or changes
-	# a method would leave it missing/stale until a manual restart ("Unknown method",
-	# "DNS not ready", yellow ? in diagnostics). setsid detaches the restarter into its
-	# own session so it survives both the install teardown and rpcd stopping itself —
-	# a plain background subshell stays in the postinst process group and gets reaped.
-	if command -v setsid >/dev/null 2>&1; then
-		setsid sh -c "sleep 3; /etc/init.d/rpcd restart" >/dev/null 2>&1 &
-	else
-		( sleep 3; /etc/init.d/rpcd restart ) >/dev/null 2>&1 &
-	fi
-	exit 0
-}' > "$TEMP_DIR/post-install"
-
-	echo -e '#!/bin/sh
-export PKG_UPGRADE=1
-#!/bin/sh
-[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
-[ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
-. ${IPKG_INSTROOT}/lib/functions.sh
-export root="${IPKG_INSTROOT}"
-export pkgname="'"$PKG_NAME"'"
-add_group_and_user
-default_postinst
-[ -n "${IPKG_INSTROOT}" ] || { rm -f /tmp/luci-indexcache.*
-	rm -rf /tmp/luci-modulecache/
-	# Full restart, NOT kill -HUP: SIGHUP only reloads ACLs/session, so rpcd keeps the
-	# OLD ucode method set from /usr/share/rpcd/ucode/. Any release that adds or changes
-	# a method would leave it missing/stale until a manual restart ("Unknown method",
-	# "DNS not ready", yellow ? in diagnostics). setsid detaches the restarter into its
-	# own session so it survives both the install teardown and rpcd stopping itself —
-	# a plain background subshell stays in the postinst process group and gets reaped.
-	if command -v setsid >/dev/null 2>&1; then
-		setsid sh -c "sleep 3; /etc/init.d/rpcd restart" >/dev/null 2>&1 &
-	else
-		( sleep 3; /etc/init.d/rpcd restart ) >/dev/null 2>&1 &
-	fi
-	exit 0
-}' > "$TEMP_DIR/post-upgrade"
-
-	echo -e '#!/bin/sh
-[ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
-. ${IPKG_INSTROOT}/lib/functions.sh
-export root="${IPKG_INSTROOT}"
-export pkgname="'"$PKG_NAME"'"
-default_prerm || exit $?
-[ -n "${IPKG_INSTROOT}" ] || sed -i "/#limcore_appupdate/d" /etc/crontabs/root 2>/dev/null || :' > "$TEMP_DIR/pre-deinstall"
-
-	apk mkpkg \
-		--info "name:$PKG_NAME" \
-		--info "version:$PKG_VERSION" \
-		--info "description:LimCore - modern multi-core proxy platform" \
-		--info "arch:noarch" \
-		--info "origin:$PKG_NAME" \
-		--info "url:https://limcore.org" \
-		--info "maintainer:l_limon_l" \
-		--script "post-install:$TEMP_DIR/post-install" \
-		--script "post-upgrade:$TEMP_DIR/post-upgrade" \
-		--script "pre-deinstall:$TEMP_DIR/pre-deinstall" \
-		--info "depends:libc firewall4 ucode-mod-digest" \
-		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
-		--files "$TEMP_PKG_DIR" \
-		--output "$TEMP_DIR/${PKG_NAME}_${PKG_VERSION}.apk"
-
-	mv "$TEMP_DIR/${PKG_NAME}_${PKG_VERSION}.apk" "$BASE_DIR/${PKG_NAME}_${PKG_VERSION}_all.apk"
-else
-	mkdir -p "$TEMP_PKG_DIR/CONTROL/"
-
-	if [ "$LEGACY" == "legacy" ]; then
-		IPK_DEPS="libc, firewall4, kmod-nft-tproxy"
-	else
-		IPK_DEPS="libc, firewall4, kmod-nft-tproxy, ucode-mod-digest"
-	fi
-
-	cat > "$TEMP_PKG_DIR/CONTROL/control" <<-EOF
-		Package: $PKG_NAME
-		Version: $PKG_VERSION
-		Depends: $IPK_DEPS
-		Source: https://limcore.org
-		SourceName: $PKG_NAME
-		Section: luci
-		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
-		Maintainer: l_limon_l
-		Architecture: all
-		Installed-Size: TO-BE-FILLED-BY-IPKG-BUILD
-		Description:  LimCore - modern multi-core proxy platform
-	EOF
-	chmod 0644 "$TEMP_PKG_DIR/CONTROL/control"
-
-	echo -e "/etc/config/limcore" > "$TEMP_PKG_DIR/CONTROL/conffiles"
-
-	echo -e '#!/bin/sh
-[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
-[ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
-. ${IPKG_INSTROOT}/lib/functions.sh
-default_postinst $0 $@' > "$TEMP_PKG_DIR/CONTROL/postinst"
-	chmod 0755 "$TEMP_PKG_DIR/CONTROL/postinst"
-
-	# Single-quoted body with $PKG_NAME spliced in, so the emitted script keeps its own
-	# quoting. The previous double-quoted form swallowed the quotes around
-	# ${IPKG_INSTROOT} and emitted `[ -n ${IPKG_INSTROOT} ]`; with the variable unset that
-	# is `[ -n ]`, which tests the literal string "-n" and is TRUE — so the `||` body was
-	# skipped and uci-defaults never ran from postinst-pkg.
-	echo -e '[ -n "${IPKG_INSTROOT}" ] || {
-	(. /etc/uci-defaults/'"$PKG_NAME"') && rm -f /etc/uci-defaults/'"$PKG_NAME"'
-	rm -f /tmp/luci-indexcache
-	rm -rf /tmp/luci-modulecache/
-	# Same reason as the apk post-install: rpcd must fully restart to pick up new/changed
-	# ucode methods, and setsid keeps the restarter alive past the install teardown.
-	if command -v setsid >/dev/null 2>&1; then
-		setsid sh -c "sleep 3; /etc/init.d/rpcd restart" >/dev/null 2>&1 &
-	else
-		( sleep 3; /etc/init.d/rpcd restart ) >/dev/null 2>&1 &
-	fi
-	exit 0
-}' > "$TEMP_PKG_DIR/CONTROL/postinst-pkg"
-	chmod 0755 "$TEMP_PKG_DIR/CONTROL/postinst-pkg"
-
-	echo -e '#!/bin/sh
-[ -s ${IPKG_INSTROOT}/lib/functions.sh ] || exit 0
-. ${IPKG_INSTROOT}/lib/functions.sh
-default_prerm $0 $@ || exit $?
-[ -n "${IPKG_INSTROOT}" ] || sed -i "/#limcore_appupdate/d" /etc/crontabs/root 2>/dev/null || :' > "$TEMP_PKG_DIR/CONTROL/prerm"
-	chmod 0755 "$TEMP_PKG_DIR/CONTROL/prerm"
-
-	ipkg-build -m "" "$TEMP_PKG_DIR" "$TEMP_DIR"
-
-	if [ "$LEGACY" == "legacy" ]; then
-		mv "$TEMP_DIR/${PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${PKG_NAME}_${PKG_VERSION}_all-legacy.ipk"
-	else
-		mv "$TEMP_DIR/${PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${PKG_NAME}_${PKG_VERSION}_all.ipk"
-	fi
-fi
-
-rm -rf "$TEMP_DIR"
-
-# Build i18n package for Russian
-I18N_PKG_NAME="luci-i18n-limcore-ru"
-I18N_TEMP_DIR="$(mktemp -d -p $BASE_DIR)"
-I18N_TEMP_PKG_DIR="$I18N_TEMP_DIR/$I18N_PKG_NAME"
-mkdir -p "$I18N_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/"
-if [ "$PKG_MGR" == "apk" ]; then
-	mkdir -p "$I18N_TEMP_PKG_DIR/lib/apk/packages/"
-else
-	mkdir -p "$I18N_TEMP_PKG_DIR/CONTROL/"
-fi
-
-po2lmo "$PKG_DIR/po/ru/limcore.po" "$I18N_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.ru.lmo"
-bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_TEMP_PKG_DIR"
-
-if [ "$PKG_MGR" == "apk" ]; then
-	find "$I18N_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_TEMP_PKG_DIR/lib/apk/packages/$I18N_PKG_NAME.list"
-
-	apk mkpkg \
-		--info "name:$I18N_PKG_NAME" \
-		--info "version:$PKG_VERSION" \
-		--info "description:Russian translation for luci-app-limcore" \
-		--info "arch:noarch" \
-		--info "origin:$I18N_PKG_NAME" \
-		--info "url:https://limcore.org" \
-		--info "maintainer:l_limon_l" \
-		--info "depends:$PKG_NAME" \
-		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
-		--files "$I18N_TEMP_PKG_DIR" \
-		--output "$I18N_TEMP_DIR/${I18N_PKG_NAME}_${PKG_VERSION}.apk"
-
-	mv "$I18N_TEMP_DIR/${I18N_PKG_NAME}_${PKG_VERSION}.apk" "$BASE_DIR/${I18N_PKG_NAME}_${PKG_VERSION}_all.apk"
-else
-	cat > "$I18N_TEMP_PKG_DIR/CONTROL/control" <<-EOF
-		Package: $I18N_PKG_NAME
-		Version: $PKG_VERSION
-		Depends: $PKG_NAME
-		Source: https://limcore.org
-		SourceName: $I18N_PKG_NAME
-		Section: luci
-		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
-		Maintainer: l_limon_l
-		Architecture: all
-		Installed-Size: TO-BE-FILLED-BY-IPKG-BUILD
-		Description:  Russian translation for luci-app-limcore
-	EOF
-	chmod 0644 "$I18N_TEMP_PKG_DIR/CONTROL/control"
-
-	ipkg-build -m "" "$I18N_TEMP_PKG_DIR" "$I18N_TEMP_DIR"
-
-	if [ "$LEGACY" == "legacy" ]; then
-		mv "$I18N_TEMP_DIR/${I18N_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_PKG_NAME}_${PKG_VERSION}_all-legacy.ipk"
-	else
-		mv "$I18N_TEMP_DIR/${I18N_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_PKG_NAME}_${PKG_VERSION}_all.ipk"
-	fi
-fi
-
-rm -rf "$I18N_TEMP_DIR"
+for lang in ru; do
+	code=$lang
+	name=luci-i18n-limcore-$code
+	mkdir "$work/$name"
+	translate "$lang" "$code" "$work/$name"
+	sh "$out/normalize-package-modes.sh" "$work/$name"
+	"pack_$format" "$name" "$title, translation ($code)" "$APP" "$work/$name"
+done

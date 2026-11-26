@@ -1,5 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 l_limon_l
 
-ucode "/etc/limcore/scripts/migrate_config.uc"
+ucode /etc/limcore/scripts/migrate_config.uc
 
 exit 0
