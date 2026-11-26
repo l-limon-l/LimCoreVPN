@@ -1,541 +1,465 @@
 #!/bin/sh /etc/rc.common
-# SPDX-License-Identifier: GPL-2.0-only
-#
-# Copyright (C) 2022-2023 ImmortalWrt.org
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 l_limon_l
 
 USE_PROCD=1
-
 START=99
 STOP=10
+EXTRA_COMMANDS="wan_up"
+EXTRA_HELP="	wan_up	The WAN is up: start, or rebuild the core config and reopen its connections"
 
-CONF="limcore"
-PROG_SINGBOX="/usr/bin/sing-box"
+RUN=/var/run/limcore
+NEW=$RUN/new
+STATE=$RUN/infra.state
+CORE_LOG=$RUN/core.log
+KEPT_CACHE=/etc/limcore/cache.db
+SCRIPTS=/etc/limcore/scripts
+CRONTAB=/etc/crontabs/root
+FW_FILES="fw4_forward.nft fw4_input.nft fw4_post.nft"
 
-LC_DIR="/etc/limcore"
-# The core's cache file lives in RAM ($RUN_DIR); a copy on flash carries the downloaded rule-sets
-# over a reboot. Without it every boot had to download all remote rule-sets before the core would
-# start, through the proxy, so a proxy that was down at boot left the router without a core (and,
-# in the modes that send everything through it, without internet) until someone stepped in.
-CACHE_KEEP="$LC_DIR/cache.db"
-RUN_DIR="/var/run/limcore"
-LOG_PATH="$RUN_DIR/daemon.log"
+WAN_UP=
+CORE_PID=
+TUN=
 
-# we don't know which is the default server, just take the first one
-DNSMASQ_UCI_CONFIG="$(uci -q show "dhcp.@dnsmasq[0]" | awk 'NR==1 {split($0, conf, /[.=]/); print conf[2]}')"
-if [ -f "/tmp/etc/dnsmasq.conf.$DNSMASQ_UCI_CONFIG" ]; then
-	DNSMASQ_DIR="$(awk -F '=' '/^conf-dir=/ {print $2}' "/tmp/etc/dnsmasq.conf.$DNSMASQ_UCI_CONFIG")/dnsmasq-limcore.d"
-else
-	DNSMASQ_DIR="/tmp/dnsmasq.d/dnsmasq-limcore.d"
-fi
+# --- Small helpers -----------------------------------------------------------
 
 log() {
-	echo -e "$(date "+%Y-%m-%d %H:%M:%S") [DAEMON] $*" >> "$LOG_PATH"
+	mkdir -p "$RUN"
+	echo "$(date '+%Y-%m-%d %H:%M:%S') [DAEMON] $*" >> "$RUN/daemon.log"
 }
 
-EXTRA_COMMANDS="wan_up"
-EXTRA_HELP="	wan_up	Restart the core alone after the WAN came up"
+cfg() { # <section> <option> [default]
+	local value
+	config_get value "$1" "$2" "$3"
+	echo "$value"
+}
 
-# Everything start_service sets up besides the core config, the firewall files and dnsmasq:
-# routing rules, the side instances and the cron jobs. A reload compares it with the copy
-# written at start; equal means only the core's own config can have changed. Needs
-# config_load first.
-infra_state() {
-	local o v
-	for o in routing_mode proxy_mode ipv6_support custom_core_path health_log health_log_interval \
-		 pin_auto_return pin_auto_return_margin main_urltest_interval \
-		 telemetry; do
-		config_get v "config" "$o" ""
-		echo "$o=$v"
+cfg_on() { # <section> <option>
+	local value
+	config_get_bool value "$1" "$2" 0
+	[ "$value" = 1 ]
+}
+
+same() { # a missing and an empty file are equal
+	[ -s "$1" ] || [ -s "$2" ] || return 0
+	cmp -s "$1" "$2"
+}
+
+find_core() {
+	for CORE in /usr/bin/sing-box "$(cfg config custom_core_path)"; do
+		[ -f "$CORE" ] && [ -x "$CORE" ] && return 0
 	done
-	for o in table_mark tproxy_mark tun_name dns_port; do
-		config_get v "infra" "$o" ""
-		echo "infra.$o=$v"
-	done
-	for o in auto_update auto_update_time auto_update_interval; do
-		config_get v "subscription" "$o" ""
-		echo "subscription.$o=$v"
-	done
-	# pin-watch runs only in URLTest mode; which node is pinned otherwise does not matter here.
-	config_get v "config" "main_node" ""
-	[ "$v" = "urltest" ] && echo "main_node=urltest"
-	for o in "$PROG_SINGBOX"; do
-		[ -x "$o" ] && echo "binary=$o"
-	done
+	CORE=
+	return 1
 }
 
-# Same content, with a missing file equal to an empty one: stop_service leaves an empty line behind.
-same_file() {
-	cmp -s "$1" "$2" 2>/dev/null && return 0
-	[ -z "$(cat "$1" 2>/dev/null | tr -d ' \t\r\n')" ] && [ -z "$(cat "$2" 2>/dev/null | tr -d ' \t\r\n')" ]
-}
-
-# Application updates are independent of the VPN/core configuration. Old UCI flags
-# cannot disable them, including on routers without an installed core yet.
-start_app_updates() {
-	[ -x /usr/bin/limcore-update ] || return 0
-	mkdir -p /etc/crontabs
-	sed -i "/#${CONF}_appupdate/d" /etc/crontabs/root 2>/dev/null
-	echo "0 * * * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #${CONF}_appupdate" >> /etc/crontabs/root
-	/etc/init.d/cron restart >/dev/null 2>&1
-	local update_pid
-	update_pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
-	case "$update_pid" in ''|*[!0-9]*) update_pid="" ;; esac
-	# install.sh restarts this service; do not start another updater from that restart.
-	if [ -z "$update_pid" ] || ! kill -0 "$update_pid" 2>/dev/null; then
-		if command -v setsid >/dev/null 2>&1; then
-			setsid /usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 &
-		else
-			/usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 &
-		fi
-	fi
-}
-
-start_service() {
-	# A package upgrade (OpenWrt's default_postinst, apk and opkg alike) starts every init
-	# script the package ships, enabled or not: a LimCore switched off in LuCI came back on
-	# with the next automatic update. A disabled service stays down through an upgrade.
-	if [ "$PKG_UPGRADE" = 1 ] && ! enabled; then
-		return 0
-	fi
-	start_app_updates
-	mkdir -p "$RUN_DIR"
-	[ -s "$RUN_DIR/cache.db" ] || { [ -s "$CACHE_KEEP" ] && cp -f "$CACHE_KEEP" "$RUN_DIR/cache.db"; }
-
-	# Self-heal a missing/empty config: /etc/config/limcore is a conffile, so a manual
-	# delete (or a wiped overlay) leaves the service with nothing and it won't regenerate.
-	# Restore defaults from the packaged backup. Only when there are no limcore sections,
-	# so a populated (even if odd) user config is never overwritten.
-	if ! grep -q "config limcore" "/etc/config/$CONF" 2>/dev/null; then
-		if [ -f "/usr/share/limcore/limcore.default" ]; then
-			cp "/usr/share/limcore/limcore.default" "/etc/config/$CONF"
-			log "config /etc/config/$CONF was missing/empty — restored defaults."
-		fi
-	fi
-
-	config_load "$CONF"
-
-	# sing-box is the standard core; a user-supplied binary (custom_core_path) is honored
-	# when it is absent. This must match the precedence in generate_client.uc and the
-	# rpcd backend, or LuCI would report a core the service never actually runs.
-	local custom_core_path
-	config_get custom_core_path "config" "custom_core_path" ""
-
-	if [ -x "$PROG_SINGBOX" ]; then
-		PROG="$PROG_SINGBOX"; RUN_CMD="run"; CORE_TYPE="singbox"
-	elif [ -n "$custom_core_path" ] && [ -x "$custom_core_path" ]; then
-		PROG="$custom_core_path"; RUN_CMD="run"; CORE_TYPE="singbox"
-	else
-		log "Error: No supported core found. Install sing-box-extended first."
-		return 1
-	fi
-
-	local routing_mode proxy_mode
-	config_get routing_mode "config" "routing_mode" "proxy_banned_ru"
-	config_get proxy_mode "config" "proxy_mode" "redirect_tproxy"
-
-	# Write core info for LuCI
-	local core_version
-	core_version="$("$PROG" version 2>/dev/null | head -1 | awk '{print $3}')"
-	printf '{"core_type":"%s","version":"%s"}\n' "$CORE_TYPE" "$core_version" > "$RUN_DIR/core.info"
-
-	# Generate or copy client config
-	if [ "$routing_mode" = "custom_json" ]; then
-		if [ -e "$LC_DIR/core.json" ]; then
-			cp "$LC_DIR/core.json" "$RUN_DIR/core.json"
-		elif [ ! -e "$RUN_DIR/core.json" ]; then
-			log "Error: client config not found. Place your config at $LC_DIR/core.json"
-			return 1
-		else
-			# Do not reapply the runtime policy to an already transformed file.
-			# Custom mode needs its original source to apply or disable protection.
-			log "Error: original custom config missing at $LC_DIR/core.json"
-			return 1
-		fi
-		ucode "$LC_DIR/scripts/protect_dns.uc" "$RUN_DIR/core.json" || return 1
-	else
-		rm -f "$RUN_DIR/core.json"
-		ucode "$LC_DIR/scripts/generate_client.uc"
-		if [ ! -e "$RUN_DIR/core.json" ]; then
-			# A fresh install has no node yet, and the generator deliberately writes
-			# nothing in that case. Reporting it as a generation failure sent every new
-			# user hunting for a bug that isn't there — say what to actually do instead.
-			local main_node
-			config_get main_node "config" "main_node" ""
-			if [ -z "$main_node" ] || [ "$main_node" = "nil" ]; then
-				log "No node configured yet — add one under Node Settings, then start LimCore."
-			else
-				log "Error: failed to generate client config."
-			fi
-			return 1
-		fi
-	fi
-
-	# Validate before handing the config to procd. sing-box treats an unknown field as a
-	# decode FATAL and refuses to start at all, so ONE bad option on ONE node takes the
-	# whole tunnel down — and without this check the only evidence is a respawn loop with
-	# nothing useful in the daemon log. Most protocol-specific fields are emitted without
-	# a type guard (they are simply null until the matching UCI option exists), so a node
-	# carrying a field from another protocol — after an import, or a type change — is
-	# enough to trigger it. Fail loudly here instead.
-	local check_out
-	check_out="$("$PROG" check -c "$RUN_DIR/core.json" 2>&1)"
-	if [ -n "$check_out" ]; then
-		log "Generated config rejected by the core, not starting:"
-		log "$check_out"
-		log "Fix the offending node, or switch main node, then start LimCore again."
-		return 1
-	fi
-
-	# DNSMasq rules
-	local ipv6_support dns_port
-	config_get_bool ipv6_support "config" "ipv6_support" "0"
-	config_get dns_port "infra" "dns_port" "5333"
-	mkdir -p "$DNSMASQ_DIR"
-	echo -e "conf-dir=$DNSMASQ_DIR" > "$DNSMASQ_DIR/../dnsmasq-limcore.conf"
-	case "$routing_mode" in
-	"bypass_cn"|"bypass_ir"|"custom"|"custom_json"|"global"|"proxy_banned_ru")
-		# All modes do DNS inside sing-box; dnsmasq just redirects to its inbound.
-		cat <<-EOF >> "$DNSMASQ_DIR/redirect-dns.conf"
-			no-poll
-			no-resolv
-			server=127.0.0.1#$dns_port
-		EOF
-		;;
-	esac
-	/etc/init.d/dnsmasq restart >"/dev/null" 2>&1
-
-	# Setup tproxy routing table
-	local table_mark tproxy_mark
-	config_get table_mark "infra" "table_mark" "100"
-	config_get tproxy_mark "infra" "tproxy_mark" "101"
-
-	# Drain any rules left over from previous runs before adding ours. `ip rule add` does
-	# NOT deduplicate: it appends an identical rule every time and only the route add
-	# complains ("RTNETLINK answers: File exists"), so restarts silently piled up copies —
-	# nine of them were found on a device after a day of testing. Each delete removes one
-	# match, hence the loop; it is bounded so a delete that never succeeds can't hang boot.
-	local i=0
-	while ip rule del fwmark "$tproxy_mark" table "$table_mark" 2>"/dev/null"; do
-		i=$((i+1)); [ "$i" -ge 32 ] && break
-	done
-	ip route del local 0.0.0.0/0 dev lo table "$table_mark" 2>"/dev/null"
-	ip rule add fwmark "$tproxy_mark" table "$table_mark"
-	ip route add local 0.0.0.0/0 dev lo table "$table_mark"
-
-	if [ "$ipv6_support" -eq "1" ]; then
-		local i6=0
-		while ip -6 rule del fwmark "$tproxy_mark" table "$table_mark" 2>"/dev/null"; do
-			i6=$((i6+1)); [ "$i6" -ge 32 ] && break
-		done
-		ip -6 route del local ::/0 dev lo table "$table_mark" 2>"/dev/null"
-		ip -6 rule add fwmark "$tproxy_mark" table "$table_mark"
-		ip -6 route add local ::/0 dev lo table "$table_mark"
-	fi
-
-	# proxy core (client)
-	procd_open_instance "limcore"
-
-	procd_set_param command "$PROG"
-	procd_append_param command $RUN_CMD --config "$RUN_DIR/core.json"
-
-	procd_set_param env GOMEMLIMIT="$(core_memlimit)"
-	# QUIC-GO GSO is broken on kernel 6.6 currently
-	uname -r | grep -Eq "^6\.6" && procd_append_param env "QUIC_GO_DISABLE_GSO"="true"
-
-	procd_set_param limits core="unlimited"
-	procd_set_param limits nofile="1000000 1000000"
-	procd_set_param stderr 1
-	procd_set_param respawn
-
-	procd_close_instance
-
-	# Health sampler, off unless asked for. Intermittent slowdowns are unprovable after
-	# the fact — everything measures fine once you go looking — so this records node
-	# latency, WAN reachability and DNS timing continuously, giving a timeline to read
-	# afterwards instead of guesses.
-	local health_log health_interval
-	config_get_bool health_log "config" "health_log" "0"
-	if [ "$health_log" = "1" ]; then
-		config_get health_interval "config" "health_log_interval" "60"
-		procd_open_instance "health-probe"
-		procd_set_param command "$LC_DIR/scripts/health_probe.sh" "$health_interval"
-		procd_set_param respawn
-		procd_close_instance
-	fi
-
-	# Watchdog over a hand-picked node, off unless asked for. A pin in the main selector is
-	# absolute — the core will sit on the chosen node while it answers slowly, and go on
-	# sitting on it while it answers not at all — so this hands the choice back to the pool
-	# when the pinned node stops answering or falls far enough behind the best alternative.
-	# Only meaningful in URLTest mode: that is the only mode that generates a selector to
-	# pin anything in.
-	local main_node pin_return pin_margin pin_interval
-	config_get main_node "config" "main_node" "nil"
-	config_get_bool pin_return "config" "pin_auto_return" "0"
-	if [ "$pin_return" = "1" ] && [ "$main_node" = "urltest" ]; then
-		config_get pin_margin "config" "pin_auto_return_margin" "150"
-		config_get pin_interval "config" "main_urltest_interval" "180"
-		procd_open_instance "pin-watch"
-		procd_set_param command "$LC_DIR/scripts/pin_watch.sh" "$pin_interval" "$pin_margin"
-		procd_set_param respawn
-		procd_close_instance
-	fi
-
-	# log-cleaner
-	procd_open_instance "log-cleaner"
-	procd_set_param command "$LC_DIR/scripts/clean_log.sh"
-	procd_set_param respawn
-	procd_close_instance
-
-	# Rotate rather than truncate. Restarting the service used to erase the core log, which
-	# is exactly the log you need after something went wrong — and toggling a setting to
-	# "see if that helps" restarts the service, so the evidence was reliably destroyed by
-	# the first thing anyone tries. Keep one generation.
-	[ -s "$RUN_DIR/core.log" ] && mv -f "$RUN_DIR/core.log" "$RUN_DIR/core.log.1"
-	echo > "$RUN_DIR/core.log"
-
-	# Setup firewall
-	ucode "$LC_DIR/scripts/firewall.uc"
-	fw4 reload >"/dev/null" 2>&1
-
-	# Subscription auto-update cron. This install half was dropped in the init rewrite
-	# (commit 4f3511f) while the stop_service cleanup below was kept, leaving the UI
-	# "Auto update" checkbox wired to nothing. Restored verbatim from upstream: when
-	# enabled, run update_crond.sh daily at the chosen hour (refreshes subscriptions and,
-	# in bypass_mainland_china mode, the China resources). The #${CONF}_autosetup marker
-	# lets stop_service remove only our line without touching user cron jobs.
-	#
-	# Every N hours by default (every hour, as Happ does), or once a day at the chosen hour.
-	# Frequent runs are cheap now: an update that finds nothing changed leaves the core
-	# running, so only a real change from the provider costs a restart.
-	local auto_update auto_update_time auto_update_interval schedule
-	config_get_bool auto_update "subscription" "auto_update" "0"
-	if [ "$auto_update" = "1" ]; then
-		config_get auto_update_time "subscription" "auto_update_time" "2"
-		config_get auto_update_interval "subscription" "auto_update_interval" "1"
-		case "$auto_update_interval" in
-			1) schedule="0 * * * *" ;;
-			2|3|4|6|12) schedule="0 */$auto_update_interval * * *" ;;
-			*) schedule="0 $auto_update_time * * *" ;;
-		esac
-		sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
-		echo -e "$schedule $LC_DIR/scripts/update_crond.sh #${CONF}_autosetup" >> "/etc/crontabs/root"
-		/etc/init.d/cron restart >"/dev/null" 2>&1
-	fi
-
-	# Anonymous usage ping: always scheduled hourly, sends once a day itself.
-	# Spread the minute so routers do not all call at :00.
-	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
-	if [ -x /usr/bin/limcore-telemetry ]; then
-		echo -e "$(( $(date +%s) % 60 )) * * * * /usr/bin/limcore-telemetry #${CONF}_telemetry" >> "/etc/crontabs/root"
-		/etc/init.d/cron restart >"/dev/null" 2>&1
-	fi
-
-	infra_state > "$RUN_DIR/infra.state"
-	log "$(basename $PROG) started."
-}
-
-# fw4 empties its table on a reload but leaves chains and sets it does not know: everything of
-# ours is removed, whatever release made it. Emptied first, since chains jump to one another.
-remove_chains() {
-	local chains sets i
-	chains="$(nft list table inet fw4 2>/dev/null | sed -n 's/^\tchain \(limcore_[a-zA-Z0-9_]*\) {$/\1/p')"
-	sets="$(nft list table inet fw4 2>/dev/null | sed -n 's/^\tset \(limcore_[a-zA-Z0-9_]*\) {$/\1/p')"
-	for i in $chains; do nft flush chain inet fw4 "$i"; done 2>/dev/null
-	for i in $chains; do nft delete chain inet fw4 "$i"; done 2>/dev/null
-	for i in $sets; do nft delete set inet fw4 "$i"; done 2>/dev/null
-}
-
-stop_service() {
-	rm -f "$RUN_DIR/infra.state"
-	sed -i "/#${CONF}_autosetup/d" "/etc/crontabs/root" 2>"/dev/null"
-	# Application updates continue even while the VPN service is stopped.
-	sed -i "/#${CONF}_telemetry/d" "/etc/crontabs/root" 2>"/dev/null"
-	/etc/init.d/cron restart >"/dev/null" 2>&1
-
-	# Load config
-	config_load "$CONF"
-	local table_mark tproxy_mark tun_name
-	config_get table_mark "infra" "table_mark" "100"
-	config_get tproxy_mark "infra" "tproxy_mark" "101"
-	config_get tun_name "infra" "tun_name" "singtun0"
-
-	# Tproxy
-	ip rule del fwmark "$tproxy_mark" table "$table_mark" 2>"/dev/null"
-	ip route del local 0.0.0.0/0 dev lo table "$table_mark" 2>"/dev/null"
-	ip -6 rule del fwmark "$tproxy_mark" table "$table_mark" 2>"/dev/null"
-	ip -6 route del local ::/0 dev lo table "$table_mark" 2>"/dev/null"
-
-	# Nftables rules
-	echo 2>"/dev/null" > "$RUN_DIR/fw4_forward.nft"
-	echo 2>"/dev/null" > "$RUN_DIR/fw4_input.nft"
-	echo 2>"/dev/null" > "$RUN_DIR/fw4_post.nft"
-	fw4 reload >"/dev/null" 2>&1
-	remove_chains
-
-	# Remove DNS hijack
-	rm -rf "$DNSMASQ_DIR/../dnsmasq-limcore.conf" "$DNSMASQ_DIR"
-	/etc/init.d/dnsmasq restart >"/dev/null" 2>&1
-
-	# Keep the core log across a stop, one generation back. Deleting it here defeated the
-	# rotation in start_service: a restart runs stop first, so the file was already gone by
-	# the time there was anything to rotate — and a restart is the first thing anyone does
-	# when something misbehaves, taking the evidence with it.
-	[ -s "$RUN_DIR/core.log" ] && mv -f "$RUN_DIR/core.log" "$RUN_DIR/core.log.1"
-	rm -f "$RUN_DIR/core.log"
-
-	log "Service stopped."
-}
-
-service_stopped() {
-	# The core has exited, so the file is complete; written to flash only when it changed.
-	if [ -s "$RUN_DIR/cache.db" ] && ! cmp -s "$RUN_DIR/cache.db" "$CACHE_KEEP"; then
-		cp -f "$RUN_DIR/cache.db" "$CACHE_KEEP.tmp" && mv -f "$CACHE_KEEP.tmp" "$CACHE_KEEP"
-	fi
-
-	config_load "$CONF"
-	local tun_name
-	config_get tun_name "infra" "tun_name" "singtun0"
-
-	ip link set "$tun_name" down 2>"/dev/null"
-	ip tuntap del mode tun name "$tun_name" 2>"/dev/null"
-}
-
-# A reload used to be a full stop and start: firewall rebuilt, dnsmasq restarted, the tun
-# recreated, the network gone for seconds. It runs on every Save & Apply in LuCI, every
-# subscription that changed and every new subscription added. Now the new config is built
-# beside the running one first: when the firewall, DNS and the rest of the setup come out
-# the same, only the core reloads its config in place (sing-box rereads it on SIGHUP after
-# checking it, routing, firewall and DNS stay up), and when nothing changed at all nothing
-# happens. A config the core rejects leaves the running one in place.
-soft_reload() {
-	[ -s "$RUN_DIR/infra.state" ] && [ -s "$RUN_DIR/core.json" ] || return 1
-	core_running || return 1
-
-	config_load "$CONF"
-	if [ "$(infra_state)" != "$(cat "$RUN_DIR/infra.state")" ]; then
-		log "Setup changed, restarting the service."
-		return 1
-	fi
-
-	local next="$RUN_DIR/next" routing_mode dns_port
-	rm -rf "$next"; mkdir -p "$next"
-
-	config_get routing_mode "config" "routing_mode" "proxy_banned_ru"
-	if [ "$routing_mode" = "custom_json" ]; then
-		[ -e "$LC_DIR/core.json" ] && cp "$LC_DIR/core.json" "$next/core.json"
-		ucode "$LC_DIR/scripts/protect_dns.uc" "$next/core.json" || { rm -rf "$next"; return 1; }
-	else
-		LIMCORE_CORE_OUT="$next/core.json" ucode "$LC_DIR/scripts/generate_client.uc"
-	fi
-	if [ ! -s "$next/core.json" ]; then
-		rm -rf "$next"
-		return 1
-	fi
-
-	if ! LIMCORE_FW_DIR="$next" ucode "$LC_DIR/scripts/firewall.uc"; then
-		rm -rf "$next"
-		return 1
-	fi
-	local f
-	for f in fw4_forward.nft fw4_input.nft fw4_post.nft; do
-		if ! same_file "$next/$f" "$RUN_DIR/$f"; then
-			log "Firewall rules changed, restarting the service."
-			rm -rf "$next"
-			return 1
-		fi
-	done
-
-	config_get dns_port "infra" "dns_port" "5333"
-	if ! grep -qx "server=127.0.0.1#$dns_port" "$DNSMASQ_DIR/redirect-dns.conf" 2>/dev/null; then
-		rm -rf "$next"
-		return 1
-	fi
-
-	if cmp -s "$next/core.json" "$RUN_DIR/core.json"; then
-		rm -rf "$next"
-		if [ -n "$LIMCORE_WAN_UP" ]; then
-			procd_send_signal "$CONF" "limcore" HUP
-			log "Config unchanged, the core restarted in place."
-		else
-			log "Nothing changed, the core keeps running."
-		fi
-		return 0
-	fi
-
-	local check_out
-	check_out="$(GOMEMLIMIT="$(core_memlimit)" "$(core_prog)" check -c "$next/core.json" 2>&1)"
-	if [ -n "$check_out" ]; then
-		log "New config rejected by the core, keeping the running one:"
-		log "$check_out"
-		rm -rf "$next"
-		[ -n "$LIMCORE_WAN_UP" ] && procd_send_signal "$CONF" "limcore" HUP
-		return 0
-	fi
-
-	mv -f "$next/core.json" "$RUN_DIR/core.json"
-	rm -rf "$next"
-	procd_send_signal "$CONF" "limcore" HUP
-	log "Core config reloaded in place."
-	return 0
+core_instance() { # <field>
+	ubus call service list '{"name":"limcore"}' 2>/dev/null |
+		jsonfilter -e "@.limcore.instances.limcore.$1" 2>/dev/null
 }
 
 core_running() {
-	ubus call service list "{\"name\":\"$CONF\"}" 2>/dev/null |
-		jsonfilter -q -e "@['$CONF'].instances.limcore.running" | grep -q true
+	[ "$(core_instance running)" = true ]
 }
 
-# Soft memory limit for the Go runtime of the core: 2/5 of the router's RAM, at least 64 MiB.
-# Without it Go lets the heap grow to twice the live data (GOGC=100) and hands freed memory
-# back to the system lazily; on a 256 MB router (Xiaomi AX3000T) the core with Re-filter
-# reached 118 MB after a few reloads and the kernel OOM-killed it. Near the limit the
-# collector runs more often and returns memory instead; it is soft, nothing fails at it.
-# uci limcore.infra.core_memlimit (MiB) overrides it, 0 turns it off.
-core_memlimit() {
-	local mem_kb limit
-	limit="$(uci -q get "$CONF.infra.core_memlimit")"
-	case "$limit" in
-		0) echo off; return ;;
-		*[!0-9]*|"") ;;
-		*) echo "${limit}MiB"; return ;;
+# --- Core config -------------------------------------------------------------
+
+make_config() { # <file>
+	rm -f "$1"
+	if [ "$(cfg config routing_mode)" = custom_json ]; then
+		cp /etc/limcore/core.json "$1" 2>/dev/null && ucode "$SCRIPTS/protect_dns.uc" "$1" >/dev/null
+	else
+		LIMCORE_CORE_OUT="$1" ucode "$SCRIPTS/generate_client.uc" >/dev/null
+	fi
+	[ -s "$1" ]
+}
+
+mem_limit() {
+	local mib
+	mib="$(cfg infra core_memlimit)"
+	case "$mib" in
+	''|*[!0-9]*) mib="$(awk '/^MemTotal:/ { m = int($2 * 2 / 5 / 1024); print m < 64 ? 64 : m }' /proc/meminfo)" ;;
 	esac
-	mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-	limit=$(( ${mem_kb:-0} * 2 / 5 / 1024 ))
-	[ "$limit" -lt 64 ] && limit=64
-	echo "${limit}MiB"
+	[ "$mib" -eq 0 ] || echo "GOMEMLIMIT=${mib}MiB"
 }
 
-# The binary start_service runs (same precedence).
-core_prog() {
-	local custom_core_path
-	config_get custom_core_path "config" "custom_core_path" ""
-	if [ -x "$PROG_SINGBOX" ]; then echo "$PROG_SINGBOX"; else echo "$custom_core_path"; fi
+check_config() { # <file>: prints why the core rejects it
+	local out
+	# shellcheck disable=SC2046
+	out="$(env $(mem_limit) "$CORE" check -c "$1" 2>&1)" || out="${out:-the core ended with code $?}"
+	[ -n "$out" ] || return 0
+	echo "$out" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tr '\n' ' '
+	return 1
+}
+
+# --- Cron --------------------------------------------------------------------
+
+cron_replace() { # <tag|tag...>: the lines with these tags give way to the ones on stdin
+	local lines
+	lines="$(grep -Ev "#limcore_($1)\$" "$CRONTAB" 2>/dev/null; cat)"
+	[ "$lines" != "$(cat "$CRONTAB" 2>/dev/null)" ] || return 0
+	mkdir -p "${CRONTAB%/*}"
+	# crond skips names with a dot; the copy keeps the file's mode
+	cp -p "$CRONTAB" "$CRONTAB.new" 2>/dev/null
+	printf '%s' "${lines:+$lines
+}" > "$CRONTAB.new" && mv -f "$CRONTAB.new" "$CRONTAB"
+	/etc/init.d/cron restart >/dev/null 2>&1
+}
+
+own_minute() { # the same after every restart
+	local hash
+	hash="$(cat /sys/class/net/eth0/address /sys/class/net/br-lan/address /proc/sys/kernel/hostname 2>/dev/null |
+		md5sum | cut -c1-6)"
+	echo $((0x$hash % 60))
+}
+
+cron_appupdate() {
+	echo "$(own_minute) * * * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #limcore_appupdate"
+}
+
+cron_service() {
+	local interval when
+	if cfg_on subscription auto_update; then
+		interval="$(cfg subscription auto_update_interval)"
+		case "$interval" in
+		1) when="0 *" ;;
+		2|3|4|6|12) when="0 */$interval" ;;
+		*) when="0 $(cfg subscription auto_update_time 2)" ;;
+		esac
+		echo "$when * * * $SCRIPTS/update_crond.sh #limcore_autosetup"
+	fi
+	[ ! -x /usr/bin/limcore-telemetry ] ||
+		echo "$(own_minute) * * * * /usr/bin/limcore-telemetry #limcore_telemetry"
+}
+
+# --- Network: dnsmasq, policy routing, firewall ------------------------------
+
+dnsmasq_dir() {
+	local section dir
+	section="$(uci -q -X show 'dhcp.@dnsmasq[0]' | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p')"
+	dir="$(sed -n 's/^conf-dir=\([^,]*\).*/\1/p' "/tmp/etc/dnsmasq.conf.$section" 2>/dev/null | head -n 1)"
+	echo "${dir:-/tmp/dnsmasq.d}"
+}
+
+dnsmasq_redirected() {
+	local dir
+	dir="$(dnsmasq_dir)"
+	[ -s "$dir/dnsmasq-limcore.conf" ] && [ -s "$dir/dnsmasq-limcore.d/redirect-dns.conf" ]
+}
+
+dnsmasq_up() {
+	local dir
+	dir="$(dnsmasq_dir)"
+	mkdir -p "$dir/dnsmasq-limcore.d"
+	printf 'no-poll\nno-resolv\nserver=127.0.0.1#%s\n' "$(cfg infra dns_port 5333)" > "$dir/dnsmasq-limcore.d/redirect-dns.conf"
+	echo "conf-dir=$dir/dnsmasq-limcore.d" > "$dir/dnsmasq-limcore.conf"
+	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+}
+
+dnsmasq_down() {
+	local dir
+	# The folder may be another one than at the start
+	for dir in "$(dnsmasq_dir)" /tmp/dnsmasq*.d; do
+		rm -rf "$dir/dnsmasq-limcore.conf" "$dir/dnsmasq-limcore.d"
+	done
+	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+}
+
+in_force() { # <infra option> [default]: what start used; uci may hold a newer value by now
+	local value
+	value="$(sed -n "s/^infra\.$1=//p" "$STATE" 2>/dev/null)"
+	[ -n "$value" ] || value="$(cfg infra "$1" "$2")"
+	echo "$value"
+}
+
+routes_down() {
+	local mark table family tries
+	mark="$(in_force tproxy_mark 101)"
+	table="$(in_force table_mark 100)"
+	for family in -4 -6; do
+		tries=0
+		while [ $tries -lt 32 ] && ip $family rule del fwmark "$mark" table "$table" 2>/dev/null; do
+			tries=$((tries + 1))
+		done
+		ip $family route del local default dev lo table "$table" 2>/dev/null
+	done
+}
+
+routes_up() {
+	local mark table family families=-4
+	routes_down
+	mark="$(cfg infra tproxy_mark 101)"
+	table="$(cfg infra table_mark 100)"
+	! cfg_on config ipv6_support || families="-4 -6"
+	for family in $families; do
+		ip $family rule add fwmark "$mark" table "$table"
+		ip $family route replace local default dev lo table "$table"
+	done
+}
+
+# Commands that remove our chains and sets, an older release's included. Chains jump to each other, so all
+# are emptied first.
+nft_removal() {
+	nft -t list table inet fw4 2>/dev/null | awk '
+		$2 !~ /^limcore_/ { next }
+		$1 == "chain" { flush = flush "flush chain inet fw4 " $2 "\n"; chains = chains "delete chain inet fw4 " $2 "\n" }
+		$1 == "set" { sets = sets "delete set inet fw4 " $2 "\n" }
+		END { printf "%s%s%s", flush, chains, sets }'
+}
+
+firewall_down() {
+	local file commands line
+	mkdir -p "$RUN"
+	for file in $FW_FILES; do
+		: > "$RUN/$file"
+	done
+	# The reload comes first: until then fw4's own chains refer to ours
+	fw4 reload >/dev/null 2>&1
+	commands="$(nft_removal)"
+	[ -n "$commands" ] || return 0
+	# shellcheck disable=SC2086
+	echo "$commands" | nft -f - 2>/dev/null ||
+		echo "$commands" | while read -r line; do nft $line 2>/dev/null; done
+}
+
+firewall_up() {
+	# fw4 keeps what an unclean stop or an older release left, and the new rules may declare it differently
+	[ -z "$(nft_removal)" ] || firewall_down
+	LIMCORE_FW_DIR="$RUN" ucode "$SCRIPTS/firewall.uc" >/dev/null || log "Failed to generate the firewall rules."
+	fw4 reload >/dev/null 2>&1 || log "fw4 reload failed."
+}
+
+network_touched() {
+	local file
+	for file in $FW_FILES; do
+		[ ! -s "$RUN/$file" ] || return 0
+	done
+	dnsmasq_redirected || [ -n "$(nft_removal)" ]
+}
+
+network_down() {
+	routes_down
+	firewall_down
+	dnsmasq_down
+}
+
+# --- Service -----------------------------------------------------------------
+
+# Everything start sets up besides the core config and the firewall files
+infra_state() {
+	local option urltest=0
+	for option in routing_mode proxy_mode ipv6_support custom_core_path health_log health_log_interval \
+		pin_auto_return pin_auto_return_margin main_urltest_interval telemetry; do
+		echo "config.$option=$(cfg config "$option")"
+	done
+	for option in table_mark tproxy_mark tun_name dns_port; do
+		echo "infra.$option=$(cfg infra "$option")"
+	done
+	for option in auto_update auto_update_time auto_update_interval; do
+		echo "subscription.$option=$(cfg subscription "$option")"
+	done
+	[ "$(cfg config main_node)" != urltest ] || urltest=1
+	echo "urltest=$urltest"
+	find_core
+	echo "core=$CORE"
+}
+
+app_updates() {
+	local pid run
+	cron_appupdate | cron_replace appupdate
+	pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
+	[ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null || return 0
+	# The installer restarts this service: a session of its own, and not holding the service's lock (1000)
+	run='exec /usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 1000>&-'
+	# The empty pidfile keeps start-stop-daemon from mistaking any other sh for a running copy
+	start-stop-daemon -S -b -p /dev/null -x /bin/sh -- -c "$run" >/dev/null 2>&1 && return
+	if command -v setsid >/dev/null; then
+		setsid /bin/sh -c "$run" &
+	else
+		/bin/sh -c "$run" &
+	fi
+}
+
+start_failed() {
+	log "$*"
+	if network_touched; then
+		network_down
+	else
+		routes_down
+	fi
+	rm -f "$STATE"
+	# A scheduled subscription update may repair the config; without a core there is nothing to repair
+	if [ -n "$CORE" ]; then cron_service; fi | cron_replace 'autosetup|telemetry'
+	return 1
+}
+
+open_instance() { # <name> <command...>
+	procd_open_instance "$1"
+	shift
+	procd_set_param command "$@"
+	procd_set_param stderr 1
+	procd_set_param respawn
+}
+
+start_service() {
+	local env reason node
+
+	[ "$PKG_UPGRADE" != 1 ] || enabled || return 0
+
+	app_updates
+
+	mkdir -p "$RUN"
+	[ -s "$RUN/cache.db" ] || cp "$KEPT_CACHE" "$RUN/cache.db" 2>/dev/null
+
+	if ! grep -Eqs "^[[:space:]]*config[[:space:]]+['\"]?limcore['\"]?([[:space:]]|\$)" /etc/config/limcore; then
+		if cp /usr/share/limcore/limcore.default /etc/config/limcore; then
+			log "/etc/config/limcore was broken: the default one is back."
+		else
+			log "/etc/config/limcore is broken, and there is no default one to restore."
+		fi
+	fi
+	config_load limcore
+	node="$(cfg config main_node)"
+
+	find_core || { start_failed "sing-box is not installed."; return 1; }
+	printf '{ "core_type": "singbox", "version": "%s" }\n' \
+		"$("$CORE" version 2>/dev/null | sed -n 's/^sing-box version \([^ "]*\).*/\1/p')" > "$RUN/core.info"
+
+	if ! make_config "$RUN/core.json"; then
+		if [ "$(cfg config routing_mode)" = custom_json ]; then
+			reason="/etc/limcore/core.json is missing."
+		elif [ "${node:-nil}" = nil ]; then
+			reason="No node configured yet — add one under Node Settings, then start LimCore."
+		else
+			reason="failed to generate client config"
+		fi
+		start_failed "$reason"
+		return 1
+	fi
+	reason="$(check_config "$RUN/core.json")" ||
+		{ start_failed "The core rejects the config: $reason"; return 1; }
+
+	dnsmasq_up
+	routes_up
+
+	open_instance limcore "$CORE" run --config "$RUN/core.json"
+	env="$(mem_limit)"
+	case "$(uname -r)" in
+	6.6|6.6.*) env="$env QUIC_GO_DISABLE_GSO=true" ;;
+	esac
+	# shellcheck disable=SC2086
+	[ -z "$env" ] || procd_set_param env $env
+	procd_set_param limits core=unlimited nofile="1000000 1000000"
+	# For a start on top of a running core: procd restarts it if the config is another one
+	procd_set_param file "$RUN/core.json"
+	procd_close_instance
+
+	if cfg_on config health_log; then
+		open_instance health-probe /bin/sh "$SCRIPTS/health_probe.sh" "$(cfg config health_log_interval 60)"
+		procd_close_instance
+	fi
+	if cfg_on config pin_auto_return && [ "$node" = urltest ]; then
+		open_instance pin-watch /bin/sh "$SCRIPTS/pin_watch.sh" \
+			"$(cfg config main_urltest_interval 180)" "$(cfg config pin_auto_return_margin 150)"
+		procd_close_instance
+	fi
+	open_instance log-cleaner /bin/sh "$SCRIPTS/clean_log.sh"
+	procd_close_instance
+
+	# Copied and emptied, not moved: a core that keeps running writes on into the same file
+	[ ! -s "$CORE_LOG" ] || cp "$CORE_LOG" "$CORE_LOG.1"
+	: > "$CORE_LOG"
+
+	firewall_up
+	cron_service | cron_replace 'autosetup|telemetry'
+
+	infra_state > "$STATE"
+	log "sing-box started."
+}
+
+stop_service() {
+	config_load limcore
+	# For service_stopped, when the core has exited
+	CORE_PID="$(core_instance pid)"
+	TUN="$(in_force tun_name singtun0)"
+
+	cron_replace 'autosetup|telemetry' </dev/null
+	routes_down
+	rm -f "$STATE"
+	firewall_down
+	dnsmasq_down
+	# Moved: the core's last lines land there too, and the next start finds nothing to overwrite it with
+	[ ! -s "$CORE_LOG" ] || mv -f "$CORE_LOG" "$CORE_LOG.1"
+}
+
+service_stopped() {
+	local tries=0
+	while [ -n "$CORE_PID" ] && kill -0 "$CORE_PID" 2>/dev/null; do
+		[ $tries -lt 10 ] || { log "sing-box does not exit."; return 0; }
+		sleep 1
+		tries=$((tries + 1))
+	done
+	if [ -s "$RUN/cache.db" ] && ! cmp -s "$RUN/cache.db" "$KEPT_CACHE"; then
+		if cp "$RUN/cache.db" "$KEPT_CACHE.new"; then
+			mv -f "$KEPT_CACHE.new" "$KEPT_CACHE"
+		else
+			rm -f "$KEPT_CACHE.new"
+		fi
+	fi
+	[ -z "$TUN" ] || ip link del "$TUN" 2>/dev/null
+	return 0
+}
+
+full_restart() { # <why>
+	log "Full restart: $1."
+	rm -rf "$NEW"
+	restart
+}
+
+hup_core() {
+	procd_send_signal limcore limcore HUP
 }
 
 reload_service() {
-	log "Reloading service..."
-	soft_reload && return 0
-	stop
-	start
+	local file reason
+
+	config_load limcore
+	core_running || { full_restart "the core is not running"; return; }
+	[ -s "$STATE" ] || { full_restart "no record of the running setup"; return; }
+	dnsmasq_redirected || { full_restart "dnsmasq's redirect is missing"; return; }
+
+	rm -rf "$NEW"
+	mkdir -p "$NEW"
+	infra_state > "$NEW/infra.state"
+	cmp -s "$NEW/infra.state" "$STATE" || { full_restart "the service's settings changed"; return; }
+	LIMCORE_FW_DIR="$NEW" ucode "$SCRIPTS/firewall.uc" >/dev/null
+	for file in $FW_FILES; do
+		same "$NEW/$file" "$RUN/$file" || { full_restart "the firewall rules changed"; return; }
+	done
+	make_config "$NEW/core.json" || { full_restart "no core config was generated"; return; }
+
+	if cmp -s "$NEW/core.json" "$RUN/core.json"; then
+		log "Nothing changed, the core keeps running."
+		[ -z "$WAN_UP" ] || hup_core
+	elif reason="$(check_config "$NEW/core.json")"; then
+		mv -f "$NEW/core.json" "$RUN/core.json"
+		hup_core
+		log "Core config reloaded in place."
+	else
+		log "The core rejects the new config, the running one stays: $reason"
+		[ -z "$WAN_UP" ] || hup_core
+	fi
+	rm -rf "$NEW"
 }
 
-# The WAN came up: sockets of the core bound to the old link are dead, and the config may be
-# stale too: it carries the resolver the ISP handed out (default-dns; 8.8.8.8 when the core
-# started before the WAN, as on every boot), which a PPPoE reconnect can change. So the config
-# is rebuilt like a reload; the core restarts in place even when it came out the same, and only
-# a changed firewall/DNS setup means a full restart.
 wan_up() {
-	if ! core_running; then
-		start
-		return
-	fi
-	log "WAN up, rebuilding the core config."
-	LIMCORE_WAN_UP=1 soft_reload && return 0
-	stop
-	start
+	core_running || { start; return; }
+	# The sockets of the old link are dead: the core gets its signal in any case
+	WAN_UP=1
+	reload
 }
 
 service_triggers() {
-	procd_add_reload_trigger "$CONF"
-	procd_add_interface_trigger "interface.*.up" wan /etc/init.d/$CONF wan_up
+	procd_add_reload_trigger limcore
+	procd_add_interface_trigger "interface.*.up" wan /etc/init.d/limcore wan_up
 }
