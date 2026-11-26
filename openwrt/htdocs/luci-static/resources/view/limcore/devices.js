@@ -299,7 +299,7 @@ return view.extend({
 					'.lc-dev-mode .d{font-size:.9em;opacity:.8;margin-top:.15em}' +
 					'.lc-dev-list{max-height:16em;overflow-y:auto;margin-top:.4em;border:1px solid rgba(128,128,128,.25);border-radius:6px}' +
 					'.lc-dev-group{font-weight:600;font-size:.85em;opacity:.75;padding:.45em .7em .2em}' +
-					'.lc-dev-node{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:.4em .9em;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+					'.lc-dev-node{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:.4em .9em;height:auto;min-height:0;line-height:1.4;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
 					'.lc-dev-node:hover{background:rgba(128,128,128,.15)}' +
 					'.lc-dev-node.on{background:rgba(46,158,91,.18);font-weight:600}'),
 				E('p', {}, [ E('strong', {}, dev.display), ' · ', E('code', {}, dev.mac) ]),

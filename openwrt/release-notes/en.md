@@ -1,3 +1,1 @@
-- The node lists in Routing (main UDP node, a rule's node, routing nodes) and in Devices → VPN are now split by subscription and folder, in the order of the Overview's tabs. In the multi-choice "URLTest nodes" lists each name starts with its subscription or folder.
-- These lists show each node's last measured delay ("85 ms" or "no answer"), taken with "Check delay" on the Overview.
-- Fixed: the results of "Check delay" on the Overview were lost once a node was chosen or the page was reloaded, and checking another tab wiped the previous one's. Each node's last delay now stays until the router restarts or the node is checked again.
+Fixed: in Devices → VPN the highlight of the chosen node in the list could sit above its text (with a larger font or page zoom).
