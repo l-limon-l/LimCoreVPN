@@ -201,11 +201,18 @@ if [ "$PM" = apk ]; then
 			sed -i "/^$lc_alias\([<>=~@].*\)*$/d" /etc/apk/world
 		done
 	done
+	# Китайский и персидский переводы убраны после 2.4.10: старые пакеты снимаем, чтобы не висели.
+	for lc_pkg in luci-i18n-limcore-zh-cn luci-i18n-limcore-fa; do
+		apk info -e "$lc_pkg" >/dev/null 2>&1 && apk del "$lc_pkg" >/dev/null 2>&1
+	done
 	spin "устанавливаю пакет" apk add --allow-untrusted /tmp/app.$EXT ||
 		{ show_tail "$SPIN_OUT"; die "apk add завершился ошибкой."; }
 else
 	# --force-downgrade: v2 нумеруется 2.0, 2.0.1, 2.1…, а старые сборки — датой (2026.09.26-r127),
 	# и без флага opkg счёл бы переход на v2 откатом и молча отказался ставить.
+	for lc_pkg in luci-i18n-limcore-zh-cn luci-i18n-limcore-fa; do
+		opkg status "$lc_pkg" 2>/dev/null | grep -q '^Status:.* installed' && opkg remove "$lc_pkg" >/dev/null 2>&1
+	done
 	spin "обновляю список пакетов" opkg update
 	spin "устанавливаю пакет" opkg install --force-downgrade /tmp/app.$EXT ||
 		{ show_tail "$SPIN_OUT"; die "opkg install завершился ошибкой."; }

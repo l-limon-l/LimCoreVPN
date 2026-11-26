@@ -31,7 +31,6 @@ PKG_VERSION="$(get_mk_value "PKG_VERSION")"
 TEMP_DIR="$(mktemp -d -p $BASE_DIR)"
 TEMP_PKG_DIR="$TEMP_DIR/$PKG_NAME"
 mkdir -p "$TEMP_PKG_DIR/lib/upgrade/keep.d/"
-mkdir -p "$TEMP_PKG_DIR/usr/lib/lua/luci/i18n/"
 mkdir -p "$TEMP_PKG_DIR/www/"
 if [ "$PKG_MGR" == "apk" ]; then
 	mkdir -p "$TEMP_PKG_DIR/lib/apk/packages/"
@@ -49,7 +48,6 @@ cat > "$TEMP_PKG_DIR/lib/upgrade/keep.d/$PKG_NAME" <<-EOF
 /etc/limcore/resources/proxy_list.txt
 EOF
 
-po2lmo "$PKG_DIR/po/zh_Hans/limcore.po" "$TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.zh-cn.lmo"
 bash "$BASE_DIR/normalize-package-modes.sh" "$TEMP_PKG_DIR"
 
 if [ "$PKG_MGR" == "apk" ]; then
@@ -263,119 +261,3 @@ else
 fi
 
 rm -rf "$I18N_TEMP_DIR"
-
-# Build i18n package for Chinese Simplified
-I18N_ZH_PKG_NAME="luci-i18n-limcore-zh-cn"
-I18N_ZH_TEMP_DIR="$(mktemp -d -p $BASE_DIR)"
-I18N_ZH_TEMP_PKG_DIR="$I18N_ZH_TEMP_DIR/$I18N_ZH_PKG_NAME"
-mkdir -p "$I18N_ZH_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/"
-if [ "$PKG_MGR" == "apk" ]; then
-	mkdir -p "$I18N_ZH_TEMP_PKG_DIR/lib/apk/packages/"
-else
-	mkdir -p "$I18N_ZH_TEMP_PKG_DIR/CONTROL/"
-fi
-
-po2lmo "$PKG_DIR/po/zh_Hans/limcore.po" "$I18N_ZH_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.zh-cn.lmo"
-bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_ZH_TEMP_PKG_DIR"
-
-if [ "$PKG_MGR" == "apk" ]; then
-	find "$I18N_ZH_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_ZH_TEMP_PKG_DIR/lib/apk/packages/$I18N_ZH_PKG_NAME.list"
-
-	apk mkpkg \
-		--info "name:$I18N_ZH_PKG_NAME" \
-		--info "version:$PKG_VERSION" \
-		--info "description:Chinese Simplified translation for luci-app-limcore" \
-		--info "arch:noarch" \
-		--info "origin:$I18N_ZH_PKG_NAME" \
-		--info "url:https://limcore.org" \
-		--info "maintainer:l_limon_l" \
-		--info "depends:$PKG_NAME" \
-		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
-		--files "$I18N_ZH_TEMP_PKG_DIR" \
-		--output "$I18N_ZH_TEMP_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}.apk"
-
-	mv "$I18N_ZH_TEMP_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}.apk" "$BASE_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}_all.apk"
-else
-	cat > "$I18N_ZH_TEMP_PKG_DIR/CONTROL/control" <<-EOF
-		Package: $I18N_ZH_PKG_NAME
-		Version: $PKG_VERSION
-		Depends: $PKG_NAME
-		Source: https://limcore.org
-		SourceName: $I18N_ZH_PKG_NAME
-		Section: luci
-		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
-		Maintainer: l_limon_l
-		Architecture: all
-		Installed-Size: TO-BE-FILLED-BY-IPKG-BUILD
-		Description:  Chinese Simplified translation for luci-app-limcore
-	EOF
-	chmod 0644 "$I18N_ZH_TEMP_PKG_DIR/CONTROL/control"
-
-	ipkg-build -m "" "$I18N_ZH_TEMP_PKG_DIR" "$I18N_ZH_TEMP_DIR"
-
-	if [ "$LEGACY" == "legacy" ]; then
-		mv "$I18N_ZH_TEMP_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}_all-legacy.ipk"
-	else
-		mv "$I18N_ZH_TEMP_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_ZH_PKG_NAME}_${PKG_VERSION}_all.ipk"
-	fi
-fi
-
-rm -rf "$I18N_ZH_TEMP_DIR"
-
-# Build i18n package for Farsi (Persian)
-I18N_FA_PKG_NAME="luci-i18n-limcore-fa"
-I18N_FA_TEMP_DIR="$(mktemp -d -p $BASE_DIR)"
-I18N_FA_TEMP_PKG_DIR="$I18N_FA_TEMP_DIR/$I18N_FA_PKG_NAME"
-mkdir -p "$I18N_FA_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/"
-if [ "$PKG_MGR" == "apk" ]; then
-	mkdir -p "$I18N_FA_TEMP_PKG_DIR/lib/apk/packages/"
-else
-	mkdir -p "$I18N_FA_TEMP_PKG_DIR/CONTROL/"
-fi
-
-po2lmo "$PKG_DIR/po/fa_IR/limcore.po" "$I18N_FA_TEMP_PKG_DIR/usr/lib/lua/luci/i18n/limcore.fa.lmo"
-bash "$BASE_DIR/normalize-package-modes.sh" "$I18N_FA_TEMP_PKG_DIR"
-
-if [ "$PKG_MGR" == "apk" ]; then
-	find "$I18N_FA_TEMP_PKG_DIR" -type f,l -printf '/%P\n' | sort > "$I18N_FA_TEMP_PKG_DIR/lib/apk/packages/$I18N_FA_PKG_NAME.list"
-
-	apk mkpkg \
-		--info "name:$I18N_FA_PKG_NAME" \
-		--info "version:$PKG_VERSION" \
-		--info "description:Farsi (Persian) translation for luci-app-limcore" \
-		--info "arch:noarch" \
-		--info "origin:$I18N_FA_PKG_NAME" \
-		--info "url:https://limcore.org" \
-		--info "maintainer:l_limon_l" \
-		--info "depends:$PKG_NAME" \
-		${APK_SIGN_KEY:+--sign-key "$APK_SIGN_KEY"} \
-		--files "$I18N_FA_TEMP_PKG_DIR" \
-		--output "$I18N_FA_TEMP_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}.apk"
-
-	mv "$I18N_FA_TEMP_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}.apk" "$BASE_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}_all.apk"
-else
-	cat > "$I18N_FA_TEMP_PKG_DIR/CONTROL/control" <<-EOF
-		Package: $I18N_FA_PKG_NAME
-		Version: $PKG_VERSION
-		Depends: $PKG_NAME
-		Source: https://limcore.org
-		SourceName: $I18N_FA_PKG_NAME
-		Section: luci
-		SourceDateEpoch: $PKG_SOURCE_DATE_EPOCH
-		Maintainer: l_limon_l
-		Architecture: all
-		Installed-Size: TO-BE-FILLED-BY-IPKG-BUILD
-		Description:  Farsi (Persian) translation for luci-app-limcore
-	EOF
-	chmod 0644 "$I18N_FA_TEMP_PKG_DIR/CONTROL/control"
-
-	ipkg-build -m "" "$I18N_FA_TEMP_PKG_DIR" "$I18N_FA_TEMP_DIR"
-
-	if [ "$LEGACY" == "legacy" ]; then
-		mv "$I18N_FA_TEMP_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}_all-legacy.ipk"
-	else
-		mv "$I18N_FA_TEMP_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}_all.ipk" "$BASE_DIR/${I18N_FA_PKG_NAME}_${PKG_VERSION}_all.ipk"
-	fi
-fi
-
-rm -rf "$I18N_FA_TEMP_DIR"
