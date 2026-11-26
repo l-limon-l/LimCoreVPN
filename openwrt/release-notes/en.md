@@ -1,1 +1,1 @@
-Fixed: LimCore's pages could fail to load with "XHR request timed out" while the active node answered slowly or not at all: the active node's delay is now measured in the background and holds up no other request.
+Fixed: in "VPN for device" (Devices → VPN) the "Selected node" mode always said "Missing node (traffic blocked)" and Save stayed disabled whatever node was picked. The node can now be chosen and saved, and the device table shows its name.

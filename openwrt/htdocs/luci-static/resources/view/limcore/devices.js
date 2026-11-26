@@ -58,6 +58,12 @@ function modeInfo(id) {
 	return VPN_MODES.filter(function(m) { return m.id === (id || ''); })[0] || VPN_MODES[0];
 }
 
+/* LuCI's uci.get(conf, sid) without an option returns the section object, not its type. */
+function isNode(sid) {
+	var s = sid ? uci.get('limcore', sid) : null;
+	return !!(s && s['.type'] === 'node');
+}
+
 function nodeName(sid) {
 	return uci.get('limcore', sid, 'label') || uci.get('limcore', sid, 'address') || sid;
 }
@@ -207,7 +213,7 @@ return view.extend({
 	renderMode: function(dev) {
 		var mode = dev.vpn_mode || '', text;
 		if (mode === 'node')
-			text = (dev.vpn_node && uci.get('limcore', dev.vpn_node) === 'node')
+			text = isNode(dev.vpn_node)
 				? limcore.renderNodeLabel(nodeName(dev.vpn_node))
 				: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)'));
 		else
@@ -247,11 +253,11 @@ return view.extend({
 
 			var refreshChosen = function() {
 				dom.content(chosen, node
-					? [ _('Node:') + ' ', (uci.get('limcore', node) === 'node')
+					? [ _('Node:') + ' ', isNode(node)
 						? limcore.renderNodeLabel(nodeName(node))
 						: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)')) ]
 					: E('em', {}, _('Pick a node in the list.')));
-				save.disabled = (mode === 'node' && (!node || uci.get('limcore', node) !== 'node'));
+				save.disabled = (mode === 'node' && !isNode(node));
 			};
 			var drawList = function() {
 				var q = search.value.trim().toLowerCase(), items = [];
