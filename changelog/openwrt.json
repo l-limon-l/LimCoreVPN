@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.3",
+    "date": "2026-11-27",
+    "ru": "- Убраны режимы маршрутизации «Китай» и «Иран» вместе с их настройками DNS. Из страновых режимов остался «Россия»; «Глобальный», «Свои правила» и «Свой JSON» на месте. Роутеры, где был выбран «Китай» или «Иран», после обновления переходят на «Глобальный» (всё через VPN); сменить режим: «VPN → LimCore → Маршрутизация → Настройки маршрутизации → Режим маршрутизации».\n- Из списка DNS-серверов режима «Глобальный» убраны китайские (Aliyun, Tencent, ThreatBook), добавлен Яндекс DNS. «Диагностика» больше не проверяет доступ к Baidu.",
+    "en": "- The China and Iran routing modes are gone, along with their DNS settings. Russia is the only country mode left; Global, Custom routing and Custom JSON stay. Routers that had China or Iran selected switch to Global (everything through the VPN) on update; to change the mode: \"VPN → LimCore → Routing → Routing settings → Routing mode\".\n- The Chinese servers (Aliyun, Tencent, ThreatBook) are gone from the Global mode's DNS list, Yandex DNS is added. Diagnostics no longer checks Baidu."
+  },
+  {
     "version": "2.5.2",
     "date": "2026-11-27",
     "ru": "- LimCore переехал в меню веб-интерфейса роутера: теперь он в разделе «VPN → LimCore», а не в «Службах». Старые ссылки и закладки на «Службы → LimCore» по-прежнему открывают LimCore.",
