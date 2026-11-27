@@ -1,4 +1,1 @@
-- Fixed: on a phone the Overview's server tiles had no room for the names and the delay stuck out past the edge. The name now takes the whole line and wraps, the protocol and delay sit under it, and "Export", "Check delay" and "Check speed" open from the "⋯" button in the tile's corner.
-- Fixed: on a phone the "Save & Apply" button was split in two, and the new node's name field and the "Add" and "Import links" buttons were out of line.
-- Fixed: on a narrow screen the chosen LimCore tab (for example System) could sit past the edge of the tab bar; the bar now scrolls to it.
-- Fixed: the "DNS servers" tab in DNS was spelled with a Latin letter in Russian.
+- LimCore has moved in the router's web interface menu: it is now under "VPN → LimCore" instead of Services. Old links and bookmarks to "Services → LimCore" still open LimCore.

@@ -88,7 +88,7 @@ query() { # <file> <ucode expression over j>
 }
 
 menu=$root/usr/share/luci/menu.d/luci-app-limcore.json
-check 'menu' "$(query "$menu" 'for (let k, v in j) print(join(" | ", [ replace(k, "admin/services/limcore", "…"), v.title, k == "admin/services/limcore" ? "" : v.order, v.action.path ?? v.action.type ]), "\n");')" '… | LimCore |  | firstchild
+check 'menu' "$(query "$menu" 'for (let k, v in j) if (v.action.type != "alias") print(join(" | ", [ replace(k, "admin/vpn/limcore", "…"), v.title, k == "admin/vpn/limcore" ? "" : v.order, v.action.path ?? v.action.type ]), "\n");')" '… | LimCore |  | firstchild
 …/overview | Overview | 10 | limcore/overview
 …/node | Nodes | 20 | limcore/node
 …/routing | Routing | 30 | limcore/routing
@@ -101,7 +101,9 @@ check 'menu' "$(query "$menu" 'for (let k, v in j) print(join(" | ", [ replace(k
 …/system/server | Server Settings | 20 | limcore/server
 …/system/diagnostics | Diagnostics | 30 | limcore/diagnostics
 …/system/support | Support | 40 | limcore/support'
-check 'menu: depends' "$(query "$menu" 'printf("%J", j["admin/services/limcore"].depends);')" '{ "acl": [ "luci-app-limcore" ], "uci": { "limcore": true } }'
+check 'menu: depends' "$(query "$menu" 'printf("%J", j["admin/vpn/limcore"].depends);')" '{ "acl": [ "luci-app-limcore" ], "uci": { "limcore": true } }'
+# LimCore lived under Services until 2.5.2: old links and bookmarks land on the VPN pages
+check 'menu: old path' "$(query "$menu" 'let o = j["admin/services/limcore"]; printf("%s %s %s", o.title ?? "-", o.action.type, o.action.path);')" '- alias admin/vpn/limcore'
 
 # In the whole tree every view of the menu exists; here there may be no views at all
 views=$base/htdocs/luci-static/resources/view

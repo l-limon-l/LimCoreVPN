@@ -589,7 +589,7 @@ return view.extend({
 			if (sid) {
 				if (!liveHashes.includes(uci.get('limcore', sid, 'grouphash')))
 					tools.appendChild(mini('pencil', _('Edit node'), null,
-						L.url('admin/services/limcore/node') + '?edit=' + encodeURIComponent(sid)));
+						L.url('admin/vpn/limcore/node') + '?edit=' + encodeURIComponent(sid)));
 				tools.appendChild(mini('share', _('Export node'), () => nodeShare.show(sid)));
 				tools.appendChild(mini('timer', _('Check the delay of this node'), () => runDelay([ row ])));
 				tools.appendChild(mini('gauge', _('Check the speed of this node'), () => runSpeed([ row ])));
@@ -1069,7 +1069,7 @@ return view.extend({
 			E('div', { 'class': 'lc-ov-card' }, [
 				withTabs ? tabsEl : '',
 				subEl,
-				nodes.length ? gridEl : E('em', {}, [ _('No nodes configured.') + ' ', E('a', { 'href': L.url('admin/services/limcore/node'), 'style': 'text-decoration:underline' }, _('Add a subscription')) ]),
+				nodes.length ? gridEl : E('em', {}, [ _('No nodes configured.') + ' ', E('a', { 'href': L.url('admin/vpn/limcore/node'), 'style': 'text-decoration:underline' }, _('Add a subscription')) ]),
 				E('div', { 'class': 'lc-ov-hint' }, isPool
 					? _('Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool.')
 					: _('Click a node to make it the main node. LimCore restarts to apply it.'))
@@ -1077,7 +1077,7 @@ return view.extend({
 		]);
 
 		/* --- routing, devices --------------------------------------------------------------- */
-		const rowLink = (path, k, v, sub) => E('a', { 'class': 'lc-ov-row', 'href': L.url('admin/services/limcore/' + path) }, [
+		const rowLink = (path, k, v, sub) => E('a', { 'class': 'lc-ov-row', 'href': L.url('admin/vpn/limcore/' + path) }, [
 			E('span', { 'class': 'k' }, sub ? [ k, E('small', {}, sub) ] : k),
 			v,
 			E('span', { 'class': 'muted', 'style': 'display:inline-flex' }, svgIcon('chevron', 16))
@@ -1177,7 +1177,7 @@ return view.extend({
 		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
 				E('h2', { 'class': 'lc-ov-h' }, _('Updates')),
-				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/services/limcore/system/core') }, _('Core and logs'))
+				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/vpn/limcore/system/core') }, _('Core and logs'))
 			]),
 			updRows,
 			chanMsg

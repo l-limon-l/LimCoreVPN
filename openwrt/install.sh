@@ -505,7 +505,7 @@ fi
 LANIP=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
 [ -n "$LANIP" ] || LANIP=$(ip -4 addr show br-lan 2>/dev/null | sed -n 's#.*inet \([0-9.]*\).*#\1#p' | head -1)
 [ -n "$LANIP" ] || LANIP="192.168.1.1"
-URL="http://$LANIP/cgi-bin/luci/admin/services/limcore"
+URL="http://$LANIP/cgi-bin/luci/admin/vpn/limcore"
 
 printf "\n${C}%s${N}\n" "$RULE"
 if [ "$CORE_SKIPPED" = 1 ]; then
