@@ -72,15 +72,45 @@ step() { # step <номер> <название>: заголовок шага с 
 	done
 	printf "\n${B}${C}%s  %s/%s  %s${N}\n" "$bar" "$1" "$STEPS" "$2"
 }
-# Вопрос. Ответ — на своей строке: набранный после длинного цветного вопроса на кириллице,
-# он затирал конец вопроса в некоторых терминалах (в том числе в Windows).
+# Вопросы стираются, когда на них ответили: на их месте остаётся только итог («✓ русский язык
+# установлен»), и установка читается одним ходом, без «? …» и «› y» между шагами. qp печатает
+# строку вопроса и считает, сколько строк экрана она заняла (по ширине терминала, кириллица —
+# по символам, не по байтам); erase поднимается на столько строк и стирает их.
+ESC=$(printf '\033')
+QROWS=0
+COLS=$(stty size </dev/tty 2>/dev/null | cut -d' ' -f2)
+case "$COLS" in ''|*[!0-9]*|0) COLS=80 ;; esac
+rows() { # rows <текст>: строк экрана под текст (цвета и байты продолжения UTF-8 не в счёт)
+	printf '%s\n' "$1" | LC_ALL=C sed "s/$ESC\[[0-9;]*m//g" | LC_ALL=C tr -d '\200-\277' |
+		LC_ALL=C awk -v c="$COLS" '{ n += (length($0) ? int((length($0) + c - 1) / c) : 1) } END { print n + 0 }'
+}
+qp() { # qp <формат> <аргументы…>: строка вопроса, которую потом сотрёт erase
+	printf "$@"
+	QROWS=$((QROWS + $(rows "$(printf "$@")")))
+}
+erase() {
+	if [ "$TTY" = 1 ]; then
+		while [ "$QROWS" -gt 0 ]; do printf '\033[1A\033[2K'; QROWS=$((QROWS - 1)); done
+		printf '\r'
+	fi
+	QROWS=0
+}
+# prompt <приглашение>: строка ответа. Ответ набирается на своей строке: после длинного цветного
+# вопроса на кириллице он затирал конец вопроса в некоторых терминалах (в том числе в Windows).
+prompt() {
+	printf "  ${C}›${N} %s" "$1"
+	read -r REPLY </dev/tty 2>/dev/null || REPLY=""
+	QROWS=$((QROWS + $(rows "  › $1$REPLY")))
+	erase
+}
 ask() {
 	if [ "$AUTO" = 1 ]; then
 		REPLY=""
+		QROWS=0
 		return 0
 	fi
-	printf "${B}  ? %s${N}\n  ${C}›${N} " "$1"
-	read -r REPLY </dev/tty 2>/dev/null || REPLY=""
+	qp "${B}  ? %s${N}\n" "$1"
+	prompt ""
 }
 is_yes() { case "$1" in y|Y|yes|YES|да|Да|д|Д) return 0;; *) return 1;; esac; }
 is_no()  { case "$1" in n|N|no|NO|нет|Нет|н|Н) return 0;; *) return 1;; esac; }
@@ -95,13 +125,16 @@ spin() {
 	sp=$!
 	if [ "$TTY" = 1 ]; then
 		t0=$(date +%s); fi_=0
+		# Без переноса строк, пока крутится спиннер: строка шире терминала переносилась,
+		# \r возвращал только на её вторую половину, и каждый кадр оставлял лишнюю строку.
+		printf '\033[?7l'
 		while kill -0 "$sp" 2>/dev/null; do
 			fr=$(printf '%s' '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' | cut -b$((fi_ * 3 + 1))-$((fi_ * 3 + 3)))
 			printf "\r  ${C}%s${N} %s ${D}%sс${N}\033[K" "$fr" "$msg" "$(( $(date +%s) - t0 ))"
 			fi_=$(( (fi_ + 1) % 10 ))
 			sleep 1
 		done
-		printf '\r\033[K'
+		printf '\r\033[K\033[?7h'
 	else
 		printf '  · %s…\n' "$msg"
 	fi
@@ -278,6 +311,8 @@ if ! is_no "$REPLY"; then
 	LANG_N=$(printf '%s\n' "$SPIN_OUT" | sed -n 's/^pages=//p')
 	if [ -n "$LANG_N" ] && [ "$LANG_N" -gt 0 ]; then ok "русский язык установлен (страниц LuCI: $LANG_N)"
 	else ok "русский язык установлен"; fi
+else
+	info "язык интерфейса не меняю"
 fi
 
 # Тема LimCore для веб-интерфейса (openwrt/theme). Уже стоит — обновляем без вопроса; нет —
@@ -296,7 +331,7 @@ if [ -n "$(mf "@.theme.$KIND.file")" ]; then
 			if theme_installed; then THEME_WANT=1
 			elif [ "$AUTO" != 1 ]; then
 				ask "Поставить тему LimCore для веб-интерфейса роутера? [Д/н]"
-				is_no "$REPLY" || THEME_WANT=1
+				if is_no "$REPLY"; then info "оформление веб-интерфейса не меняю"; else THEME_WANT=1; fi
 			fi ;;
 	esac
 fi
@@ -388,21 +423,20 @@ else
 	[ "$ROOM" -lt "$LITE_NEED" ] && FIT_LITE=" ${R}— не помещается${N}"
 	REC_FULL=""; REC_LITE=""
 	if [ "$DEFAULT" = lite ]; then REC_LITE=" ${G}(рекомендуется)${N}"; else REC_FULL=" ${G}(рекомендуется)${N}"; fi
-	printf "${B}  ? Какое ядро поставить?${N}\n"
-	printf "    ${B}1${N}  Полное   ${D}все протоколы · ~%s МБ на флеше · с GitHub${N}%b%b\n" "$(mb "$FULL_NEED")" "$REC_FULL" "$FIT_FULL"
+	qp "${B}  ? Какое ядро поставить?${N}\n"
+	qp "    ${B}1${N}  Полное   ${D}все протоколы · ~%s МБ на флеше · с GitHub${N}%b%b\n" "$(mb "$FULL_NEED")" "$REC_FULL" "$FIT_FULL"
 	if [ -n "$LITE_ARCH" ]; then
-		printf "    ${B}2${N}  Лёгкое   ${D}без NaïveProxy и ACME · ~%s МБ · с limcore.org${N}%b%b\n" "$(mb "$LITE_NEED")" "$REC_LITE" "$FIT_LITE"
+		qp "    ${B}2${N}  Лёгкое   ${D}без NaïveProxy и ACME · ~%s МБ · с limcore.org${N}%b%b\n" "$(mb "$LITE_NEED")" "$REC_LITE" "$FIT_LITE"
 	else
-		printf "    ${D}2  Лёгкое   нет сборки для %s${N}\n" "$ARCH"
+		qp "    ${D}2  Лёгкое   нет сборки для %s${N}\n" "$ARCH"
 	fi
 	if [ "$CORE_PRESENT" = 1 ]; then
-		printf "    ${B}0${N}  Не трогать ядро\n"
+		qp "    ${B}0${N}  Не трогать ядро\n"
 	else
-		printf "    ${B}0${N}  Не ставить ${D}(без ядра LimCore не работает)${N}\n"
+		qp "    ${B}0${N}  Не ставить ${D}(без ядра LimCore не работает)${N}\n"
 	fi
 	[ "$DEFAULT" = lite ] && DN=2 || DN=1
-	printf "  ${C}›${N} Выбор [%s]: " "$DN"
-	read -r REPLY </dev/tty 2>/dev/null || REPLY=""
+	prompt "Выбор [$DN]: "
 	case "$REPLY" in
 		1) CHOICE=full ;;
 		2) if [ -n "$LITE_ARCH" ]; then CHOICE=lite; else warn "лёгкого ядра нет — ставлю полное"; CHOICE=full; fi ;;
@@ -468,10 +502,10 @@ fi
 
 # ------------------------------------------------- 3. режим маршрутизации (пресет)
 step 3 "Режим маршрутизации"
-note "Россия — раздельное туннелирование: заблокированное (Re:filter) идёт через сервер, остальное напрямую"
+[ "$AUTO" = 1 ] || qp "${D}    Россия — раздельное туннелирование: заблокированное (Re:filter) идёт через сервер, остальное напрямую${N}\n"
 ask "Включить этот режим? [Д/н]"
 if is_no "$REPLY"; then
-	info "оставляю как есть"
+	info "режим маршрутизации не меняю"
 else
 	CURMODE=$(uci -q get limcore.config.routing_mode)
 	if [ -z "$CURMODE" ]; then
@@ -489,7 +523,7 @@ else
 		uci set "limcore.$SEC.node=main-out"
 		uci set "limcore.$SEC.enabled=1"
 		uci commit limcore
-		ok "режим настроен: Re:filter через основной сервер"
+		ok "режим «Россия»: заблокированное — через сервер, остальное напрямую"
 	else
 		info "режим и правила уже заданы — не меняю"
 	fi
