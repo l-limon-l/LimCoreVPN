@@ -230,6 +230,10 @@ msgstr "Ссылка слишком длинная для QR-кода. Скоп�
 msgid "Export node"
 msgstr "Экспорт узла"
 
+#: htdocs/luci-static/resources/view/limcore/overview.js:549
+msgid "Actions"
+msgstr "Действия"
+
 #: htdocs/luci-static/resources/limcore/node-share.js:180
 msgid "The link and QR code contain the connection credentials. Folder and routing settings are not included."
 msgstr "Ссылка и QR-код содержат сохранённые данные подключения. Папка и настройки маршрутизации не передаются."
@@ -4757,7 +4761,7 @@ msgstr "Есть обновление: %s → %s"
 
 #: htdocs/luci-static/resources/view/limcore/status.js:134
 msgid "Up to date (%s)"
-msgstr "Установлена последняя версия (%s)"
+msgstr "последняя версия (%s)"
 
 #: htdocs/luci-static/resources/view/limcore/status.js:139
 msgid "Checking every installed component…"

@@ -1,17 +1,4 @@
-- The LimCore theme for the router's web interface now comes with LimCore. The installer asks "Install the LimCore theme for the router's web interface?" (yes by default); without the question: `install.sh --theme=yes` or `--theme=no`. Where the theme is installed, LimCore's updates update it too. To go back to the previous look: System → System → Language and Style → Design.
-- The node lists in Routing and in Devices → VPN are split by subscription and folder, in the order of the Overview's tabs, and show each node's last delay ("85 ms" or "no answer"). In the "URLTest nodes" lists each node starts with its subscription or folder.
-- The results of "Check delay" on the Overview are no longer lost: each node's last delay stays until the router restarts or the node is checked again, across checks of other tabs, choosing a node or reloading the page.
-- Country flags show on every LimCore page, Windows included (outside the Overview they used to read as letters in a box).
-- Look: a smooth highlight on LimCore's tabs and the node list in Devices → VPN, wider setting descriptions, the active URLTest node in Routing shown at once.
-- After a LimCore update the browser loads the new look by itself: no reload with a cleared cache is needed.
-- Server links are parsed anew, the same way on the Nodes page and in subscriptions; `socks5://` links are accepted, and a missing port takes the protocol's usual one.
-- Subscription updates keep the nodes, their order, groups, the chosen node and folders; a node the provider only renamed stays the same node.
-- DNS queries over TCP go through the router too, like those over UDP.
-- Most of LimCore is rewritten: it works as before and settings are kept on update. The Russian translation is redone. The Chinese and Persian translations are removed.
-- Fixed: in Devices → VPN the "Selected node" mode always said "Missing node (traffic blocked)" and could not be saved.
-- Fixed: LimCore's pages could fail to load with "XHR request timed out" while the active node answered slowly.
-- Fixed: GTA Online dropped out of its session every 10–15 minutes with "Calls through the proxy" on — Rockstar's game traffic now always goes direct.
-- Fixed: in the Custom routing mode saving the settings wiped the domain lists for the proxy and for direct access.
-- Fixed: a login and password with special characters were lost on importing a link; Trojan links lost REALITY, ALPN and the TLS fingerprint, XHTTP links from subscriptions their padding; WireGuard and TUIC nodes from sing-box subscriptions lost the public key and 0-RTT.
-- Fixed: Hysteria's "QUIC connection receive window" in Server settings did not reach the server; the certificate upload buttons on the node and server pages did not work.
-- Fixed: the gear on the "Best node" tile sat in the middle of the tile; a scroll bar could appear to the right of LimCore's tabs.
+- Fixed: on a phone the Overview's server tiles had no room for the names and the delay stuck out past the edge. The name now takes the whole line and wraps, the protocol and delay sit under it, and "Export", "Check delay" and "Check speed" open from the "⋯" button in the tile's corner.
+- Fixed: on a phone the "Save & Apply" button was split in two, and the new node's name field and the "Add" and "Import links" buttons were out of line.
+- Fixed: on a narrow screen the chosen LimCore tab (for example System) could sit past the edge of the tab bar; the bar now scrolls to it.
+- Fixed: the "DNS servers" tab in DNS was spelled with a Latin letter in Russian.

@@ -202,7 +202,13 @@ body.lc-ui #view .table .tr.cbi-section-table-row:hover .td,
 body.lc-ui #view .table .tr:not(.table-titles):not(.cbi-section-table-titles):hover .td { background: var(--lc-well); }
 body.lc-ui #view .table .tr.placeholder .td,
 body.lc-ui #view .table .td.placeholder { color: var(--lc-muted); font-style: normal; padding: 20px 14px; }
-body.lc-ui #view .cbi-section-create { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+body.lc-ui #view .cbi-section-create { margin-top: 12px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 767px) {
+	/* The name field takes the row, the buttons share the next one. */
+	body.lc-ui #view .cbi-section-create > div { flex: 1 1 100%; width: auto; }
+	body.lc-ui #view .cbi-section-create > div > input { width: 100%; }
+	body.lc-ui #view .cbi-section-create > .cbi-button { flex: 1 1 auto; }
+}
 
 /* --- pre / logs / code ------------------------------------------------------------------- */
 body.lc-ui #view pre,
@@ -228,6 +234,7 @@ body.lc-ui #view .lc-ui-card {
 	body.lc-ui #view .cbi-map > h2 { font-size: 22px; line-height: 28px; }
 	body.lc-ui #view .cbi-page-actions { justify-content: stretch; }
 	body.lc-ui #view .cbi-page-actions > * { flex: 1 1 auto; }
+	body.lc-ui #view .cbi-page-actions > .cbi-dropdown { flex-basis: 100%; }
 }
 
 /* --- smaller buttons in dense rows (device actions) ----------------------------------------- */

@@ -230,7 +230,28 @@ const css = '\
 .lc-ov-node .s:empty { display: none; }\
 .lc-ov-tools { display: none; gap: 2px; margin: -2px -4px -2px 0; }\
 .lc-ov-node:hover .lc-ov-tools, .lc-ov-node:focus-within .lc-ov-tools { display: inline-flex; }\
-@media (hover: none) { .lc-ov-tools { display: inline-flex; } }\
+.lc-ov-more { display: none; }\
+@media (hover: none) {\
+ .lc-ov-more { display: inline-flex; }\
+ .lc-ov-node:not(.auto) .n { padding-right: 24px; }\
+ .lc-ov-node:focus-within .lc-ov-tools { display: none; }\
+ .lc-ov-node.open .lc-ov-tools { display: flex; }\
+ .lc-ov-node.open .lc-ov-more { background: var(--lc-chip); color: inherit; }\
+}\
+@media (max-width: 600px), (hover: none) {\
+ .lc-ov-node { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-content: center; gap: 6px 8px; }\
+ .lc-ov-node .top, .lc-ov-node .low { display: contents; }\
+ .lc-ov-node .n { grid-area: 1 / 1 / 2 / 4; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }\
+ .lc-ov-node .lc-ov-more { position: absolute; top: 7px; right: 7px; }\
+ .lc-ov-node .p { grid-area: 2 / 1; align-self: center; }\
+ .lc-ov-node .s { grid-area: 2 / 2; align-self: center; }\
+ .lc-ov-node .lc-ov-ping { grid-area: 2 / 3; min-width: 0; }\
+ .lc-ov-node .lc-ov-tools { grid-area: 3 / 1 / 4 / 4; justify-content: space-between; margin: 0; }\
+ .lc-ov-node.auto .n { grid-area: 1 / 1; }\
+ .lc-ov-node.auto .lc-ov-tools { grid-area: 1 / 2; display: inline-flex; margin: -3px -4px -3px 0; }\
+ .lc-ov-node.auto .lc-ov-ping { grid-area: 1 / 3; }\
+ .lc-ov-node.auto .p { grid-area: 2 / 1 / 3 / 4; }\
+}\
 .lc-ov-mini { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer;\
  display: inline-flex; align-items: center; justify-content: center; color: var(--lc-muted); transition: background-color 120ms; }\
 .lc-ov-mini:hover { background: var(--lc-chip); color: inherit; }\
@@ -272,6 +293,7 @@ const ICONS = {
 	share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
 	timer: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
 	gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+	more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 	gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'
 };
 
@@ -543,10 +565,19 @@ return view.extend({
 			const speed = E('span', { 'class': 's mono' }, '');
 			const proto = E('span', { 'class': 'p mono' }, sub);
 			const tools = E('span', { 'class': 'lc-ov-tools' });
+			/* Touch screens have no hover: the tools wait behind one button, else they
+			 * crowd the name out of a phone's two-column grid. */
+			const more = sid ? E('button', {
+				'class': 'lc-ov-mini lc-ov-more', 'type': 'button', 'title': _('Actions'), 'aria-label': _('Actions'), 'aria-expanded': 'false',
+				'click': (ev) => {
+					ev.stopPropagation();
+					more.setAttribute('aria-expanded', String(tile.classList.toggle('open')));
+				}
+			}, svgIcon('more', 14)) : '';
 			const tile = E('div', {
 				'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'role': 'button', 'tabindex': '0', 'title': label
 			}, [
-				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), tools, delay ]),
+				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), more, tools, delay ]),
 				E('div', { 'class': 'low' }, [ proto, speed ])
 			]);
 			const row = { sid, delay, speed, proto, tile };

@@ -130,7 +130,22 @@ function slideAttach(bar, spec) {
 		if (jump) { void pill.offsetWidth; pill.style.transition = ''; }
 		shown = true;
 	};
-	const rest = (instant) => place(hovering || bar.querySelector(spec.current), instant);
+	/* A bar wider than a phone scrolls sideways: the chosen item is brought into view once
+	 * each time it changes (the Система tab sat past the edge), not on every measure, so a
+	 * bar the user scrolled stays where it is. */
+	let shownCur = null;
+	const reveal = (cur) => {
+		if (!cur || cur === shownCur || !cur.offsetWidth || bar.scrollWidth <= bar.clientWidth + 1) return;
+		shownCur = cur;
+		const left = cur.offsetLeft, right = left + cur.offsetWidth;
+		if (left < bar.scrollLeft || right > bar.scrollLeft + bar.clientWidth)
+			bar.scrollLeft = Math.max(0, left - (bar.clientWidth - cur.offsetWidth) / 2);
+	};
+	const rest = (instant) => {
+		const cur = bar.querySelector(spec.current);
+		place(hovering || cur, instant);
+		reveal(cur);
+	};
 	if (slideHover) {
 		bar.addEventListener('pointerover', (ev) => {
 			const it = items().find((x) => x.contains(ev.target));

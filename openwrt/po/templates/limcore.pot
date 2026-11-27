@@ -230,6 +230,10 @@ msgstr ""
 msgid "Export node"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/limcore/overview.js:549
+msgid "Actions"
+msgstr ""
+
 #: htdocs/luci-static/resources/limcore/node-share.js:180
 msgid "The link and QR code contain the connection credentials. Folder and routing settings are not included."
 msgstr ""

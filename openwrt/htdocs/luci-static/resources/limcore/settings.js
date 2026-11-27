@@ -1765,7 +1765,7 @@ function buildMap(page, features, hosts, live) {
 	s.tab('routing_node', _('Routing Nodes'));
 	s.tab('routing_rule', _('Routing Rules'));
 	s.tab('dns', _('DNS Settings'));
-	s.tab('dns_server', _('DNS Servers'));
+	s.tab('dns_server', _('DNS servers'));
 	s.tab('dns_rule', _('DNS Rules'));
 	s.tab('ruleset', _('Rule Set'));
 	s.tab('access', _('Access Control'));

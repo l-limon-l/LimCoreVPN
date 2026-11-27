@@ -1219,7 +1219,8 @@
     }
 
     .cbi-page-actions > .cbi-dropdown {
-      @apply relative h-9! gap-0 text-xs font-normal;
+      @apply relative h-9! gap-0 text-xs font-normal max-md:basis-full;
+      padding: 0 !important;
       border: none !important;
       background: transparent !important;
       color: var(--foreground) !important;
@@ -1240,6 +1241,14 @@
       & > ul.preview {
         align-self: stretch;
         align-items: stretch;
+        flex-wrap: nowrap;
+      }
+
+      /* On a phone the button spans the row: the text part grows up to the chevron
+         and keeps the button's height (the mobile line-height made it 46px in 36). */
+      & > ul:first-child > li[display] {
+        flex: 1 1 auto;
+        line-height: 1.25rem;
       }
 
       & > ul:first-child > li[display],
