@@ -35,7 +35,6 @@ const CERTS = {
 const LOGS = { daemon: '/var/run/limcore/daemon.log', core: '/var/run/limcore/core.log' };
 
 export const SITES = {
-	baidu: 'https://www.baidu.com',
 	google: 'https://www.google.com',
 	yandex: 'https://ya.ru',
 	speedtest: 'https://www.speedtest.net',

@@ -104,7 +104,7 @@ for (let name in HOSTILE) {
 /* ---- sites, logs ---- */
 
 const URLS = {
-	baidu: 'https://www.baidu.com', google: 'https://www.google.com', yandex: 'https://ya.ru',
+	google: 'https://www.google.com', yandex: 'https://ya.ru',
 	speedtest: 'https://www.speedtest.net', youtube: 'https://www.youtube.com'
 };
 for (let site, url in URLS) {

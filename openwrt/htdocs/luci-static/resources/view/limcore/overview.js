@@ -308,8 +308,6 @@ const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"
 
 const MODES = {
 	proxy_banned_ru: _('Russia'),
-	bypass_cn: _('China'),
-	bypass_ir: _('Iran'),
 	global: _('Global'),
 	custom: _('Custom routing'),
 	custom_json: _('Custom JSON')
@@ -317,8 +315,6 @@ const MODES = {
 
 const MODE_HINTS = {
 	proxy_banned_ru: _('Blocked sites through the VPN, the rest direct'),
-	bypass_cn: _('Mainland China direct, the rest through the VPN'),
-	bypass_ir: _('Iran direct, the rest through the VPN'),
 	global: _('Everything through the VPN'),
 	custom: _('Your own rules'),
 	custom_json: _('Your own core config')
@@ -1099,7 +1095,7 @@ return view.extend({
 			E('div', { 'class': 'lc-ov-bar' }, E('h2', { 'class': 'lc-ov-h' }, _('Routing'))),
 			E('div', { 'class': 'lc-ov-rows' }, [
 				rowLink('routing', MODES[mode] || mode, '', MODE_HINTS[mode]),
-				/^(proxy_banned_ru|bypass_cn|bypass_ir)$/.test(mode) ? rowLink('routing', _('Lists'), listsVal) : '',
+				mode == 'proxy_banned_ru' ? rowLink('routing', _('Lists'), listsVal) : '',
 				rowLink('devices/control', _('Devices'), devicesVal)
 			].filter((x) => x))
 		]);

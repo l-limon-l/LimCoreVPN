@@ -69,7 +69,7 @@ function add(config, more, named) {
 		push(out, made);
 }
 
-const MODES = [ 'proxy_banned_ru', 'bypass_cn', 'bypass_ir', 'global' ];
+const MODES = [ 'proxy_banned_ru', 'global' ];
 const POOL = { main_node: 'urltest', main_urltest_nodes: [ 'trojan', 'grp', 'hy2', 'wg', 'gone' ], main_urltest_interval: '3600' };
 
 /* ---- services ---- */
@@ -97,7 +97,7 @@ for (let mode in MODES) {
 			add({ routing_mode: mode, main_node: 'trojan', proxy_mode: proxy, ipv6_support: v6, no_proxy_torrents: '1', proxy_calls: '1' }, services);
 	for (let server in [ 'wan', '1.1.1.1', 'tls://dns.google', 'https://dns.google/dns-query', 'h3://[2606:4700:4700::1111]/dns-query', 'quic://dns.adguard.com:853', 'bad bad' ])
 		add({
-			routing_mode: mode, main_node: 'trojan', russia_dns_server: server, secure_dns_server: server, china_dns_server: server, iran_dns_server: server, dns_server: server
+			routing_mode: mode, main_node: 'trojan', russia_dns_server: server, secure_dns_server: server, dns_server: server
 		});
 }
 add({ main_node: 'vless', ping_url: 'https://www.gstatic.com/generate_204' }, [], { control: { bind_interface: 'eth0' } });

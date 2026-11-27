@@ -18,9 +18,7 @@ const REPORT_LIMIT = 38000;
 const LOOKUP_LIMIT = 5000;
 const DIAG_DOMAIN = 'andrevi.ch';
 const REGION_MODES = {
-	proxy_banned_ru: { tag: 'russia-dns', label: 'Russia', domain: 'mail.ru' },
-	bypass_cn: { tag: 'region-dns', label: 'China', domain: 'baidu.com' },
-	bypass_ir: { tag: 'region-dns', label: 'Iran', domain: 'aparat.com' }
+	proxy_banned_ru: { tag: 'russia-dns', label: 'Russia', domain: 'mail.ru' }
 };
 const SECURE_TAG = 'secure-dns';
 

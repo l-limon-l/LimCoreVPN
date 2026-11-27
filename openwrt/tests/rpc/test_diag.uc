@@ -91,25 +91,24 @@ check('russia', got[0], {
 check('lookups', got[1], [ 'nslookup mail.ru', 'nslookup andrevi.ch' ]);
 for (let e in got[2])
 	check('lookup limit', e.timeout <= 5000, true);
-for (let row in [ [ 'bypass_cn', 'China', 'baidu.com' ], [ 'bypass_ir', 'Iran', 'aparat.com' ] ]) {
-	got = dns(row[0], SERVERS)[0];
-	check(row[0], [ got.region_label, got.region_domain, got.region_server ], [ row[1], row[2], '223.5.5.5' ]);
-}
-got = dns('bypass_cn', SERVERS, { 'nslookup baidu.com': NOTHING, 'nslookup andrevi.ch': { code: 1, out: ANSWER } })[0];
+/* China and Iran went in 2.5.3: a config still naming them has no regional DNS to check. */
+for (let gone in [ 'bypass_cn', 'bypass_ir' ])
+	check(gone, dns(gone, SERVERS)[0], { skip: true });
+got = dns('proxy_banned_ru', SERVERS, { 'nslookup mail.ru': NOTHING, 'nslookup andrevi.ch': { code: 1, out: ANSWER } })[0];
 check('failed lookups', [ got.region_ok, got.secure_ok ], [ false, false ]);
-got = dns('bypass_cn', SERVERS, { 'nslookup ': { code: 0, out: ANSWER, takes: 99999 } })[0];
+got = dns('proxy_banned_ru', SERVERS, { 'nslookup ': { code: 0, out: ANSWER, takes: 99999 } })[0];
 check('slow lookups', [ got.region_ok, got.secure_ok ], [ false, false ]);
 for (let row in [
 	[ 'https://dns.example/dns-query', 'dns.example' ], [ 'tls://[2001:db8::1]:853', '2001:db8::1' ], [ '9.9.9.9:53', '9.9.9.9' ],
 	[ '2001:db8::2', '2001:db8::2' ], [ 'dhcp://$(id)', null ], [ '-x', null ], [ "'; id; '", null ], [ 'a\nb', null ]
 ])
-	check('address ' + row[0], dns('bypass_cn', servers([ { tag: 'region-dns', server: '1.2.3.4' }, { tag: 'secure-dns', address: row[0] } ]))[0].secure_server, row[1]);
-got = dns('bypass_cn', { dns: { final: 'main-dns', servers: [ { tag: 'region-dns', server: '1.2.3.4' }, { tag: 'main-dns', server: '1.1.1.1' } ] } });
-check('no secure-dns', [ got[0].secure_server, got[0].secure_ok, got[0].region_ok, got[1] ], [ null, true, true, [ 'nslookup baidu.com', 'nslookup andrevi.ch' ] ]);
+	check('address ' + row[0], dns('proxy_banned_ru', servers([ { tag: 'russia-dns', server: '1.2.3.4' }, { tag: 'secure-dns', address: row[0] } ]))[0].secure_server, row[1]);
+got = dns('proxy_banned_ru', { dns: { final: 'main-dns', servers: [ { tag: 'russia-dns', server: '1.2.3.4' }, { tag: 'main-dns', server: '1.1.1.1' } ] } });
+check('no secure-dns', [ got[0].secure_server, got[0].secure_ok, got[0].region_ok, got[1] ], [ null, true, true, [ 'nslookup mail.ru', 'nslookup andrevi.ch' ] ]);
 check('other mode', dns('global', SERVERS)[0], { skip: true });
 check('no mode', dns(null, SERVERS)[0], { skip: true });
-check('no config', dns('bypass_cn', null)[0], { error: 'config file not found' });
-check('broken config', dns('bypass_cn', '{')[0], { error: 'the config is unreadable' });
+check('no config', dns('proxy_banned_ru', null)[0], { error: 'config file not found' });
+check('broken config', dns('proxy_banned_ru', '{')[0], { error: 'the config is unreadable' });
 check('no region', dns('proxy_banned_ru', servers([]))[0], { error: 'DNS server russia-dns is not in the config' });
 
 /* ---- diag_service_restart ---- */
@@ -133,11 +132,11 @@ let table = {
 	'/usr/bin/sing-box version': VERSION, 'pidof sing-box': '123\n', 'netstat': 'tcp 0.0.0.0:9090 LISTEN 123/sing-box\n',
 	'nslookup ': ANSWER, 'wget ': { code: 0 }, 'apk list --installed luci-app-limcore': 'luci-app-limcore-2.4.0-r1 noarch {x} (y) [installed]\n'
 };
-io = fakeIo({ files: files, config: { config: { routing_mode: 'bypass_cn' } }, run: answers(table) });
+io = fakeIo({ files: files, config: { config: { routing_mode: 'proxy_banned_ru' } }, run: answers(table) });
 let report = call(io, 'diag_report').report;
 for (let text in [
 	'OpenWrt 24.10.1', '6.6.86', 'Version: 2.4.0-r1', '1.13.2-extended-2.7.3', 'running, pid 123', '123/sing-box', 'tun: yes',
-	'China', 'baidu: ok', 'youtube: ok', '[REDACTED_URL]', 'line 60', 'line 11 ', 'Log: daemon ==\nno log'
+	'Russia', 'google: ok', 'youtube: ok', '[REDACTED_URL]', 'line 60', 'line 11 ', 'Log: daemon ==\nno log'
 ])
 	check('report has ' + text, index(report, text) >= 0, true);
 for (let text in [ 'vless://', 'server.example.org', 'secret', '8.9.10.11', 'line 10 ', '5.6.7.8' ])
@@ -145,7 +144,7 @@ for (let text in [ 'vless://', 'server.example.org', 'secret', '8.9.10.11', 'lin
 
 for (let name in keys(table))
 	table[name] = { code: 0, out: '', takes: 999999 };
-io = fakeIo({ files: files, config: { config: { routing_mode: 'bypass_cn' } }, run: answers(table) });
+io = fakeIo({ files: files, config: { config: { routing_mode: 'proxy_banned_ru' } }, run: answers(table) });
 report = call(io, 'diag_report').report;
 check('slow report', [ io.clock() - 1000 <= 40000, index(report, 'line 60') >= 0 ], [ true, true ]);
 check('broken report', type(call(fakeIo({ run: () => die('broken') }), 'diag_report').report), 'string');

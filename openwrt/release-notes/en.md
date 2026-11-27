@@ -1,1 +1,2 @@
-- LimCore has moved in the router's web interface menu: it is now under "VPN → LimCore" instead of Services. Old links and bookmarks to "Services → LimCore" still open LimCore.
+- The China and Iran routing modes are gone, along with their DNS settings. Russia is the only country mode left; Global, Custom routing and Custom JSON stay. Routers that had China or Iran selected switch to Global (everything through the VPN) on update; to change the mode: "VPN → LimCore → Routing → Routing settings → Routing mode".
+- The Chinese servers (Aliyun, Tencent, ThreatBook) are gone from the Global mode's DNS list, Yandex DNS is added. Diagnostics no longer checks Baidu.

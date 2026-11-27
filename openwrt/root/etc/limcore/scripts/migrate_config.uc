@@ -16,8 +16,10 @@ const REMOVED = {
 	config: [
 		'byedpi_enabled', 'byedpi_cmd_opts', 'byedpi_block_quic', 'byedpi_udp_over_tcp',
 		'zapret_enabled', 'zapret_cmd_opts', 'zapret_qnum', 'zapret_mark', 'zapret_voice',
-		'app_auto_update', 'app_auto_update_days', 'app_auto_update_hour'
+		'app_auto_update', 'app_auto_update_days', 'app_auto_update_hour',
+		'china_dns_server', 'iran_dns_server'
 	],
+	routing: [ 'bypass_cn_traffic' ],
 	infra: [ 'byedpi_gid' ]
 };
 
@@ -82,6 +84,14 @@ function drop_all_ports() {
 		remove('config', 'routing_port');
 }
 
+/* China and Iran were dropped in 2.5.3: their routers keep the VPN for everything (Global), the
+ * closest of the modes left (both sent all but the home country through the proxy). */
+function drop_countries() {
+	let mode = uci.get(CONF, 'config', 'routing_mode');
+	if (mode == 'bypass_cn' || mode == 'bypass_ir')
+		store('config', 'routing_mode', 'global');
+}
+
 function drop_removed() {
 	for (let section, options in REMOVED)
 		for (let option in options)
@@ -134,7 +144,7 @@ function fix_outbounds() {
 }
 
 if (uci.load(CONF)) {
-	for (let step in [ add_migration, fix_log_levels, drop_all_ports, drop_removed, replace_addresses, fix_outbounds ])
+	for (let step in [ add_migration, fix_log_levels, drop_all_ports, drop_countries, drop_removed, replace_addresses, fix_outbounds ])
 		attempt(step);
 
 	if (changed)

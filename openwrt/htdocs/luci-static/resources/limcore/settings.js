@@ -38,7 +38,7 @@ const PAGES = {
 	}
 };
 
-const SELECTIVE_MODES = [ 'proxy_banned_ru', 'bypass_cn', 'bypass_ir' ];
+const SELECTIVE_MODES = [ 'proxy_banned_ru' ];
 
 /* "Does not contain custom" etc. for depends that combine with another condition:
    LuCI's '!reverse' negates a whole entry, a RegExp tests one field. */
@@ -203,8 +203,6 @@ function resolverChoices(prefix) {
 
 	if (mode == 'proxy_banned_ru')
 		list.push([ 'russia-dns', _('Russia DNS server') ], [ 'secure-dns', _('Secure DNS server') ]);
-	else if (mode == 'bypass_cn' || mode == 'bypass_ir')
-		list.push([ 'region-dns', _('Region DNS') ], [ 'secure-dns', _('Secure DNS server') ]);
 
 	return list.concat(dnsServerChoices());
 }
@@ -262,17 +260,8 @@ function dependsSelective(option, extra) {
 		option.depends(Object.assign({ routing_mode: mode }, extra));
 }
 
+/* Russia is the only country preset (China and Iran went in 2.5.3: nobody among LimCore's users needed them). */
 function defaultRoutingMode() {
-	const languages = uci.get('luci', 'languages') || {};
-	const codes = Object.keys(languages).filter((key) => /^[a-z]/.test(key));
-
-	if (codes.includes('ru'))
-		return 'proxy_banned_ru';
-	if (codes.some((code) => code.startsWith('zh')))
-		return 'bypass_cn';
-	if (codes.some((code) => code.startsWith('fa')))
-		return 'bypass_ir';
-
 	return 'proxy_banned_ru';
 }
 
@@ -608,8 +597,6 @@ function buildRoutingTab(s, features, live) {
 	o = s.taboption('routing', form.ListValue, 'routing_mode', _('Routing mode'),
 		_('Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy.'));
 	o.value('proxy_banned_ru', _('Russia (Proxy Banned)'));
-	o.value('bypass_cn', _('China (bypass mainland)'));
-	o.value('bypass_ir', _('Iran (bypass domestic)'));
 	o.value('global', _('Global'));
 	o.value('custom', _('Custom routing'));
 	o.value('custom_json', _('Custom JSON'));
@@ -712,11 +699,6 @@ function buildCustomRouting(ss, features) {
 	o.depends('limcore.config.proxy_mode', 'redirect_tun');
 	o.depends('limcore.config.proxy_mode', 'tun');
 
-	/* Nothing reads it yet (China mode, section 16 of the spec). */
-	o = ss.option(form.Flag, 'bypass_cn_traffic', _('Bypass CN traffic'),
-		_('Bypass mainland China traffic via firewall rules by default.'));
-	o.rmempty = false;
-
 	o = ss.option(form.ListValue, 'domain_strategy', _('Domain strategy'),
 		_('If set, the requested domain name will be resolved to IP before routing.'));
 	addStrategies(o);
@@ -742,8 +724,6 @@ function buildCustomRouting(ss, features) {
 
 function buildResolversTab(s) {
 	const wan = [ 'wan', _('WAN DNS (read from interface)') ];
-	const tencent = [ '119.29.29.29', _('Tencent Public DNS (119.29.29.29)') ];
-	const threatbook = [ '117.50.10.10', _('ThreatBook Public DNS (117.50.10.10)') ];
 	let o;
 
 	o = s.taboption('dns_main', form.Flag, 'dns_through_vpn', _('DNS through VPN'),
@@ -758,10 +738,7 @@ function buildResolversTab(s) {
 		[ '1.1.1.1', _('CloudFlare Public DNS (1.1.1.1)') ],
 		[ '208.67.222.222', _('Cisco Public DNS (208.67.222.222)') ],
 		[ '8.8.8.8', _('Google Public DNS (8.8.8.8)') ],
-		[ '', _('---') ],
-		[ '223.5.5.5', _('Aliyun Public DNS (223.5.5.5)') ],
-		tencent,
-		threatbook
+		[ '77.88.8.8', _('Yandex DNS (77.88.8.8)') ]
 	]);
 	o.default = '8.8.8.8';
 	o.rmempty = false;
@@ -769,38 +746,6 @@ function buildResolversTab(s) {
 		return sid ? checkResolver(value, configFormValue(this.map, 'ipv6_support') == '1') : true;
 	};
 	o.depends('routing_mode', 'global');
-
-	o = s.taboption('dns_main', form.Value, 'china_dns_server', _('China DNS server'),
-		_('The dns server for resolving China domains. Support UDP, TCP, DoH, DoQ, DoT.'));
-	setChoices(o, [
-		wan,
-		[ '223.5.5.5', _('Aliyun Public DNS (223.5.5.5)') ],
-		[ '210.2.4.8', _('CNNIC Public DNS (210.2.4.8)') ],
-		tencent,
-		threatbook
-	]);
-	o.default = '223.5.5.5';
-	o.rmempty = false;
-	o.validate = (sid, value) => sid ? checkResolver(value, true) : true;
-	o.depends('routing_mode', 'bypass_cn');
-
-	o = s.taboption('dns_main', form.Value, 'iran_dns_server', _('Iran DNS server'),
-		_('The Domain Name Server for resolving Iran Domestic domains only. Your Internet Provider sees these queries in plain text.'));
-	setChoices(o, [
-		wan,
-		[ '178.22.122.100', _('Shecan (178.22.122.100)') ],
-		[ '185.51.200.2', _('Shecan secondary (185.51.200.2)') ],
-		[ '78.157.42.100', _('Electro/Begzar (78.157.42.100)') ],
-		[ '78.157.42.101', _('Electro/Begzar secondary (78.157.42.101)') ],
-		[ '10.202.10.202', _('403.online (10.202.10.202)') ],
-		[ '10.202.10.102', _('403.online secondary (10.202.10.102)') ],
-		[ '10.202.10.10', _('Radar (10.202.10.10)') ],
-		[ '10.202.10.11', _('Radar secondary (10.202.10.11)') ]
-	]);
-	o.default = '178.22.122.100';
-	o.rmempty = false;
-	o.validate = (sid, value) => sid ? checkResolver(value, true) : true;
-	o.depends('routing_mode', 'bypass_ir');
 
 	o = s.taboption('dns_main', form.Value, 'russia_dns_server', _('Russia DNS server'),
 		_('Resolves the domains that go direct, without the proxy.<br><b>Comss</b> (unblocking DNS) also makes services that refuse Russian addresses work — on every device, without the tunnel.<br><b>WAN DNS</b> uses the resolver the ISP gave the router: closest, fastest and right about domestic CDNs, but the ISP sees every direct name.<br>An encrypted address can be typed in too (https:// for DoH, tls:// for DoT).<br>Whichever server you pick sees every direct lookup on your network.'));
@@ -872,10 +817,6 @@ const SERVICE_SOURCES = [
 ];
 
 function proxyRulesDescription(mode) {
-	if (mode == 'bypass_cn' || mode == 'bypass_ir')
-		return _('Default route is through the proxy. %s domains and IPs (geosite + geoip) automatically go Direct. Rules added here are per-service overrides applied before that baseline — e.g. force a specific service Direct, or send it through a separate node.')
-			.format(mode == 'bypass_cn' ? _('China') : _('Iran'));
-
 	return _('Default route is Direct. Added rules are proxied, with automatic priority:<br>1. Smaller lists (YouTube, Discord etc.)<br>2. <b>Russia Inside</b> (1000+ domains, itdoginfo) — the in-Russia must-have set (YouTube, Discord, Telegram, Meta…) routed through the proxy<br>3. <b>Re-filter</b> (60000+ domains + 25000+ IPs) — community blocklist of domains and IPs banned in Russia (Roskomnadzor)');
 }
 

@@ -352,38 +352,15 @@ eq(byTag(made.outbounds, 'main-udp-out'), null, 'the same pool is not own UDP');
 made = udp('urltest', { main_node: 'urltest', main_urltest_nodes: [ 'a', 'b' ], main_udp_urltest_nodes: [ 'b', 'c' ] });
 eq(byTag(made.outbounds, 'main-udp-out').outbounds, [ 'cfg-b-out', 'cfg-c-out' ], 'another pool is');
 
-/* ---- bypass ---- */
+/* ---- removed modes ---- */
 
-made = config({ config: { main_node: 'a', routing_mode: 'bypass_cn', main_udp_node: 'b' } }, [ ru('1', 'ai', { node: 'c' }) ], LISTS);
-eq(made.route.final, 'main-out', 'cn: final');
-eq(slice(rules(made), -5), [
-	{ domain_suffix: [ 'andrevi.ch' ], action: 'route', outbound: 'main-out' },
-	{ rule_set: [ 'proxy-domain' ], action: 'route', outbound: 'main-out' },
-	{ rule_set: [ 'lc-ru-ai', 'lc-ru-ai-ip' ], action: 'route', outbound: 'lc-ru-ai-out' },
-	{ rule_set: [ 'geosite-cn', 'geoip-cn' ], action: 'route', outbound: 'direct-out' },
-	{ network: [ 'udp' ], action: 'route', outbound: 'main-udp-out' }
-], 'cn: the end of the rules');
-eq(made.dns.rules, [
-	{ rule_set: [ 'direct-domain' ], action: 'route', server: 'region-dns' },
-	{ rule_set: [ 'geosite-cn' ], action: 'route', server: 'region-dns' },
-	{
-		type: 'logical', mode: 'and', rules: [ { rule_set: [ 'geosite-noncn' ], invert: true }, { rule_set: [ 'geoip-cn' ] } ],
-		action: 'route', server: 'region-dns'
-	}
-], 'cn: DNS rules');
-eq(map(config({ config: { main_node: 'a', routing_mode: 'bypass_cn', ipv6_support: '1' } }).dns.rules, (entry) => entry.strategy),
-	[ 'prefer_ipv6', 'prefer_ipv6' ], 'cn: IPv6 is preferred where there is any');
-eq(tags(made.dns.servers), [ 'default-dns', 'system-dns', 'region-dns', 'secure-dns' ], 'cn: servers');
-eq(byTag(made.dns.servers, 'region-dns').server, '223.5.5.5', 'cn: region');
-eq(byTag(made.dns.servers, 'secure-dns').domain_resolver.server, 'region-dns', 'cn: the secure server is resolved by the region');
-eq(made.dns.final, 'secure-dns', 'cn: DNS final');
-eq(made.route.default_domain_resolver.server, 'region-dns', 'cn: resolver');
-eq(byTag(made.route.rule_set, 'geosite-noncn').url,
-	'https://fastly.jsdelivr.net/gh/1715173329/sing-geosite@rule-set-unstable/geosite-geolocation-!cn.srs', 'cn: the opposite list');
-made = config({ config: { main_node: 'a', routing_mode: 'bypass_ir', iran_dns_server: 'wan' } });
-eq(tags(made.route.rule_set), [ 'geosite-ir', 'geoip-ir' ], 'ir: lists');
-eq(byTag(made.dns.servers, 'region-dns').server, '178.22.122.100', 'ir: wan means the default');
-eq(length(made.dns.rules), 1, 'ir: DNS rules');
+/* China and Iran went in 2.5.3 (the migration moves them to global); a config still naming one builds as Russia. */
+for (let gone in [ 'bypass_cn', 'bypass_ir' ]) {
+	made = config({ config: { main_node: 'a', routing_mode: gone } });
+	eq(made.route.final, 'direct-out', `${gone}: builds as Russia`);
+	eq(filter(tags(made.dns.servers), (t) => t == 'region-dns'), [], `${gone}: no regional DNS`);
+	eq(filter(tags(made.route.rule_set ?? []), (t) => index(t, 'geo') == 0), [], `${gone}: no country lists`);
+}
 
 /* ---- global ---- */
 
@@ -433,7 +410,7 @@ let advanced = [
 	section('ruleset', 'unused', { enabled: '1', type: 'remote', url: 'https://example.com/y.srs' }),
 	rule('r1', { rule_set: 'rs', outbound: 'rn', udp_connect: '1' }), rule('r2', { port: '22', outbound: 'rp' })
 ];
-for (let mode in [ 'proxy_banned_ru', 'bypass_cn' ]) {
+for (let mode in [ 'proxy_banned_ru' ]) {
 	made = config({ config: { main_node: 'a', routing_mode: mode, show_advanced_rules: '1' } }, advanced);
 	eq(slice(rules(made), 4, 6), [
 		{ rule_set: [ 'cfg-rs-rule' ], action: 'route', outbound: 'cfg-b-out' }, { port: [ 22 ], action: 'route', outbound: 'cfg-rp-out' }
@@ -801,7 +778,7 @@ eq([ urlPath('/a'), urlPath('/%zz'), urlPath('/%41\n') ], [ '/a', '/%25zz', '/%4
 const WHERE = {
 	config: [ 'routing_mode', 'main_node', 'main_urltest_nodes', 'main_urltest_interval', 'main_urltest_tolerance', 'main_udp_node', 'main_udp_urltest_nodes',
 		'main_udp_urltest_interval', 'main_udp_urltest_tolerance', 'proxy_mode', 'ipv6_support', 'show_advanced_rules', 'log_level', 'ping_url', 'ping_mode',
-		'russia_dns_server', 'secure_dns_server', 'china_dns_server', 'iran_dns_server', 'dns_server', 'no_proxy_torrents', 'proxy_calls', 'dns_through_vpn' ],
+		'russia_dns_server', 'secure_dns_server', 'dns_server', 'no_proxy_torrents', 'proxy_calls', 'dns_through_vpn' ],
 	routing: [ 'default_outbound', 'default_outbound_dns', 'domain_strategy', 'tcpip_stack', 'endpoint_independent_nat', 'udp_timeout' ],
 	dns: [ 'default_server', 'default_strategy', 'disable_cache', 'disable_cache_expire', 'independent_cache', 'client_subnet', 'cache_file_store_rdrc', 'cache_file_rdrc_timeout' ],
 	infra: [ 'dns_port', 'mixed_port', 'redirect_port', 'tproxy_port', 'tun_name', 'tun_addr4', 'tun_addr6', 'tun_mtu', 'udp_timeout', 'self_mark', 'ntp_server' ],
@@ -831,7 +808,6 @@ const PLAIN = [
 
 const BASES = {
 	proxy_banned_ru: { main_node: 'urltest', main_urltest_nodes: [ 'a', 'gg' ], main_udp_node: 'urltest', main_udp_urltest_nodes: [ 'b' ], show_advanced_rules: '1' },
-	bypass_cn: { main_node: 'a', proxy_mode: 'redirect_tun', show_advanced_rules: '1' }, bypass_ir: { main_node: 'a', dns_through_vpn: '1' },
 	global: { main_node: 'urltest', main_urltest_nodes: 'a', proxy_mode: 'tun', ipv6_support: '1' }, custom: { proxy_mode: 'redirect_tun' }
 };
 

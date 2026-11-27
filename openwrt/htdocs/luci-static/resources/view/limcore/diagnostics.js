@@ -33,7 +33,7 @@ const STYLE = [
 ].join('\n');
 
 const SITES = [
-	[ 'baidu', 'Baidu' ], [ 'google', 'Google' ], [ 'youtube', 'YouTube' ], [ 'yandex', 'Yandex' ], [ 'speedtest', 'Speedtest' ]
+	[ 'google', 'Google' ], [ 'youtube', 'YouTube' ], [ 'yandex', 'Yandex' ], [ 'speedtest', 'Speedtest' ]
 ];
 
 const NOT_A_NODE = [ 'urltest', 'same', 'nil', '' ];

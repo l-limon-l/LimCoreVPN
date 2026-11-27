@@ -11,7 +11,7 @@ import {
 	ip, prefix, cidr, host, iface, urlPath, httpUrl, filePath, headers, portRange, goRegex, fields, sameNames, compact
 } from 'option_values';
 import { nodeTag, groupMembers, nodeEntries } from 'node_outbound';
-import { service, serviceRank, countrySets } from 'routing_lists';
+import { service, serviceRank } from 'routing_lists';
 import { serverInbound } from 'server_inbound';
 import { protect_dns } from 'dns_policy';
 import { device_routes } from 'device_routes';
@@ -23,12 +23,11 @@ const RECORD = /^([A-Za-z0-9_.*-]+)([ \t]+[0-9]{1,9})?([ \t]+IN)?[ \t]+([A-Z]+)[
 const RECORD_TEXT = /^("[^"\\]{0,255}"|[A-Za-z0-9_=:.+\/-]{1,255})$/;
 const SCHEME = /^([a-z0-9]+):\/\//;
 
-const MODES = [ 'proxy_banned_ru', 'bypass_cn', 'bypass_ir', 'global', 'custom' ];
+const MODES = [ 'proxy_banned_ru', 'global', 'custom' ];
 const LOG_LEVELS = [ 'trace', 'debug', 'info', 'warn', 'error', 'fatal', 'panic' ];
 const RUN = '/var/run/limcore';
 const DIAGNOSTIC_DOMAIN = 'andrevi.ch';
 const SECURE_DNS = 'https://cloudflare-dns.com/dns-query';
-const COUNTRY_DNS = { cn: [ 'china_dns_server', '223.5.5.5' ], ir: [ 'iran_dns_server', '178.22.122.100' ] };
 
 /* ---- the snapshot ---- */
 
@@ -57,9 +56,8 @@ function open(snapshot, env) {
 		c[name] = c.byName[name] ?? {};
 
 	c.mode = oneOf(MODES)(c.config.routing_mode) ?? 'proxy_banned_ru';
-	c.country = index(c.mode, 'bypass_') == 0 ? substr(c.mode, 7) : null;
 	c.russia = c.mode == 'proxy_banned_ru';
-	c.selective = c.russia || c.country != null;
+	c.selective = c.russia;
 	c.custom = c.mode == 'custom';
 	c.advanced = c.selective && flag(c.config.show_advanced_rules);
 	c.ipv6 = flag(c.config.ipv6_support);
@@ -713,27 +711,6 @@ function russiaDns(c, services) {
 	return { servers: servers, rules: rules, final: 'russia-dns' };
 }
 
-/* The spec's "types 64 and 65 of the proxy list are refused" is left out here: the core ends at start on a
- * rule by query type next to a strategy or an address list. */
-function countryDns(c) {
-	let name = c.country, option = COUNTRY_DNS[name], rules = [], v6 = c.ipv6 ? { strategy: 'prefer_ipv6' } : {};
-	let servers = [
-		...baseServers(c),
-		dnsServer(c, 'region-dns', option[0], option[1], c.mark == null ? null : 'direct-out', 'default-dns'),
-		dnsServer(c, 'secure-dns', 'secure_dns_server', SECURE_DNS, 'main-out', 'region-dns')
-	];
-	if (c.sets['direct-domain'])
-		push(rules, byList('direct-domain', 'region-dns'));
-	push(rules, byList(`geosite-${name}`, 'region-dns', v6));
-	if (name == 'cn')
-		push(rules, {
-			type: 'logical', mode: 'and',
-			rules: [ { rule_set: [ 'geosite-noncn' ], invert: true }, { rule_set: [ 'geoip-cn' ] } ],
-			action: 'route', server: 'region-dns', ...v6
-		});
-	return { servers: servers, rules: rules, final: 'secure-dns' };
-}
-
 function globalDns(c) {
 	let rules = [];
 	let servers = [
@@ -907,11 +884,6 @@ function routeRules(c, services, advanced) {
 		push(rules, to('main-out', { rule_set: [ 'proxy-domain' ] }));
 	for (let item in services)
 		push(rules, to(item.way, { rule_set: map(item.sets, (entry) => entry.tag) }));
-	if (c.country) {
-		push(rules, to('direct-out', { rule_set: [ `geosite-${c.country}`, `geoip-${c.country}` ] }));
-		if (c.ownUdp)
-			push(rules, to('main-udp-out', { network: [ 'udp' ] }));
-	}
 	return rules;
 }
 
@@ -1004,7 +976,7 @@ function customRoute(c) {
 }
 
 function ownRoute(c, services, advanced) {
-	let resolver = c.russia ? 'russia-dns' : (c.country ? 'region-dns' : 'default-dns');
+	let resolver = c.russia ? 'russia-dns' : 'default-dns';
 	return {
 		rules: routeRules(c, services, advanced),
 		final: c.russia ? 'direct-out' : 'main-out',
@@ -1052,9 +1024,7 @@ export function coreConfig(snapshot, env) {
 			advanced = routingRules(c);
 		if (c.selective)
 			services = addServices(c);
-		for (let entry in c.country ? countrySets(c.country) : [])
-			addSet(c, entry);
-		dns = c.russia ? russiaDns(c, services) : (c.country ? countryDns(c) : globalDns(c));
+		dns = c.russia ? russiaDns(c, services) : globalDns(c);
 		if (!c.ipv6)
 			dns.strategy = 'ipv4_only';
 		if (!length(dns.rules))
