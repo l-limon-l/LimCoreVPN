@@ -48,7 +48,8 @@ Page {
         }
     }
 
-    // Windows, "direct" in TUN: Mullvad's split tunnel driver (as in Happ) takes the apps out of the tunnel.
+    // Windows, TUN: Mullvad's split tunnel driver (as in Happ) takes programs out of the tunnel: in
+    // "direct" the selected ones, in "proxy only" every other one.
     Item {
         width: parent.width
         height: 12
@@ -56,11 +57,14 @@ Page {
     }
     Group {
         id: driverGroup
-        visible: Qt.platform.os === "windows" && page.s.per_app_mode === "BYPASS"
+        visible: Qt.platform.os === "windows" && (page.s.per_app_mode === "BYPASS" || page.s.per_app_mode === "ON")
         SwitchRow {
             title: Theme.tr("Через драйвер ядра", "Through the kernel driver")
-            subtitle: Theme.tr("Трафик выбранных программ вообще не заходит в туннель: меньше задержка, игры и UDP работают как без VPN. Только в режиме TUN и только для программ, выбранных по пути. Не работает одновременно с Happ или Mullvad VPN.",
-                               "The apps' traffic never enters the tunnel: lower latency, games and UDP work as without the VPN. TUN mode only, for apps chosen by path. Doesn't work alongside Happ or Mullvad VPN.")
+            subtitle: page.s.per_app_mode === "ON"
+                ? Theme.tr("Остальные программы вообще не заходят в туннель: игры, звонки и торренты работают как без VPN. Без драйвера они идут напрямую через ядро LimCore, и онлайн-игры (например, GTA Online) могут выкидывать из сессии. Только в режиме TUN. Не работает одновременно с Happ или Mullvad VPN.",
+                           "Other programs never enter the tunnel: games, calls and torrents work as without the VPN. Without the driver they go direct through LimCore's core, and online games (GTA Online, for one) may drop you from sessions. TUN mode only. Doesn't work alongside Happ or Mullvad VPN.")
+                : Theme.tr("Трафик выбранных программ вообще не заходит в туннель: меньше задержка, игры и UDP работают как без VPN. Только в режиме TUN и только для программ, выбранных по пути. Не работает одновременно с Happ или Mullvad VPN.",
+                           "The apps' traffic never enters the tunnel: lower latency, games and UDP work as without the VPN. TUN mode only, for apps chosen by path. Doesn't work alongside Happ or Mullvad VPN.")
             checked: page.s.per_app_driver
             onToggled: (v) => page.s.per_app_driver = v
         }

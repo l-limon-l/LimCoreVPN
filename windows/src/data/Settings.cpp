@@ -85,8 +85,11 @@ QVariantMap defaults()
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
         {QStringLiteral("per_app_last_mode"), QStringLiteral("BYPASS")},
         {QStringLiteral("per_app_packages"), QStringList()},
-        // Windows, "direct for the selected apps" in TUN: Mullvad's split tunnel driver moves them out of the tunnel.
-        {QStringLiteral("per_app_driver"), false},
+        // Windows, per-app modes in TUN: Mullvad's split tunnel driver moves programs out of the tunnel
+        // (in "direct" the selected ones, in "proxy only" the others). On by default since 2.7.12: through
+        // the core, games' UDP lost its ports and GTA Online dropped the player from sessions. If the
+        // driver can't be used (Happ, Mullvad VPN), Xray's process rules keep the connection working.
+        {QStringLiteral("per_app_driver"), true},
         {QStringLiteral("fragment_enabled"), false},
         {QStringLiteral("fragment_packets"), QStringLiteral("tlshello")},
         {QStringLiteral("fragment_length"), QStringLiteral("50-100")},

@@ -84,6 +84,7 @@ var split struct {
 func engageSplitTunnel(apps []string, tunnel string) error {
 	split.Lock()
 	defer split.Unlock()
+	stopSplitOnlyLocked()
 	if len(apps) == 0 {
 		disengageSplitTunnelLocked()
 		return nil
@@ -104,8 +105,27 @@ func engageSplitTunnel(apps []string, tunnel string) error {
 		disengageSplitTunnelLocked()
 		return errors.New("none of the selected programs exists")
 	}
-	if err := splitControl(ioctlSplitSetConfiguration, splitConfigBuffer(paths), nil); err != nil {
+	if err := applySplitListLocked(paths, tunnel); err != nil {
+		return err
+	}
+	logf("split tunnel: %d program(s) go around %s", len(paths), tunnel)
+	return nil
+}
+
+// applySplitListLocked gives the driver the programs (NT paths) that go around [tunnel]; none: it
+// keeps no configuration (the driver refuses an empty one), so every program enters the tunnel.
+func applySplitListLocked(paths []string, tunnel string) error {
+	if len(paths) == 0 {
+		if err := splitControl(ioctlSplitClearConfiguration, nil, nil); err != nil {
+			return fmt.Errorf("split tunnel: clear configuration: %w", err)
+		}
+	} else if err := splitControl(ioctlSplitSetConfiguration, splitConfigBuffer(paths), nil); err != nil {
 		return fmt.Errorf("split tunnel configuration: %w", err)
+	}
+	// The addresses once per tunnel: the route watcher keeps them current ("proxy only" changes the
+	// list every time a program starts).
+	if split.routes != nil && split.tunnel == tunnel {
+		return nil
 	}
 	split.tunnel = tunnel
 	if err := registerSplitAddressesLocked(); err != nil {
@@ -114,7 +134,6 @@ func engageSplitTunnel(apps []string, tunnel string) error {
 	if split.routes == nil {
 		watchSplitAddressesLocked()
 	}
-	logf("split tunnel: %d program(s) go around %s", len(paths), tunnel)
 	return nil
 }
 
@@ -125,6 +144,7 @@ func disengageSplitTunnel() {
 }
 
 func disengageSplitTunnelLocked() {
+	stopSplitOnlyLocked()
 	stopSplitWatchLocked()
 	split.tunnel = ""
 	if split.device != 0 && split.initialized {
@@ -138,6 +158,7 @@ func disengageSplitTunnelLocked() {
 func resetSplitTunnel() {
 	split.Lock()
 	defer split.Unlock()
+	stopSplitOnlyLocked()
 	stopSplitWatchLocked()
 	if split.device == 0 {
 		return

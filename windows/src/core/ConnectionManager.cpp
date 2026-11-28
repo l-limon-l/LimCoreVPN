@@ -588,10 +588,15 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     }
     if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
 #ifdef Q_OS_WIN
-    // The driver takes the programs given by path out of the tunnel; the rules above stay as the fallback.
-    if (mode.usesTun() && m_settings.flag(QStringLiteral("per_app_driver")) && m_settings.text(QStringLiteral("per_app_mode")) == QLatin1String("BYPASS")) {
+    // The driver takes programs out of the tunnel: in BYPASS the ones given by path, in ON every one
+    // but the selected (games' UDP then leaves as without the VPN; through the tunnel Xray re-sent it
+    // from ports of its own and GTA Online's sessions fell apart). The rules above stay as the fallback.
+    const QString perAppMode = m_settings.text(QStringLiteral("per_app_mode"));
+    if (mode.usesTun() && m_settings.flag(QStringLiteral("per_app_driver"))
+        && (perAppMode == QLatin1String("BYPASS") || perAppMode == QLatin1String("ON"))) {
         QJsonObject withSplit = parse(config);
         withSplit.insert(QStringLiteral("limcoreSplit"), QJsonObject{
+            {QStringLiteral("mode"), perAppMode == QLatin1String("ON") ? QStringLiteral("only") : QStringLiteral("bypass")},
             {QStringLiteral("apps"), QJsonArray::fromStringList(m_settings.list(QStringLiteral("per_app_packages")))},
             {QStringLiteral("tunnel"), DesktopConfig::TunName},
         });

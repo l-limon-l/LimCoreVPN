@@ -535,28 +535,42 @@ func tun2proxyArgs(plan *tunPlan) []string {
 
 const splitKey = "limcoreSplit"
 
-// takeSplitOptions reads and removes limcoreSplit: {"apps": [full paths], "tunnel": adapter name},
-// the programs the split tunnel driver sends around the tunnel (splittunnel_windows.go).
-func takeSplitOptions(configJSON string) (string, []string, string) {
+// splitOptions: what limcoreSplit asks of the split tunnel driver (splittunnel_windows.go).
+type splitOptions struct {
+	only    bool     // "proxy only for the selected apps": every other program goes around the tunnel
+	entries []string // the per-app entries as given: full paths and bare file names
+	apps    []string // bypass mode: the full paths among them, sent around the tunnel
+	tunnel  string   // the tunnel adapter's name
+}
+
+func (s splitOptions) wanted() bool { return s.only || len(s.apps) > 0 }
+
+// takeSplitOptions reads and removes limcoreSplit: {"mode": "bypass" (default) or "only",
+// "apps": [entries], "tunnel": adapter name}.
+func takeSplitOptions(configJSON string) (string, splitOptions) {
 	var config map[string]any
 	if json.Unmarshal([]byte(configJSON), &config) != nil {
-		return configJSON, nil, ""
+		return configJSON, splitOptions{}
 	}
 	raw, ok := config[splitKey].(map[string]any)
 	if !ok {
-		return configJSON, nil, ""
+		return configJSON, splitOptions{}
 	}
-	var entries []string
+	var options splitOptions
 	if list, ok := raw["apps"].([]any); ok {
 		for _, v := range list {
-			if s, ok := v.(string); ok {
-				entries = append(entries, s)
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				options.entries = append(options.entries, strings.TrimSpace(s))
 			}
 		}
 	}
-	tunnel, _ := raw["tunnel"].(string)
-	if !tunNamePattern.MatchString(tunnel) {
-		tunnel = ""
+	options.only = raw["mode"] == "only"
+	if !options.only {
+		options.apps = splitApps(options.entries)
 	}
-	return withoutKey(configJSON, splitKey), splitApps(entries), tunnel
+	options.tunnel, _ = raw["tunnel"].(string)
+	if !tunNamePattern.MatchString(options.tunnel) {
+		options.tunnel = ""
+	}
+	return withoutKey(configJSON, splitKey), options
 }
