@@ -104,6 +104,7 @@ eq(rules(made), [
 	{ action: 'sniff' },
 	{ rule_set: [ 'direct-domain' ], action: 'route', outbound: 'direct-out' },
 	{ action: 'resolve', strategy: 'ipv4_only' },
+	{ domain_suffix: [ 'epicgames.dev' ], action: 'route', outbound: 'direct-out' },
 	{ domain_suffix: [ 'andrevi.ch' ], action: 'route', outbound: 'main-out' },
 	{ rule_set: [ 'proxy-domain' ], action: 'route', outbound: 'main-out' },
 	{ rule_set: [ 'lc-ru-ai', 'lc-ru-ai-ip' ], action: 'route', outbound: 'main-out' },
@@ -128,6 +129,7 @@ eq(made.dns, {
 	rules: [
 		{ domain_suffix: [ 'andrevi.ch' ], action: 'route', server: 'secure-dns' },
 		{ rule_set: [ 'direct-domain' ], action: 'route', server: 'russia-dns' },
+		{ domain_suffix: [ 'epicgames.dev' ], action: 'route', server: 'russia-dns' },
 		{ rule_set: [ 'proxy-domain' ], action: 'route', server: 'secure-dns' },
 		{ rule_set: [ 'lc-ru-ai', 'lc-ru-russia-inside', 'lc-ru-refilter-domain' ], action: 'route', server: 'secure-dns' }
 	],
@@ -145,6 +147,38 @@ eq(made.experimental, {
 }, 'experimental');
 eq(sprintf('%.J', config({ config: { main_node: 'a' } }, [ ru('1', 'refilter'), ru('2', 'russia-inside'), ru('3', 'ai') ], LISTS)),
 	sprintf('%.J', made), 'the same input gives the same file');
+
+/* Interception by rules: the names of the rules come back as FakeIP (routing.md, section 7a) */
+{
+	let byRules = config({ config: { main_node: 'a', intercept_mode: 'rules' } },
+		[ ru('1', 'refilter'), ru('2', 'telegram', { node: 'b' }), ru('3', 'ai') ], LISTS);
+	eq(byRules.dns.servers[4], { type: 'fakeip', tag: 'fakeip-dns', inet4_range: '198.18.0.0/15' }, 'rules: the FakeIP server');
+	eq(slice(byRules.dns.rules, 0, 6), [
+		{ rule_set: [ 'direct-domain' ], action: 'route', server: 'russia-dns' },
+		{ domain_suffix: [ 'epicgames.dev' ], action: 'route', server: 'russia-dns' },
+		{ domain_suffix: [ 'andrevi.ch' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' },
+		{ domain_suffix: [ 'andrevi.ch' ], query_type: [ 64, 65 ], action: 'reject' },
+		{ rule_set: [ 'proxy-domain', 'lc-ru-telegram', 'lc-ru-ai', 'lc-ru-refilter-domain' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' },
+		{ rule_set: [ 'proxy-domain', 'lc-ru-telegram', 'lc-ru-ai', 'lc-ru-refilter-domain' ], query_type: [ 64, 65 ], action: 'reject' }
+	], 'rules: direct names first, then FakeIP for what goes through the proxy');
+	eq(byRules.dns.rules[6], { domain_suffix: [ 'andrevi.ch' ], action: 'route', server: 'secure-dns' }, 'rules: the usual rules follow');
+	ok(length(filter(byRules.dns.rules, (r) => r.server == 'lc-ru-telegram-dns')) == 1, 'rules: a service of its own keeps its resolver');
+	eq(byRules.experimental.cache_file, { enabled: true, path: '/var/run/limcore/cache.db', store_fakeip: true }, 'rules: FakeIP kept');
+	eq(byRules.route.rules, config({ config: { main_node: 'a' } }, [ ru('1', 'refilter'), ru('2', 'telegram', { node: 'b' }), ru('3', 'ai') ],
+		LISTS).route.rules, 'rules: routing is as by ports');
+	eq(config({ config: { main_node: 'a', intercept_mode: 'rules', ipv6_support: '1' } }, [ ru('1', 'ai') ]).dns.servers[4],
+		{ type: 'fakeip', tag: 'fakeip-dns', inet4_range: '198.18.0.0/15', inet6_range: 'fc00::/18' }, 'rules: FakeIP for IPv6');
+	let bare = config({ config: { main_node: 'a', intercept_mode: 'rules' } });
+	eq(filter(bare.dns.rules, (r) => r.server == 'fakeip-dns'), [
+		{ domain_suffix: [ 'andrevi.ch' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' }
+	], 'rules: without rules only the diagnostic name');
+	for (let mode in [ 'global', 'custom' ])
+		ok(index(sprintf('%J', config({ config: { main_node: 'a', routing_mode: mode, intercept_mode: 'rules' },
+			routing: { default_outbound: 'direct-out' } })), 'fakeip') < 0, `rules: nothing in ${mode} mode`);
+	ok(index(sprintf('%J', config({ config: { main_node: 'a', intercept_mode: 'ports' } }, [ ru('1', 'ai') ])), 'fakeip') < 0,
+		'ports: no FakeIP');
+	ok(index(sprintf('%J', config({ config: { main_node: 'a', routing_mode: 'global' } })), 'epicgames') < 0, 'global: no game rule');
+}
 
 /* with IPv6 nothing is limited to IPv4 */
 made = config({ config: { main_node: 'a', ipv6_support: '1', proxy_mode: 'tun' } });

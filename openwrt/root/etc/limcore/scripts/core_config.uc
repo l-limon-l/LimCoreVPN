@@ -28,6 +28,13 @@ const LOG_LEVELS = [ 'trace', 'debug', 'info', 'warn', 'error', 'fatal', 'panic'
 const RUN = '/var/run/limcore';
 const DIAGNOSTIC_DOMAIN = 'andrevi.ch';
 const SECURE_DNS = 'https://cloudflare-dns.com/dns-query';
+/* Epic Online Services: lobbies and peer-to-peer of many games. Direct in Russia mode; the firewall lets its
+ * addresses past as well. */
+const GAME_DOMAINS = [ 'epicgames.dev' ];
+const FAKEIP_V4 = '198.18.0.0/15';
+const FAKEIP_V6 = 'fc00::/18';
+const ADDRESS_QUERIES = [ 1, 28 ];
+const HINT_QUERIES = [ 64, 65 ];
 
 /* ---- the snapshot ---- */
 
@@ -58,6 +65,8 @@ function open(snapshot, env) {
 	c.mode = oneOf(MODES)(c.config.routing_mode) ?? 'proxy_banned_ru';
 	c.russia = c.mode == 'proxy_banned_ru';
 	c.selective = c.russia;
+	/* interception by rules: the firewall takes only FakeIP and the rules' lists (routing.md, section 7a) */
+	c.fakeip = c.russia && text(c.config.intercept_mode) == 'rules';
 	c.custom = c.mode == 'custom';
 	c.advanced = c.selective && flag(c.config.show_advanced_rules);
 	c.ipv6 = flag(c.config.ipv6_support);
@@ -689,9 +698,24 @@ function russiaDns(c, services) {
 		dnsServer(c, 'russia-dns', 'russia_dns_server', given == 'wan' ? wanDns(c) : '77.88.8.8', direct, 'default-dns'),
 		dnsServer(c, 'secure-dns', 'secure_dns_server', SECURE_DNS, 'main-out', 'russia-dns')
 	];
-	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
-	if (c.sets['direct-domain'])
+	if (c.fakeip && c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'russia-dns'));
+	if (c.fakeip)
+		push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
+	if (c.fakeip) {
+		let proxied = [ ...(c.sets['proxy-domain'] ? [ 'proxy-domain' ] : []), ...map(services, (item) => item.domain) ];
+		push(servers, compact({ type: 'fakeip', tag: 'fakeip-dns', inet4_range: FAKEIP_V4, inet6_range: c.ipv6 ? FAKEIP_V6 : null }));
+		for (let match_ in [ { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }, length(proxied) ? { rule_set: proxied } : null ])
+			if (match_)
+				push(rules,
+					{ ...match_, query_type: ADDRESS_QUERIES, action: 'route', server: 'fakeip-dns' },
+					{ ...match_, query_type: HINT_QUERIES, action: 'reject' });
+	}
+	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
+	if (!c.fakeip && c.sets['direct-domain'])
+		push(rules, byList('direct-domain', 'russia-dns'));
+	if (!c.fakeip)
+		push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
 	if (c.sets['proxy-domain'])
 		push(rules, byList('proxy-domain', 'secure-dns'));
 	/* in the order of the routing rules, so that a name in two lists is asked where it is connected */
@@ -879,6 +903,8 @@ function routeRules(c, services, advanced) {
 	/* Spotify's QUIC breaks in tproxy, its TCP works */
 	if (c.sets['lc-ru-spotify-ip'])
 		push(rules, { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' });
+	if (c.russia)
+		push(rules, to('direct-out', { domain_suffix: GAME_DOMAINS }));
 	push(rules, to('main-out', { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }));
 	if (c.sets['proxy-domain'])
 		push(rules, to('main-out', { rule_set: [ 'proxy-domain' ] }));
@@ -951,8 +977,8 @@ function ntp(c) {
 function cacheFile(c, main) {
 	if (c.mode == 'global' && !main.pool)
 		return null;
-	let file = { enabled: true, path: RUN + '/cache.db' };
-	return !c.custom ? file : compact({
+	let file = { enabled: true, path: RUN + '/cache.db', store_fakeip: c.fakeip ? true : null };
+	return !c.custom ? compact(file) : compact({
 		...file,
 		store_rdrc: flag(c.dns.cache_file_store_rdrc),
 		rdrc_timeout: duration(c.dns.cache_file_rdrc_timeout)

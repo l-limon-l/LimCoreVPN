@@ -580,7 +580,7 @@ function buildRoutingTab(s, features, live) {
 		_('Route VoIP call ports (WhatsApp, Telegram, FaceTime, etc.) through the proxy.'));
 	o.default = '1';
 	o.rmempty = false;
-	dependsSelective(o);
+	dependsSelective(o, { intercept_mode: 'ports' });
 
 	o = s.taboption('routing', form.Flag, 'no_proxy_torrents', _('Do not proxify torrents'),
 		_('Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy.'));
@@ -625,13 +625,37 @@ function buildRoutingTab(s, features, live) {
 		});
 	};
 
+	o = s.taboption('routing', form.ListValue, 'intercept_mode', _('Interception'),
+		_('By ports: traffic on the ports below goes into the core, and the core sends it through the proxy or direct by the rules.') + '<br>' +
+		_('By rules: only traffic to the addresses of the enabled rules goes into the core, on any port. Their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall; everything else, games and calls among it, never reaches the core and goes through the router as without LimCore. The ports and «Proxy calls» are not used then.') + '<br>' +
+		_('Devices have to ask the router for names: their DNS queries are redirected to it. A device with its own DNS over HTTPS gets real addresses and goes direct (see «Block public DoH resolvers»). With IPv6 on, the router\'s rebind protection drops the IPv6 FakeIP answers, and devices use IPv4.'));
+	o.value('ports', _('By ports'));
+	o.value('rules', _('By rules (only the rules\' addresses)'));
+	o.default = 'ports';
+	o.rmempty = false;
+	dependsSelective(o);
+
+	o = s.taboption('routing', form.Flag, 'rules_wide_ips', _('Wide IP lists'),
+		_('Some IP lists cover other people\'s services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of interception by rules: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too.'));
+	o.default = '0';
+	o.rmempty = false;
+	dependsSelective(o, { intercept_mode: 'rules' });
+
+	o = s.taboption('routing', form.Flag, 'block_doh', _('Block public DoH resolvers'),
+		_('Rejects devices\' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router\'s DNS.'));
+	o.default = '0';
+	o.rmempty = false;
+	dependsSelective(o, { intercept_mode: 'rules' });
+
 	o = s.taboption('routing', form.Value, 'routing_port', _('Routing ports'),
 		_('Specify target ports to be proxied. Multiple ports must be separated by commas.'));
 	o.value('', _('All ports'));
 	o.value('common', _('Common ports only (bypass P2P traffic)'));
 	o.value('common_media', _('Common ports + media on Cloudflare (2053, 2083, 2087, 2096)'));
 	o.validate = (sid, value) => sid ? checkRoutingPorts(value) : true;
-	o.depends({ routing_mode: 'custom_json', '!reverse': true });
+	o.depends({ routing_mode: 'global' });
+	o.depends({ routing_mode: 'custom' });
+	dependsSelective(o, { intercept_mode: 'ports' });
 
 	o = s.taboption('routing', form.ListValue, 'proxy_mode', _('Proxy mode'));
 	o.value('redirect', _('Redirect TCP'));

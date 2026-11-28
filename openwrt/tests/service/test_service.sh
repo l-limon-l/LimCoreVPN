@@ -867,7 +867,7 @@ restarted "no record of the running setup"
 t_reload_each_setting() {
 for option in config.routing_mode config.proxy_mode config.ipv6_support config.custom_core_path config.health_log \
 	config.health_log_interval config.pin_auto_return config.pin_auto_return_margin config.main_urltest_interval \
-	config.telemetry infra.table_mark infra.tproxy_mark infra.tun_name infra.dns_port subscription.auto_update \
+	config.telemetry config.intercept_mode infra.table_mark infra.tproxy_mark infra.tun_name infra.dns_port subscription.auto_update \
 	subscription.auto_update_time subscription.auto_update_interval; do
 	reload_case "${option}"
 	set_opt "${option%.*}" "${option#*.}" 7
@@ -956,6 +956,64 @@ $S wan_up
 settle
 ok "started" core_up
 ok "logged" logged "sing-box started"
+}
+
+t_wan_up_disabled() {
+new_case "wan_up: not running and disabled"
+rm /etc/rc.d/S99limcore
+$S wan_up
+settle
+no "not started" core_up
+untouched_network
+}
+
+t_reload_stopped_and_disabled() {
+reload_case "stopped and disabled"
+$S stop
+rm /etc/rc.d/S99limcore
+forget
+$S reload
+settle
+no "not started" core_up
+ok "logged" logged "Not running and disabled: nothing to reload."
+untouched_network
+}
+
+t_ip_lists() {
+new_case "interception by rules: the rules' address lists"
+set_opt config intercept_mode rules
+echo changed > /fake/ip_lists
+$S start
+settle
+usleep 500000
+ok "a daily refresh" grep -q "^[0-9]* 5 \* \* \* /etc/init.d/limcore ip_lists #limcore_iplists$" $CT
+ok "refreshed at start" called "ucode /etc/limcore/scripts/ip_lists.uc"
+ok "a new list rebuilds the firewall" logged "The rules' address lists changed, the firewall is rebuilt."
+FIRST=$(pid)
+forget
+: > /fake/ip_lists
+$S ip_lists
+ok "asked again" called "ucode /etc/limcore/scripts/ip_lists.uc"
+no "nothing new, the firewall stays" called "^fw4"
+ok "same core" eq "$(pid)" "$FIRST"
+echo changed > /fake/ip_lists
+forget
+$S ip_lists
+ok "fw4 reloaded" called "^fw4 reload"
+ok "same core" eq "$(pid)" "$FIRST"
+$S stop
+forget
+$S ip_lists
+no "stopped: lists kept, no firewall" called "^fw4"
+no "no refresh after stop" grep -q "#limcore_iplists" $CT
+CASE="interception by ports: no lists"
+set_opt config intercept_mode ports
+forget
+$S ip_lists
+no "nothing asked" called "ip_lists.uc"
+$S start
+settle
+no "no daily refresh" grep -q "#limcore_iplists" $CT
 }
 
 t_wan_up_nothing_changed() {

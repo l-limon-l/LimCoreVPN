@@ -42,3 +42,20 @@ export function serviceRank(source) {
 	return source == 'refilter' ? 2 : (source == 'russia-inside' ? 1 : 0);
 };
 
+/* Address lists that cover other people's services too (whole hosting and CDN networks): interception by rules leaves
+ * them out unless asked, their names still work through FakeIP. */
+const WIDE_ADDRESSES = [
+	'refilter/ruleset-ip-refilter_ipsum', 'aws_ip', 'itdoginfo/cloudflare', 'itdoginfo/cloudfront', 'itdoginfo/digitalocean',
+	'itdoginfo/hetzner', 'itdoginfo/ovh'
+];
+
+/* The text address lists that may lie beside a service's rule-sets: [ { path, url, file, wide } ]. */
+export function addressLists(name) {
+	let item = service(name), out = [];
+	for (let entry in item?.sets ?? []) {
+		let path = substr(entry.url, length(BASE), length(entry.url) - length(BASE) - 4);
+		push(out, { path: path, url: `${BASE}${path}.txt`, file: replace(path, /\//g, '__') + '.txt', wide: path in WIDE_ADDRESSES });
+	}
+	return out;
+};
+

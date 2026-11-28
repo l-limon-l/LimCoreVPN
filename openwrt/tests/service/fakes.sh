@@ -211,6 +211,7 @@ case "$1" in
 		[ ! -f /fake/fw/$f ] || cp /fake/fw/$f "$LIMCORE_FW_DIR/fw4_$f.nft"
 	done ;;
 /etc/limcore/scripts/protect_dns.uc) echo '// protected' >> "$2" ;;
+/etc/limcore/scripts/ip_lists.uc) cat /fake/ip_lists 2>/dev/null ;;
 *) echo "ucode: $*" >> /fake/unexpected; exit 1 ;;
 esac
 X

@@ -8,7 +8,7 @@
 'use strict';
 
 import { readfile, writefile, popen, lsdir, stat, unlink } from 'fs';
-import { settings, decision, build, address, mark, port_range, device_name } from 'firewall_rules';
+import { settings, decision, build, address, address_list, mark, port_range, device_name } from 'firewall_rules';
 
 let checks = 0, failures = 0;
 
@@ -105,6 +105,62 @@ each([
 	[null, [{ enabled: '1', source: ['a', 'steam'] }], '443', ['27015-27050']], [null, [{ source: 'steam' }], '443', []],
 	[null, steam, 'all', null]
 ], (mode, rules, port, want) => equal(`steam ${mode} ${rules} ${port}`, make({ config: { routing_mode: mode, routing_port: port }, rules }).cfg.ports?.tcp, want));
+
+/* ---- Interception by rules (section 3a) ---- */
+
+each([
+	['1.2.3.4', [{ key: '', proto: null, ports: null, ip4: ['1.2.3.4'], ip6: [] }], 0],
+	['# c\n\n1.2.3.0/24 # c\n2a00::/16\r\n', [{ key: '', proto: null, ports: null, ip4: ['1.2.3.0/24'], ip6: ['2a00::/16'] }], 0],
+	['1.2.3.4 udp 50000-65535\n5.6.7.8\n9.9.9.9 udp 50000-65535', [
+		{ key: 'udp 50000-65535', proto: 'udp', ports: '50000-65535', ip4: ['1.2.3.4', '9.9.9.9'], ip6: [] },
+		{ key: '', proto: null, ports: null, ip4: ['5.6.7.8'], ip6: [] }], 0],
+	['1.2.3.4 tcp 80,443,1000-2000', [{ key: 'tcp 80,443,1000-2000', proto: 'tcp', ports: '80,443,1000-2000', ip4: ['1.2.3.4'], ip6: [] }], 0],
+	['1.2.3.4 tcp\n1.2.3.4 icmp 1\n1.2.3.4 udp 0\n1.2.3.4 udp 9-1\nx\n1.2.3.4/33\n1.2.3.4; drop\n1.2.3.4 udp 1 2', [], 8],
+	['::1/::ffff', [], 1], [null, [], 0], [['1.2.3.4'], [], 0]
+], (text, groups, bad) => {
+	const r = address_list(text);
+	equal(`list ${text}`, [r.groups, r.bad], [groups, bad]);
+});
+
+const RULES = { config: { intercept_mode: 'rules' } };
+each([
+	[null, true], ['proxy_banned_ru', true], ['global', false], ['custom', false], ['bypass_cn', false]
+], (mode, want) => {
+	const cfg = make({ config: { intercept_mode: 'rules', routing_mode: mode, routing_port: 'common', proxy_calls: '1' }, rules: steam }).cfg;
+	equal(`rules in ${mode}`, cfg.rules, want);
+	equal(`rules in ${mode}: no ports`, cfg.ports == null, want);
+	equal(`rules in ${mode}: no games`, cfg.games, mode == null || mode === 'proxy_banned_ru' ? !want : false);
+});
+equal('ports by default', make({ config: { routing_port: 'common' } }).cfg.rules, false);
+equal('rules: DNS whatever dns_redirect says', make({ ...RULES, infra: { dns_redirect: '0' } }).cfg.dns_port, 53);
+equal('rules: not over dnsmasq\'s own', make({ ...RULES, dhcp: { dns_redirect: '1' } }).cfg.dns_port, null);
+equal('rules: not without dnsmasq DNS', make({ ...RULES, dhcp: { port: '0' } }).cfg.dns_port, null);
+equal('rules: DoH off by default', make(RULES).cfg.doh, false);
+equal('rules: DoH', make({ config: { intercept_mode: 'rules', block_doh: '1' } }).cfg.doh, true);
+equal('ports: no DoH', make({ config: { block_doh: '1' } }).cfg.doh, false);
+{
+	const lists = [
+		{ name: 'itdoginfo/discord', text: '5.200.14.128/25 udp 50000-65535\n2a00:1::/32 udp 50000-65535' },
+		{ name: 'aws_ip', wide: true, text: '3.0.0.0/9' },
+		{ name: 'ai_ip', text: '160.79.104.0/21\n160.79.104.0/21\n2607:6bc0::/32\n' },
+		{ name: 'bad', text: 'x\ny\n8.8.8.8' }
+	];
+	const rules = [{ enabled: '1', source: 'telegram' }, { enabled: '0', source: 'x' }];
+	let made = make({ ...RULES, rules, rule_lists: lists });
+	equal('groups', made.cfg.groups, [{ name: 'rules1', proto: null, ports: null }, { name: 'rules2', proto: 'udp', ports: '50000-65535' }]);
+	equal('group without ports: telegram first, then the lists', made.cfg.lists.rules1.ip4,
+		['91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.20.0/22', '91.108.56.0/22', '95.161.64.0/20',
+		 '149.154.160.0/20', '185.76.151.0/24', '160.79.104.0/21', '8.8.8.8']);
+	equal('group v6', made.cfg.lists.rules1.ip6, ['2607:6bc0::/32']);
+	equal('group with ports', [made.cfg.lists.rules2.ip4, made.cfg.lists.rules2.ip6], [['5.200.14.128/25'], ['2a00:1::/32']]);
+	equal('bad lines reported once', made.problems, ['IP list bad: ignoring 2 invalid lines']);
+	has('wide left out', sprintf('%J', made.cfg.lists), '160.79.104.0/21');
+	hasnt('wide left out', sprintf('%J', made.cfg.lists), '3.0.0.0/9');
+	made = make({ config: { intercept_mode: 'rules', rules_wide_ips: '1' }, rule_lists: lists });
+	has('wide on', sprintf('%J', made.cfg.lists.rules2), '3.0.0.0/9');
+	equal('no telegram without its rule', index(sprintf('%J', made.cfg.lists.rules1), '91.108.4.0/22'), -1);
+	equal('no lists in ports mode', make({ rules, rule_lists: lists }).cfg.groups, []);
+}
 
 each([
 	[{}, {}, {}, 53], [{}, { dns_redirect: '0' }, {}, null], [{ dns_through_vpn: '1' }, { dns_redirect: '0' }, {}, 53],
@@ -235,6 +291,30 @@ for (let mode, parts in { redirect: ['redirect'], redirect_tproxy: ['redirect', 
 		], (packet, want) => equal(`${mode} ${kind} output ${packet}`, verdict(listed, kind, 'output', packet), by(want, kind)));
 	}
 
+/* Interception by rules: [packet, verdict by proxy kind] for a device's packet */
+const RULE_ROWS = [
+	[[], P], [['dst fakeip'], T], [['dst fakeip', 'dst reserved'], T], [['local', 'dst fakeip'], P], [['dst wan_proxy'], T],
+	[['dst wan_proxy', 'dst reserved'], T], [['dst reserved'], P], [['dst reserved', 'rules rules1'], P], [['rules rules1'], T],
+	[['rules rules2'], T], [['rules rules1', 'dst wan_direct'], P], [['game'], P], [['src lan_gaming_mode'], T],
+	[['src lan_gaming_mode', 'dst wan_direct'], P], [['src lan_global_proxy'], T], [['src lan_global_proxy', 'dst wan_direct'], T],
+	[['src lan_global_proxy', 'dst reserved'], P], [['dst wan_direct'], P], [['src device_node'], T], [['src device_node', 'dst reserved'], P],
+	[['src device_node', 'dst fakeip'], T], [['src device_direct', 'dst fakeip'], P], [['self', 'dst fakeip'], P],
+	[['dns'], { redirect: P, tproxy: P, tun: P }], [['reply', 'dst fakeip'], { redirect: T, tproxy: P, tun: P }],
+	[['not_listen', 'dst fakeip'], P]
+];
+for (let mode, parts in { redirect: ['redirect'], redirect_tproxy: ['redirect', 'tproxy'], redirect_tun: ['redirect', 'tun'], tun: ['tun'] })
+	for (let kind in parts) {
+		const raw = { config: { proxy_mode: mode, intercept_mode: 'rules' }, control: { listen_interfaces: ['br-lan'] },
+			rule_lists: [{ name: 'a', text: '1.1.1.0/24\n2.2.2.2 udp 50000-65535' }] };
+		const cfg = make(raw).cfg;
+		equal(`rules ${mode} ${kind}: two groups`, length(cfg.groups), 2);
+		each(RULE_ROWS, (packet, want) => equal(`rules ${mode} ${kind} ${packet}`, verdict(cfg, kind, 'prerouting', packet), by(want, kind)));
+		each([
+			[[], P], [['dst fakeip'], T], [['dst wan_proxy'], T], [['rules rules1'], T], [['rules rules1', 'dst wan_direct'], P],
+			[['dst reserved'], P], [['local', 'dst fakeip'], P], [['self', 'dst fakeip'], P], [['src lan_gaming_mode'], P], [['game'], P]
+		], (packet, want) => equal(`rules ${mode} ${kind} output ${packet}`, verdict(cfg, kind, 'output', packet), want));
+	}
+
 /* ---- The text, over every combination ---- */
 
 function sound(what, r, cfg) {
@@ -278,10 +358,12 @@ for (let proxy_mode in ['redirect', 'redirect_tproxy', 'redirect_tun', 'tun'])
 		for (let routing_port in [null, 'common', 'common_media', '80,443,1000-2000'])
 			for (let proxy_calls in ['0', '1'])
 				for (let lan_proxy_mode in ['disabled', 'listed_only', 'except_listed'])
-					for (let full in [false, true]) {
+					for (let full in [false, true])
+					for (let intercept_mode in ['ports', 'rules']) {
 						const raw = {
-							config: { proxy_mode, ipv6_support, routing_port, proxy_calls, main_node: 'n' },
-							control: { lan_proxy_mode }, rules: steam, devices: full ? devices : []
+							config: { proxy_mode, ipv6_support, routing_port, proxy_calls, main_node: 'n', intercept_mode, block_doh: proxy_calls },
+							control: { lan_proxy_mode }, rules: [...steam, { enabled: '1', source: 'telegram' }], devices: full ? devices : [],
+							rule_lists: [{ name: 'l', text: '1.1.1.0/24\n2a00::/16\n2.2.2.2 udp 50000-65535,19000-20000\n3.3.3.3 tcp 27015-27050' }]
 						};
 						if (full) {
 							raw.control.listen_interfaces = ['br-lan', 'br-guest'];
@@ -292,7 +374,14 @@ for (let proxy_mode in ['redirect', 'redirect_tproxy', 'redirect_tun', 'tun'])
 							}
 						}
 						const r = make(raw);
-						sound(`${proxy_mode} ${ipv6_support} ${routing_port} ${proxy_calls} ${lan_proxy_mode} ${full}`, r, r.cfg);
+						sound(`${proxy_mode} ${ipv6_support} ${routing_port} ${proxy_calls} ${lan_proxy_mode} ${full} ${intercept_mode}`, r, r.cfg);
+						if (intercept_mode === 'rules') {
+							hasnt('rules: no ports', r.post, 'limcore_ports');
+							hasnt('rules: no games', r.post, 'limcore_games');
+							has('rules: FakeIP', r.post, 'ip daddr @limcore_fakeip_ip4 counter goto');
+							equal('rules: FakeIP v6', index(r.post, 'ip6 daddr @limcore_fakeip_ip6') >= 0, ipv6_support === '1');
+							equal('rules: DoH', index(r.forward, '!limcore: DoH') >= 0, proxy_calls === '1');
+						}
 						equal('same output twice', make(raw).post, r.post);
 						combinations++;
 					}
@@ -326,6 +415,23 @@ for (let proxy_mode in ['redirect', 'redirect_tproxy', 'redirect_tun', 'tun'])
 	has('no valid port: none', closed, 'chain limcore_tcp_ports {\n\tcounter return\n}');
 	const bare = make({ control: { lan_proxy_mode: 'listed_only' } }).post;
 	has('an empty list lists nobody', bare, 'chain limcore_tcp {\n\tmeta mark 0x64 counter return\n\tcounter return\n}');
+
+	has('epic games', post, '104.18.124.108, 104.18.125.108');
+	const by_rules = make({ config: { intercept_mode: 'rules', block_doh: '1', ipv6_support: '1' }, control: { listen_interfaces: ['br-lan'] },
+		rule_lists: [{ name: 'a', text: '1.1.1.0/24\n2.2.2.2 udp 50000-65535,19000-20000\n3.3.3.3 tcp 27015-27050' }] });
+	has('rules: fakeip set', by_rules.post, 'set limcore_fakeip_ip4 {\n\ttype ipv4_addr\n\tflags interval\n\tauto-merge\n\telements = { 198.18.0.0/15 }\n}\n');
+	has('rules: fakeip6 set', by_rules.post, 'elements = { fc00::/18 }');
+	has('rules: list', by_rules.post, 'ip daddr @limcore_rules1_ip4 counter goto limcore_tcp_take');
+	has('rules: ports', by_rules.post, 'ip daddr @limcore_rules2_ip4 udp dport { 50000-65535, 19000-20000 } counter goto limcore_udp_take');
+	has('rules: one port range', by_rules.post, 'ip daddr @limcore_rules3_ip4 tcp dport 27015-27050 counter goto limcore_tcp_take');
+	has('rules: the rest passes', by_rules.post, 'ip daddr @limcore_rules3_ip4 tcp dport 27015-27050 counter goto limcore_tcp_out_take\n\tcounter return\n}');
+	has('rules: DNS', by_rules.post, 'udp dport 53 counter redirect to :53');
+	equal('rules: DoH', by_rules.forward,
+		'iifname { "br-lan" } meta l4proto { tcp, udp } th dport { 443, 853 } ip daddr @limcore_doh_ip4 counter reject comment "!limcore: DoH"\n' +
+		'iifname { "br-lan" } meta l4proto { tcp, udp } th dport { 443, 853 } ip6 daddr @limcore_doh_ip6 counter reject comment "!limcore: DoH"\n');
+	has('rules: DoH set', by_rules.post, 'set limcore_doh_ip4 {');
+	hasnt('ports: no fakeip', post, 'fakeip');
+	hasnt('ports: no DoH', post, 'doh');
 }
 
 /* ---- Hostile values ---- */
@@ -334,7 +440,8 @@ const HOSTILE = ['EVIL', '"; EVIL', '" } EVIL {', '1 EVIL', '443; EVIL', '443\nE
 	'::1/EVIL', '::1\nEVIL', 'br-lan"EVIL', 'br-lan\nEVIL', '00:00:00:00:00:01\nEVIL', '0x64\nEVIL', '0x64/0xff;EVIL', '\\"EVIL',
 	'$(EVIL)', '`EVIL`', '#EVIL', '@EVIL', 'EVIL*', ['EVIL "'], [['EVIL }']], { 'EVIL "': 'EVIL' }, 0, -1, 1e300, true];
 const OPTIONS = {
-	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'proxy_calls', 'main_node', 'main_udp_node', 'dns_through_vpn'],
+	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'proxy_calls', 'main_node', 'main_udp_node', 'dns_through_vpn',
+		'intercept_mode', 'rules_wide_ips', 'block_doh'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark', 'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],
 	routing: ['default_outbound'], server: ['enabled'], dhcp: ['dns_redirect', 'port'],
@@ -367,6 +474,14 @@ for (let proxy_mode in ['redirect_tproxy', 'redirect_tun', 'tun'])
 					ipv6: r.cfg.ipv6, tun_mode: r.cfg.tun_mode, mechanisms: r.cfg.mechanisms
 				});
 			}
+
+/* Hostile address lists never reach the output */
+for (let value in HOSTILE)
+	for (let text in [value, `1.1.1.1\n${value}`, `${value} udp 1`, `1.1.1.1 udp ${value}`, `1.1.1.1 ${value} 1`]) {
+		const r = make({ config: { intercept_mode: 'rules' }, rule_lists: [{ name: value, text }, { name: 'x', wide: value, text }] });
+		equal(`hostile list ${text}`, index(r.post + r.input + r.forward, 'EVIL') >= 0, false);
+		sound(`hostile list ${text}`, r, r.cfg);
+	}
 
 /* A line break anywhere in a value refuses it: what ^, $ and [^...] do with one depends on the ucode version */
 for (let bad in ['\n443', '443\n', '443\n444', 'x\n443', '443\r', '443\t'])
@@ -421,6 +536,25 @@ const files = (out) => map(['fw4_forward.nft', 'fw4_input.nft', 'fw4_post.nft'],
 		has('post', first[2], part);
 	run(data, `${dir}/new`);
 	equal('byte for byte', files(`${dir}/new`), first);
+
+	/* Interception by rules: the cached lists of the enabled rules */
+	shell(`mkdir -p ${dir}/lists`);
+	writefile(`${dir}/lists/itdoginfo__telegram.txt`, '# t\n5.28.192.0/18\n');
+	writefile(`${dir}/lists/itdoginfo__discord.txt`, '5.200.14.128/25 udp 50000-65535\n');
+	writefile(`${dir}/lists/aws_ip.txt`, '3.0.0.0/9\n');
+	writefile(`${dir}/lists/github_ip.txt`, '140.82.112.0/20\n');
+	const rules_data = { limcore: {
+		config: { '.type': 'limcore', intercept_mode: 'rules', main_node: 'n' },
+		r1: { '.type': 'proxy_ru_rule', enabled: '1', source: 'telegram' }, r2: { '.type': 'proxy_ru_rule', enabled: '1', source: 'discord' },
+		r3: { '.type': 'proxy_ru_rule', enabled: '1', source: 'aws' }, r4: { '.type': 'proxy_ru_rule', enabled: '0', source: 'github' }
+	} };
+	writefile(`${dir}/uci.json`, sprintf('%J', rules_data));
+	equal('rules: script', shell(`LIMCORE_TEST_UCI=${dir}/uci.json LIMCORE_FW_DIR=${dir}/rules LIMCORE_IPLIST_DIR=${dir}/lists ucode -L stub firewall.uc`), '');
+	const rules_post = files(`${dir}/rules`)[2];
+	for (let part in ['5.28.192.0/18', '91.108.4.0/22', '5.200.14.128/25', 'udp dport 50000-65535'])
+		has('rules: script', rules_post, part);
+	hasnt('rules: wide list left out', rules_post, '3.0.0.0/9');
+	hasnt('rules: a disabled rule', rules_post, '140.82.112.0/20');
 
 	equal('empty configuration', run({}, `${dir}/empty`), '');
 	equal('empty files', slice(files(`${dir}/empty`), 0, 2), ['', '']);

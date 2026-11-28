@@ -29,8 +29,21 @@ const TELEGRAM = ['91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16
 	'91.108.56.0/22', '95.161.64.0/20', '149.154.160.0/20', '185.76.151.0/24'];
 
 /* Rockstar's own networks (GTA Online, RDR2 Online). With calls proxied, the wide UDP ranges caught the game's
- * peer-to-peer traffic: some players saw the VPN's address, others the home one, and the session split. */
-const GAMES = ['192.81.240.0/21', '185.56.64.0/22', '104.255.104.0/22'];
+ * peer-to-peer traffic: some players saw the VPN's address, others the home one, and the session split. Then the
+ * addresses of api.epicgames.dev (Epic Online Services: lobbies and peer-to-peer of many games), Cloudflare's. */
+const GAMES = ['192.81.240.0/21', '185.56.64.0/22', '104.255.104.0/22', '104.18.124.108', '104.18.125.108'];
+
+/* Interception by rules: names of the rules come back as these addresses from the core's DNS */
+const FAKEIP_V4 = ['198.18.0.0/15'];
+const FAKEIP_V6 = ['fc00::/18'];
+
+/* Public resolvers whose DoH and DoT would go around FakeIP */
+const DOH_V4 = ['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4', '9.9.9.9', '149.112.112.112', '94.140.14.14', '94.140.15.15',
+	'208.67.222.222', '208.67.220.220', '77.88.8.8', '77.88.8.1', '45.90.28.0/24', '45.90.30.0/24', '76.76.2.0/24', '76.76.10.0/24'];
+const DOH_V6 = ['2606:4700:4700::1111', '2606:4700:4700::1001', '2001:4860:4860::8888', '2001:4860:4860::8844', '2620:fe::fe',
+	'2620:fe::9', '2a10:50c0::ad1:ff', '2a10:50c0::ad2:ff', '2a02:6b8::feed:ff', '2a02:6b8:0:1::feed:ff'];
+
+const MAX_LIST_ENTRIES = 100000;
 const GAME_P2P_PORT = '6672';
 const GAME_SERVICE_PORTS = '61455-61500';
 
@@ -123,6 +136,35 @@ function address(text, size) {
 	return { element: arrtoip(net) + (prefix < size * 8 ? `/${prefix}` : '') };
 }
 
+/* A text list of a rule (firewall.md, section 3a): { groups: [{ key, proto, ports, ip4, ip6 }], count, bad }.
+ * A line is `address`, or `address tcp|udp ports`; # starts a comment. */
+function address_list(text) {
+	let out = { groups: [], count: 0, bad: 0 }, by_key = {};
+	for (let line in split(type(text) === 'string' ? text : '', '\n')) {
+		line = trim(split(line, '#')[0]);
+		if (line === '')
+			continue;
+		const m = !match(line, /[[:cntrl:]]/) && match(line, /^([0-9a-fA-F.:\/]+)([ \t]+(tcp|udp)[ \t]+([0-9,-]+))?$/);
+		const a = m ? address(m[1], index(m[1], ':') >= 0 ? 16 : 4) : null;
+		let ports = null;
+		if (m && length(m[3])) {
+			const ranges = map(split(m[4], ','), port_range);
+			ports = (length(ranges) && !length(filter(ranges, (r) => r == null))) ? join(',', uniq(ranges)) : null;
+		}
+		if (!a?.element || (m && length(m[3]) && !ports) || out.count >= MAX_LIST_ENTRIES) {
+			out.bad++;
+			continue;
+		}
+		const key = ports ? `${m[3]} ${ports}` : '';
+		let group = by_key[key];
+		if (!group)
+			push(out.groups, group = by_key[key] = { key, proto: ports ? m[3] : null, ports, ip4: [], ip6: [] });
+		push(index(a.element, ':') >= 0 ? group.ip6 : group.ip4, a.element);
+		out.count++;
+	}
+	return out;
+}
+
 /* ---- Settings ---- */
 
 const is_node = (id) => !!length(id) && id !== 'nil';
@@ -166,11 +208,16 @@ function settings(raw, problems) {
 	const proxy_mode = option('config', 'proxy_mode', 'redirect_tproxy', one_of(keys(MODES)));
 	const routing_mode = string('config', 'routing_mode', 'proxy_banned_ru');
 	const custom = routing_mode === 'custom';
+	/* By rules: only what a rule sends through the proxy reaches the core (section 3a) */
+	const by_rules = routing_mode === 'proxy_banned_ru' && string('config', 'intercept_mode') === 'rules';
 
 	let cfg = {
 		custom,
+		rules: by_rules,
 		/* Only where the default is direct: elsewhere letting the game past would split it the same way */
-		games: routing_mode === 'proxy_banned_ru',
+		games: routing_mode === 'proxy_banned_ru' && !by_rules,
+		doh: by_rules && string('config', 'block_doh') === '1',
+		groups: [],
 		mechanisms: { ...MODES[proxy_mode] },
 		tun_mode: proxy_mode in ['redirect_tun', 'tun'],
 		ipv6: string('config', 'ipv6_support') === '1',
@@ -202,9 +249,41 @@ function settings(raw, problems) {
 	cfg.lists.reserved = addresses('reserved', RESERVED_V4, RESERVED_V6);
 	cfg.lists.telegram = addresses('telegram', TELEGRAM);
 	cfg.lists.games = addresses('games', GAMES);
+	cfg.lists.fakeip = addresses('fakeip', FAKEIP_V4, FAKEIP_V6);
+	cfg.lists.doh = addresses('doh', DOH_V4, DOH_V6);
+
+	if (by_rules) {
+		const enabled = filter(raw.rules ?? [], (rule) => `${rule.enabled}` === '1');
+		let lists = [];
+		if (length(filter(enabled, (rule) => 'telegram' in items(rule.source))))
+			push(lists, { name: 'telegram', text: join('\n', TELEGRAM) });
+		const wide = string('config', 'rules_wide_ips') === '1';
+		for (let list in raw.rule_lists ?? [])
+			if (type(list) === 'object' && (wide || !list.wide))
+				push(lists, list);
+		let by_key = {};
+		for (let list in lists) {
+			const parsed = address_list(list.text);
+			if (parsed.bad)
+				push(problems, sprintf('IP list %s: ignoring %d invalid lines', match(`${list.name}`, /^[A-Za-z0-9_.\/-]{1,128}$/) ? list.name : '?', parsed.bad));
+			for (let group in parsed.groups) {
+				let mine = by_key[group.key];
+				if (!mine) {
+					const name = `rules${length(cfg.groups) + 1}`;
+					push(cfg.groups, mine = by_key[group.key] = { name, proto: group.proto, ports: group.ports });
+					cfg.lists[name] = { mac: [], ip4: [], ip6: [], masked: [] };
+				}
+				push(cfg.lists[mine.name].ip4, ...group.ip4);
+				push(cfg.lists[mine.name].ip6, ...group.ip6);
+			}
+		}
+		for (let group in cfg.groups)
+			for (let family in ['ip4', 'ip6'])
+				cfg.lists[group.name][family] = uniq(cfg.lists[group.name][family]);
+	}
 
 	const wanted = raw.config?.routing_port;
-	if (length(items(wanted)) && wanted !== 'all') {
+	if (!by_rules && length(items(wanted)) && wanted !== 'all') {
 		let ports;
 		if (wanted in ['common', 'common_media']) {
 			ports = port_list('infra.common_port', raw.infra?.common_port);
@@ -223,8 +302,8 @@ function settings(raw, problems) {
 		cfg.ports = { both: uniq(ports), tcp: steam ? [STEAM_PORTS] : [], telegram: calls };
 	}
 
-	/* dnsmasq's port 0 means it answers no DNS at all */
-	if ((string('config', 'dns_through_vpn') === '1' || string('infra', 'dns_redirect', '1') === '1') &&
+	/* dnsmasq's port 0 means it answers no DNS at all. By rules FakeIP needs every name asked of the core. */
+	if ((by_rules || string('config', 'dns_through_vpn') === '1' || string('infra', 'dns_redirect', '1') === '1') &&
 	    string('dhcp', 'dns_redirect') !== '1' && string('dhcp', 'port') !== '0')
 		cfg.dns_port = option('dhcp', 'port', 53, port);
 
@@ -250,8 +329,30 @@ function settings(raw, problems) {
 
 const row = (test, list, then) => ({ test, list, then });
 
+/* By rules (section 3a): only FakeIP, the user's proxy list and the rules' lists are taken */
+function destination_by_rules(cfg, who) {
+	let rows = [
+		row('local', null, 'pass'),
+		row('dst', 'fakeip', 'take'),
+		row('dst', 'wan_proxy', 'take'),
+		row('dst', 'reserved', 'pass')
+	];
+	if (who === 'node')
+		return [...rows, row('any', null, 'take')];
+	if (who === 'lan')
+		push(rows, row('src', 'lan_global_proxy', 'take'));
+	push(rows, row('dst', 'wan_direct', 'pass'));
+	if (who === 'lan')
+		push(rows, row('src', 'lan_gaming_mode', 'take'));
+	for (let group in cfg.groups)
+		push(rows, row('rules', group.name, 'take'));
+	return [...rows, row('any', null, 'pass')];
+}
+
 /* By where the packet goes. who: lan (a device), node (a device with its own node), router */
 function destination(cfg, who) {
+	if (cfg.rules)
+		return destination_by_rules(cfg, who);
 	let rows = [
 		row('local', null, 'pass'),
 		row('dst', 'wan_proxy', who === 'node' ? 'take' : 'ports'),
@@ -335,6 +436,12 @@ function conditions(cfg, test, list) {
 	case 'local': return ['fib daddr type local'];
 	case 'src': return in_list(cfg, list, 'saddr');
 	case 'dst': return in_list(cfg, list, 'daddr');
+	case 'rules': {
+		const group = filter(cfg.groups, (g) => g.name === list)[0];
+		const ports = !group.ports ? '' : (index(group.ports, ',') >= 0 ? ` ${group.proto} dport { ${replace(group.ports, /,/g, ', ')} }`
+			: ` ${group.proto} dport ${group.ports}`);
+		return map(in_list(cfg, list, 'daddr'), (m) => m + ports);
+	}
 	case 'dns': return ['udp dport 53'];
 	case 'game': return [`udp sport ${GAME_P2P_PORT}`, `udp dport ${GAME_SERVICE_PORTS}`, 'ip daddr @limcore_games_ip4'];
 	case 'self': return [is_marked(cfg.self_mark)];
@@ -359,7 +466,8 @@ function set(name, kind, elements) {
 function sets(cfg) {
 	let out = '';
 	for (let name, list in cfg.lists) {
-		if ((name === 'telegram' && !cfg.ports?.telegram) || (name === 'games' && !cfg.games))
+		if ((name === 'telegram' && !cfg.ports?.telegram) || (name === 'games' && !cfg.games) ||
+		    (name === 'fakeip' && !cfg.rules) || (name === 'doh' && !cfg.doh))
 			continue;
 		out += set(`limcore_${name}_mac`, 'ether_addr', list.mac);
 		out += set(`limcore_${name}_ip4`, 'ipv4_addr', list.ip4);
@@ -440,6 +548,14 @@ function build(cfg) {
 			post += chain(name, rules);
 
 	let forward = '', input = '';
+	if (cfg.doh && (!cfg.listen || length(cfg.listen))) {
+		/* What the rules take into the tun goes through forward as well */
+		const from = (cfg.listen ? `iifname ${quoted(cfg.listen)} ` : '') +
+			(cfg.tun_mode ? `iifname != "${cfg.tun_name}" oifname != "${cfg.tun_name}" ` : '');
+		for (let family in ['ip', ...(cfg.ipv6 ? ['ip6'] : [])])
+			forward += `${from}meta l4proto { tcp, udp } th dport { 443, 853 } ${family} daddr @limcore_doh_${family === 'ip' ? 'ip4' : 'ip6'} ` +
+				'counter reject comment "!limcore: DoH"\n';
+	}
 	if (cfg.tun_accept) {
 		forward += `oifname "${cfg.tun_name}" counter accept comment "!limcore: to the tun"\n`;
 		input += `iifname "${cfg.tun_name}" counter accept comment "!limcore: from the tun"\n`;
@@ -451,4 +567,4 @@ function build(cfg) {
 	return { forward, input, post };
 }
 
-export { settings, decision, build, address, mark, port_range, device_name };
+export { settings, decision, build, address, address_list, mark, port_range, device_name };

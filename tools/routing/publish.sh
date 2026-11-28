@@ -15,6 +15,6 @@ fi
 PY=python3
 "$PY" -c "" 2>/dev/null || PY=python
 cd "$HERE/dist"
-mapfile -t FILES < <(find . -type f -name '*.srs' | sed 's#^\./##' | sort)
+mapfile -t FILES < <(find . -type f \( -name '*.srs' -o -name '*.txt' \) | sed 's#^\./##' | sort)
 "$PY" "$HERE/../site-upload.py" sync "$(pwd)" routing "${FILES[@]}"
 echo "Site: https://limcore.org/updates/routing/ updated"

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the OpenWrt routing rule-sets into tools/routing/dist/: google_ai, aws/ip.json and spotify/ip.json are composed
 # again from their upstream lists, then every source JSON is compiled with a pinned sing-box.
-# itdoginfo and Re:filter are copied in beside them (mirror_lists.py). Linux x86_64 (or WSL) with
+# itdoginfo and Re:filter are copied in beside them (mirror_lists.py), and every set with addresses gets a text
+# list beside it for the OpenWrt app's interception by rules (scripts/ip_lists.py). Linux x86_64 (or WSL) with
 # python3, curl and tar.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -40,4 +41,5 @@ compile github_ip github/ip.json
 compile aws aws/domain.json
 compile aws_ip aws/ip.json
 python3 "$HERE/mirror_lists.py" "$BIN"
+python3 "$HERE/scripts/ip_lists.py" "$BIN" "$HERE/dist"
 find "$HERE/dist" -type f | wc -l

@@ -265,7 +265,8 @@ def mac(n): return f'02:00:00:00:00:{n}'
 DST = {
     'plain': ('8.8.8.8', '2606::8'), 'proxied': ('9.9.9.9', '2606::9'), 'proxied reserved': ('10.9.9.9', 'fd09::9'),
     'bypassed': ('1.1.1.1', '2606::1'), 'reserved': ('10.1.1.1', '2001:db8::1'), 'telegram': ('149.154.167.50', None),
-    'rockstar': ('192.81.241.10', None),
+    'rockstar': ('192.81.241.10', None), 'epic': ('104.18.124.108', None),
+    'fakeip': ('198.18.0.5', 'fc00::5'), 'listed': ('7.7.7.7', '2a07::7'), 'voice': ('6.6.6.6', None),
     'router': ('5.5.5.1', '2a00:5::1'), 'router lan': ('192.168.77.1', 'fd77::1')
 }
 
@@ -382,8 +383,12 @@ class Network:
         uci = f'{self.tmp}/uci.json'
         with open(uci, 'w') as f:
             json.dump(config, f)
+        os.makedirs(f'{self.tmp}/lists', exist_ok=True)
+        with open(f'{self.tmp}/lists/itdoginfo__telegram.txt', 'w') as f:
+            f.write(RULE_LIST)
         r = subprocess.run(['ucode', '-L', 'stub', 'firewall.uc'], cwd=HERE, capture_output=True, text=True,
-                           env={**os.environ, 'LIMCORE_TEST_UCI': uci, 'LIMCORE_FW_DIR': f'{self.tmp}/fw'})
+                           env={**os.environ, 'LIMCORE_TEST_UCI': uci, 'LIMCORE_FW_DIR': f'{self.tmp}/fw',
+                                'LIMCORE_IPLIST_DIR': f'{self.tmp}/lists'})
         if r.returncode or r.stderr:
             raise SystemExit(f'firewall.uc: {r.stderr}')
         part = lambda name: open(f'{self.tmp}/fw/fw4_{name}.nft').read()
@@ -427,6 +432,9 @@ MECHANISM = {   # what answers when taken: tcp, udp
     'redirect': ('TAKEN', None), 'redirect_tproxy': ('TAKEN', 'TAKEN'), 'redirect_tun': ('TAKEN', 'TUN'), 'tun': ('TUN', 'TUN')
 }
 COMMON = (22, 53, 80, 143, 443, 465, 587, 853, 873, 993, 995, 8080, 8443, 9418)
+# The cached list of the telegram rule in mode rules: a plain group and one limited to voice ports
+RULE_LIST = '# test\n7.7.7.0/24\n2a07::/16\n6.6.6.0/24 udp 50000-65535\n'
+DOH = ('8.8.8.8', '1.1.1.1', '9.9.9.9')     # the test's addresses that are public resolvers too
 
 
 def configuration(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru', listen=True, **more):
@@ -452,7 +460,8 @@ def configuration(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru
             'd1': {'.type': 'device', 'mac': mac(12), 'vpn_mode': 'direct'},
             'd2': {'.type': 'device', 'mac': mac(13), 'vpn_mode': 'node', 'vpn_node': 'x'},
             's1': {'.type': 'server', 'enabled': '1', 'firewall': '1', 'port': '443'},
-            'r1': {'.type': 'proxy_ru_rule', 'enabled': '1', 'source': 'steam'}
+            'r1': {'.type': 'proxy_ru_rule', 'enabled': '1', 'source': 'steam'},
+            'r2': {'.type': 'proxy_ru_rule', 'enabled': '1', 'source': 'telegram'}
         },
         'dhcp': {'d': {'.type': 'dnsmasq', 'port': str(DNS_PORT)}}
     }
@@ -543,8 +552,77 @@ def expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru'
                 want('plain', 'GTA P2P', 'P' if game else calls, proto, DST['plain'][0], 51000, sport=6672)
                 want('plain', 'Rockstar UDP', 'P' if game else calls, proto, DST['plain'][0], 61456)
             want('plain', 'Rockstar 443', 'P' if game else 'L', proto, DST['rockstar'][0], 443)
+            want('plain', 'Epic Online Services 443', 'P' if game else 'L', proto, DST['epic'][0], 443)
     if mode == 'redirect_tun':
         want('router', 'already going to the tun', 'TUN', 'tcp', '8.8.8.8', 443, dev='singtun0')
+    return out
+
+
+def rule_verdict(who, dst, lan_mode, listen, proto, port):
+    """Section 3a, by hand: P pass, T take"""
+    if who == 'guest' and listen or who == 'direct':
+        return 'P'
+    if who not in ('node', 'router'):
+        if lan_mode == 'listed_only' and who != 'listed' or lan_mode == 'except_listed' and who == 'unproxied':
+            return 'P'
+    if who == 'router' and dst in ('bypassed', 'reserved', 'plain', 'epic'):
+        return 'P'
+    if dst in ('fakeip', 'proxied', 'proxied reserved'):
+        return 'T'
+    if dst == 'reserved':
+        return 'P'
+    if who in ('node', 'global'):
+        return 'T'
+    if dst == 'bypassed':
+        return 'P'
+    if who == 'gaming':
+        return 'T'
+    if dst in ('listed', 'telegram'):
+        return 'T'
+    if dst == 'voice':
+        return 'T' if proto == 'udp' and 50000 <= port <= 65535 else 'P'
+    return 'P'
+
+
+def rule_expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru', listen=True, **more):
+    """Interception by rules: only FakeIP, the user's proxy list and the rules' lists are taken, on any port"""
+    out = {}
+    taken = dict(zip(('tcp', 'udp'), MECHANISM[mode]))
+    doh = more.get('block_doh') == '1'
+
+    def want(source, row, verdict, proto, dst, port, **opt):
+        if dst is None or (':' in dst and not v6):
+            return
+        if not taken[proto] and verdict == 'T':
+            verdict = 'P'
+        answer = {'T': taken[proto], 'P': 'DIRECT'}.get(verdict, verdict)
+        out.setdefault(source, []).append((row, answer, (proto, dst, port, opt)))
+
+    for proto in ('tcp', 'udp'):
+        for family in (0, 1):
+            for who in [*DEVICES, 'guest', 'router']:
+                for dst in ('plain', 'proxied', 'proxied reserved', 'bypassed', 'reserved', 'fakeip', 'listed', 'voice'):
+                    for port in (443, 5555, 51000):
+                        verdict = rule_verdict(who, dst, 'disabled' if who == 'router' else lan_mode, listen, proto, port)
+                        if doh and who != 'router' and verdict == 'P' and port == 443 and DST[dst][family] in DOH and \
+                                (who != 'guest' or not listen):
+                            # rejected: a refused connection (ICMP is rate-limited, so a UDP probe may see nothing)
+                            verdict = 'TUN' if proto == 'tcp' else 'REFUSED|NONE'
+                        want(who, f'rules: {who} -> {dst} {port}', verdict, proto, DST[dst][family], port)
+            src = DST['plain'][family]
+            want('internet', 'rules: server rule, replies of the router', 'ROUTER', proto, DST['router'][family], 443, src=src)
+            for who in ('plain', 'direct'):
+                want(who, 'rules: DNS of a device is always redirected', 'DNS', proto, DST['plain'][family], 53)
+            want('router', 'rules: DNS of the router', 'P', proto, DST['plain'][family], 53)
+        want('internet', 'rules: port forward, replies of the device', 'CLIENT', proto, '5.5.5.1', 7777, src='8.8.8.8')
+        want('plain', 'rules: Telegram, built in', 'T' if lan_mode != 'listed_only' else 'P', proto, DST['telegram'][0], 5555)
+        want('plain', 'rules: Rockstar 443', 'P', proto, DST['rockstar'][0], 443)
+        want('plain', 'rules: Epic 443', 'P', proto, DST['epic'][0], 443)
+        for port in (3478, 51412, 27020):
+            want('plain', f'rules: port {port} is not looked at', 'P', proto, '8.8.4.8', port)
+    want('plain', 'rules: GTA P2P', 'P', 'udp', '8.8.4.8', 51000, sport=6672)
+    want('plain', 'rules: GTA P2P to 443', 'P', 'udp', '8.8.4.8', 443, sport=6672)
+    want('plain', 'rules: UDP 6672', 'P', 'udp', '8.8.4.8', 6672)
     return out
 
 
@@ -567,6 +645,16 @@ CONFIGURATIONS = [
     ('tun, common ports and calls, listed only', dict(mode='tun', v6=True, ports='common', proxy_calls='1', lan_mode='listed_only')),
     ('tun, except listed, no listen_interfaces', dict(mode='tun', v6=True, ports='all', lan_mode='except_listed', listen=False)),
     ('tun without a main node', dict(mode='tun', v6=True, ports='common', main_node='nil')),
+    ('rules: redirect+tproxy', dict(mode='redirect_tproxy', v6=True, ports='common', proxy_calls='1', intercept_mode='rules',
+                                    dns_redirect='0')),
+    ('rules: redirect+tproxy, IPv4 only, DoH blocked', dict(mode='redirect_tproxy', v6=False, ports='all', intercept_mode='rules',
+                                                          block_doh='1')),
+    ('rules: redirect+tproxy, listed only', dict(mode='redirect_tproxy', v6=True, ports='all', lan_mode='listed_only',
+                                                 intercept_mode='rules')),
+    ('rules: redirect', dict(mode='redirect', v6=True, ports='all', intercept_mode='rules')),
+    ('rules: redirect+tun', dict(mode='redirect_tun', v6=True, ports='all', intercept_mode='rules')),
+    ('rules: tun, except listed, no listen_interfaces', dict(mode='tun', v6=True, ports='all', lan_mode='except_listed', listen=False,
+                                                             intercept_mode='rules', block_doh='1')),
 ]
 
 # Marks under a mask: fw4's syntax, and the other bits have to survive
@@ -612,9 +700,10 @@ def main(prefix):
                     break
                 if masked:
                     total += 1      # loaded; packets are sent once
-                    if title not in ('redirect+tproxy, every port', 'redirect+tun, every port', 'tun, every port'):
+                    if title not in ('redirect+tproxy, every port', 'redirect+tun, every port', 'tun, every port',
+                                     'rules: redirect+tproxy'):
                         continue
-                expected = expectations(**options)
+                expected = (rule_expectations if options.get('intercept_mode') == 'rules' else expectations)(**options)
                 if masked:          # a foreign bit on the router's own packets: still the core's, still taken
                     expected = {'router': [(f'masked marks: {row}', answer, (p, d, port, {**opt, 'mark': opt.get('mark', 0) | 0x100}))
                                            for row, answer, (p, d, port, opt) in expected['router']]}
@@ -623,7 +712,7 @@ def main(prefix):
                 for name, es in expected.items():
                     for (row, answer, asked), seen in zip(es, got[name]):
                         total += 1
-                        if seen != answer:
+                        if seen not in answer.split('|'):
                             bad += 1
                             if bad <= 12:
                                 print(f'FAIL {title}: {row}: {name} {" ".join(map(str, asked[:3]))}: {seen}, expected {answer}')

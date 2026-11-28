@@ -5,8 +5,9 @@
 USE_PROCD=1
 START=99
 STOP=10
-EXTRA_COMMANDS="wan_up"
-EXTRA_HELP="	wan_up	The WAN is up: start, or rebuild the core config and reopen its connections"
+EXTRA_COMMANDS="wan_up ip_lists"
+EXTRA_HELP="	wan_up	The WAN is up: start, or rebuild the core config and reopen its connections
+	ip_lists	Interception by rules: refresh the rules' address lists and the firewall"
 
 RUN=/var/run/limcore
 NEW=$RUN/new
@@ -16,6 +17,7 @@ KEPT_CACHE=/etc/limcore/cache.db
 SCRIPTS=/etc/limcore/scripts
 CRONTAB=/etc/crontabs/root
 FW_FILES="fw4_forward.nft fw4_input.nft fw4_post.nft"
+FW_LOCK=/var/lock/limcore-firewall
 
 WAN_UP=
 CORE_PID=
@@ -60,6 +62,11 @@ core_instance() { # <field>
 
 core_running() {
 	[ "$(core_instance running)" = true ]
+}
+
+by_rules() { # interception by rules (firewall.md, section 3a)
+	case "$(cfg config routing_mode proxy_banned_ru)" in proxy_banned_ru) ;; *) return 1 ;; esac
+	[ "$(cfg config intercept_mode)" = rules ]
 }
 
 # --- Core config -------------------------------------------------------------
@@ -130,6 +137,7 @@ cron_service() {
 	fi
 	[ ! -x /usr/bin/limcore-telemetry ] ||
 		echo "$(own_minute) * * * * /usr/bin/limcore-telemetry #limcore_telemetry"
+	! by_rules || echo "$(own_minute) 5 * * * /etc/init.d/limcore ip_lists #limcore_iplists"
 }
 
 # --- Network: dnsmasq, policy routing, firewall ------------------------------
@@ -222,11 +230,22 @@ firewall_down() {
 		echo "$commands" | while read -r line; do nft $line 2>/dev/null; done
 }
 
+firewall_lock() { # on|off: firewall files and fw4 reload one at a time (start and ip_lists)
+	command -v lock >/dev/null || return 0
+	if [ "$1" = on ]; then lock "$FW_LOCK"; else lock -u "$FW_LOCK"; fi
+}
+
+firewall_files() {
+	LIMCORE_FW_DIR="$RUN" ucode "$SCRIPTS/firewall.uc" >/dev/null || log "Failed to generate the firewall rules."
+	fw4 reload >/dev/null 2>&1 || log "fw4 reload failed."
+}
+
 firewall_up() {
 	# fw4 keeps what an unclean stop or an older release left, and the new rules may declare it differently
 	[ -z "$(nft_removal)" ] || firewall_down
-	LIMCORE_FW_DIR="$RUN" ucode "$SCRIPTS/firewall.uc" >/dev/null || log "Failed to generate the firewall rules."
-	fw4 reload >/dev/null 2>&1 || log "fw4 reload failed."
+	firewall_lock on
+	firewall_files
+	firewall_lock off
 }
 
 network_touched() {
@@ -249,7 +268,7 @@ network_down() {
 infra_state() {
 	local option urltest=0
 	for option in routing_mode proxy_mode ipv6_support custom_core_path health_log health_log_interval \
-		pin_auto_return pin_auto_return_margin main_urltest_interval telemetry; do
+		pin_auto_return pin_auto_return_margin main_urltest_interval telemetry intercept_mode; do
 		echo "config.$option=$(cfg config "$option")"
 	done
 	for option in table_mark tproxy_mark tun_name dns_port; do
@@ -264,13 +283,8 @@ infra_state() {
 	echo "core=$CORE"
 }
 
-app_updates() {
-	local pid run
-	cron_appupdate | cron_replace appupdate
-	pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
-	[ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null || return 0
-	# The installer restarts this service: a session of its own, and not holding the service's lock (1000)
-	run='exec /usr/bin/limcore-update --if-newer </dev/null >/tmp/limcore-update.log 2>&1 1000>&-'
+in_background() { # <shell command>: a session of its own, and not holding the service's lock (1000)
+	local run="exec $1 </dev/null 1000>&-"
 	# The empty pidfile keeps start-stop-daemon from mistaking any other sh for a running copy
 	start-stop-daemon -S -b -p /dev/null -x /bin/sh -- -c "$run" >/dev/null 2>&1 && return
 	if command -v setsid >/dev/null; then
@@ -278,6 +292,27 @@ app_updates() {
 	else
 		/bin/sh -c "$run" &
 	fi
+}
+
+app_updates() {
+	local pid
+	cron_appupdate | cron_replace appupdate
+	pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
+	[ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null || return 0
+	# The installer restarts this service
+	in_background '/usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1'
+}
+
+# The rules' address lists (service.md, section 2a); a new list rebuilds the firewall, the core keeps running
+ip_lists() {
+	config_load limcore
+	by_rules || return 0
+	[ "$(ucode "$SCRIPTS/ip_lists.uc")" = changed ] || return 0
+	[ -s "$STATE" ] && core_running || return 0
+	firewall_lock on
+	firewall_files
+	firewall_lock off
+	log "The rules' address lists changed, the firewall is rebuilt."
 }
 
 start_failed() {
@@ -289,7 +324,7 @@ start_failed() {
 	fi
 	rm -f "$STATE"
 	# A scheduled subscription update may repair the config; without a core there is nothing to repair
-	if [ -n "$CORE" ]; then cron_service; fi | cron_replace 'autosetup|telemetry'
+	if [ -n "$CORE" ]; then cron_service; fi | cron_replace 'autosetup|telemetry|iplists'
 	return 1
 }
 
@@ -371,9 +406,10 @@ start_service() {
 	: > "$CORE_LOG"
 
 	firewall_up
-	cron_service | cron_replace 'autosetup|telemetry'
+	cron_service | cron_replace 'autosetup|telemetry|iplists'
 
 	infra_state > "$STATE"
+	! by_rules || in_background '/etc/init.d/limcore ip_lists >/dev/null 2>&1'
 	log "sing-box started."
 }
 
@@ -383,7 +419,7 @@ stop_service() {
 	CORE_PID="$(core_instance pid)"
 	TUN="$(in_force tun_name singtun0)"
 
-	cron_replace 'autosetup|telemetry' </dev/null
+	cron_replace 'autosetup|telemetry|iplists' </dev/null
 	routes_down
 	rm -f "$STATE"
 	firewall_down
@@ -424,6 +460,8 @@ reload_service() {
 	local file reason
 
 	config_load limcore
+	# A config change or a subscription update never starts what the user turned off
+	core_running || enabled || { log "Not running and disabled: nothing to reload."; return 0; }
 	core_running || { full_restart "the core is not running"; return; }
 	[ -s "$STATE" ] || { full_restart "no record of the running setup"; return; }
 	dnsmasq_redirected || { full_restart "dnsmasq's redirect is missing"; return; }
@@ -453,7 +491,12 @@ reload_service() {
 }
 
 wan_up() {
-	core_running || { start; return; }
+	if ! core_running; then
+		# The WAN coming up never starts what the user turned off
+		enabled || return 0
+		start
+		return
+	fi
 	# The sockets of the old link are dead: the core gets its signal in any case
 	WAN_UP=1
 	reload
