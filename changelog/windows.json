@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.12",
+    "date": "2026-11-28",
+    "ru": "- Исправлено: в режиме «Прокси только для выбранных приложений» онлайн-игры (например, GTA Online) выкидывали из сессии каждые несколько минут, даже если через VPN был выбран, например, только Discord. Теперь все остальные программы вообще не заходят в туннель и работают как без VPN, а выбранные идут через VPN. Настройка: «Настройки → Настройки прокси для приложений → Через драйвер ядра». Работает только в режиме TUN и включена по умолчанию. Если она выключена или рядом запущен Happ или Mullvad VPN, остальные программы идут напрямую через LimCore, как раньше.\n- «Через драйвер ядра» теперь включён по умолчанию и в режиме «Прямое подключение для выбранных приложений»: выбранные программы и игры не заходят в туннель вовсе.",
+    "en": "- Fixed: with \"Proxy only for selected apps\", online games (GTA Online, for one) dropped the player from sessions every few minutes, even when only Discord, say, was chosen to use the VPN. Every other program now stays out of the tunnel entirely and works as without the VPN, while the chosen ones go through it. Setting: Settings → Per-app proxy → Through the kernel driver. TUN mode only, on by default. When it's off, or Happ or Mullvad VPN runs alongside, the other programs go direct through LimCore as before.\n- \"Through the kernel driver\" is now on by default for \"Direct connection for selected apps\" too: the chosen programs and games never enter the tunnel."
+  },
+  {
     "version": "2.7.11",
     "date": "2026-11-24",
     "ru": "- Исправлено: не подключались в режиме TUN серверы с параметром bbrProfile (ошибка «bbrProfile: file paths are not allowed»).\n- Исправлено: на компьютерах без видеокарты или драйвера для неё (например, в виртуальной машине) открытое окно LimCore сильно загружало процессор. Теперь в таком случае окно само рисуется без ускорения. Выбрать вручную: «Настройки → Настройки интерфейса → Графический бэкенд» («Direct3D» и «OpenGL» — всегда с ускорением, «Без ускорения (ЦП)» — всегда без него, «По умолчанию» — выбирает LimCore).\n- Анимация кнопки подключения меньше нагружает процессор и видеокарту, а пока окно свёрнуто, останавливается.",
