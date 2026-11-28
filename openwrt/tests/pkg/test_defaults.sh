@@ -40,7 +40,6 @@ config.main_udp_node=same
 config.routing_mode=proxy_banned_ru
 config.proxy_mode=redirect_tproxy
 config.ipv6_support=0
-config.proxy_calls=1
 config.no_proxy_torrents=1
 config.dns_through_vpn=0
 config.log_level=warn

@@ -76,7 +76,7 @@ msgstr "уникальное значение"
 #: htdocs/luci-static/resources/limcore/nodes.js:1551
 #: htdocs/luci-static/resources/limcore/nodes.js:1572
 #: htdocs/luci-static/resources/limcore/nodes.js:1729
-#: htdocs/luci-static/resources/limcore/settings.js:977
+#: htdocs/luci-static/resources/limcore/settings.js:961
 msgid "Default"
 msgstr "По умолчанию"
 
@@ -462,10 +462,10 @@ msgid "Select a WireGuard or AmneziaWG .conf file."
 msgstr "Выберите файл .conf WireGuard или AmneziaWG."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1202
-#: htdocs/luci-static/resources/limcore/settings.js:734
-#: htdocs/luci-static/resources/limcore/settings.js:995
-#: htdocs/luci-static/resources/limcore/settings.js:1237
-#: htdocs/luci-static/resources/limcore/settings.js:1444
+#: htdocs/luci-static/resources/limcore/settings.js:718
+#: htdocs/luci-static/resources/limcore/settings.js:979
+#: htdocs/luci-static/resources/limcore/settings.js:1221
+#: htdocs/luci-static/resources/limcore/settings.js:1428
 msgid "Direct"
 msgstr "Напрямую"
 
@@ -476,7 +476,7 @@ msgstr "AnyTLS"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1202
 #: htdocs/luci-static/resources/limcore/nodes.js:1634
-#: htdocs/luci-static/resources/limcore/settings.js:1063
+#: htdocs/luci-static/resources/limcore/settings.js:1047
 #: htdocs/luci-static/resources/view/limcore/server.js:261
 #: htdocs/luci-static/resources/view/limcore/server.js:452
 msgid "HTTP"
@@ -516,7 +516,7 @@ msgid "Socks"
 msgstr "Socks"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1212
-#: htdocs/luci-static/resources/limcore/settings.js:1064
+#: htdocs/luci-static/resources/limcore/settings.js:1048
 msgid "SSH"
 msgstr "SSH"
 
@@ -587,8 +587,8 @@ msgid "Incomplete encryption string: expected suite.mode.rtt.key"
 msgstr "Неполная строка шифрования: ожидается suite.mode.rtt.key"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1274
-#: htdocs/luci-static/resources/limcore/settings.js:944
-#: htdocs/luci-static/resources/limcore/settings.js:944
+#: htdocs/luci-static/resources/limcore/settings.js:928
+#: htdocs/luci-static/resources/limcore/settings.js:928
 #: htdocs/luci-static/resources/view/limcore/server.js:245
 msgid "Label"
 msgstr "Метка"
@@ -614,20 +614,20 @@ msgid "Check"
 msgstr "Проверить"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1340
-#: htdocs/luci-static/resources/limcore/settings.js:1383
-#: htdocs/luci-static/resources/limcore/settings.js:1552
+#: htdocs/luci-static/resources/limcore/settings.js:1367
+#: htdocs/luci-static/resources/limcore/settings.js:1536
 #: htdocs/luci-static/resources/view/limcore/server.js:259
 msgid "Type"
 msgstr "Тип"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1344
-#: htdocs/luci-static/resources/limcore/settings.js:1393
+#: htdocs/luci-static/resources/limcore/settings.js:1377
 msgid "Address"
 msgstr "Адрес"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1349
-#: htdocs/luci-static/resources/limcore/settings.js:1161
-#: htdocs/luci-static/resources/limcore/settings.js:1397
+#: htdocs/luci-static/resources/limcore/settings.js:1145
+#: htdocs/luci-static/resources/limcore/settings.js:1381
 msgid "Port"
 msgstr "Порт"
 
@@ -708,7 +708,7 @@ msgstr "Интервал смены порта в секундах."
 #: htdocs/luci-static/resources/limcore/nodes.js:1411
 #: htdocs/luci-static/resources/limcore/nodes.js:1538
 #: htdocs/luci-static/resources/limcore/nodes.js:1863
-#: htdocs/luci-static/resources/limcore/settings.js:1105
+#: htdocs/luci-static/resources/limcore/settings.js:1089
 #: htdocs/luci-static/resources/view/limcore/server.js:334
 msgid "Protocol"
 msgstr "Протокол"
@@ -884,15 +884,15 @@ msgid "Private key passphrase"
 msgstr "Пароль закрытого ключа"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1539
-#: htdocs/luci-static/resources/limcore/settings.js:1116
-#: htdocs/luci-static/resources/limcore/settings.js:1385
+#: htdocs/luci-static/resources/limcore/settings.js:1100
+#: htdocs/luci-static/resources/limcore/settings.js:1369
 #: htdocs/luci-static/resources/view/limcore/server.js:778
 msgid "TCP"
 msgstr "TCP"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1539
-#: htdocs/luci-static/resources/limcore/settings.js:1117
-#: htdocs/luci-static/resources/limcore/settings.js:1384
+#: htdocs/luci-static/resources/limcore/settings.js:1101
+#: htdocs/luci-static/resources/limcore/settings.js:1368
 #: htdocs/luci-static/resources/view/limcore/server.js:779
 msgid "UDP"
 msgstr "UDP"
@@ -902,7 +902,7 @@ msgid "TCP and UDP"
 msgstr "TCP и UDP"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1544
-#: htdocs/luci-static/resources/limcore/settings.js:1162
+#: htdocs/luci-static/resources/limcore/settings.js:1146
 msgid "Port range"
 msgstr "Диапазон портов"
 
@@ -971,8 +971,8 @@ msgstr "Нативный"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1572
 #: htdocs/luci-static/resources/limcore/nodes.js:1635
-#: htdocs/luci-static/resources/limcore/settings.js:1064
-#: htdocs/luci-static/resources/limcore/settings.js:1389
+#: htdocs/luci-static/resources/limcore/settings.js:1048
+#: htdocs/luci-static/resources/limcore/settings.js:1373
 #: htdocs/luci-static/resources/view/limcore/server.js:454
 msgid "QUIC"
 msgstr "QUIC"
@@ -1012,7 +1012,7 @@ msgstr "Поток"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1594
 #: htdocs/luci-static/resources/limcore/nodes.js:1634
-#: htdocs/luci-static/resources/limcore/settings.js:1420
+#: htdocs/luci-static/resources/limcore/settings.js:1404
 #: htdocs/luci-static/resources/view/limcore/server.js:436
 #: htdocs/luci-static/resources/view/limcore/server.js:450
 msgid "None"
@@ -1099,17 +1099,17 @@ msgstr "Хост"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1662
 #: htdocs/luci-static/resources/limcore/nodes.js:1689
-#: htdocs/luci-static/resources/limcore/settings.js:1401
-#: htdocs/luci-static/resources/limcore/settings.js:1564
+#: htdocs/luci-static/resources/limcore/settings.js:1385
+#: htdocs/luci-static/resources/limcore/settings.js:1548
 #: htdocs/luci-static/resources/view/limcore/server.js:485
 msgid "Path"
 msgstr "Путь"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1668
-#: htdocs/luci-static/resources/limcore/settings.js:1299
-#: htdocs/luci-static/resources/limcore/settings.js:1307
-#: htdocs/luci-static/resources/limcore/settings.js:1505
-#: htdocs/luci-static/resources/limcore/settings.js:1514
+#: htdocs/luci-static/resources/limcore/settings.js:1283
+#: htdocs/luci-static/resources/limcore/settings.js:1291
+#: htdocs/luci-static/resources/limcore/settings.js:1489
+#: htdocs/luci-static/resources/limcore/settings.js:1498
 msgid "Method"
 msgstr "Метод"
 
@@ -1122,7 +1122,7 @@ msgid "PUT"
 msgstr "PUT"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1673
-#: htdocs/luci-static/resources/limcore/settings.js:1050
+#: htdocs/luci-static/resources/limcore/settings.js:1034
 #: htdocs/luci-static/resources/view/limcore/server.js:319
 #: htdocs/luci-static/resources/view/limcore/server.js:491
 msgid "Idle timeout"
@@ -1521,14 +1521,14 @@ msgid "Upload bandwidth in Mbps."
 msgstr "Полоса отдачи в Мбит/с."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1907
-#: htdocs/luci-static/resources/limcore/settings.js:1064
-#: htdocs/luci-static/resources/limcore/settings.js:1386
+#: htdocs/luci-static/resources/limcore/settings.js:1048
+#: htdocs/luci-static/resources/limcore/settings.js:1370
 #: htdocs/luci-static/resources/view/limcore/server.js:540
 msgid "TLS"
 msgstr "TLS"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1929
-#: htdocs/luci-static/resources/limcore/settings.js:1412
+#: htdocs/luci-static/resources/limcore/settings.js:1396
 #: htdocs/luci-static/resources/view/limcore/server.js:559
 msgid "TLS SNI"
 msgstr "TLS SNI"
@@ -1717,7 +1717,7 @@ msgid "Binded interface"
 msgstr "Привязанный интерфейс"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2054
-#: htdocs/luci-static/resources/limcore/settings.js:987
+#: htdocs/luci-static/resources/limcore/settings.js:971
 #: htdocs/luci-static/resources/view/limcore/server.js:782
 msgid "The network interface to bind to."
 msgstr "Сетевой интерфейс для привязки."
@@ -1750,8 +1750,8 @@ msgid "Subscriptions"
 msgstr "Подписки"
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2183
-#: htdocs/luci-static/resources/limcore/settings.js:901
-#: htdocs/luci-static/resources/limcore/settings.js:967
+#: htdocs/luci-static/resources/limcore/settings.js:885
+#: htdocs/luci-static/resources/limcore/settings.js:951
 msgid "Node"
 msgstr "Узел"
 
@@ -1772,7 +1772,7 @@ msgid "Auto update subscriptions and geodata."
 msgstr "Автоматически обновлять подписки и геоданные."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2226
-#: htdocs/luci-static/resources/limcore/settings.js:1586
+#: htdocs/luci-static/resources/limcore/settings.js:1570
 msgid "Update interval"
 msgstr "Интервал обновления"
 
@@ -1954,7 +1954,7 @@ msgid "Routing"
 msgstr "Маршрутизация"
 
 #: htdocs/luci-static/resources/limcore/settings.js:32
-#: htdocs/luci-static/resources/limcore/settings.js:1063
+#: htdocs/luci-static/resources/limcore/settings.js:1047
 #: root/usr/share/luci/menu.d/luci-app-limcore.json:31
 msgid "DNS"
 msgstr "DNS"
@@ -1969,24 +1969,24 @@ msgid "Append a <code>edns0-subnet</code> OPT extra record with the specified IP
 msgstr "По умолчанию добавлять к каждому запросу дополнительную запись OPT <code>edns0-subnet</code> с указанным IP-префиксом.<br/>Если указан IP-адрес, а не префикс, к нему автоматически добавится <code>/32</code> или <code>/128</code>."
 
 #: htdocs/luci-static/resources/limcore/settings.js:202
-#: htdocs/luci-static/resources/limcore/settings.js:1293
-#: htdocs/luci-static/resources/limcore/settings.js:1421
+#: htdocs/luci-static/resources/limcore/settings.js:1277
+#: htdocs/luci-static/resources/limcore/settings.js:1405
 msgid "Default DNS (issued by WAN)"
 msgstr "DNS по умолчанию (от WAN)"
 
 #: htdocs/luci-static/resources/limcore/settings.js:202
-#: htdocs/luci-static/resources/limcore/settings.js:1294
-#: htdocs/luci-static/resources/limcore/settings.js:1422
+#: htdocs/luci-static/resources/limcore/settings.js:1278
+#: htdocs/luci-static/resources/limcore/settings.js:1406
 msgid "System DNS"
 msgstr "Системный DNS"
 
 #: htdocs/luci-static/resources/limcore/settings.js:205
-#: htdocs/luci-static/resources/limcore/settings.js:774
+#: htdocs/luci-static/resources/limcore/settings.js:758
 msgid "Russia DNS server"
 msgstr "DNS-сервер для России"
 
 #: htdocs/luci-static/resources/limcore/settings.js:205
-#: htdocs/luci-static/resources/limcore/settings.js:789
+#: htdocs/luci-static/resources/limcore/settings.js:773
 msgid "Secure DNS server"
 msgstr "Защищённый DNS-сервер"
 
@@ -2102,7 +2102,7 @@ msgstr "Измеряет каждый узел пула подряд и даёт
 
 #: htdocs/luci-static/resources/limcore/settings.js:534
 #: htdocs/luci-static/resources/limcore/settings.js:558
-#: htdocs/luci-static/resources/limcore/settings.js:970
+#: htdocs/luci-static/resources/limcore/settings.js:954
 msgid "URLTest"
 msgstr "URLTest"
 
@@ -2112,22 +2112,22 @@ msgstr "Автоматически выбирает самый быстрый у
 
 #: htdocs/luci-static/resources/limcore/settings.js:540
 #: htdocs/luci-static/resources/limcore/settings.js:564
-#: htdocs/luci-static/resources/limcore/settings.js:907
-#: htdocs/luci-static/resources/limcore/settings.js:1013
+#: htdocs/luci-static/resources/limcore/settings.js:891
+#: htdocs/luci-static/resources/limcore/settings.js:997
 msgid "URLTest nodes"
 msgstr "Узлы URLTest"
 
 #: htdocs/luci-static/resources/limcore/settings.js:540
 #: htdocs/luci-static/resources/limcore/settings.js:564
-#: htdocs/luci-static/resources/limcore/settings.js:907
-#: htdocs/luci-static/resources/limcore/settings.js:1013
+#: htdocs/luci-static/resources/limcore/settings.js:891
+#: htdocs/luci-static/resources/limcore/settings.js:997
 msgid "List of nodes to test."
 msgstr "Список узлов для проверки."
 
 #: htdocs/luci-static/resources/limcore/settings.js:545
 #: htdocs/luci-static/resources/limcore/settings.js:569
-#: htdocs/luci-static/resources/limcore/settings.js:913
-#: htdocs/luci-static/resources/limcore/settings.js:1030
+#: htdocs/luci-static/resources/limcore/settings.js:897
+#: htdocs/luci-static/resources/limcore/settings.js:1014
 msgid "Test interval"
 msgstr "Интервал теста"
 
@@ -2137,8 +2137,8 @@ msgstr "Как часто проверяется каждый узел (в се�
 
 #: htdocs/luci-static/resources/limcore/settings.js:551
 #: htdocs/luci-static/resources/limcore/settings.js:574
-#: htdocs/luci-static/resources/limcore/settings.js:919
-#: htdocs/luci-static/resources/limcore/settings.js:1044
+#: htdocs/luci-static/resources/limcore/settings.js:903
+#: htdocs/luci-static/resources/limcore/settings.js:1028
 msgid "Test tolerance"
 msgstr "Допуск теста"
 
@@ -2151,1382 +2151,1354 @@ msgid "Main UDP node"
 msgstr "Основной UDP-узел"
 
 #: htdocs/luci-static/resources/limcore/settings.js:558
-#: htdocs/luci-static/resources/limcore/settings.js:902
-#: htdocs/luci-static/resources/limcore/settings.js:969
-#: htdocs/luci-static/resources/limcore/settings.js:996
-#: htdocs/luci-static/resources/limcore/settings.js:1238
+#: htdocs/luci-static/resources/limcore/settings.js:886
+#: htdocs/luci-static/resources/limcore/settings.js:953
+#: htdocs/luci-static/resources/limcore/settings.js:980
+#: htdocs/luci-static/resources/limcore/settings.js:1222
 msgid "Same as main node"
 msgstr "Как основной узел"
 
 #: htdocs/luci-static/resources/limcore/settings.js:569
-#: htdocs/luci-static/resources/limcore/settings.js:913
-#: htdocs/luci-static/resources/limcore/settings.js:1030
+#: htdocs/luci-static/resources/limcore/settings.js:897
+#: htdocs/luci-static/resources/limcore/settings.js:1014
 msgid "The test interval in seconds."
 msgstr "Интервал теста в секундах."
 
 #: htdocs/luci-static/resources/limcore/settings.js:574
-#: htdocs/luci-static/resources/limcore/settings.js:919
-#: htdocs/luci-static/resources/limcore/settings.js:1044
+#: htdocs/luci-static/resources/limcore/settings.js:903
+#: htdocs/luci-static/resources/limcore/settings.js:1028
 msgid "The test tolerance in milliseconds."
 msgstr "Допуск теста в миллисекундах."
 
 #: htdocs/luci-static/resources/limcore/settings.js:579
-msgid "Proxy calls"
-msgstr "Звонки через прокси"
-
-#: htdocs/luci-static/resources/limcore/settings.js:580
-msgid "Route VoIP call ports (WhatsApp, Telegram, FaceTime, etc.) through the proxy."
-msgstr "Пускать порты VoIP-звонков (WhatsApp, Telegram, FaceTime и др.) через прокси."
-
-#: htdocs/luci-static/resources/limcore/settings.js:585
 msgid "Do not proxify torrents"
 msgstr "Торренты не через прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:586
+#: htdocs/luci-static/resources/limcore/settings.js:580
 msgid "Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy."
 msgstr "Принудительно пускать торрент-трафик (протокол BitTorrent + типичные порты) мимо прокси."
 
-#: htdocs/luci-static/resources/limcore/settings.js:591
+#: htdocs/luci-static/resources/limcore/settings.js:585
 msgid "Advanced custom rules"
 msgstr "Расширенные свои правила"
 
-#: htdocs/luci-static/resources/limcore/settings.js:592
+#: htdocs/luci-static/resources/limcore/settings.js:586
 msgid "Show Routing Nodes and Routing Rules tabs for additional custom rules."
 msgstr "Показывает вкладки «Узлы маршрутизации» и «Правила маршрутизации» для дополнительных своих правил."
 
-#: htdocs/luci-static/resources/limcore/settings.js:597
+#: htdocs/luci-static/resources/limcore/settings.js:591
 msgid "Routing mode"
 msgstr "Режим маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:598
+#: htdocs/luci-static/resources/limcore/settings.js:592
 msgid "Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy."
 msgstr "Россия: всё идёт напрямую, кроме сервисов на вкладке «Правила прокси». Без правил через прокси не идёт ничего."
 
-#: htdocs/luci-static/resources/limcore/settings.js:599
+#: htdocs/luci-static/resources/limcore/settings.js:593
+msgid "Only traffic to the addresses of the enabled rules goes into the VPN, on any port: their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall. Everything else, games and calls among it, never reaches the VPN. Devices have to ask the router for names: their DNS queries are redirected to it."
+msgstr "В VPN попадает только трафик к адресам включённых правил, на любом порту: их сайты получают в ответах DNS адреса из 198.18.0.0/15 (FakeIP), их IP-списки уходят в файрвол. Всё остальное, включая игры и звонки, до VPN не доходит. Устройства должны спрашивать имена у роутера: их DNS-запросы перенаправляются на него."
+
+#: htdocs/luci-static/resources/limcore/settings.js:594
 msgid "Russia (Proxy Banned)"
 msgstr "Россия (запрещённое через прокси)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:600
+#: htdocs/luci-static/resources/limcore/settings.js:595
 #: htdocs/luci-static/resources/view/limcore/overview.js:311
 msgid "Global"
 msgstr "Глобальный"
 
-#: htdocs/luci-static/resources/limcore/settings.js:601
+#: htdocs/luci-static/resources/limcore/settings.js:596
 #: htdocs/luci-static/resources/view/limcore/overview.js:312
 msgid "Custom routing"
 msgstr "Своя маршрутизация"
 
-#: htdocs/luci-static/resources/limcore/settings.js:602
+#: htdocs/luci-static/resources/limcore/settings.js:597
 #: htdocs/luci-static/resources/view/limcore/overview.js:313
 msgid "Custom JSON"
 msgstr "Свой JSON"
 
-#: htdocs/luci-static/resources/limcore/settings.js:628
-msgid "Interception"
-msgstr "Перехват"
-
-#: htdocs/luci-static/resources/limcore/settings.js:629
-msgid "By ports: traffic on the ports below goes into the core, and the core sends it through the proxy or direct by the rules."
-msgstr "По портам: трафик на портах ниже попадает в ядро, и уже ядро по правилам отправляет его через прокси или напрямую."
-
-#: htdocs/luci-static/resources/limcore/settings.js:630
-msgid "By rules: only traffic to the addresses of the enabled rules goes into the core, on any port. Their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall; everything else, games and calls among it, never reaches the core and goes through the router as without LimCore. The ports and «Proxy calls» are not used then."
-msgstr "По правилам: в ядро попадает только трафик к адресам включённых правил, на любом порту. Их сайты получают в ответах DNS адреса из 198.18.0.0/15 (FakeIP), их IP-списки уходят в файрвол; всё остальное, включая игры и звонки, до ядра не доходит и идёт через роутер как без LimCore. Порты и «Звонки через прокси» тогда не используются."
-
-#: htdocs/luci-static/resources/limcore/settings.js:631
-msgid "Devices have to ask the router for names: their DNS queries are redirected to it. A device with its own DNS over HTTPS gets real addresses and goes direct (see «Block public DoH resolvers»). With IPv6 on, the router's rebind protection drops the IPv6 FakeIP answers, and devices use IPv4."
-msgstr "Устройства должны спрашивать имена у роутера: их DNS-запросы перенаправляются на него. Устройство со своим DNS через HTTPS получит настоящие адреса и пойдёт напрямую (см. «Блокировать публичные DoH-серверы»). С включённым IPv6 защита роутера от DNS-rebind отбрасывает IPv6-ответы FakeIP, и устройства ходят по IPv4."
-
-#: htdocs/luci-static/resources/limcore/settings.js:632
-msgid "By ports"
-msgstr "По портам"
-
-#: htdocs/luci-static/resources/limcore/settings.js:633
-msgid "By rules (only the rules' addresses)"
-msgstr "По правилам (только адреса правил)"
-
-#: htdocs/luci-static/resources/limcore/settings.js:638
+#: htdocs/luci-static/resources/limcore/settings.js:623
 msgid "Wide IP lists"
 msgstr "Широкие IP-списки"
 
-#: htdocs/luci-static/resources/limcore/settings.js:639
-msgid "Some IP lists cover other people's services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of interception by rules: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too."
-msgstr "Некоторые IP-списки цепляют и чужие сервисы: адреса Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. По умолчанию в перехват по правилам они не попадают: их сервисы работают по именам (через FakeIP), а программа, которая подключается к голому адресу такой сети, идёт напрямую. Включите, чтобы через прокси шли и эти сети целиком."
+#: htdocs/luci-static/resources/limcore/settings.js:624
+msgid "Some IP lists cover other people's services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too."
+msgstr "Некоторые IP-списки цепляют и чужие сервисы: адреса Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. По умолчанию по адресам они в VPN не попадают: их сервисы работают по именам (через FakeIP), а программа, которая подключается к голому адресу такой сети, идёт напрямую. Включите, чтобы через прокси шли и эти сети целиком."
 
-#: htdocs/luci-static/resources/limcore/settings.js:644
+#: htdocs/luci-static/resources/limcore/settings.js:629
 msgid "Block public DoH resolvers"
 msgstr "Блокировать публичные DoH-серверы"
 
-#: htdocs/luci-static/resources/limcore/settings.js:645
-msgid "Rejects devices' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router's DNS."
-msgstr "Отклоняет DNS через HTTPS и через TLS (порты 443 и 853) от устройств к известным публичным серверам (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Яндекс, NextDNS, Control D), чтобы браузеры вернулись к DNS роутера."
+#: htdocs/luci-static/resources/limcore/settings.js:630
+msgid "Rejects devices' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router's DNS. Without it a device with its own DNS over HTTPS gets real addresses and goes direct."
+msgstr "Отклоняет DNS через HTTPS и через TLS (порты 443 и 853) от устройств к известным публичным серверам (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Яндекс, NextDNS, Control D), чтобы браузеры вернулись к DNS роутера. Без этого устройство со своим DNS через HTTPS получит настоящие адреса и пойдёт напрямую."
 
-#: htdocs/luci-static/resources/limcore/settings.js:650
+#: htdocs/luci-static/resources/limcore/settings.js:635
 msgid "Routing ports"
 msgstr "Порты маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:651
+#: htdocs/luci-static/resources/limcore/settings.js:636
 msgid "Specify target ports to be proxied. Multiple ports must be separated by commas."
 msgstr "Порты назначения, которые идут через прокси. Несколько портов разделяются запятыми."
 
-#: htdocs/luci-static/resources/limcore/settings.js:652
+#: htdocs/luci-static/resources/limcore/settings.js:637
 msgid "All ports"
 msgstr "Все порты"
 
-#: htdocs/luci-static/resources/limcore/settings.js:653
+#: htdocs/luci-static/resources/limcore/settings.js:638
 msgid "Common ports only (bypass P2P traffic)"
 msgstr "Только основные порты (P2P-трафик напрямую)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:654
+#: htdocs/luci-static/resources/limcore/settings.js:639
 msgid "Common ports + media on Cloudflare (2053, 2083, 2087, 2096)"
 msgstr "Общие порты + медиа на Cloudflare (2053, 2083, 2087, 2096)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:660
+#: htdocs/luci-static/resources/limcore/settings.js:644
 msgid "Proxy mode"
 msgstr "Режим прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:661
+#: htdocs/luci-static/resources/limcore/settings.js:645
 msgid "Redirect TCP"
 msgstr "Redirect TCP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:663
+#: htdocs/luci-static/resources/limcore/settings.js:647
 msgid "Redirect TCP + TProxy UDP"
 msgstr "Redirect TCP + TProxy UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:665
+#: htdocs/luci-static/resources/limcore/settings.js:649
 msgid "Redirect TCP + Tun UDP"
 msgstr "Redirect TCP + Tun UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:666
+#: htdocs/luci-static/resources/limcore/settings.js:650
 msgid "Tun TCP/UDP"
 msgstr "Tun TCP/UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:669
+#: htdocs/luci-static/resources/limcore/settings.js:653
 msgid "To enable Tun support, you need to install <code>kmod-tun</code>"
 msgstr "Чтобы включить поддержку Tun, установите <code>kmod-tun</code>"
 
-#: htdocs/luci-static/resources/limcore/settings.js:675
+#: htdocs/luci-static/resources/limcore/settings.js:659
 msgid "IPv6 support"
 msgstr "Поддержка IPv6"
 
-#: htdocs/luci-static/resources/limcore/settings.js:688
+#: htdocs/luci-static/resources/limcore/settings.js:672
 msgid "Mixed <code>system</code> TCP stack and <code>gVisor</code> UDP stack."
 msgstr "Смешанный: TCP-стек <code>system</code> и UDP-стек <code>gVisor</code>."
 
-#: htdocs/luci-static/resources/limcore/settings.js:689
+#: htdocs/luci-static/resources/limcore/settings.js:673
 msgid "Based on google/gvisor."
 msgstr "Основан на google/gvisor."
 
-#: htdocs/luci-static/resources/limcore/settings.js:690
+#: htdocs/luci-static/resources/limcore/settings.js:674
 msgid "Less compatibility and sometimes better performance."
 msgstr "Хуже совместимость, иногда выше производительность."
 
-#: htdocs/luci-static/resources/limcore/settings.js:694
+#: htdocs/luci-static/resources/limcore/settings.js:678
 msgid "TCP/IP stack"
 msgstr "Стек TCP/IP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:694
+#: htdocs/luci-static/resources/limcore/settings.js:678
 msgid "TCP/IP stack."
 msgstr "Стек TCP/IP."
 
-#: htdocs/luci-static/resources/limcore/settings.js:696
+#: htdocs/luci-static/resources/limcore/settings.js:680
 #: htdocs/luci-static/resources/view/limcore/server.js:267
 msgid "Mixed"
 msgstr "Mixed"
 
-#: htdocs/luci-static/resources/limcore/settings.js:697
+#: htdocs/luci-static/resources/limcore/settings.js:681
 msgid "gVisor"
 msgstr "gVisor"
 
-#: htdocs/luci-static/resources/limcore/settings.js:699
+#: htdocs/luci-static/resources/limcore/settings.js:683
 msgid "System"
 msgstr "Системный"
 
-#: htdocs/luci-static/resources/limcore/settings.js:712
+#: htdocs/luci-static/resources/limcore/settings.js:696
 msgid "Enable endpoint-independent NAT"
 msgstr "Включить NAT, не зависящий от конечной точки"
 
-#: htdocs/luci-static/resources/limcore/settings.js:713
+#: htdocs/luci-static/resources/limcore/settings.js:697
 msgid "Performance may degrade slightly, so it is not recommended to enable on when it is not needed."
 msgstr "Производительность может немного снизиться, поэтому не включайте без необходимости."
 
-#: htdocs/luci-static/resources/limcore/settings.js:719
+#: htdocs/luci-static/resources/limcore/settings.js:703
 #: htdocs/luci-static/resources/view/limcore/server.js:771
 msgid "UDP NAT expiration time"
 msgstr "Время жизни UDP NAT"
 
-#: htdocs/luci-static/resources/limcore/settings.js:719
+#: htdocs/luci-static/resources/limcore/settings.js:703
 #: htdocs/luci-static/resources/view/limcore/server.js:771
 msgid "In seconds."
 msgstr "В секундах."
 
-#: htdocs/luci-static/resources/limcore/settings.js:726
-#: htdocs/luci-static/resources/limcore/settings.js:981
-#: htdocs/luci-static/resources/limcore/settings.js:1484
+#: htdocs/luci-static/resources/limcore/settings.js:710
+#: htdocs/luci-static/resources/limcore/settings.js:965
+#: htdocs/luci-static/resources/limcore/settings.js:1468
 msgid "Domain strategy"
 msgstr "Стратегия доменов"
 
-#: htdocs/luci-static/resources/limcore/settings.js:727
+#: htdocs/luci-static/resources/limcore/settings.js:711
 msgid "If set, the requested domain name will be resolved to IP before routing."
 msgstr "Если задано, запрошенное доменное имя перед маршрутизацией разрешается в IP."
 
-#: htdocs/luci-static/resources/limcore/settings.js:730
+#: htdocs/luci-static/resources/limcore/settings.js:714
 msgid "Default outbound"
 msgstr "Outbound по умолчанию"
 
-#: htdocs/luci-static/resources/limcore/settings.js:731
+#: htdocs/luci-static/resources/limcore/settings.js:715
 msgid "Default outbound for connections not matched by any routing rules."
 msgstr "Outbound для соединений, которые не подошли ни под одно правило маршрутизации."
 
-#: htdocs/luci-static/resources/limcore/settings.js:733
+#: htdocs/luci-static/resources/limcore/settings.js:717
 msgid "Disable (the service)"
 msgstr "Отключить (службу)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:735
+#: htdocs/luci-static/resources/limcore/settings.js:719
 msgid "Block"
 msgstr "Блокировать"
 
-#: htdocs/luci-static/resources/limcore/settings.js:740
+#: htdocs/luci-static/resources/limcore/settings.js:724
 msgid "Default outbound DNS"
 msgstr "DNS для outbound по умолчанию"
 
-#: htdocs/luci-static/resources/limcore/settings.js:741
+#: htdocs/luci-static/resources/limcore/settings.js:725
 msgid "Default DNS server for resolving domain name in the server address."
 msgstr "DNS-сервер по умолчанию для разрешения доменного имени в адресе сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:750
+#: htdocs/luci-static/resources/limcore/settings.js:734
 msgid "WAN DNS (read from interface)"
 msgstr "WAN DNS (с интерфейса)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:753
+#: htdocs/luci-static/resources/limcore/settings.js:737
 msgid "DNS through VPN"
 msgstr "DNS через VPN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:754
+#: htdocs/luci-static/resources/limcore/settings.js:738
 msgid "Routes DNS and backup resolvers through VPN nodes. VPN server addresses use separate encrypted DoH bootstrap. Disable to use the original DNS routing."
 msgstr "Направляет DNS и резервные резолверы через VPN. Адреса VPN-серверов определяются отдельно через зашифрованный DoH. Выключите, чтобы использовать исходную маршрутизацию DNS."
 
-#: htdocs/luci-static/resources/limcore/settings.js:758
-#: htdocs/luci-static/resources/limcore/settings.js:1289
-#: htdocs/luci-static/resources/limcore/settings.js:1375
+#: htdocs/luci-static/resources/limcore/settings.js:742
+#: htdocs/luci-static/resources/limcore/settings.js:1273
+#: htdocs/luci-static/resources/limcore/settings.js:1359
 msgid "DNS server"
 msgstr "DNS-сервер"
 
-#: htdocs/luci-static/resources/limcore/settings.js:759
+#: htdocs/luci-static/resources/limcore/settings.js:743
 msgid "Support UDP, TCP, DoH, DoQ, DoT. TCP protocol will be used if not specified."
 msgstr "Поддерживаются UDP, TCP, DoH, DoQ, DoT. Если не указано, используется TCP."
 
-#: htdocs/luci-static/resources/limcore/settings.js:762
+#: htdocs/luci-static/resources/limcore/settings.js:746
 msgid "CloudFlare Public DNS (1.1.1.1)"
 msgstr "CloudFlare Public DNS (1.1.1.1)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:763
+#: htdocs/luci-static/resources/limcore/settings.js:747
 msgid "Cisco Public DNS (208.67.222.222)"
 msgstr "Cisco Public DNS (208.67.222.222)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:764
+#: htdocs/luci-static/resources/limcore/settings.js:748
 msgid "Google Public DNS (8.8.8.8)"
 msgstr "Google Public DNS (8.8.8.8)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:765
-#: htdocs/luci-static/resources/limcore/settings.js:778
+#: htdocs/luci-static/resources/limcore/settings.js:749
+#: htdocs/luci-static/resources/limcore/settings.js:762
 msgid "Yandex DNS (77.88.8.8)"
 msgstr "Яндекс DNS (77.88.8.8)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:775
+#: htdocs/luci-static/resources/limcore/settings.js:759
 msgid "Resolves the domains that go direct, without the proxy.<br><b>Comss</b> (unblocking DNS) also makes services that refuse Russian addresses work — on every device, without the tunnel.<br><b>WAN DNS</b> uses the resolver the ISP gave the router: closest, fastest and right about domestic CDNs, but the ISP sees every direct name.<br>An encrypted address can be typed in too (https:// for DoH, tls:// for DoT).<br>Whichever server you pick sees every direct lookup on your network."
 msgstr "Разрешает домены, которые идут напрямую, мимо прокси.<br><b>Comss</b> (разблокирующий DNS) заодно открывает сервисы, отказывающие российским адресам, — на всех устройствах и без туннеля.<br><b>WAN DNS</b> — резолвер, выданный роутеру провайдером: ближе, быстрее и правильно отвечает про домашние CDN, но провайдер видит каждое прямое имя.<br>Можно вписать и зашифрованный адрес (https:// для DoH, tls:// для DoT).<br>Какой бы сервер вы ни выбрали, он видит все прямые запросы в вашей сети."
 
-#: htdocs/luci-static/resources/limcore/settings.js:777
+#: htdocs/luci-static/resources/limcore/settings.js:761
 msgid "WAN DNS — the ISP resolver, read from the interface"
 msgstr "WAN DNS — резолвер провайдера, взятый с интерфейса"
 
-#: htdocs/luci-static/resources/limcore/settings.js:779
+#: htdocs/luci-static/resources/limcore/settings.js:763
 msgid "SkyDNS (193.58.251.251)"
 msgstr "SkyDNS (193.58.251.251)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:780
+#: htdocs/luci-static/resources/limcore/settings.js:764
 msgid "Comss.one (DoH)"
 msgstr "Comss.one (DoH)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:781
+#: htdocs/luci-static/resources/limcore/settings.js:765
 msgid "Cloudflare DNS UDP (1.1.1.1)"
 msgstr "Cloudflare DNS UDP (1.1.1.1)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:782
+#: htdocs/luci-static/resources/limcore/settings.js:766
 msgid "Google DNS UDP (8.8.8.8)"
 msgstr "Google DNS UDP (8.8.8.8)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:790
+#: htdocs/luci-static/resources/limcore/settings.js:774
 msgid "Resolves blocked domains via proxy — your ISP cannot see which sites you look up. Uses encrypted DNS (DoH/DoT = DNS over HTTPS/TLS)."
 msgstr "Разрешает заблокированные домены через прокси — ваш провайдер не видит, какие сайты вы ищете. Использует зашифрованный DNS (DoH/DoT = DNS поверх HTTPS/TLS)."
 
-#: htdocs/luci-static/resources/limcore/settings.js:792
+#: htdocs/luci-static/resources/limcore/settings.js:776
 msgid "Cloudflare DoH"
 msgstr "Cloudflare DoH"
 
-#: htdocs/luci-static/resources/limcore/settings.js:793
+#: htdocs/luci-static/resources/limcore/settings.js:777
 msgid "Quad9 DoH"
 msgstr "Quad9 DoH"
 
-#: htdocs/luci-static/resources/limcore/settings.js:794
+#: htdocs/luci-static/resources/limcore/settings.js:778
 msgid "AdGuard DoH"
 msgstr "AdGuard DoH"
 
-#: htdocs/luci-static/resources/limcore/settings.js:795
+#: htdocs/luci-static/resources/limcore/settings.js:779
 msgid "Google DoH"
 msgstr "Google DoH"
 
-#: htdocs/luci-static/resources/limcore/settings.js:796
+#: htdocs/luci-static/resources/limcore/settings.js:780
 msgid "Cloudflare DoT"
 msgstr "Cloudflare DoT"
 
-#: htdocs/luci-static/resources/limcore/settings.js:797
+#: htdocs/luci-static/resources/limcore/settings.js:781
 msgid "Quad9 DoT"
 msgstr "Quad9 DoT"
 
-#: htdocs/luci-static/resources/limcore/settings.js:798
+#: htdocs/luci-static/resources/limcore/settings.js:782
 msgid "Google DoT"
 msgstr "Google DoT"
 
-#: htdocs/luci-static/resources/limcore/settings.js:809
+#: htdocs/luci-static/resources/limcore/settings.js:793
 msgid "Re-filter (Russia blocklist: 60000+ banned domains + 25000+ IPs)"
 msgstr "Re-filter (блок-лист России: 60000+ запрещённых доменов + 25000+ IP)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:810
+#: htdocs/luci-static/resources/limcore/settings.js:794
 msgid "itdoginfo/allow-domains - Russia Inside (1000+ entries)"
 msgstr "itdoginfo/allow-domains — Russia Inside (1000+ записей)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:814
+#: htdocs/luci-static/resources/limcore/settings.js:798
 msgid "YouTube"
 msgstr "YouTube"
 
-#: htdocs/luci-static/resources/limcore/settings.js:815
+#: htdocs/luci-static/resources/limcore/settings.js:799
 msgid "Twitter/X"
 msgstr "Twitter/X"
 
-#: htdocs/luci-static/resources/limcore/settings.js:816
+#: htdocs/luci-static/resources/limcore/settings.js:800
 msgid "TikTok"
 msgstr "TikTok"
 
-#: htdocs/luci-static/resources/limcore/settings.js:817
+#: htdocs/luci-static/resources/limcore/settings.js:801
 msgid "Telegram"
 msgstr "Telegram"
 
-#: htdocs/luci-static/resources/limcore/settings.js:818
+#: htdocs/luci-static/resources/limcore/settings.js:802
 msgid "Spotify"
 msgstr "Spotify"
 
-#: htdocs/luci-static/resources/limcore/settings.js:819
+#: htdocs/luci-static/resources/limcore/settings.js:803
 msgid "Roblox"
 msgstr "Roblox"
 
-#: htdocs/luci-static/resources/limcore/settings.js:820
+#: htdocs/luci-static/resources/limcore/settings.js:804
 msgid "Adult content"
 msgstr "Контент для взрослых"
 
-#: htdocs/luci-static/resources/limcore/settings.js:821
+#: htdocs/luci-static/resources/limcore/settings.js:805
 msgid "OVH (France cloud hosting)"
 msgstr "OVH (облачный хостинг, Франция)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:822
+#: htdocs/luci-static/resources/limcore/settings.js:806
 msgid "International news sites"
 msgstr "Зарубежные новостные сайты"
 
-#: htdocs/luci-static/resources/limcore/settings.js:823
+#: htdocs/luci-static/resources/limcore/settings.js:807
 msgid "Meta (Facebook, Instagram)"
 msgstr "Meta (Facebook, Instagram)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:824
+#: htdocs/luci-static/resources/limcore/settings.js:808
 msgid "HODCA"
 msgstr "HODCA"
 
-#: htdocs/luci-static/resources/limcore/settings.js:825
+#: htdocs/luci-static/resources/limcore/settings.js:809
 msgid "Hetzner (Germany cloud hosting)"
 msgstr "Hetzner (облачный хостинг, Германия)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:826
+#: htdocs/luci-static/resources/limcore/settings.js:810
 msgid "HDRezka"
 msgstr "HDRezka"
 
-#: htdocs/luci-static/resources/limcore/settings.js:827
+#: htdocs/luci-static/resources/limcore/settings.js:811
 msgid "Google AI services"
 msgstr "ИИ-сервисы Google"
 
-#: htdocs/luci-static/resources/limcore/settings.js:828
+#: htdocs/luci-static/resources/limcore/settings.js:812
 msgid "Google Play"
 msgstr "Google Play"
 
-#: htdocs/luci-static/resources/limcore/settings.js:829
+#: htdocs/luci-static/resources/limcore/settings.js:813
 msgid "GeoBlock services"
 msgstr "Сервисы с геоблокировкой"
 
-#: htdocs/luci-static/resources/limcore/settings.js:830
+#: htdocs/luci-static/resources/limcore/settings.js:814
 msgid "Anime streaming"
 msgstr "Аниме-стриминг"
 
-#: htdocs/luci-static/resources/limcore/settings.js:831
+#: htdocs/luci-static/resources/limcore/settings.js:815
 msgid "AI services (ChatGPT, Claude)"
 msgstr "ИИ-сервисы (ChatGPT, Claude)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:832
+#: htdocs/luci-static/resources/limcore/settings.js:816
 msgid "Cloudflare CDN"
 msgstr "Cloudflare CDN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:833
+#: htdocs/luci-static/resources/limcore/settings.js:817
 msgid "CloudFront CDN"
 msgstr "CloudFront CDN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:834
+#: htdocs/luci-static/resources/limcore/settings.js:818
 msgid "Discord"
 msgstr "Discord"
 
-#: htdocs/luci-static/resources/limcore/settings.js:835
+#: htdocs/luci-static/resources/limcore/settings.js:819
 msgid "DigitalOcean cloud hosting"
 msgstr "Облачный хостинг DigitalOcean"
 
-#: htdocs/luci-static/resources/limcore/settings.js:836
+#: htdocs/luci-static/resources/limcore/settings.js:820
 msgid "Epic Games (launcher, store, EOS)"
 msgstr "Epic Games (лаунчер, магазин, EOS)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:837
+#: htdocs/luci-static/resources/limcore/settings.js:821
 msgid "Steam (store, community, sign-in; game downloads stay direct)"
 msgstr "Steam (магазин, сообщество, вход; загрузка игр напрямую)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:838
+#: htdocs/luci-static/resources/limcore/settings.js:822
 msgid "AnyDesk (relay network)"
 msgstr "AnyDesk (сеть ретрансляторов)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:839
+#: htdocs/luci-static/resources/limcore/settings.js:823
 msgid "GitHub (site, git, releases)"
 msgstr "GitHub (сайт, git, релизы)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:840
+#: htdocs/luci-static/resources/limcore/settings.js:824
 msgid "AWS (game servers on Amazon: EC2, GameLift)"
 msgstr "AWS (игровые серверы на Amazon: EC2, GameLift)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:844
+#: htdocs/luci-static/resources/limcore/settings.js:828
 msgid "Default route is Direct. Added rules are proxied, with automatic priority:<br>1. Smaller lists (YouTube, Discord etc.)<br>2. <b>Russia Inside</b> (1000+ domains, itdoginfo) — the in-Russia must-have set (YouTube, Discord, Telegram, Meta…) routed through the proxy<br>3. <b>Re-filter</b> (60000+ domains + 25000+ IPs) — community blocklist of domains and IPs banned in Russia (Roskomnadzor)"
 msgstr "По умолчанию трафик идёт напрямую. Добавленные правила идут через прокси с автоматическим приоритетом:<br>1. Небольшие списки (YouTube, Discord и т. п.)<br>2. <b>Russia Inside</b> (1000+ доменов, itdoginfo) — необходимый в России набор (YouTube, Discord, Telegram, Meta…), который идёт через прокси<br>3. <b>Re-filter</b> (60000+ доменов + 25000+ IP) — общественный список доменов и IP, заблокированных в России (Роскомнадзор)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:867
+#: htdocs/luci-static/resources/limcore/settings.js:851
 msgid "Rule: %s"
 msgstr "Правило: %s"
 
-#: htdocs/luci-static/resources/limcore/settings.js:867
+#: htdocs/luci-static/resources/limcore/settings.js:851
 msgid "New rule"
 msgstr "Новое правило"
 
-#: htdocs/luci-static/resources/limcore/settings.js:870
-#: htdocs/luci-static/resources/limcore/settings.js:949
-#: htdocs/luci-static/resources/limcore/settings.js:949
+#: htdocs/luci-static/resources/limcore/settings.js:854
+#: htdocs/luci-static/resources/limcore/settings.js:933
+#: htdocs/luci-static/resources/limcore/settings.js:933
 #: htdocs/luci-static/resources/view/limcore/server.js:217
 #: htdocs/luci-static/resources/view/limcore/server.js:250
 msgid "Enable"
 msgstr "Включить"
 
-#: htdocs/luci-static/resources/limcore/settings.js:875
+#: htdocs/luci-static/resources/limcore/settings.js:859
 msgid "Source"
 msgstr "Источник"
 
-#: htdocs/luci-static/resources/limcore/settings.js:877
+#: htdocs/luci-static/resources/limcore/settings.js:861
 msgid "— not selected —"
 msgstr "— не выбрано —"
 
-#: htdocs/luci-static/resources/limcore/settings.js:886
+#: htdocs/luci-static/resources/limcore/settings.js:870
 msgid "Pick a service for this rule, or delete the rule"
 msgstr "Выберите сервис для этого правила или удалите правило"
 
-#: htdocs/luci-static/resources/limcore/settings.js:898
+#: htdocs/luci-static/resources/limcore/settings.js:882
 msgid "Duplicate source — only the first rule will take effect"
 msgstr "Повтор источника — сработает только первое правило"
 
-#: htdocs/luci-static/resources/limcore/settings.js:902
+#: htdocs/luci-static/resources/limcore/settings.js:886
 msgid "Separate URLTest"
 msgstr "Отдельный URLTest"
 
-#: htdocs/luci-static/resources/limcore/settings.js:958
+#: htdocs/luci-static/resources/limcore/settings.js:942
 msgid "Routing node"
 msgstr "Узел маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:958
+#: htdocs/luci-static/resources/limcore/settings.js:942
 msgid "Add a routing node"
 msgstr "Добавить узел маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:967
+#: htdocs/luci-static/resources/limcore/settings.js:951
 msgid "Outbound node"
 msgstr "Узел outbound"
 
-#: htdocs/luci-static/resources/limcore/settings.js:975
+#: htdocs/luci-static/resources/limcore/settings.js:959
 msgid "Domain resolver"
 msgstr "Резолвер доменов"
 
-#: htdocs/luci-static/resources/limcore/settings.js:976
+#: htdocs/luci-static/resources/limcore/settings.js:960
 msgid "For resolving domain name in the server address."
 msgstr "Для разрешения доменного имени в адресе сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:982
-#: htdocs/luci-static/resources/limcore/settings.js:1438
+#: htdocs/luci-static/resources/limcore/settings.js:966
+#: htdocs/luci-static/resources/limcore/settings.js:1422
 msgid "The domain strategy for resolving the domain name in the address."
 msgstr "Стратегия доменов для разрешения доменного имени в адресе."
 
-#: htdocs/luci-static/resources/limcore/settings.js:987
-#: htdocs/luci-static/resources/limcore/settings.js:1648
+#: htdocs/luci-static/resources/limcore/settings.js:971
+#: htdocs/luci-static/resources/limcore/settings.js:1632
 #: htdocs/luci-static/resources/view/limcore/server.js:782
 msgid "Bind interface"
 msgstr "Привязка к интерфейсу"
 
-#: htdocs/luci-static/resources/limcore/settings.js:993
-#: htdocs/luci-static/resources/limcore/settings.js:1235
-#: htdocs/luci-static/resources/limcore/settings.js:1443
-#: htdocs/luci-static/resources/limcore/settings.js:1582
+#: htdocs/luci-static/resources/limcore/settings.js:977
+#: htdocs/luci-static/resources/limcore/settings.js:1219
+#: htdocs/luci-static/resources/limcore/settings.js:1427
+#: htdocs/luci-static/resources/limcore/settings.js:1566
 msgid "Outbound"
 msgstr "Outbound"
 
-#: htdocs/luci-static/resources/limcore/settings.js:994
+#: htdocs/luci-static/resources/limcore/settings.js:978
 msgid "The tag of the upstream outbound.<br/>Other dial fields will be ignored when enabled."
 msgstr "Тег вышестоящего outbound.<br/>Если включено, остальные параметры подключения игнорируются."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1008
+#: htdocs/luci-static/resources/limcore/settings.js:992
 msgid "Recursive outbound detected!"
 msgstr "Обнаружен циклический outbound."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1024
+#: htdocs/luci-static/resources/limcore/settings.js:1008
 msgid "Test URL"
 msgstr "Тестовый URL"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1024
+#: htdocs/luci-static/resources/limcore/settings.js:1008
 msgid "The URL to test."
 msgstr "URL для проверки."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1039
+#: htdocs/luci-static/resources/limcore/settings.js:1023
 msgid "Test interval must be less or equal than idle timeout."
 msgstr "Интервал теста должен быть не больше таймаута простоя."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1050
+#: htdocs/luci-static/resources/limcore/settings.js:1034
 msgid "The idle timeout in seconds."
 msgstr "Таймаут простоя в секундах."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1056
+#: htdocs/luci-static/resources/limcore/settings.js:1040
 msgid "Interrupt existing connections"
 msgstr "Прерывать текущие соединения"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1057
+#: htdocs/luci-static/resources/limcore/settings.js:1041
 msgid "Interrupt existing connections when the selected outbound has changed."
 msgstr "Прерывать текущие соединения, когда меняется выбранный outbound."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1063
+#: htdocs/luci-static/resources/limcore/settings.js:1047
 msgid "BitTorrent"
 msgstr "BitTorrent"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1063
+#: htdocs/luci-static/resources/limcore/settings.js:1047
 msgid "DTLS"
 msgstr "DTLS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1064
+#: htdocs/luci-static/resources/limcore/settings.js:1048
 msgid "RDP"
 msgstr "RDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1064
+#: htdocs/luci-static/resources/limcore/settings.js:1048
 msgid "STUN"
 msgstr "STUN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1068
+#: htdocs/luci-static/resources/limcore/settings.js:1052
 msgid "Other fields"
 msgstr "Прочие поля"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1069
+#: htdocs/luci-static/resources/limcore/settings.js:1053
 msgid "Host/IP fields"
 msgstr "Поля хоста/IP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1070
+#: htdocs/luci-static/resources/limcore/settings.js:1054
 msgid "Port fields"
 msgstr "Поля портов"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1071
+#: htdocs/luci-static/resources/limcore/settings.js:1055
 msgid "Process fields"
 msgstr "Поля процессов"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1076
+#: htdocs/luci-static/resources/limcore/settings.js:1060
 msgid "The default rule uses the following matching logic:<br/><code>(domain || domain_suffix || domain_keyword || domain_regex)</code> &&<br/><code>(port || port_range)</code> &&<br/><code>(source_ip_cidr || source_ip_is_private)</code> &&<br/><code>(source_port || source_port_range)</code> &&<br/><code>other fields</code>.<br/>Additionally, included rule sets can be considered merged rather than as a single rule sub-item."
 msgstr "Правило по умолчанию использует такую логику совпадения:<br/><code>(domain || domain_suffix || domain_keyword || domain_regex)</code> &&<br/><code>(port || port_range)</code> &&<br/><code>(source_ip_cidr || source_ip_is_private)</code> &&<br/><code>(source_port || source_port_range)</code> &&<br/><code>other fields</code>.<br/>Кроме того, включённые наборы правил считаются объединёнными, а не одним подпунктом правила."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1078
+#: htdocs/luci-static/resources/limcore/settings.js:1062
 msgid "The default rule uses the following matching logic:<br/><code>(domain || domain_suffix || domain_keyword || domain_regex || ip_cidr || ip_is_private)</code> &&<br/><code>(port || port_range)</code> &&<br/><code>(source_ip_cidr || source_ip_is_private)</code> &&<br/><code>(source_port || source_port_range)</code> &&<br/><code>other fields</code>.<br/>Additionally, included rule sets can be considered merged rather than as a single rule sub-item."
 msgstr "Правило по умолчанию использует такую логику совпадения:<br/><code>(domain || domain_suffix || domain_keyword || domain_regex || ip_cidr || ip_is_private)</code> &&<br/><code>(port || port_range)</code> &&<br/><code>(source_ip_cidr || source_ip_is_private)</code> &&<br/><code>(source_port || source_port_range)</code> &&<br/><code>other fields</code>.<br/>Кроме того, включённые наборы правил считаются объединёнными, а не одним подпунктом правила."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1087
+#: htdocs/luci-static/resources/limcore/settings.js:1071
 msgid "Mode"
 msgstr "Режим"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1096
-#: htdocs/luci-static/resources/limcore/settings.js:1097
+#: htdocs/luci-static/resources/limcore/settings.js:1080
+#: htdocs/luci-static/resources/limcore/settings.js:1081
 msgid "IP version"
 msgstr "Версия IP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1097
+#: htdocs/luci-static/resources/limcore/settings.js:1081
 msgid "4 or 6. Not limited if empty."
 msgstr "4 или 6. Пусто — без ограничений."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1098
+#: htdocs/luci-static/resources/limcore/settings.js:1082
 msgid "IPv4"
 msgstr "IPv4"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1099
+#: htdocs/luci-static/resources/limcore/settings.js:1083
 msgid "IPv6"
 msgstr "IPv6"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1100
-#: htdocs/luci-static/resources/limcore/settings.js:1118
+#: htdocs/luci-static/resources/limcore/settings.js:1084
+#: htdocs/luci-static/resources/limcore/settings.js:1102
 #: htdocs/luci-static/resources/view/limcore/server.js:780
 msgid "Both"
 msgstr "Оба"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1106
+#: htdocs/luci-static/resources/limcore/settings.js:1090
 msgid "Sniffed protocol, see <a target=\"_blank\" href=\"https://sing-box.sagernet.org/configuration/route/sniff/\">Sniff</a> for details."
 msgstr "Определённый протокол, подробнее см. <a target=\"_blank\" href=\"https://sing-box.sagernet.org/configuration/route/sniff/\">Sniff</a>."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1114
+#: htdocs/luci-static/resources/limcore/settings.js:1098
 #: htdocs/luci-static/resources/view/limcore/server.js:776
 msgid "Network"
 msgstr "Сеть"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1125
+#: htdocs/luci-static/resources/limcore/settings.js:1109
 msgid "User"
 msgstr "Пользователь"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1125
+#: htdocs/luci-static/resources/limcore/settings.js:1109
 msgid "Match user name."
 msgstr "Совпадение по имени пользователя."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1128
-#: htdocs/luci-static/resources/limcore/settings.js:1544
+#: htdocs/luci-static/resources/limcore/settings.js:1112
+#: htdocs/luci-static/resources/limcore/settings.js:1528
 msgid "Rule set"
 msgstr "Набор правил"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1128
+#: htdocs/luci-static/resources/limcore/settings.js:1112
 msgid "Match rule set."
 msgstr "Совпадение по набору правил."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1132
+#: htdocs/luci-static/resources/limcore/settings.js:1116
 msgid "Rule set IP CIDR as source IP"
 msgstr "IP CIDR набора правил как IP источника"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1133
+#: htdocs/luci-static/resources/limcore/settings.js:1117
 msgid "Make IP CIDR in rule sets match the source IP."
 msgstr "Сопоставлять IP CIDR из наборов правил с IP-адресом источника."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1133
+#: htdocs/luci-static/resources/limcore/settings.js:1117
 msgid "Make IP CIDR in rule set used to match the source IP."
 msgstr "Сопоставлять IP CIDR из набора правил с IP-адресом источника."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1137
+#: htdocs/luci-static/resources/limcore/settings.js:1121
 msgid "Accept empty query response"
 msgstr "Принимать пустой ответ на запрос"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1138
+#: htdocs/luci-static/resources/limcore/settings.js:1122
 msgid "Make IP CIDR in rule-sets accept empty query response."
 msgstr "IP CIDR из наборов правил принимают пустой ответ на запрос."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1142
+#: htdocs/luci-static/resources/limcore/settings.js:1126
 msgid "Invert"
 msgstr "Инвертировать"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1142
+#: htdocs/luci-static/resources/limcore/settings.js:1126
 msgid "Invert match result."
 msgstr "Инвертировать результат совпадения."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1149
+#: htdocs/luci-static/resources/limcore/settings.js:1133
 msgid "Domain name"
 msgstr "Доменное имя"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1149
+#: htdocs/luci-static/resources/limcore/settings.js:1133
 msgid "Match full domain."
 msgstr "Совпадение по полному домену."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1150
+#: htdocs/luci-static/resources/limcore/settings.js:1134
 msgid "Domain suffix"
 msgstr "Суффикс домена"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1150
+#: htdocs/luci-static/resources/limcore/settings.js:1134
 msgid "Match domain suffix."
 msgstr "Совпадение по суффиксу домена."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1151
+#: htdocs/luci-static/resources/limcore/settings.js:1135
 msgid "Domain keyword"
 msgstr "Ключевое слово домена"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1151
+#: htdocs/luci-static/resources/limcore/settings.js:1135
 msgid "Match domain using keyword."
 msgstr "Совпадение домена по ключевому слову."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1152
+#: htdocs/luci-static/resources/limcore/settings.js:1136
 msgid "Domain regex"
 msgstr "Регулярное выражение домена"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1152
+#: htdocs/luci-static/resources/limcore/settings.js:1136
 msgid "Match domain using regular expression."
 msgstr "Совпадение домена по регулярному выражению."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1153
+#: htdocs/luci-static/resources/limcore/settings.js:1137
 msgid "Source IP CIDR"
 msgstr "IP CIDR источника"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1153
+#: htdocs/luci-static/resources/limcore/settings.js:1137
 msgid "Match source IP CIDR."
 msgstr "Совпадение по IP CIDR источника."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1154
+#: htdocs/luci-static/resources/limcore/settings.js:1138
 msgid "Match private source IP"
 msgstr "Совпадение по частному IP источника"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1155
+#: htdocs/luci-static/resources/limcore/settings.js:1139
 msgid "IP CIDR"
 msgstr "IP CIDR"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1156
+#: htdocs/luci-static/resources/limcore/settings.js:1140
 msgid "Match IP CIDR with query response. Current rule will be skipped if not match."
 msgstr "Сопоставлять IP CIDR с ответом на запрос. Если не совпало, правило пропускается."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1156
+#: htdocs/luci-static/resources/limcore/settings.js:1140
 msgid "Match IP CIDR."
 msgstr "Совпадение по IP CIDR."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1157
+#: htdocs/luci-static/resources/limcore/settings.js:1141
 msgid "Match private IP"
 msgstr "Совпадение по частному IP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1157
+#: htdocs/luci-static/resources/limcore/settings.js:1141
 msgid "Match private IP with query response."
 msgstr "Сопоставлять частные IP с ответом на запрос."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1158
+#: htdocs/luci-static/resources/limcore/settings.js:1142
 msgid "Source port"
 msgstr "Порт источника"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1158
+#: htdocs/luci-static/resources/limcore/settings.js:1142
 msgid "Match source port."
 msgstr "Совпадение по порту источника."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1159
+#: htdocs/luci-static/resources/limcore/settings.js:1143
 msgid "Source port range"
 msgstr "Диапазон портов источника"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1160
+#: htdocs/luci-static/resources/limcore/settings.js:1144
 msgid "Match source port range. Format as START:/:END/START:END."
 msgstr "Совпадение по диапазону портов источника. Формат: START:/:END/START:END."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1161
+#: htdocs/luci-static/resources/limcore/settings.js:1145
 msgid "Match port."
 msgstr "Совпадение по порту."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1163
+#: htdocs/luci-static/resources/limcore/settings.js:1147
 msgid "Match port range. Format as START:/:END/START:END."
 msgstr "Совпадение по диапазону портов. Формат: START:/:END/START:END."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1164
+#: htdocs/luci-static/resources/limcore/settings.js:1148
 msgid "Process name"
 msgstr "Имя процесса"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1164
+#: htdocs/luci-static/resources/limcore/settings.js:1148
 msgid "Match process name."
 msgstr "Совпадение по имени процесса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1165
+#: htdocs/luci-static/resources/limcore/settings.js:1149
 msgid "Process path"
 msgstr "Путь процесса"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1165
+#: htdocs/luci-static/resources/limcore/settings.js:1149
 msgid "Match process path."
 msgstr "Совпадение по пути процесса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1166
+#: htdocs/luci-static/resources/limcore/settings.js:1150
 msgid "Process path (regex)"
 msgstr "Путь процесса (regex)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1167
+#: htdocs/luci-static/resources/limcore/settings.js:1151
 msgid "Match process path using regular expression."
 msgstr "Совпадение пути процесса по регулярному выражению."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1190
+#: htdocs/luci-static/resources/limcore/settings.js:1174
 msgid "Routing rule"
 msgstr "Правило маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1190
+#: htdocs/luci-static/resources/limcore/settings.js:1174
 msgid "Add a routing rule"
 msgstr "Добавить правило маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1202
+#: htdocs/luci-static/resources/limcore/settings.js:1186
 msgid "Client"
 msgstr "Клиент"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1203
+#: htdocs/luci-static/resources/limcore/settings.js:1187
 msgid "Sniffed client type (QUIC client type or SSH client name)."
 msgstr "Определённый тип клиента (тип клиента QUIC или имя клиента SSH)."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1204
+#: htdocs/luci-static/resources/limcore/settings.js:1188
 msgid "Chromium / Cronet"
 msgstr "Chromium / Cronet"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1205
+#: htdocs/luci-static/resources/limcore/settings.js:1189
 msgid "Firefox / uquic firefox"
 msgstr "Firefox / uquic firefox"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1206
+#: htdocs/luci-static/resources/limcore/settings.js:1190
 msgid "quic-go / uquic chrome"
 msgstr "quic-go / uquic chrome"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1207
+#: htdocs/luci-static/resources/limcore/settings.js:1191
 msgid "Safari / Apple Network API"
 msgstr "Safari / Apple Network API"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1214
+#: htdocs/luci-static/resources/limcore/settings.js:1198
 msgid "Inbound"
 msgstr "inbound"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1214
+#: htdocs/luci-static/resources/limcore/settings.js:1198
 msgid "Match inbound tag."
 msgstr "Совпадение по тегу inbound."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1216
+#: htdocs/luci-static/resources/limcore/settings.js:1200
 msgid "DNS inbound"
 msgstr "inbound DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1217
+#: htdocs/luci-static/resources/limcore/settings.js:1201
 msgid "Mixed (SOCKS/HTTP) inbound"
 msgstr "inbound Mixed (SOCKS/HTTP)"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1218
+#: htdocs/luci-static/resources/limcore/settings.js:1202
 msgid "Redirect inbound"
 msgstr "inbound Redirect"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1219
+#: htdocs/luci-static/resources/limcore/settings.js:1203
 msgid "TProxy inbound"
 msgstr "inbound TProxy"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1220
+#: htdocs/luci-static/resources/limcore/settings.js:1204
 msgid "TUN inbound"
 msgstr "inbound TUN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1226
-#: htdocs/luci-static/resources/limcore/settings.js:1469
+#: htdocs/luci-static/resources/limcore/settings.js:1210
+#: htdocs/luci-static/resources/limcore/settings.js:1453
 #: htdocs/luci-static/resources/view/limcore/devices.js:101
 msgid "Action"
 msgstr "Действие"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1227
-#: htdocs/luci-static/resources/limcore/settings.js:1470
+#: htdocs/luci-static/resources/limcore/settings.js:1211
+#: htdocs/luci-static/resources/limcore/settings.js:1454
 msgid "Route"
 msgstr "Маршрут"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1228
-#: htdocs/luci-static/resources/limcore/settings.js:1471
+#: htdocs/luci-static/resources/limcore/settings.js:1212
+#: htdocs/luci-static/resources/limcore/settings.js:1455
 msgid "Route options"
 msgstr "Параметры маршрута"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1229
-#: htdocs/luci-static/resources/limcore/settings.js:1472
+#: htdocs/luci-static/resources/limcore/settings.js:1213
+#: htdocs/luci-static/resources/limcore/settings.js:1456
 msgid "Reject"
 msgstr "Отклонить"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1230
+#: htdocs/luci-static/resources/limcore/settings.js:1214
 msgid "Resolve"
 msgstr "Разрешить"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1235
+#: htdocs/luci-static/resources/limcore/settings.js:1219
 msgid "Tag of the target outbound."
 msgstr "Тег целевого outbound."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1244
+#: htdocs/luci-static/resources/limcore/settings.js:1228
 msgid "Override address"
 msgstr "Подменить адрес"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1245
+#: htdocs/luci-static/resources/limcore/settings.js:1229
 msgid "Override the connection destination address."
 msgstr "Подменяет адрес назначения соединения."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1250
+#: htdocs/luci-static/resources/limcore/settings.js:1234
 msgid "Override port"
 msgstr "Подменить порт"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1251
+#: htdocs/luci-static/resources/limcore/settings.js:1235
 msgid "Override the connection destination port."
 msgstr "Подменяет порт назначения соединения."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1256
+#: htdocs/luci-static/resources/limcore/settings.js:1240
 msgid "Disable UDP domain unmapping"
 msgstr "Не подменять адрес обратно на домен для UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1257
+#: htdocs/luci-static/resources/limcore/settings.js:1241
 msgid "If enabled, for UDP proxy requests addressed to a domain, the original packet address will be sent in the response instead of the mapped domain."
 msgstr "Если включено, для UDP-запросов к прокси, адресованных домену, в ответе передаётся исходный адрес пакета, а не сопоставленный домен."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1261
+#: htdocs/luci-static/resources/limcore/settings.js:1245
 msgid "connect UDP connections"
 msgstr "подключать UDP-соединения"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1262
+#: htdocs/luci-static/resources/limcore/settings.js:1246
 msgid "If enabled, attempts to connect UDP connection to the destination instead of listen."
 msgstr "Если включено, UDP-соединение подключается к адресу назначения, а не слушает."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1266
+#: htdocs/luci-static/resources/limcore/settings.js:1250
 msgid "UDP timeout"
 msgstr "Таймаут UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1267
+#: htdocs/luci-static/resources/limcore/settings.js:1251
 msgid "Timeout for UDP connections.<br/>Setting a larger value than the UDP timeout in inbounds will have no effect."
 msgstr "Таймаут UDP-соединений.<br/>Значение больше таймаута UDP во inbound не действует."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1272
-#: htdocs/luci-static/resources/limcore/settings.js:1278
+#: htdocs/luci-static/resources/limcore/settings.js:1256
+#: htdocs/luci-static/resources/limcore/settings.js:1262
 msgid "TLS record fragment"
 msgstr "Фрагментация записей TLS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1273
+#: htdocs/luci-static/resources/limcore/settings.js:1257
 msgid "Fragment TLS handshake into multiple TLS records."
 msgstr "Разбивать рукопожатие TLS на несколько записей TLS."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1277
+#: htdocs/luci-static/resources/limcore/settings.js:1261
 msgid "TLS fragment"
 msgstr "Фрагментация TLS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1278
+#: htdocs/luci-static/resources/limcore/settings.js:1262
 msgid "Fragment TLS handshakes. Due to poor performance, try <code>%s</code> first."
 msgstr "Фрагментировать рукопожатия TLS. Это работает медленно, поэтому сначала попробуйте <code>%s</code>."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1282
+#: htdocs/luci-static/resources/limcore/settings.js:1266
 msgid "Fragment fallback delay"
 msgstr "Задержка отката фрагментации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1283
+#: htdocs/luci-static/resources/limcore/settings.js:1267
 msgid "The fallback value in milliseconds used when TLS segmentation cannot automatically determine the wait time."
 msgstr "Запасное значение в миллисекундах, если при сегментации TLS не удаётся автоматически определить время ожидания."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1290
+#: htdocs/luci-static/resources/limcore/settings.js:1274
 msgid "Specifies DNS server tag to use instead of selecting through DNS routing."
 msgstr "Тег DNS-сервера, который используется вместо выбора через маршрутизацию DNS."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1300
+#: htdocs/luci-static/resources/limcore/settings.js:1284
 msgid "Reply with TCP RST / ICMP port unreachable"
 msgstr "Отвечать TCP RST / ICMP port unreachable"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1301
-#: htdocs/luci-static/resources/limcore/settings.js:1307
+#: htdocs/luci-static/resources/limcore/settings.js:1285
+#: htdocs/luci-static/resources/limcore/settings.js:1291
 msgid "Drop packets"
 msgstr "Отбрасывать пакеты"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1305
+#: htdocs/luci-static/resources/limcore/settings.js:1289
 msgid "Don't drop packets"
 msgstr "Не отбрасывать пакеты"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1306
-#: htdocs/luci-static/resources/limcore/settings.js:1513
+#: htdocs/luci-static/resources/limcore/settings.js:1290
+#: htdocs/luci-static/resources/limcore/settings.js:1497
 msgid "<code>%s</code> will be temporarily overwritten to <code>%s</code> after 50 triggers in 30s if not enabled."
 msgstr "Если не включено, после 50 срабатываний за 30 с <code>%s</code> будет временно заменено на <code>%s</code>."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1311
+#: htdocs/luci-static/resources/limcore/settings.js:1295
 msgid "Resolve strategy"
 msgstr "Стратегия разрешения"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1312
+#: htdocs/luci-static/resources/limcore/settings.js:1296
 msgid "Domain strategy for resolving the domain names."
 msgstr "Стратегия разрешения доменных имён."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1317
-#: htdocs/luci-static/resources/limcore/settings.js:1353
+#: htdocs/luci-static/resources/limcore/settings.js:1301
+#: htdocs/luci-static/resources/limcore/settings.js:1337
 msgid "Disable DNS cache"
 msgstr "Отключить кеш DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1318
+#: htdocs/luci-static/resources/limcore/settings.js:1302
 msgid "Disable DNS cache in this query."
 msgstr "Не использовать кеш DNS для этого запроса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1322
-#: htdocs/luci-static/resources/limcore/settings.js:1495
+#: htdocs/luci-static/resources/limcore/settings.js:1306
+#: htdocs/luci-static/resources/limcore/settings.js:1479
 msgid "Rewrite TTL"
 msgstr "Переписывать TTL"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1322
-#: htdocs/luci-static/resources/limcore/settings.js:1495
+#: htdocs/luci-static/resources/limcore/settings.js:1306
+#: htdocs/luci-static/resources/limcore/settings.js:1479
 msgid "Rewrite TTL in DNS responses."
 msgstr "Переписывать TTL в ответах DNS."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1327
-#: htdocs/luci-static/resources/limcore/settings.js:1362
-#: htdocs/luci-static/resources/limcore/settings.js:1500
+#: htdocs/luci-static/resources/limcore/settings.js:1311
+#: htdocs/luci-static/resources/limcore/settings.js:1346
+#: htdocs/luci-static/resources/limcore/settings.js:1484
 msgid "EDNS Client subnet"
 msgstr "EDNS Client Subnet"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1344
+#: htdocs/luci-static/resources/limcore/settings.js:1328
 msgid "Default DNS strategy"
 msgstr "Стратегия DNS по умолчанию"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1345
+#: htdocs/luci-static/resources/limcore/settings.js:1329
 msgid "The DNS strategy for resolving the domain name in the address."
 msgstr "Стратегия DNS для разрешения доменного имени в адресе."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1348
+#: htdocs/luci-static/resources/limcore/settings.js:1332
 msgid "Default DNS server"
 msgstr "DNS-сервер по умолчанию"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1355
+#: htdocs/luci-static/resources/limcore/settings.js:1339
 msgid "Disable cache expire"
 msgstr "Отключить устаревание кеша"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1358
+#: htdocs/luci-static/resources/limcore/settings.js:1342
 msgid "Independent cache per server"
 msgstr "Отдельный кеш для каждого сервера"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1359
+#: htdocs/luci-static/resources/limcore/settings.js:1343
 msgid "Make each DNS server's cache independent for special purposes. If enabled, will slightly degrade performance."
 msgstr "Делает кеш каждого DNS-сервера независимым для особых целей. Если включено, производительность немного снизится."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1365
+#: htdocs/luci-static/resources/limcore/settings.js:1349
 msgid "Store RDRC"
 msgstr "Хранить RDRC"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1366
+#: htdocs/luci-static/resources/limcore/settings.js:1350
 msgid "Store rejected DNS response cache.<br/>The check results of <code>Address filter DNS rule items</code> will be cached until expiration."
 msgstr "Хранить кеш отклонённых ответов DNS.<br/>Результаты проверки <code>Address filter DNS rule items</code> кешируются до истечения срока."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1368
+#: htdocs/luci-static/resources/limcore/settings.js:1352
 msgid "RDRC timeout"
 msgstr "Таймаут RDRC"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1369
+#: htdocs/luci-static/resources/limcore/settings.js:1353
 msgid "Timeout of rejected DNS response cache in seconds. <code>604800 (7d)</code> is used by default."
 msgstr "Время хранения кеша отклонённых ответов DNS в секундах. По умолчанию <code>604800 (7d)</code>."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1375
+#: htdocs/luci-static/resources/limcore/settings.js:1359
 msgid "Add a DNS server"
 msgstr "Добавить DNS-сервер"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1387
+#: htdocs/luci-static/resources/limcore/settings.js:1371
 msgid "HTTPS"
 msgstr "HTTPS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1388
+#: htdocs/luci-static/resources/limcore/settings.js:1372
 msgid "HTTP/3"
 msgstr "HTTP/3"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1393
+#: htdocs/luci-static/resources/limcore/settings.js:1377
 msgid "The address of the dns server."
 msgstr "Адрес DNS-сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1397
+#: htdocs/luci-static/resources/limcore/settings.js:1381
 msgid "The port of the DNS server."
 msgstr "Порт DNS-сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1401
+#: htdocs/luci-static/resources/limcore/settings.js:1385
 msgid "The path of the DNS server."
 msgstr "Путь DNS-сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1407
+#: htdocs/luci-static/resources/limcore/settings.js:1391
 msgid "Headers"
 msgstr "Заголовки"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1407
+#: htdocs/luci-static/resources/limcore/settings.js:1391
 msgid "Additional headers to be sent to the DNS server."
 msgstr "Дополнительные заголовки, которые отправляются DNS-серверу."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1412
+#: htdocs/luci-static/resources/limcore/settings.js:1396
 msgid "Used to verify the hostname on the returned certificates."
 msgstr "Используется для проверки имени хоста в полученных сертификатах."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1417
+#: htdocs/luci-static/resources/limcore/settings.js:1401
 msgid "Address resolver"
 msgstr "Резолвер адреса"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1418
+#: htdocs/luci-static/resources/limcore/settings.js:1402
 msgid "Tag of a another server to resolve the domain name in the address. Required if address contains domain."
 msgstr "Тег другого сервера для разрешения доменного имени в адресе. Обязателен, если в адресе указан домен."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1433
+#: htdocs/luci-static/resources/limcore/settings.js:1417
 msgid "Recursive resolver detected!"
 msgstr "Обнаружен циклический резолвер."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1437
+#: htdocs/luci-static/resources/limcore/settings.js:1421
 msgid "Address strategy"
 msgstr "Стратегия адресов"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1443
+#: htdocs/luci-static/resources/limcore/settings.js:1427
 msgid "Tag of an outbound for connecting to the dns server."
 msgstr "Тег outbound для подключения к DNS-серверу."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1451
+#: htdocs/luci-static/resources/limcore/settings.js:1435
 msgid "DNS rule"
 msgstr "Правило DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1451
+#: htdocs/luci-static/resources/limcore/settings.js:1435
 msgid "Add a DNS rule"
 msgstr "Добавить правило DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1461
+#: htdocs/luci-static/resources/limcore/settings.js:1445
 msgid "Query type"
 msgstr "Тип запроса"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1461
+#: htdocs/luci-static/resources/limcore/settings.js:1445
 msgid "Match query type."
 msgstr "Совпадение по типу запроса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1473
+#: htdocs/luci-static/resources/limcore/settings.js:1457
 msgid "Predefined"
 msgstr "Готовые"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1478
+#: htdocs/luci-static/resources/limcore/settings.js:1462
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:210
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:215
 #: htdocs/luci-static/resources/view/limcore/server.js:229
 msgid "Server"
 msgstr "Сервер"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1478
+#: htdocs/luci-static/resources/limcore/settings.js:1462
 msgid "Tag of the target dns server."
 msgstr "Тег целевого DNS-сервера."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1485
+#: htdocs/luci-static/resources/limcore/settings.js:1469
 msgid "Set domain strategy for this query."
 msgstr "Стратегия доменов для этого запроса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1490
+#: htdocs/luci-static/resources/limcore/settings.js:1474
 msgid "Disable dns cache"
 msgstr "Отключить кеш DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1491
+#: htdocs/luci-static/resources/limcore/settings.js:1475
 msgid "Disable cache and save cache in this query."
 msgstr "Не читать и не сохранять кеш для этого запроса."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1506
+#: htdocs/luci-static/resources/limcore/settings.js:1490
 msgid "Reply with REFUSED"
 msgstr "Отвечать REFUSED"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1507
-#: htdocs/luci-static/resources/limcore/settings.js:1514
+#: htdocs/luci-static/resources/limcore/settings.js:1491
+#: htdocs/luci-static/resources/limcore/settings.js:1498
 msgid "Drop requests"
 msgstr "Отбрасывать запросы"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1512
+#: htdocs/luci-static/resources/limcore/settings.js:1496
 msgid "Don't drop requests"
 msgstr "Не отбрасывать запросы"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1518
+#: htdocs/luci-static/resources/limcore/settings.js:1502
 msgid "RCode"
 msgstr "RCode"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1518
+#: htdocs/luci-static/resources/limcore/settings.js:1502
 msgid "The response code."
 msgstr "Код ответа."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1525
+#: htdocs/luci-static/resources/limcore/settings.js:1509
 msgid "Answer"
 msgstr "Ответ"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1526
+#: htdocs/luci-static/resources/limcore/settings.js:1510
 msgid "List of text DNS record to respond as answers."
 msgstr "Список текстовых DNS-записей, которые возвращаются как ответы."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1530
+#: htdocs/luci-static/resources/limcore/settings.js:1514
 msgid "NS"
 msgstr "NS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1531
+#: htdocs/luci-static/resources/limcore/settings.js:1515
 msgid "List of text DNS record to respond as name servers."
 msgstr "Список текстовых DNS-записей, которые возвращаются как серверы имён."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1535
+#: htdocs/luci-static/resources/limcore/settings.js:1519
 msgid "Extra records"
 msgstr "Дополнительные записи"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1536
+#: htdocs/luci-static/resources/limcore/settings.js:1520
 msgid "List of text DNS record to respond as extra records."
 msgstr "Список текстовых DNS-записей, которые возвращаются как дополнительные записи."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1544
+#: htdocs/luci-static/resources/limcore/settings.js:1528
 msgid "Add a rule set"
 msgstr "Добавить набор правил"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1553
+#: htdocs/luci-static/resources/limcore/settings.js:1537
 msgid "Local"
 msgstr "Локальный"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1554
+#: htdocs/luci-static/resources/limcore/settings.js:1538
 msgid "Remote"
 msgstr "Удалённый"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1558
+#: htdocs/luci-static/resources/limcore/settings.js:1542
 msgid "Format"
 msgstr "Формат"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1559
+#: htdocs/luci-static/resources/limcore/settings.js:1543
 msgid "Binary file"
 msgstr "Двоичный файл"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1560
+#: htdocs/luci-static/resources/limcore/settings.js:1544
 msgid "Source file"
 msgstr "Исходный файл"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1571
+#: htdocs/luci-static/resources/limcore/settings.js:1555
 msgid "Rule set URL"
 msgstr "URL набора правил"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1582
+#: htdocs/luci-static/resources/limcore/settings.js:1566
 msgid "Tag of the outbound to download rule set."
 msgstr "Тег outbound для скачивания набора правил."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1586
+#: htdocs/luci-static/resources/limcore/settings.js:1570
 msgid "Update interval of rule set."
 msgstr "Интервал обновления набора правил."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1600
+#: htdocs/luci-static/resources/limcore/settings.js:1584
 msgid "LAN IP Policy"
 msgstr "Политика для IP локальной сети"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1601
+#: htdocs/luci-static/resources/limcore/settings.js:1585
 msgid "Interface Control"
 msgstr "Управление интерфейсами"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1603
+#: htdocs/luci-static/resources/limcore/settings.js:1587
 msgid "Proxy mode for devices"
 msgstr "Режим прокси для устройств"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1605
+#: htdocs/luci-static/resources/limcore/settings.js:1589
 msgid "Proxy listed only"
 msgstr "Через прокси только перечисленные"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1606
+#: htdocs/luci-static/resources/limcore/settings.js:1590
 msgid "Proxy all except listed"
 msgstr "Через прокси все, кроме перечисленных"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1612
-#: htdocs/luci-static/resources/limcore/settings.js:1705
+#: htdocs/luci-static/resources/limcore/settings.js:1596
+#: htdocs/luci-static/resources/limcore/settings.js:1689
 msgid "Direct IPv4 IP-s"
 msgstr "IPv4-адреса напрямую"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1612
-#: htdocs/luci-static/resources/limcore/settings.js:1708
+#: htdocs/luci-static/resources/limcore/settings.js:1596
+#: htdocs/luci-static/resources/limcore/settings.js:1692
 msgid "Direct IPv6 IP-s"
 msgstr "IPv6-адреса напрямую"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1612
+#: htdocs/luci-static/resources/limcore/settings.js:1596
 msgid "Direct MAC-s"
 msgstr "MAC-адреса напрямую"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1613
-#: htdocs/luci-static/resources/limcore/settings.js:1698
+#: htdocs/luci-static/resources/limcore/settings.js:1597
+#: htdocs/luci-static/resources/limcore/settings.js:1682
 msgid "Proxy IPv4 IP-s"
 msgstr "IPv4-адреса через прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1613
-#: htdocs/luci-static/resources/limcore/settings.js:1701
+#: htdocs/luci-static/resources/limcore/settings.js:1597
+#: htdocs/luci-static/resources/limcore/settings.js:1685
 msgid "Proxy IPv6 IP-s"
 msgstr "IPv6-адреса через прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1613
+#: htdocs/luci-static/resources/limcore/settings.js:1597
 msgid "Proxy MAC-s"
 msgstr "MAC-адреса через прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1625
+#: htdocs/luci-static/resources/limcore/settings.js:1609
 msgid "Gaming mode IPv4 IP-s"
 msgstr "IPv4-адреса для игрового режима"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1626
+#: htdocs/luci-static/resources/limcore/settings.js:1610
 msgid "In gaming mode, only TCP traffic from the selected device is proxied."
 msgstr "В игровом режиме через прокси идёт только TCP-трафик выбранного устройства."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1628
+#: htdocs/luci-static/resources/limcore/settings.js:1612
 msgid "Gaming mode IPv6 IP-s"
 msgstr "IPv6-адреса для игрового режима"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1631
+#: htdocs/luci-static/resources/limcore/settings.js:1615
 msgid "Gaming mode MAC-s"
 msgstr "MAC-адреса для игрового режима"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1633
+#: htdocs/luci-static/resources/limcore/settings.js:1617
 msgid "Global proxy IPv4 IP-s"
 msgstr "IPv4-адреса для глобального прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1634
+#: htdocs/luci-static/resources/limcore/settings.js:1618
 msgid "In global proxy mode, all traffic from the selected device goes through the proxy."
 msgstr "В режиме глобального прокси весь трафик выбранного устройства идёт через прокси."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1637
+#: htdocs/luci-static/resources/limcore/settings.js:1621
 msgid "Global proxy IPv6 IP-s"
 msgstr "IPv6-адреса для глобального прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1640
+#: htdocs/luci-static/resources/limcore/settings.js:1624
 msgid "Global proxy MAC-s"
 msgstr "MAC-адреса для глобального прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1643
+#: htdocs/luci-static/resources/limcore/settings.js:1627
 msgid "Listen interfaces"
 msgstr "Интерфейсы прослушивания"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1644
+#: htdocs/luci-static/resources/limcore/settings.js:1628
 msgid "Only process traffic from specific interfaces. Leave empty for all."
 msgstr "Обрабатывать трафик только с указанных интерфейсов. Пусто — со всех."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1649
+#: htdocs/luci-static/resources/limcore/settings.js:1633
 msgid "Bind outbound traffic to specific interface. Leave empty to auto detect."
 msgstr "Привязывать исходящий трафик к указанному интерфейсу. Пусто — определять автоматически."
 
-#: htdocs/luci-static/resources/limcore/settings.js:1674
+#: htdocs/luci-static/resources/limcore/settings.js:1658
 msgid "valid hostname"
 msgstr "корректное имя хоста"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1694
+#: htdocs/luci-static/resources/limcore/settings.js:1678
 msgid "WAN IP Policy"
 msgstr "Политика для IP WAN"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1695
+#: htdocs/luci-static/resources/limcore/settings.js:1679
 msgid "Proxy Domain List"
 msgstr "Домены через прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1696
+#: htdocs/luci-static/resources/limcore/settings.js:1680
 msgid "Direct Domain List"
 msgstr "Домены напрямую"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1726
+#: htdocs/luci-static/resources/limcore/settings.js:1710
 msgid "Routing Settings"
 msgstr "Настройки маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1727
+#: htdocs/luci-static/resources/limcore/settings.js:1711
 msgid "Resolvers"
 msgstr "DNS-серверы режима"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1728
+#: htdocs/luci-static/resources/limcore/settings.js:1712
 msgid "Proxy Rules"
 msgstr "Правила прокси"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1729
+#: htdocs/luci-static/resources/limcore/settings.js:1713
 msgid "Own lists"
 msgstr "Свои списки"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1730
+#: htdocs/luci-static/resources/limcore/settings.js:1714
 msgid "Routing Nodes"
 msgstr "Узлы маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1731
+#: htdocs/luci-static/resources/limcore/settings.js:1715
 msgid "Routing Rules"
 msgstr "Правила маршрутизации"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1732
+#: htdocs/luci-static/resources/limcore/settings.js:1716
 msgid "DNS Settings"
 msgstr "Настройки DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1733
+#: htdocs/luci-static/resources/limcore/settings.js:1717
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:186
 msgid "DNS servers"
 msgstr "DNS-серверы"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1734
+#: htdocs/luci-static/resources/limcore/settings.js:1718
 msgid "DNS Rules"
 msgstr "Правила DNS"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1735
+#: htdocs/luci-static/resources/limcore/settings.js:1719
 msgid "Rule Set"
 msgstr "Набор правил"
 
-#: htdocs/luci-static/resources/limcore/settings.js:1736
+#: htdocs/luci-static/resources/limcore/settings.js:1720
 msgid "Access Control"
 msgstr "Управление доступом"
 

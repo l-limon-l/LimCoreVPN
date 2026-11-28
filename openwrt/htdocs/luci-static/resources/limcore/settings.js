@@ -576,12 +576,6 @@ function buildRoutingTab(s, features, live) {
 	o.datatype = 'uinteger';
 	o.depends('main_udp_node', 'urltest');
 
-	o = s.taboption('routing', form.Flag, 'proxy_calls', _('Proxy calls'),
-		_('Route VoIP call ports (WhatsApp, Telegram, FaceTime, etc.) through the proxy.'));
-	o.default = '1';
-	o.rmempty = false;
-	dependsSelective(o, { intercept_mode: 'ports' });
-
 	o = s.taboption('routing', form.Flag, 'no_proxy_torrents', _('Do not proxify torrents'),
 		_('Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy.'));
 	o.default = '1';
@@ -595,7 +589,8 @@ function buildRoutingTab(s, features, live) {
 	dependsSelective(o);
 
 	o = s.taboption('routing', form.ListValue, 'routing_mode', _('Routing mode'),
-		_('Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy.'));
+		_('Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy.') + '<br>' +
+		_('Only traffic to the addresses of the enabled rules goes into the VPN, on any port: their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall. Everything else, games and calls among it, never reaches the VPN. Devices have to ask the router for names: their DNS queries are redirected to it.'));
 	o.value('proxy_banned_ru', _('Russia (Proxy Banned)'));
 	o.value('global', _('Global'));
 	o.value('custom', _('Custom routing'));
@@ -625,27 +620,17 @@ function buildRoutingTab(s, features, live) {
 		});
 	};
 
-	o = s.taboption('routing', form.ListValue, 'intercept_mode', _('Interception'),
-		_('By ports: traffic on the ports below goes into the core, and the core sends it through the proxy or direct by the rules.') + '<br>' +
-		_('By rules: only traffic to the addresses of the enabled rules goes into the core, on any port. Their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall; everything else, games and calls among it, never reaches the core and goes through the router as without LimCore. The ports and «Proxy calls» are not used then.') + '<br>' +
-		_('Devices have to ask the router for names: their DNS queries are redirected to it. A device with its own DNS over HTTPS gets real addresses and goes direct (see «Block public DoH resolvers»). With IPv6 on, the router\'s rebind protection drops the IPv6 FakeIP answers, and devices use IPv4.'));
-	o.value('ports', _('By ports'));
-	o.value('rules', _('By rules (only the rules\' addresses)'));
-	o.default = 'ports';
+	o = s.taboption('routing', form.Flag, 'rules_wide_ips', _('Wide IP lists'),
+		_('Some IP lists cover other people\'s services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too.'));
+	o.default = '0';
 	o.rmempty = false;
 	dependsSelective(o);
 
-	o = s.taboption('routing', form.Flag, 'rules_wide_ips', _('Wide IP lists'),
-		_('Some IP lists cover other people\'s services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of interception by rules: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too.'));
-	o.default = '0';
-	o.rmempty = false;
-	dependsSelective(o, { intercept_mode: 'rules' });
-
 	o = s.taboption('routing', form.Flag, 'block_doh', _('Block public DoH resolvers'),
-		_('Rejects devices\' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router\'s DNS.'));
-	o.default = '0';
+		_('Rejects devices\' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router\'s DNS. Without it a device with its own DNS over HTTPS gets real addresses and goes direct.'));
+	o.default = '1';
 	o.rmempty = false;
-	dependsSelective(o, { intercept_mode: 'rules' });
+	dependsSelective(o);
 
 	o = s.taboption('routing', form.Value, 'routing_port', _('Routing ports'),
 		_('Specify target ports to be proxied. Multiple ports must be separated by commas.'));
@@ -655,7 +640,6 @@ function buildRoutingTab(s, features, live) {
 	o.validate = (sid, value) => sid ? checkRoutingPorts(value) : true;
 	o.depends({ routing_mode: 'global' });
 	o.depends({ routing_mode: 'custom' });
-	dependsSelective(o, { intercept_mode: 'ports' });
 
 	o = s.taboption('routing', form.ListValue, 'proxy_mode', _('Proxy mode'));
 	o.value('redirect', _('Redirect TCP'));

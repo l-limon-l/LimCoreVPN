@@ -17,7 +17,9 @@ const REMOVED = {
 		'byedpi_enabled', 'byedpi_cmd_opts', 'byedpi_block_quic', 'byedpi_udp_over_tcp',
 		'zapret_enabled', 'zapret_cmd_opts', 'zapret_qnum', 'zapret_mark', 'zapret_voice',
 		'app_auto_update', 'app_auto_update_days', 'app_auto_update_hour',
-		'china_dns_server', 'iran_dns_server'
+		'china_dns_server', 'iran_dns_server',
+		/* Russia intercepts by rules since 2.5.5: ports and calls are not looked at there */
+		'proxy_calls', 'intercept_mode'
 	],
 	routing: [ 'bypass_cn_traffic' ],
 	infra: [ 'byedpi_gid' ]

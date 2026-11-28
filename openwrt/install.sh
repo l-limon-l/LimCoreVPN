@@ -510,7 +510,6 @@ else
 	CURMODE=$(uci -q get limcore.config.routing_mode)
 	if [ -z "$CURMODE" ]; then
 		uci set limcore.config.routing_mode=proxy_banned_ru
-		uci set limcore.config.proxy_calls=1
 		uci set limcore.config.no_proxy_torrents=1
 		uci set limcore.config.ipv6_support=0
 		uci commit limcore

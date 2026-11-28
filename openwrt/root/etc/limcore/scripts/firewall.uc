@@ -13,8 +13,8 @@ import { settings, build } from 'firewall_rules';
 import { addressLists } from 'routing_lists';
 
 const OPTIONS = {
-	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'proxy_calls', 'main_node', 'main_udp_node',
-		'dns_through_vpn', 'intercept_mode', 'rules_wide_ips', 'block_doh'],
+	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'main_node', 'main_udp_node',
+		'dns_through_vpn', 'rules_wide_ips', 'block_doh'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark',
 		'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],

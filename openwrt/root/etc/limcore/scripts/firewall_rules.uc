@@ -22,16 +22,9 @@ const WAN_LISTS = ['wan_proxy', 'wan_direct'];
 
 const COMMON_PORTS = '22,53,80,143,443,465,587,853,873,993,995,8080,8443,9418';
 const MEDIA_PORTS = '2053,2083,2087,2096';
-const CALL_PORTS = '19294-19344,50000-51412,51414-65530,3478-3497,16384-16387,16393-16402';
-const STEAM_PORTS = '27015-27050';
 
 const TELEGRAM = ['91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.20.0/22',
 	'91.108.56.0/22', '95.161.64.0/20', '149.154.160.0/20', '185.76.151.0/24'];
-
-/* Rockstar's own networks (GTA Online, RDR2 Online). With calls proxied, the wide UDP ranges caught the game's
- * peer-to-peer traffic: some players saw the VPN's address, others the home one, and the session split. Then the
- * addresses of api.epicgames.dev (Epic Online Services: lobbies and peer-to-peer of many games), Cloudflare's. */
-const GAMES = ['192.81.240.0/21', '185.56.64.0/22', '104.255.104.0/22', '104.18.124.108', '104.18.125.108'];
 
 /* Interception by rules: names of the rules come back as these addresses from the core's DNS */
 const FAKEIP_V4 = ['198.18.0.0/15'];
@@ -44,8 +37,6 @@ const DOH_V6 = ['2606:4700:4700::1111', '2606:4700:4700::1001', '2001:4860:4860:
 	'2620:fe::9', '2a10:50c0::ad1:ff', '2a10:50c0::ad2:ff', '2a02:6b8::feed:ff', '2a02:6b8:0:1::feed:ff'];
 
 const MAX_LIST_ENTRIES = 100000;
-const GAME_P2P_PORT = '6672';
-const GAME_SERVICE_PORTS = '61455-61500';
 
 const RESERVED_V4 = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
 	'192.0.0.0/24', '192.0.2.0/24', '192.31.196.0/24', '192.52.193.0/24', '192.88.99.0/24', '192.168.0.0/16',
@@ -208,15 +199,14 @@ function settings(raw, problems) {
 	const proxy_mode = option('config', 'proxy_mode', 'redirect_tproxy', one_of(keys(MODES)));
 	const routing_mode = string('config', 'routing_mode', 'proxy_banned_ru');
 	const custom = routing_mode === 'custom';
-	/* By rules: only what a rule sends through the proxy reaches the core (section 3a) */
-	const by_rules = routing_mode === 'proxy_banned_ru' && string('config', 'intercept_mode') === 'rules';
+	/* Russia: only what a rule sends through the proxy reaches the core (section 3a). A game relayed by the core from
+	 * its own ports split GTA Online's sessions. */
+	const by_rules = routing_mode === 'proxy_banned_ru';
 
 	let cfg = {
 		custom,
 		rules: by_rules,
-		/* Only where the default is direct: elsewhere letting the game past would split it the same way */
-		games: routing_mode === 'proxy_banned_ru' && !by_rules,
-		doh: by_rules && string('config', 'block_doh') === '1',
+		doh: by_rules && string('config', 'block_doh', '1') === '1',
 		groups: [],
 		mechanisms: { ...MODES[proxy_mode] },
 		tun_mode: proxy_mode in ['redirect_tun', 'tun'],
@@ -248,7 +238,6 @@ function settings(raw, problems) {
 			map(filter(raw.devices ?? [], (device) => device_mode(device) === mode), (device) => device.mac));
 	cfg.lists.reserved = addresses('reserved', RESERVED_V4, RESERVED_V6);
 	cfg.lists.telegram = addresses('telegram', TELEGRAM);
-	cfg.lists.games = addresses('games', GAMES);
 	cfg.lists.fakeip = addresses('fakeip', FAKEIP_V4, FAKEIP_V6);
 	cfg.lists.doh = addresses('doh', DOH_V4, DOH_V6);
 
@@ -294,12 +283,7 @@ function settings(raw, problems) {
 		} else {
 			ports = port_list('config.routing_port', wanted);
 		}
-		const calls = string('config', 'proxy_calls') === '1';
-		if (calls)
-			push(ports, ...split(CALL_PORTS, ','));
-		const steam = !(routing_mode in ['custom', 'global']) && length(filter(raw.rules ?? [],
-			(rule) => `${rule.enabled}` === '1' && ('steam' in items(rule.source))));
-		cfg.ports = { both: uniq(ports), tcp: steam ? [STEAM_PORTS] : [], telegram: calls };
+		cfg.ports = { both: uniq(ports) };
 	}
 
 	/* dnsmasq's port 0 means it answers no DNS at all. By rules FakeIP needs every name asked of the core. */
@@ -365,8 +349,6 @@ function destination(cfg, who) {
 	push(rows, row('dst', 'wan_direct', 'pass'));
 	if (who === 'lan')
 		push(rows, row('src', 'lan_gaming_mode', 'take'));
-	if (who === 'lan' && cfg.games)
-		push(rows, row('game', null, 'pass'));
 	return [...rows, row('any', null, 'ports')];
 }
 
@@ -443,7 +425,6 @@ function conditions(cfg, test, list) {
 		return map(in_list(cfg, list, 'daddr'), (m) => m + ports);
 	}
 	case 'dns': return ['udp dport 53'];
-	case 'game': return [`udp sport ${GAME_P2P_PORT}`, `udp dport ${GAME_SERVICE_PORTS}`, 'ip daddr @limcore_games_ip4'];
 	case 'self': return [is_marked(cfg.self_mark)];
 	case 'reply': return ['ct direction reply'];
 	case 'lo': return ['iifname "lo"'];
@@ -466,8 +447,7 @@ function set(name, kind, elements) {
 function sets(cfg) {
 	let out = '';
 	for (let name, list in cfg.lists) {
-		if ((name === 'telegram' && !cfg.ports?.telegram) || (name === 'games' && !cfg.games) ||
-		    (name === 'fakeip' && !cfg.rules) || (name === 'doh' && !cfg.doh))
+		if (name === 'telegram' || (name === 'fakeip' && !cfg.rules) || (name === 'doh' && !cfg.doh))
 			continue;
 		out += set(`limcore_${name}_mac`, 'ether_addr', list.mac);
 		out += set(`limcore_${name}_ip4`, 'ipv4_addr', list.ip4);
@@ -495,10 +475,6 @@ function chains(cfg, protocols, kind, hook, name) {
 
 	if (cfg.ports) {
 		let matches = length(cfg.ports.both) ? map(protocols, (protocol) => `${protocol} dport @limcore_ports`) : [];
-		if ('tcp' in protocols)
-			push(matches, ...map(cfg.ports.tcp, (range) => `tcp dport ${range}`));
-		if (('udp' in protocols) && cfg.ports.telegram)
-			push(matches, 'meta l4proto udp ip daddr @limcore_telegram_ip4');
 		out += chain(`${name}_ports`, [...map(matches, (m) => `${m} counter goto ${name}_take`), 'counter return']);
 	}
 

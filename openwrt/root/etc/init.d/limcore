@@ -64,9 +64,8 @@ core_running() {
 	[ "$(core_instance running)" = true ]
 }
 
-by_rules() { # interception by rules (firewall.md, section 3a)
-	case "$(cfg config routing_mode proxy_banned_ru)" in proxy_banned_ru) ;; *) return 1 ;; esac
-	[ "$(cfg config intercept_mode)" = rules ]
+by_rules() { # Russia mode intercepts by rules (firewall.md, section 3a)
+	[ "$(cfg config routing_mode proxy_banned_ru)" = proxy_banned_ru ]
 }
 
 # --- Core config -------------------------------------------------------------
@@ -268,7 +267,7 @@ network_down() {
 infra_state() {
 	local option urltest=0
 	for option in routing_mode proxy_mode ipv6_support custom_core_path health_log health_log_interval \
-		pin_auto_return pin_auto_return_margin main_urltest_interval telemetry intercept_mode; do
+		pin_auto_return pin_auto_return_margin main_urltest_interval telemetry; do
 		echo "config.$option=$(cfg config "$option")"
 	done
 	for option in table_mark tproxy_mark tun_name dns_port; do

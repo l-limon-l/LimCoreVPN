@@ -65,8 +65,6 @@ function open(snapshot, env) {
 	c.mode = oneOf(MODES)(c.config.routing_mode) ?? 'proxy_banned_ru';
 	c.russia = c.mode == 'proxy_banned_ru';
 	c.selective = c.russia;
-	/* interception by rules: the firewall takes only FakeIP and the rules' lists (routing.md, section 7a) */
-	c.fakeip = c.russia && text(c.config.intercept_mode) == 'rules';
 	c.custom = c.mode == 'custom';
 	c.advanced = c.selective && flag(c.config.show_advanced_rules);
 	c.ipv6 = flag(c.config.ipv6_support);
@@ -698,24 +696,18 @@ function russiaDns(c, services) {
 		dnsServer(c, 'russia-dns', 'russia_dns_server', given == 'wan' ? wanDns(c) : '77.88.8.8', direct, 'default-dns'),
 		dnsServer(c, 'secure-dns', 'secure_dns_server', SECURE_DNS, 'main-out', 'russia-dns')
 	];
-	if (c.fakeip && c.sets['direct-domain'])
+	/* Direct names keep real addresses; the rest that goes through the proxy comes back as FakeIP (section 7a) */
+	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'russia-dns'));
-	if (c.fakeip)
-		push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
-	if (c.fakeip) {
-		let proxied = [ ...(c.sets['proxy-domain'] ? [ 'proxy-domain' ] : []), ...map(services, (item) => item.domain) ];
-		push(servers, compact({ type: 'fakeip', tag: 'fakeip-dns', inet4_range: FAKEIP_V4, inet6_range: c.ipv6 ? FAKEIP_V6 : null }));
-		for (let match_ in [ { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }, length(proxied) ? { rule_set: proxied } : null ])
-			if (match_)
-				push(rules,
-					{ ...match_, query_type: ADDRESS_QUERIES, action: 'route', server: 'fakeip-dns' },
-					{ ...match_, query_type: HINT_QUERIES, action: 'reject' });
-	}
+	push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
+	let proxied = [ ...(c.sets['proxy-domain'] ? [ 'proxy-domain' ] : []), ...map(services, (item) => item.domain) ];
+	push(servers, compact({ type: 'fakeip', tag: 'fakeip-dns', inet4_range: FAKEIP_V4, inet6_range: c.ipv6 ? FAKEIP_V6 : null }));
+	for (let match_ in [ { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }, length(proxied) ? { rule_set: proxied } : null ])
+		if (match_)
+			push(rules,
+				{ ...match_, query_type: ADDRESS_QUERIES, action: 'route', server: 'fakeip-dns' },
+				{ ...match_, query_type: HINT_QUERIES, action: 'reject' });
 	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
-	if (!c.fakeip && c.sets['direct-domain'])
-		push(rules, byList('direct-domain', 'russia-dns'));
-	if (!c.fakeip)
-		push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
 	if (c.sets['proxy-domain'])
 		push(rules, byList('proxy-domain', 'secure-dns'));
 	/* in the order of the routing rules, so that a name in two lists is asked where it is connected */
@@ -863,12 +855,6 @@ function addServices(c) {
 
 /* ---- routing ---- */
 
-const CALL_PORTS = [ 1400, 8443 ];
-const CALL_RANGES = [
-	'19294:19344', '50000:65530', '596:599', '3478:3497', '16384:16387', '16393:16402'
-];
-const CHAT_PORTS = [ 4244, 7985, 5222, 5223, 5242, 5243 ];
-
 function to(tag, match_) {
 	return { ...match_, action: 'route', outbound: tag };
 }
@@ -896,10 +882,6 @@ function routeRules(c, services, advanced) {
 		push(rules,
 			to('direct-out', { protocol: [ 'bittorrent' ] }),
 			to('direct-out', { port_range: [ '6881:6889', '51413:51413' ] }));
-	if (flag(c.config.proxy_calls))
-		push(rules,
-			to('main-out', { network: [ 'udp' ], port: CALL_PORTS, port_range: CALL_RANGES }),
-			to('main-out', { port: CHAT_PORTS }));
 	/* Spotify's QUIC breaks in tproxy, its TCP works */
 	if (c.sets['lc-ru-spotify-ip'])
 		push(rules, { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' });
@@ -977,7 +959,7 @@ function ntp(c) {
 function cacheFile(c, main) {
 	if (c.mode == 'global' && !main.pool)
 		return null;
-	let file = { enabled: true, path: RUN + '/cache.db', store_fakeip: c.fakeip ? true : null };
+	let file = { enabled: true, path: RUN + '/cache.db', store_fakeip: c.russia ? true : null };
 	return !c.custom ? compact(file) : compact({
 		...file,
 		store_rdrc: flag(c.dns.cache_file_store_rdrc),

@@ -542,7 +542,7 @@ rm -r /etc/crontabs
 $S stop
 no "stop does not need it" test -e /etc/crontabs
 $S start
-ok "cron lines" eq "$(grep -c limcore_ $CT)" 2
+ok "cron lines: updates, telemetry, the rules' address lists" eq "$(grep -c limcore_ $CT)" 3
 }
 
 t_default_tun() {
@@ -867,7 +867,7 @@ restarted "no record of the running setup"
 t_reload_each_setting() {
 for option in config.routing_mode config.proxy_mode config.ipv6_support config.custom_core_path config.health_log \
 	config.health_log_interval config.pin_auto_return config.pin_auto_return_margin config.main_urltest_interval \
-	config.telemetry config.intercept_mode infra.table_mark infra.tproxy_mark infra.tun_name infra.dns_port subscription.auto_update \
+	config.telemetry infra.table_mark infra.tproxy_mark infra.tun_name infra.dns_port subscription.auto_update \
 	subscription.auto_update_time subscription.auto_update_interval; do
 	reload_case "${option}"
 	set_opt "${option%.*}" "${option#*.}" 7
@@ -980,8 +980,7 @@ untouched_network
 }
 
 t_ip_lists() {
-new_case "interception by rules: the rules' address lists"
-set_opt config intercept_mode rules
+new_case "Russia: the rules' address lists"
 echo changed > /fake/ip_lists
 $S start
 settle
@@ -1006,8 +1005,8 @@ forget
 $S ip_lists
 no "stopped: lists kept, no firewall" called "^fw4"
 no "no refresh after stop" grep -q "#limcore_iplists" $CT
-CASE="interception by ports: no lists"
-set_opt config intercept_mode ports
+CASE="global mode: no lists"
+set_opt config routing_mode global
 forget
 $S ip_lists
 no "nothing asked" called "ip_lists.uc"

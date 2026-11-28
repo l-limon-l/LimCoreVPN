@@ -35,7 +35,7 @@ function fetch(url) {
 const uci = cursor();
 uci.load('limcore');
 const mode = uci.get('limcore', 'config', 'routing_mode') ?? 'proxy_banned_ru';
-if (mode !== 'proxy_banned_ru' || uci.get('limcore', 'config', 'intercept_mode') !== 'rules')
+if (mode !== 'proxy_banned_ru')
 	exit(0);
 const wide = uci.get('limcore', 'config', 'rules_wide_ips') === '1';
 

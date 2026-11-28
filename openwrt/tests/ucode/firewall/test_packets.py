@@ -437,7 +437,7 @@ RULE_LIST = '# test\n7.7.7.0/24\n2a07::/16\n6.6.6.0/24 udp 50000-65535\n'
 DOH = ('8.8.8.8', '1.1.1.1', '9.9.9.9')     # the test's addresses that are public resolvers too
 
 
-def configuration(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru', listen=True, **more):
+def configuration(mode, v6, ports, lan_mode='disabled', routing='global', listen=True, **more):
     control = {
         '.type': 'limcore', 'lan_proxy_mode': lan_mode,
         'lan_gaming_mode_ipv4_ips': ['192.168.77.14'], 'lan_gaming_mode_ipv6_ips': ['fd77::14'],
@@ -491,7 +491,7 @@ def device_verdict(who, dst, lan_mode, routing, listen):
     return 'T' if who == 'gaming' else 'L'
 
 
-def expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru', listen=True, **more):
+def expectations(mode, v6, ports, lan_mode='disabled', routing='global', listen=True, **more):
     """source: [(row of section 3, expected, probe)]"""
     out = {}
     taken = dict(zip(('tcp', 'udp'), MECHANISM[mode]))
@@ -535,19 +535,19 @@ def expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banned_ru'
             want('router', 'DNS of the router', 'L', proto, DST['plain'][family], 53)
         want('internet', 'port forward, replies of the device', 'CLIENT', proto, '5.5.5.1', 7777, src='8.8.8.8')
         # Ports
-        for port, on in ((3478, more.get('proxy_calls')), (51412, more.get('proxy_calls')), (51413, False), (27020, proto == 'tcp'
+        for port, on in ((3478, False), (51412, False), (51413, False), (27020, False and proto == 'tcp'
                          and routing not in ('custom', 'global'))):
             verdict = 'L' if ports == 'all' else 'T' if on else 'P'
             if lan_mode != 'listed_only':
                 want('plain', f'port {port}', verdict, proto, '8.8.8.8', port)
             want('router', f'port {port}', verdict, proto, '8.8.8.8', port)
         for who in ('router',) if lan_mode == 'listed_only' else ('plain', 'router'):
-            want(who, 'Telegram on any port', 'T' if more.get('proxy_calls') and proto == 'udp' else 'L', proto,
+            want(who, 'Telegram on any port', 'L', proto,
                  DST['telegram'][0], 5555)
         # Rockstar's games go direct in proxy_banned_ru, calls proxied or not; elsewhere as any traffic
         if lan_mode != 'listed_only':
-            game = routing == 'proxy_banned_ru'
-            calls = 'L' if ports == 'all' else 'T' if more.get('proxy_calls') else 'P'
+            game = False    # the game rows went with ports in the Russia mode (2.5.5)
+            calls = 'L' if ports == 'all' else 'P'
             if proto == 'udp':
                 want('plain', 'GTA P2P', 'P' if game else calls, proto, DST['plain'][0], 51000, sport=6672)
                 want('plain', 'Rockstar UDP', 'P' if game else calls, proto, DST['plain'][0], 61456)
@@ -588,7 +588,7 @@ def rule_expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banne
     """Interception by rules: only FakeIP, the user's proxy list and the rules' lists are taken, on any port"""
     out = {}
     taken = dict(zip(('tcp', 'udp'), MECHANISM[mode]))
-    doh = more.get('block_doh') == '1'
+    doh = more.get('block_doh', '1') == '1'
 
     def want(source, row, verdict, proto, dst, port, **opt):
         if dst is None or (':' in dst and not v6):
@@ -645,16 +645,16 @@ CONFIGURATIONS = [
     ('tun, common ports and calls, listed only', dict(mode='tun', v6=True, ports='common', proxy_calls='1', lan_mode='listed_only')),
     ('tun, except listed, no listen_interfaces', dict(mode='tun', v6=True, ports='all', lan_mode='except_listed', listen=False)),
     ('tun without a main node', dict(mode='tun', v6=True, ports='common', main_node='nil')),
-    ('rules: redirect+tproxy', dict(mode='redirect_tproxy', v6=True, ports='common', proxy_calls='1', intercept_mode='rules',
+    ('rules: redirect+tproxy', dict(mode='redirect_tproxy', v6=True, ports='common', proxy_calls='1', routing='proxy_banned_ru',
                                     dns_redirect='0')),
-    ('rules: redirect+tproxy, IPv4 only, DoH blocked', dict(mode='redirect_tproxy', v6=False, ports='all', intercept_mode='rules',
+    ('rules: redirect+tproxy, IPv4 only, DoH blocked', dict(mode='redirect_tproxy', v6=False, ports='all', routing='proxy_banned_ru',
                                                           block_doh='1')),
     ('rules: redirect+tproxy, listed only', dict(mode='redirect_tproxy', v6=True, ports='all', lan_mode='listed_only',
-                                                 intercept_mode='rules')),
-    ('rules: redirect', dict(mode='redirect', v6=True, ports='all', intercept_mode='rules')),
-    ('rules: redirect+tun', dict(mode='redirect_tun', v6=True, ports='all', intercept_mode='rules')),
+                                                 routing='proxy_banned_ru')),
+    ('rules: redirect', dict(mode='redirect', v6=True, ports='all', routing='proxy_banned_ru', block_doh='0')),
+    ('rules: redirect+tun', dict(mode='redirect_tun', v6=True, ports='all', routing='proxy_banned_ru', block_doh='0')),
     ('rules: tun, except listed, no listen_interfaces', dict(mode='tun', v6=True, ports='all', lan_mode='except_listed', listen=False,
-                                                             intercept_mode='rules', block_doh='1')),
+                                                             routing='proxy_banned_ru', block_doh='1')),
 ]
 
 # Marks under a mask: fw4's syntax, and the other bits have to survive
@@ -703,7 +703,7 @@ def main(prefix):
                     if title not in ('redirect+tproxy, every port', 'redirect+tun, every port', 'tun, every port',
                                      'rules: redirect+tproxy'):
                         continue
-                expected = (rule_expectations if options.get('intercept_mode') == 'rules' else expectations)(**options)
+                expected = (rule_expectations if options.get('routing') == 'proxy_banned_ru' else expectations)(**options)
                 if masked:          # a foreign bit on the router's own packets: still the core's, still taken
                     expected = {'router': [(f'masked marks: {row}', answer, (p, d, port, {**opt, 'mark': opt.get('mark', 0) | 0x100}))
                                            for row, answer, (p, d, port, opt) in expected['router']]}
