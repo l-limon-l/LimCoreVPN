@@ -406,6 +406,8 @@ for (let proxy_mode in ['redirect', 'redirect_tproxy', 'redirect_tun', 'tun'])
 		'iifname { "br-lan" } meta l4proto { tcp, udp } th dport { 443, 853 } ip daddr @limcore_doh_ip4 counter reject comment "!limcore: DoH"\n' +
 		'iifname { "br-lan" } meta l4proto { tcp, udp } th dport { 443, 853 } ip6 daddr @limcore_doh_ip6 counter reject comment "!limcore: DoH"\n');
 	has('rules: DoH set', by_rules.post, 'set limcore_doh_ip4 {');
+	for (let a in ['104.16.248.249', '104.16.249.249', '162.159.61.3', '172.64.41.4'])
+		has(`rules: Cloudflare's DoH by name (${a})`, by_rules.post, a);
 	hasnt('global: no fakeip', post, 'fakeip');
 	hasnt('global: no DoH', post, 'doh');
 }
@@ -532,6 +534,31 @@ const files = (out) => map(['fw4_forward.nft', 'fw4_input.nft', 'fw4_post.nft'],
 		has('rules: script', rules_post, part);
 	hasnt('rules: wide list left out', rules_post, '3.0.0.0/9');
 	hasnt('rules: a disabled rule', rules_post, '140.82.112.0/20');
+
+	/* ip_lists.uc: --missing (after a reload) asks only for the lists not cached yet */
+	writefile(`${dir}/fetch`, '#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = -O ] && out="$2"; shift; done\n' +
+		`echo "$1" >> ${dir}/fetched\nprintf '10.9.8.0/24\\n' > "$out"\n`);
+	shell(`chmod +x ${dir}/fetch; rm -rf ${dir}/cached; mkdir -p ${dir}/cached`);
+	writefile(`${dir}/cached/aws_ip.txt`, '3.0.0.0/9\n');
+	writefile(`${dir}/uci.json`, sprintf('%J', { limcore: {
+		config: { '.type': 'limcore', main_node: 'n', rules_wide_ips: '1' },
+		r1: { '.type': 'proxy_ru_rule', enabled: '1', source: 'telegram' }, r2: { '.type': 'proxy_ru_rule', enabled: '1', source: 'aws' }
+	} }));
+	const lists = (flag) => {
+		unlink(`${dir}/fetched`);
+		const out = shell(`LIMCORE_TEST_UCI=${dir}/uci.json LIMCORE_IPLIST_DIR=${dir}/cached LIMCORE_FETCH=${dir}/fetch ucode -L stub ip_lists.uc ${flag}`);
+		return { out, fetched: readfile(`${dir}/fetched`) ?? '' };
+	};
+	let got = lists('--missing');
+	equal('ip_lists --missing: a new list', got.out, 'changed\n');
+	has('ip_lists --missing: the missing one asked', got.fetched, 'itdoginfo/telegram.txt');
+	hasnt('ip_lists --missing: a cached one not asked', got.fetched, 'aws_ip.txt');
+	equal('ip_lists --missing: the cached one kept', readfile(`${dir}/cached/aws_ip.txt`), '3.0.0.0/9\n');
+	got = lists('--missing');
+	equal('ip_lists --missing: all cached, nothing asked', got, { out: '', fetched: '' });
+	got = lists('');
+	has('ip_lists: a full run asks every list', got.fetched, 'aws_ip.txt');
+	equal('ip_lists: a full run replaces a changed list', got.out, 'changed\n');
 
 	equal('empty configuration', run({}, `${dir}/empty`), '');
 	equal('empty configuration: Russia, the DoH rows only', slice(files(`${dir}/empty`), 0, 2),

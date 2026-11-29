@@ -33,6 +33,15 @@ const SECURE_DNS = 'https://cloudflare-dns.com/dns-query';
 const GAME_DOMAINS = [ 'epicgames.dev' ];
 const FAKEIP_V4 = '198.18.0.0/15';
 const FAKEIP_V6 = 'fc00::/18';
+/* Browsers' own DNS over HTTPS would give devices real addresses past the FakeIP: with block_doh their resolvers' names
+ * get NXDOMAIN, so browsers fall back to the router (the firewall rejects the same resolvers by address). Most of them
+ * are not at the resolvers' well-known addresses: cloudflare-dns.com and its chrome./mozilla. names are elsewhere.
+ * use-application-dns.net answering NXDOMAIN tells Firefox to keep its DNS over HTTPS off. */
+const DOH_DOMAINS = [
+	'use-application-dns.net', 'cloudflare-dns.com', 'one.one.one.one', 'dns.google', 'dns.quad9.net', 'dns9.quad9.net',
+	'dns10.quad9.net', 'dns11.quad9.net', 'adguard-dns.com', 'dns.adguard.com', 'doh.opendns.com', 'dns.nextdns.io',
+	'dns.yandex.net', 'dns.controld.com', 'freedns.controld.com'
+];
 const ADDRESS_QUERIES = [ 1, 28 ];
 const HINT_QUERIES = [ 64, 65 ];
 
@@ -696,6 +705,8 @@ function russiaDns(c, services) {
 		dnsServer(c, 'russia-dns', 'russia_dns_server', given == 'wan' ? wanDns(c) : '77.88.8.8', direct, 'default-dns'),
 		dnsServer(c, 'secure-dns', 'secure_dns_server', SECURE_DNS, 'main-out', 'russia-dns')
 	];
+	if (text(c.config.block_doh) != '0')
+		push(rules, { domain_suffix: DOH_DOMAINS, action: 'predefined', rcode: 'NXDOMAIN' });
 	/* Direct names keep real addresses; the rest that goes through the proxy comes back as FakeIP (section 7a) */
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'russia-dns'));

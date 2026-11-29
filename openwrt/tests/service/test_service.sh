@@ -1013,6 +1013,21 @@ no "nothing asked" called "ip_lists.uc"
 $S start
 settle
 no "no daily refresh" grep -q "#limcore_iplists" $CT
+forget
+$S reload
+usleep 500000
+no "reload asks nothing" called "ip_lists.uc"
+}
+
+t_reload_fetches_missing_lists() {
+reload_case "Russia: lists of a rule turned on"
+echo changed > /fake/ip_lists
+$S reload
+usleep 800000
+ok "nothing else changed" logged "Nothing changed"
+ok "the missing lists asked" called "ucode /etc/limcore/scripts/ip_lists.uc --missing$"
+ok "firewall rebuilt" logged "The rules' address lists changed, the firewall is rebuilt."
+ok "same core" eq "$(pid)" "$FIRST"
 }
 
 t_wan_up_nothing_changed() {

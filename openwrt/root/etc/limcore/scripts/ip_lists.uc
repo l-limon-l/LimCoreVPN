@@ -5,6 +5,7 @@
  *
  * Keeps the address lists of the enabled rules for interception by rules (service.md, section 2a): each one beside
  * its rule-set on limcore.org, cached in /etc/limcore/iplists. Prints "changed" when a file was written or removed.
+ * With --missing only the lists not cached yet are asked (after a reload: a rule or the wide lists just turned on).
  */
 'use strict';
 
@@ -16,6 +17,7 @@ import { address_list } from 'firewall_rules';
 const DIR = getenv('LIMCORE_IPLIST_DIR') || '/etc/limcore/iplists';
 const FETCH = getenv('LIMCORE_FETCH') || 'wget';
 const MAX_BYTES = 4 * 1024 * 1024;
+const MISSING_ONLY = (ARGV ?? [])[0] === '--missing';
 
 function quote(text) {
 	return "'" + replace(text, "'", "'\\''") + "'";
@@ -52,6 +54,8 @@ uci.foreach('limcore', 'proxy_ru_rule', (rule) => {
 mkdir(DIR);
 let changed = false;
 for (let file, list in wanted) {
+	if (MISSING_ONLY && stat(`${DIR}/${file}`)?.size > 0)
+		continue;
 	const body = fetch(list.url);
 	if (body == null)
 		continue;

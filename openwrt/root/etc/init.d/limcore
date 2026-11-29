@@ -7,7 +7,7 @@ START=99
 STOP=10
 EXTRA_COMMANDS="wan_up ip_lists"
 EXTRA_HELP="	wan_up	The WAN is up: start, or rebuild the core config and reopen its connections
-	ip_lists	Interception by rules: refresh the rules' address lists and the firewall"
+	ip_lists	Interception by rules: refresh the rules' address lists and the firewall (ip_lists missing: only those not cached yet)"
 
 RUN=/var/run/limcore
 NEW=$RUN/new
@@ -302,11 +302,15 @@ app_updates() {
 	in_background '/usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1'
 }
 
-# The rules' address lists (service.md, section 2a); a new list rebuilds the firewall, the core keeps running
+# The rules' address lists (service.md, section 2a); a new list rebuilds the firewall, the core keeps running.
+# missing: only the lists not cached yet are asked (after a reload)
 ip_lists() {
+	local only=
+	[ "$1" != missing ] || only=--missing
 	config_load limcore
 	by_rules || return 0
-	[ "$(ucode "$SCRIPTS/ip_lists.uc")" = changed ] || return 0
+	# shellcheck disable=SC2086
+	[ "$(ucode "$SCRIPTS/ip_lists.uc" $only)" = changed ] || return 0
 	[ -s "$STATE" ] && core_running || return 0
 	firewall_lock on
 	firewall_files
@@ -487,6 +491,8 @@ reload_service() {
 		[ -z "$WAN_UP" ] || hup_core
 	fi
 	rm -rf "$NEW"
+	# A rule or the wide lists just turned on: their address lists are not cached yet (start does this itself)
+	! by_rules || in_background '/etc/init.d/limcore ip_lists missing >/dev/null 2>&1'
 }
 
 wan_up() {

@@ -90,6 +90,14 @@ const LISTS = { directList: 'Direct\r\n\n# note\n direct \n', proxyList: 'proxie
 
 let tun;
 let made = config({ config: { main_node: 'a' } }, [ ru('1', 'refilter'), ru('2', 'russia-inside'), ru('3', 'ai') ], LISTS);
+const DOH_RULE = {
+	domain_suffix: [
+		'use-application-dns.net', 'cloudflare-dns.com', 'one.one.one.one', 'dns.google', 'dns.quad9.net', 'dns9.quad9.net',
+		'dns10.quad9.net', 'dns11.quad9.net', 'adguard-dns.com', 'dns.adguard.com', 'doh.opendns.com', 'dns.nextdns.io',
+		'dns.yandex.net', 'dns.controld.com', 'freedns.controld.com'
+	],
+	action: 'predefined', rcode: 'NXDOMAIN'
+};
 eq(made.log, { level: 'warn', output: '/var/run/limcore/core.log', timestamp: true }, 'log');
 eq(made.ntp, { enabled: true, server: 'time.apple.com', detour: 'direct-out', domain_resolver: 'default-dns' }, 'ntp');
 eq(tags(made.outbounds), [ 'direct-out', 'block-out', 'main-out' ], 'outbounds');
@@ -128,6 +136,7 @@ eq(made.dns, {
 		{ type: 'fakeip', tag: 'fakeip-dns', inet4_range: '198.18.0.0/15' }
 	],
 	rules: [
+		DOH_RULE,
 		{ rule_set: [ 'direct-domain' ], action: 'route', server: 'russia-dns' },
 		{ domain_suffix: [ 'epicgames.dev' ], action: 'route', server: 'russia-dns' },
 		{ domain_suffix: [ 'andrevi.ch' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' },
@@ -158,7 +167,10 @@ eq(sprintf('%.J', config({ config: { main_node: 'a' } }, [ ru('1', 'refilter'), 
 	let byRules = config({ config: { main_node: 'a' } },
 		[ ru('1', 'refilter'), ru('2', 'telegram', { node: 'b' }), ru('3', 'ai') ], LISTS);
 	eq(byRules.dns.servers[4], { type: 'fakeip', tag: 'fakeip-dns', inet4_range: '198.18.0.0/15' }, 'rules: the FakeIP server');
-	eq(slice(byRules.dns.rules, 0, 6), [
+	eq(byRules.dns.rules[0], DOH_RULE, 'rules: the resolvers of browsers\' DNS over HTTPS get NXDOMAIN first');
+	ok(length(filter(config({ config: { main_node: 'a', block_doh: '0' } }, [ ru('1', 'ai') ]).dns.rules,
+		(r) => r.action == 'predefined')) == 0, 'rules: block_doh off answers their names');
+	eq(slice(byRules.dns.rules, 1, 7), [
 		{ rule_set: [ 'direct-domain' ], action: 'route', server: 'russia-dns' },
 		{ domain_suffix: [ 'epicgames.dev' ], action: 'route', server: 'russia-dns' },
 		{ domain_suffix: [ 'andrevi.ch' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' },
@@ -166,7 +178,7 @@ eq(sprintf('%.J', config({ config: { main_node: 'a' } }, [ ru('1', 'refilter'), 
 		{ rule_set: [ 'proxy-domain', 'lc-ru-telegram', 'lc-ru-ai', 'lc-ru-refilter-domain' ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' },
 		{ rule_set: [ 'proxy-domain', 'lc-ru-telegram', 'lc-ru-ai', 'lc-ru-refilter-domain' ], query_type: [ 64, 65 ], action: 'reject' }
 	], 'rules: direct names first, then FakeIP for what goes through the proxy');
-	eq(byRules.dns.rules[6], { domain_suffix: [ 'andrevi.ch' ], action: 'route', server: 'secure-dns' }, 'rules: the usual rules follow');
+	eq(byRules.dns.rules[7], { domain_suffix: [ 'andrevi.ch' ], action: 'route', server: 'secure-dns' }, 'rules: the usual rules follow');
 	ok(length(filter(byRules.dns.rules, (r) => r.server == 'lc-ru-telegram-dns')) == 1, 'rules: a service of its own keeps its resolver');
 	eq(byRules.experimental.cache_file, { enabled: true, path: '/var/run/limcore/cache.db', store_fakeip: true }, 'rules: FakeIP kept');
 	eq(config({ config: { main_node: 'a', ipv6_support: '1' } }, [ ru('1', 'ai') ]).dns.servers[4],
