@@ -157,7 +157,8 @@ def main():
                      'assets/x.sh', 'unknown/index.html', 'CHANGELOG.md', 'assets/a/b/c/d/e/f.css']:
             check(up.call('begin', {'path': path, 'size': 1, 'sha256': '0' * 64})[0] == 400, 'site path accepted: ' + path)
         for path in ['index.html', '404.html', 'reviews/index.html', 'assets/changelog.css', 'en/changelog/index.html',
-                     'docs/headers/en/index.html', 'assets/limcore-film.mp4']:
+                     'docs/headers/en/index.html', 'assets/limcore-film.mp4', 'vpn/index.html', 'vpn/en/index.html',
+                     'tapmirror/en/index.html', 'assets/projects/tapmirror/icon.png']:
             check(up.call('begin', {'path': path, 'size': 1, 'sha256': '0' * 64})[0] == 200, 'site path refused: ' + path)
         # An upload is committed only in the scope it began in.
         code, res = up.call('begin', {'path': 'assets/x.css', 'size': 1, 'sha256': hashlib.sha256(b'x').hexdigest()})
