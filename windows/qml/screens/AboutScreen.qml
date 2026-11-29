@@ -26,6 +26,36 @@ Page {
                 onClicked: App.checkUpdates()
             }
             AboutRow {
+                id: channelRow
+                // Beta gets new versions first (updates/<platform>-beta); only newer ones install.
+                readonly property bool beta: App.settings.update_channel === "BETA"
+                label: Theme.tr("Канал обновлений", "Update channel")
+                value: beta ? Theme.tr("Бета", "Beta") : Theme.tr("Стабильный", "Stable")
+                link: true
+                clickable: true
+                onClicked: channelMenu.toggle()
+                AppMenu {
+                    id: channelMenu
+                    x: channelRow.width / 2 - 12
+                    y: channelRow.height - 4
+                    MenuEntry {
+                        text: Theme.tr("Стабильный", "Stable")
+                        selected: !channelRow.beta
+                        onTriggered: { channelMenu.close(); App.settings.update_channel = "STABLE" }
+                    }
+                    MenuEntry {
+                        text: Theme.tr("Бета — новые версии раньше", "Beta: new versions first")
+                        selected: channelRow.beta
+                        onTriggered: {
+                            channelMenu.close()
+                            if (channelRow.beta) return
+                            App.settings.update_channel = "BETA"
+                            App.showMessage(Theme.tr("Бета-версии могут работать нестабильно", "Beta versions may be unstable"))
+                        }
+                    }
+                }
+            }
+            AboutRow {
                 label: Theme.tr("Версия Xray", "Xray version"); value: App.core.xrayVersion.length ? App.core.xrayVersion : "-"
                 // Takes the clicks but looks like any other row: nobody is meant to notice it.
                 clickable: true
@@ -51,19 +81,6 @@ Page {
             AboutRow { label: Theme.tr("Об устройстве", "Device"); value: App.device.os + " " + App.device.osVersion + " " + App.device.model; clickable: page.advanced; onClicked: device.open() }
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
-    }
-    Group {
-        DropdownRow {
-            title: Theme.tr("Канал обновлений", "Update channel")
-            options: ["STABLE", "BETA"]
-            current: App.settings.update_channel
-            labelOf: (v) => v === "BETA" ? Theme.tr("Бета", "Beta") : Theme.tr("Стабильный", "Stable")
-            onPicked: (v) => App.settings.update_channel = v
-        }
-    }
-    Hint {
-        text: Theme.tr("Бета получает новые версии раньше, они могут быть нестабильны. После возврата на стабильный канал установленная бета остаётся, пока стабильная версия её не догонит.",
-                       "Beta gets new versions first; they may be unstable. Back on stable, the installed beta stays until the stable version catches up.")
     }
     SectionLabel { text: Theme.tr("Контакты", "Contacts") }
     Group {

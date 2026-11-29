@@ -1,1 +1,1 @@
-- Update channel choice: «About → Update channel». "Stable" gets tested versions, as before. "Beta" gets new versions first, but they may be unstable. To go back, pick "Stable": the installed beta stays until the stable version catches up.
+- «Update channel» is now a regular row in «About»: click it and pick "Stable" or "Beta".
