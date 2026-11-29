@@ -1,3 +1,1 @@
-- Fixed: servers with the bbrProfile option did not connect in TUN mode (the error “bbrProfile: file paths are not allowed”).
-- Fixed: on computers without a graphics card or a driver for it (a virtual machine, for example) the open LimCore window kept the processor busy. The window is now drawn without acceleration there by itself. To choose by hand: Settings → Interface settings → Graphics backend (OpenGL is always accelerated, Software (CPU) never, Default leaves it to LimCore).
-- The animation of the connect button takes less of the processor and the graphics card, and stops while the window is minimized.
+- Update channel choice: «About → Update channel». "Stable" gets tested versions, as before. "Beta" gets new versions first, but they may be unstable. To go back, pick "Stable": the installed beta stays until the stable version catches up.

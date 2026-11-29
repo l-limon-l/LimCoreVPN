@@ -48,6 +48,16 @@ bool Updater::installsByItself() const
     return true;
 }
 
+void Updater::setBeta(bool beta)
+{
+    if (m_beta == beta) return;
+    m_beta = beta;
+    AppLog::i(QStringLiteral("update channel: ") + (beta ? QStringLiteral("beta") : QStringLiteral("stable")), AppLog::Tag::Init);
+    if (m_state == QLatin1String("downloading") || m_state == QLatin1String("checking")) return;
+    m_release.clear();
+    setState(QStringLiteral("idle"));
+}
+
 void Updater::setState(const QString &state, const QString &error)
 {
     m_state = state;
@@ -59,7 +69,8 @@ QNetworkRequest Updater::request(const QString &name, int base) const
 {
     // A fresh query asks past any cache on the way, so a release
     // shows up as soon as it's pushed.
-    QUrl url(Bases[base] + name);
+    // The stable channel's Bases, or the beta folder.
+    QUrl url((m_beta ? BetaSite : Bases[base]) + name);
     if (name == QLatin1String("update.json")) url.setQuery(QStringLiteral("t=") + QString::number(QDateTime::currentSecsSinceEpoch()));
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);

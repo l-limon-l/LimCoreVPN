@@ -1,2 +1,1 @@
-- Fixed: the ping test of servers whose configuration has “loopback” chains went round in circles, kept the processor busy and drained the battery. Such servers are now tested through their own chain.
-- Fixed: when a server's rules send a connection in a circle, LimCore now closes it instead of keeping the processor busy.
+- Update channel choice: «Settings → About → Update channel». "Stable" gets tested versions, as before. "Beta" gets new versions first, but they may be unstable. To go back, pick "Stable": the installed beta stays until the stable version catches up.

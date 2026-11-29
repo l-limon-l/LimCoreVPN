@@ -85,6 +85,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_options->setRouting(&m_routing->store());
     m_pinger = std::make_unique<Pinger>(*m_settings, *m_options, *m_core);
     m_updater = std::make_unique<Updater>();
+    m_updater->setBeta(m_settings->text(QStringLiteral("update_channel")) == QLatin1String("BETA"));
     // Where the site is blocked, updates come through the servers (the selected one first).
     m_updater->setRelay(m_core.get(), [this] {
         const StoredData &data = m_repository->data();
@@ -223,6 +224,10 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_settings.get(), &Settings::changed, this,
             [this, previousPerAppMode = m_settings->text(QStringLiteral("per_app_mode"))](const QString &key) mutable {
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
+        if (key == QLatin1String("update_channel")) {
+            m_updater->setBeta(m_settings->text(key) == QLatin1String("BETA"));
+            if (!m_testMode) m_updater->check();
+        }
         if (key == QLatin1String("per_app_mode")) {
             const QString mode = m_settings->text(key);
             const QString remember = mode == QLatin1String("OFF") ? previousPerAppMode : mode;

@@ -493,7 +493,10 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater.state.collectAsStateWithLifecycle().value, app.updater::checkNow, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater.state.collectAsStateWithLifecycle().value, app.updater::checkNow, { channel ->
+                app.settings.updateChannel.set(channel)
+                app.updater.onChannelChanged()
+            }, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
                 var sendingLogs by rememberSaveable { mutableStateOf(false) }

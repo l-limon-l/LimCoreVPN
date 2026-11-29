@@ -145,6 +145,8 @@ QVariantMap defaults()
         {QStringLiteral("ping_on_open"), false},
         // Subscriptions
         {QStringLiteral("sub_auto_update"), true},
+        // App updates: STABLE (updates/<platform>) or BETA (updates/<platform>-beta, new versions first).
+        {QStringLiteral("update_channel"), QStringLiteral("STABLE")},
         {QStringLiteral("sub_interval_hours"), 0},
         {QStringLiteral("sub_update_on_start"), true},
         {QStringLiteral("sub_update_notifications"), false},

@@ -52,6 +52,19 @@ Page {
             AboutRow { label: "Third-Party Licenses"; value: Theme.tr("Показать", "Show"); link: true; last: true; clickable: true; onClicked: licenses.open() }
         }
     }
+    Group {
+        DropdownRow {
+            title: Theme.tr("Канал обновлений", "Update channel")
+            options: ["STABLE", "BETA"]
+            current: App.settings.update_channel
+            labelOf: (v) => v === "BETA" ? Theme.tr("Бета", "Beta") : Theme.tr("Стабильный", "Stable")
+            onPicked: (v) => App.settings.update_channel = v
+        }
+    }
+    Hint {
+        text: Theme.tr("Бета получает новые версии раньше, они могут быть нестабильны. После возврата на стабильный канал установленная бета остаётся, пока стабильная версия её не догонит.",
+                       "Beta gets new versions first; they may be unstable. Back on stable, the installed beta stays until the stable version catches up.")
+    }
     SectionLabel { text: Theme.tr("Контакты", "Contacts") }
     Group {
         Column {

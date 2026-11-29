@@ -8,6 +8,7 @@ class UpdateSourcesTest {
     fun releasesComeFromTheSiteOnly() {
         // GitHub keeps only the bridge release; new versions are on limcore.org.
         assertEquals(listOf("https://limcore.org/updates/android/"), AppUpdater.BASES)
+        assertEquals(listOf("https://limcore.org/updates/android-beta/"), AppUpdater.BETA_BASES)
         assertEquals(listOf("https://limcore.org/updates/promo/"), Promo.BASES)
     }
 }

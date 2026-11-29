@@ -17,6 +17,9 @@ class CoreClient;
  * On Linux (limcore.org/updates/linux) the new AppImage takes the installed one's place
  * and is started once this app has quit; a LimCore installed as a .deb or .rpm downloads its
  * package (update.json's "packages") and installs it through pkexec.
+ * Two channels, like the OpenWrt app's: stable (the folder above) and beta (the same name with
+ * "-beta", where new versions go first; setting `update_channel` STABLE|BETA). Only newer
+ * versions install, so going back to stable waits for stable to pass the beta that is installed.
  */
 class Updater : public QObject {
     Q_OBJECT
@@ -31,9 +34,11 @@ class Updater : public QObject {
 public:
 #ifdef Q_OS_WIN
     static inline const QString Site = QStringLiteral("https://limcore.org/updates/desktop/");
+    static inline const QString BetaSite = QStringLiteral("https://limcore.org/updates/desktop-beta/");
 #else
     // The AppImage and its update.json (tools/publish-linux-release.sh).
     static inline const QString Site = QStringLiteral("https://limcore.org/updates/linux/");
+    static inline const QString BetaSite = QStringLiteral("https://limcore.org/updates/linux-beta/");
 #endif
     /** Where update.json and the files come from: the site, the only place new versions go. */
     static inline const QStringList Bases{Site};
@@ -53,6 +58,9 @@ public:
      *  runs a temporary proxy through each in turn (its relay request). configs gives their
      *  delay-test configs, the selected server first. */
     void setRelay(CoreClient *core, std::function<QStringList()> configs) { m_core = core; m_relayConfigs = std::move(configs); }
+    /** The beta channel (BetaSite) instead of the stable one; a change checks again. */
+    void setBeta(bool beta);
+    bool beta() const { return m_beta; }
     /** Decky's backend restarts its headless child after an update. */
     void setRestartExternally(bool on) { m_restartExternally = on; }
 
@@ -90,6 +98,7 @@ private:
     qreal m_progress = 0;
     QString m_error;
     bool m_restartExternally = false;
+    bool m_beta = false;
 };
 
 }  // namespace limcore

@@ -74,6 +74,10 @@ sealed interface UpdateState {
  * As on Windows a new version installs by itself: found on start, every hour while the app is
  * open, it is downloaded at once and the system only asks to confirm the install.
  * A running connection comes back after the update ([com.limcore.vpn.vpn.BootReceiver]).
+ *
+ * Two channels (About → Update channel, [AppSettings.updateChannel]): stable ([SITE]) and beta
+ * ([BETA_SITE]), where new versions go first. Only a higher versionCode installs (Android refuses
+ * downgrades), so back on stable the installed beta stays until stable passes it.
  */
 class AppUpdater(private val context: Context, private val settings: AppSettings) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -242,9 +246,19 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
     }
 
+    private fun channelBases() = if (settings.updateChannel.value == UpdateChannel.BETA) BETA_BASES else BASES
+
+    /** The channel changed: forget what the other one offered and look again. */
+    fun onChannelChanged() {
+        if (job?.isActive == true || _state.value is UpdateState.Installing) return
+        postponed = 0
+        _state.value = UpdateState.Idle
+        checkNow()
+    }
+
     private suspend fun fetchManifest(): UpdateManifest {
         val file = File(context.cacheDir, MANIFEST)
-        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS, throughServers = true) {}
+        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS, bases = channelBases(), throughServers = true) {}
         return json.decodeFromString(UpdateManifest.serializer(), file.readText())
     }
 
@@ -252,7 +266,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "LimCore.apk")
-        fetch(apk.file, file, APK_TIMEOUT_MS, throughServers = true) { done ->
+        fetch(apk.file, file, APK_TIMEOUT_MS, bases = channelBases(), throughServers = true) { done ->
             if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -407,6 +421,9 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         const val SITE = "https://limcore.org/updates/android/"
         private const val MANIFEST = "update.json"
         internal val BASES = listOf(SITE)
+        /** The beta channel's folder (tools/publish-release.sh --beta). */
+        const val BETA_SITE = "https://limcore.org/updates/android-beta/"
+        internal val BETA_BASES = listOf(BETA_SITE)
         private const val MANIFEST_TIMEOUT_MS = 20_000
         private const val APK_TIMEOUT_MS = 5 * 60_000
         private const val SERVERS_TO_TRY = 4

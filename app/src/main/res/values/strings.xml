@@ -731,4 +731,8 @@
     <string name="app_traffic_xray_tun">App traffic isn\'t counted with Xray TUN. It works with the default tunnel: turn off «Settings → Tunnel settings → Enable Xray TUN».</string>
     <string name="app_traffic_proxy_only">Proxy-only mode has no tunnel, so app traffic isn\'t counted.</string>
     <string name="app_traffic_old_android">App traffic needs Android 10 or newer.</string>
+    <string name="update_channel">Update channel</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_beta">Beta</string>
+    <string name="update_channel_hint">Beta gets new versions first; they may be unstable. Back on stable, the installed beta stays until the stable version catches up.</string>
 </resources>

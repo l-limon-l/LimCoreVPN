@@ -14,8 +14,10 @@ private slots:
     {
 #ifdef Q_OS_WIN
         QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.org/updates/desktop/")});
+        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.org/updates/desktop-beta/"));
 #else
         QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.org/updates/linux/")});
+        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.org/updates/linux-beta/"));
 #endif
         QCOMPARE(Promo::Bases, QStringList{QStringLiteral("https://limcore.org/updates/promo/")});
     }

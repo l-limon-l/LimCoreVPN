@@ -741,4 +741,8 @@
     <string name="app_traffic_xray_tun">В режиме Xray TUN трафик приложений не считается. Он доступен с туннелем по умолчанию: выключите «Настройки → Настройки туннеля → Включить Xray TUN».</string>
     <string name="app_traffic_proxy_only">В режиме «только прокси» нет туннеля, поэтому трафик приложений не считается.</string>
     <string name="app_traffic_old_android">Трафик приложений доступен на Android 10 и новее.</string>
+    <string name="update_channel">Канал обновлений</string>
+    <string name="update_channel_stable">Стабильный</string>
+    <string name="update_channel_beta">Бета</string>
+    <string name="update_channel_hint">Бета получает новые версии раньше, они могут быть нестабильны. После возврата на стабильный канал установленная бета остаётся, пока стабильная версия её не догонит.</string>
 </resources>

@@ -10,6 +10,9 @@ enum class AppLanguage(val tag: String?) { AUTO(null), ENGLISH("en"), RUSSIAN("r
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** Where app updates come from: STABLE (updates/<platform>) or BETA (updates/<platform>-beta, new versions first). */
+enum class UpdateChannel { STABLE, BETA }
+
 /** Colour of the meme emoji: as drawn, toned in the theme's accent, or toned in a colour of the user's. */
 enum class MemeFaceColor { ORIGINAL, THEME, CUSTOM }
 
@@ -441,6 +444,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** An update is being installed over a running connection: reconnect once it's in. */
     val reconnectAfterUpdate = boolPref("update_reconnect", false)
+
+    /** About → Update channel; the same key and values as the Windows/Linux app. */
+    val updateChannel = enumPref("update_channel", UpdateChannel.STABLE)
 
     // Telemetry (see telemetry/Telemetry): an anonymous daily "in use" ping, and error reports.
     val telemetryErrors = enumPref("telemetry_errors", ErrorReports.ASK)

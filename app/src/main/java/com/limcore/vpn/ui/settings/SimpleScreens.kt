@@ -12,6 +12,7 @@ import com.limcore.vpn.ui.OrbMorph
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.limcore.vpn.data.UpdateChannel
 import com.limcore.vpn.data.MemeFaceColor
 import com.limcore.vpn.meme.MemeColors
 import com.limcore.vpn.meme.MemeRole
@@ -477,7 +478,14 @@ private fun DeviceIdentity.valueOf(field: DeviceField) = when (field) {
 private const val ADVANCED_TAPS = 7
 
 @Composable
-fun AboutScreen(info: AppInfo, settings: AppSettings, updateState: UpdateState, onCheckUpdates: () -> Unit, onBack: () -> Unit) {
+fun AboutScreen(
+    info: AppInfo,
+    settings: AppSettings,
+    updateState: UpdateState,
+    onCheckUpdates: () -> Unit,
+    onChannelChange: (UpdateChannel) -> Unit,
+    onBack: () -> Unit,
+) {
     val uri = LocalUriHandler.current
     val advanced by settings.advancedSettings.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -493,6 +501,7 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updateState: UpdateState, 
         settings.deviceModel.state.collectAsStateWithLifecycle().value,
     )
     var taps by remember { mutableIntStateOf(0) }
+    val channel by settings.updateChannel.state.collectAsStateWithLifecycle()
 
     SettingsPage(stringResource(R.string.about), onBack) {
         SectionTitle(stringResource(R.string.about))
@@ -521,6 +530,16 @@ fun AboutScreen(info: AppInfo, settings: AppSettings, updateState: UpdateState, 
                 }
             }
         }
+        SettingsGroup {
+            ChoiceRow(
+                title = stringResource(R.string.update_channel),
+                options = UpdateChannel.entries,
+                selected = channel,
+                label = { stringResource(if (it == UpdateChannel.BETA) R.string.update_channel_beta else R.string.update_channel_stable) },
+                onSelect = onChannelChange,
+            )
+        }
+        HintText(stringResource(R.string.update_channel_hint))
         SectionTitle(stringResource(R.string.about_contacts))
         SettingsGroup {
             NavigationRow(stringResource(R.string.about_developer), "@l_limon_l") {
