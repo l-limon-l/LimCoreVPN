@@ -261,6 +261,8 @@ QString Telemetry::classify(const QString &message)
 {
     const QString m = message.toLower();
     auto has = [&m](const char *word) { return m.contains(QLatin1String(word)); };
+    // The core watchdog restarted a core that stopped answering (ConnectionManager::coreRestarted).
+    if (has("core watchdog")) return QStringLiteral("watchdog");
     if (has("permission") || has("not permitted") || has("access is denied") || has("operation not permitted")) return QStringLiteral("permission");
     if (has("service") && (has("outdated") || has("not installed") || has("not running"))) return QStringLiteral("service");
     if (has("tun") || has("wintun") || has("hev")) return QStringLiteral("tun");

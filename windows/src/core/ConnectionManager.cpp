@@ -235,9 +235,57 @@ QString withoutTunIpv6(const QString &configJson)
     return compact(config);
 }
 
+int watchPort(const QString &configJson)
+{
+    const QList<QJsonObject> list = objects(parse(configJson).value(QStringLiteral("inbounds")));
+    auto reachable = [](const QJsonObject &in) {
+        const QString protocol = str(in, "protocol");
+        if (protocol != QLatin1String("socks") && protocol != QLatin1String("http") && protocol != QLatin1String("mixed")) return false;
+        if (in.value(QStringLiteral("port")).toInt() <= 0) return false;
+        // Listening on loopback or on every address: 127.0.0.1 reaches it.
+        const QString listen = str(in, "listen");
+        return listen.isEmpty() || listen == QLatin1String("127.0.0.1") || listen == QLatin1String("localhost") || listen == QLatin1String("0.0.0.0")
+            || listen == QLatin1String("::");
+    };
+    for (const QString &tag : {WatchTag, XrayConfigBuilder::TunTag, XrayConfigBuilder::LocalSocksTag, XrayConfigBuilder::LocalHttpTag})
+        for (const auto &in : list)
+            if (str(in, "tag") == tag && reachable(in)) return in.value(QStringLiteral("port")).toInt();
+    return 0;
+}
+
+QString withWatchInbound(const QString &configJson, int port, const QString &user, const QString &password)
+{
+    if (port <= 0 || watchPort(configJson) > 0) return configJson;
+    QJsonObject config = parse(configJson);
+    QJsonArray inbounds = config.value(QStringLiteral("inbounds")).toArray();
+    inbounds << QJsonObject{
+        {QStringLiteral("tag"), WatchTag},
+        {QStringLiteral("protocol"), QStringLiteral("socks")},
+        {QStringLiteral("listen"), QStringLiteral("127.0.0.1")},
+        {QStringLiteral("port"), port},
+        {QStringLiteral("settings"), QJsonObject{
+             {QStringLiteral("auth"), QStringLiteral("password")},
+             {QStringLiteral("accounts"), QJsonArray{QJsonObject{{QStringLiteral("user"), user}, {QStringLiteral("pass"), password}}}},
+             {QStringLiteral("udp"), false},
+         }},
+    };
+    config.insert(QStringLiteral("inbounds"), inbounds);
+    return compact(config);
+}
+
 }  // namespace DesktopConfig
 
 namespace {
+
+/** A TCP port free on 127.0.0.1 right now, for a loopback inbound of the core. */
+int freeLoopbackPort()
+{
+    QTcpServer probe;
+    probe.listen(QHostAddress::LocalHost, 0);
+    const int port = probe.serverPort();
+    probe.close();
+    return port;
+}
 
 #ifdef Q_OS_LINUX
 /** Whether the system has IPv6 at all (it can be turned off in the kernel or by sysctl). */
@@ -263,6 +311,7 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
         if (holdReconnect()) return m_reconnectTimer.start();
         if (isUp()) connectSelected();
     });
+    connect(&m_watchdog, &CoreWatchdog::hung, this, &ConnectionManager::restartHungCore);
 }
 
 void ConnectionManager::setStatus(State state, const QString &name, std::optional<TunnelMode> mode, qint64 since, const QString &error)
@@ -477,7 +526,31 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                       AppLog::Tag::Tun);
         }
         startStats(config);
+        // The watchdog probes the core's own loopback inbound (the one added for it in Xray TUN).
+        if (const int port = DesktopConfig::watchPort(config); port > 0) {
+            m_watchdog.start(port);
+            AppLog::i(QStringLiteral("core watchdog on 127.0.0.1:%1").arg(port), AppLog::Tag::Core);
+        }
         finished();
+    });
+}
+
+void ConnectionManager::restartHungCore(int port)
+{
+    if (m_state != State::Connected) return;
+    AppLog::e(QStringLiteral("core watchdog: the core stopped answering on 127.0.0.1:%1, restarting it").arg(port), AppLog::Tag::Core);
+    emit coreRestarted();
+    // Same server, same settings: the core (and a TUN provider in front of it, which the core
+    // starts with it) stops and starts again. No error, the selection stays, was_connected stays
+    // set; a server chosen meanwhile is connected by its own reconnect in the queue.
+    enqueue([this](std::function<void()> finished) {
+        if (m_state != State::Connected) return finished();
+        stopStats();
+        restoreSystemProxy();
+        m_core.stop([this, finished](const QString &error) {
+            if (!error.isEmpty()) AppLog::e(QStringLiteral("stop hung core: ") + error, AppLog::Tag::Core);
+            connectStep(finished);
+        });
     });
 }
 
@@ -530,10 +603,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     const bool external = mode.usesTun() && (provider == QLatin1String("SINGBOX") || provider == QLatin1String("TUN2PROXY"));
     LocalInbound inbound = mode.usesTun() ? LocalInbound::tun() : m_options.proxyModeInbound(&profile);
     if (external) {
-        QTcpServer probe;
-        probe.listen(QHostAddress::LocalHost, 0);
-        const int port = probe.serverPort();
-        probe.close();
+        const int port = freeLoopbackPort();
         auto token = [] { return QUuid::createUuid().toString(QUuid::Id128).left(16); };
         inbound = LocalInbound::socks(port, token(), token());
     }
@@ -603,6 +673,11 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         config = compact(withSplit);
     }
 #endif
+    // Xray TUN has no loopback inbound of its own: the watchdog gets one (a no-op when there is one).
+    if (DesktopConfig::watchPort(config) == 0) {
+        auto token = [] { return QUuid::createUuid().toString(QUuid::Id128).left(16); };
+        config = DesktopConfig::withWatchInbound(config, freeLoopbackPort(), token(), token());
+    }
     const QString logs = AppPaths::logsDir();
     return XrayConfigBuilder::withLogs(config, logs + QStringLiteral("/xray-error.log"), logs + QStringLiteral("/xray-access.log"),
                                        m_settings.text(QStringLiteral("core_log_level")));
@@ -626,6 +701,7 @@ void ConnectionManager::startStats(const QString &config)
 
 void ConnectionManager::stopStats()
 {
+    m_watchdog.stop();
     m_statsTimer.stop();
     m_lastStats.reset();
 }

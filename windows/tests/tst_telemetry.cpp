@@ -287,6 +287,7 @@ private slots:
         QCOMPARE(Telemetry::classify(QStringLiteral("Access is denied.")), QStringLiteral("permission"));
         QCOMPARE(Telemetry::classify(QStringLiteral("REALITY: processed invalid connection")), QStringLiteral("tls"));
         QCOMPARE(Telemetry::classify(QStringLiteral("something odd")), QStringLiteral("other"));
+        QCOMPARE(Telemetry::classify(QStringLiteral("core watchdog restart")), QStringLiteral("watchdog"));
     }
 
     void crashGuardTellsAKillFromACrash()

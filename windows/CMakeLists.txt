@@ -43,6 +43,7 @@ add_library(limcore_logic STATIC
     src/core/CoreClient.h src/core/CoreClient.cpp
     src/core/ServiceManager.h
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
+    src/core/CoreWatchdog.h src/core/CoreWatchdog.cpp
     src/core/ConflictNotice.h
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp

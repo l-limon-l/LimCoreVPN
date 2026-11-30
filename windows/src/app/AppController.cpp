@@ -262,6 +262,10 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         const QString log = readLog(QStringLiteral("app")).right(16 * 1024) + QStringLiteral("\n== core\n") + readLog(QStringLiteral("core")).right(32 * 1024);
         m_telemetry->reportError(QStringLiteral("[%1] %2").arg(mode, error), withoutHwid(log), Telemetry::classify(error));
     });
+    // The watchdog restarted a hung core: counted in the daily ping as its own class, nothing else sent.
+    connect(m_connection.get(), &ConnectionManager::coreRestarted, this, [this] {
+        if (!m_testMode) m_telemetry->countError(QStringLiteral("core watchdog restart"));
+    });
     // The core noticed itself busy with little traffic: its profile goes as an error report with the logs' tail.
     // The report names the program: the core, the TUN provider (sing-box) or a DPI bypass.
     connect(m_connection.get(), &ConnectionManager::coreCpuReport, this, [this](const QString &report) {

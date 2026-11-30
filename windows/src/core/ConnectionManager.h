@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/CoreClient.h"
+#include "core/CoreWatchdog.h"
 #include "data/ConnectionOptions.h"
 #include "data/TrafficStats.h"
 
@@ -40,6 +41,20 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
 QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps);
 /** The tun inbound without its IPv6 address and route, for a Linux system with IPv6 turned off. */
 QString withoutTunIpv6(const QString &configJson);
+
+/** The hidden loopback inbound the core watchdog probes when the config has no other one (Xray TUN). */
+inline const QString WatchTag = QStringLiteral("limcore-watch");
+/**
+ * The loopback port the core watchdog (CoreWatchdog) probes: the watchdog inbound, else the
+ * SOCKS/HTTP inbound "tun-in" (system proxy, a TUN provider in front), else a local SOCKS or HTTP
+ * inbound reachable on 127.0.0.1. 0 when the config has none.
+ */
+int watchPort(const QString &configJson);
+/**
+ * Adds the watchdog's inbound (SOCKS on 127.0.0.1:[port] with a one-time account, so nothing
+ * can use it; the watchdog's probe gets a 407) unless the config already has one it can probe.
+ */
+QString withWatchInbound(const QString &configJson, int port, const QString &user, const QString &password);
 
 /** A TUN another program makes (Happ's tun-type): the options the core hands to it. */
 struct TunProvider {
@@ -135,6 +150,8 @@ signals:
     void connectedWithoutRouting(bool ok);
     /** The core used the processor heavily with little traffic; [report] says where the time went. */
     void coreCpuReport(const QString &report);
+    /** The core stopped answering on its local inbound and the connection was restarted (A2). */
+    void coreRestarted();
 
 private:
     using Step = std::function<void(std::function<void()> finished)>;
@@ -150,6 +167,8 @@ private:
     void restoreSystemProxy();
     /** The DNS server the TUN announces for [profile]. */
     QString tunDnsServer(const Profile *profile) const;
+    /** The watchdog found the core hung: the same connection again, without an error shown. */
+    void restartHungCore(int port);
     void startStats(const QString &config);
     void stopStats();
     void pollStats();
@@ -179,6 +198,7 @@ private:
     std::optional<CoreStats> m_lastStats;
     qint64 m_lastStatsTime = 0;
     int m_ticks = 0;
+    CoreWatchdog m_watchdog;
 };
 
 }  // namespace limcore
