@@ -4,6 +4,7 @@
 #include "core/CoreErrors.h"
 #include "core/Lang.h"
 #include "core/AppPaths.h"
+#include "system/Interception.h"
 #include "system/PortOwner.h"
 #include "system/SystemProxy.h"
 #include "vpn/Ipv4Routes.h"
@@ -11,6 +12,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -464,6 +466,39 @@ void ConnectionManager::checkTunnel(std::function<void(bool)> done)
     });
 }
 
+void ConnectionManager::checkInterception(qint64 since)
+{
+    // Only the same connection, still up.
+    if (m_state != State::Connected || m_since != since || !m_runningMode || !m_runningMode->usesTun()) return;
+    std::optional<Interception::Finding> finding;
+    if (qEnvironmentVariableIsSet("LIMCORE_DEBUG_INTERCEPT")) {
+        // Shows the window without an antivirus (for checking it).
+        finding = Interception::Finding{0, QStringLiteral("C:/Program Files/Example AV/netfilter.exe"), QStringLiteral("Example Antivirus"), {}};
+    } else {
+#ifdef Q_OS_WIN
+        finding = Interception::detect({QStringLiteral("limcore-core.exe"), QStringLiteral("sing-box.exe"), QStringLiteral("tun2proxy-bin.exe")});
+#else
+        finding = Interception::detect({QStringLiteral("limcore-core"), QStringLiteral("sing-box"), QStringLiteral("tun2proxy-bin")});
+#endif
+    }
+    if (!finding) return;
+    QStringList files = finding->ourFiles;
+    if (files.isEmpty()) {
+        // The service's processes may not be readable without administrator rights: its own folder.
+        const QString dir = m_core.viaService() ? AppPaths::serviceInstallDir() : AppPaths::coreDir();
+        for (const char *name : {"limcore-core", "sing-box", "tun2proxy-bin"}) {
+#ifdef Q_OS_WIN
+            const QString path = dir + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".exe");
+#else
+            const QString path = dir + QLatin1Char('/') + QLatin1String(name);
+#endif
+            if (QFile::exists(path)) files << QDir::toNativeSeparators(path);
+        }
+    }
+    AppLog::e(QStringLiteral("%1 (%2) sends LimCore's connections back into the TUN").arg(finding->product, finding->file), AppLog::Tag::Tun);
+    emit trafficIntercepted(finding->product, QDir::toNativeSeparators(finding->file), files);
+}
+
 void ConnectionManager::monitor()
 {
     if (m_runningConfig.isEmpty()) return;
@@ -778,6 +813,10 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         m_runningConfig = config;
         m_runningMode = mode;
         monitor();
+        if (mode.usesTun()) {
+            const qint64 since = m_since;
+            QTimer::singleShot(5000, this, [this, since] { checkInterception(since); });
+        }
         finished();
     });
 }

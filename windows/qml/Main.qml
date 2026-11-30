@@ -289,6 +289,7 @@ ApplicationWindow {
     ServerDeadDialog {}
     PortBusyDialog {}
     ImportErrorDialog {}
+    InterceptionDialog {}
     CrashReportDialog {}
     CpuReportDialog {}
 

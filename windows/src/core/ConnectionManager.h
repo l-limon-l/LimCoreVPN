@@ -181,6 +181,8 @@ signals:
     void geoFailed(const QString &text);
     /** A connection with the routing profile left out ("Запустить") came up or failed. */
     void connectedWithoutRouting(bool ok);
+    /** B5: [product] ([file]) sends our connections back into the TUN; [ourFiles] go to its exceptions. */
+    void trafficIntercepted(const QString &product, const QString &file, const QStringList &ourFiles);
     /** A6: the core couldn't open [port]: another program ([name], [pid], [path]; empty if unknown) has it. */
     void portBusy(int port, const QString &name, qint64 pid, const QString &path);
     /** A4: every DNS query through the TUN failed; the connection was ended. [profileId] is that server. */
@@ -217,6 +219,8 @@ private:
     void checkTunnel(std::function<void(bool alive)> done);
     /** Statistics and the watchdog for the connection the core runs. */
     void monitor();
+    /** B5: five seconds into a TUN connection, whether a web filter sends its connections back in. */
+    void checkInterception(qint64 since);
     void startStats(const QString &config);
     void stopStats();
     void pollStats();
