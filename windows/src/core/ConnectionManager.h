@@ -2,6 +2,7 @@
 
 #include "core/CoreClient.h"
 #include "core/CoreWatchdog.h"
+#include "core/SleepRecovery.h"
 #include "data/ConnectionOptions.h"
 #include "data/TrafficStats.h"
 
@@ -135,6 +136,11 @@ public:
     Q_INVOKABLE void clearError();
     /** On app exit: the system proxy must not keep pointing at a core that is gone. */
     void shutdown();
+    /** The system goes to sleep (SleepWatch): the connection is remembered, nothing is turned off. */
+    void prepareForSleep();
+    /** The system woke up (SleepWatch::woke): a surviving tunnel is kept, a lost one reconnected (A1). */
+    void resumeFromSleep(quint64 wakeId, qint64 atMs);
+    SleepRecovery &sleepRecovery() { return m_sleep; }
 
     /** The config the core runs for [profile] in [mode]. */
     QString buildConfig(const Profile &profile, TunnelMode mode);
@@ -169,6 +175,12 @@ private:
     QString tunDnsServer(const Profile *profile) const;
     /** The watchdog found the core hung: the same connection again, without an error shown. */
     void restartHungCore(int port);
+    /** Stops the core and connects the selected server again (watchdog, wake from sleep). */
+    void restartStep(std::function<void()> finished);
+    /** Whether the running core and its tunnel (or local proxy) are still there. */
+    void checkTunnel(std::function<void(bool alive)> done);
+    /** Statistics and the watchdog for the connection the core runs. */
+    void monitor();
     void startStats(const QString &config);
     void stopStats();
     void pollStats();
@@ -199,6 +211,10 @@ private:
     qint64 m_lastStatsTime = 0;
     int m_ticks = 0;
     CoreWatchdog m_watchdog;
+    SleepRecovery m_sleep;
+    /** The config the core runs now and its mode (empty while not connected). */
+    QString m_runningConfig;
+    std::optional<TunnelMode> m_runningMode;
 };
 
 }  // namespace limcore

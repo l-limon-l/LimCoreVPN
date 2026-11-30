@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
+#include <functional>
 
 class QTcpSocket;
 
@@ -28,8 +29,11 @@ public:
     int retryInterval = 3000;
     int answerTimeout = 3000;
     int failuresToTrip = 3;
-    /** LIMCORE_DEBUG_CORE_HANG: seconds after the first answer from which probes go to a closed port. */
+    /** LIMCORE_DEBUG_CORE_HANG: seconds after the first answer from which every probe counts as failed. */
     int simulateHangAfterMs = -1;
+
+    /** One probe of 127.0.0.1:[port]: whether any bytes came back within [timeoutMs]. */
+    static void probeOnce(QObject *context, int port, int timeoutMs, std::function<void(bool answered)> done);
 
     /** Starts probing [port] (a new connection); 0 or less stops. */
     void start(int port);

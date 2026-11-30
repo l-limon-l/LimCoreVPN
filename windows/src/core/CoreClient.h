@@ -77,6 +77,12 @@ public:
     void geo(const QString &profileId, const QString &geoipUrl, const QString &geositeUrl, const QString &userAgent, const QString &dir,
              const QString &assetDir, const QString &proxy, std::function<void(const QString &folder, const QString &error)> done);
 
+    /**
+     * After the system slept: the channel to the service is set up again where it is kept open
+     * (Linux: the hold connection, which a restarted service closed); on Windows every request
+     * opens its own pipe connection anyway.
+     */
+    void renewService();
     /** Whether the service answers within [timeoutMs]. */
     void pingService(int timeoutMs, std::function<void(bool)> done);
     /** Ends the core process (on app exit). */

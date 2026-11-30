@@ -44,6 +44,8 @@ add_library(limcore_logic STATIC
     src/core/ServiceManager.h
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
     src/core/CoreWatchdog.h src/core/CoreWatchdog.cpp
+    src/core/SleepWatch.h src/core/SleepWatch.cpp
+    src/core/SleepRecovery.h src/core/SleepRecovery.cpp
     src/core/ConflictNotice.h
     src/core/Pinger.h src/core/Pinger.cpp
     src/core/Updater.h src/core/Updater.cpp
@@ -62,7 +64,7 @@ add_library(limcore_logic STATIC
 set(LIMCORE_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 if(WIN32)
     target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
-    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi)
+    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi powrprof)
     target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     target_sources(limcore_logic PRIVATE
@@ -70,7 +72,8 @@ else()
         ${LIMCORE_LINUX_DIR}/src/SystemProxy.cpp
         ${LIMCORE_LINUX_DIR}/src/ServiceManager.cpp)
     target_include_directories(limcore_logic PUBLIC ${LIMCORE_LINUX_DIR}/src)
-    target_link_libraries(limcore_logic PUBLIC Qt6::Gui)
+    # logind's PrepareForSleep (core/SleepWatch).
+    target_link_libraries(limcore_logic PUBLIC Qt6::Gui Qt6::DBus)
 endif()
 target_include_directories(limcore_logic PUBLIC src)
 target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)

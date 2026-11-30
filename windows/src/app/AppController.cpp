@@ -1,5 +1,7 @@
 #include "app/AppController.h"
 
+#include <QNetworkInformation>
+
 #include "core/AppPaths.h"
 #include "core/CrashGuard.h"
 #include "core/GeoData.h"
@@ -357,6 +359,16 @@ void AppController::start()
         });
     });
     m_updateTimer.start();
+    // Sleep and wake (A1): the connection is kept or brought back, subscription updates wait for the network.
+    connect(&m_sleepWatch, &SleepWatch::aboutToSleep, this, [this] {
+        m_connection->prepareForSleep();
+        m_updateTimer.stop();
+    });
+    connect(&m_sleepWatch, &SleepWatch::woke, this, [this](quint64 id, qint64 atMs) {
+        m_connection->resumeFromSleep(id, atMs);
+        updatesAfterWake();
+    });
+    if (!m_testMode) m_sleepWatch.start();
     if (!m_testMode) {
         if (!m_pendingCrash.isEmpty()) {
             const QString reports = m_settings->text(QStringLiteral("telemetry_errors"));
@@ -706,6 +718,40 @@ void AppController::backgroundUpdates()
         if (hours <= 0) hours = 24;
         if (now - s.updatedAt >= qint64(hours) * 3'600'000) refreshQuietly(s.id, true);
     }
+}
+
+void AppController::updatesAfterWake()
+{
+    m_updateTimer.stop();
+    const quint64 wake = ++m_wakeUpdates;
+    auto run = [this, wake] {
+        if (wake != m_wakeUpdates) return;
+        ++m_wakeUpdates;
+        backgroundUpdates();
+        m_updateTimer.start();
+    };
+    AppLog::i(QStringLiteral("subscription updates wait for the network"), AppLog::Tag::Subscription);
+    // At the latest after two minutes: without a reachability backend, or with one that keeps quiet.
+    QTimer::singleShot(120'000, this, run);
+    QNetworkInformation *network = QNetworkInformation::loadDefaultBackend() ? QNetworkInformation::instance() : nullptr;
+    if (!network || !network->supports(QNetworkInformation::Feature::Reachability)) {
+        // No way to ask: a short pause for the adapter to come up.
+        QTimer::singleShot(15'000, this, run);
+        return;
+    }
+    // Every 3 s; the first check waits too: right after a wake the reachability may still be the one
+    // from before the sleep.
+    auto check = std::make_shared<std::function<void()>>();
+    *check = [this, network, wake, run, check] {
+        if (wake == m_wakeUpdates && network->reachability() != QNetworkInformation::Reachability::Online)
+            return void(QTimer::singleShot(3'000, this, *check));
+        if (wake == m_wakeUpdates) {
+            AppLog::i(QStringLiteral("the network is back, updating subscriptions that are due"), AppLog::Tag::Subscription);
+            run();
+        }
+        *check = nullptr;  // breaks the check → lambda → check cycle
+    };
+    QTimer::singleShot(3'000, this, *check);
 }
 
 void AppController::deleteSubscription(const QString &id) { m_repository->deleteSubscription(id); }

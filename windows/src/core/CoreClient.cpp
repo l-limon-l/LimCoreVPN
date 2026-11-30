@@ -311,6 +311,13 @@ void CoreClient::geo(const QString &profileId, const QString &geoipUrl, const QS
     });
 }
 
+void CoreClient::renewService()
+{
+#ifndef Q_OS_WIN
+    if (m_viaService && !m_hold) hold();
+#endif
+}
+
 void CoreClient::pingService(int timeoutMs, std::function<void(bool)> done)
 {
     exchange(QByteArrayLiteral("{\"id\":0,\"method\":\"version\"}\n"), timeoutMs,

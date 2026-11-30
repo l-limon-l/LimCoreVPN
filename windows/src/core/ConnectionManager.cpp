@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkInterface>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -312,6 +313,64 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
         if (isUp()) connectSelected();
     });
     connect(&m_watchdog, &CoreWatchdog::hung, this, &ConnectionManager::restartHungCore);
+
+    m_sleep.connectionUp = [this] { return isUp(); };
+    m_sleep.connected = [this] { return m_state == State::Connected; };
+    m_sleep.selectedId = [this] {
+        const Profile *p = m_repository.selectedProfile();
+        return p ? p->id : QString();
+    };
+    m_sleep.renewService = [this] { m_core.renewService(); };
+    m_sleep.tunnelAlive = [this](std::function<void(bool)> done) { checkTunnel(std::move(done)); };
+    m_sleep.keep = [this] { monitor(); };
+    m_sleep.reconnect = [this] { enqueue([this](std::function<void()> finished) { restartStep(finished); }); };
+}
+
+void ConnectionManager::prepareForSleep()
+{
+    m_sleep.sleeping();
+    // The core keeps running; only the polling stops (its requests would fail while asleep).
+    stopStats();
+}
+
+void ConnectionManager::resumeFromSleep(quint64 wakeId, qint64 atMs)
+{
+    m_sleep.woke(wakeId, atMs);
+    // Nothing to recover but a connection that is up: polling goes on as before.
+    if (!m_sleep.active() && m_state == State::Connected && !m_statsTimer.isActive()) monitor();
+}
+
+void ConnectionManager::checkTunnel(std::function<void(bool)> done)
+{
+    if (m_state != State::Connected || m_runningConfig.isEmpty() || !m_runningMode) return done(false);
+    m_core.stats({}, [this, done](const CoreStats &stats, const QString &error) {
+        if (!error.isEmpty() || !stats.running) {
+            AppLog::i(QStringLiteral("after the wake the core isn't running") + (error.isEmpty() ? QString() : QStringLiteral(": ") + error), AppLog::Tag::Core);
+            return done(false);
+        }
+        if (m_runningMode && m_runningMode->usesTun()) {
+            // The core is there; the adapter may not be (Windows removes it on some wakes).
+            const QNetworkInterface adapter = QNetworkInterface::interfaceFromName(DesktopConfig::TunName);
+            const bool up = adapter.isValid() && adapter.flags().testFlag(QNetworkInterface::IsUp);
+            if (!up) AppLog::i(QStringLiteral("after the wake the core runs but the %1 adapter is gone").arg(DesktopConfig::TunName), AppLog::Tag::Tun);
+            return done(up);
+        }
+        // A proxy mode: the core must answer on its inbound.
+        const int port = DesktopConfig::watchPort(m_runningConfig);
+        if (port <= 0) return done(true);
+        CoreWatchdog::probeOnce(this, port, 3000, [done](bool answered) { done(answered); });
+    });
+}
+
+void ConnectionManager::monitor()
+{
+    if (m_runningConfig.isEmpty()) return;
+    startStats(m_runningConfig);
+    // The watchdog probes the core's own loopback inbound (the one added for it in Xray TUN).
+    if (const int port = DesktopConfig::watchPort(m_runningConfig); port > 0) {
+        m_watchdog.start(port);
+        AppLog::i(QStringLiteral("core watchdog on 127.0.0.1:%1").arg(port), AppLog::Tag::Core);
+    }
 }
 
 void ConnectionManager::setStatus(State state, const QString &name, std::optional<TunnelMode> mode, qint64 since, const QString &error)
@@ -338,6 +397,7 @@ void ConnectionManager::connectSelected()
 
 void ConnectionManager::disconnectNow()
 {
+    m_sleep.cancel();
     m_reconnectTimer.stop();
     m_options.setWithoutRouting(false);
     enqueue([this](auto finished) { disconnectStep(finished); });
@@ -405,6 +465,8 @@ void ConnectionManager::connectStep(std::function<void()> finished)
     }
     stopStats();
     restoreSystemProxy();
+    m_runningConfig.clear();
+    m_runningMode.reset();
     setStatus(State::Connecting, profile.name, mode);
     // The geo files first: the config drops rules for tags they don't have.
     prepareAssets(profile, [this, profile, mode, finished](const QString &geoError) {
@@ -525,12 +587,9 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                           .arg(routes),
                       AppLog::Tag::Tun);
         }
-        startStats(config);
-        // The watchdog probes the core's own loopback inbound (the one added for it in Xray TUN).
-        if (const int port = DesktopConfig::watchPort(config); port > 0) {
-            m_watchdog.start(port);
-            AppLog::i(QStringLiteral("core watchdog on 127.0.0.1:%1").arg(port), AppLog::Tag::Core);
-        }
+        m_runningConfig = config;
+        m_runningMode = mode;
+        monitor();
         finished();
     });
 }
@@ -545,12 +604,17 @@ void ConnectionManager::restartHungCore(int port)
     // set; a server chosen meanwhile is connected by its own reconnect in the queue.
     enqueue([this](std::function<void()> finished) {
         if (m_state != State::Connected) return finished();
-        stopStats();
-        restoreSystemProxy();
-        m_core.stop([this, finished](const QString &error) {
-            if (!error.isEmpty()) AppLog::e(QStringLiteral("stop hung core: ") + error, AppLog::Tag::Core);
-            connectStep(finished);
-        });
+        restartStep(finished);
+    });
+}
+
+void ConnectionManager::restartStep(std::function<void()> finished)
+{
+    stopStats();
+    restoreSystemProxy();
+    m_core.stop([this, finished](const QString &error) {
+        if (!error.isEmpty()) AppLog::e(QStringLiteral("stop core before reconnecting: ") + error, AppLog::Tag::Core);
+        connectStep(finished);
     });
 }
 
@@ -565,6 +629,8 @@ void ConnectionManager::disconnectStep(std::function<void()> finished)
         if (!error.isEmpty()) AppLog::e(QStringLiteral("stop core: ") + error, AppLog::Tag::Core);
         m_settings.set(QStringLiteral("was_connected"), false);
         m_trafficStats.flush();
+        m_runningConfig.clear();
+        m_runningMode.reset();
         setStatus(State::Disconnected);
         m_traffic.clear();
         emit trafficChanged();
@@ -744,8 +810,10 @@ void ConnectionManager::pollStats()
         m_lastStats = stats;
         m_lastStatsTime = now;
         if (!stats.running) {
-            AppLog::e(QStringLiteral("core stopped unexpectedly"), AppLog::Tag::Core);
             stopStats();
+            // Right after a wake the recovery decides; a core gone with the sleep is no error.
+            if (m_sleep.active()) return;
+            AppLog::e(QStringLiteral("core stopped unexpectedly"), AppLog::Tag::Core);
             disconnectNow();
         }
     });

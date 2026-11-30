@@ -6,6 +6,7 @@
 #include <QHostAddress>
 #include <QNetworkProxy>
 #include <QTcpSocket>
+#include <memory>
 
 namespace limcore {
 
@@ -13,6 +14,27 @@ namespace {
 // A host that can't exist (RFC 2606): even a core that took the request as a proxy one would have nowhere to send it.
 const QByteArray Probe = QByteArrayLiteral("GET / HTTP/1.1\r\nHost: limcore-watch.invalid\r\nConnection: close\r\n\r\n");
 }  // namespace
+
+void CoreWatchdog::probeOnce(QObject *context, int port, int timeoutMs, std::function<void(bool)> done)
+{
+    auto *socket = new QTcpSocket(context);
+    socket->setProxy(QNetworkProxy::NoProxy);
+    auto finished = std::make_shared<bool>(false);
+    auto finish = [socket, finished, done](bool answered) {
+        if (*finished) return;
+        *finished = true;
+        socket->disconnect();
+        socket->abort();
+        socket->deleteLater();
+        done(answered);
+    };
+    QObject::connect(socket, &QTcpSocket::connected, socket, [socket] { socket->write(Probe); });
+    QObject::connect(socket, &QTcpSocket::readyRead, socket, [finish] { finish(true); });
+    QObject::connect(socket, &QTcpSocket::errorOccurred, socket, [finish] { finish(false); });
+    QObject::connect(socket, &QTcpSocket::disconnected, socket, [finish] { finish(false); });
+    QTimer::singleShot(timeoutMs, socket, [finish] { finish(false); });
+    socket->connectToHost(QHostAddress::LocalHost, quint16(port));
+}
 
 CoreWatchdog::CoreWatchdog(QObject *parent) : QObject(parent)
 {

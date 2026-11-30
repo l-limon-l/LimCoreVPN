@@ -8,6 +8,7 @@
 #include "core/CpuWatch.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
+#include "core/SleepWatch.h"
 #include "core/Promo.h"
 #include "core/RoutingManager.h"
 #include "core/Telemetry.h"
@@ -376,6 +377,8 @@ private:
     /** "Connect on open": the server Settings → Subscriptions → "Connect to" picks, then connect. */
     void autoConnect();
     void backgroundUpdates();
+    /** After a wake: subscription updates that fell due in sleep run once the network is back (A1.3). */
+    void updatesAfterWake();
     void refreshQuietly(const QString &subscriptionId, bool background);
     QString reportSummary() const;
     /** What "Send to the developer" and error reports carry, without this PC's HWID. */
@@ -408,6 +411,9 @@ private:
     QString m_pendingCrash;
     QString m_pendingCpuReport;
     CpuWatch m_cpuWatch;
+    SleepWatch m_sleepWatch;
+    /** Bumped by each wake: an older wake's wait for the network gives up. */
+    quint64 m_wakeUpdates = 0;
     qint64 m_startedMs = 0;
     QTimer m_telemetryTimer;
     DeviceIdentity m_realDevice;
