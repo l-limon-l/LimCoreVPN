@@ -595,14 +595,14 @@ bool AppController::hasData() const { return !m_servers->empty(); }
 void AppController::importText(const QString &text)
 {
     const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty()) return;
+    if (trimmed.isEmpty()) return emit importFailed(ImportErrors::emptyClipboard(), {});
     if (handleDeepLink(trimmed)) return;
     QSet<QString> before;
     for (const auto &s : m_repository->data().subscriptions) before.insert(s.id);
-    m_repository->import(trimmed, [this, before](int added, const QString &error) {
+    m_repository->import(trimmed, [this, before, trimmed](int added, const QString &error) {
         if (!error.isEmpty()) {
             AppLog::e(QStringLiteral("import: ") + error);
-            return showMessage(error);
+            return emit importFailed(error, trimmed);
         }
         showMessage(Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(added));
         for (const auto &s : m_repository->data().subscriptions)

@@ -221,9 +221,7 @@ Page {
                     text: Theme.tr("Из буфера", "From clipboard")
                     icon: "Clipboard"
                     onClicked: {
-                        const text = App.clipboardText().trim()
-                        if (text.length) App.importText(text)
-                        else App.showMessage(Theme.tr("Буфер обмена пуст", "The clipboard is empty"))
+                        App.importText(App.clipboardText().trim())
                     }
                 }
                 SecondaryButton {

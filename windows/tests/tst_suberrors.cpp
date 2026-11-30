@@ -80,6 +80,19 @@ private slots:
         QVERIFY(E::forNetwork(QNetworkReply::HostNotFoundError, QStringLiteral("Host x not found")).contains(QStringLiteral("Host x not found")));
     }
 
+    void pasteReasons()
+    {
+        namespace I = ImportErrors;
+        QCOMPARE(I::reason(QStringLiteral("  ")), I::emptyClipboard());
+        QSet<QString> reasons;
+        for (const char *text : {"https://bad link", "limcore://nonsense", "happ://routing/add/@@@", "vless://broken", "vmess://broken", "ss://x",
+                                 "socks://x", "trojan://x", "[1, 2", "{\"bad\": ", "hello world"})
+            reasons.insert(I::reason(QString::fromLatin1(text)));
+        QCOMPARE(reasons.size(), 11);
+        QVERIFY(I::reason(QStringLiteral("vless://x")).contains(QStringLiteral("VLESS")));
+        QVERIFY(I::reason(QStringLiteral("trojan://x\nvless://y")).contains(QStringLiteral("Trojan")));  // by the first link
+    }
+
     void errorsFromTheServerAndSavedServersKept()
     {
         QTemporaryDir dir;

@@ -157,6 +157,42 @@ QString forNetwork(int qtError, const QString &detail)
 
 }  // namespace SubscriptionErrors
 
+namespace ImportErrors {
+
+QString emptyClipboard() { return Lang::t(QStringLiteral("Буфер обмена пуст"), QStringLiteral("The clipboard is empty")); }
+
+QString reason(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) return emptyClipboard();
+    const QString first = trimmed.section(QLatin1Char('\n'), 0, 0).trimmed();
+    const QString lower = first.toLower();
+    if (lower.startsWith(QLatin1String("http://")) || lower.startsWith(QLatin1String("https://")))
+        return Lang::t(QStringLiteral("Неверная ссылка на подписку"), QStringLiteral("Invalid subscription link"));
+    for (const char *scheme : {"limcore://", "happ://", "incy://", "v2raytun://"}) {
+        if (!lower.startsWith(QLatin1String(scheme))) continue;
+        if (lower.contains(QLatin1String("routing")) || lower.contains(QLatin1String("import_route")))
+            return Lang::t(QStringLiteral("Неверные данные профиля маршрутизации"), QStringLiteral("Invalid routing profile data"));
+        return Lang::t(QStringLiteral("Неизвестное действие ссылки"), QStringLiteral("Unknown link action"));
+    }
+    static const QList<QPair<QString, QString>> protocols{
+        {QStringLiteral("vless://"), QStringLiteral("VLESS")},   {QStringLiteral("vmess://"), QStringLiteral("VMess")},
+        {QStringLiteral("ss://"), QStringLiteral("Shadowsocks")}, {QStringLiteral("socks://"), QStringLiteral("SOCKS")},
+        {QStringLiteral("socks5://"), QStringLiteral("SOCKS")},  {QStringLiteral("trojan://"), QStringLiteral("Trojan")},
+        {QStringLiteral("hysteria2://"), QStringLiteral("Hysteria2")}, {QStringLiteral("hy2://"), QStringLiteral("Hysteria2")},
+        {QStringLiteral("wireguard://"), QStringLiteral("WireGuard")}, {QStringLiteral("wg://"), QStringLiteral("WireGuard")},
+    };
+    for (const auto &[scheme, name] : protocols)
+        if (lower.startsWith(scheme)) return Lang::t(QStringLiteral("Неверная конфигурация %1"), QStringLiteral("Invalid %1 configuration")).arg(name);
+    if (trimmed.startsWith(QLatin1Char('[')))
+        return Lang::t(QStringLiteral("Неверный массив JSON-конфигураций"), QStringLiteral("Invalid array of JSON configurations"));
+    if (trimmed.startsWith(QLatin1Char('{')))
+        return Lang::t(QStringLiteral("Неверная JSON-конфигурация"), QStringLiteral("Invalid JSON configuration"));
+    return Lang::t(QStringLiteral("Не удалось разобрать конфигурацию"), QStringLiteral("Couldn't read the configuration"));
+}
+
+}  // namespace ImportErrors
+
 void ProfileRepository::fetch(const QString &url, const FetchOptions &options, Fetched done)
 {
     if (const QString bad = SubscriptionErrors::badUrl(url); !bad.isEmpty()) {
@@ -403,7 +439,7 @@ void ProfileRepository::import(const QString &text, std::function<void(int, cons
     }
     const auto servers = SubscriptionParser::parse(trimmed);
     if (servers.isEmpty()) {
-        done(0, QStringLiteral("Не найдено поддерживаемых конфигураций"));
+        done(0, ImportErrors::reason(trimmed));
         return;
     }
     const bool rejectDuplicates = defaults().rejectDuplicates;

@@ -39,6 +39,13 @@ QString forStatus(int code, const QMap<QByteArray, QByteArray> &headers, const Q
 QString forNetwork(int qtError, const QString &detail);
 }  // namespace SubscriptionErrors
 
+/** Why pasted text couldn't be imported, in words (B2). */
+namespace ImportErrors {
+QString emptyClipboard();
+/** The reason for [text] that gave no server: by what it looks like (link kind, JSON…). */
+QString reason(const QString &text);
+}  // namespace ImportErrors
+
 class ProfileRepository : public QObject {
     Q_OBJECT
 

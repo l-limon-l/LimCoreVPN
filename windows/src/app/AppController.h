@@ -340,6 +340,8 @@ public:
     Q_INVOKABLE void showKeyboard();
 
 signals:
+    /** B2: pasted [text] gave nothing; [reason] says why (the window shows it and offers the text itself). */
+    void importFailed(const QString &reason, const QString &text);
     void pingsChanged();
     void refreshingChanged();
     void messageChanged();

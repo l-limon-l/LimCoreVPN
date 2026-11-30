@@ -288,6 +288,7 @@ ApplicationWindow {
     ClockDialog {}
     ServerDeadDialog {}
     PortBusyDialog {}
+    ImportErrorDialog {}
     CrashReportDialog {}
     CpuReportDialog {}
 

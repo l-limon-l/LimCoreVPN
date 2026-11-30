@@ -269,6 +269,7 @@ qt_add_qml_module(LimCore
         qml/screens/ClockDialog.qml
         qml/screens/ServerDeadDialog.qml
         qml/screens/PortBusyDialog.qml
+        qml/screens/ImportErrorDialog.qml
         qml/screens/CrashReportDialog.qml
         qml/screens/CpuReportDialog.qml
         qml/screens/SendLogsDialog.qml
