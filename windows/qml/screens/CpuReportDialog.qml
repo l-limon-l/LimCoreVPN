@@ -1,7 +1,7 @@
 import QtQuick
 import LimCore
 
-// The core, a program working with it (sing-box, byedpi, zapret) or the app itself used the processor
+// The core, a program working with it (sing-box, zapret) or the app itself used the processor
 // heavily and error reports are set to "Ask" (cpuwatch.go in the core, core/CpuWatch,
 // AppController::offerCpuReport).
 Dialog {

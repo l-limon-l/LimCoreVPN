@@ -1,7 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
 import javax.inject.Inject
-import org.gradle.process.ExecOperations
 
 plugins {
     alias(libs.plugins.android.application)
@@ -152,56 +151,6 @@ val downloadGeoData by tasks.registering(DownloadGeoData::class) {
     outputDir = layout.buildDirectory.dir("generated/geoData")
 }
 
-// ---- byedpi (ciadpi, MIT, git submodule native/byedpi): the "AntiFilter" option ----
-// Built as an executable named lib*.so so that it is packaged and extracted with the other
-// native libraries (nativeLibraryDir is the only place an app may execute files from).
-
-abstract class BuildByedpi : DefaultTask() {
-    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sourceDir: DirectoryProperty
-    @get:Internal abstract val ndkDir: DirectoryProperty
-    @get:Input abstract val minSdk: Property<Int>
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @get:Inject abstract val exec: ExecOperations
-
-    @TaskAction
-    fun build() {
-        val os = System.getProperty("os.name").lowercase()
-        val host = when {
-            os.startsWith("windows") -> "windows-x86_64"
-            os.contains("mac") -> "darwin-x86_64"
-            else -> "linux-x86_64"
-        }
-        val clang = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt/$host/bin/clang" + if (host.startsWith("windows")) ".exe" else "")
-        check(clang.exists()) { "NDK clang not found at $clang" }
-        val src = sourceDir.get().asFile
-        val sources = listOf("packets.c", "main.c", "conev.c", "proxy.c", "desync.c", "mpool.c", "extend.c").map { src.resolve(it).path }
-        val targets = mapOf(
-            "arm64-v8a" to "aarch64-linux-android",
-            "armeabi-v7a" to "armv7a-linux-androideabi",
-            "x86_64" to "x86_64-linux-android",
-        )
-        targets.forEach { (abi, triple) ->
-            val out = outputDir.get().asFile.resolve("$abi/libbyedpi.so").apply { parentFile.mkdirs() }
-            exec.exec {
-                commandLine(
-                    listOf(
-                        clang.path, "--target=$triple${minSdk.get()}", "-std=c99", "-O2", "-D_DEFAULT_SOURCE",
-                        "-I", src.path, "-w", "-fPIE", "-pie", "-Wl,-s", "-Wl,-z,max-page-size=16384", "-o", out.path,
-                    ) + sources,
-                )
-            }
-        }
-    }
-}
-
-val buildByedpi by tasks.registering(BuildByedpi::class) {
-    sourceDir = rootProject.layout.projectDirectory.dir("native/byedpi")
-    ndkDir = androidComponents.sdkComponents.ndkDirectory
-    minSdk = 26
-    outputDir = layout.buildDirectory.dir("generated/byedpi")
-}
-
 // ---- hev-socks5-tunnel with per-connection counters (the "App traffic" screen) ----
 // The submodule stays untouched: its sources are copied into build/hev-socks5-tunnel,
 // native/hev-flows/*.{c,h} go into its src/, and a few lines hook the sessions into them.
@@ -284,7 +233,6 @@ tasks.matching { it.name.startsWith("configureNdkBuild") || it.name.startsWith("
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(downloadGeoData, DownloadGeoData::outputDir)
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildByedpi, BuildByedpi::outputDir)
     }
 }
 

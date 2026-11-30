@@ -205,12 +205,12 @@ func tunSocksInbound(config map[string]any) (socksAccount, error) {
 }
 
 // bindOutbounds puts sockopt.interface on every outbound that opens its own connections (not the
-// ones dialing through another outbound, not the local byedpi hop, not blackholes).
+// ones dialing through another outbound, not blackholes).
 func bindOutbounds(config map[string]any, iface string) {
 	outbounds, _ := config["outbounds"].([]any)
 	for _, v := range outbounds {
 		outbound, ok := v.(map[string]any)
-		if !ok || outbound["tag"] == byedpiTag || outbound["protocol"] == "blackhole" {
+		if !ok || outbound["protocol"] == "blackhole" {
 			continue
 		}
 		stream, _ := outbound["streamSettings"].(map[string]any)
@@ -419,9 +419,9 @@ func helperDataDir() string {
 	return os.TempDir()
 }
 
-// coreProcesses go straight out: Xray, byedpi and the provider itself.
+// coreProcesses go straight out: Xray and the provider itself.
 func coreProcesses() []string {
-	names := []string{"limcore-core", "ciadpi", "sing-box"}
+	names := []string{"limcore-core", "sing-box"}
 	if runtime.GOOS == "windows" {
 		for i, n := range names {
 			names[i] = n + ".exe"

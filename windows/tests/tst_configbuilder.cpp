@@ -173,25 +173,6 @@ private slots:
         QVERIFY(!direct.contains(QStringLiteral("streamSettings")));
     }
 
-    void byedpiTakesThePlaceOfTheFragmentOutbound()
-    {
-        const QString base = X::fromOutbound(link(QStringLiteral("vless://uuid@r.example.com:443?security=reality&sni=a.com&pbk=K&sid=1&type=tcp#R")));
-        ConfigTweaks tweaks;
-        tweaks.fragment.enabled = true;
-        tweaks.byedpiArgs = QStringLiteral("--disorder 1");
-        const auto config = parse(X::applyTweaks(base, tweaks));
-        QCOMPARE(s(config[X::ByedpiKey]), QStringLiteral("--disorder 1"));
-        QJsonObject proxy, byedpi;
-        for (const auto &v : arr(config[QStringLiteral("outbounds")])) {
-            const QString tag = v.toObject().value(QStringLiteral("tag")).toString();
-            QVERIFY(tag != X::FragmentTag);
-            if (tag == QLatin1String("proxy") && proxy.isEmpty()) proxy = v.toObject();
-            if (tag == X::ByedpiTag) byedpi = v.toObject();
-        }
-        QCOMPARE(s(obj(obj(proxy[QStringLiteral("streamSettings")])[QStringLiteral("sockopt")])[QStringLiteral("dialerProxy")]), X::ByedpiTag);
-        QCOMPARE(s(byedpi[QStringLiteral("protocol")]), QStringLiteral("socks"));
-    }
-
     void muxIsAddedWhereCompatibleAndTweaksOffChangeNothing()
     {
         const QString base = X::fromOutbound(link(QStringLiteral("vless://uuid@g.example.com:443?security=tls&type=grpc&serviceName=s#G")));

@@ -146,29 +146,6 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun `byedpi takes the place of the fragment outbound`() {
-        val link = "vless://uuid@r.example.com:443?security=reality&sni=a.com&pbk=K&sid=1&type=tcp#R"
-        val base = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound)
-        val tweaked = parse(
-            XrayConfigBuilder.applyTweaks(
-                base,
-                ConfigTweaks(fragment = com.limcore.vpn.data.FragmentSettings(enabled = true), byedpiPort = 40123),
-            ),
-        )
-        val outbounds = tweaked["outbounds"]!!.jsonArray.map { it.jsonObject }
-        val proxy = outbounds.first { it["tag"]!!.jsonPrimitive.content == "proxy" }
-        assertEquals(
-            XrayConfigBuilder.BYEDPI_TAG,
-            proxy["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content,
-        )
-        assertTrue(outbounds.none { it["tag"]!!.jsonPrimitive.content == "fragment" })
-        val byedpi = outbounds.single { it["tag"]!!.jsonPrimitive.content == XrayConfigBuilder.BYEDPI_TAG }
-        val server = byedpi["settings"]!!.jsonObject["servers"]!!.jsonArray[0].jsonObject
-        assertEquals("127.0.0.1", server["address"]!!.jsonPrimitive.content)
-        assertEquals("40123", server["port"]!!.jsonPrimitive.content)
-    }
-
-    @Test
     fun `mux is added where compatible and tweaks off change nothing`() {
         val link = "vless://uuid@g.example.com:443?security=tls&type=grpc&serviceName=s#G"
         val base = XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound)

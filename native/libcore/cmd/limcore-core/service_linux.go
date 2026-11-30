@@ -502,8 +502,10 @@ func install(srcDir, uid string) (err error) {
 			return fmt.Errorf("copy %s: %w", name, err)
 		}
 	}
-	// Helpers, when the build has them: byedpi (byedpi.go), the TUN providers (tunprovider.go).
-	for _, name := range []string{"ciadpi", "sing-box", "tun2proxy-bin"} {
+	// Helpers, when the build has them: the TUN providers (tunprovider.go).
+	// byedpi ("AntiFilter") was dropped in 2026-11; its copy from older versions goes.
+	_ = os.Remove(filepath.Join(dir, "ciadpi"))
+	for _, name := range []string{"sing-box", "tun2proxy-bin"} {
 		if _, err := os.Stat(filepath.Join(srcDir, name)); err != nil {
 			continue
 		}

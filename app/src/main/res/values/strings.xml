@@ -104,11 +104,6 @@
 
     <string name="fragment">Enable fragmentation</string>
     <string name="fragment_hint">Splits the start of each connection to make it harder to detect. Applies to all servers.</string>
-    <string name="byedpi">AntiFilter (byedpi)</string>
-    <string name="byedpi_hint">Gets past DPI on the way to the server: byedpi splits and fakes the first packets. Replaces fragmentation while on.</string>
-    <string name="byedpi_args">byedpi arguments</string>
-    <string name="byedpi_args_hint">byedpi command line, e.g. --disorder 1 --auto=torst --tlsrec 1+s</string>
-    <string name="byedpi_failed">AntiFilter did not start: check the byedpi arguments.</string>
     <string name="fragment_packets">Packets to fragment</string>
     <string name="fragment_length">Fragment length (min-max)</string>
     <string name="fragment_interval">Fragment delay (min-max)</string>

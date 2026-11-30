@@ -15,11 +15,10 @@ func started(config string) error { return onStarted(config) }
 
 func stopped() { onStopped() }
 
-// stopCore stops Xray and the byedpi it dialed through.
+// stopCore stops Xray and the helpers running with it.
 func stopCore() error {
 	dialGuardStop()
 	disengageSplitTunnel()
 	stopTunProvider()
-	stopByedpi()
 	return libcore.Stop()
 }

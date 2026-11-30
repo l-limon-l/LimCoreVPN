@@ -11,7 +11,6 @@ case "${1:-android}" in
         [[ $(find app/build/outputs/apk/release -name '*.apk' | wc -l) == 1 ]]
         for abi in arm64-v8a armeabi-v7a x86_64; do
             unzip -Z1 "$APK" > "$LIMCORE_STATE/apk-files.txt"
-            grep -Fx "lib/$abi/libbyedpi.so" "$LIMCORE_STATE/apk-files.txt" >/dev/null
             grep -Fx "lib/$abi/libhev-socks5-tunnel.so" "$LIMCORE_STATE/apk-files.txt" >/dev/null
             grep -Fx "lib/$abi/libgojni.so" "$LIMCORE_STATE/apk-files.txt" >/dev/null
         done

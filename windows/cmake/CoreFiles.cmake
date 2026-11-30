@@ -71,32 +71,6 @@ limcore_fetch("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download
 limcore_fetch("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_RELEASE}/geosite.dat"
     "${LIMCORE_RESOURCES_DIR}/geosite.dat" f49b374f424693ea38745aa6175acb6cc303c5ecf7b09980101b21ed8eebfce3)
 
-# byedpi (ciadpi, MIT, github.com/hufrea/byedpi): the core runs it for the "AntiFilter" option
-# (native/libcore/cmd/limcore-core/byedpi.go). The project's release build, checked by SHA-256.
-set(BYEDPI_VERSION 0.17.3)
-set(BYEDPI_FILE_VERSION 17.3)
-if(WIN32)
-    set(byedpi_archive "byedpi-${BYEDPI_FILE_VERSION}-x86_64-w64.zip")
-    set(byedpi_sha256 70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456)
-    set(byedpi_member ciadpi.exe)
-    set(byedpi_exe "${LIMCORE_RESOURCES_DIR}/ciadpi.exe")
-else()
-    set(byedpi_archive "byedpi-${BYEDPI_FILE_VERSION}-x86_64.tar.gz")
-    set(byedpi_sha256 98f73c32eacb571ebd88d790f6376ed9e70f02d44c1fe862472ecea75cd7117d)
-    set(byedpi_member ciadpi-x86_64)
-    set(byedpi_exe "${LIMCORE_RESOURCES_DIR}/ciadpi")
-endif()
-limcore_fetch("https://github.com/hufrea/byedpi/releases/download/v${BYEDPI_VERSION}/${byedpi_archive}"
-    "${LIMCORE_DOWNLOADS}/${byedpi_archive}" ${byedpi_sha256})
-if(NOT EXISTS "${byedpi_exe}" OR "${LIMCORE_DOWNLOADS}/${byedpi_archive}" IS_NEWER_THAN "${byedpi_exe}")
-    file(REMOVE_RECURSE "${LIMCORE_DOWNLOADS}/byedpi")
-    file(ARCHIVE_EXTRACT INPUT "${LIMCORE_DOWNLOADS}/${byedpi_archive}" DESTINATION "${LIMCORE_DOWNLOADS}/byedpi" PATTERNS "${byedpi_member}")
-    file(COPY_FILE "${LIMCORE_DOWNLOADS}/byedpi/${byedpi_member}" "${byedpi_exe}")
-    if(NOT WIN32)
-        file(CHMOD "${byedpi_exe}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-    endif()
-endif()
-
 # go build of native/libcore/cmd/limcore-core; Go >= 1.27 from LIMCORE_GO, PATH or ~/.limcore-tools/go.
 if(DEFINED ENV{LIMCORE_GO})
     set(LIMCORE_GO_EXE "$ENV{LIMCORE_GO}")

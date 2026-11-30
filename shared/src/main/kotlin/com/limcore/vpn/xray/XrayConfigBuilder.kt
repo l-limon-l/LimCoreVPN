@@ -62,8 +62,6 @@ data class ConfigTweaks(
     val localDnsPort: Int? = null,
     /** Enforce DNS routing in the native core, including full JSON subscriptions. */
     val dnsThroughVpn: Boolean = false,
-    /** byedpi ("AntiFilter") listening on this loopback port: proxy outbounds dial through it instead of the fragment helper. */
-    val byedpiPort: Int? = null,
     /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
     val torrentBypass: Boolean = false,
     /** With [torrentBypass], these processes (torrent clients) go direct too; desktop only. */
@@ -104,7 +102,6 @@ object XrayConfigBuilder {
     private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "socks", "http")
 
     const val FRAGMENT_TAG = "fragment"
-    const val BYEDPI_TAG = "limcore-byedpi"
 
     /**
      * Applies [tweaks]: fragmentation routes every proxy outbound's connection through a
@@ -112,7 +109,7 @@ object XrayConfigBuilder {
      */
     fun applyTweaks(configJson: String, tweaks: ConfigTweaks): String {
         if (!tweaks.fragment.active && !tweaks.mux.enabled && tweaks.localProxy == null && tweaks.routing == null &&
-            tweaks.sniffing && tweaks.localDnsPort == null && !tweaks.dnsThroughVpn && tweaks.byedpiPort == null && !tweaks.torrentBypass
+            tweaks.sniffing && tweaks.localDnsPort == null && !tweaks.dnsThroughVpn && !tweaks.torrentBypass
         ) {
             return configJson
         }
@@ -121,9 +118,7 @@ object XrayConfigBuilder {
         val tweaked = outbounds.map { outbound ->
             if (outbound.string("protocol") !in PROXY_PROTOCOLS) return@map outbound
             var result = outbound
-            if (tweaks.byedpiPort != null) {
-                result = withDialerProxy(result, BYEDPI_TAG)
-            } else if (tweaks.fragment.active) {
+            if (tweaks.fragment.active) {
                 result = withDialerProxy(result, FRAGMENT_TAG)
             }
             if (tweaks.mux.enabled && muxCompatible(result)) {
@@ -139,7 +134,6 @@ object XrayConfigBuilder {
             result
         }
         val extra = when {
-            tweaks.byedpiPort != null -> listOf(byedpiOutbound(tweaks.byedpiPort))
             tweaks.fragment.active && outbounds.none { it.string("tag") == FRAGMENT_TAG } -> listOf(fragmentOutbound(tweaks.fragment))
             else -> emptyList()
         }
@@ -576,19 +570,6 @@ object XrayConfigBuilder {
             ?: settings?.string("flow")
         val network = (outbound["streamSettings"] as? JsonObject)?.string("network")
         return flow.isNullOrEmpty() && network != "xhttp"
-    }
-
-    private fun byedpiOutbound(port: Int) = buildJsonObject {
-        put("tag", BYEDPI_TAG)
-        put("protocol", "socks")
-        putJsonObject("settings") {
-            putJsonArray("servers") {
-                addJsonObject {
-                    put("address", "127.0.0.1")
-                    put("port", port)
-                }
-            }
-        }
     }
 
     private fun fragmentOutbound(fragment: FragmentSettings) = buildJsonObject {

@@ -65,8 +65,6 @@ struct ConfigTweaks {
     std::optional<int> localDnsPort;
     /** Enforce DNS routing in the native core, including full JSON subscriptions. */
     bool dnsThroughVpn = false;
-    /** byedpi ("AntiFilter") arguments: proxy outbounds dial through it instead of the fragment helper. */
-    std::optional<QString> byedpiArgs;
     /** BitTorrent goes direct, past the server (providers flag torrents seen on their servers). */
     bool torrentBypass = false;
     /** With torrentBypass, these processes (torrent clients) go direct too. */
@@ -80,9 +78,6 @@ namespace XrayConfigBuilder {
 inline const QString TunTag = QStringLiteral("tun-in");
 inline const QString ProxyTag = QStringLiteral("proxy");
 inline const QString FragmentTag = QStringLiteral("fragment");
-/** The socks outbound the core points at its byedpi, and the config key with byedpi's arguments (byedpi.go). */
-inline const QString ByedpiTag = QStringLiteral("limcore-byedpi");
-inline const QString ByedpiKey = QStringLiteral("limcoreByedpi");
 inline const QString LocalDnsTag = QStringLiteral("dns-in");
 inline const QString RoutingDirectTag = QStringLiteral("limcore-direct");
 inline const QString RoutingBlockTag = QStringLiteral("limcore-block");

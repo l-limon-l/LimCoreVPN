@@ -72,8 +72,6 @@ ConfigTweaks ConnectionOptions::configTweaks(const Profile *profile, bool forDel
         t.torrentBypass = true;
         t.torrentProcesses = TorrentClients;
     }
-    // byedpi runs with the connection (the core starts it), so delay tests go without it.
-    if (m_settings.flag(QStringLiteral("byedpi"))) t.byedpiArgs = m_settings.text(QStringLiteral("byedpi_args")).trimmed();
     // As in Happ, a routing profile's rules don't apply to a JSON config (it routes on its own);
     // only the profile's geo files (ConnectionManager::prepareAssets) and Tunnel DNS are used for it.
     if (const auto routing = routingFor(profile); routing && !routing->restricted) {

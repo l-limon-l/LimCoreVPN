@@ -5,7 +5,7 @@ import (
 	"syscall"
 )
 
-// Helper programs (byedpi, sing-box, tun2proxy) die with the core.
+// Helper programs (sing-box, tun2proxy) die with the core.
 func configureSidecar(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 }

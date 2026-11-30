@@ -251,7 +251,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             QStringLiteral("http_password"), QStringLiteral("allow_lan"),
         };
         if (restartKeys.contains(key) || key.startsWith(QLatin1String("fragment_")) || key.startsWith(QLatin1String("noise_"))
-            || key.startsWith(QLatin1String("mux")) || key.startsWith(QLatin1String("byedpi")))
+            || key.startsWith(QLatin1String("mux")))
             m_connection->reconnectIfActive();
     });
 
@@ -263,7 +263,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         m_telemetry->reportError(QStringLiteral("[%1] %2").arg(mode, error), withoutHwid(log), Telemetry::classify(error));
     });
     // The core noticed itself busy with little traffic: its profile goes as an error report with the logs' tail.
-    // The report names the program: the core, the TUN provider (sing-box), byedpi or a DPI bypass.
+    // The report names the program: the core, the TUN provider (sing-box) or a DPI bypass.
     connect(m_connection.get(), &ConnectionManager::coreCpuReport, this, [this](const QString &report) {
         AppLog::e(QStringLiteral("a program of the connection is using the processor heavily:\n") + report, AppLog::Tag::Core);
         offerCpuReport(report);

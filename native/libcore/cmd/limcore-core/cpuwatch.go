@@ -17,7 +17,7 @@ import (
 
 // The CPU watch notices the core, or a program working next to it, burning the processor while a
 // connection runs with little traffic (a user's PC showed 20% CPU with no network use). For the
-// core it profiles itself for a few seconds; for the TUN provider (sing-box, tun2proxy), byedpi
+// core it profiles itself for a few seconds; for the TUN provider (sing-box, tun2proxy)
 // and the DPI bypasses that catch the tunnel's packets (zapret's winws, GoodbyeDPI) it can only
 // say how busy they were and what they run with. The app gets the report in the "stats" answer
 // (cpuReport, once) and sends it as an error report with the end of its logs; the service log
@@ -92,9 +92,6 @@ func watchedProcesses() []watchedProcess {
 		}
 	}
 	if p, ok := tunProviderProcess(); ok {
-		add(p)
-	}
-	if p, ok := byedpiProcess(); ok {
 		add(p)
 	}
 	found, _ := findInterceptors()

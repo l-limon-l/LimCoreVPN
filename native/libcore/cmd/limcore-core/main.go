@@ -144,20 +144,15 @@ func dispatch(req request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if config, err = prepareByedpi(config); err != nil {
-			return nil, err
-		}
 		config, split := takeSplitOptions(config)
 		config, plan, err := prepareTunProvider(config)
 		if err != nil {
-			stopByedpi()
 			return nil, err
 		}
 		config = resolveServersForTun(config, plan != nil)
 		config = prepareStart(config)
 		config, split.tunnel, err = startCore(config, split.tunnel)
 		if err != nil {
-			stopByedpi()
 			return nil, err
 		}
 		dialGuardStart(config)
@@ -197,9 +192,6 @@ func dispatch(req request) (any, error) {
 	case "check":
 		config, err := serviceConfig(req.Config)
 		if err != nil {
-			return nil, err
-		}
-		if config, err = checkByedpiConfig(config); err != nil {
 			return nil, err
 		}
 		config = withoutKey(withoutKey(config, tunKey), splitKey)

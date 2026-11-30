@@ -81,8 +81,6 @@ fun SettingsScreen(
     val perAppMode by settings.perAppMode.state.collectAsStateWithLifecycle()
     val fragment by settings.fragment.state.collectAsStateWithLifecycle()
     val mux by settings.mux.state.collectAsStateWithLifecycle()
-    val byedpi by settings.byedpi.state.collectAsStateWithLifecycle()
-    val byedpiArgs by settings.byedpiArgs.state.collectAsStateWithLifecycle()
     val xrayTun by settings.xrayTun.state.collectAsStateWithLifecycle()
     val tunMtu by settings.vpnMtu.state.collectAsStateWithLifecycle()
     val autostart by settings.autostart.state.collectAsStateWithLifecycle()
@@ -166,13 +164,6 @@ fun SettingsScreen(
                 )
                 ValueRow(stringResource(R.string.noise_packet), fragment.noisePacket) { editing = Field.NOISE_PACKET }
                 ValueRow(stringResource(R.string.noise_delay), fragment.noiseDelay) { editing = Field.NOISE_DELAY }
-            }
-            SwitchRow(stringResource(R.string.byedpi), byedpi, stringResource(R.string.byedpi_hint)) {
-                settings.byedpi.set(it)
-                onSettingsChanged()
-            }
-            ExpandableRows(byedpi) {
-                ValueRow(stringResource(R.string.byedpi_args), byedpiArgs) { editing = Field.BYEDPI_ARGS }
             }
             SwitchRow(stringResource(R.string.mux), mux.enabled, stringResource(R.string.mux_hint)) { setMux(mux.copy(enabled = it)) }
             ExpandableRows(mux.enabled) {
@@ -299,7 +290,6 @@ fun SettingsScreen(
             Field.MUX_TCP -> R.string.mux_tcp to mux.concurrency.toString()
             Field.MUX_XUDP -> R.string.mux_xudp to mux.xudpConcurrency.toString()
             Field.TUN_MTU -> R.string.xray_tun_mtu to (tunMtu.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU).toString()
-            Field.BYEDPI_ARGS -> R.string.byedpi_args to byedpiArgs
         }
         val invalid = stringResource(R.string.invalid_value)
         TextInputDialog(
@@ -308,7 +298,6 @@ fun SettingsScreen(
                 Field.MUX_TCP, Field.MUX_XUDP -> R.string.mux_range
                 Field.TUN_MTU -> R.string.mtu_range
                 Field.NOISE_PACKET -> R.string.noise_packet
-                Field.BYEDPI_ARGS -> R.string.byedpi_args_hint
                 else -> R.string.range_hint
             },
             multiline = false,
@@ -330,11 +319,6 @@ fun SettingsScreen(
                     }
                     Field.MUX_TCP -> (number != null && number in -1..1024).also { if (it) setMux(mux.copy(concurrency = number!!)) }
                     Field.MUX_XUDP -> (number != null && number in -1..1024).also { if (it) setMux(mux.copy(xudpConcurrency = number!!)) }
-                    Field.BYEDPI_ARGS -> {
-                        settings.byedpiArgs.set(value.ifEmpty { AppSettings.DEFAULT_BYEDPI_ARGS })
-                        onSettingsChanged()
-                        true
-                    }
                     Field.TUN_MTU -> (number != null && number in 68..65535).also {
                         if (it) {
                             settings.vpnMtu.set(number!!)
@@ -353,7 +337,7 @@ private fun CopyMark(done: Boolean) {
     MorphIcon(if (done) LucideIcons.Check else LucideIcons.Copy, null, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private enum class Field { FRAG_LENGTH, FRAG_INTERVAL, FRAG_SPLIT, NOISE_PACKET, NOISE_DELAY, MUX_TCP, MUX_XUDP, TUN_MTU, BYEDPI_ARGS }
+private enum class Field { FRAG_LENGTH, FRAG_INTERVAL, FRAG_SPLIT, NOISE_PACKET, NOISE_DELAY, MUX_TCP, MUX_XUDP, TUN_MTU }
 
 /** "50-100" or "10". */
 private val RANGE = Regex("""\d{1,5}(-\d{1,5})?""")

@@ -69,7 +69,7 @@ func prepareDNSPolicy(raw string) (string, error) {
 	var first string
 	for _, value := range outbounds {
 		out, _ := value.(map[string]any)
-		if !dnsProxyProtocol(out["protocol"]) || out["tag"] == "limcore-byedpi" {
+		if !dnsProxyProtocol(out["protocol"]) {
 			continue
 		}
 		tag, _ := out["tag"].(string)

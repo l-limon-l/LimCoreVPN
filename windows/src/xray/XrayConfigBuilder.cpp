@@ -731,7 +731,7 @@ QString build(const Profile &profile, const LocalInbound &inbound)
 QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
 {
     if (!tweaks.fragment.active() && !tweaks.mux.enabled && !tweaks.localProxy && !tweaks.routing && tweaks.sniffing && !tweaks.localDnsPort
-        && !tweaks.dnsThroughVpn && !tweaks.byedpiArgs && !tweaks.torrentBypass)
+        && !tweaks.dnsThroughVpn && !tweaks.torrentBypass)
         return configJson;
     QJsonObject config = parse(configJson);
     const QJsonArray outbounds = objects(config, QStringLiteral("outbounds"));
@@ -743,8 +743,7 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
         QJsonObject result = v.toObject();
         hasFragment = hasFragment || str(result, QStringLiteral("tag")) == FragmentTag;
         if (ProxyProtocols.contains(str(result, QStringLiteral("protocol")))) {
-            if (tweaks.byedpiArgs) result = withDialerProxy(result, ByedpiTag);
-            else if (tweaks.fragment.active()) result = withDialerProxy(result, FragmentTag);
+            if (tweaks.fragment.active()) result = withDialerProxy(result, FragmentTag);
             if (tweaks.mux.enabled && muxCompatible(result)) {
                 result.insert(QStringLiteral("mux"), QJsonObject{
                                                          {QStringLiteral("enabled"), true},
@@ -756,15 +755,7 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
         }
         tweaked.append(result);
     }
-    if (tweaks.byedpiArgs) {
-        // The core starts byedpi and puts its port here (until then a placeholder).
-        tweaked.append(QJsonObject{
-            {QStringLiteral("tag"), ByedpiTag},
-            {QStringLiteral("protocol"), QStringLiteral("socks")},
-            {QStringLiteral("settings"), QJsonObject{{QStringLiteral("servers"), QJsonArray{QJsonObject{{QStringLiteral("address"), QStringLiteral("127.0.0.1")}, {QStringLiteral("port"), 1080}}}}}},
-        });
-        config.insert(ByedpiKey, *tweaks.byedpiArgs);
-    } else if (tweaks.fragment.active() && !hasFragment) {
+    if (tweaks.fragment.active() && !hasFragment) {
         tweaked.append(fragmentOutbound(tweaks.fragment));
     }
     config.insert(QStringLiteral("outbounds"), tweaked);

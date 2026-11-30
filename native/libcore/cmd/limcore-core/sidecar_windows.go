@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// sidecarJob: a job object that kills the helper programs (byedpi, sing-box, tun2proxy) when the
+// sidecarJob: a job object that kills the helper programs (sing-box, tun2proxy) when the
 // core goes away, even if it crashed.
 var sidecarJob struct {
 	sync.Once

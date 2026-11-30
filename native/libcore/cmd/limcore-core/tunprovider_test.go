@@ -32,8 +32,7 @@ const providerConfig = `{
     {"tag": "proxy", "protocol": "vless", "streamSettings": {"network": "tcp"}},
     {"tag": "chained", "protocol": "vless", "streamSettings": {"sockopt": {"dialerProxy": "proxy"}}},
     {"tag": "direct", "protocol": "freedom"},
-    {"tag": "block", "protocol": "blackhole"},
-    {"tag": "limcore-byedpi", "protocol": "socks"}
+    {"tag": "block", "protocol": "blackhole"}
   ]
 }`
 
@@ -86,7 +85,7 @@ func TestTunSocksInboundAndBinding(t *testing.T) {
 	if bound["proxy"] != "Ethernet 2" || bound["direct"] != "Ethernet 2" {
 		t.Errorf("outbounds dialing on their own aren't bound: %v", bound)
 	}
-	for _, tag := range []string{"chained", "block", "limcore-byedpi"} {
+	for _, tag := range []string{"chained", "block"} {
 		if bound[tag] != "" {
 			t.Errorf("%s bound: %v", tag, bound)
 		}

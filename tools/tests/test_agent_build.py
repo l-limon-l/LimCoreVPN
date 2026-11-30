@@ -49,7 +49,7 @@ class AgentBuildTest(unittest.TestCase):
     def candidate(self, omit=None):
         with zipfile.ZipFile(self.fixture,'w') as apk:
             for abi in ['arm64-v8a','armeabi-v7a','x86_64']:
-                for lib in ['libbyedpi.so','libhev-socks5-tunnel.so','libgojni.so']:
+                for lib in ['libhev-socks5-tunnel.so','libgojni.so']:
                     name=f'lib/{abi}/{lib}'
                     if name != omit:
                         apk.writestr(name,b'test-native-library')

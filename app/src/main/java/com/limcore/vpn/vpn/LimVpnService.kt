@@ -101,16 +101,12 @@ class LimVpnService : VpnService() {
                     xrayTun -> LocalInbound.Tun
                     else -> newSocksInbound()
                 }
-                Byedpi.stop()
                 // The routing profile's own geo files must be there before its rules are built.
                 val routing = app.options.routingFor(profile)
                 routing?.entry?.profile?.id?.let { id ->
                     if (!app.routing.filesComplete(id) && !app.routing.ensureFiles(id)) AppLog.e("geo files of ${routing.entry.profile.name} are missing")
                 }
-                val tweaks = app.configTweaks(profile).let { base ->
-                    if (!app.settings.byedpi.value) return@let base
-                    base.copy(byedpiPort = Byedpi.start(this@LimVpnService, app.settings.byedpiArgs.value))
-                }
+                val tweaks = app.configTweaks(profile)
                 CoreEnvironment.useAssets(this@LimVpnService, app.options.geoDirFor(profile))
                 if (routing != null) AppLog.i("routing profile: ${routing.entry.profile.name}${if (routing.restricted) " (geo files and Tunnel DNS)" else ""}")
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
@@ -368,7 +364,6 @@ class LimVpnService : VpnService() {
     private fun closeTunnel() {
         runCatching { HevTunnel.stop() }
         runCatching { Libcore.stop() }
-        runCatching { Byedpi.stop() }
         // Neither hev nor Xray owns the descriptor; close it only after both have stopped.
         tun?.close()
         tun = null

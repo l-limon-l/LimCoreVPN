@@ -17,7 +17,7 @@ func processCPUTime() (time.Duration, error) {
 	return time.Duration(ticks(kernel)+ticks(user)) * 100, nil
 }
 
-// processCPUTimeOf: the same for another process (sing-box, byedpi, zapret's winws); the service
+// processCPUTimeOf: the same for another process (sing-box, zapret's winws); the service
 // runs as SYSTEM and may look at any of them, a core run by the app only at the user's own.
 func processCPUTimeOf(pid int) (time.Duration, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
