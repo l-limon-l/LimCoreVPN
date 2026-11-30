@@ -44,6 +44,7 @@ add_library(limcore_logic STATIC
     src/core/ServiceManager.h
     src/core/ConnectionManager.h src/core/ConnectionManager.cpp
     src/core/CoreWatchdog.h src/core/CoreWatchdog.cpp
+    src/core/CoreErrors.h src/core/CoreErrors.cpp
     src/core/SleepWatch.h src/core/SleepWatch.cpp
     src/core/SleepRecovery.h src/core/SleepRecovery.cpp
     src/core/ConflictNotice.h

@@ -1,6 +1,7 @@
 #include "core/ConnectionManager.h"
 
 #include "core/AppLog.h"
+#include "core/CoreErrors.h"
 #include "core/Lang.h"
 #include "core/AppPaths.h"
 #include "system/PortOwner.h"
@@ -748,7 +749,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                                          "Отключите его и подключитесь снова."),
                           QStringLiteral("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
                                          "Turn it off and connect again."))
-                : serviceErrorText(error);
+                : CoreErrors::humanize(serviceErrorText(error));
             emit connectFailed(error, mode.name());
             setStatus(State::Disconnected, {}, std::nullopt, 0, message);
             return finished();

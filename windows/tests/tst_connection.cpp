@@ -2,6 +2,7 @@
 // app's DesktopConfigTest of the Kotlin apps: the configs the Windows app hands to the core.
 #include "core/ConflictNotice.h"
 #include "core/ConnectionManager.h"
+#include "core/CoreErrors.h"
 #include "data/Settings.h"
 #include "data/ProviderHeaders.h"
 #include "parser/ShareLinkParser.h"
@@ -200,6 +201,30 @@ private slots:
         QCOMPARE(ServerResolver::parseAnswer(R"({"Status":0,"Answer":[{"name":"x.","type":5,"data":"y."},{"name":"y.","type":1,"data":"198.51.100.4"}]})"),
                  QStringLiteral("198.51.100.4"));
         QVERIFY(ServerResolver::parseAnswer(R"({"Status":3})").isEmpty());
+    }
+
+    // Part E: the core's start errors in words.
+    void coreStartErrorsInWords()
+    {
+        using CoreErrors::humanize;
+        const QStringList errors{
+            QStringLiteral("infra/conf: failed to build outbound config > proxy/shadowsocks: unsupported cipher method: chacha20"),
+            QStringLiteral("infra/conf: unknown protocol: hysteria3"),
+            QStringLiteral("app/router: failed to build domain condition > code ru-blocked not found in geosite.dat"),
+            QStringLiteral("infra/conf: failed to parse ID > invalid UUID length"),
+            QStringLiteral("transport/internet/reality: REALITY: publicKey == nil"),
+            QStringLiteral("infra/conf: failed to parse json config > invalid character '}' looking for beginning of value"),
+        };
+        QSet<QString> texts;
+        for (const QString &e : errors) {
+            const QString text = humanize(e);
+            QVERIFY2(text != e, qPrintable(e));
+            texts.insert(text);
+        }
+        QCOMPARE(texts.size(), errors.size());
+        QVERIFY(humanize(errors[0]).contains(QStringLiteral("chacha20")));
+        QVERIFY(humanize(errors[2]).contains(QStringLiteral("ru-blocked")));
+        QCOMPARE(humanize(QStringLiteral("something odd")), QStringLiteral("something odd"));
     }
 
     // A4: "server dead or DNS blocked" from the DNS counts of a TUN connection.
