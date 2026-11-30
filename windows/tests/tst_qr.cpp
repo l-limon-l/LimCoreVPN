@@ -1,3 +1,4 @@
+#include "core/QrWriter.h"
 // core/QrReader: QR codes from pictures (Add → QR code, a screenshot pasted from the clipboard).
 #include "core/QrReader.h"
 
@@ -15,6 +16,17 @@ class Qr : public QObject {
     static QString data(const char *name) { return QStringLiteral(LIMCORE_TEST_DATA "/") + QLatin1String(name); }
 
 private slots:
+    // B8: a QR code made for a share link reads back as the same link; a text too long gives none.
+    void writtenQrCodesReadBack()
+    {
+        const QString link = QStringLiteral("vless://11111111-2222-3333-4444-555555555555@srv.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=ab#Finland");
+        const QImage image = limcore::QrWriter::render(link, 6);
+        QVERIFY(!image.isNull());
+        QCOMPARE(limcore::QrReader::read(image), QStringList{link});
+        QVERIFY(limcore::QrWriter::dataUrl(link).startsWith(QStringLiteral("data:image/png;base64,")));
+        QVERIFY(limcore::QrWriter::render(QString(5000, QLatin1Char('x'))).isNull());
+        QVERIFY(limcore::QrWriter::dataUrl(QString(5000, QLatin1Char('x'))).isEmpty());
+    }
     void readsAFile()
     {
         QCOMPARE(QrReader::readFile(data("qr-link.png")), QStringList{link});

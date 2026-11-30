@@ -56,6 +56,7 @@ add_library(limcore_logic STATIC
     src/core/CrashGuard.h src/core/CrashGuard.cpp
     src/core/CpuWatch.h src/core/CpuWatch.cpp
     src/core/QrReader.h src/core/QrReader.cpp
+    src/core/QrWriter.h src/core/QrWriter.cpp
     src/core/GeoData.h src/core/GeoData.cpp
     src/core/RoutingManager.h src/core/RoutingManager.cpp
     src/system/WindowsSystem.h
@@ -100,6 +101,19 @@ if(MSVC)
     target_compile_definitions(quirc PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 target_link_libraries(limcore_logic PRIVATE quirc)
+
+# qrcodegen (MIT, github.com/nayuki/QR-Code-generator): makes QR codes of share links (core/QrWriter), pinned by SHA-256.
+FetchContent_Declare(qrcodegen
+    URL https://github.com/nayuki/QR-Code-generator/archive/refs/tags/v1.8.0.tar.gz
+    URL_HASH SHA256=2ec0a4d33d6f521c942eeaf473d42d5fe139abcfa57d2beffe10c5cf7d34ae60
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(qrcodegen)
+if(NOT qrcodegen_POPULATED)
+    FetchContent_Populate(qrcodegen)
+endif()
+add_library(qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
+target_include_directories(qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
+target_link_libraries(limcore_logic PRIVATE qrcodegen)
 target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
 
 # Lucide icons, their morphing and the orb: drawn by C++ for QML, tested on their own.
@@ -275,6 +289,7 @@ qt_add_qml_module(LimCore
         qml/screens/InterceptionDialog.qml
         qml/screens/GeoBanner.qml
         qml/screens/GeoDownloadsDialog.qml
+        qml/screens/ShareQrDialog.qml
         qml/screens/CrashReportDialog.qml
         qml/screens/CpuReportDialog.qml
         qml/screens/SendLogsDialog.qml

@@ -153,11 +153,33 @@ Item {
                 icon: "Gauge"
                 onTriggered: { menu.close(); App.pingProfiles([row.profileId]) }
             }
+            // B8 / C7: the server's link (or JSON for a JSON server), its JSON, and its QR code. Servers of a
+            // subscription that hides its settings have none of these.
             MenuEntry {
                 visible: row.entry.editable
-                text: Theme.tr("Копировать", "Copy")
+                text: Theme.tr("Поделиться конфигурацией", "Share the configuration")
                 icon: "Link"
-                onTriggered: { menu.close(); App.copyText(App.shareText(row.profileId)) }
+                onTriggered: {
+                    menu.close()
+                    App.copyText(App.shareText(row.profileId))
+                    App.showMessage(Theme.tr("Конфигурация скопирована", "Configuration copied"))
+                }
+            }
+            MenuEntry {
+                visible: row.entry.editable
+                text: Theme.tr("Поделиться QR-кодом", "Share as a QR code")
+                icon: "QrCode"
+                onTriggered: { menu.close(); App.shareQrRequested(row.profileId, row.entry.name) }
+            }
+            MenuEntry {
+                visible: row.entry.editable
+                text: Theme.tr("Копировать JSON", "Copy JSON")
+                icon: "FileText"
+                onTriggered: {
+                    menu.close()
+                    App.copyText(App.editableJson(row.profileId))
+                    App.showMessage(Theme.tr("JSON скопирован", "JSON copied"))
+                }
             }
             MenuEntry {
                 visible: row.entry.editable

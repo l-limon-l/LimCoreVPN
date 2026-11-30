@@ -290,6 +290,13 @@ ApplicationWindow {
     PortBusyDialog {}
     ImportErrorDialog {}
     InterceptionDialog {}
+    ShareQrDialog {
+        id: shareQr
+        Connections {
+            target: App
+            function onShareQrRequested(profileId, name) { shareQr.openFor(profileId, name) }
+        }
+    }
     CrashReportDialog {}
     CpuReportDialog {}
 

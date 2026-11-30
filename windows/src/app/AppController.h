@@ -199,6 +199,8 @@ public:
 
     /** The server's share link, or its config as JSON. */
     Q_INVOKABLE QString shareText(const QString &profileId) const;
+    /** B8: a QR code of [text] as a PNG data URL for an Image; empty if the text is too long for one. */
+    Q_INVOKABLE QString qrImage(const QString &text) const;
     Q_INVOKABLE QString editableJson(const QString &profileId) const;
     Q_INVOKABLE QString profileName(const QString &profileId) const;
     /**
@@ -349,6 +351,8 @@ public:
     Q_INVOKABLE void showKeyboard();
 
 signals:
+    /** B8: the server menu's «Поделиться QR-кодом» (the window lives in Main.qml). */
+    void shareQrRequested(const QString &profileId, const QString &name);
     /** B2: pasted [text] gave nothing; [reason] says why (the window shows it and offers the text itself). */
     void importFailed(const QString &reason, const QString &text);
     void pingsChanged();

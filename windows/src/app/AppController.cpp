@@ -1,5 +1,7 @@
 #include "app/AppController.h"
 
+#include "core/QrWriter.h"
+
 #include <QNetworkInformation>
 
 #include "core/AppPaths.h"
@@ -839,6 +841,8 @@ QString AppController::shareText(const QString &profileId) const
     if (p->outbound) return ShareLinkEncoder::encode(p->name, *p->outbound);
     return editableJson(profileId);
 }
+
+QString AppController::qrImage(const QString &text) const { return QrWriter::dataUrl(text, 8); }
 
 QString AppController::editableJson(const QString &profileId) const
 {
