@@ -238,6 +238,12 @@ private:
     std::optional<CoreStats> m_lastStats;
     qint64 m_lastStatsTime = 0;
     int m_ticks = 0;
+    /** The SOCKS inbound a TUN provider talks to, kept while it runs (A5). */
+    struct ProviderSocks {
+        QString kind;
+        int port = 0;
+        QString user, password;
+    } m_providerSocks;
     /** The DNS check of this connection is over (A4). */
     bool m_dnsDecided = false;
     CoreWatchdog m_watchdog;

@@ -384,7 +384,8 @@ void ConnectionManager::serviceEvent(const QString &kind, const QString &detail)
         if (isUp() && m_core.viaService())
             dropConnection(Lang::t(QStringLiteral("Служба LimCore остановила туннель: %1"), QStringLiteral("The LimCore service stopped the tunnel: %1")).arg(detail));
     } else if (kind == QLatin1String("tunnelDied")) {
-        // The TUN provider exited by itself: the connection is brought up again (A5 adds retries).
+        // The TUN provider exited by itself and the service's own restarts (A5) didn't help: the whole
+        // connection comes up again.
         if (m_state == State::Connected) {
             AppLog::e(QStringLiteral("the TUN provider exited: ") + detail, AppLog::Tag::Tun);
             enqueue([this](std::function<void()> finished) {
@@ -787,9 +788,14 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     const bool external = mode.usesTun() && (provider == QLatin1String("SINGBOX") || provider == QLatin1String("TUN2PROXY"));
     LocalInbound inbound = mode.usesTun() ? LocalInbound::tun() : m_options.proxyModeInbound(&profile);
     if (external) {
-        const int port = freeLoopbackPort();
-        auto token = [] { return QUuid::createUuid().toString(QUuid::Id128).left(16); };
-        inbound = LocalInbound::socks(port, token(), token());
+        // Another server through the same provider: the same SOCKS port and account, so the service
+        // keeps the tunnel up and restarts only the core (A5).
+        const bool keep = isUp() && m_runningMode && m_runningMode->usesTun() && m_providerSocks.kind == provider && m_providerSocks.port > 0;
+        if (!keep) {
+            auto token = [] { return QUuid::createUuid().toString(QUuid::Id128).left(16); };
+            m_providerSocks = {provider, freeLoopbackPort(), token(), token()};
+        }
+        inbound = LocalInbound::socks(m_providerSocks.port, m_providerSocks.user, m_providerSocks.password);
     }
     ConfigTweaks tweaks = m_options.configTweaks(&profile);
     // Behind sing-box or tun2proxy Xray sees one SOCKS client, so process rules can't match torrent clients.

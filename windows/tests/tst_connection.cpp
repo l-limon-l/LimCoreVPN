@@ -502,6 +502,10 @@ private slots:
         // IPv4 only: Xray drops what the provider routes in over IPv6.
         QVERIFY(hasOutbound(config, DesktopConfig::Block6Tag));
 
+        // Not connected: every connection gets a fresh account (a running one keeps its own, A5).
+        const auto again = single(inbounds(setup.build(TunnelMode::Tun)), QStringLiteral("tag"), QStringLiteral("tun-in"));
+        QVERIFY(obj(again[QStringLiteral("settings")]) != obj(in[QStringLiteral("settings")]));
+
         setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("TUN2PROXY"));
         const auto t2p = obj(setup.build(TunnelMode::Tun)[DesktopConfig::TunProviderKey]);
         QCOMPARE(s(t2p[QStringLiteral("provider")]), QStringLiteral("tun2proxy"));

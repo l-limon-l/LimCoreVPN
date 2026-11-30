@@ -165,7 +165,7 @@ func dispatch(req request) (any, error) {
 			return nil, err
 		}
 		dialGuardStart(config)
-		if plan != nil {
+		if plan != nil && !plan.keep {
 			if err := startTunProvider(plan); err != nil {
 				_ = stopCore()
 				return nil, err

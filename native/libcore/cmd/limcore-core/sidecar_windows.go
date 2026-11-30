@@ -16,6 +16,10 @@ var sidecarJob struct {
 	handle windows.Handle
 }
 
+// softStop: a console program without a console of its own can't be asked to quit on Windows;
+// it is killed (its routes go with its adapter).
+func softStop(*exec.Cmd) bool { return false }
+
 func configureSidecar(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }

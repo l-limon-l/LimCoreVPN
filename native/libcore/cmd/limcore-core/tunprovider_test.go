@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"net/netip"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProtectedProviderDNSCannotBeBypassed(t *testing.T) {
@@ -140,5 +142,56 @@ func TestPrepareWithoutProviderKeepsTheConfig(t *testing.T) {
 	}
 	if got := withoutKey(`{"limcoreTun":{},"a":1}`, tunKey); got != `{"a":1}` {
 		t.Errorf("withoutKey: %s", got)
+	}
+}
+
+// A5: another server through the same tunnel keeps the provider; only Xray restarts.
+func TestSamePlanKeepsTheRunningProvider(t *testing.T) {
+	withTun := `{"limcoreTun":{"provider":"singbox","stack":"system","name":"LimCore","address":["10.199.36.1/30"],"mtu":1500,"dns":"1.1.1.1"},` + providerConfig[1:]
+	_, fresh, err := prepareTunProvider(withTun)
+	if err != nil {
+		t.Skipf("no adapter here: %v", err)
+	}
+	if fresh.keep {
+		t.Fatal("kept a provider that isn't running")
+	}
+	if !samePlan(fresh, &tunPlan{options: fresh.options, socks: fresh.socks}) {
+		t.Fatal("a plan isn't the same as itself")
+	}
+	other := *fresh
+	other.socks.port++
+	if samePlan(fresh, &other) {
+		t.Fatal("another SOCKS port counts as the same plan")
+	}
+	other = *fresh
+	other.options.MTU = 1400
+	if samePlan(fresh, &other) {
+		t.Fatal("other options count as the same plan")
+	}
+
+	// Pretend the provider runs with that plan.
+	tunProvider.Lock()
+	tunProvider.cmd, tunProvider.plan = &exec.Cmd{}, &tunPlan{options: fresh.options, socks: fresh.socks, physical: "Ethernet 9"}
+	tunProvider.Unlock()
+	t.Cleanup(func() {
+		tunProvider.Lock()
+		tunProvider.cmd, tunProvider.plan = nil, nil
+		tunProvider.Unlock()
+	})
+	_, kept, err := prepareTunProvider(withTun)
+	if err != nil || !kept.keep || kept.physical != "Ethernet 9" {
+		t.Fatalf("plan %+v, %v", kept, err)
+	}
+}
+
+func TestWaitForInterfaceTriesSeveralTimes(t *testing.T) {
+	old := interfaceUp
+	t.Cleanup(func() { interfaceUp = old })
+	asked := 0
+	interfaceUp = func(string) bool { asked++; return asked >= 3 }
+	start := time.Now()
+	waitForInterface("LimCore")
+	if asked != 3 || time.Since(start) < time.Second {
+		t.Fatalf("asked %d times in %s", asked, time.Since(start))
 	}
 }

@@ -55,7 +55,27 @@ type tunPlan struct {
 	options  tunOptions
 	socks    socksAccount
 	physical string // adapter name
+	// keep: the running provider already serves this plan (another server, same tunnel): only
+	// Xray restarts (docs/happ-spec/happ-desktop.md A5).
+	keep bool
 }
+
+// samePlan: the provider would run with the same options and the same SOCKS inbound.
+func samePlan(a, b *tunPlan) bool {
+	if a == nil || b == nil || a.socks != b.socks {
+		return false
+	}
+	x, _ := json.Marshal(a.options)
+	y, _ := json.Marshal(b.options)
+	return string(x) == string(y)
+}
+
+const (
+	// A provider that exits by itself is started again this many times (A5).
+	maxTunRestarts = 3
+	// Attempts to see the provider's interface after it says it started, half a second apart.
+	tunInterfaceAttempts = 10
+)
 
 type socksAccount struct {
 	port           int
@@ -135,21 +155,33 @@ func prepareTunProvider(configJSON string) (string, *tunPlan, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	// The old tunnel would answer for the internet itself: down first, then find the adapter.
-	stopTunProvider()
-	if libcore.IsRunning() {
-		_ = libcore.Stop()
+	plan := &tunPlan{options: options, socks: socks}
+	// Another server through the same tunnel: the provider stays, only Xray restarts. Its
+	// adapter is the one found when the tunnel came up (the tunnel itself is the default route now).
+	if running := runningPlan(); samePlan(running, plan) {
+		plan.physical, plan.keep = running.physical, true
+		if libcore.IsRunning() {
+			_ = libcore.Stop()
+		}
+		logf("TUN provider %s kept, only the core restarts", options.Provider)
+	} else {
+		// The old tunnel would answer for the internet itself: down first, then find the adapter.
+		stopTunProvider()
+		if libcore.IsRunning() {
+			_ = libcore.Stop()
+		}
+		name, err := physicalInterface()
+		if err != nil {
+			return "", nil, fmt.Errorf("no network adapter for the tunnel to leave through: %w", err)
+		}
+		plan.physical = name
 	}
-	name, err := physicalInterface()
-	if err != nil {
-		return "", nil, fmt.Errorf("no network adapter for the tunnel to leave through: %w", err)
-	}
-	bindOutbounds(config, name)
+	bindOutbounds(config, plan.physical)
 	out, err := json.Marshal(config)
 	if err != nil {
 		return "", nil, err
 	}
-	return string(out), &tunPlan{options: options, socks: socks, physical: name}, nil
+	return string(out), plan, nil
 }
 
 // A bypass prefix must not send the advertised DNS outside an external TUN.
@@ -259,6 +291,21 @@ var tunProvider struct {
 	config string // sing-box's config file, removed on stop
 	about  string // provider and options, for the CPU watch's report
 	tail   *tailBuffer
+	plan   *tunPlan
+	// restarts after the provider exited by itself since the last start the app asked for; gen
+	// counts starts and stops, so a pending restart for an older one gives up.
+	restarts int
+	gen      uint64
+}
+
+// runningPlan is the plan of the provider running now (nil if none).
+func runningPlan() *tunPlan {
+	tunProvider.Lock()
+	defer tunProvider.Unlock()
+	if tunProvider.cmd == nil {
+		return nil
+	}
+	return tunProvider.plan
 }
 
 // tunProviderProcess: the running provider for the CPU watch.
@@ -298,7 +345,30 @@ func helperExecutable(base string) (string, error) {
 func startTunProvider(plan *tunPlan) error {
 	tunProvider.Lock()
 	defer tunProvider.Unlock()
+	tunProvider.restarts = 0
+	return startTunProviderLocked(plan)
+}
+
+// restartTunProvider starts the provider of [gen] again after it exited by itself, unless
+// something started or stopped it meanwhile.
+func restartTunProvider(gen uint64, plan *tunPlan, attempt int) {
+	time.Sleep(time.Second)
+	tunProvider.Lock()
+	defer tunProvider.Unlock()
+	if tunProvider.gen != gen || !libcore.IsRunning() {
+		return
+	}
+	logf("TUN restarted, attempt %d/%d, interface %s", attempt, maxTunRestarts, plan.options.Name)
+	if err := startTunProviderLocked(plan); err != nil {
+		logf("TUN restart failed: %v", err)
+		pushEvent(eventTunnelDied, err.Error())
+	}
+}
+
+func startTunProviderLocked(plan *tunPlan) error {
 	stopTunProviderLocked()
+	tunProvider.gen++
+	gen := tunProvider.gen
 	var cmd *exec.Cmd
 	configFile := ""
 	switch plan.options.Provider {
@@ -372,11 +442,22 @@ func startTunProvider(plan *tunPlan) error {
 		close(done)
 		// Not stopped by us (stopTunProviderLocked clears done under the lock first): it died.
 		tunProvider.Lock()
-		died := tunProvider.done == done
-		tunProvider.Unlock()
+		died := tunProvider.done == done && tunProvider.gen == gen
+		attempt := 0
 		if died {
-			pushEvent(eventTunnelDied, fmt.Sprintf("%s exited: %s", label, tail.String()))
+			tunProvider.restarts++
+			attempt = tunProvider.restarts
 		}
+		tunProvider.Unlock()
+		if !died {
+			return
+		}
+		logf("%s exited by itself: %s", label, tail.String())
+		if attempt <= maxTunRestarts {
+			go restartTunProvider(gen, plan, attempt)
+			return
+		}
+		pushEvent(eventTunnelDied, fmt.Sprintf("%s exited: %s", label, tail.String()))
 	}()
 	// Up once it says so (or after a few quiet seconds still running); a bad setup quits at once.
 	select {
@@ -389,7 +470,8 @@ func startTunProvider(plan *tunPlan) error {
 		return fmt.Errorf("%s quit: %s", label, tail.String())
 	}
 	tunProvider.cmd, tunProvider.done, tunProvider.config = cmd, done, configFile
-	tunProvider.tail = &tail
+	tunProvider.tail, tunProvider.plan = &tail, plan
+	waitForInterface(plan.options.Name)
 	tunProvider.about = fmt.Sprintf("TUN provider %s: stack %q, MTU %d, per-app %s (%d apps), %d excluded routes",
 		label, plan.options.Stack, plan.options.MTU, plan.options.PerApp.Mode, len(plan.options.PerApp.Apps), len(plan.options.Excluded))
 	logf("%s started (via %s)", label, plan.physical)
@@ -403,19 +485,50 @@ func stopTunProvider() {
 }
 
 func stopTunProviderLocked() {
+	tunProvider.gen++
 	if tunProvider.cmd == nil {
 		return
 	}
-	_ = tunProvider.cmd.Process.Kill()
-	select {
-	case <-tunProvider.done:
-	case <-time.After(5 * time.Second):
+	// Gently first (its routes and DNS go back), then for sure.
+	stopped := false
+	if softStop(tunProvider.cmd) {
+		select {
+		case <-tunProvider.done:
+			stopped = true
+		case <-time.After(3 * time.Second):
+			logf("TUN provider didn't stop in 3 s, killing it")
+		}
+	}
+	if !stopped {
+		_ = tunProvider.cmd.Process.Kill()
+		select {
+		case <-tunProvider.done:
+		case <-time.After(5 * time.Second):
+		}
 	}
 	if tunProvider.config != "" {
 		_ = os.Remove(tunProvider.config)
 	}
 	tunProvider.cmd, tunProvider.done, tunProvider.config = nil, nil, ""
-	tunProvider.about, tunProvider.tail = "", nil
+	tunProvider.about, tunProvider.tail, tunProvider.plan = "", nil, nil
+}
+
+// waitForInterface waits (a few seconds at most) for the provider's adapter to appear, so that
+// the connection reports success only with the tunnel there.
+func waitForInterface(name string) {
+	for attempt := 1; attempt <= tunInterfaceAttempts; attempt++ {
+		if interfaceUp(name) {
+			return
+		}
+		logf("waiting for interface %s (attempt %d of %d)", name, attempt, tunInterfaceAttempts)
+		time.Sleep(500 * time.Millisecond)
+	}
+	logf("interface %s didn't appear; going on", name)
+}
+
+var interfaceUp = func(name string) bool {
+	i, err := net.InterfaceByName(name)
+	return err == nil && i.Flags&net.FlagUp != 0
 }
 
 // helperDataDir: the service's own directory (not a folder other users can write to), else temp.

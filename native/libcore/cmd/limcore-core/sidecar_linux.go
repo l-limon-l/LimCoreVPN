@@ -11,3 +11,6 @@ func configureSidecar(cmd *exec.Cmd) {
 }
 
 func afterSidecarStart(*exec.Cmd) {}
+
+// softStop asks the helper to quit (SIGTERM); false if it couldn't be asked.
+func softStop(cmd *exec.Cmd) bool { return cmd.Process.Signal(syscall.SIGTERM) == nil }
