@@ -232,8 +232,8 @@ Popup {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     color: Theme.inkMuted
-                    text: Theme.tr("Вставьте одну или несколько ссылок vless://, vmess://, trojan://, ss://, по одной на строку. Пустые строки пропускаются.",
-                                   "Paste one or more vless://, vmess://, trojan://, ss:// links, one per line. Empty lines are skipped.")
+                    text: Theme.tr("Вставьте одну или несколько ссылок vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard://, по одной на строку. Пустые строки пропускаются.",
+                                   "Paste one or more vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard:// links, one per line. Empty lines are skipped.")
                 }
             }
             Column {

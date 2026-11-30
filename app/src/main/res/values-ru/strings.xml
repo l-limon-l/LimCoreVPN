@@ -22,7 +22,7 @@
     <string name="add_subscription">Добавить подписку</string>
     <string name="paste_clipboard">Вставить из буфера обмена</string>
     <string name="manual_input">Ручной ввод</string>
-    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss://, hysteria2:// или Xray JSON</string>
+    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard:// или Xray JSON</string>
     <string name="from_clipboard">Из буфера</string>
     <string name="clipboard_empty">Буфер обмена пуст</string>
     <plurals name="imported">

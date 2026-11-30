@@ -108,6 +108,11 @@ QString buildForDelayTest(const Profile &profile, const QString &target = {});
 std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QString &tag = {});
 /** A WireGuard peer's endpoint as address and port. */
 std::optional<QPair<QString, int>> wireGuardEndpoint(const QJsonObject &settings);
+/**
+ * Whether the server answers only over UDP (Hysteria2, WireGuard): a TCP ping can't reach it, so
+ * delay tests ping it by ICMP instead.
+ */
+bool isUdpServer(const Profile &profile, const QString &tag = {});
 /** Outbound tags the config's balancers can choose from. */
 QStringList balancerMembers(const Profile &profile);
 

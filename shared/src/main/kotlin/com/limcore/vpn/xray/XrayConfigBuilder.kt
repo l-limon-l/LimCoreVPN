@@ -739,6 +739,8 @@ object XrayConfigBuilder {
         val config = Json.parseToJsonElement(profile.xrayJson ?: return null).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
+            // A WireGuard-only config (wireguard:// links, manual entry).
+            ?: outbounds.firstOrNull { tag == null && it.string("protocol") == "wireguard" }
             ?: return null
         val settings = outbound["settings"] as? JsonObject ?: return null
         wireGuardEndpoint(settings)?.let { return it }
@@ -748,6 +750,22 @@ object XrayConfigBuilder {
         val port = (server["port"] as? JsonPrimitive)?.intOrNull ?: return null
         return address to port
     }
+
+    /**
+     * Whether the server answers only over UDP (Hysteria2, WireGuard): a TCP ping can't reach it,
+     * so delay tests ping it by ICMP instead.
+     */
+    fun isUdpServer(profile: Profile, tag: String? = null): Boolean {
+        if (profile.outbound != null) return false
+        val config = runCatching { Json.parseToJsonElement(profile.xrayJson ?: return false).jsonObject }.getOrNull() ?: return false
+        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
+            ?: outbounds.firstOrNull { tag == null && it.string("protocol") == "wireguard" }
+            ?: return false
+        return outbound.string("protocol") in UDP_PROTOCOLS
+    }
+
+    private val UDP_PROTOCOLS = setOf("hysteria", "wireguard")
 
     /** A WireGuard peer's endpoint ("host:port", "[v6]:port") as address and port. */
     fun wireGuardEndpoint(settings: JsonObject): Pair<String, Int>? {

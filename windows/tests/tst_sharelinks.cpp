@@ -1,5 +1,11 @@
 // ShareLinkParserTest and ShareLinkEncoderTest of the Kotlin apps.
+#include "parser/ManualLinks.h"
 #include "parser/ShareLinkParser.h"
+#include "parser/SubscriptionParser.h"
+#include "xray/XrayConfigBuilder.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
 
 #include <QTest>
 
@@ -169,6 +175,107 @@ private slots:
             }
             QVERIFY(parsed == o);
         }
+    }
+    // ManualLinksTest and Hysteria2LinkTest of the Kotlin apps.
+    void manualLinksHysteria2()
+    {
+        const auto config = ManualLinks::parse(QStringLiteral(
+            "hysteria2://p%40ss@h.example.com:443,20000-30000/?sni=s.example.com&insecure=1&obfs=salamander&obfs-password=ob&pinSHA256=AB:CD#My%20HY2"));
+        QVERIFY(config);
+        QCOMPARE(config->value(QStringLiteral("remarks")).toString(), QStringLiteral("My HY2"));
+        const QJsonObject proxy = config->value(QStringLiteral("outbounds")).toArray().first().toObject();
+        QCOMPARE(proxy.value(QStringLiteral("protocol")).toString(), QStringLiteral("hysteria"));
+        QCOMPARE(proxy[QStringLiteral("settings")][QStringLiteral("port")].toInt(), 443);
+        const QJsonObject stream = proxy.value(QStringLiteral("streamSettings")).toObject();
+        QCOMPARE(stream[QStringLiteral("hysteriaSettings")][QStringLiteral("auth")].toString(), QStringLiteral("p@ss"));
+        QCOMPARE(stream[QStringLiteral("tlsSettings")][QStringLiteral("serverName")].toString(), QStringLiteral("s.example.com"));
+        QCOMPARE(stream[QStringLiteral("tlsSettings")][QStringLiteral("pinnedPeerCertSha256")].toString(), QStringLiteral("abcd"));
+        QCOMPARE(stream[QStringLiteral("tlsSettings")][QStringLiteral("allowInsecure")].toBool(), true);
+        const QJsonArray masks = stream[QStringLiteral("finalmask")][QStringLiteral("udp")].toArray();
+        QCOMPARE(masks.size(), 2);
+        QCOMPARE(masks[0][QStringLiteral("type")].toString(), QStringLiteral("salamander"));
+        QCOMPARE(masks[1][QStringLiteral("settings")][QStringLiteral("remotePorts")].toString(), QStringLiteral("443,20000-30000"));
+
+        const auto v6 = ManualLinks::parse(QStringLiteral("hy2://secret@[2001:db8::1]?mport=1000-2000"));
+        QVERIFY(v6);
+        const QJsonObject s6 = v6->value(QStringLiteral("outbounds")).toArray().first()[QStringLiteral("settings")].toObject();
+        QCOMPARE(s6.value(QStringLiteral("address")).toString(), QStringLiteral("2001:db8::1"));
+        QCOMPARE(s6.value(QStringLiteral("port")).toInt(), 443);
+        QVERIFY(!ManualLinks::parse(QStringLiteral("hysteria2://x@h:443?obfs=other")));
+        QVERIFY(!ManualLinks::parse(QStringLiteral("hysteria2://x@h:99999")));
+    }
+
+    void manualLinksSocks()
+    {
+        auto user = [](const std::optional<QJsonObject> &c) {
+            return c->value(QStringLiteral("outbounds")).toArray().first()[QStringLiteral("settings")][QStringLiteral("servers")][0][QStringLiteral("users")][0].toObject();
+        };
+        const auto plain = ManualLinks::parse(QStringLiteral("socks5://bob:p%40ss@s.example.com:1080#My%20Socks"));
+        QVERIFY(plain);
+        QCOMPARE(plain->value(QStringLiteral("remarks")).toString(), QStringLiteral("My Socks"));
+        QCOMPARE(user(plain).value(QStringLiteral("user")).toString(), QStringLiteral("bob"));
+        QCOMPARE(user(plain).value(QStringLiteral("pass")).toString(), QStringLiteral("p@ss"));
+        const auto v2rayN = ManualLinks::parse(QStringLiteral("socks://Ym9iOnNlY3JldA==@1.2.3.4:1080#S"));
+        QVERIFY(v2rayN);
+        QCOMPARE(user(v2rayN).value(QStringLiteral("pass")).toString(), QStringLiteral("secret"));
+        const auto legacy = ManualLinks::parse(QStringLiteral("socks://Ym9iOnNlY3JldEBoLmV4YW1wbGUuY29tOjEwODA#L"));
+        QVERIFY(legacy);
+        QCOMPARE(legacy->value(QStringLiteral("outbounds")).toArray().first()[QStringLiteral("settings")][QStringLiteral("servers")][0][QStringLiteral("address")].toString(),
+                 QStringLiteral("h.example.com"));
+        const auto open = ManualLinks::parse(QStringLiteral("socks://[2001:db8::1]:1080"));
+        QVERIFY(open);
+        QVERIFY(!open->value(QStringLiteral("outbounds")).toArray().first()[QStringLiteral("settings")][QStringLiteral("servers")][0].toObject().contains(QStringLiteral("users")));
+        QVERIFY(!ManualLinks::parse(QStringLiteral("socks://h.example.com")));
+        QVERIFY(!ManualLinks::parse(QStringLiteral("socks://h.example.com:70000")));
+    }
+
+    void manualLinksWireGuard()
+    {
+        const auto config = ManualLinks::parse(QStringLiteral(
+            "wireguard://cHJpdmF0ZStrZXk%3D@162.159.192.1:2408/?publickey=bmc%2Bkey%3D&address=172.16.0.2%2F32%2C2606%3A4700%3A%3A2%2F128"
+            "&reserved=AQID&mtu=1280&presharedkey=psk#WARP"));
+        QVERIFY(config);
+        QCOMPARE(config->value(QStringLiteral("remarks")).toString(), QStringLiteral("WARP"));
+        const QJsonObject settings = config->value(QStringLiteral("outbounds")).toArray().first()[QStringLiteral("settings")].toObject();
+        QCOMPARE(settings.value(QStringLiteral("secretKey")).toString(), QStringLiteral("cHJpdmF0ZStrZXk="));
+        QCOMPARE(settings.value(QStringLiteral("address")).toArray(), (QJsonArray{QStringLiteral("172.16.0.2/32"), QStringLiteral("2606:4700::2/128")}));
+        QCOMPARE(settings.value(QStringLiteral("reserved")).toArray(), (QJsonArray{1, 2, 3}));
+        QCOMPARE(settings.value(QStringLiteral("mtu")).toInt(), 1280);
+        const QJsonObject peer = settings.value(QStringLiteral("peers")).toArray().first().toObject();
+        QCOMPARE(peer.value(QStringLiteral("publicKey")).toString(), QStringLiteral("bmc+key="));
+        QCOMPARE(peer.value(QStringLiteral("preSharedKey")).toString(), QStringLiteral("psk"));
+        QCOMPARE(peer.value(QStringLiteral("endpoint")).toString(), QStringLiteral("162.159.192.1:2408"));
+        QVERIFY(!ManualLinks::parse(QStringLiteral("wireguard://key@h.example.com:51820")));  // no public key
+    }
+
+    void subscriptionsKeepManualLinksAsJson()
+    {
+        const auto servers = SubscriptionParser::parse(QStringLiteral(
+            "vless://uuid@v.example.com:443?security=tls#V\n"
+            "socks://bob:pw@s.example.com:1080#S\n"
+            "wg://a2V5@w.example.com:51820?publickey=cHVi#W\n"
+            "hy2://pw@h.example.com:443#H"));
+        QCOMPARE(servers.size(), 4);
+        QCOMPARE(servers[1].name, QStringLiteral("S"));
+        QVERIFY(servers[1].isJson());
+        QCOMPARE(servers[1].address, QStringLiteral("s.example.com"));
+        QCOMPARE(servers[1].port, 1080);
+        QCOMPARE(servers[2].address, QStringLiteral("w.example.com"));
+        QCOMPARE(servers[2].port, 51820);
+        QCOMPARE(servers[3].transport, QStringLiteral("HYSTERIA2 / TLS"));
+    }
+    void udpServersAreFoundAndMarked()
+    {
+        auto profile = [](const QString &link) {
+            Profile p;
+            p.xrayJson = QString::fromUtf8(QJsonDocument(*ManualLinks::parse(link)).toJson(QJsonDocument::Compact));
+            return p;
+        };
+        const Profile wg = profile(QStringLiteral("wg://a2V5@w.example.com:51820?publickey=cHVi#W"));
+        QCOMPARE(XrayConfigBuilder::serverOf(wg), qMakePair(QStringLiteral("w.example.com"), 51820));
+        QVERIFY(XrayConfigBuilder::isUdpServer(wg));
+        QVERIFY(XrayConfigBuilder::isUdpServer(profile(QStringLiteral("hy2://pw@h.example.com:443#H"))));
+        QVERIFY(!XrayConfigBuilder::isUdpServer(profile(QStringLiteral("socks://h.example.com:1080"))));
     }
 };
 

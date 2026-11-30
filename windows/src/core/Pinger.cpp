@@ -90,7 +90,8 @@ void Pinger::measure(const Profile &profile, const QString &member, std::functio
     if (type == QLatin1String("TCP") || type == QLatin1String("ICMP")) {
         const auto server = XrayConfigBuilder::serverOf(profile, member);
         if (!server) return report(Failed, QStringLiteral("no server address"));
-        if (type == QLatin1String("TCP")) tcp(server->first, server->second, timeoutMs, report);
+        // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
+        if (type == QLatin1String("TCP") && !XrayConfigBuilder::isUdpServer(profile, member)) tcp(server->first, server->second, timeoutMs, report);
         else icmp(server->first, timeoutMs, report);
         return;
     }

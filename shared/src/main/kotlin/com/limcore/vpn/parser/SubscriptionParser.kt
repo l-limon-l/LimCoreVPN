@@ -131,19 +131,19 @@ object SubscriptionParser {
             .map { it.trim() }
             .filter(::isLink)
             .mapNotNull { line ->
-                if (Hysteria2Link.isLink(line)) {
-                    hysteria2(line)
+                if (ManualLinks.isLink(line)) {
+                    manualLink(line)
                 } else {
                     ShareLinkParser.parse(line)?.let(ImportedServer::Link)
                 }
             }
     }
 
-    private fun isLink(line: String) = ShareLinkParser.isShareLink(line) || Hysteria2Link.isLink(line)
+    private fun isLink(line: String) = ShareLinkParser.isShareLink(line) || ManualLinks.isLink(line)
 
-    /** hysteria2:// links are kept as the Xray JSON of the server they describe. */
-    private fun hysteria2(link: String): ImportedServer? {
-        val server = Hysteria2Link.parse(link) ?: return null
+    /** hysteria2://, socks:// and wireguard:// links are kept as the Xray JSON of the server they describe. */
+    private fun manualLink(link: String): ImportedServer? {
+        val server = ManualLinks.parse(link) ?: return null
         val config = runCatching { server.toConfig() }.getOrNull() ?: return null
         return parseXrayJson(config)?.firstOrNull()
     }

@@ -16,7 +16,7 @@ class Subscriptions : public QObject {
     const QString links = QStringLiteral(
         "vless://uuid@a.example.com:443?security=tls&type=tcp#A\n"
         "trojan://pw@b.example.com:443#B\n"
-        "hysteria2://pw@c.example.com:443#Unsupported");
+        "tuic://pw@c.example.com:443#Unsupported");
 
     static QStringList names(const QList<ImportedServer> &servers)
     {

@@ -120,7 +120,8 @@ object Pinger {
                 }
                 PingType.TCP, PingType.ICMP -> {
                     val (host, port) = XrayConfigBuilder.serverOf(profile, member) ?: error("no server address")
-                    if (type == PingType.TCP) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
+                    // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
+                    if (type == PingType.TCP && !XrayConfigBuilder.isUdpServer(profile, member)) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
                 }
             }.also { AppLog.i("delay ($type) $label: $it ms") }
         } catch (e: Throwable) {

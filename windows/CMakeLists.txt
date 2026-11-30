@@ -31,6 +31,7 @@ add_library(limcore_logic STATIC
     src/data/DeepLink.h src/data/DeepLink.cpp
     src/parser/ShareUrl.h src/parser/ShareUrl.cpp
     src/parser/ShareLinkParser.h src/parser/ShareLinkParser.cpp
+    src/parser/ManualLinks.h src/parser/ManualLinks.cpp
     src/parser/SubscriptionParser.h src/parser/SubscriptionParser.cpp
     src/xray/XrayConfigBuilder.h src/xray/XrayConfigBuilder.cpp
     src/xray/ServerResolver.h src/xray/ServerResolver.cpp

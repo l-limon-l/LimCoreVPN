@@ -1,5 +1,6 @@
 #include "parser/SubscriptionParser.h"
 
+#include "parser/ManualLinks.h"
 #include "parser/ShareUrl.h"
 #include "xray/XrayConfigBuilder.h"
 
@@ -24,9 +25,11 @@ QString transportOf(const QJsonObject &outbound)
 {
     const QJsonObject stream = outbound.value(QLatin1String("streamSettings")).toObject();
     const QString protocol = str(outbound, "protocol");
+    const bool hysteria = protocol == QLatin1String("hysteria");
     QStringList parts;
-    if (!protocol.isEmpty()) parts << protocol.toUpper();
-    if (protocol != QLatin1String("shadowsocks")) {
+    // Hysteria is its own transport: "HYSTERIA2 / TLS", not "HYSTERIA / HYSTERIA / TLS".
+    if (!protocol.isEmpty()) parts << (hysteria ? QStringLiteral("HYSTERIA2") : protocol.toUpper());
+    if (protocol != QLatin1String("shadowsocks") && !hysteria) {
         const auto network = stream.value(QLatin1String("network"));
         parts << (network.isString() ? network.toString() : QStringLiteral("tcp")).toUpper();
     }
@@ -121,6 +124,13 @@ QList<ImportedServer> parse(const QString &body)
     QList<ImportedServer> result;
     for (QString line : lines.split(QLatin1Char('\n'))) {
         line = line.trimmed();
+        if (ManualLinks::isLink(line)) {
+            // hysteria2://, socks:// and wireguard:// links are kept as the Xray JSON of the server they describe.
+            if (const auto config = ManualLinks::parse(line))
+                if (const auto servers = parseXrayJson(QString::fromUtf8(QJsonDocument(*config).toJson(QJsonDocument::Compact))); servers && !servers->isEmpty())
+                    result << servers->first();
+            continue;
+        }
         if (!ShareLinkParser::isShareLink(line)) continue;
         const auto parsed = ShareLinkParser::parse(line);
         if (!parsed) continue;

@@ -865,6 +865,20 @@ std::optional<QPair<QString, int>> wireGuardEndpoint(const QJsonObject &settings
     return qMakePair(host, port);
 }
 
+bool isUdpServer(const Profile &profile, const QString &tag)
+{
+    if (profile.outbound || !profile.isJson()) return false;
+    const QJsonObject config = parse(profile.xrayJson);
+    for (const auto &v : objects(config, QStringLiteral("outbounds"))) {
+        const QJsonObject o = v.toObject();
+        const QString protocol = str(o, QStringLiteral("protocol"));
+        const bool udp = protocol == QLatin1String("hysteria") || protocol == QLatin1String("wireguard");
+        if (!tag.isEmpty() && str(o, QStringLiteral("tag")) == tag) return udp;
+        if (tag.isEmpty() && (ProxyProtocols.contains(protocol) || udp)) return udp;
+    }
+    return false;
+}
+
 std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QString &tag)
 {
     if (profile.outbound) return qMakePair(profile.outbound->address, profile.outbound->port);
@@ -880,6 +894,14 @@ std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QStrin
             break;
         }
     }
+    // A WireGuard-only config (wireguard:// links).
+    if (!found && tag.isEmpty())
+        for (const auto &v : objects(config, QStringLiteral("outbounds")))
+            if (str(v.toObject(), QStringLiteral("protocol")) == QLatin1String("wireguard")) {
+                outbound = v.toObject();
+                found = true;
+                break;
+            }
     if (!found || !outbound.value(QStringLiteral("settings")).isObject()) return std::nullopt;
     const QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
     if (const auto wg = wireGuardEndpoint(settings)) return wg;
