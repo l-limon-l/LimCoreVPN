@@ -3,7 +3,11 @@
 #include "core/AppLog.h"
 #include "core/AppPaths.h"
 
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
+#include <QUuid>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
@@ -36,8 +40,116 @@ QJsonObject parseResponse(const QByteArray &line, QString &error)
 }  // namespace
 
 CoreClient::CoreClient(QObject *parent)
-    : QObject(parent), m_exe(AppPaths::coreExe()), m_workDir(AppPaths::coreDir())
+    : QObject(parent), m_clientId(QUuid::createUuid().toString(QUuid::Id128)), m_exe(AppPaths::coreExe()), m_workDir(AppPaths::coreDir())
 {
+    connect(&m_heartbeat, &QTimer::timeout, this, &CoreClient::beat);
+}
+
+namespace {
+QString fileSha256(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(&f);
+    return QString::fromLatin1(hash.result().toHex());
+}
+}  // namespace
+
+void CoreClient::sayHello()
+{
+    if (!m_viaService) return;
+    if (build.isNull()) build = fileSha256(m_exe);
+    const QJsonObject params{{QStringLiteral("client"), m_clientId}, {QStringLiteral("build"), build}};
+    call(QStringLiteral("hello"), params, 5'000, [this](const QJsonObject &result, const QString &error) {
+        if (!m_viaService) return;
+        if (error.startsWith(QLatin1String("unknown method"))) {
+            // An older service: no heartbeats, its request watchdog (and on Linux the hold) as before.
+            m_pulses = false;
+            m_heartbeat.stop();
+            AppLog::i(QStringLiteral("the service doesn't take heartbeats (an older version)"), AppLog::Tag::Service);
+            return;
+        }
+        if (!error.isEmpty()) return AppLog::e(QStringLiteral("hello to the service: ") + error, AppLog::Tag::Service);
+        m_serviceElevated = result.value(QStringLiteral("elevated")).toBool(true);
+        // Events from before this hello are not this app's business.
+        m_eventSeq = quint64(result.value(QStringLiteral("seq")).toInteger());
+        m_pulses = true;
+        m_beatFailures = 0;
+        m_heartbeat.start(heartbeatMs);
+        if (!m_serviceElevated) AppLog::e(QStringLiteral("the service runs without administrator rights"), AppLog::Tag::Service);
+        if (result.value(QStringLiteral("restarting")).toBool()) {
+            AppLog::i(QStringLiteral("the service restarts into the updated core"), AppLog::Tag::Service);
+            m_heartbeat.stop();
+            waitForRestart();
+        }
+    });
+}
+
+void CoreClient::waitForRestart()
+{
+    // First the old service goes away, then the new one answers; each within restartPolls polls.
+    struct Wait {
+        int polls = 0;
+        bool gone = false;
+        QElapsedTimer clock;
+        std::function<void()> poll;
+    };
+    auto wait = std::make_shared<Wait>();
+    wait->clock.start();
+    wait->poll = [this, wait] {
+        pingService(qMax(200, restartPollMs), [this, wait](bool reachable) {
+            if (!reachable && !wait->gone) {
+                wait->gone = true;
+                wait->polls = 0;
+            } else if (reachable && wait->gone) {
+                const qint64 ms = wait->clock.elapsed();
+                AppLog::i(QStringLiteral("reconnected to the service in %1 ms").arg(ms), AppLog::Tag::Service);
+                wait->poll = nullptr;
+                emit serviceRestarted(true, ms);
+                return sayHello();
+            }
+            if (++wait->polls >= restartPolls) {
+                AppLog::e(wait->gone ? QStringLiteral("the service didn't come back after its restart") : QStringLiteral("the service didn't restart"),
+                          AppLog::Tag::Service);
+                wait->poll = nullptr;
+                emit serviceRestarted(false, wait->clock.elapsed());
+                return;
+            }
+            QTimer::singleShot(restartPollMs, this, [wait] { if (wait->poll) wait->poll(); });
+        });
+    };
+    QTimer::singleShot(restartPollMs, this, [wait] { if (wait->poll) wait->poll(); });
+}
+
+void CoreClient::beat()
+{
+    if (!m_viaService || !m_pulses || m_beatPending) return;
+    m_beatPending = true;
+    const QJsonObject params{{QStringLiteral("client"), m_clientId}, {QStringLiteral("seq"), qint64(m_eventSeq)}};
+    call(QStringLiteral("heartbeat"), params, 5'000, [this](const QJsonObject &result, const QString &error) {
+        m_beatPending = false;
+        if (!m_viaService || !m_pulses) return;
+        if (!error.isEmpty()) {
+            // Twice in a row, once: a single slow answer (a busy machine) is no verdict.
+            if (++m_beatFailures == 2) {
+                const bool hung = error == ServiceTimeoutError;
+                AppLog::e(QStringLiteral("heartbeat: ") + error, AppLog::Tag::Service);
+                emit serviceLost(hung, error);
+            }
+            return;
+        }
+        if (m_beatFailures >= 2) AppLog::i(QStringLiteral("the service answers heartbeats again"), AppLog::Tag::Service);
+        m_beatFailures = 0;
+        m_eventSeq = quint64(result.value(QStringLiteral("seq")).toInteger(qint64(m_eventSeq)));
+        for (const auto &v : result.value(QStringLiteral("events")).toArray()) {
+            const QJsonObject e = v.toObject();
+            const QString kind = e.value(QStringLiteral("kind")).toString();
+            const QString detail = e.value(QStringLiteral("detail")).toString();
+            AppLog::i(QStringLiteral("service event %1: %2").arg(kind, detail), AppLog::Tag::Service);
+            emit serviceEvent(kind, detail);
+        }
+    });
 }
 
 CoreClient::~CoreClient() { shutdown(); }
@@ -57,7 +169,11 @@ void CoreClient::useService(bool enabled)
 #endif
     m_viaService = enabled;
     AppLog::i(enabled ? QStringLiteral("using the LimCore service") : QStringLiteral("using a child process"), AppLog::Tag::Core);
+    m_heartbeat.stop();
+    m_pulses = false;
+    m_serviceElevated = true;
     emit viaServiceChanged();
+    if (enabled) sayHello();
 }
 
 QString CoreClient::logsDir() const { return m_viaService ? AppPaths::serviceLogsDir() : AppPaths::logsDir(); }
@@ -168,7 +284,7 @@ void CoreClient::exchange(const QByteArray &request, int timeoutMs, std::functio
         state->connect = nullptr;  // breaks the state → lambda → state cycle
         state->done(line.trimmed(), error);
     };
-    QTimer::singleShot(timeoutMs, this, [complete] { complete({}, QStringLiteral("the LimCore service didn't answer in time")); });
+    QTimer::singleShot(timeoutMs, this, [complete] { complete({}, ServiceTimeoutError); });
 
     const QString name = m_pipeName;
     state->connect = [this, state, request, name, complete] {
@@ -190,7 +306,7 @@ void CoreClient::exchange(const QByteArray &request, int timeoutMs, std::functio
                 QTimer::singleShot(50, this, [state] { if (state->connect) state->connect(); });
                 return;
             }
-            complete({}, QStringLiteral("LimCore service is not available: ") + socket->errorString());
+            complete({}, ServiceUnavailableError + socket->errorString());
         });
         socket->connectToServer(name);
     };
@@ -316,6 +432,8 @@ void CoreClient::renewService()
 #ifndef Q_OS_WIN
     if (m_viaService && !m_hold) hold();
 #endif
+    // The service may have restarted while the machine slept: hello again (heartbeats, its rights).
+    sayHello();
 }
 
 void CoreClient::pingService(int timeoutMs, std::function<void(bool)> done)

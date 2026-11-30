@@ -84,6 +84,21 @@ public:
      */
     void renewService();
     /** Whether the service answers within [timeoutMs]. */
+    static inline const QString ServiceTimeoutError = QStringLiteral("the LimCore service didn't answer in time");
+    static inline const QString ServiceUnavailableError = QStringLiteral("LimCore service is not available: ");
+
+    /** Every [heartbeatMs] while the service is in use the app pulses (A3.1); tests shorten it. */
+    int heartbeatMs = 2000;
+    /** After "restarting": how often and how many times the service is looked for again (A3.2). */
+    int restartPollMs = 250;
+    int restartPolls = 40;
+    /** The SHA-256 of the core this app ships (sent in hello); tests set their own. */
+    QString build;
+    /** What the service said in hello: whether it has the rights a TUN needs (true until it says otherwise). */
+    bool serviceElevated() const { return m_serviceElevated; }
+    /** Hello to the service: its version and rights; an older service on a newer file restarts. */
+    void sayHello();
+
     void pingService(int timeoutMs, std::function<void(bool)> done);
     /** Ends the core process (on app exit). */
     void shutdown();
@@ -91,6 +106,12 @@ public:
 signals:
     void viaServiceChanged();
     void xrayVersionChanged();
+    /** An event the service sent with a heartbeat answer (A3.5): shutdown, tunnelStopped, tunnelDied. */
+    void serviceEvent(const QString &kind, const QString &detail);
+    /** Heartbeats fail twice in a row: [hung] (no answer in time) or the service is gone. */
+    void serviceLost(bool hung, const QString &error);
+    /** The service restarted itself into the updated core: back after [ms], or not ([ok] false). */
+    void serviceRestarted(bool ok, qint64 ms);
 
 private:
     struct Pending {
@@ -113,6 +134,16 @@ private:
     QLocalSocket *m_hold = nullptr;
 #endif
 
+    void beat();
+    void waitForRestart();
+
+    QTimer m_heartbeat;
+    QString m_clientId;
+    quint64 m_eventSeq = 0;
+    int m_beatFailures = 0;
+    bool m_beatPending = false;
+    bool m_pulses = false;
+    bool m_serviceElevated = true;
     QProcess *m_process = nullptr;
     QByteArray m_buffer;
     QHash<qint64, Pending> m_pending;

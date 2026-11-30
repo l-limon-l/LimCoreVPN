@@ -314,6 +314,12 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
     });
     connect(&m_watchdog, &CoreWatchdog::hung, this, &ConnectionManager::restartHungCore);
 
+    connect(&m_core, &CoreClient::serviceEvent, this, &ConnectionManager::serviceEvent);
+    connect(&m_core, &CoreClient::serviceLost, this, [this](bool hung, const QString &) { serviceLost(hung); });
+    connect(&m_core, &CoreClient::serviceRestarted, this, [this](bool ok, qint64) {
+        if (!ok && m_state == State::Disconnected) setStatus(State::Disconnected, {}, std::nullopt, 0, serviceRestartFailedText());
+    });
+
     m_sleep.connectionUp = [this] { return isUp(); };
     m_sleep.connected = [this] { return m_state == State::Connected; };
     m_sleep.selectedId = [this] {
@@ -324,6 +330,99 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
     m_sleep.tunnelAlive = [this](std::function<void(bool)> done) { checkTunnel(std::move(done)); };
     m_sleep.keep = [this] { monitor(); };
     m_sleep.reconnect = [this] { enqueue([this](std::function<void()> finished) { restartStep(finished); }); };
+}
+
+QString ConnectionManager::serviceUnavailableText(const QString &detail)
+{
+    QString text = Lang::t(QStringLiteral("Служба LimCore недоступна: она не установлена или не запущена."),
+                           QStringLiteral("The LimCore service isn't available: it isn't installed or isn't running."));
+    if (!detail.trimmed().isEmpty()) text += QLatin1Char(' ') + Lang::t(QStringLiteral("Ошибка: %1"), QStringLiteral("Error: %1")).arg(detail.trimmed());
+    return text;
+}
+
+QString ConnectionManager::serviceHungText()
+{
+    return Lang::t(QStringLiteral("Служба LimCore не отвечает. Перезапустите службу или компьютер."),
+                   QStringLiteral("The LimCore service doesn't answer. Restart the service or the computer."));
+}
+
+QString ConnectionManager::serviceStoppedText(const QString &reason)
+{
+    if (reason == QLatin1String("system shutdown"))
+        return Lang::t(QStringLiteral("Соединение прервано: система завершает работу."), QStringLiteral("Disconnected: the system is shutting down."));
+    if (reason == QLatin1String("restart for update"))
+        return Lang::t(QStringLiteral("Соединение прервано: служба LimCore перезапускается после обновления. Подключитесь снова."),
+                       QStringLiteral("Disconnected: the LimCore service restarts after an update. Connect again."));
+    return Lang::t(QStringLiteral("Соединение прервано: служба LimCore неожиданно остановилась."),
+                   QStringLiteral("Disconnected: the LimCore service stopped unexpectedly."));
+}
+
+QString ConnectionManager::serviceNoRightsText()
+{
+    return Lang::t(QStringLiteral("Служба LimCore работает без прав администратора, которые нужны для режима TUN. Переустановите службу."),
+                   QStringLiteral("The LimCore service runs without the administrator rights TUN mode needs. Reinstall the service."));
+}
+
+QString ConnectionManager::serviceRestartFailedText()
+{
+    return Lang::t(QStringLiteral("Служба LimCore не перезапустилась после обновления. Перезагрузите компьютер или переустановите LimCore."),
+                   QStringLiteral("The LimCore service didn't restart after the update. Restart the computer or reinstall LimCore."));
+}
+
+QString ConnectionManager::serviceErrorText(const QString &error)
+{
+    if (error == CoreClient::ServiceTimeoutError) return serviceHungText();
+    if (error.startsWith(CoreClient::ServiceUnavailableError)) return serviceUnavailableText(error.mid(CoreClient::ServiceUnavailableError.size()));
+    return error;
+}
+
+void ConnectionManager::serviceEvent(const QString &kind, const QString &detail)
+{
+    if (kind == QLatin1String("shutdown")) {
+        if (isUp() && m_core.viaService()) dropConnection(serviceStoppedText(detail));
+    } else if (kind == QLatin1String("tunnelStopped")) {
+        if (isUp() && m_core.viaService())
+            dropConnection(Lang::t(QStringLiteral("Служба LimCore остановила туннель: %1"), QStringLiteral("The LimCore service stopped the tunnel: %1")).arg(detail));
+    } else if (kind == QLatin1String("tunnelDied")) {
+        // The TUN provider exited by itself: the connection is brought up again (A5 adds retries).
+        if (m_state == State::Connected) {
+            AppLog::e(QStringLiteral("the TUN provider exited: ") + detail, AppLog::Tag::Tun);
+            enqueue([this](std::function<void()> finished) {
+                if (m_state != State::Connected) return finished();
+                restartStep(finished);
+            });
+        }
+    }
+}
+
+void ConnectionManager::serviceLost(bool hung)
+{
+    // Right after a wake the service may be slow, and the recovery checks it anyway.
+    if (!isUp() || !m_core.viaService() || m_sleep.active()) return;
+    dropConnection(hung ? serviceHungText() : serviceStoppedText({}));
+}
+
+void ConnectionManager::dropConnection(const QString &message)
+{
+    AppLog::e(QStringLiteral("connection lost: ") + message, AppLog::Tag::Service);
+    m_sleep.cancel();
+    m_reconnectTimer.stop();
+    m_options.setWithoutRouting(false);
+    enqueue([this, message](std::function<void()> finished) {
+        stopStats();
+        restoreSystemProxy();
+        // The service may still answer (it stopped only the tunnel): make sure nothing runs.
+        m_core.stop([this, message, finished](const QString &) {
+            m_settings.set(QStringLiteral("was_connected"), false);
+            m_trafficStats.flush();
+            m_runningConfig.clear();
+            m_runningMode.reset();
+            setStatus(State::Disconnected, {}, std::nullopt, 0, message);
+            m_traffic.clear();
+            emit trafficChanged();
+            finished();
+        });
+    });
 }
 
 void ConnectionManager::prepareForSleep()
@@ -463,6 +562,12 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorServiceOutdated);
         return finished();
     }
+    // The service said in hello that it lacks the rights a TUN needs (run as another account).
+    if (mode.usesTun() && m_core.viaService() && !m_core.serviceElevated() && !isAdmin()) {
+        AppLog::e(QStringLiteral("TUN needs a service with administrator rights"), AppLog::Tag::Service);
+        setStatus(State::Disconnected, {}, std::nullopt, 0, serviceNoRightsText());
+        return finished();
+    }
     stopStats();
     restoreSystemProxy();
     m_runningConfig.clear();
@@ -561,7 +666,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                                          "Отключите его и подключитесь снова."),
                           QStringLiteral("Couldn't create the TUN adapter: its address is taken by another VPN (for example Happ in TUN mode). "
                                          "Turn it off and connect again."))
-                : error;
+                : serviceErrorText(error);
             emit connectFailed(error, mode.name());
             setStatus(State::Disconnected, {}, std::nullopt, 0, message);
             return finished();

@@ -99,6 +99,15 @@ public:
     static inline const QString ErrorNeedsService = QStringLiteral("needs-service");
     static inline const QString ErrorServiceOutdated = QStringLiteral("service-outdated");
 
+    /** The texts A3.3 asks for, one per way the service can fail; [detail] is its error, if any. */
+    static QString serviceUnavailableText(const QString &detail);
+    static QString serviceHungText();
+    static QString serviceStoppedText(const QString &reason);
+    static QString serviceNoRightsText();
+    static QString serviceRestartFailedText();
+    /** The text for a core error that is about the service, else [error] itself. */
+    static QString serviceErrorText(const QString &error);
+
     ConnectionManager(Settings &settings, ProfileRepository &repository, ConnectionOptions &options, TrafficStats &traffic, CoreClient &core,
                       QObject *parent = nullptr);
 
@@ -175,6 +184,11 @@ private:
     QString tunDnsServer(const Profile *profile) const;
     /** The watchdog found the core hung: the same connection again, without an error shown. */
     void restartHungCore(int port);
+    /** The service's heartbeat answers and their events (A3): a connection it ended is ended here too. */
+    void serviceEvent(const QString &kind, const QString &detail);
+    void serviceLost(bool hung);
+    /** Ends a connection the service lost, with [message] shown. */
+    void dropConnection(const QString &message);
     /** Stops the core and connects the selected server again (watchdog, wake from sleep). */
     void restartStep(std::function<void()> finished);
     /** Whether the running core and its tunnel (or local proxy) are still there. */

@@ -41,8 +41,6 @@ const (
 	socketPath = socketDir + "/core.sock"
 	// Everything the service keeps: logs, geo files, the allowed users.
 	stateRoot = "/var/lib/limcore"
-
-	watchdogTimeout = 20 * time.Second
 )
 
 // Files the service runs from; copied into its own directory by -install.
@@ -71,6 +69,8 @@ func runCommand(command string, args []string) error {
 }
 
 var lastRequest atomic.Int64
+
+func elevated() bool { return os.Geteuid() == 0 }
 
 func runService() error {
 	if os.Geteuid() != 0 {
@@ -101,19 +101,36 @@ func runService() error {
 		logf("socket %s: %v", socketPath, err)
 		return err
 	}
-	go watchdog()
+	startBuild()
+	go serviceWatchdog(func() time.Time { return time.Unix(0, lastRequest.Load()) }, holders.Load)
 
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
-	go func() {
-		sig := <-signals
-		logf("service stopping (%v)", sig)
+	shut := func(why string, code int) {
+		logf("service stopping (%s)", why)
+		// An app that is pulsing learns why its connection ends before the socket goes away.
+		now := wallNow()
+		pushEvent(eventShutdown, why)
+		if why != "restart for update" { // the app asked for that one and waits for the new service
+			awaitPulseAfter(now, 2500*time.Millisecond)
+		}
 		_ = listener.Close()
 		if libcore.IsRunning() {
 			_ = stopCore()
 			restoreDNS()
 		}
-		os.Exit(0)
+		os.Exit(code)
+	}
+	// systemd starts it again from the new file (Restart=on-failure).
+	restartForUpdate = func() { shut("restart for update", 3) }
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		sig := <-signals
+		why := "stopped"
+		if sig == syscall.SIGINT {
+			why = "interrupted"
+		}
+		shut(why, 0)
 	}()
 
 	for {
@@ -144,17 +161,6 @@ func listen() (*net.UnixListener, error) {
 		return nil, err
 	}
 	return listener, nil
-}
-
-func watchdog() {
-	for range time.Tick(5 * time.Second) {
-		idle := time.Since(time.Unix(0, lastRequest.Load()))
-		if libcore.IsRunning() && holders.Load() == 0 && idle > watchdogTimeout {
-			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
-			stopped()
-			_ = stopCore()
-		}
-	}
 }
 
 // holders counts the apps holding the tunnel (open hold connections).

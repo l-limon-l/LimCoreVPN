@@ -370,6 +370,13 @@ func startTunProvider(plan *tunPlan) error {
 		}
 		_ = cmd.Wait()
 		close(done)
+		// Not stopped by us (stopTunProviderLocked clears done under the lock first): it died.
+		tunProvider.Lock()
+		died := tunProvider.done == done
+		tunProvider.Unlock()
+		if died {
+			pushEvent(eventTunnelDied, fmt.Sprintf("%s exited: %s", label, tail.String()))
+		}
 	}()
 	// Up once it says so (or after a few quiet seconds still running); a bad setup quits at once.
 	select {

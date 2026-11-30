@@ -1,1 +1,6 @@
-- «Update channel» is now a regular row in «About»: click it and pick "Stable" or "Beta".
+- Servers from hysteria2:// (hy2://), socks:// and wireguard:// links can now be added from subscriptions, by pasting and from QR codes. With TCP chosen in «Settings → Ping → Ping type», such Hysteria2 and WireGuard servers are pinged by ICMP.
+- If the core hangs and stops answering, LimCore reconnects to the same server by itself, with no error shown and the selected server kept.
+- Sleep and wake: if the connection survived the computer's sleep, it stays as it was; if not, LimCore reconnects to the same server by itself (up to three attempts). Subscription updates that fell due during sleep start once the network is back.
+- Clearer messages about the LimCore service: whether it isn't installed or running, doesn't answer, stopped unexpectedly, runs without the rights it needs, or didn't restart after an update.
+- The «AntiFilter (byedpi)» setting is gone.
+- Fixed: after the computer's sleep the LimCore service could drop the connection in TUN mode at once.

@@ -4,7 +4,7 @@
 //	→ {"id":1,"method":"start","config":"{...}"}
 //	← {"id":1,"result":{}}            or  {"id":1,"error":"..."}
 //
-// Methods: version, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
+// Methods: version, hello(client, build) and heartbeat(client, seq) — see heartbeat.go, setup(assetDir), start(config), stop, status, stats(tags), delay(config, url,
 // timeoutMs, httpMethod, mode), check(config), geo(id, geoipUrl, geositeUrl, userAgent, dir,
 // assetDir, proxy) and geoRemove(id, dir) — a routing profile's own geo files, see geo.go;
 // interceptors, stopInterceptors — DPI bypasses that break the VPN, see interceptors.go;
@@ -49,6 +49,11 @@ type request struct {
 	Dir        string   `json:"dir,omitempty"`
 	Proxy      string   `json:"proxy,omitempty"`
 	Relay      string   `json:"relay,omitempty"`
+	// hello / heartbeat (heartbeat.go): the app's instance, the SHA-256 of the core it ships and
+	// the last service event it has seen.
+	Client string `json:"client,omitempty"`
+	Build  string `json:"build,omitempty"`
+	Seq    uint64 `json:"seq,omitempty"`
 }
 
 type response struct {
@@ -132,6 +137,10 @@ func dispatch(req request) (any, error) {
 	switch req.Method {
 	case "version":
 		return map[string]string{"xray": libcore.XrayVersion()}, nil
+	case "hello":
+		return hello(req), nil
+	case "heartbeat":
+		return heartbeat(req), nil
 	case "setup":
 		setupAssets(req.AssetDir)
 		return map[string]bool{"service": serviceMode}, nil

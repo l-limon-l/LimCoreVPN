@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -27,10 +28,6 @@ const (
 	// Local SYSTEM and administrators get full access, the interactive user (the one
 	// running the app) may read and write; network logons are refused outright.
 	pipeSDDL = "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
-
-	// A tunnel nobody asks about (the app crashed or was killed) is taken down, so the
-	// computer isn't left routed through a core no one controls.
-	watchdogTimeout = 20 * time.Second
 )
 
 // Files the service runs from; copied into its protected directory by -install.
@@ -47,6 +44,8 @@ func runCommand(command string, args []string) error {
 		return install(args[0])
 	case "-uninstall":
 		return uninstall()
+	case "-restart":
+		return restartAfterStop()
 	default:
 		return fmt.Errorf("unknown command %q", command)
 	}
@@ -74,6 +73,11 @@ type service struct{}
 
 var lastRequest atomic.Int64
 
+// restartRequested ends Execute so that the -restart helper can start the service again.
+var restartRequested = make(chan struct{}, 1)
+
+func elevated() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
 func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	exe, _ := os.Executable()
@@ -92,32 +96,81 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			logf("pipe %s: %v", pipeName, err)
 		}
 	}()
-	go watchdog()
-	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	for req := range requests {
-		switch req.Cmd {
-		case svc.Interrogate:
-			status <- req.CurrentStatus
-		case svc.Stop, svc.Shutdown:
-			status <- svc.Status{State: svc.StopPending}
-			logf("service stopping (%v)", req.Cmd)
-			_ = stopCore()
-			// The split tunnel driver goes back to its loaded state before anyone may unload it.
-			resetSplitTunnel()
-			return false, 0
+	startBuild()
+	restartForUpdate = func() {
+		// A helper outside the service waits for it to stop and starts it again from the new file.
+		cmd := exec.Command(exe, "-restart")
+		cmd.SysProcAttr = &windows.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP, HideWindow: true}
+		if err := cmd.Start(); err != nil {
+			logf("restart for update: %v", err)
+			return
+		}
+		select {
+		case restartRequested <- struct{}{}:
+		default:
 		}
 	}
-	return false, 0
+	go serviceWatchdog(func() time.Time { return time.Unix(0, lastRequest.Load()) }, func() int32 { return 0 })
+	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	shut := func(why string) (bool, uint32) {
+		status <- svc.Status{State: svc.StopPending, WaitHint: 10_000}
+		logf("service stopping (%s)", why)
+		// An app that is pulsing learns why its connection ends before the pipe goes away.
+		now := wallNow()
+		pushEvent(eventShutdown, why)
+		if why != "restart for update" { // the app asked for that one and waits for the new service
+			awaitPulseAfter(now, 2500*time.Millisecond)
+		}
+		_ = stopCore()
+		// The split tunnel driver goes back to its loaded state before anyone may unload it.
+		resetSplitTunnel()
+		return false, 0
+	}
+	for {
+		select {
+		case <-restartRequested:
+			return shut("restart for update")
+		case req, ok := <-requests:
+			if !ok {
+				return false, 0
+			}
+			switch req.Cmd {
+			case svc.Interrogate:
+				status <- req.CurrentStatus
+			case svc.Stop:
+				return shut("stopped")
+			case svc.Shutdown:
+				return shut("system shutdown")
+			}
+		}
+	}
 }
 
-func watchdog() {
-	for range time.Tick(5 * time.Second) {
-		idle := time.Since(time.Unix(0, lastRequest.Load()))
-		if libcore.IsRunning() && idle > watchdogTimeout {
-			logf("watchdog: no requests for %s, the app is gone; stopping the tunnel", idle.Round(time.Second))
-			_ = stopCore()
+// restartAfterStop is the -restart helper: it waits (up to half a minute) for the service to
+// stop and starts it again.
+func restartAfterStop() error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		st, err := s.Query()
+		if err != nil {
+			return err
+		}
+		if st.State == svc.Stopped {
+			// The process may still hold its files for a moment after reporting Stopped.
+			time.Sleep(300 * time.Millisecond)
+			return s.Start()
 		}
 	}
+	return errors.New("the service didn't stop")
 }
 
 // servePipe answers one request per pipe connection: the app writes a line and reads the
