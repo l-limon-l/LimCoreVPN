@@ -991,6 +991,20 @@ void AppController::autoConnect()
     connectFastest(ids);
 }
 
+QVariantList AppController::geoDownloads() const { return m_routing->downloadList(); }
+
+void AppController::retryGeo(const QString &profileId)
+{
+    if (const auto owner = m_routing->ownerAndName(profileId)) m_routing->download(owner->first, owner->second);
+}
+
+void AppController::dismissGeo(const QString &profileId) { m_routing->dismiss(profileId); }
+
+void AppController::openRoutingProfile(const QString &profileId)
+{
+    if (const auto owner = m_routing->ownerAndName(profileId)) emit routingOpened(owner->first, owner->second);
+}
+
 QString AppController::plaintextReason(const QString &profileId) const
 {
     const Profile *p = m_repository->data().profile(profileId);

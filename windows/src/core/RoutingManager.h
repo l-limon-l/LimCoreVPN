@@ -8,6 +8,8 @@
 #include <QHash>
 #include <QObject>
 #include <QTimer>
+#include <QVariantList>
+#include <optional>
 #include <functional>
 #include <optional>
 
@@ -93,8 +95,23 @@ public:
     QString geoDir(const QString &profileId) const;
     /** Both files of the profile are in its folder. */
     bool filesComplete(const QString &profileId) const;
-    /** Downloads the profile in use for [ownerId] needs before a connection; [done] says whether they're in. */
+    /** Downloads the profile in use for [ownerId] needs before a connection; [done] says whether they're in.
+     *  A profile with readable files from before connects at once while the new ones download (B6). */
     void ensureFiles(const QString &profileId, std::function<void(bool ok)> done);
+
+    /**
+     * B6: every geo download for the manager window, newest first: {profileId, profile, owner,
+     * state ("downloading" | "error" | "done"), file, progress (0…100, -1 unknown), done, total
+     * (bytes, 0 unknown), error}. Finished ones stay a few seconds, failed ones until retried or dismissed.
+     */
+    QVariantList downloadList() const;
+    void dismiss(const QString &profileId);
+    /** The owner id and name of a profile, for opening its page. */
+    std::optional<QPair<QString, QString>> ownerAndName(const QString &profileId);
+    /** A geo download error in words (HTTP codes, network, "not a geo file"). */
+    static QString errorText(const QString &error);
+    /** Seconds a finished download stays in the list. */
+    static constexpr int DoneShownMs = 4000;
 
 signals:
     void changed();
@@ -122,9 +139,18 @@ private:
     struct Download {
         bool provider = false;
         int progress = 0;
+        QString file;  // the one downloading now
+        qint64 done = 0, total = 0;
+        qint64 startedAt = 0;
         QList<std::function<void(bool)>> waiting;
     };
     QHash<QString, Download> m_downloads;
+    /** Finished downloads still shown (B6). */
+    struct Finished {
+        QString error;
+        qint64 at = 0;
+    };
+    QHash<QString, Finished> m_finished;
     QTimer m_progressTimer;
 };
 

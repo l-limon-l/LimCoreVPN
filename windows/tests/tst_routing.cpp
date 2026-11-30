@@ -1,3 +1,4 @@
+#include "core/RoutingManager.h"
 // Routing profiles per owner (docs/happ-spec/routing.md): payloads and links of Happ, INCY and
 // v2RayTun, the export format, the list editor's classification, the Xray config a profile turns
 // into, the move of the older global profiles, and the geo files' protobuf lists.
@@ -87,6 +88,18 @@ class Routing : public QObject {
     Q_OBJECT
 
 private slots:
+    // B6: geo download errors in words.
+    void geoErrorsInWords()
+    {
+        using limcore::RoutingManager;
+        QVERIFY(RoutingManager::errorText(QStringLiteral("geoip.dat: HTTP 404")).contains(QStringLiteral("404")));
+        QVERIFY(RoutingManager::errorText(QStringLiteral("geoip.dat: HTTP 404")) != QStringLiteral("geoip.dat: HTTP 404"));
+        const QString notGeo = RoutingManager::errorText(QStringLiteral("geosite.dat: not a geo file"));
+        const QString timeout = RoutingManager::errorText(QStringLiteral("Get \"https://x\": context deadline exceeded"));
+        QVERIFY(notGeo != timeout);
+        QVERIFY(!notGeo.contains(QStringLiteral("not a geo file")));
+        QCOMPARE(RoutingManager::errorText(QStringLiteral("odd")), QStringLiteral("odd"));
+    }
     void importsTheRoscomvpnPayloadFromEveryScheme()
     {
         for (const QString &prefix : {QStringLiteral("happ://routing/onadd/"), QStringLiteral("limcore://routing/onadd/"), QStringLiteral("INCY://routing/onadd/")}) {

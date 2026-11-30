@@ -80,6 +80,8 @@ class AppController : public QObject {
     Q_PROPERTY(QStringList autoCredentials READ autoCredentials NOTIFY autoCredentialsChanged)
     Q_PROPERTY(QStringList autoHttpCredentials READ autoHttpCredentials NOTIFY autoCredentialsChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY hasDataChanged)
+    /** B6: geo downloads for the banner and the manager window (RoutingManager::downloadList). */
+    Q_PROPERTY(QVariantList geoDownloads READ geoDownloads NOTIFY geoChanged)
     /** Telemetry is set up in this build (Telemetry::Endpoint): its settings and "Send to the developer" show. */
     Q_PROPERTY(bool telemetryEnabled READ telemetryEnabled CONSTANT)
     /** The last run crashed and error reports are set to "Ask": the window offers to send this. */
@@ -182,6 +184,11 @@ public:
     Q_INVOKABLE void connectTo(const QString &profileId);
     /** Pings the servers and connects the fastest one but [excludeId] (the server-dead window, A4). */
     Q_INVOKABLE void connectFastestExcept(const QString &excludeId);
+    QVariantList geoDownloads() const;
+    /** B6: download a profile's geo files again, forget a failed card, open the profile's page. */
+    Q_INVOKABLE void retryGeo(const QString &profileId);
+    Q_INVOKABLE void dismissGeo(const QString &profileId);
+    Q_INVOKABLE void openRoutingProfile(const QString &profileId);
     /** B3: why the core won't run this server unencrypted; empty if it's fine. */
     Q_INVOKABLE QString plaintextReason(const QString &profileId) const;
 

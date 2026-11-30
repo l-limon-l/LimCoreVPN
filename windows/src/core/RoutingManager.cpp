@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QUuid>
 
@@ -443,7 +444,8 @@ void RoutingManager::download(const QString &ownerId, const QString &name)
 
 void RoutingManager::ensureFiles(const QString &profileId, std::function<void(bool)> done)
 {
-    if (filesComplete(profileId) && !downloading(profileId)) return done(true);
+    // Old files that are there serve the connection; an update in progress replaces them later.
+    if (filesComplete(profileId)) return done(true);
     if (!downloading(profileId)) startDownload(profileId, false);
     if (m_downloads.contains(profileId)) m_downloads[profileId].waiting << done;
     else done(false);
@@ -459,7 +461,11 @@ void RoutingManager::startDownload(const QString &profileId, bool provider)
     const RoutingProfile &from = e->pending ? *e->pending : e->profile;
     Download d;
     d.provider = provider;
+    d.file = QStringLiteral("geoip.dat");
+    d.total = e->geoip.size;
+    d.startedAt = QDateTime::currentMSecsSinceEpoch();
     m_downloads.insert(profileId, d);
+    m_finished.remove(profileId);
     m_progressTimer.start();
     emit geoChanged();
     const QString dir = geoDir(profileId);
@@ -524,9 +530,92 @@ void RoutingManager::finishDownload(const QString &profileId, const QString &cor
         }
         commit();
     }
+    m_finished.insert(profileId, {error, QDateTime::currentMSecsSinceEpoch()});
+    // A finished card goes away after a moment; a failed one stays.
+    if (error.isEmpty())
+        QTimer::singleShot(DoneShownMs, this, [this, profileId] {
+            if (m_finished.contains(profileId) && m_finished.value(profileId).error.isEmpty()) {
+                m_finished.remove(profileId);
+                emit geoChanged();
+            }
+        });
     emit geoChanged();
     emit geoFinished(profileId, error);
     for (const auto &waiting : d.waiting) waiting(error.isEmpty());
+}
+
+QString RoutingManager::errorText(const QString &error)
+{
+    static const QRegularExpression http(QStringLiteral("HTTP (\\d{3})"));
+    if (const auto m = http.match(error); m.hasMatch()) {
+        const int code = m.captured(1).toInt();
+        return Lang::t(QStringLiteral("Сервер вернул ошибку: HTTP %1 %2"), QStringLiteral("The server returned an error: HTTP %1 %2")).arg(code).arg(SubscriptionErrors::statusName(code));
+    }
+    const QString lower = error.toLower();
+    if (lower.contains(QLatin1String("not a geo file")) || lower.contains(QLatin1String("geo list")) || lower.contains(QLatin1String("wire-format")))
+        return Lang::t(QStringLiteral("Скачанный файл не является geo-файлом"), QStringLiteral("The downloaded file isn't a geo file"));
+    if (lower.contains(QLatin1String("timeout")) || lower.contains(QLatin1String("deadline exceeded")) || lower.contains(QLatin1String("didn't answer in time")))
+        return Lang::t(QStringLiteral("Таймаут сети"), QStringLiteral("Network timeout"));
+    if (lower.contains(QLatin1String("too large"))) return Lang::t(QStringLiteral("Файл слишком большой"), QStringLiteral("The file is too large"));
+    if (lower.contains(QLatin1String("empty"))) return Lang::t(QStringLiteral("Сервер прислал пустой файл"), QStringLiteral("The server sent an empty file"));
+    if (lower.contains(QLatin1String("no such host")) || lower.contains(QLatin1String("connection refused")) || lower.contains(QLatin1String("dial tcp"))
+        || lower.contains(QLatin1String("reset")))
+        return Lang::t(QStringLiteral("Ошибка сети: %1"), QStringLiteral("Network error: %1")).arg(error);
+    return error;
+}
+
+QVariantList RoutingManager::downloadList() const
+{
+    struct Item {
+        qint64 at;
+        QVariantMap map;
+    };
+    QList<Item> items;
+    auto describe = [this](const QString &profileId) {
+        QVariantMap m{{QStringLiteral("profileId"), profileId}};
+        for (const RoutingOwner &o : m_store.owners)
+            for (const RoutingEntry &e : o.profiles)
+                if (e.profile.id == profileId) {
+                    m.insert(QStringLiteral("profile"), e.profile.name);
+                    const Subscription *s = o.id == RoutingStore::ServerList ? nullptr : m_repository.subscription(o.id);
+                    m.insert(QStringLiteral("owner"), s ? s->title() : Lang::t(QStringLiteral("Список серверов"), QStringLiteral("Server list")));
+                }
+        return m;
+    };
+    for (auto it = m_downloads.cbegin(); it != m_downloads.cend(); ++it) {
+        QVariantMap m = describe(it.key());
+        m.insert(QStringLiteral("state"), QStringLiteral("downloading"));
+        m.insert(QStringLiteral("file"), it->file);
+        m.insert(QStringLiteral("progress"), it->total > 0 || it->progress > 0 ? it->progress : -1);
+        m.insert(QStringLiteral("done"), it->done);
+        m.insert(QStringLiteral("total"), it->total);
+        items << Item{it->startedAt, m};
+    }
+    for (auto it = m_finished.cbegin(); it != m_finished.cend(); ++it) {
+        if (m_downloads.contains(it.key())) continue;
+        QVariantMap m = describe(it.key());
+        m.insert(QStringLiteral("state"), it->error.isEmpty() ? QStringLiteral("done") : QStringLiteral("error"));
+        m.insert(QStringLiteral("file"), QStringLiteral("geoip.dat, geosite.dat"));
+        m.insert(QStringLiteral("progress"), 100);
+        m.insert(QStringLiteral("error"), errorText(it->error));
+        items << Item{it->at, m};
+    }
+    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.at > b.at; });
+    QVariantList list;
+    for (const Item &i : items) list << i.map;
+    return list;
+}
+
+void RoutingManager::dismiss(const QString &profileId)
+{
+    if (m_finished.remove(profileId)) emit geoChanged();
+}
+
+std::optional<QPair<QString, QString>> RoutingManager::ownerAndName(const QString &profileId)
+{
+    const auto [owner, e] = findById(profileId);
+    if (!owner || !e) return std::nullopt;
+    return QPair<QString, QString>{owner->id, e->profile.name};
 }
 
 void RoutingManager::pollProgress()
@@ -539,8 +628,17 @@ void RoutingManager::pollProgress()
         const QString dir = geoDir(it.key());
         const QFileInfo ip(dir + QStringLiteral("/geoip.dat.part")), site(dir + QStringLiteral("/geosite.dat.part"));
         int value = it->progress;
-        if (site.exists()) value = 50 + (e->geosite.size > 0 ? int(qMin<qint64>(49, 50 * site.size() / e->geosite.size)) : 0);
-        else if (ip.exists()) value = e->geoip.size > 0 ? int(qMin<qint64>(49, 50 * ip.size() / e->geoip.size)) : 0;
+        if (site.exists()) {
+            value = 50 + (e->geosite.size > 0 ? int(qMin<qint64>(49, 50 * site.size() / e->geosite.size)) : 0);
+            it->file = QStringLiteral("geosite.dat");
+            it->done = site.size();
+            it->total = e->geosite.size;
+        } else if (ip.exists()) {
+            value = e->geoip.size > 0 ? int(qMin<qint64>(49, 50 * ip.size() / e->geoip.size)) : 0;
+            it->file = QStringLiteral("geoip.dat");
+            it->done = ip.size();
+            it->total = e->geoip.size;
+        }
         it->progress = qMax(it->progress, value);
     }
     emit geoChanged();

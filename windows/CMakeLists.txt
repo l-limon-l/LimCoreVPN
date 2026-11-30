@@ -273,6 +273,8 @@ qt_add_qml_module(LimCore
         qml/screens/PortBusyDialog.qml
         qml/screens/ImportErrorDialog.qml
         qml/screens/InterceptionDialog.qml
+        qml/screens/GeoBanner.qml
+        qml/screens/GeoDownloadsDialog.qml
         qml/screens/CrashReportDialog.qml
         qml/screens/CpuReportDialog.qml
         qml/screens/SendLogsDialog.qml

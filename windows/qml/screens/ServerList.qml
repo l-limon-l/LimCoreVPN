@@ -99,11 +99,18 @@ Page {
         width: parent.width
     }
     Item { width: 1; height: promo.visible ? 12 : 0 }
+    GeoBanner {
+        id: geoBanner
+        width: parent.width
+        onClicked: geoDownloads.open()
+    }
+    Item { width: 1; height: geoBanner.visible ? 12 : 0 }
+    GeoDownloadsDialog { id: geoDownloads }
 
     Item {
         width: parent.width
         // Ends short of the panel's edge, so the cards scroll out above its rounded bottom.
-        height: parent.height - tools.height - 12 - 14 - (promo.visible ? promo.height + 12 : 0)
+        height: parent.height - tools.height - 12 - 14 - (promo.visible ? promo.height + 12 : 0) - (geoBanner.visible ? geoBanner.height + 12 : 0)
 
         // The list's edges are rounded like the cards, so a card scrolling out of view is
         // cut along a curve, not a straight line.
