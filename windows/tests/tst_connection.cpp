@@ -202,6 +202,19 @@ private slots:
         QVERIFY(ServerResolver::parseAnswer(R"({"Status":3})").isEmpty());
     }
 
+    // A4: "server dead or DNS blocked" from the DNS counts of a TUN connection.
+    void deadServerNeedsFiveFailedQueriesAndNoAnswerAfterTwentySeconds()
+    {
+        using C = ConnectionManager;
+        QCOMPARE(C::dnsVerdict(5'000, 0, 50), 0);       // too early
+        QCOMPARE(C::dnsVerdict(20'000, 0, 4), 0);       // too few queries
+        QCOMPARE(C::dnsVerdict(20'000, 0, 5), -1);      // dead
+        QCOMPARE(C::dnsVerdict(25'000, 1, 40), 1);      // one answer: the server works
+        QCOMPARE(C::dnsVerdict(3'000, 1, 0), 1);
+        QCOMPARE(C::dnsVerdict(60'000, 0, 2), 1);       // quiet system: the check ends
+        QCOMPARE(C::dnsVerdict(45'000, 0, 3), 0);
+    }
+
     // DesktopConfigTest
     void tunModeRunsXraysWindowsTunWithRoutesDnsAndOutboundBinding()
     {

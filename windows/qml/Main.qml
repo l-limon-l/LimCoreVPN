@@ -286,6 +286,7 @@ ApplicationWindow {
     // zapret or GoodbyeDPI found on opening or connecting: unload them.
     ConflictDialog {}
     ClockDialog {}
+    ServerDeadDialog {}
     CrashReportDialog {}
     CpuReportDialog {}
 

@@ -216,6 +216,9 @@ func dispatch(req request) (any, error) {
 			"downlink":  libcore.DownlinkTotal(),
 			"outbounds": outbounds,
 			"cpuReport": takeCPUReport(),
+			// A4: DNS queries through the tunnel answered / unanswered since the start.
+			"dnsAnswered": libcore.DNSAnswered(),
+			"dnsFailed":   libcore.DNSFailed(),
 		}, nil
 	case "delay":
 		config, err := serviceConfig(req.Config)

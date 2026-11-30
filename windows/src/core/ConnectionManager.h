@@ -135,6 +135,18 @@ public:
      */
     static QString geoErrorText(const QString &error);
 
+    /**
+     * "Server dead or DNS blocked" (A4) from the DNS counts of a TUN connection [elapsedMs] old:
+     * -1 every one of at least DnsMinQueries queries failed after DnsWindowMs, 1 one was answered
+     * (healthy, no more checks), 0 not decided yet. After DnsGiveUpMs without enough queries the
+     * check ends (1).
+     */
+    static int dnsVerdict(qint64 elapsedMs, qint64 answered, qint64 failed);
+    static constexpr qint64 DnsWindowMs = 20'000;
+    static constexpr qint64 DnsMinQueries = 5;
+    static constexpr qint64 DnsGiveUpMs = 60'000;
+    static QString serverUnreachableText();
+
     Q_INVOKABLE void toggle();
     /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
     Q_INVOKABLE void connectSelected();
@@ -163,6 +175,8 @@ signals:
     void geoFailed(const QString &text);
     /** A connection with the routing profile left out ("Запустить") came up or failed. */
     void connectedWithoutRouting(bool ok);
+    /** A4: every DNS query through the TUN failed; the connection was ended. [profileId] is that server. */
+    void serverUnreachable(const QString &profileId, const QString &name);
     /** The core used the processor heavily with little traffic; [report] says where the time went. */
     void coreCpuReport(const QString &report);
     /** The core stopped answering on its local inbound and the connection was restarted (A2). */
@@ -224,6 +238,8 @@ private:
     std::optional<CoreStats> m_lastStats;
     qint64 m_lastStatsTime = 0;
     int m_ticks = 0;
+    /** The DNS check of this connection is over (A4). */
+    bool m_dnsDecided = false;
     CoreWatchdog m_watchdog;
     SleepRecovery m_sleep;
     /** The config the core runs now and its mode (empty while not connected). */

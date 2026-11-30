@@ -984,6 +984,20 @@ void AppController::autoConnect()
     // Lowest delay: every server is measured first.
     QStringList ids;
     for (const auto &p : profiles) ids << p.id;
+    connectFastest(ids);
+}
+
+void AppController::connectFastestExcept(const QString &excludeId)
+{
+    QStringList ids;
+    for (const auto &p : m_repository->data().profiles)
+        if (p.id != excludeId) ids << p.id;
+    if (ids.isEmpty()) return;
+    connectFastest(ids);
+}
+
+void AppController::connectFastest(const QStringList &ids)
+{
     pingProfiles(ids);
     auto connection = std::make_shared<QMetaObject::Connection>();
     *connection = connect(this, &AppController::pingsChanged, this, [this, ids, connection] {

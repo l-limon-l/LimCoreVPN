@@ -180,6 +180,8 @@ public:
     Q_INVOKABLE void select(const QString &profileId);
     /** Selects and connects (the server's own entry in its context menu). */
     Q_INVOKABLE void connectTo(const QString &profileId);
+    /** Pings the servers and connects the fastest one but [excludeId] (the server-dead window, A4). */
+    Q_INVOKABLE void connectFastestExcept(const QString &excludeId);
 
     Q_INVOKABLE void pingProfiles(const QStringList &ids);
     Q_INVOKABLE void pingGroup(const QString &groupId);
@@ -376,6 +378,8 @@ private:
     void updateOnStart();
     /** "Connect on open": the server Settings → Subscriptions → "Connect to" picks, then connect. */
     void autoConnect();
+    /** Connects the server with the lowest delay among [ids]. */
+    void connectFastest(const QStringList &ids);
     void backgroundUpdates();
     /** After a wake: subscription updates that fell due in sleep run once the network is back (A1.3). */
     void updatesAfterWake();

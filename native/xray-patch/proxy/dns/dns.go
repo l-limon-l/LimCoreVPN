@@ -314,6 +314,9 @@ func (h *Handler) Process(ctx context.Context, link *transport.Link, d internet.
 	return nil
 }
 
+// QueryOutcome, if set, learns whether each hijacked A/AAAA query got an answer (LimCore patch).
+var QueryOutcome func(answered bool)
+
 func (h *Handler) handleIPQuery(id uint16, qType dnsmessage.Type, domain string, writer dns_proto.MessageWriter, timer *signal.ActivityTimer) {
 	var ips []net.IP
 	var ttl uint32
@@ -335,6 +338,12 @@ func (h *Handler) handleIPQuery(id uint16, qType dnsmessage.Type, domain string,
 	}
 
 	rCode := dns.RCodeFromError(err)
+	// LimCore patch (native/xray-patch): the outcome of every hijacked query, for "server dead or
+	// DNS blocked" (libcore/dnshealth.go). An answer of any kind, an empty one or an error code
+	// from the server, means the DNS server was reached.
+	if f := QueryOutcome; f != nil {
+		f(err == nil || rCode != 0 || go_errors.Is(err, dns.ErrEmptyResponse))
+	}
 	if rCode == 0 && len(ips) == 0 && !go_errors.Is(err, dns.ErrEmptyResponse) {
 		errors.LogInfoInner(context.Background(), err, "ip query")
 		return

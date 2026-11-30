@@ -131,3 +131,49 @@ func TestLoopbackMemberDelay(t *testing.T) {
 		t.Fatalf("delay %d, %v", ms, err)
 	}
 }
+
+// A4: every hijacked A/AAAA query is counted as answered or not (the patched dns outbound's
+// QueryOutcome); Start resets the counts.
+func TestDNSHealthCountsOutcomes(t *testing.T) {
+	port := freePort(t)
+	if err := Start(fmt.Sprintf(`{"log":{"loglevel":"none"},
+	"dns":{"hosts":{"up.test":["10.0.0.1"]},"servers":[{"address":"tcp+local://127.0.0.1:9","domains":["full:down.test"]},"localhost"]},
+	"inbounds":[{"tag":"tun-in","protocol":"socks","listen":"127.0.0.1","port":%d,"settings":{"udp":false}}],
+	"outbounds":[{"tag":"direct","protocol":"freedom"},{"tag":"dns-out","protocol":"dns"}],
+	"routing":{"rules":[{"port":"53","outboundTag":"dns-out"}]}}`, port), 0); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+	if DNSAnswered() != 0 || DNSFailed() != 0 {
+		t.Fatalf("counts after start: %d/%d", DNSAnswered(), DNSFailed())
+	}
+	dialer, err := proxy.SOCKS5("tcp", fmt.Sprintf("127.0.0.1:%d", port), nil, proxy.Direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(name string) {
+		raw, err := dialer.Dial("tcp", "1.1.1.1:53")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		_ = raw.SetDeadline(time.Now().Add(10 * time.Second))
+		conn := &mdns.Conn{Conn: raw}
+		query := new(mdns.Msg)
+		query.SetQuestion(name, mdns.TypeA)
+		if err := conn.WriteMsg(query); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = conn.ReadMsg()
+	}
+	ask("up.test.")
+	ask("up.test.")
+	ask("down.test.")
+	deadline := time.Now().Add(15 * time.Second)
+	for (DNSAnswered() < 2 || DNSFailed() < 1) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if DNSAnswered() != 2 || DNSFailed() != 1 {
+		t.Fatalf("answered %d, failed %d; want 2 and 1", DNSAnswered(), DNSFailed())
+	}
+}

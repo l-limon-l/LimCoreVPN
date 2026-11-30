@@ -389,6 +389,8 @@ void CoreClient::stats(const QStringList &tags, std::function<void(const CoreSta
              stats.uplink = result.value(QStringLiteral("uplink")).toInteger();
              stats.downlink = result.value(QStringLiteral("downlink")).toInteger();
              stats.cpuReport = result.value(QStringLiteral("cpuReport")).toString();
+             stats.dnsAnswered = result.value(QStringLiteral("dnsAnswered")).toInteger();
+             stats.dnsFailed = result.value(QStringLiteral("dnsFailed")).toInteger();
              const QJsonObject outbounds = result.value(QStringLiteral("outbounds")).toObject();
              for (auto it = outbounds.begin(); it != outbounds.end(); ++it) stats.outbounds.insert(it.key(), it.value().toInteger());
              done(stats, error);

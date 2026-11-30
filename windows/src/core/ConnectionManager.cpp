@@ -613,6 +613,19 @@ void ConnectionManager::prepareAssets(const Profile &profile, std::function<void
     });
 }
 
+int ConnectionManager::dnsVerdict(qint64 elapsedMs, qint64 answered, qint64 failed)
+{
+    if (answered > 0) return 1;
+    if (elapsedMs >= DnsWindowMs && failed >= DnsMinQueries) return -1;
+    return elapsedMs >= DnsGiveUpMs ? 1 : 0;
+}
+
+QString ConnectionManager::serverUnreachableText()
+{
+    return Lang::t(QStringLiteral("Похоже, выбранный сервер не работает или DNS заблокирован. Попробуйте другой сервер или обратитесь в поддержку."),
+                   QStringLiteral("The selected server seems to be down, or DNS is blocked. Try another server or contact support."));
+}
+
 QString ConnectionManager::geoErrorText(const QString &error)
 {
     const QString lower = error.toLower();
@@ -867,6 +880,8 @@ void ConnectionManager::startStats(const QString &config)
     m_lastStats.reset();
     m_lastStatsTime = QDateTime::currentMSecsSinceEpoch();
     m_ticks = 0;
+    // Only a TUN sees the system's DNS queries; a proxy mode has nothing to judge by.
+    m_dnsDecided = !(m_runningMode && m_runningMode->usesTun());
     m_statsTimer.start();
 }
 
@@ -914,6 +929,18 @@ void ConnectionManager::pollStats()
         if (m_lastStats) m_trafficStats.add(up(proxyDelta + directDelta), down(proxyDelta + directDelta));
         m_lastStats = stats;
         m_lastStatsTime = now;
+        if (stats.running && !m_dnsDecided && m_state == State::Connected) {
+            const int verdict = dnsVerdict(now - m_since, stats.dnsAnswered, stats.dnsFailed);
+            if (verdict != 0) m_dnsDecided = true;
+            if (verdict < 0) {
+                AppLog::e(QStringLiteral("all %1 DNS queries through the tunnel failed: the server is down or DNS is blocked").arg(stats.dnsFailed),
+                          AppLog::Tag::Tun);
+                const Profile *selected = m_repository.selectedProfile();
+                emit serverUnreachable(selected ? selected->id : QString(), m_profileName);
+                dropConnection(serverUnreachableText());
+                return;
+            }
+        }
         if (!stats.running) {
             stopStats();
             // Right after a wake the recovery decides; a core gone with the sleep is no error.

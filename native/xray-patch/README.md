@@ -27,3 +27,7 @@ file, or drop the patch (and its line) once upstream fixes the bug.
   balancer member that is a loopback, whole cores busy, "high CPU in limcore-core" from 2.7.9).
   After 8 passes of one connection it now fails with "routing loop". Test:
   `TestLoopbackLoopEnds` (native/libcore/xraypatch_test.go).
+
+- `proxy/dns/dns.go` (also): `QueryOutcome` learns whether each hijacked A/AAAA query got an answer
+  (any answer, an empty one or a server error code counts); libcore's `dnshealth.go` counts them for
+  "server dead or DNS blocked" (docs/happ-spec/happ-desktop.md A4). Test: `TestDNSHealthCountsOutcomes`.

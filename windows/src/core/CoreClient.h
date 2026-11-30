@@ -20,6 +20,9 @@ struct CoreStats {
     QHash<QString, qint64> outbounds;
     /** The core's report of a busy minute with little traffic (cpuwatch.go), given once. */
     QString cpuReport;
+    /** DNS queries through the tunnel answered / unanswered since the core started (A4). */
+    qint64 dnsAnswered = 0;
+    qint64 dnsFailed = 0;
 };
 
 /**

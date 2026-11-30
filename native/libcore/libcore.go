@@ -68,6 +68,7 @@ func Start(configJSON string, tunFd int32) error {
 		retireTunFd(fd)
 		return err
 	}
+	resetDNSHealth()
 	s := &connection{xray: inst, failover: startFailover(inst, configJSON), tunFd: fd}
 	s.stats.bind(inst)
 	current = s
