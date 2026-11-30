@@ -146,6 +146,12 @@ public:
     static constexpr qint64 DnsMinQueries = 5;
     static constexpr qint64 DnsGiveUpMs = 60'000;
     static QString serverUnreachableText();
+    /** The fixed local ports of [config]'s SOCKS/HTTP inbounds (A6: the ones that can be taken). */
+    static QList<quint16> fixedInboundPorts(const QString &configJson);
+    static QString samePortsText();
+
+    /** A6: ends the program holding a port; empty on success, else why not. Then connects again. */
+    Q_INVOKABLE QString killPortOwner(qint64 pid);
 
     Q_INVOKABLE void toggle();
     /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
@@ -175,6 +181,8 @@ signals:
     void geoFailed(const QString &text);
     /** A connection with the routing profile left out ("Запустить") came up or failed. */
     void connectedWithoutRouting(bool ok);
+    /** A6: the core couldn't open [port]: another program ([name], [pid], [path]; empty if unknown) has it. */
+    void portBusy(int port, const QString &name, qint64 pid, const QString &path);
     /** A4: every DNS query through the TUN failed; the connection was ended. [profileId] is that server. */
     void serverUnreachable(const QString &profileId, const QString &name);
     /** The core used the processor heavily with little traffic; [report] says where the time went. */
@@ -246,6 +254,8 @@ private:
     } m_providerSocks;
     /** The DNS check of this connection is over (A4). */
     bool m_dnsDecided = false;
+    /** A leftover core of ours on a port was stopped once for this connect (A6). */
+    bool m_portCleanupTried = false;
     CoreWatchdog m_watchdog;
     SleepRecovery m_sleep;
     /** The config the core runs now and its mode (empty while not connected). */

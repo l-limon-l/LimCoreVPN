@@ -38,18 +38,24 @@ public:
     /** Copies the core into Program Files and registers the service (UAC prompt). */
     Q_INVOKABLE void install();
     Q_INVOKABLE void uninstall();
+    /** A3.4: stop the service (kill it if it doesn't stop in time) and start it again, with
+     *  administrator rights. resetFinished tells how it went. */
+    Q_INVOKABLE void reset();
+    enum class ResetOutcome { Done, Forced, Refused, Failed };
+    Q_ENUM(ResetOutcome)
 
 signals:
     void stateChanged();
     void busyChanged();
     /** After install/uninstall; false if it failed or UAC was declined. */
     void finished(bool ok);
+    void resetFinished(ResetOutcome outcome);
 
 private:
     void setState(State state);
     void setBusy(bool busy);
-    /** Runs limcore-core.exe with [args] as administrator; [done] gets true if it exited with 0. */
-    void runElevated(const QString &args, std::function<void(bool)> done);
+    /** Runs limcore-core.exe with [args] as administrator; [done] gets its exit code, -1 if it didn't run (refused). */
+    void runElevated(const QString &args, std::function<void(int code)> done);
 
     CoreClient *m_core;
     State m_state = State::Unknown;

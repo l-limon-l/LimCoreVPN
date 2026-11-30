@@ -212,6 +212,8 @@ public:
 
     Q_INVOKABLE void setTunnelMode(bool tun, bool systemProxy);
     Q_INVOKABLE void installService(bool connectAfter = false);
+    /** A3.4 «Сбросить службу»: disconnect, restart the service with administrator rights, say how it went. */
+    Q_INVOKABLE void resetService();
     Q_INVOKABLE void uninstallService();
 
     /** A subscription's own options for its edit, settings and routing pages (empty if gone). */

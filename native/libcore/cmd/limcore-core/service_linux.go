@@ -63,6 +63,8 @@ func runCommand(command string, args []string) error {
 		return install(args[0], uid)
 	case "-uninstall":
 		return uninstall()
+	case "-reset":
+		return runReset()
 	default:
 		return fmt.Errorf("unknown command %q", command)
 	}
@@ -600,3 +602,29 @@ func writeFile(path string, data []byte, mode os.FileMode) error {
 	_ = os.Chmod(tmp, mode)
 	return os.Rename(tmp, path)
 }
+
+// systemdControl: systemd for -reset (servicereset.go).
+type systemdControl struct{}
+
+func systemServiceControl() (serviceControl, error) {
+	if os.Geteuid() != 0 {
+		return nil, errors.New("resetting the service needs root")
+	}
+	openServiceLog(filepath.Join(dataDir(), "logs"))
+	logf("reset requested")
+	return systemdControl{}, nil
+}
+
+func (systemdControl) stop() error { return exec.Command("systemctl", "stop", "--no-block", unitName).Run() }
+
+func (systemdControl) stopped() (bool, error) {
+	out, _ := exec.Command("systemctl", "is-active", unitName).Output()
+	state := strings.TrimSpace(string(out))
+	return state != "active" && state != "deactivating" && state != "activating", nil
+}
+
+func (systemdControl) kill() error {
+	return exec.Command("systemctl", "kill", "--signal=SIGKILL", unitName).Run()
+}
+
+func (systemdControl) start() error { return exec.Command("systemctl", "start", unitName).Run() }

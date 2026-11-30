@@ -287,6 +287,7 @@ ApplicationWindow {
     ConflictDialog {}
     ClockDialog {}
     ServerDeadDialog {}
+    PortBusyDialog {}
     CrashReportDialog {}
     CpuReportDialog {}
 

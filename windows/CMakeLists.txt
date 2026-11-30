@@ -60,11 +60,12 @@ add_library(limcore_logic STATIC
     src/system/WindowsSystem.h
     src/system/SystemProxy.h
     src/system/SingleInstance.h src/system/SingleInstance.cpp
+    src/system/PortOwner.h src/system/PortOwner.cpp
 )
 set(LIMCORE_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 if(WIN32)
     target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
-    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi powrprof)
+    target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi powrprof iphlpapi ws2_32)
     target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     target_sources(limcore_logic PRIVATE
@@ -267,6 +268,7 @@ qt_add_qml_module(LimCore
         qml/screens/ConflictDialog.qml
         qml/screens/ClockDialog.qml
         qml/screens/ServerDeadDialog.qml
+        qml/screens/PortBusyDialog.qml
         qml/screens/CrashReportDialog.qml
         qml/screens/CpuReportDialog.qml
         qml/screens/SendLogsDialog.qml

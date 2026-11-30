@@ -34,8 +34,14 @@ Page {
         }
         RowDivider {}
         NavRow {
-            title: Theme.tr("Перезапустить службу", "Restart the service")
-            subtitle: Theme.tr("Переустанавливает службу LimCore, если подключение зависло и остальное не помогло.", "Reinstalls the LimCore service if connecting is stuck and nothing else helped.")
+            title: Theme.tr("Сбросить службу", "Reset the service")
+            subtitle: Theme.tr("Останавливает службу LimCore (если она не отвечает — принудительно) и запускает снова.", "Stops the LimCore service (by force if it doesn't answer) and starts it again.")
+            onClicked: page.ask("serviceReset")
+        }
+        RowDivider {}
+        NavRow {
+            title: Theme.tr("Переустановить службу", "Reinstall the service")
+            subtitle: Theme.tr("Устанавливает службу LimCore заново, если подключение зависло и остальное не помогло.", "Installs the LimCore service again if connecting is stuck and nothing else helped.")
             onClicked: page.ask("service")
         }
         RowDivider {}
@@ -48,9 +54,11 @@ Page {
     ConfirmDialog {
         id: confirm
         title: ({ userData: Theme.tr("Удалить все данные?", "Delete all data?"), settings: Theme.tr("Сбросить настройки?", "Reset settings?"),
-                  tunnel: Theme.tr("Сбросить туннель?", "Reset the tunnel?"), service: Theme.tr("Перезапустить службу?", "Restart the service?"),
+                  tunnel: Theme.tr("Сбросить туннель?", "Reset the tunnel?"), service: Theme.tr("Переустановить службу?", "Reinstall the service?"),
+                  serviceReset: Theme.tr("Сбросить службу?", "Reset the service?"),
                   traffic: Theme.tr("Сбросить статистику?", "Reset statistics?") })[page.kind] || ""
-        text: page.kind === "service" ? Theme.adminPrompt : Theme.tr("Это нельзя отменить.", "This can't be undone.")
+        text: page.kind === "serviceReset" ? Theme.tr("Соединение будет прервано. ", "The connection will be interrupted. ") + Theme.adminPrompt
+              : page.kind === "service" ? Theme.adminPrompt : Theme.tr("Это нельзя отменить.", "This can't be undone.")
         confirmText: Theme.tr("Сбросить", "Reset")
         onConfirmed: {
             switch (page.kind) {
@@ -58,6 +66,7 @@ Page {
             case "settings": App.resetSettings(); break
             case "tunnel": App.resetTunnel(); break
             case "service": App.installService(false); break
+            case "serviceReset": App.resetService(); break
             case "traffic": App.resetTraffic(); break
             }
         }

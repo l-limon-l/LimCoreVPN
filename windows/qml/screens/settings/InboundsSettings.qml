@@ -13,6 +13,15 @@ Page {
     function set(key, value) {
         s[key] = value
     }
+    // SOCKS5 and HTTP can't share a port (the second inbound wouldn't open).
+    function setPort(key, value, other) {
+        if (value === other) {
+            App.showMessage(Theme.tr("У SOCKS5 и HTTP должны быть разные порты", "SOCKS5 and HTTP need different ports"))
+            return
+        }
+        page.set(key, value)
+    }
+
     function authHint(mode, name, port) {
         switch (mode) {
         case "AUTO": return Theme.tr("Пароль создаётся автоматически и применяется к " + name + " inbound с портом " + port + ". Если конфигурация в формате JSON, inbound принудительно перезаписывается, чтобы включить авторизацию.",
@@ -32,7 +41,7 @@ Page {
 
     SectionLabel { text: "SOCKS5" }
     Group {
-        NumberRow { title: Theme.tr("Порт SOCKS5 прокси", "SOCKS5 proxy port"); from: 1; to: 65535; value: page.s.local_socks_port; onChanged: (v) => page.set("local_socks_port", v) }
+        NumberRow { title: Theme.tr("Порт SOCKS5 прокси", "SOCKS5 proxy port"); from: 1; to: 65535; value: page.s.local_socks_port; onChanged: (v) => page.setPort("local_socks_port", v, page.s.local_http_port) }
         RowDivider {}
         AuthRows { protocol: "socks"; modeKey: "socks_auth"; userKey: "local_proxy_user"; passwordKey: "local_proxy_password"; enabled: !page.s.allow_lan }
     }
@@ -49,7 +58,7 @@ Page {
         Unfold {
             shown: page.httpOn
             RowDivider {}
-            NumberRow { title: Theme.tr("Порт HTTP прокси", "HTTP proxy port"); from: 1; to: 65535; value: page.s.local_http_port; onChanged: (v) => page.set("local_http_port", v) }
+            NumberRow { title: Theme.tr("Порт HTTP прокси", "HTTP proxy port"); from: 1; to: 65535; value: page.s.local_http_port; onChanged: (v) => page.setPort("local_http_port", v, page.s.local_socks_port) }
             RowDivider {}
             AuthRows { protocol: "http"; modeKey: "http_auth"; userKey: "http_user"; passwordKey: "http_password"; enabled: !page.systemProxy && !page.s.allow_lan }
         }

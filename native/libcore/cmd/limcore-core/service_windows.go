@@ -46,6 +46,8 @@ func runCommand(command string, args []string) error {
 		return uninstall()
 	case "-restart":
 		return restartAfterStop()
+	case "-reset":
+		return runReset()
 	default:
 		return fmt.Errorf("unknown command %q", command)
 	}
@@ -383,3 +385,52 @@ func copyFile(src, dst string) error {
 	}
 	return os.Rename(tmp, dst)
 }
+
+// winServiceControl: the Windows service manager for -reset (servicereset.go).
+type winServiceControl struct {
+	m *mgr.Mgr
+	s *mgr.Service
+}
+
+func systemServiceControl() (serviceControl, error) {
+	openServiceLog(filepath.Join(dataDir(), "logs"))
+	logf("reset requested")
+	m, err := mgr.Connect()
+	if err != nil {
+		return nil, err
+	}
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		m.Disconnect()
+		return nil, err
+	}
+	return &winServiceControl{m: m, s: s}, nil
+}
+
+func (c *winServiceControl) stop() error {
+	_, err := c.s.Control(svc.Stop)
+	return err
+}
+
+func (c *winServiceControl) stopped() (bool, error) {
+	st, err := c.s.Query()
+	return err == nil && st.State == svc.Stopped, err
+}
+
+func (c *winServiceControl) kill() error {
+	st, err := c.s.Query()
+	if err != nil {
+		return err
+	}
+	if st.ProcessId == 0 {
+		return nil
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, st.ProcessId)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(process)
+	return windows.TerminateProcess(process, 1)
+}
+
+func (c *winServiceControl) start() error { return c.s.Start() }

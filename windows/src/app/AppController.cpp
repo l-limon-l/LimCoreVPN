@@ -1461,6 +1461,31 @@ void AppController::resetTunnel()
 
 void AppController::resetTraffic() { m_traffic->reset(); }
 
+void AppController::resetService()
+{
+    if (m_testMode) return showMessage(QStringLiteral("self-test: would reset the service"));
+    if (m_service->busy()) return;
+    m_connection->disconnectNow();
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(m_service.get(), &ServiceManager::resetFinished, this, [this, connection](ServiceManager::ResetOutcome outcome) {
+        QObject::disconnect(*connection);
+        using O = ServiceManager::ResetOutcome;
+        switch (outcome) {
+        case O::Done: return showMessage(Lang::t(QStringLiteral("Служба сброшена"), QStringLiteral("The service is reset")));
+        case O::Forced:
+            return showMessage(Lang::t(QStringLiteral("Служба сброшена (не отвечала, пришлось остановить принудительно)"),
+                                       QStringLiteral("The service is reset (it didn't answer and had to be stopped by force)")), 6000);
+        case O::Refused:
+            return showMessage(Lang::t(QStringLiteral("Разрешение не получено, служба не перезапущена"), QStringLiteral("No permission given; the service wasn't restarted")), 6000);
+        case O::Failed: {
+            const QString why = m_service->lastError();
+            return showMessage(Lang::t(QStringLiteral("Не удалось сбросить службу"), QStringLiteral("Couldn't reset the service")) + (why.isEmpty() ? QString() : QStringLiteral(": ") + why), 6000);
+        }
+        }
+    });
+    m_service->reset();
+}
+
 void AppController::setDevice(const QString &hwid, const QString &os, const QString &osVersion, const QString &model)
 {
     m_settings->set(QStringLiteral("device_hwid"), hwid.trimmed());

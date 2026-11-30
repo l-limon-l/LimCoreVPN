@@ -3,6 +3,7 @@
 #include "core/AppLog.h"
 #include "core/Lang.h"
 #include "core/AppPaths.h"
+#include "system/PortOwner.h"
 #include "system/SystemProxy.h"
 #include "vpn/Ipv4Routes.h"
 #include "xray/ServerResolver.h"
@@ -492,6 +493,7 @@ void ConnectionManager::toggle()
 
 void ConnectionManager::connectSelected()
 {
+    m_portCleanupTried = false;
     enqueue([this](auto finished) { connectStep(finished); });
 }
 
@@ -563,6 +565,12 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorServiceOutdated);
         return finished();
     }
+    // A6: one port for both proxies can't work (the second inbound can't bind).
+    const bool httpInbound = mode.setsSystemProxy() || m_settings.flag(QStringLiteral("local_http"));
+    if (httpInbound && m_settings.number(QStringLiteral("local_http_port")) == m_settings.number(QStringLiteral("local_socks_port"))) {
+        setStatus(State::Disconnected, {}, std::nullopt, 0, samePortsText());
+        return finished();
+    }
     // The service said in hello that it lacks the rights a TUN needs (run as another account).
     if (mode.usesTun() && m_core.viaService() && !m_core.serviceElevated() && !isAdmin()) {
         AppLog::e(QStringLiteral("TUN needs a service with administrator rights"), AppLog::Tag::Service);
@@ -621,6 +629,35 @@ int ConnectionManager::dnsVerdict(qint64 elapsedMs, qint64 answered, qint64 fail
     return elapsedMs >= DnsGiveUpMs ? 1 : 0;
 }
 
+QList<quint16> ConnectionManager::fixedInboundPorts(const QString &configJson)
+{
+    QList<quint16> ports;
+    for (const auto &in : objects(parse(configJson).value(QStringLiteral("inbounds")))) {
+        const QString protocol = str(in, "protocol");
+        const int port = in.value(QStringLiteral("port")).toInt();
+        // The watchdog's and a TUN provider's inbounds take a port that was free a moment ago.
+        if (str(in, "tag") == DesktopConfig::WatchTag) continue;
+        if ((protocol == QLatin1String("socks") || protocol == QLatin1String("http") || protocol == QLatin1String("mixed")) && port > 0 && port < 65536
+            && !ports.contains(quint16(port)))
+            ports << quint16(port);
+    }
+    return ports;
+}
+
+QString ConnectionManager::samePortsText()
+{
+    return Lang::t(QStringLiteral("У SOCKS5 и HTTP прокси одинаковый порт. Задайте разные порты в «Настройки → Входящие подключения»."),
+                   QStringLiteral("The SOCKS5 and HTTP proxies have the same port. Set different ports in «Settings → Inbounds»."));
+}
+
+QString ConnectionManager::killPortOwner(qint64 pid)
+{
+    const QString error = PortOwner::kill(pid);
+    AppLog::i(QStringLiteral("ending process %1 that holds a port: %2").arg(pid).arg(error.isEmpty() ? QStringLiteral("done") : error), AppLog::Tag::Core);
+    if (error.isEmpty()) connectSelected();
+    return error;
+}
+
 QString ConnectionManager::serverUnreachableText()
 {
     return Lang::t(QStringLiteral("Похоже, выбранный сервер не работает или DNS заблокирован. Попробуйте другой сервер или обратитесь в поддержку."),
@@ -673,6 +710,31 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
                     emit geoFailed(geo);
                     return finished();
                 }
+            }
+            // A6: a port of a local inbound is taken. A leftover core of ours is stopped without a
+            // word and the connect tried again; anyone else is named in a window.
+            for (const quint16 port : fixedInboundPorts(config)) {
+                if (!PortOwner::busy(port)) continue;
+                const auto owner = PortOwner::find(port);
+                AppLog::e(QStringLiteral("port %1 is taken by %2").arg(port).arg(owner && !owner->name.isEmpty() ? owner->name + QStringLiteral(" (pid %1)").arg(owner->pid)
+                                                                                                         : QStringLiteral("an unknown program")),
+                          AppLog::Tag::Core);
+                if (owner && owner->pid > 0 && PortOwner::isOurCore(*owner) && !m_portCleanupTried) {
+                    m_portCleanupTried = true;
+                    PortOwner::kill(owner->pid);
+                    setStatus(State::Disconnected);
+                    enqueue([this](std::function<void()> next) { connectStep(next); });
+                    return finished();
+                }
+                emit connectFailed(error, mode.name());
+                const QString who = owner && !owner->name.isEmpty()
+                    ? QStringLiteral("%1 (PID %2%3)").arg(owner->name).arg(owner->pid).arg(owner->path.isEmpty() ? QString() : QStringLiteral(", ") + owner->path)
+                    : QString();
+                setStatus(State::Disconnected, {}, std::nullopt, 0,
+                          who.isEmpty() ? Lang::t(QStringLiteral("Порт %1 занят, не удалось определить, какая программа."), QStringLiteral("Port %1 is taken; couldn't tell by which program.")).arg(port)
+                                        : Lang::t(QStringLiteral("Порт %1 занят: %2."), QStringLiteral("Port %1 is taken: %2.")).arg(port).arg(who));
+                emit portBusy(port, owner ? owner->name : QString(), owner ? owner->pid : 0, owner ? owner->path : QString());
+                return finished();
             }
             if (m_options.withoutRouting()) emit connectedWithoutRouting(false);
             const QString message = mode.usesTun() && addressTaken

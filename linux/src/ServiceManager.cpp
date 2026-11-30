@@ -111,7 +111,8 @@ void ServiceManager::install()
         return;
     }
     runElevated(dir + QLatin1Char('/') + AppPaths::CoreExeName + QStringLiteral("\n-install\n") + dir + QLatin1Char('\n') + QString::number(getuid()),
-                [this, dir](bool ok) {
+                [this, dir](int code) {
+                    const bool ok = code == 0;
                     QDir(dir).removeRecursively();
                     setBusy(false);
                     refresh();
@@ -129,14 +130,28 @@ void ServiceManager::uninstall()
         return;
     }
     setBusy(true);
-    runElevated(dir + QLatin1Char('/') + AppPaths::CoreExeName + QStringLiteral("\n-uninstall"), [this](bool ok) {
+    runElevated(dir + QLatin1Char('/') + AppPaths::CoreExeName + QStringLiteral("\n-uninstall"), [this](int code) {
+        const bool ok = code == 0;
         setBusy(false);
         refresh();
         emit finished(ok);
     });
 }
 
-void ServiceManager::runElevated(const QString &args, std::function<void(bool)> done)
+void ServiceManager::reset()
+{
+    if (m_busy) return;
+    const QString dir = AppPaths::serviceInstallDir();
+    if (dir.isEmpty()) return emit resetFinished(ResetOutcome::Failed);
+    setBusy(true);
+    runElevated(dir + QLatin1Char('/') + AppPaths::CoreExeName + QStringLiteral("\n-reset"), [this](int code) {
+        setBusy(false);
+        refresh();
+        emit resetFinished(code == 0 ? ResetOutcome::Done : code == 2 ? ResetOutcome::Forced : code < 0 ? ResetOutcome::Refused : ResetOutcome::Failed);
+    });
+}
+
+void ServiceManager::runElevated(const QString &args, std::function<void(int)> done)
 {
     using Lang::t;
     m_lastError.clear();
@@ -146,7 +161,7 @@ void ServiceManager::runElevated(const QString &args, std::function<void(bool)> 
         m_lastError = t(QStringLiteral("Нет pkexec (polkit): установите службу из терминала: sudo \"%1\" %2"),
                         QStringLiteral("No pkexec (polkit): install the service from a terminal: sudo \"%1\" %2"))
                           .arg(command.value(0), command.mid(1).join(QLatin1Char(' ')));
-        QMetaObject::invokeMethod(this, [done] { done(false); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [done] { done(-1); }, Qt::QueuedConnection);
         return;
     }
     auto *process = new QProcess(this);
@@ -158,7 +173,7 @@ void ServiceManager::runElevated(const QString &args, std::function<void(bool)> 
         const bool ok = status == QProcess::NormalExit && code == 0;
         AppLog::i(command.value(1) + QStringLiteral(": exit code %1%2").arg(code).arg(output.isEmpty() ? QString() : QStringLiteral(", ") + output),
                   AppLog::Tag::Service);
-        if (ok) return done(true);
+        if (ok) return done(0);
         if (WindowsSystem::gameMode()) {
             // Game Mode runs no polkit agent: nothing can ask for the password there.
             m_lastError = t(QStringLiteral("В игровом режиме пароль не запросить: установите службу в режиме рабочего стола"),
@@ -171,7 +186,8 @@ void ServiceManager::runElevated(const QString &args, std::function<void(bool)> 
         } else if (!output.isEmpty()) {
             m_lastError = output.section(QLatin1Char('\n'), -1);
         }
-        done(false);
+        // pkexec's own refusals (126 no password, 127 no agent) count as "not allowed".
+        done(status != QProcess::NormalExit ? 1 : code == 126 || code == 127 ? -1 : code);
     });
     process->start(pkexec, command);
 }
