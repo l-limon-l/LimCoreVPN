@@ -84,6 +84,7 @@ QVariantMap defaults()
         {QStringLiteral("telemetry_error_counts"), QString()},
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
         {QStringLiteral("per_app_last_mode"), QStringLiteral("BYPASS")},
+        {QStringLiteral("per_app_block"), QStringList()},
         {QStringLiteral("per_app_packages"), QStringList()},
         // Windows, per-app modes in TUN: Mullvad's split tunnel driver moves programs out of the tunnel
         // (in "direct" the selected ones, in "proxy only" the others). On by default since 2.7.12: through

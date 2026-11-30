@@ -158,8 +158,14 @@ QString withTunProvider(const QString &configJson, const TunProvider &tun, bool 
         {QStringLiteral("dns"), tun.dns},
         {QStringLiteral("excluded"), excluded},
     };
-    if (tun.provider == QLatin1String("singbox") && !apps.isEmpty())
-        options.insert(QStringLiteral("perApp"), QJsonObject{{QStringLiteral("mode"), tun.perAppMode}, {QStringLiteral("apps"), QJsonArray::fromStringList(apps)}});
+    QStringList block;
+    for (const QString &app : tun.perAppBlock)
+        if (!app.trimmed().isEmpty()) block << app.trimmed();
+    if (tun.provider == QLatin1String("singbox") && (!apps.isEmpty() || !block.isEmpty())) {
+        QJsonObject perApp{{QStringLiteral("mode"), apps.isEmpty() ? QStringLiteral("OFF") : tun.perAppMode}, {QStringLiteral("apps"), QJsonArray::fromStringList(apps)}};
+        if (!block.isEmpty()) perApp.insert(QStringLiteral("block"), QJsonArray::fromStringList(block));
+        options.insert(QStringLiteral("perApp"), perApp);
+    }
     config.insert(TunProviderKey, options);
     if (ipv4Only) config = withIpv6Blocked(config);
     return compact(config);
@@ -216,6 +222,24 @@ QString withPerApp(const QString &configJson, const QString &mode, const QString
     if (!dnsTag.isEmpty()) entries << dnsTag;
     for (auto &r : added) r.insert(QStringLiteral("inboundTag"), entries);
     return compact(withDirectRules(config, added, false));
+}
+
+QString withBlockedApps(const QString &configJson, const QStringList &apps)
+{
+    QStringList chosen;
+    for (const QString &app : apps)
+        if (!app.trimmed().isEmpty()) chosen << app.trimmed();
+    if (chosen.isEmpty()) return configJson;
+    QJsonObject config = parse(configJson);
+    QJsonObject routing = config.value(QStringLiteral("routing")).toObject();
+    QJsonArray rules = routing.value(QStringLiteral("rules")).toArray();
+    rules.prepend(QJsonObject{{QStringLiteral("process"), QJsonArray::fromStringList(chosen)}, {QStringLiteral("outboundTag"), BlockAppsTag}});
+    routing.insert(QStringLiteral("rules"), rules);
+    config.insert(QStringLiteral("routing"), routing);
+    QJsonArray outbounds = config.value(QStringLiteral("outbounds")).toArray();
+    outbounds << QJsonObject{{QStringLiteral("tag"), BlockAppsTag}, {QStringLiteral("protocol"), QStringLiteral("blackhole")}};
+    config.insert(QStringLiteral("outbounds"), outbounds);
+    return compact(config);
 }
 
 QString withoutTunIpv6(const QString &configJson)
@@ -928,6 +952,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         // Behind a TUN of its own Xray sees one SOCKS client, not the apps: sing-box picks them by process.
         tun.perAppMode = m_settings.text(QStringLiteral("per_app_mode"));
         tun.perAppApps = m_settings.list(QStringLiteral("per_app_packages"));
+        tun.perAppBlock = m_settings.list(QStringLiteral("per_app_block"));
         if (tun.provider == QLatin1String("tun2proxy") && tun.perAppMode != QLatin1String("OFF") && !tun.perAppApps.isEmpty())
             AppLog::i(QStringLiteral("per-app proxy isn't available with tun2proxy; choose sing-box or Xray TUN"), AppLog::Tag::Tun);
         config = DesktopConfig::withTunProvider(config, tun, ipMode == QLatin1String("IPV4"));
@@ -955,6 +980,8 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         config = compact(runtime);
     }
     if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
+    // B7: last, so its rule is the very first one (behind a TUN provider sing-box rejects them itself).
+    if (!external) config = DesktopConfig::withBlockedApps(config, m_settings.list(QStringLiteral("per_app_block")));
 #ifdef Q_OS_WIN
     // The driver takes programs out of the tunnel: in BYPASS the ones given by path, in ON every one
     // but the selected (games' UDP then leaves as without the VPN; through the tunnel Xray re-sent it
@@ -963,9 +990,15 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
     if (mode.usesTun() && m_settings.flag(QStringLiteral("per_app_driver"))
         && (perAppMode == QLatin1String("BYPASS") || perAppMode == QLatin1String("ON"))) {
         QJsonObject withSplit = parse(config);
+        // B7: blocked programs must reach Xray's blackhole rule, so the driver keeps them in the tunnel:
+        // in "only" they count as selected, in "bypass" they are never sent around it.
+        QStringList splitApps = m_settings.list(QStringLiteral("per_app_packages"));
+        const QStringList blocked = m_settings.list(QStringLiteral("per_app_block"));
+        if (perAppMode == QLatin1String("ON")) splitApps += blocked;
+        else splitApps.removeIf([&blocked](const QString &a) { return blocked.contains(a, Qt::CaseInsensitive); });
         withSplit.insert(QStringLiteral("limcoreSplit"), QJsonObject{
             {QStringLiteral("mode"), perAppMode == QLatin1String("ON") ? QStringLiteral("only") : QStringLiteral("bypass")},
-            {QStringLiteral("apps"), QJsonArray::fromStringList(m_settings.list(QStringLiteral("per_app_packages")))},
+            {QStringLiteral("apps"), QJsonArray::fromStringList(splitApps)},
             {QStringLiteral("tunnel"), DesktopConfig::TunName},
         });
         config = compact(withSplit);

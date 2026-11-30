@@ -1481,6 +1481,88 @@
    }
   },
   {
+   "header": "per-app-proxy-block-list-windows-set",
+   "value": "cheat.exe, spy.exe",
+   "expect": {
+    "per_app_block": [
+     "cheat.exe",
+     "spy.exe"
+    ]
+   },
+   "platforms": [
+    "windows"
+   ],
+   "ru": {
+    "values": "имена .exe",
+    "text": "Заменить Block-лист программ Windows: их соединения всегда обрываются."
+   },
+   "en": {
+    "values": "exe names",
+    "text": "Replace the Windows block list: these programs' connections always fail."
+   }
+  },
+  {
+   "header": "per-app-proxy-block-list-windows-add",
+   "value": "cheat.exe",
+   "expect": {
+    "per_app_block": [
+     "cheat.exe"
+    ]
+   },
+   "platforms": [
+    "windows"
+   ],
+   "ru": {
+    "values": "имена .exe",
+    "text": "Добавить программы Windows в Block-лист."
+   },
+   "en": {
+    "values": "exe names",
+    "text": "Add Windows programs to the block list."
+   }
+  },
+  {
+   "header": "per-app-proxy-block-list-linux-set",
+   "value": "spyware, tracker",
+   "expect": {
+    "per_app_block": [
+     "spyware",
+     "tracker"
+    ]
+   },
+   "platforms": [
+    "linux"
+   ],
+   "ru": {
+    "values": "имена программ",
+    "text": "Заменить Block-лист программ Linux."
+   },
+   "en": {
+    "values": "program names",
+    "text": "Replace the Linux block list."
+   }
+  },
+  {
+   "header": "per-app-proxy-block-list-linux-add",
+   "value": "spyware",
+   "expect": {
+    "per_app_block": [
+     "spyware"
+    ]
+   },
+   "platforms": [
+    "linux"
+   ],
+   "ru": {
+    "values": "имена программ",
+    "text": "Добавить программы Linux в Block-лист."
+   },
+   "en": {
+    "values": "program names",
+    "text": "Add Linux programs to the block list."
+   }
+  },
+  {
    "header": "exclude-routes-set",
    "value": "10.0.0.0/8, 192.168.0.0/16",
    "expect": {

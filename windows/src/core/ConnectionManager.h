@@ -40,6 +40,9 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
  * BYPASS sends the programs direct, ON proxies only them. Placed after the config's DNS rules.
  */
 QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps);
+/** B7: the block list's programs go to a blackhole, by the very first rule, in every mode. */
+inline const QString BlockAppsTag = QStringLiteral("limcore-app-block");
+QString withBlockedApps(const QString &configJson, const QStringList &apps);
 /** The tun inbound without its IPv6 address and route, for a Linux system with IPv6 turned off. */
 QString withoutTunIpv6(const QString &configJson);
 
@@ -66,6 +69,7 @@ struct TunProvider {
     QString excludedRoutes;
     QString perAppMode;  // sing-box only
     QStringList perAppApps;
+    QStringList perAppBlock;  // B7
 };
 inline const QString TunProviderKey = QStringLiteral("limcoreTun");
 /**

@@ -424,6 +424,39 @@ private slots:
         QFAIL("no process rule");
     }
 
+    // B7: the block list's programs go to a blackhole by the first rule, in every mode.
+    void blockListComesFirstInEveryMode()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("per_app_block"), QStringList{QStringLiteral("evil.exe"), QStringLiteral("C:/Games/cheat.exe")});
+        for (const auto &mode : {QStringLiteral("OFF"), QStringLiteral("BYPASS"), QStringLiteral("ON")}) {
+            setup.settings->set(QStringLiteral("per_app_mode"), mode);
+            setup.settings->set(QStringLiteral("per_app_packages"), QStringList{QStringLiteral("chrome.exe")});
+            for (const auto tunnel : {TunnelMode::Tun, TunnelMode::SystemProxy}) {
+                const auto config = setup.build(tunnel);
+                const auto first = rules(config).first();
+                QCOMPARE(s(first[QStringLiteral("outboundTag")]), DesktopConfig::BlockAppsTag);
+                QCOMPARE(strings(first[QStringLiteral("process")]), (QStringList{QStringLiteral("evil.exe"), QStringLiteral("C:/Games/cheat.exe")}));
+                QVERIFY(hasOutbound(config, DesktopConfig::BlockAppsTag));
+            }
+        }
+        // Nothing listed: no rule.
+        setup.settings->set(QStringLiteral("per_app_block"), QStringList());
+        QVERIFY(!hasOutbound(setup.build(TunnelMode::Tun), DesktopConfig::BlockAppsTag));
+    }
+
+    void blockListGoesToSingBox()
+    {
+        Setup setup;
+        setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("SINGBOX"));
+        setup.settings->set(QStringLiteral("per_app_block"), QStringList{QStringLiteral("evil.exe")});
+        const auto config = setup.build(TunnelMode::Tun);
+        const auto perApp = obj(obj(config[DesktopConfig::TunProviderKey])[QStringLiteral("perApp")]);
+        QCOMPARE(strings(perApp[QStringLiteral("block")]), QStringList{QStringLiteral("evil.exe")});
+        // Xray sees one SOCKS client there: no process rule of its own.
+        QVERIFY(!hasOutbound(config, DesktopConfig::BlockAppsTag));
+    }
+
     void perAppOnlyProxiesTheChosenProgramsAndSendsTheRestDirect()
     {
         Setup setup;

@@ -47,6 +47,8 @@ type tunOptions struct {
 	PerApp   struct {
 		Mode string   `json:"mode"` // OFF | BYPASS | ON
 		Apps []string `json:"apps"` // executable names or full paths
+		// Block: programs whose connections always fail (B7), in every mode.
+		Block []string `json:"block"`
 	} `json:"perApp"`
 }
 
@@ -119,7 +121,7 @@ func (o *tunOptions) check() error {
 	default:
 		return fmt.Errorf("unknown per-app mode %q", o.PerApp.Mode)
 	}
-	for _, app := range o.PerApp.Apps {
+	for _, app := range append(append([]string{}, o.PerApp.Apps...), o.PerApp.Block...) {
 		if strings.ContainsAny(app, "\x00\r\n") {
 			return errors.New("bad app name")
 		}
@@ -588,6 +590,21 @@ func singBoxConfig(plan *tunPlan) map[string]any {
 		map[string]any{"process_name": coreProcesses(), "outbound": "direct"},
 		map[string]any{"action": "sniff"},
 		map[string]any{"protocol": "dns", "action": "hijack-dns"},
+	}
+	// B7: the block list first, whatever the mode.
+	var blockNames, blockPaths []string
+	for _, app := range o.PerApp.Block {
+		if strings.ContainsAny(app, `/\`) {
+			blockPaths = append(blockPaths, app)
+		} else if app != "" {
+			blockNames = append(blockNames, app)
+		}
+	}
+	if len(blockNames) > 0 {
+		rules = append(rules, map[string]any{"process_name": blockNames, "action": "reject"})
+	}
+	if len(blockPaths) > 0 {
+		rules = append(rules, map[string]any{"process_path": blockPaths, "action": "reject"})
 	}
 	final := "proxy"
 	if mode := o.PerApp.Mode; mode == "BYPASS" || mode == "ON" {

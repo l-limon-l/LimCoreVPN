@@ -12,17 +12,26 @@ Page {
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
     readonly property var apps: (s.per_app_packages || []).slice()
+    // B7: programs whose connections always fail, whatever the mode.
+    readonly property var blocked: (s.per_app_block || []).slice()
+    // Which list the picker, the file dialog and the details work on: "main" or "block".
+    property string target: "main"
+    readonly property var current: target === "block" ? blocked : apps
 
     function nameOf(entry) { return entry.indexOf("/") >= 0 ? entry.substring(entry.lastIndexOf("/") + 1) : entry }
     function nativePath(path) { return path.replace(/\//g, "\\") }
-    function store(list) { s.per_app_packages = list }
+    function store(list) {
+        if (target === "block") s.per_app_block = list
+        else s.per_app_packages = list
+    }
     function setMode(mode) { s.per_app_mode = mode }
     function add(entry) {
-        if (!entry || apps.some((a) => a.toLowerCase() === entry.toLowerCase())) return
-        store(apps.concat([entry]))
+        if (!entry || current.some((a) => a.toLowerCase() === entry.toLowerCase())) return
+        store(current.concat([entry]))
+        if (target === "block") App.showMessage(Theme.tr("Приложение добавлено в Block-лист", "The app is added to the block list"))
     }
-    function replace(old, entry) { store(apps.map((a) => a === old ? entry : a)) }
-    function remove(entry) { store(apps.filter((a) => a !== entry)) }
+    function replace(old, entry) { store(current.map((a) => a === old ? entry : a)) }
+    function remove(entry) { store(current.filter((a) => a !== entry)) }
 
     SectionLabel { text: Theme.tr("Режим маршрутизации трафика", "Traffic routing mode") }
     Group {
@@ -80,15 +89,15 @@ Page {
             AppMenu {
                 id: moreMenu
                 x: more.width - width
-                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); icon: "Activity"; onTriggered: { moreMenu.close(); picker.open() } }
-                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); icon: "FileText"; onTriggered: { moreMenu.close(); fileDialog.open() } }
+                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); icon: "Activity"; onTriggered: { moreMenu.close(); page.target = "main"; picker.open() } }
+                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); icon: "FileText"; onTriggered: { moreMenu.close(); page.target = "main"; fileDialog.open() } }
                 MenuDivider {}
                 MenuEntry {
                     text: Theme.tr("Очистить список", "Clear the list")
                     icon: "Trash"
                     danger: true
                     enabled: page.apps.length > 0
-                    onTriggered: { moreMenu.close(); clearConfirm.open() }
+                    onTriggered: { moreMenu.close(); page.target = "main"; clearConfirm.open() }
                 }
             }
         }
@@ -103,7 +112,7 @@ Page {
                     name: page.nameOf(modelData)
                     path: modelData.indexOf("/") >= 0 ? modelData : ""
                     subtitle: modelData.indexOf("/") >= 0 ? page.nativePath(modelData) : Theme.tr("По имени", "By name")
-                    onClicked: details.openFor(modelData)
+                    onClicked: { page.target = "main"; details.openFor(modelData) }
                 }
                 RowDivider {}
             }
@@ -122,15 +131,55 @@ Page {
                 id: addMenu
                 y: addRow.height - 8
                 minWidth: 220
-                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); onTriggered: { addMenu.close(); picker.open() } }
+                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); onTriggered: { addMenu.close(); page.target = "main"; picker.open() } }
                 MenuDivider {}
-                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); onTriggered: { addMenu.close(); fileDialog.open() } }
+                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); onTriggered: { addMenu.close(); page.target = "main"; fileDialog.open() } }
             }
         }
     }
     Hint {
         text: Theme.tr("«По пути» совпадает с полным путём программы, «По имени» — только с именем файла, где бы он ни лежал. Работает во всех режимах; в режиме системного прокси — только для приложений, которые им пользуются.",
                        "'By path' matches the full path of the program, 'By name' only its file name wherever it is. Works in every mode; with the system proxy only for apps that use it.")
+    }
+
+    SectionLabel { text: Theme.tr("Block-лист", "Block list") }
+    Group {
+        Repeater {
+            model: page.blocked
+            Column {
+                required property string modelData
+                width: parent ? parent.width : 0
+                AppRow {
+                    name: page.nameOf(modelData)
+                    path: modelData.indexOf("/") >= 0 ? modelData : ""
+                    subtitle: modelData.indexOf("/") >= 0 ? page.nativePath(modelData) : Theme.tr("По имени", "By name")
+                    onClicked: { page.target = "block"; details.openFor(modelData) }
+                }
+                RowDivider {}
+            }
+        }
+        AppRow {
+            id: blockAddRow
+            name: Theme.tr("Добавить…", "Add…")
+            glyph: "SquarePlus"
+            muted: true
+            onClicked: (x) => {
+                blockAddMenu.x = Math.min(x, blockAddRow.width - blockAddMenu.width)
+                blockAddMenu.toggle()
+            }
+            AppMenu {
+                id: blockAddMenu
+                y: blockAddRow.height - 8
+                minWidth: 220
+                MenuEntry { text: Theme.tr("Из списка процессов", "From running processes"); onTriggered: { blockAddMenu.close(); page.target = "block"; picker.open() } }
+                MenuDivider {}
+                MenuEntry { text: Theme.tr("Выбрать…", "Browse…"); onTriggered: { blockAddMenu.close(); page.target = "block"; fileDialog.open() } }
+            }
+        }
+    }
+    Hint {
+        text: Theme.tr("Соединения программ из Block-листа всегда обрываются, в любом режиме, и через туннель, и напрямую.",
+                       "Connections of the programs on the block list always fail, in every mode, through the tunnel or direct.")
     }
 
     ConfirmDialog {

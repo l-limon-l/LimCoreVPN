@@ -168,6 +168,9 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     const QByteArray perAppMode = ("per-app-proxy-mode-" + system).toLatin1();
     const QByteArray perAppSet = ("per-app-proxy-list-" + system + "-set").toLatin1();
     const QByteArray perAppAdd = ("per-app-proxy-list-" + system + "-add").toLatin1();
+    // B7: the block list, in the same way.
+    const QByteArray blockSet = ("per-app-proxy-block-list-" + system + "-set").toLatin1();
+    const QByteArray blockAdd = ("per-app-proxy-block-list-" + system + "-add").toLatin1();
     update("per_app_mode", choice(perAppMode.constData(), {{"off", "OFF"}, {"on", "ON"}, {"bypass", "BYPASS"}}), true);
 
     // Happ desktop: tun-enable / proxy-enable pick how traffic reaches the core (both: TUN and the system proxy).
@@ -200,6 +203,14 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
         for (const QString &a : split(*add, QStringLiteral(",")))
             if (!apps.contains(a)) apps << a;
         update("per_app_packages", QVariant(apps), true);
+    }
+    if (const auto set = text(blockSet.constData())) {
+        update("per_app_block", QVariant(split(*set, QStringLiteral(","))), true);
+    } else if (const auto add = text(blockAdd.constData())) {
+        QStringList apps = settings.list(QStringLiteral("per_app_block"));
+        for (const QString &a : split(*add, QStringLiteral(",")))
+            if (!apps.contains(a)) apps << a;
+        update("per_app_block", QVariant(apps), true);
     }
     QStringList current = split(settings.text(QStringLiteral("excluded_routes")), QStringLiteral("\n"));
     if (const auto set = text("exclude-routes-set")) {

@@ -195,3 +195,26 @@ func TestWaitForInterfaceTriesSeveralTimes(t *testing.T) {
 		t.Fatalf("asked %d times in %s", asked, time.Since(start))
 	}
 }
+
+// B7: sing-box rejects the block list's programs before anything else of the per-app rules.
+func TestSingBoxRejectsTheBlockList(t *testing.T) {
+	plan := &tunPlan{physical: "Ethernet"}
+	plan.options.Name = "LimCore"
+	plan.options.PerApp.Mode = "BYPASS"
+	plan.options.PerApp.Apps = []string{"chrome.exe"}
+	plan.options.PerApp.Block = []string{"evil.exe", `C:\Games\cheat.exe`}
+	rules := singBoxConfig(plan)["route"].(map[string]any)["rules"].([]any)
+	var rejectAt, appAt = -1, -1
+	for i, r := range rules {
+		rule := r.(map[string]any)
+		if rule["action"] == "reject" && rejectAt < 0 {
+			rejectAt = i
+		}
+		if names, ok := rule["process_name"].([]string); ok && slices.Contains(names, "chrome.exe") {
+			appAt = i
+		}
+	}
+	if rejectAt < 0 || appAt < 0 || rejectAt > appAt {
+		t.Fatalf("reject at %d, app rule at %d: %v", rejectAt, appAt, rules)
+	}
+}
