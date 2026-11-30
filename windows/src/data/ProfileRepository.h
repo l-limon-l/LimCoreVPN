@@ -24,6 +24,21 @@ struct SubscriptionDefaults {
  * through QNetworkAccessManager the way panels such as Remnawave expect (Happ's User-Agent,
  * x-hwid and x-device-* headers).
  */
+/**
+ * Subscription download errors in words (docs/happ-spec/happ-desktop.md B1). Pure functions,
+ * tested on their own.
+ */
+namespace SubscriptionErrors {
+/** "Неверный формат ссылки на подписку: …" when [url] isn't an http(s) address with a host, else empty. */
+QString badUrl(const QString &url);
+/** The human name of an HTTP status ("доступ запрещён", "ошибка шлюза"…). */
+QString statusName(int code);
+/** The text for an HTTP status the server answered with ([headers] lower-case names, [body] its start). */
+QString forStatus(int code, const QMap<QByteArray, QByteArray> &headers, const QByteArray &body);
+/** The text for a network failure (Qt's error code; [detail] Qt's own words). */
+QString forNetwork(int qtError, const QString &detail);
+}  // namespace SubscriptionErrors
+
 class ProfileRepository : public QObject {
     Q_OBJECT
 
@@ -85,6 +100,8 @@ private:
     using Fetched = std::function<void(const QString &body, const QMap<QString, QString> &headers, const QString &error)>;
     void fetch(const QString &url, const FetchOptions &options, Fetched done);
     void applyDownload(const QString &subscriptionId, const QString &body, const QMap<QString, QString> &headers, Done done);
+    /** Removes servers that repeat an earlier one exactly (name and config); returns how many. */
+    static int dropDuplicates(QList<ImportedServer> &servers);
     Profile toProfile(const ImportedServer &server, const QString &subscriptionId) const;
     void mutate(const std::function<void(StoredData &)> &change);
     void save() const;

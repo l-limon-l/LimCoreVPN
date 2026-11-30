@@ -678,6 +678,10 @@ void AppController::refreshQuietly(const QString &subscriptionId, bool backgroun
     m_repository->refresh(subscriptionId, [this, subscriptionId, title, background](const QString &error) {
         if (!error.isEmpty()) {
             AppLog::e(QStringLiteral("%1 not updated: %2").arg(title, error), AppLog::Tag::Subscription);
+            // B1: a failed update never clears the subscription.
+            int kept = 0;
+            for (const auto &p : m_repository->data().profiles) kept += p.subscriptionId == subscriptionId;
+            if (kept > 0) AppLog::i(QStringLiteral("%1: the server list isn't available, the %2 saved servers are kept").arg(title).arg(kept), AppLog::Tag::Subscription);
             if (!background) showMessage(error);
             return;
         }

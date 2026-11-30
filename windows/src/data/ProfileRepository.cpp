@@ -1,6 +1,8 @@
 #include "data/ProfileRepository.h"
 
 #include "data/ProviderHeaders.h"
+#include "core/AppLog.h"
+#include "core/Lang.h"
 #include "parser/ShareUrl.h"
 
 #include <QCryptographicHash>
@@ -10,6 +12,7 @@
 #include <QLocale>
 #include <QNetworkReply>
 #include <QSaveFile>
+#include <QSet>
 #include <QSslConfiguration>
 #include <QTimeZone>
 #include <QTimer>
@@ -82,11 +85,89 @@ void ProfileRepository::select(const QString &profileId)
     mutate([&](StoredData &d) { d.selectedProfileId = profileId; });
 }
 
+namespace SubscriptionErrors {
+
+QString badUrl(const QString &url)
+{
+    const QUrl parsed(url.trimmed(), QUrl::StrictMode);
+    const QString scheme = parsed.scheme().toLower();
+    if (parsed.isValid() && (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !parsed.host().isEmpty()) return {};
+    return Lang::t(QStringLiteral("Неверный формат ссылки на подписку: %1"), QStringLiteral("Invalid subscription link: %1")).arg(url.trimmed());
+}
+
+QString statusName(int code)
+{
+    auto t = [](const char *ru, const char *en) { return Lang::t(QString::fromUtf8(ru), QString::fromUtf8(en)); };
+    switch (code) {
+    case 400: return t("некорректный запрос", "bad request");
+    case 401: return t("требуется авторизация", "unauthorized");
+    case 403: return t("доступ запрещён", "forbidden");
+    case 404: return t("не найдено", "not found");
+    case 405: return t("метод не разрешён", "method not allowed");
+    case 406: return t("неприемлемый запрос", "not acceptable");
+    case 408: return t("истекло время ожидания запроса", "request timeout");
+    case 409: return t("конфликт", "conflict");
+    case 410: return t("ресурс удалён", "gone");
+    case 413: return t("слишком большой запрос", "payload too large");
+    case 414: return t("слишком длинный адрес", "URI too long");
+    case 415: return t("неподдерживаемый тип данных", "unsupported media type");
+    case 429: return t("слишком много запросов", "too many requests");
+    case 500: return t("внутренняя ошибка сервера", "internal server error");
+    case 501: return t("не реализовано", "not implemented");
+    case 502: return t("ошибка шлюза", "bad gateway");
+    case 503: return t("сервис недоступен", "service unavailable");
+    case 504: return t("шлюз не отвечает", "gateway timeout");
+    }
+    return t("неизвестная ошибка", "unknown error");
+}
+
+QString forStatus(int code, const QMap<QByteArray, QByteArray> &headers, const QByteArray &body)
+{
+    auto set = [&headers](const char *name) { return headers.value(name).trimmed().toLower() == "true"; };
+    // Remnawave says why it refused through its HWID headers.
+    if (set("x-hwid-max-devices-reached") || set("x-hwid-limit"))
+        return Lang::t(QStringLiteral("Достигнут лимит устройств подписки: отвяжите лишнее устройство у провайдера"),
+                       QStringLiteral("The subscription's device limit is reached: unlink a device at the provider"));
+    if (set("x-hwid-not-supported"))
+        return Lang::t(QStringLiteral("Провайдер требует HWID: включите «Передавать HWID» в настройках подписки"),
+                       QStringLiteral("The provider requires a HWID: turn on «Send HWID» in the subscription's settings"));
+    const QByteArray lower = body.left(4096).toLower();
+    if (set("x-hwid-mismatch") || set("x-hwid-not-match") || ((code == 401 || code == 403) && lower.contains("hwid")
+                                                                && (lower.contains("mismatch") || lower.contains("not match") || lower.contains("does not match"))))
+        return Lang::t(QStringLiteral("Подписка заблокирована: HWID не совпадает"), QStringLiteral("The subscription is blocked: the HWID doesn't match"));
+    if (code == 403)
+        return Lang::t(QStringLiteral("Администратор подписки ограничил доступ. Обратитесь в поддержку"),
+                       QStringLiteral("The subscription's administrator restricted access. Contact support"));
+    return Lang::t(QStringLiteral("Сервер вернул ошибку: HTTP %1 %2"), QStringLiteral("The server returned an error: HTTP %1 %2")).arg(code).arg(statusName(code));
+}
+
+QString forNetwork(int qtError, const QString &detail)
+{
+    switch (QNetworkReply::NetworkError(qtError)) {
+    case QNetworkReply::TooManyRedirectsError: return Lang::t(QStringLiteral("Слишком много перенаправлений"), QStringLiteral("Too many redirects"));
+    case QNetworkReply::InsecureRedirectError: return Lang::t(QStringLiteral("Небезопасное перенаправление"), QStringLiteral("Insecure redirect"));
+    // The transfer timeout ends the request as "cancelled": nothing else cancels a download here.
+    case QNetworkReply::TimeoutError:
+    case QNetworkReply::OperationCanceledError:
+        return Lang::t(QStringLiteral("Ошибка обновления подписки: таймаут сети"), QStringLiteral("Subscription update failed: network timeout"));
+    default: break;
+    }
+    return Lang::t(QStringLiteral("Ошибка сети: %1"), QStringLiteral("Network error: %1")).arg(detail);
+}
+
+}  // namespace SubscriptionErrors
+
 void ProfileRepository::fetch(const QString &url, const FetchOptions &options, Fetched done)
 {
+    if (const QString bad = SubscriptionErrors::badUrl(url); !bad.isEmpty()) {
+        QMetaObject::invokeMethod(this, [done, bad] { done({}, {}, bad); }, Qt::QueuedConnection);
+        return;
+    }
     QNetworkRequest request{QUrl(url)};
     request.setTransferTimeout(qBound(5, options.timeoutSeconds, 60) * 1000);
+    // B1: up to 5 redirects, never from https down to http.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setMaximumRedirectsAllowed(5);
     request.setRawHeader("User-Agent", (options.userAgent.trimmed().isEmpty() ? userAgent() : options.userAgent).toUtf8());
     request.setRawHeader("Accept", "*/*");
     if (options.sendHwid) {
@@ -105,19 +186,14 @@ void ProfileRepository::fetch(const QString &url, const FetchOptions &options, F
         // Any answer carries the server's time: a wrong system clock breaks VMess and REALITY.
         if (code > 0)
             if (const auto skew = clockSkewSeconds(reply->rawHeader("Date"), QDateTime::currentMSecsSinceEpoch())) emit serverClock(*skew);
-        if (reply->error() != QNetworkReply::NoError && code == 0) {
-            done({}, {}, reply->errorString());
+        if (reply->error() != QNetworkReply::NoError && (code == 0 || (code >= 300 && code < 400))) {
+            done({}, {}, SubscriptionErrors::forNetwork(int(reply->error()), reply->errorString()));
             return;
         }
         if (code < 200 || code > 299) {
-            // Remnawave says why it refused through its HWID headers.
-            auto set = [reply](const char *name) { return reply->rawHeader(name).trimmed().toLower() == "true"; };
-            if (set("x-hwid-max-devices-reached") || set("x-hwid-limit"))
-                done({}, {}, QStringLiteral("Достигнут лимит устройств подписки: отвяжите лишнее устройство у провайдера"));
-            else if (set("x-hwid-not-supported"))
-                done({}, {}, QStringLiteral("Провайдер требует HWID: включите «Передавать HWID» в настройках подписки"));
-            else
-                done({}, {}, QStringLiteral("HTTP %1").arg(code));
+            QMap<QByteArray, QByteArray> lower;
+            for (const auto &[name, value] : reply->rawHeaderPairs()) lower.insert(name.toLower(), value);
+            done({}, {}, SubscriptionErrors::forStatus(code, lower, reply->read(4096)));
             return;
         }
         QMap<QString, QString> headers;
@@ -199,11 +275,14 @@ void ProfileRepository::applyDownload(const QString &subscriptionId, const QStri
         return;
     }
     const Subscription before = *found;
-    const auto servers = SubscriptionParser::parse(body);
+    auto servers = SubscriptionParser::parse(body);
     if (servers.isEmpty()) {
-        done(QStringLiteral("В подписке нет поддерживаемых серверов"));
+        done(Lang::t(QStringLiteral("В подписке нет поддерживаемых серверов"), QStringLiteral("The subscription has no supported servers")));
         return;
     }
+    // B1: the same server twice in one answer is added once (names may repeat: different servers).
+    const int dropped = dropDuplicates(servers);
+    if (dropped > 0) AppLog::i(QStringLiteral("%1: %2 duplicate servers left out").arg(found->title()).arg(dropped), AppLog::Tag::Subscription);
     // "#name: value" lines of the body count as headers; real headers of the same name win.
     QMap<QString, QString> merged = SubscriptionParser::bodyParams(body);
     for (auto it = headers.cbegin(); it != headers.cend(); ++it) merged.insert(it.key().toLower(), it.value());
@@ -245,6 +324,21 @@ void ProfileRepository::applyDownload(const QString &subscriptionId, const QStri
     });
     if (onProviderHeaders) onProviderHeaders(updated, meta, before.updatedAt == 0);
     done({});
+}
+
+int ProfileRepository::dropDuplicates(QList<ImportedServer> &servers)
+{
+    QSet<QByteArray> seen;
+    const qsizetype before = servers.size();
+    servers.removeIf([&seen](const ImportedServer &s) {
+        const QByteArray key = s.name.toUtf8() + '\n'
+            + (s.isJson() ? QJsonDocument::fromJson(s.json.toUtf8()).toJson(QJsonDocument::Compact)
+                          : (s.outbound ? QJsonDocument(s.outbound->toJson()).toJson(QJsonDocument::Compact) : QByteArray()));
+        if (seen.contains(key)) return true;
+        seen.insert(key);
+        return false;
+    });
+    return int(before - servers.size());
 }
 
 Profile ProfileRepository::toProfile(const ImportedServer &server, const QString &subscriptionId) const
