@@ -991,6 +991,12 @@ void AppController::autoConnect()
     connectFastest(ids);
 }
 
+QString AppController::plaintextReason(const QString &profileId) const
+{
+    const Profile *p = m_repository->data().profile(profileId);
+    return p ? XrayConfigBuilder::plaintextReason(*p) : QString();
+}
+
 void AppController::connectFastestExcept(const QString &excludeId)
 {
     QStringList ids;

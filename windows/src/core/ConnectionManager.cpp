@@ -565,6 +565,12 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         setStatus(State::Disconnected, {}, std::nullopt, 0, ErrorServiceOutdated);
         return finished();
     }
+    // B3: Xray refuses plaintext to public addresses; say why before it does, in words.
+    if (const QString plaintext = XrayConfigBuilder::plaintextReason(profile); !plaintext.isEmpty()) {
+        AppLog::e(QStringLiteral("%1: plaintext server, not connecting").arg(profile.name), AppLog::Tag::Core);
+        setStatus(State::Disconnected, {}, std::nullopt, 0, plaintext);
+        return finished();
+    }
     // A6: one port for both proxies can't work (the second inbound can't bind).
     const bool httpInbound = mode.setsSystemProxy() || m_settings.flag(QStringLiteral("local_http"));
     if (httpInbound && m_settings.number(QStringLiteral("local_http_port")) == m_settings.number(QStringLiteral("local_socks_port"))) {

@@ -182,6 +182,8 @@ public:
     Q_INVOKABLE void connectTo(const QString &profileId);
     /** Pings the servers and connects the fastest one but [excludeId] (the server-dead window, A4). */
     Q_INVOKABLE void connectFastestExcept(const QString &excludeId);
+    /** B3: why the core won't run this server unencrypted; empty if it's fine. */
+    Q_INVOKABLE QString plaintextReason(const QString &profileId) const;
 
     Q_INVOKABLE void pingProfiles(const QStringList &ids);
     Q_INVOKABLE void pingGroup(const QString &groupId);

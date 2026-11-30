@@ -1,7 +1,10 @@
 #include "xray/XrayConfigBuilder.h"
 
+#include "core/Lang.h"
 #include "parser/ShareUrl.h"
 
+#include <QHash>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -906,6 +909,85 @@ std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QStrin
     }
     if (!server.value(QStringLiteral("address")).isString() || !server.value(QStringLiteral("port")).isDouble()) return std::nullopt;
     return qMakePair(server.value(QStringLiteral("address")).toString(), server.value(QStringLiteral("port")).toInt());
+}
+
+namespace {
+/** Whether [host] is a private or local address, where Xray still allows plaintext. */
+bool privateHost(const QString &host)
+{
+    QHostAddress address(host);
+    if (address.isNull()) return host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0;
+    return address.isLoopback() || address.isPrivateUse() || address.isLinkLocal() || address.isSiteLocal() || address.isUniqueLocalUnicast();
+}
+
+QString targetHost(const QJsonObject &settings)
+{
+    if (settings.contains(QStringLiteral("address"))) return settings.value(QStringLiteral("address")).toString();
+    for (const char *list : {"vnext", "servers"}) {
+        const QJsonArray a = settings.value(QLatin1String(list)).toArray();
+        if (!a.isEmpty()) return a.first().toObject().value(QStringLiteral("address")).toString();
+    }
+    return {};
+}
+}  // namespace
+
+QString plaintextReason(const QJsonObject &outbound)
+{
+    const QString protocol = outbound.value(QStringLiteral("protocol")).toString().toLower();
+    const QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
+    if (privateHost(targetHost(settings))) return {};
+    if (protocol == QLatin1String("shadowsocks")) {
+        QStringList methods{settings.value(QStringLiteral("method")).toString()};
+        for (const auto &v : settings.value(QStringLiteral("servers")).toArray()) methods << v.toObject().value(QStringLiteral("method")).toString();
+        for (const QString &m : methods)
+            if (m.compare(QLatin1String("none"), Qt::CaseInsensitive) == 0 || m.compare(QLatin1String("plain"), Qt::CaseInsensitive) == 0)
+                return Lang::t(QStringLiteral("Сервер использует Shadowsocks без шифрования, ядро его больше не поддерживает. Попросите у провайдера сервер с поддерживаемым шифром."),
+                               QStringLiteral("The server uses Shadowsocks without encryption, which the core no longer supports. Ask the provider for a server with a supported cipher."));
+        return {};
+    }
+    if (protocol != QLatin1String("vless") && protocol != QLatin1String("vmess") && protocol != QLatin1String("trojan")) return {};
+    const QString security = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("security")).toString().toLower();
+    if (!security.isEmpty() && security != QLatin1String("none")) return {};
+    if (protocol == QLatin1String("vmess")) {
+        // VMess encrypts by itself unless told not to.
+        bool open = false;
+        for (const auto &v : settings.value(QStringLiteral("vnext")).toArray())
+            for (const auto &u : v.toObject().value(QStringLiteral("users")).toArray()) {
+                const QString e = u.toObject().value(QStringLiteral("security")).toString().toLower();
+                open = open || e == QLatin1String("none") || e == QLatin1String("zero");
+            }
+        const QString direct = settings.value(QStringLiteral("security")).toString().toLower();
+        open = open || direct == QLatin1String("none") || direct == QLatin1String("zero");
+        if (!open) return {};
+    }
+    return Lang::t(QStringLiteral("Сервер передаёт трафик без шифрования, ядро такое больше не допускает. Попросите у провайдера сервер с TLS или REALITY."),
+                   QStringLiteral("The server sends traffic unencrypted, which the core no longer allows. Ask the provider for a server with TLS or REALITY."));
+}
+
+QString plaintextReason(const Profile &profile)
+{
+    const QJsonObject config = QJsonDocument::fromJson(build(profile).toUtf8()).object();
+    QHash<QString, QJsonObject> byTag;
+    QJsonObject first;
+    for (const auto &v : config.value(QStringLiteral("outbounds")).toArray()) {
+        const QJsonObject o = v.toObject();
+        byTag.insert(o.value(QStringLiteral("tag")).toString(), o);
+        const QString protocol = o.value(QStringLiteral("protocol")).toString();
+        if (first.isEmpty() && protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole") && protocol != QLatin1String("dns")
+            && protocol != QLatin1String("loopback"))
+            first = o;
+    }
+    const QStringList members = balancerMembers(profile);
+    if (!members.isEmpty()) {
+        QString reason;
+        for (const QString &tag : members) {
+            const QString r = plaintextReason(byTag.value(tag));
+            if (r.isEmpty()) return {};
+            reason = r;
+        }
+        return reason;
+    }
+    return plaintextReason(first);
 }
 
 QStringList balancerMembers(const Profile &profile)

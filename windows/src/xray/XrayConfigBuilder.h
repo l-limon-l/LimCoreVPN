@@ -111,6 +111,16 @@ bool isUdpServer(const Profile &profile, const QString &tag = {});
 /** Outbound tags the config's balancers can choose from. */
 QStringList balancerMembers(const Profile &profile);
 
+/**
+ * B3: why the new Xray won't run this server: Shadowsocks with method none/plain, or VLESS/
+ * VMess/Trojan without TLS/REALITY (VMess also with encryption none/zero) to a public address.
+ * The first proxy outbound is checked, and a balancer only when every member is such. Empty
+ * when the server is fine.
+ */
+QString plaintextReason(const Profile &profile);
+/** The same for one outbound of a config (empty: encrypted, a private address, or not a proxy). */
+QString plaintextReason(const QJsonObject &outbound);
+
 /** The inbound tags under which the config's loopback outbounds send their traffic through the rules again. */
 QStringList loopbackTags(const QJsonObject &config);
 /** A complete config around a single parsed server. */

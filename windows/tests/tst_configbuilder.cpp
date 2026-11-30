@@ -45,6 +45,26 @@ class ConfigBuilder : public QObject {
     Q_OBJECT
 
 private slots:
+    // B3: plaintext servers the new core refuses.
+    void plaintextServersAreNamed()
+    {
+        auto reason = [](const char *json) { return X::plaintextReason(QJsonDocument::fromJson(json).object()); };
+        const QString ss = reason(R"({"protocol":"shadowsocks","settings":{"servers":[{"address":"1.2.3.4","port":8388,"method":"none","password":"x"}]}})");
+        QVERIFY(!ss.isEmpty());
+        QVERIFY(reason(R"({"protocol":"shadowsocks","settings":{"servers":[{"address":"1.2.3.4","method":"2022-blake3-aes-128-gcm"}]}})").isEmpty());
+        const QString vless = reason(R"({"protocol":"vless","settings":{"vnext":[{"address":"example.com","port":80,"users":[{"id":"x"}]}]},"streamSettings":{"network":"ws"}})");
+        QVERIFY(!vless.isEmpty());
+        QVERIFY(vless != ss);
+        QVERIFY(reason(R"({"protocol":"vless","settings":{"vnext":[{"address":"example.com"}]},"streamSettings":{"security":"reality"}})").isEmpty());
+        QCOMPARE(reason(R"({"protocol":"trojan","settings":{"servers":[{"address":"8.8.8.8"}]},"streamSettings":{"security":"none"}})"), vless);
+        // VMess encrypts by itself unless its users say none/zero.
+        QVERIFY(reason(R"({"protocol":"vmess","settings":{"vnext":[{"address":"8.8.8.8","users":[{"id":"x","security":"auto"}]}]}})").isEmpty());
+        QCOMPARE(reason(R"({"protocol":"vmess","settings":{"vnext":[{"address":"8.8.8.8","users":[{"id":"x","security":"zero"}]}]}})"), vless);
+        // Private addresses still may be plaintext.
+        QVERIFY(reason(R"({"protocol":"vless","settings":{"vnext":[{"address":"192.168.1.10"}]}})").isEmpty());
+        QVERIFY(reason(R"({"protocol":"freedom"})").isEmpty());
+    }
+
     void protectedDnsIsRuntimePolicyAndOptOutPreservesProviderDns()
     {
         const QString original = QStringLiteral(R"({"dns":{"servers":["localhost"]},"outbounds":[{"tag":"proxy","protocol":"vless"}]})");

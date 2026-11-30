@@ -9,10 +9,13 @@ Popup {
     property string profileId
     property string error
     property bool saving: false
+    // B3: the core won't run this server unencrypted; said up front.
+    property string plaintext
 
     function openFor(id) {
         profileId = id
         error = ""
+        plaintext = App.plaintextReason(id)
         saving = false
         editor.text = App.editableJson(id)
         open()
@@ -138,8 +141,9 @@ Popup {
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 maximumLineCount: 4
-                color: dialog.error.length ? Theme.error : Theme.inkMuted
+                color: dialog.error.length || dialog.plaintext.length ? Theme.error : Theme.inkMuted
                 text: dialog.error.length ? dialog.error
+                      : dialog.plaintext.length ? dialog.plaintext
                       : Theme.tr("Изменения применятся после сохранения. Обновление подписки заменит эту конфигурацию.",
                                  "Changes apply once saved. Updating the subscription replaces this configuration.")
             }
