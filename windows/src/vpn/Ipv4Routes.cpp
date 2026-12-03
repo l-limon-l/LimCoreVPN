@@ -1,5 +1,6 @@
 #include "vpn/Ipv4Routes.h"
 
+#include <QHostAddress>
 #include <QStringList>
 #include <functional>
 
@@ -34,6 +35,42 @@ std::optional<Cidr> Cidr::parse(const QString &text)
     return Cidr{ip & mask, prefix};
 }
 
+bool Cidr6::samePrefix(const Cidr6 &other, int bits) const
+{
+    for (int i = 0; i < 16 && bits > 0; ++i, bits -= 8) {
+        const quint8 mask = bits >= 8 ? 0xFF : quint8(0xFF << (8 - bits));
+        if ((address[i] & mask) != (other.address[i] & mask)) return false;
+    }
+    return true;
+}
+
+QString Cidr6::toString() const
+{
+    Q_IPV6ADDR raw;
+    for (int i = 0; i < 16; ++i) raw[i] = address[i];
+    return QHostAddress(raw).toString() + QLatin1Char('/') + QString::number(prefix);
+}
+
+std::optional<Cidr6> Cidr6::parse(const QString &text)
+{
+    QString value = text.trimmed();
+    if (!value.contains(QLatin1Char(':'))) return std::nullopt;
+    if (!value.contains(QLatin1Char('/'))) value += QStringLiteral("/128");
+    const QStringList parts = value.split(QLatin1Char('/'));
+    if (parts.size() != 2) return std::nullopt;
+    bool ok = false;
+    const int prefix = parts[1].toInt(&ok);
+    if (!ok || prefix < 0 || prefix > 128) return std::nullopt;
+    QHostAddress host;
+    if (!host.setAddress(parts[0]) || host.protocol() != QAbstractSocket::IPv6Protocol || !host.scopeId().isEmpty()) return std::nullopt;
+    const Q_IPV6ADDR raw = host.toIPv6Address();
+    Cidr6 cidr;
+    cidr.prefix = prefix;
+    for (int i = 0, bits = prefix; i < 16; ++i, bits -= 8)
+        cidr.address[i] = bits >= 8 ? raw[i] : bits <= 0 ? 0 : quint8(raw[i] & quint8(0xFF << (8 - bits)));
+    return cidr;
+}
+
 namespace Ipv4Routes {
 
 QList<Cidr> lan()
@@ -66,5 +103,33 @@ QList<Cidr> complement(const QList<Cidr> &excluded)
 }
 
 }  // namespace Ipv4Routes
+
+namespace Ipv6Routes {
+
+QList<Cidr6> complement(const QList<Cidr6> &excluded)
+{
+    QList<Cidr6> result;
+    std::function<void(const Cidr6 &)> cover = [&](const Cidr6 &net) {
+        bool inside = false, touches = false;
+        for (const Cidr6 &e : excluded) {
+            inside = inside || net.within(e);
+            touches = touches || e.overlaps(net);
+        }
+        if (inside) return;
+        if (!touches) {
+            result << net;
+            return;
+        }
+        Cidr6 low = net, high = net;
+        low.prefix = high.prefix = net.prefix + 1;
+        high.address[net.prefix / 8] |= quint8(0x80 >> (net.prefix % 8));
+        cover(low);
+        cover(high);
+    };
+    cover(Cidr6{});
+    return result;
+}
+
+}  // namespace Ipv6Routes
 
 }  // namespace limcore

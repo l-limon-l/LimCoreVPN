@@ -207,6 +207,41 @@ private slots:
         QVERIFY(!Cidr::parse(QStringLiteral("example.com")));
     }
 
+    void ipv6NetworksParseAndTheirComplementCoversTheRest()
+    {
+        QCOMPARE(Cidr6::parse(QStringLiteral("2001:db8:1:2::5/32"))->toString(), QStringLiteral("2001:db8::/32"));
+        QCOMPARE(Cidr6::parse(QStringLiteral(" 2001:db8::1 "))->toString(), QStringLiteral("2001:db8::1/128"));
+        QVERIFY(!Cidr6::parse(QStringLiteral("2001:db8::/129")));
+        QVERIFY(!Cidr6::parse(QStringLiteral("10.0.0.0/8")));
+        QVERIFY(!Cidr6::parse(QStringLiteral("2001:zz8::/32")));
+        QVERIFY(validRoute(QStringLiteral("fd00::/8")) && validRoute(QStringLiteral("10.0.0.0/8")) && !validRoute(QStringLiteral("example.com")));
+
+        QCOMPARE(Ipv6Routes::complement({}).size(), 1);
+        QCOMPARE(Ipv6Routes::complement({})[0].toString(), QStringLiteral("::/0"));
+        // fd00::/8 out: one route per prefix bit, none touching the exclusion, together everything else.
+        const auto fd = *Cidr6::parse(QStringLiteral("fd00::/8"));
+        const auto routes = Ipv6Routes::complement({fd});
+        QCOMPARE(routes.size(), 8);
+        for (const auto &r : routes) QVERIFY(!r.overlaps(fd));
+        QVERIFY(routes.contains(*Cidr6::parse(QStringLiteral("::/1"))));
+        QVERIFY(routes.contains(*Cidr6::parse(QStringLiteral("fc00::/8"))));
+        QVERIFY(routes.contains(*Cidr6::parse(QStringLiteral("fe00::/7"))));
+    }
+
+    void excludedIpv6NetworksStayOutOfTheTunnel()
+    {
+        const QString config = QStringLiteral(R"({"inbounds":[{"protocol":"tun","tag":"tun-in"}],"outbounds":[]})");
+        const auto tun = obj(inbounds(parse(DesktopConfig::withWindowsTun(config, 1500, QString(), QStringLiteral("10.0.0.0/8\nfd00::/8"), false)))[0]);
+        const QStringList routes = strings(obj(tun[QStringLiteral("settings")])[QStringLiteral("autoSystemRoutingTable")]);
+        QVERIFY(!routes.contains(QStringLiteral("::/0")) && !routes.contains(QStringLiteral("0.0.0.0/0")));
+        QVERIFY(routes.contains(QStringLiteral("fc00::/8")) && routes.contains(QStringLiteral("8.0.0.0/7")));
+        DesktopConfig::TunProvider provider;
+        provider.provider = QStringLiteral("singbox");
+        provider.excludedRoutes = QStringLiteral("10.0.0.0/8\nfd00::1/8\nnonsense");
+        const auto options = parse(DesktopConfig::withTunProvider(config, provider, false))[DesktopConfig::TunProviderKey].toObject();
+        QCOMPARE(strings(options[QStringLiteral("excluded")]), (QStringList{QStringLiteral("10.0.0.0/8"), QStringLiteral("fd00::/8")}));
+    }
+
     void nothingExcludedRoutesEverything()
     {
         const auto routes = Ipv4Routes::complement({});

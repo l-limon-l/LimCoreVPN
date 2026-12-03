@@ -1518,7 +1518,7 @@ void AppController::connectWithoutRouting()
     m_connection->connectSelected();
 }
 
-bool AppController::validCidr(const QString &text) const { return Cidr::parse(text).has_value(); }
+bool AppController::validCidr(const QString &text) const { return validRoute(text); }
 
 QStringList AppController::localAddresses() const
 {

@@ -1,7 +1,7 @@
 import QtQuick
 import LimCore
 
-// Happ's "Excluded routes": a list of IPv4 networks that bypass the tunnel, with an add field
+// Happ's "Excluded routes": a list of IPv4 and IPv6 networks that bypass the tunnel, with an add field
 // that checks what's typed.
 Page {
     id: page
@@ -15,7 +15,7 @@ Page {
     }
     function add() {
         const value = field.input.text.trim()
-        if (!App.validCidr(value)) { error = Theme.tr("Неверный CIDR (ожидается 10.0.0.0/8)", "Invalid CIDR (expected 10.0.0.0/8)"); return }
+        if (!App.validCidr(value)) { error = Theme.tr("Неверный CIDR (ожидается 10.0.0.0/8 или 2001:db8::/32)", "Invalid CIDR (expected 10.0.0.0/8 or 2001:db8::/32)"); return }
         if (routes.indexOf(value) >= 0) { error = Theme.tr("Уже в списке", "Already in the list"); return }
         store(routes.concat([value]))
         field.input.text = ""

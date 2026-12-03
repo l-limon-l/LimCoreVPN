@@ -109,8 +109,11 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
 {
     QJsonObject config = parse(configJson);
     QList<Cidr> excluded;
-    for (const QString &line : excludedRoutes.split(QLatin1Char('\n')))
+    QList<Cidr6> excluded6;
+    for (const QString &line : excludedRoutes.split(QLatin1Char('\n'))) {
         if (auto cidr = Cidr::parse(line.trimmed())) excluded << *cidr;
+        else if (auto cidr6 = Cidr6::parse(line.trimmed())) excluded6 << *cidr6;
+    }
     QJsonArray routes;
     for (const Cidr &route : Ipv4Routes::complement(excluded)) routes << route.toString();
     // Keep the announced DNS in the tunnel even if an excluded prefix contains it.
@@ -119,7 +122,8 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
         if (dnsHost && std::any_of(excluded.cbegin(), excluded.cend(), [&](const Cidr &prefix) { return dnsHost->within(prefix); }))
             routes << dns + QStringLiteral("/32");
     }
-    routes << QStringLiteral("::/0");
+    // IPv6 goes into the tunnel too (blackholed there in IPv4 mode), except the excluded IPv6 networks.
+    for (const Cidr6 &route : Ipv6Routes::complement(excluded6)) routes << route.toString();
     QJsonArray inbounds;
     for (const auto &v : config.value(QStringLiteral("inbounds")).toArray()) {
         QJsonObject inbound = v.toObject();
@@ -149,6 +153,7 @@ QString withTunProvider(const QString &configJson, const TunProvider &tun, bool 
     QJsonArray excluded;
     for (const QString &line : tun.excludedRoutes.split(QLatin1Char('\n')))
         if (auto cidr = Cidr::parse(line.trimmed())) excluded << cidr->toString();
+        else if (auto cidr6 = Cidr6::parse(line.trimmed())) excluded << cidr6->toString();
     QStringList apps;
     for (const QString &app : tun.perAppApps)
         if (!app.trimmed().isEmpty()) apps << app.trimmed();
