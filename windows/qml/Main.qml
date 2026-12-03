@@ -78,6 +78,15 @@ ApplicationWindow {
         target: App
         function onShowRequested() { window.showWindow() }
     }
+    // The edit menu of text fields, in whichever window the field is.
+    Component { id: textEditMenu; TextEditMenu {} }
+    Connections {
+        target: TextMenu
+        function onRequested(item, x, y) {
+            const menu = textEditMenu.createObject(item, { parent: item, target: item, x: x, y: y })
+            menu.open()
+        }
+    }
     Connections {
         target: Tray
         function onMenuRequested(at) { trayMenu.openAt(at) }

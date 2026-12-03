@@ -7,6 +7,7 @@
 #include "core/AppPaths.h"
 #include "system/SingleInstance.h"
 #include "system/WindowsSystem.h"
+#include "ui/TextMenuFilter.h"
 
 #include <QApplication>
 #include <QDir>
@@ -404,6 +405,10 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("Chrome"), &chrome);
     engine.rootContext()->setContextProperty(QStringLiteral("Tray"), &tray);
+    // Cut / Copy / Paste / Select all on a right click in every text field (qml TextEditMenu).
+    auto *textMenu = new TextMenuFilter(&app);
+    app.installEventFilter(textMenu);
+    engine.rootContext()->setContextProperty(QStringLiteral("TextMenu"), textMenu);
     // LIMCORE_GRAB=<folder>: the window walks through its screens and saves a picture of each
     // (checking the interface without a person at the screen).
     engine.rootContext()->setContextProperty(QStringLiteral("grabDir"), qEnvironmentVariable("LIMCORE_GRAB"));

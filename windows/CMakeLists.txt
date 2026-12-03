@@ -191,6 +191,7 @@ qt_add_qml_module(LimCore
     URI LimCore
     SOURCES
         src/ui/MorphIcon.h src/ui/MorphIcon.cpp
+        src/ui/TextMenuFilter.h src/ui/TextMenuFilter.cpp
         src/ui/FlagIcon.h src/ui/FlagIcon.cpp
         src/ui/MemeFace.h src/ui/MemeFace.cpp
     QML_FILES
@@ -229,6 +230,7 @@ qt_add_qml_module(LimCore
         qml/components/TextAction.qml
         qml/components/AppMenu.qml
         qml/components/MenuEntry.qml
+        qml/components/TextEditMenu.qml
         qml/components/MenuDivider.qml
         qml/components/MenuLabel.qml
         qml/components/FlagBadge.qml
