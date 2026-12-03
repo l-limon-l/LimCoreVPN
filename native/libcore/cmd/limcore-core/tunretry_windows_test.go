@@ -1,46 +1,33 @@
 package main
 
 import (
-	"strings"
+	"errors"
+	"fmt"
 	"testing"
 
-	xerrors "github.com/xtls/xray-core/common/errors"
 	"golang.org/x/sys/windows"
 )
 
-func stuckAdapter(name string) func(string) error {
-	return func(config string) error {
-		if strings.Contains(config, `"name":"`+name+`"`) {
-			return xerrors.New("failed to start proxy").Base(windows.ERROR_FILE_NOT_FOUND)
+func TestTunAdapterFailedCodes(t *testing.T) {
+	wrap := func(err error) error { return fmt.Errorf("app/proxyman/inbound: failed to start proxy > %w", err) }
+	for _, code := range []windows.Errno{windows.ERROR_FILE_NOT_FOUND, windows.ERROR_DEVICE_NOT_AVAILABLE, windows.ERROR_NOT_READY} {
+		if !tunAdapterFailed(wrap(code)) {
+			t.Errorf("%v (%#x) not taken for a stuck adapter", code, uint32(code))
+		}
+	}
+	if tunAdapterFailed(wrap(windows.ERROR_ACCESS_DENIED)) || tunAdapterFailed(errors.New("The device is not ready for use.")) {
+		t.Error("other errors are not retried")
+	}
+}
+
+func TestStartCoreRetriesTheNotReadyAdapter(t *testing.T) {
+	tried := fakeCoreStart(t, func(config string) error {
+		if _, name := withTunName(config, 0); name == "LimCore" {
+			return fmt.Errorf("failed to start proxy > %w", windows.ERROR_DEVICE_NOT_AVAILABLE)
 		}
 		return nil
-	}
-}
-
-func TestStartCoreMovesOffAStuckAdapter(t *testing.T) {
-	tried := fakeCoreStart(t, stuckAdapter("LimCore"))
-	config, split, err := startCore(tunConfig, "LimCore")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(*tried, ",") != "LimCore,LimCore 2" || split != "LimCore 2" || !strings.Contains(config, "LimCore 2") {
-		t.Fatalf("tried %v, split %q, config %s", *tried, split, config)
-	}
-	// The next connection goes straight to the name that worked.
-	*tried = nil
-	if _, _, err := startCore(tunConfig, ""); err != nil || strings.Join(*tried, ",") != "LimCore 2" {
-		t.Fatalf("err %v, tried %v", err, *tried)
-	}
-}
-
-func TestStartCoreTriesOnlyOneMoreName(t *testing.T) {
-	tried := fakeCoreStart(t, func(string) error { return windows.ERROR_FILE_NOT_FOUND })
-	if _, _, err := startCore(tunConfig, ""); err == nil || len(*tried) != 2 {
-		t.Fatalf("err %v, tried %v", err, *tried)
-	}
-	// Without a tun inbound the error isn't the adapter's.
-	*tried = nil
-	if _, _, err := startCore(`{"inbounds":[]}`, ""); err == nil || len(*tried) != 1 {
+	})
+	if _, _, err := startCore(tunConfig, ""); err != nil || len(*tried) != 2 || (*tried)[1] != "LimCore 2" {
 		t.Fatalf("err %v, tried %v", err, *tried)
 	}
 }

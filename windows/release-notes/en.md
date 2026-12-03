@@ -1,2 +1,3 @@
+- Fixed: after an update the TUN could fail with "The device is not ready for use" until the computer was restarted. LimCore now sets the adapter up anew by itself.
 - Collapsed subscriptions stay collapsed after the app restarts.
 - Your own servers can be deleted at once: "⋯" on the "My servers" group → "Delete all". Servers added by link, JSON or by hand go, subscriptions stay. A single server is deleted with a right click on it → "Delete".
