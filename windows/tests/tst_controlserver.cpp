@@ -82,6 +82,26 @@ private slots:
         model.rebuild();
         QCOMPARE(hours(QStringLiteral("own")), 6);
         QCOMPARE(hours(QStringLiteral("provider")), 3);
+
+        // Folded groups are remembered: a new model (the next run) starts with them folded.
+        settings.set(QStringLiteral("subscriptions_collapse"), true);
+        model.toggleGroup(QStringLiteral("own"));
+        QCOMPARE(settings.list(QStringLiteral("collapsed_groups")), QStringList{QStringLiteral("own")});
+        QTRY_VERIFY(model.allCollapsed());
+        auto collapsed = [](ServerListModel &m, const QString &groupId) {
+            for (int i = 0; i < m.rowCount(); ++i) {
+                const QModelIndex index = m.index(i);
+                if (m.data(index, ServerListModel::KindRole).toString() == QLatin1String("header")
+                    && m.data(index, ServerListModel::GroupIdRole).toString() == groupId)
+                    return m.data(index, ServerListModel::CollapsedRole).toBool();
+            }
+            return false;
+        };
+        ServerListModel next(repository, settings);
+        QVERIFY(collapsed(next, QStringLiteral("own")));
+        QVERIFY(!collapsed(next, QStringLiteral("provider")));
+        next.toggleGroup(QStringLiteral("own"));
+        QVERIFY(settings.list(QStringLiteral("collapsed_groups")).isEmpty());
     }
 
     void splitFlagFindsFlagsInRightToLeftNames()

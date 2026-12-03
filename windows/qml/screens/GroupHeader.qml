@@ -218,10 +218,9 @@ Item {
                                 icon: "Copy"
                                 onTriggered: { menu.close(); App.copyText(App.subscriptionUrl(header.groupId)) }
                             }
-                            MenuDivider { visible: header.isSubscription }
+                            MenuDivider {}
                             MenuEntry {
-                                visible: header.isSubscription
-                                text: Theme.tr("Удалить", "Delete")
+                                text: header.isSubscription ? Theme.tr("Удалить", "Delete") : Theme.tr("Удалить все", "Delete all")
                                 icon: "Trash"
                                 danger: true
                                 onTriggered: { menu.close(); confirmDelete.open() }
@@ -387,8 +386,11 @@ Item {
     DeviceDialog { id: subscriptionDevice; subscriptionId: header.groupId }
     ConfirmDialog {
         id: confirmDelete
-        title: Theme.tr("Удалить подписку?", "Delete subscription?")
-        text: header.entry.title
-        onConfirmed: App.deleteSubscription(header.groupId)
+        title: header.isSubscription ? Theme.tr("Удалить подписку?", "Delete subscription?")
+                                     : Theme.tr("Удалить все свои серверы?", "Delete all your servers?")
+        text: header.isSubscription ? header.entry.title
+                                    : Theme.tr("Серверы, добавленные ссылкой, JSON или вручную. Подписки останутся.",
+                                               "Servers added by link, JSON or by hand. Subscriptions stay.")
+        onConfirmed: header.isSubscription ? App.deleteSubscription(header.groupId) : App.deleteManualServers()
     }
 }

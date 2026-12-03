@@ -46,7 +46,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _pings = MutableStateFlow<Map<String, Long?>>(emptyMap())
     val pings: StateFlow<Map<String, Long?>> = _pings.asStateFlow()
 
-    private val _collapsed = MutableStateFlow<Set<String>>(emptySet())
+    private val _collapsed = MutableStateFlow(application.app.settings.collapsedGroups.value)
     val collapsed: StateFlow<Set<String>> = _collapsed.asStateFlow()
 
     private val _refreshing = MutableStateFlow<Set<String>>(emptySet())
@@ -257,6 +257,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             application.app.expandRequests.collect { id -> _collapsed.update { it - id } }
+        }
+        // Folded groups stay folded after the app is closed (only groups that still exist are kept).
+        viewModelScope.launch {
+            _collapsed.collect { folded -> application.app.settings.collapsedGroups.set(folded.filter { it in groupIds() }.toSet()) }
         }
         viewModelScope.launch {
             val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value

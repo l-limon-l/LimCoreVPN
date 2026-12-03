@@ -62,9 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.ui.LimTextField
-import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.data.AppSettings
-import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.RussianApps
 import com.limcore.vpn.ui.LucideIcons
@@ -99,7 +97,6 @@ fun PerAppScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val russianList by russianApps.remote.collectAsStateWithLifecycle()
-    var suggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
     val mode by settings.perAppMode.state.collectAsStateWithLifecycle()
     val selected by settings.perAppPackages.state.collectAsStateWithLifecycle()
     val apps by produceState<List<InstalledApp>?>(null) { value = loadApps(context) }
@@ -178,12 +175,6 @@ fun PerAppScreen(
                     MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
                         setSelection(selected + apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) })
                     }
-                    MenuAction(LucideIcons.Send, close, R.string.suggest_russian_apps) {
-                        scope.launch {
-                            val found = russianApps.suggestions()
-                            if (found.isEmpty()) onMessage(context.getString(R.string.no_russian_app_suggestions)) else suggestions = found
-                        }
-                    }
                     MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
                         setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
                     }
@@ -230,8 +221,6 @@ fun PerAppScreen(
                             setSelection(selected + russian)
                         }
                         onMessage(context.resources.getQuantityString(R.plurals.russian_apps_bypassed, pending.size, pending.size))
-                        // Then, once, offer to send the apps that look Russian but aren't listed.
-                        scope.launch { russianApps.suggestions().takeIf { it.isNotEmpty() }?.let { suggestions = it } }
                     }
                 }
                 if (searching) {
@@ -280,9 +269,6 @@ fun PerAppScreen(
         }
     }
 
-    suggestions?.let { found ->
-        RussianAppsDialog(found, russianApps, scope, onMessage, forced = false) { suggestions = null }
-    }
 }
 
 /** Puts the Russian apps found on the device past the tunnel in one tap. */

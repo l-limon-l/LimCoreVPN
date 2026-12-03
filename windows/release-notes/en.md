@@ -1,14 +1,2 @@
-- Settings → Advanced settings → Excluded routes also take IPv6 networks, e.g. `2001:db8::/32`: they bypass the VPN.
-- Add → QR code → Select a file opens configuration files `.json` and `.txt` as well as QR pictures: a subscription link goes to the subscription form, JSON to the JSON tab, server links to Configuration.
-- «Paste from clipboard» is now in the «⋯» menu above the server list too.
-- A subscription link may be pasted base64-encoded: LimCore decodes it.
-- Launch keys `--connect`, `--disconnect` and `--toggle` connect, disconnect and toggle the VPN, e.g. from Task Scheduler or a shortcut. If LimCore is already open, it carries out the command.
-- For providers: `reset-app=1` in a subscription link asks for a full reset. LimCore asks the user; if they agree it deletes subscriptions, servers, routing profiles and settings and adds the subscription again without that parameter. If they decline, nothing is added.
-- For providers: the headers `inbound-socks-port` and `inbound-http-port` (1–65535) set the ports of the local SOCKS5 and HTTP proxies. A port equal to the other proxy's is not applied.
-- Fixed: in TUN mode MX, SRV, TXT and HTTPS DNS queries came back empty. They now go to the DNS server through the VPN.
-- Fixed: in TUN mode domain rules of JSON subscriptions with sniffing turned off didn't work.
-- Fixed: when a subscription moved to a new address, its new servers and settings arrived only with the next update. It is now downloaded from the new address at once.
-- Fixed: with several servers of the same name in a subscription, the selection jumped to the first of them after an update.
-- Fixed: the provider header `app-auto-start` didn't turn autostart on or off on the computer.
-- Fixed: a subscription link pasted into the JSON field was added as a subscription. LimCore now suggests adding it on the Subscription tab.
-- Windows only: fixed — TUN mode didn't start when IPv6 was turned off in Windows.
+- Collapsed subscriptions stay collapsed after the app restarts.
+- Your own servers can be deleted at once: "⋯" on the "My servers" group → "Delete all". Servers added by link, JSON or by hand go, subscriptions stay. A single server is deleted with a right click on it → "Delete".

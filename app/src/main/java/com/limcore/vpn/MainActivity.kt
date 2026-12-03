@@ -82,9 +82,7 @@ import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ManualServerScreen
 import com.limcore.vpn.ui.UpdateDialog
-import com.limcore.vpn.data.AppSuggestion
 import com.limcore.vpn.data.UpdateState
-import com.limcore.vpn.ui.RussianAppsDialog
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
 import com.limcore.vpn.xray.XrayConfigBuilder
@@ -325,13 +323,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Once per start: apps that look Russian but aren't on the list, sent only if the user agrees.
-        var ruSuggestions by remember { mutableStateOf<List<AppSuggestion>?>(null) }
+        // Once per start: the current list of Russian apps, then the per-app default for them.
         LaunchedEffect(Unit) {
-            // The current list first, so apps already added to it aren't offered.
             app.russianApps.refresh()
             app.russianApps.applyDefaults()
-            ruSuggestions = app.russianApps.suggestions().takeIf { it.isNotEmpty() }
         }
         // The promo cards (promo.json in the LimCore-Promo repository): on every return to the app
         // and every 15 minutes while it's open, so a changed card shows without restarting LimCore.
@@ -342,11 +337,6 @@ class MainActivity : ComponentActivity() {
                     delay(PROMO_REFRESH_INTERVAL_MS)
                 }
             }
-        }
-        val dialogScope = rememberCoroutineScope()
-        val idle = updateState == UpdateState.Idle
-        ruSuggestions?.takeIf { idle }?.let { found ->
-            RussianAppsDialog(found, app.russianApps, dialogScope, { toast(it) }, forced = true) { ruSuggestions = null }
         }
         val updateFailed = stringResource(R.string.update_check_failed)
         val updateLatest = stringResource(R.string.update_latest)

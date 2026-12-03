@@ -187,6 +187,8 @@ public:
     Q_INVOKABLE void refreshAll();
     Q_INVOKABLE void deleteSubscription(const QString &id);
     Q_INVOKABLE void deleteProfile(const QString &id);
+    /** Every server added by hand (links, JSON, manual entry): the «Мои серверы» group's Delete. */
+    Q_INVOKABLE void deleteManualServers();
     Q_INVOKABLE void togglePin(const QString &subscriptionId);
     Q_INVOKABLE QString subscriptionUrl(const QString &subscriptionId) const;
     Q_INVOKABLE void select(const QString &profileId);

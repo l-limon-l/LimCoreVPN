@@ -219,6 +219,12 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
      */
     val coreLogLevel = stringPref("core_log_level", "warning")
 
+    /** Server groups the user folded on the home screen (subscription ids, "manual"); kept across runs. */
+    val collapsedGroups = Pref(
+        read = { prefs.getStringSet("collapsed_groups", null).orEmpty().toSet() },
+        write = { putStringSet("collapsed_groups", it) },
+    )
+
     val perAppMode = enumPref("per_app_mode", PerAppMode.OFF)
     val perAppPackages = Pref(
         read = { prefs.getStringSet("per_app_packages", null).orEmpty().toSet() },
@@ -233,15 +239,6 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
 
     /** The per-app "bypass with the Russian apps" default was applied (once; switching it off stays off). */
     val ruAppsDefaultApplied = boolPref("ru_apps_default_applied", false)
-
-    /** Packages already sent (or declined) as Russian app suggestions, not offered again. */
-    val ruAppsSuggested = Pref(
-        read = { prefs.getStringSet("ru_apps_suggested", null).orEmpty().toSet() },
-        write = { putStringSet("ru_apps_suggested", it) },
-    )
-
-    /** App version that [ruAppsSuggested] belongs to: after an update the app asks again. */
-    val ruAppsSuggestedVersion = intPref("ru_apps_suggested_version", 0)
 
     val fragment = Pref(
         read = {

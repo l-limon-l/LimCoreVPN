@@ -817,6 +817,14 @@ void AppController::updatesAfterWake()
 void AppController::deleteSubscription(const QString &id) { m_repository->deleteSubscription(id); }
 void AppController::deleteProfile(const QString &id) { m_repository->deleteProfile(id); }
 
+void AppController::deleteManualServers()
+{
+    QStringList ids;
+    for (const auto &p : m_repository->data().profiles)
+        if (p.subscriptionId.isEmpty()) ids << p.id;
+    for (const QString &id : ids) m_repository->deleteProfile(id);
+}
+
 void AppController::togglePin(const QString &subscriptionId)
 {
     m_repository->updateSubscription(subscriptionId, [](Subscription &s) { s.pinned = !s.pinned; });

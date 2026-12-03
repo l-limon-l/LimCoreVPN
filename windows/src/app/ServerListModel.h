@@ -122,6 +122,8 @@ private:
     QHash<QString, QTimer *> m_pauses;
 
     bool moveTo(const QList<Row> &rows);
+    /** Writes the folded groups (closed or closing) to the collapsed_groups setting. */
+    void saveCollapsed();
     bool isClosed(const QString &groupId) const { return m_collapsed.contains(groupId) || m_closing.contains(groupId); }
     double progress(const Row &row) const { return m_progress.value(row.groupId, row.collapsed ? 0.0 : 1.0); }
     bool moving(const QString &groupId) const;

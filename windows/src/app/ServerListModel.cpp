@@ -1,5 +1,7 @@
 #include "app/ServerListModel.h"
 
+#include <QScopeGuard>
+
 #include <algorithm>
 #include <utility>
 
@@ -13,6 +15,8 @@ ServerListModel::ServerListModel(ProfileRepository &repository, Settings &settin
     connect(&settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("sub_sort") || key == QLatin1String("subscriptions_collapse")) rebuild();
     });
+    // Folded groups stay folded across runs (collapsed_groups: their ids).
+    for (const QString &id : settings.list(QStringLiteral("collapsed_groups"))) m_collapsed.insert(id);
     rebuild();
 }
 
@@ -54,9 +58,21 @@ bool ServerListModel::moving(const QString &groupId) const
     return (a && a->state() == QAbstractAnimation::Running) || (pause && pause->isActive());
 }
 
+void ServerListModel::saveCollapsed()
+{
+    QSet<QString> groups{ManualGroup};
+    for (const auto &s : m_repository.data().subscriptions) groups.insert(s.id);
+    QStringList ids;
+    for (const QString &id : m_collapsed + m_closing)
+        if (groups.contains(id)) ids << id;
+    ids.sort();
+    m_settings.set(QStringLiteral("collapsed_groups"), ids);
+}
+
 void ServerListModel::setOpen(const QString &groupId, bool open)
 {
     if (open != isClosed(groupId)) return;
+    const auto save = qScopeGuard([this] { saveCollapsed(); });
     QTimer *&pause = m_pauses[groupId];
     if (!pause) {
         pause = new QTimer(this);

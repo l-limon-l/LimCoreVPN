@@ -468,15 +468,6 @@
         <item quantity="one">%1$d app now bypasses the VPN</item>
         <item quantity="other">%1$d apps now bypass the VPN</item>
     </plurals>
-    <string name="suggest_russian_apps">Suggest Russian apps</string>
-    <string name="no_russian_app_suggestions">No new apps that look Russian</string>
-    <string name="suggest_russian_apps_title">Help grow the list?</string>
-    <plurals name="suggest_russian_apps_text">
-        <item quantity="one">%1$d app looks Russian but isn\'t on the list. Send its name and package so it\'s bypassed for everyone? Nothing else is sent: no device data, no other apps.</item>
-        <item quantity="other">%1$d apps look Russian but aren\'t on the list. Send their names and packages so they\'re bypassed for everyone? Nothing else is sent: no device data, no other apps.</item>
-    </plurals>
-    <string name="russian_apps_sent">Thanks! Sent</string>
-    <string name="russian_apps_send_failed">Couldn\'t send, try again later</string>
     <string name="colors">Colors</string>
     <string name="palette">Palette</string>
     <string name="colors_editing_dark">Settings below apply to the dark theme only.</string>
