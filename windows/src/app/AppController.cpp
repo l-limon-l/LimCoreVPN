@@ -250,6 +250,12 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_settings.get(), &Settings::changed, this,
             [this, previousPerAppMode = m_settings->text(QStringLiteral("per_app_mode"))](const QString &key) mutable {
         if (key == QLatin1String("language")) Lang::setRussian(Lang::russianFor(m_settings->text(key)));
+        // Part D: the provider's app-auto-start (and a settings import) set "autostart"; the system's
+        // own entry (the Run key, ~/.config/autostart) is what starts LimCore, so it follows.
+        if (key == QLatin1String("autostart") && !m_testMode && m_settings->flag(key) != WindowsSystem::launchAtLogin()) {
+            WindowsSystem::setLaunchAtLogin(m_settings->flag(key));
+            emit launchAtLoginChanged();
+        }
         if (key == QLatin1String("update_channel")) {
             m_updater->setBeta(m_settings->text(key) == QLatin1String("BETA"));
             if (!m_testMode) m_updater->check();

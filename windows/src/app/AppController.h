@@ -5,6 +5,7 @@
 #include "core/ConflictNotice.h"
 #include "core/ConnectionManager.h"
 #include "core/CoreClient.h"
+#include "data/SubscriptionChoices.h"
 #include "core/CpuWatch.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
@@ -177,6 +178,8 @@ public:
     Q_INVOKABLE void importText(const QString &text);
     /** limcore://, happ:// links (from the clipboard or a second launch); true if it was one. */
     Q_INVOKABLE bool handleDeepLink(const QString &text);
+    /** B12: the subscription link [text] holds (a base64-encoded one decoded), trimmed. */
+    Q_INVOKABLE QString subscriptionLinkOf(const QString &text) const { return decodedSubscriptionLink(text.trimmed()).trimmed(); }
     Q_INVOKABLE void addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
     /** B4: the user agreed: everything is wiped (as «Сбросить всё»), then the subscription is added. */
     Q_INVOKABLE void resetAndAddSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);

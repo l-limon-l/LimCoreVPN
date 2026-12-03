@@ -16,11 +16,14 @@ Popup {
     property string editId
     property var editInfo: ({})
     readonly property bool editing: editId.length > 0
-    readonly property string url: urlField.input.text.trim()
+    // B12: a base64-encoded link counts as the link it holds.
+    readonly property string url: App.subscriptionLinkOf(urlField.input.text)
     readonly property bool urlValid: (url.startsWith("https://") || url.startsWith("http://")) && url.length > 10
     readonly property bool canAdd: type === "subscription" ? (editing && editInfo.encrypted) || urlValid
                                  : type === "manual" ? !manualBusy && (manual.protocol === "custom" ? manual.customJson.trim().length > 0 : manual.address.trim().length > 0)
-                                 : type === "json" ? jsonArea.text.trim().length > 0 : configArea.text.trim().length > 0
+                                 : type === "json" ? jsonArea.text.trim().length > 0 && !jsonIsLink : configArea.text.trim().length > 0
+    // Part D (Happ 4.8.3): a subscription link in the JSON field isn't added as a subscription from there.
+    readonly property bool jsonIsLink: /^https?:\/\//i.test(jsonArea.text.trim())
 
     // C1: the manual entry (Happ's «Конфигурация»): its fields as one object, replaced on every change.
     readonly property var manualDefaults: ({
@@ -305,6 +308,16 @@ Popup {
                         tooltip: Theme.tr("Вставить из буфера", "Paste")
                         onClicked: jsonArea.text = App.clipboardText().trim()
                     }
+                }
+                LText {
+                    visible: dialog.jsonIsLink
+                    width: parent.width
+                    topPadding: 8
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    color: Theme.error
+                    text: Theme.tr("Это ссылка на подписку, а не JSON. Добавьте её на вкладке «Подписка».",
+                                   "This is a subscription link, not JSON. Add it on the Subscription tab.")
                 }
                 LText {
                     width: parent.width

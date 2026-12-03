@@ -263,7 +263,7 @@ void ProfileRepository::addSubscription(const QString &url, Subscription options
     });
 }
 
-void ProfileRepository::refresh(const QString &subscriptionId, Done done)
+void ProfileRepository::refresh(const QString &subscriptionId, Done done, bool moved)
 {
     const Subscription *found = subscription(subscriptionId);
     if (!found) {
@@ -282,8 +282,13 @@ void ProfileRepository::refresh(const QString &subscriptionId, Done done)
     options.device = m_realDevice.overriddenBy(d.device).overriddenBy({s.deviceHwid, s.deviceOs, s.deviceOsVersion, s.deviceModel});
     m_refreshing.insert(subscriptionId);
     emit refreshingChanged();
-    auto finish = [this, subscriptionId, done](const QString &error) {
+    auto finish = [this, subscriptionId, done, moved, oldUrl = s.url](const QString &error) {
         m_refreshing.remove(subscriptionId);
+        const Subscription *now = subscription(subscriptionId);
+        if (error.isEmpty() && !moved && now && now->url != oldUrl) {
+            AppLog::i(QStringLiteral("%1 moved to a new address: downloading it from there").arg(now->title()), AppLog::Tag::Subscription);
+            return refresh(subscriptionId, done, true);
+        }
         emit refreshingChanged();
         if (done) done(error);
     };
@@ -347,13 +352,14 @@ void ProfileRepository::applyDownload(const QString &subscriptionId, const QStri
         if (selectedName.isEmpty()) {
             if (d.selectedProfileId.isEmpty() && !fresh.isEmpty()) d.selectedProfileId = fresh.first().id;
         } else {
-            QString next = fresh.first().id;
+            // Part D: the selected server keeps its id (same name, same place among equal names), so
+            // it stays selected even when several servers share its name; gone: one of that name.
+            QString next;
             for (const auto &p : fresh)
-                if (p.name == selectedName) {
-                    next = p.id;
-                    break;
-                }
-            d.selectedProfileId = next;
+                if (p.id == d.selectedProfileId) next = p.id;
+            for (const auto &p : fresh)
+                if (next.isEmpty() && p.name == selectedName) next = p.id;
+            d.selectedProfileId = next.isEmpty() ? fresh.first().id : next;
         }
         d.profiles = kept + fresh;
         for (auto &s : d.subscriptions)

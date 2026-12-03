@@ -159,6 +159,45 @@ private slots:
         QVERIFY(!sniffing.contains(QStringLiteral("routeOnly")));
     }
 
+    // Part D (Happ 4.5.6, 4.1.1): a JSON config's own TUN inbound is replaced by the mode's inbound:
+    // no TUN in the proxy mode, and the provider's SOCKS behind another TUN provider.
+    void aJsonConfigsOwnTunFollowsTheMode()
+    {
+        Setup setup;
+        Profile p;
+        p.id = QStringLiteral("j2");
+        p.name = QStringLiteral("JSON with TUN");
+        p.xrayJson = QStringLiteral(R"({"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"xray0","MTU":1500}}],)"
+                                    R"("outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"example.com","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000000","encryption":"none"}]}]},"streamSettings":{"security":"tls"}}]})");
+        for (const auto mode : {TunnelMode::SystemProxy, TunnelMode::ProxyOnly}) {
+            setup.settings->set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{mode}.name());
+            const QJsonObject config = parse(setup.manager->buildConfig(p, TunnelMode{mode}));
+            for (const auto &in : inbounds(config)) QVERIFY2(s(in[QStringLiteral("protocol")]) != QLatin1String("tun"), qPrintable(TunnelMode{mode}.name()));
+        }
+        setup.settings->set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{TunnelMode::Tun}.name());
+        setup.settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("SINGBOX"));
+        const QJsonObject config = parse(setup.manager->buildConfig(p, TunnelMode{TunnelMode::Tun}));
+        for (const auto &in : inbounds(config)) QVERIFY(s(in[QStringLiteral("protocol")]) != QLatin1String("tun"));
+    }
+
+    // Part D (Happ 4.7.2): links without a name connect under "address:port".
+    void unnamedLinksGetTheirAddressAsName()
+    {
+        QCOMPARE(ShareLinkParser::parse(QStringLiteral("vless://11111111-2222-3333-4444-555555555555@srv.example.com:443?security=tls#"))->name,
+                 QStringLiteral("srv.example.com:443"));
+        QCOMPARE(ShareLinkParser::parse(QStringLiteral("trojan://secret@srv.example.com:8443?security=tls"))->name, QStringLiteral("srv.example.com:8443"));
+    }
+
+    // Part D (Happ 4.6.0): IPv6 turned off in Windows leaves it out of the TUN.
+    void windowsIpv6SwitchesAreRead()
+    {
+        QVERIFY(DesktopConfig::ipv6OnInterfaces(0));
+        QVERIFY(DesktopConfig::ipv6OnInterfaces(0x20));  // prefer IPv4: still on
+        QVERIFY(DesktopConfig::ipv6OnInterfaces(0x01));  // tunnel interfaces only (6to4, Teredo)
+        QVERIFY(!DesktopConfig::ipv6OnInterfaces(0x10));
+        QVERIFY(!DesktopConfig::ipv6OnInterfaces(0xFF));
+    }
+
     // B4: reset-app=1 marks a link that asks for a reset; what gets added is the link without it.
     void aResetDemandIsFoundAndStrippedFromTheLink()
     {

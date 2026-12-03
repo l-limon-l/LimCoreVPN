@@ -68,7 +68,12 @@ public:
     /** Adds a subscription (url and the user's options) and downloads it. */
     void addSubscription(const QString &url, Subscription options, Done done);
     /** Re-downloads a subscription; servers keep their ids (matched by name). */
-    void refresh(const QString &subscriptionId, Done done);
+    /**
+     * Downloads the subscription again. When the answer moves it (new-url / new-domain), it is
+     * downloaded once more from the new address at once, so that answer's servers and settings
+     * apply now rather than at the next update (Happ 4.8.3, part D). [moved]: that second time.
+     */
+    void refresh(const QString &subscriptionId, Done done, bool moved = false);
     void updateSubscription(const QString &id, const std::function<void(Subscription &)> &change);
     void deleteSubscription(const QString &id);
     void deleteProfile(const QString &id);

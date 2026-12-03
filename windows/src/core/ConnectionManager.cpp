@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QSettings>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkInterface>
@@ -356,6 +357,19 @@ int freeLoopbackPort()
     probe.close();
     return port;
 }
+
+#ifdef Q_OS_WIN
+/**
+ * Part D (Happ 4.6.0): IPv6 turned off in Windows (Tcpip6 DisabledComponents: 0x10 off on every
+ * non-tunnel interface, Wintun included; 0xFF everything) — the tunnel then gets no IPv6 address,
+ * which Windows would refuse and the TUN wouldn't start.
+ */
+bool ipv6Enabled()
+{
+    const QSettings tcpip6(QStringLiteral("HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters"), QSettings::NativeFormat);
+    return DesktopConfig::ipv6OnInterfaces(tcpip6.value(QStringLiteral("DisabledComponents"), 0).toUInt());
+}
+#endif
 
 #ifdef Q_OS_LINUX
 /** Whether the system has IPv6 at all (it can be turned off in the kernel or by sysctl). */
@@ -1052,8 +1066,8 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
                                                (m_settings.flag(QStringLiteral("desktop_tun_dns")) || m_settings.flag(QStringLiteral("dns_through_vpn"))) ? tunDnsServer(&profile) : QString(),
                                                m_settings.text(QStringLiteral("excluded_routes")), ipMode == QLatin1String("IPV4"));
     }
-#ifdef Q_OS_LINUX
     if (mode.usesTun() && !ipv6Enabled()) config = DesktopConfig::withoutTunIpv6(config);
+#ifdef Q_OS_LINUX
     if (mode.usesTun() && ipMode == QLatin1String("IPV4_IPV6")) {
         // TUN accepts TCP before TLS sniffing, so an unreachable IPv6 target at
         // the proxy becomes a TLS EOF, too late for the app's Happy Eyeballs.

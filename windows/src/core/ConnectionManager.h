@@ -79,6 +79,8 @@ struct TunProvider {
     QString custom;
 };
 inline const QString TunProviderKey = QStringLiteral("limcoreTun");
+/** Windows' Tcpip6 DisabledComponents [value] leaves IPv6 on for a new adapter (the TUN). */
+inline bool ipv6OnInterfaces(quint32 value) { return value != 0xFF && !(value & 0x10); }
 /**
  * A config whose SOCKS inbound "tun-in" the core puts behind sing-box or tun2proxy
  * (cmd/limcore-core/tunprovider.go): limcoreTun carries the tunnel's options; IPv6 is routed in
