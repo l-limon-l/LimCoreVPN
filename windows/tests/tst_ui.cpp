@@ -6,7 +6,9 @@
 #include "ui/MemeScene.h"
 
 #include <QDir>
+#include <QFile>
 #include <QImage>
+#include <QJSEngine>
 #include <QPainter>
 #include <QTest>
 #include <algorithm>
@@ -200,6 +202,29 @@ private slots:
         QCOMPARE(qpaPlatform(QStringLiteral("XCB"), false, true, none), QString());
         // QT_QPA_PLATFORM set by hand wins over everything.
         QCOMPARE(qpaPlatform(QStringLiteral("WAYLAND"), true, true, QStringLiteral("xcb")), QString());
+    }
+    // C13: the countdown on a subscription's card (qml/Format.js expiresIn).
+    void subscriptionCountdownInDaysHoursMinutes()
+    {
+        QFile file(QStringLiteral(LIMCORE_QML_DIR "/Format.js"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString code = QString::fromUtf8(file.readAll());
+        code.remove(QStringLiteral(".pragma library"));
+        QJSEngine engine;
+        const QJSValue loaded = engine.evaluate(code);
+        QVERIFY2(!loaded.isError(), qPrintable(loaded.toString()));
+        const double now = 1'800'000'000'000.0;
+        auto left = [&](double seconds, bool ru) {
+            return engine.globalObject().property(QStringLiteral("expiresIn")).call({QJSValue(now / 1000 + seconds), QJSValue(now), QJSValue(ru)}).toString();
+        };
+        QCOMPARE(left(5 * 86400 + 7200, true), QStringLiteral("через 5 дн."));
+        QCOMPARE(left(86400, false), QStringLiteral("in 1 day"));
+        QCOMPARE(left(23 * 3600 + 3599, true), QStringLiteral("через 23 ч."));
+        QCOMPARE(left(2 * 3600, false), QStringLiteral("in 2 hours"));
+        QCOMPARE(left(59 * 60, true), QStringLiteral("через 59 мин."));
+        QCOMPARE(left(20, false), QStringLiteral("in 1 minute"));  // under a minute still says one
+        QCOMPARE(left(0, true), QString());
+        QCOMPARE(left(-3600, true), QString());
     }
 };
 

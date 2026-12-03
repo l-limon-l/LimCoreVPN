@@ -3,8 +3,11 @@
 #include "app/AppController.h"
 #include "app/ServerListModel.h"
 #include "core/AppPaths.h"
+#include "data/ProfileRepository.h"
+#include "data/Settings.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -35,6 +38,51 @@ private slots:
     }
 
     void cleanup() { m_app->settings()->reset(); }
+
+    // C8: the subscription header's «Автообновление — N ч.»: its own interval, else the app-wide
+    // one, else the provider's; nothing when auto update is off.
+    void subscriptionHeaderShowsTheAutoUpdateInterval()
+    {
+        QTemporaryDir dir;
+        auto sub = [](const char *id, bool on, int own, int provider) {
+            return QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("url"), QStringLiteral("https://sub.example.com/") + QLatin1String(id)},
+                               {QStringLiteral("name"), QLatin1String(id)}, {QStringLiteral("autoUpdate"), on},
+                               {QStringLiteral("autoUpdateHours"), own}, {QStringLiteral("updateIntervalHours"), provider}};
+        };
+        auto server = [](const char *id, const char *subscription) {
+            return QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("name"), QLatin1String(id)},
+                               {QStringLiteral("subscriptionId"), QLatin1String(subscription)},
+                               {QStringLiteral("xrayJson"), QStringLiteral(R"({"outbounds":[{"protocol":"freedom"}]})")}};
+        };
+        QFile f(dir.filePath(QStringLiteral("profiles.json")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{
+                                  {QStringLiteral("subscriptions"), QJsonArray{sub("own", true, 6, 12), sub("provider", true, 0, 12), sub("off", false, 6, 12)}},
+                                  {QStringLiteral("profiles"), QJsonArray{server("a", "own"), server("b", "provider"), server("c", "off")}},
+                              })
+                    .toJson());
+        f.close();
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        ProfileRepository repository(f.fileName(), DeviceIdentity{});
+        ServerListModel model(repository, settings);
+        model.rebuild();
+        auto hours = [&model](const QString &groupId) {
+            for (int i = 0; i < model.rowCount(); ++i) {
+                const QModelIndex index = model.index(i);
+                if (model.data(index, ServerListModel::KindRole).toString() == QLatin1String("header")
+                    && model.data(index, ServerListModel::GroupIdRole).toString() == groupId)
+                    return model.data(index, ServerListModel::AutoUpdateHoursRole).toInt();
+            }
+            return -1;
+        };
+        QCOMPARE(hours(QStringLiteral("own")), 6);
+        QCOMPARE(hours(QStringLiteral("provider")), 12);
+        QCOMPARE(hours(QStringLiteral("off")), 0);
+        settings.set(QStringLiteral("sub_interval_hours"), 3);
+        model.rebuild();
+        QCOMPARE(hours(QStringLiteral("own")), 6);
+        QCOMPARE(hours(QStringLiteral("provider")), 3);
+    }
 
     void splitFlagFindsFlagsInRightToLeftNames()
     {

@@ -49,3 +49,22 @@ function dateTimeSeconds(epochMillis) {
 
 /** Traffic in whole gigabytes, as Happ shows it ("4538GB"). */
 function gb(value) { return Math.floor((value || 0) / 1073741824) + "GB" }
+
+/**
+ * C13: how long until a subscription ends, Happ-style: "через 5 дн." / "in 5 days", hours under a
+ * day, minutes under an hour (at least 1); "" once it's over. [epochSeconds] is the expiry.
+ */
+function expiresIn(epochSeconds, nowMillis, ru) {
+    var left = epochSeconds * 1000 - nowMillis
+    if (left <= 0) return ""
+    if (left < 3600000) {
+        var m = Math.max(1, Math.floor(left / 60000))
+        return ru === false ? "in " + m + (m === 1 ? " minute" : " minutes") : "через " + m + " мин."
+    }
+    if (left < 86400000) {
+        var h = Math.floor(left / 3600000)
+        return ru === false ? "in " + h + (h === 1 ? " hour" : " hours") : "через " + h + " ч."
+    }
+    var d = Math.floor(left / 86400000)
+    return ru === false ? "in " + d + (d === 1 ? " day" : " days") : "через " + d + " дн."
+}

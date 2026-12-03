@@ -13,6 +13,15 @@ Item {
     readonly property bool refreshing: App.refreshing.indexOf(groupId) >= 0
     readonly property bool pinging: { App.pings; return App.groupPinging(groupId) }
     readonly property bool hasBand: isSubscription && (entry.used > 0 || entry.total > 0 || entry.expire > 0 || entry.supportUrl.length > 0)
+    // C13: the countdown to the subscription's end, refreshed each minute while it's shown.
+    property real now: Date.now()
+    readonly property string expiresIn: Format.expiresIn(entry.expire, now, Theme.ru)
+    Timer {
+        running: header.isSubscription && header.entry.expire > 0 && header.visible
+        interval: 60000
+        repeat: true
+        onTriggered: header.now = Date.now()
+    }
 
     width: parent ? parent.width : 0
     // The gap after the card is the last server's while it has servers (folded ones keep it),
@@ -254,8 +263,16 @@ Item {
                     anchors.right: support.left
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignHCenter
-                    text: header.entry.expire > 0 ? Theme.tr("Истекает: ", "Expires: ") + Format.date(header.entry.expire) : ""
+                    // C13: "Истекает через 5 дн."; the date itself in the hover tip.
+                    text: header.entry.expire <= 0 ? ""
+                          : header.expiresIn.length ? Theme.tr("Истекает ", "Expires ") + header.expiresIn
+                          : Theme.tr("Истекла", "Expired")
                     font.pixelSize: 11
+                    HoverHandler { id: expireHover }
+                    Tip {
+                        text: header.entry.expire > 0 ? Theme.tr("Истекает: ", "Expires: ") + Format.date(header.entry.expire) : ""
+                        visible: text.length > 0 && expireHover.hovered
+                    }
                 }
                 IconButton {
                     id: support
@@ -275,13 +292,11 @@ Item {
             // The expiry warning (Happ: "Your subscription expires in N days" + "Renew"), shown in the
             // last 4 days when the provider asks for it.
             Notice {
-                readonly property real remaining: header.entry.expire * 1000 - Date.now()
+                readonly property real remaining: header.entry.expire * 1000 - header.now
                 visible: header.isSubscription && header.entry.expireAlert && remaining < 4 * 86400000
                 tone: Theme.pingBad
                 text: remaining <= 0 ? Theme.tr("Срок действия подписки истёк.", "Your subscription has expired.")
-                      : remaining < 3600000 ? Theme.tr("Подписка истекает через " + Math.max(1, Math.floor(remaining / 60000)) + " мин.", "Your subscription expires in " + Math.max(1, Math.floor(remaining / 60000)) + " minutes.")
-                      : remaining < 86400000 ? Theme.tr("Подписка истекает через " + Math.floor(remaining / 3600000) + " ч.", "Your subscription expires in " + Math.floor(remaining / 3600000) + " hours.")
-                      : Theme.tr("Подписка истекает через " + Math.floor(remaining / 86400000) + " дн.", "Your subscription expires in " + Math.floor(remaining / 86400000) + " days.")
+                      : Theme.tr("Подписка истекает ", "Your subscription expires ") + header.expiresIn + (Theme.ru ? "" : ".")
                 button: header.entry.renewUrl.length ? Theme.tr("Продлить", "Renew") : ""
                 url: header.entry.renewUrl
             }
