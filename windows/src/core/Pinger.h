@@ -19,6 +19,7 @@ class Pinger : public QObject {
 
 public:
     static constexpr qint64 Failed = -1;
+    static constexpr int MaxParallel = 32;
 
     Pinger(Settings &settings, ConnectionOptions &options, CoreClient &core, QObject *parent = nullptr);
     ~Pinger() override;
@@ -37,8 +38,10 @@ private:
     Settings &m_settings;
     ConnectionOptions &m_options;
     CoreClient &m_core;
-    /** Temporary cores are heavy; a handful at a time is plenty. */
-    static constexpr int Parallel = 10;
+    /** Servers measured at once: setting ping_concurrency (temporary cores are heavy). */
+    int parallel() const;
+    /** The installed core has no tcping/icmp (an older service): the app pings itself. */
+    bool m_localPings = false;
     int m_active = 0;
     std::deque<Job> m_queue;
 };

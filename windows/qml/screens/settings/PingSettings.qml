@@ -31,7 +31,11 @@ Page {
         }
         RowDivider {}
         NumberRow { title: Theme.tr("Таймаут (секунды)", "Timeout (seconds)"); from: 1; to: 60; value: page.s.ping_timeout; onChanged: (v) => page.s.ping_timeout = v }
+        RowDivider {}
+        NumberRow { title: Theme.tr("Серверов в пинге одновременно", "Servers pinged at once"); from: 1; to: 32; value: page.s.ping_concurrency; onChanged: (v) => page.s.ping_concurrency = v }
     }
+    Hint { text: Theme.tr("TCP и ICMP проверяют сервер напрямую, мимо VPN, и при подключении тоже. Пинг через прокси проверяет каждый IP-адрес сервера и показывает лучший.", "TCP and ICMP reach the server directly, past the VPN, connected or not. A proxy ping tries every IP address of the server and shows the best.") }
+    Hint { text: Theme.tr("Чем больше серверов в пинге одновременно, тем быстрее проверка, но тем больше памяти и соединений нужно на время пинга.", "More servers at once finish sooner but take more memory and connections while pinging.") }
     Hint { text: Theme.tr("Применяется только к режимам пинга через прокси. Берётся лучший результат из 2 выполненных запросов.", "Applies to proxy pings only; the better of two requests counts.") }
     Hint { text: Theme.tr("double — запросы отправляются в рамках одной сессии ядра с отключённым Keep-Alive. Второй запрос выполняется быстрее за счёт кэширования DNS.", "double: two requests in one core session without keep-alive; the second one gains from cached DNS.") }
     Hint { text: Theme.tr("keepalive — запросы отправляются в рамках одной сессии ядра и одного соединения. Второй запрос замеряет чистую скорость ответа через уже установленное TLS-соединение.", "keepalive: two requests over one connection; the second times the reply through an established TLS connection.") }

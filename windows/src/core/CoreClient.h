@@ -68,8 +68,15 @@ public:
     void check(const QString &config, Done done);
     void stats(const QStringList &tags, std::function<void(const CoreStats &, const QString &error)> done);
     /** Delay in ms of HTTP requests to [url] through a temporary core running [config]. */
+    /** With [everyAddress] each address of the server's name is measured, the best counts. */
     void delay(const QString &config, const QString &url, int timeoutMs, const QString &httpMethod, int mode,
-               std::function<void(qint64 ms, const QString &error)> done);
+               std::function<void(qint64 ms, const QString &error)> done, bool everyAddress = false);
+    /**
+     * TCP handshake ([icmp] false) or ICMP echo to the server, sent by the core so it bypasses a
+     * running tunnel. An older core answers UnknownMethod.
+     */
+    void serverPing(bool icmp, const QString &host, int port, int timeoutMs, std::function<void(qint64 ms, const QString &error)> done);
+    static bool isUnknownMethod(const QString &error) { return error.startsWith(QLatin1String("unknown method")); }
 
     /**
      * Downloads a routing profile's geo files (a missing URL takes the bundled file), up to three

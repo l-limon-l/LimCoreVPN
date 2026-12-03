@@ -49,6 +49,10 @@ type request struct {
 	Dir        string   `json:"dir,omitempty"`
 	Proxy      string   `json:"proxy,omitempty"`
 	Relay      string   `json:"relay,omitempty"`
+	// tcping / icmp (serverping.go): the server to ping; delay: measure every address of its name.
+	Host         string `json:"host,omitempty"`
+	Port         int    `json:"port,omitempty"`
+	EveryAddress bool   `json:"everyAddress,omitempty"`
 	// hello / heartbeat (heartbeat.go): the app's instance, the SHA-256 of the core it ships and
 	// the last service event it has seen.
 	Client string `json:"client,omitempty"`
@@ -225,7 +229,23 @@ func dispatch(req request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		ms, err := libcore.MeasureDelay(config, req.URL, req.TimeoutMs, req.HTTPMethod, req.Mode)
+		measure := libcore.MeasureDelay
+		if req.EveryAddress {
+			measure = delayEveryAddress
+		}
+		ms, err := measure(config, req.URL, req.TimeoutMs, req.HTTPMethod, req.Mode)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]int64{"ms": ms}, nil
+	case "tcping":
+		ms, err := tcpPing(req.Host, req.Port, req.TimeoutMs)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]int64{"ms": ms}, nil
+	case "icmp":
+		ms, err := icmpPing(req.Host, req.TimeoutMs)
 		if err != nil {
 			return nil, err
 		}

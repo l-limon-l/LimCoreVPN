@@ -60,7 +60,7 @@ void Pinger::schedule(Job job)
 
 void Pinger::runQueued()
 {
-    while (m_active < Parallel && !m_queue.empty()) {
+    while (m_active < parallel() && !m_queue.empty()) {
         Job job = std::move(m_queue.front());
         m_queue.pop_front();
         ++m_active;
@@ -72,6 +72,11 @@ void Pinger::runQueued()
             QMetaObject::invokeMethod(this, &Pinger::runQueued, Qt::QueuedConnection);
         });
     }
+}
+
+int Pinger::parallel() const
+{
+    return qBound(1, m_settings.number(QStringLiteral("ping_concurrency")), MaxParallel);
 }
 
 void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done)
@@ -91,15 +96,29 @@ void Pinger::measure(const Profile &profile, const QString &member, std::functio
         const auto server = XrayConfigBuilder::serverOf(profile, member);
         if (!server) return report(Failed, QStringLiteral("no server address"));
         // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
-        if (type == QLatin1String("TCP") && !XrayConfigBuilder::isUdpServer(profile, member)) tcp(server->first, server->second, timeoutMs, report);
-        else icmp(server->first, timeoutMs, report);
+        const bool useIcmp = type == QLatin1String("ICMP") || XrayConfigBuilder::isUdpServer(profile, member);
+        const QString host = server->first;
+        const int port = server->second;
+        auto local = [this, useIcmp, host, port, timeoutMs, report] {
+            if (useIcmp) icmp(host, timeoutMs, report);
+            else tcp(host, port, timeoutMs, report);
+        };
+        if (m_localPings) return local();
+        // The core pings past a running tunnel; the app's own sockets would go into it.
+        m_core.serverPing(useIcmp, host, port, timeoutMs, [this, local, report](qint64 ms, const QString &error) {
+            if (CoreClient::isUnknownMethod(error)) {
+                m_localPings = true;
+                return local();
+            }
+            report(ms, error);
+        });
         return;
     }
     const QString config = XrayConfigBuilder::applyTweaks(XrayConfigBuilder::buildForDelayTest(profile, member), m_options.configTweaks(nullptr, true));
     const QString mode = m_settings.text(QStringLiteral("ping_mode"));
     const int libcoreMode = mode == QLatin1String("SINGLE") ? 0 : mode == QLatin1String("KEEP_ALIVE") ? 2 : 1;
     m_core.delay(config, m_settings.text(QStringLiteral("ping_url")), timeoutMs,
-                 type == QLatin1String("PROXY_HEAD") ? QStringLiteral("HEAD") : QStringLiteral("GET"), libcoreMode, report);
+                 type == QLatin1String("PROXY_HEAD") ? QStringLiteral("HEAD") : QStringLiteral("GET"), libcoreMode, report, true);
 }
 
 void Pinger::tcp(const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done)
@@ -126,7 +145,7 @@ void Pinger::tcp(const QString &host, int port, int timeoutMs, std::function<voi
 
 void Pinger::icmp(const QString &host, int timeoutMs, std::function<void(qint64, const QString &)> done)
 {
-    // One echo via Windows' ping.exe ("время=12мс" / "time=12ms", "<1ms").
+    // An older core only. One echo via ping ("время=12мс" / "time=12ms", "<1ms"; Linux "time=12.3 ms").
     auto *process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
     connect(process, &QProcess::finished, process, [process, done] {
@@ -143,7 +162,12 @@ void Pinger::icmp(const QString &host, int timeoutMs, std::function<void(qint64,
         process->deleteLater();
         done(Failed, process->errorString());
     });
+#ifdef Q_OS_WIN
     process->start(QStringLiteral("ping"), {QStringLiteral("-n"), QStringLiteral("1"), QStringLiteral("-w"), QString::number(timeoutMs), host});
+#else
+    process->start(QStringLiteral("ping"), {QStringLiteral("-n"), QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-W"),
+                                            QString::number(qMax(1, timeoutMs / 1000)), host});
+#endif
 }
 
 }  // namespace limcore

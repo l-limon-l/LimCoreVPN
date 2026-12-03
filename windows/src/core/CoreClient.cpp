@@ -398,16 +398,27 @@ void CoreClient::stats(const QStringList &tags, std::function<void(const CoreSta
 }
 
 void CoreClient::delay(const QString &config, const QString &url, int timeoutMs, const QString &httpMethod, int mode,
-                       std::function<void(qint64, const QString &)> done)
+                       std::function<void(qint64, const QString &)> done, bool everyAddress)
 {
-    const QJsonObject params{
+    QJsonObject params{
         {QStringLiteral("config"), config},
         {QStringLiteral("url"), url},
         {QStringLiteral("timeoutMs"), timeoutMs},
         {QStringLiteral("httpMethod"), httpMethod},
         {QStringLiteral("mode"), mode},
     };
-    call(QStringLiteral("delay"), params, timeoutMs + 5'000, [done](const QJsonObject &result, const QString &error) {
+    if (everyAddress) params.insert(QStringLiteral("everyAddress"), true);
+    // The name's lookup comes before the measurement: up to 4 s more.
+    call(QStringLiteral("delay"), params, timeoutMs + (everyAddress ? 9'000 : 5'000), [done](const QJsonObject &result, const QString &error) {
+        done(error.isEmpty() ? result.value(QStringLiteral("ms")).toInteger(-1) : -1, error);
+    });
+}
+
+void CoreClient::serverPing(bool icmp, const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done)
+{
+    QJsonObject params{{QStringLiteral("host"), host}, {QStringLiteral("timeoutMs"), timeoutMs}};
+    if (!icmp) params.insert(QStringLiteral("port"), port);
+    call(icmp ? QStringLiteral("icmp") : QStringLiteral("tcping"), params, timeoutMs + 9'000, [done](const QJsonObject &result, const QString &error) {
         done(error.isEmpty() ? result.value(QStringLiteral("ms")).toInteger(-1) : -1, error);
     });
 }

@@ -138,6 +138,8 @@ QVariantMap defaults()
         {QStringLiteral("ping_result_user_v1"), false},
         {QStringLiteral("ping_url"), Settings::DefaultPingUrl},
         {QStringLiteral("ping_timeout"), 7},
+        // Servers measured at once (Pinger, 1..32).
+        {QStringLiteral("ping_concurrency"), 10},
         {QStringLiteral("ping_fast_v1"), false},
         {QStringLiteral("ping_url_v1"), false},
         {QStringLiteral("ping_on_open"), false},

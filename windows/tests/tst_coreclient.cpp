@@ -93,6 +93,28 @@ private slots:
         QVERIFY(!bad.isEmpty());
     }
 
+    void serverPingsGoThroughTheCore()
+    {
+        // happ-desktop.md B9: TCP and ICMP pings are the core's, past a running tunnel.
+        QTcpServer listener;
+        QVERIFY(listener.listen(QHostAddress::LocalHost));
+        CoreClient core;
+        qint64 tcp = -2, closed = -2, icmp = -2;
+        QString tcpError, icmpError;
+        core.serverPing(false, QStringLiteral("127.0.0.1"), listener.serverPort(), 3'000, [&](qint64 ms, const QString &e) { tcp = ms; tcpError = e; });
+        QTRY_VERIFY_WITH_TIMEOUT(tcp != -2, 30'000);
+        if (CoreClient::isUnknownMethod(tcpError)) QSKIP("the installed service is older than this core");
+        QVERIFY2(tcp >= 1, qPrintable(tcpError));
+        core.serverPing(false, QStringLiteral("127.0.0.1"), freePort(), 3'000, [&](qint64 ms, const QString &) { closed = ms; });
+        QTRY_VERIFY_WITH_TIMEOUT(closed != -2, 30'000);
+        QCOMPARE(closed, qint64(-1));
+        core.serverPing(true, QStringLiteral("127.0.0.1"), 0, 3'000, [&](qint64 ms, const QString &e) { icmp = ms; icmpError = e; });
+        QTRY_VERIFY_WITH_TIMEOUT(icmp != -2, 30'000);
+        if (icmpError.contains(QLatin1String("permitted")) || icmpError.contains(QLatin1String("permission")))
+            QSKIP("no ICMP sockets for this user (net.ipv4.ping_group_range)");
+        QVERIFY2(icmp >= 1, qPrintable(icmpError));
+    }
+
     void startsReportsStatsAndStops()
     {
         CoreClient core;
