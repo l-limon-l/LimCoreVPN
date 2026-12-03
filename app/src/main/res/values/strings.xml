@@ -731,4 +731,7 @@
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_beta">Beta</string>
     <string name="update_channel_hint">Beta gets new versions first; they may be unstable. Back on stable, the installed beta stays until the stable version catches up.</string>
+    <string name="subscription_reset_title">The subscription asks for a reset</string>
+    <string name="subscription_reset_text">Before it is added, all subscriptions, servers, routing rules and settings of the app will be deleted. This cannot be undone.</string>
+    <string name="subscription_reset_confirm">Reset and add</string>
 </resources>

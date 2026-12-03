@@ -1,5 +1,6 @@
-- Servers from socks:// and wireguard:// links are now added from subscriptions, by pasting and from QR codes.
-- "Manual input" for Shadowsocks: a "UDP over TCP" switch.
-- The tick after a subscription updates is now green.
-- The "AntiFilter (byedpi)" setting is gone.
-- Fixed: Update channel in About no longer runs into the card above it.
+- A subscription can be added with a base64-encoded link too: the app decodes it itself.
+- MX, SRV, HTTPS and other queries (not only addresses) now get a real answer through the server instead of an empty one.
+- Domain rules in subscriptions' JSON configs now work for apps that connect by IP as well.
+- Fixed: a subscription that moved to a new address loads from it at once, not on the next update.
+- Fixed: the same server stays selected after a subscription update even when several servers share a name.
+- For providers: a subscription link with `reset-app=1` asks for a full reset of the app; before it is added the user sees "The subscription asks for a reset" and can decline.

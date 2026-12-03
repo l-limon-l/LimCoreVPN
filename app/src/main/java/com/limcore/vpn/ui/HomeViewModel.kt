@@ -7,6 +7,7 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionLinks
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
@@ -117,8 +118,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _insecureOffer = MutableStateFlow<Pair<String, Subscription?>?>(null)
     val insecureOffer: StateFlow<Pair<String, Subscription?>?> = _insecureOffer.asStateFlow()
 
+    /** B4: a link with reset-app=1 waits here (without the mark) for the user's answer. */
+    private val _resetOffer = MutableStateFlow<Pair<String, Subscription?>?>(null)
+    val resetOffer: StateFlow<Pair<String, Subscription?>?> = _resetOffer.asStateFlow()
+
     /** [options] are the choices of the add sheet (name, hide settings, insecure TLS…). */
     fun addSubscription(url: String, options: Subscription? = null) = launchWithErrors {
+        SubscriptionLinks.resetDemand(SubscriptionLinks.decoded(url))?.let { clean ->
+            _resetOffer.value = clean to options
+            return@launchWithErrors
+        }
         val subscription = try {
             repository.addSubscription(url.trim(), options)
         } catch (e: Exception) {
@@ -137,6 +146,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val (url, options) = _insecureOffer.value ?: return
         _insecureOffer.value = null
         addSubscription(url, (options ?: Subscription(id = "", url = url, name = "")).copy(allowInsecure = true))
+    }
+
+    /** B4 accepted: subscriptions, servers, routing and settings are wiped, then the link is added. */
+    fun resetAndAdd() {
+        val (url, options) = _resetOffer.value ?: return
+        _resetOffer.value = null
+        val app = getApplication<Application>().app
+        AppLog.i("a subscription asked for a reset: everything is wiped")
+        LimVpnService.stop(getApplication())
+        app.routing.clearAll()
+        repository.clearAll()
+        app.settings.reset()
+        addSubscription(url, options)
+    }
+
+    fun dismissReset() {
+        _resetOffer.value = null
     }
 
     fun dismissInsecure() {
@@ -175,6 +201,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun import(text: String) = launchWithErrors {
+        SubscriptionLinks.resetDemand(SubscriptionLinks.decoded(text))?.let { clean ->
+            _resetOffer.value = clean to null
+            return@launchWithErrors
+        }
         val count = repository.import(text)
         _message.value = getApplication<Application>().resources.getQuantityString(R.plurals.imported, count, count)
     }

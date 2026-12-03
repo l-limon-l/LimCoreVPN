@@ -741,4 +741,7 @@
     <string name="update_channel_stable">Стабильный</string>
     <string name="update_channel_beta">Бета</string>
     <string name="update_channel_hint">Бета получает новые версии раньше, они могут быть нестабильны. После возврата на стабильный канал установленная бета остаётся, пока стабильная версия её не догонит.</string>
+    <string name="subscription_reset_title">Подписка требует сброса</string>
+    <string name="subscription_reset_text">Перед её добавлением будут удалены все подписки, серверы, правила маршрутизации и настройки приложения. Отменить это нельзя.</string>
+    <string name="subscription_reset_confirm">Сбросить и добавить</string>
 </resources>

@@ -191,6 +191,9 @@ class RoutingManager(
         owner.profiles.forEach { geoDir(it.profile.id).deleteRecursively() }
     }
 
+    /** B4: every routing profile and its geo files gone. */
+    fun clearAll() = store.value.owners.forEach { removeOwner(it.id) }
+
     /** Removes owners whose subscription is gone, with their profiles' folders. */
     fun prune() {
         val subscriptions = repository.data.value.subscriptions.map { it.id }.toSet()

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.add
@@ -151,6 +152,33 @@ object XrayConfigBuilder {
     private const val DNS_OUT_TAG = "limcore-dns-out"
 
     /**
+     * Part D (Happ 4.5.6): with no rules Xray's dns outbound answers only A/AAAA and gives every
+     * other query (MX, SRV, TXT, HTTPS…) an empty "success". LimCore's own dns outbound answers A/AAAA
+     * itself and passes the rest on to the DNS server they were for, through [proxyTag] (as the core's
+     * "DNS through VPN" policy does). No proxy: Xray's default, nothing leaves around the VPN.
+     */
+    internal fun ownDnsOutbound(tag: String, proxyTag: String?): JsonObject = buildJsonObject {
+        put("tag", tag)
+        put("protocol", "dns")
+        if (proxyTag.isNullOrEmpty()) return@buildJsonObject
+        putJsonObject("settings") {
+            putJsonArray("rules") {
+                addJsonObject {
+                    put("action", "hijack")
+                    put("qType", "1,28")
+                }
+                addJsonObject { put("action", "direct") }
+            }
+        }
+        putJsonObject("streamSettings") { putJsonObject("sockopt") { put("dialerProxy", proxyTag) } }
+    }
+
+    /** The config's first proxy outbound (not freedom, blackhole, dns or loopback). */
+    private fun firstProxyTag(outbounds: List<JsonObject>): String? = outbounds.firstOrNull {
+        it.string("protocol") !in setOf("freedom", "blackhole", "dns", "loopback") && !it.string("tag").isNullOrEmpty()
+    }?.string("tag")
+
+    /**
      * Local DNS (Happ's "Use local DNS"): DNS queries from the tunnel go to Xray's DNS
      * module, which also answers on 127.0.0.1:[port] for apps that ask it directly.
      */
@@ -158,12 +186,7 @@ object XrayConfigBuilder {
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val dnsOut = outbounds.firstOrNull { it.string("protocol") == "dns" }?.string("tag")
         val extraOutbound = if (dnsOut == null) {
-            listOf(
-                buildJsonObject {
-                    put("tag", DNS_OUT_TAG)
-                    put("protocol", "dns")
-                },
-            )
+            listOf(ownDnsOutbound(DNS_OUT_TAG, firstProxyTag(outbounds)))
         } else {
             emptyList()
         }
@@ -792,10 +815,7 @@ object XrayConfigBuilder {
                 put("tag", "block")
                 put("protocol", "blackhole")
             }
-            addJsonObject {
-                put("tag", "dns-out")
-                put("protocol", "dns")
-            }
+            add(ownDnsOutbound("dns-out", PROXY_TAG))
         }
         putJsonObject("routing") {
             put("domainStrategy", "AsIs")
@@ -997,7 +1017,17 @@ object XrayConfigBuilder {
                 }
             }
         }
-        if (sniffing != null) {
+        // Part D (Happ 4.8.3): behind the tunnel traffic comes by IP address, so a JSON config's domain
+        // rules match only with sniffing; its inbound was written for apps that send names. Behind the
+        // tun (and hev's SOCKS) http/tls/quic are always sniffed; a config that sniffed nothing gets
+        // routeOnly. «Анализ пакетов» off still turns it off (withoutSniffing).
+        val tunnel = inbound !is LocalInbound.Proxy
+        val sniffs = (sniffing?.get("enabled") as? JsonPrimitive)?.booleanOrNull == true
+        if (sniffing != null && tunnel && sniffs) {
+            val overrides = (sniffing["destOverride"] as? JsonArray).orEmpty().toMutableList()
+            for (p in listOf("http", "tls", "quic")) if (overrides.none { (it as? JsonPrimitive)?.contentOrNull == p }) overrides += JsonPrimitive(p)
+            put("sniffing", JsonObject(sniffing + ("destOverride" to JsonArray(overrides))))
+        } else if (sniffing != null && !tunnel) {
             put("sniffing", sniffing)
         } else putJsonObject("sniffing") {
             put("enabled", true)

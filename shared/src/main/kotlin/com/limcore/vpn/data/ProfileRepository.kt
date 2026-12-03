@@ -44,7 +44,8 @@ class ProfileRepository(
      * Adds a subscription and downloads it. [options] carries what the user chose in the
      * add sheet (name, hide settings, insecure TLS…); its id and URL are replaced.
      */
-    suspend fun addSubscription(url: String, options: Subscription? = null): Subscription {
+    suspend fun addSubscription(given: String, options: Subscription? = null): Subscription {
+        val url = SubscriptionLinks.decoded(given.trim())
         // "Prohibit duplicates": the same URL updates the subscription that's already there.
         val existing = _data.value.subscriptions.firstOrNull { it.url == url }.takeIf { defaults().rejectDuplicates }
         if (existing != null) return refresh(existing.id)
@@ -101,7 +102,12 @@ class ProfileRepository(
         refreshBlocking(subscriptionId)
     }
 
-    private fun refreshBlocking(subscriptionId: String): Subscription {
+    /**
+     * [moved]: the second download after the answer moved the subscription (new-url / new-domain):
+     * it comes from the new address at once, so that answer's servers and settings apply now rather
+     * than at the next update (Happ 4.8.3, part D).
+     */
+    private fun refreshBlocking(subscriptionId: String, moved: Boolean = false): Subscription {
         val subscription = _data.value.subscriptions.first { it.id == subscriptionId }
         val options = SubscriptionFetcher.Options(
             sendHwid = subscription.hwidRequired || (subscription.sendHwid ?: defaults().sendHwid),
@@ -137,7 +143,10 @@ class ProfileRepository(
                 // A selection left pointing at a server that's gone (restored backup data) counts as none.
                 selectedName == null -> d.selectedProfileId?.takeIf { id -> d.profiles.any { it.id == id } }
                     ?: newProfiles.firstOrNull()?.id
-                else -> newProfiles.firstOrNull { it.name == selectedName }?.id ?: newProfiles.first().id
+                // Part D: the selected server keeps its id (same name, same place among equal names),
+                // so it stays selected even when several share its name; gone: one of that name.
+                else -> newProfiles.firstOrNull { it.id == d.selectedProfileId }?.id
+                    ?: newProfiles.firstOrNull { it.name == selectedName }?.id ?: newProfiles.first().id
             }
             d.copy(
                 subscriptions = d.subscriptions.map { if (it.id == subscriptionId) updated else it },
@@ -146,6 +155,7 @@ class ProfileRepository(
             )
         }
         onProviderHeaders(updated, meta, subscription.updatedAt == 0L)
+        if (!moved && updated.url != subscription.url) return refreshBlocking(subscriptionId, moved = true)
         return updated
     }
 
@@ -158,6 +168,9 @@ class ProfileRepository(
                 ?: profiles.firstOrNull()?.id,
         )
     }
+
+    /** B4: every subscription, server and group gone (a subscription's reset demand). */
+    fun clearAll() = mutate { StoredData() }
 
     fun deleteProfile(profileId: String) = mutate { d ->
         val profiles = d.profiles.filterNot { it.id == profileId }
@@ -199,7 +212,7 @@ class ProfileRepository(
      * Returns the number of servers added.
      */
     suspend fun import(text: String): Int = withContext(Dispatchers.Default) {
-        val trimmed = text.trim()
+        val trimmed = SubscriptionLinks.decoded(text.trim())
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             val subscription = addSubscription(trimmed.lines().first().trim())
             return@withContext _data.value.profiles.count { it.subscriptionId == subscription.id }

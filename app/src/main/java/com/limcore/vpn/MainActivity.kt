@@ -304,6 +304,17 @@ class MainActivity : ComponentActivity() {
                 onDismiss = viewModel::dismissInsecure,
             )
         }
+        // B4: a subscription link that asks for a full reset; nothing is wiped without this answer.
+        val resetOffer by viewModel.resetOffer.collectAsStateWithLifecycle()
+        if (resetOffer != null) {
+            ConfirmDialog(
+                title = stringResource(R.string.subscription_reset_title),
+                text = stringResource(R.string.subscription_reset_text),
+                confirmLabel = R.string.subscription_reset_confirm,
+                onConfirm = viewModel::resetAndAdd,
+                onDismiss = viewModel::dismissReset,
+            )
+        }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(lifecycle) {
             // Only while started: the system's install confirmation can't open from the background.

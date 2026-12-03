@@ -1,0 +1,49 @@
+package com.limcore.vpn.data
+
+import java.net.URI
+import java.util.Base64
+
+/** What a pasted or added subscription link may carry (the Qt client's SubscriptionChoices.h). */
+object SubscriptionLinks {
+    private val base64Chars = Regex("^[A-Za-z0-9+/=_-]+$")
+
+    /**
+     * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
+     * becomes the link itself; any other text comes back unchanged.
+     */
+    fun decoded(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || "://" in trimmed || trimmed.length > 8192 || !base64Chars.matches(trimmed)) return text
+        val urlSafe = '-' in trimmed || '_' in trimmed
+        val bytes = try {
+            val unpadded = trimmed.trimEnd('=')
+            (if (urlSafe) Base64.getUrlDecoder() else Base64.getDecoder()).decode(unpadded)
+        } catch (_: IllegalArgumentException) {
+            return text
+        }
+        val link = String(bytes, Charsets.UTF_8).trim()
+        if (!(link.startsWith("https://") || link.startsWith("http://"))) return text
+        if (link.any { it.isWhitespace() || it.code < 32 }) return text
+        val host = runCatching { URI(link).host }.getOrNull()
+        return if (host.isNullOrEmpty()) text else link
+    }
+
+    /**
+     * B4: a subscription link that asks for a full reset of the app carries the query parameter
+     * reset-app=1 (or true/yes). Returns the link without it (that is what gets added, so the reset
+     * can't repeat), or null for an ordinary link or anything that isn't one http(s) link.
+     */
+    fun resetDemand(text: String): String? {
+        val trimmed = text.trim()
+        if ('\n' in trimmed || ' ' in trimmed) return null
+        if (!(trimmed.startsWith("https://") || trimmed.startsWith("http://"))) return null
+        val queryStart = trimmed.indexOf('?')
+        if (queryStart < 0) return null
+        val fragmentStart = trimmed.indexOf('#', queryStart).let { if (it < 0) trimmed.length else it }
+        val pairs = trimmed.substring(queryStart + 1, fragmentStart).split('&').filter { it.isNotEmpty() }
+        val mark = pairs.firstOrNull { it.substringBefore('=') == "reset-app" } ?: return null
+        if (mark.substringAfter('=', "").lowercase() !in setOf("1", "true", "yes")) return null
+        val kept = pairs.filterNot { it.substringBefore('=') == "reset-app" }
+        return trimmed.substring(0, queryStart) + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + trimmed.substring(fragmentStart)
+    }
+}

@@ -302,3 +302,25 @@ class XrayConfigBuilderTest {
         assertEquals("u", locked["settings"]!!.jsonObject["accounts"]!!.jsonArray[0].jsonObject["user"]!!.jsonPrimitive.content)
     }
 }
+
+class OwnDnsOutboundTest {
+    private fun parse(json: String) = Json.parseToJsonElement(json).jsonObject
+
+    @Test
+    fun `dns-out answers A and AAAA and sends other queries through the proxy`() {
+        val link = "vless://uuid@199.232.78.160:443?security=tls&type=ws&sni=a.com#P"
+        val config = parse(XrayConfigBuilder.fromOutbound(ShareLinkParser.parse(link)!!.outbound))
+        val dns = config["outbounds"]!!.jsonArray.map { it.jsonObject }.first { it["tag"]!!.jsonPrimitive.content == "dns-out" }
+        val rules = dns["settings"]!!.jsonObject["rules"]!!.jsonArray
+        assertEquals("hijack", rules[0].jsonObject["action"]!!.jsonPrimitive.content)
+        assertEquals("1,28", rules[0].jsonObject["qType"]!!.jsonPrimitive.content)
+        assertEquals("direct", rules[1].jsonObject["action"]!!.jsonPrimitive.content)
+        assertEquals("proxy", dns["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `without a proxy the dns outbound keeps Xray's default`() {
+        val dns = XrayConfigBuilder.ownDnsOutbound("dns-out", null)
+        assertEquals(setOf("tag", "protocol"), dns.keys)
+    }
+}
