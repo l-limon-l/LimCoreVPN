@@ -439,7 +439,7 @@ Popup {
                 Item { width: 1; height: 6 }
                 SecondaryButton {
                     width: Math.min(implicitWidth, parent.width)
-                    text: Theme.tr("Выбрать изображение с QR-кодом", "Select an image with a QR code")
+                    text: Theme.tr("Выбрать файл: QR-код, .json или .txt", "Select a file: QR code, .json or .txt")
                     icon: "Image"
                     onClicked: qrPicker.open()
                 }
@@ -458,8 +458,8 @@ Popup {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     color: Theme.inkMuted
-                    text: Theme.tr("Код может быть на снимке экрана целиком: его найдёт сам LimCore. Ссылка на подписку откроется в форме подписки, ссылки серверов — в конфигурации.",
-                                   "The code may be anywhere in a screenshot: LimCore finds it. A subscription link opens in the subscription form, server links in the configuration.")
+                    text: Theme.tr("Код может быть на снимке экрана целиком: его найдёт сам LimCore. Ссылка на подписку откроется в форме подписки, ссылки серверов — в конфигурации, JSON — в JSON.",
+                                   "The code may be anywhere in a screenshot: LimCore finds it. A subscription link opens in the subscription form, server links in the configuration, JSON in JSON.")
                 }
             }
         }
@@ -484,9 +484,11 @@ Popup {
 
     FileDialog {
         id: qrPicker
-        title: Theme.tr("Выберите изображение с QR-кодом", "Select an image with a QR code")
-        nameFilters: [Theme.tr("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"), Theme.tr("Все файлы (*)", "All files (*)")]
-        onAccepted: dialog.useQr(App.qrFromFile(selectedFile))
+        title: Theme.tr("Выберите файл с QR-кодом или конфигурацией", "Select a file with a QR code or a configuration")
+        nameFilters: [Theme.tr("QR-коды и конфигурации (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)", "QR codes and configurations (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)"),
+                      Theme.tr("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"),
+                      Theme.tr("Конфигурации (*.json *.txt)", "Configurations (*.json *.txt)"), Theme.tr("Все файлы (*)", "All files (*)")]
+        onAccepted: dialog.useQr(App.importFile(selectedFile))
     }
 
     component ManualField: Column {

@@ -146,6 +146,22 @@ private slots:
         }
     }
 
+    // B12: the SOCKS5 and HTTP inbounds never get one port from the provider.
+    void inboundPortsNeverCollide()
+    {
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        const int http = settings.number(QStringLiteral("local_http_port"));
+        const int socks = settings.number(QStringLiteral("local_socks_port"));
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("inbound-socks-port"), QString::number(http)}});
+        QCOMPARE(settings.number(QStringLiteral("local_socks_port")), socks);
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("inbound-socks-port"), QStringLiteral("30000")}, {QStringLiteral("inbound-http-port"), QStringLiteral("30000")}});
+        QCOMPARE(settings.number(QStringLiteral("local_socks_port")), socks);
+        QCOMPARE(settings.number(QStringLiteral("local_http_port")), 30000);
+        ProviderHeaders::applyAppSettings(settings, {{QStringLiteral("inbound-socks-port"), QStringLiteral("70000")}});
+        QCOMPARE(settings.number(QStringLiteral("local_socks_port")), socks);
+    }
+
     void unsupportedHeadersChangeNothing()
     {
         for (const auto &v : spec().value(QLatin1String("unsupported")).toArray()) {

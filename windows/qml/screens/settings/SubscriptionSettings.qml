@@ -7,6 +7,11 @@ Page {
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
 
+    // B12: these are for every subscription; one subscription's own settings live in its menu.
+    Hint {
+        text: Theme.tr("Здесь — общие настройки всех подписок. Настройки одной подписки (своё автообновление, User-Agent, подключение при открытии…) — в её меню «⋯ → Настройки» на экране серверов.",
+                       "These settings are for all subscriptions. One subscription's own settings (its auto-update, User-Agent, connect on open…) are in its «⋯ → Settings» menu on the servers screen.")
+    }
     SectionLabel { text: Theme.tr("Обновить", "Updates") }
     Group {
         SwitchRow { title: Theme.tr("Автоматическое обновление подписок", "Update subscriptions automatically"); checked: page.s.sub_auto_update; onToggled: (v) => page.s.sub_auto_update = v }

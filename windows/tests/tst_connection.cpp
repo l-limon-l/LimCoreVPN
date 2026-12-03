@@ -5,6 +5,7 @@
 #include "core/CoreErrors.h"
 #include "data/Settings.h"
 #include "data/ProviderHeaders.h"
+#include "data/ImportFiles.h"
 #include "data/SubscriptionChoices.h"
 #include "parser/ShareLinkParser.h"
 #include "parser/SubscriptionParser.h"
@@ -123,6 +124,32 @@ private slots:
         QVERIFY(!resetDemand(QStringLiteral("https://a.example/?reset-app=1\nhttps://b.example/")));
         // The stripped link never asks again.
         QVERIFY(!resetDemand(*resetDemand(QStringLiteral("https://sub.example/?reset-app=yes"))));
+    }
+
+    // B12: a base64-encoded subscription link decodes itself; anything else stays as it is.
+    void aBase64SubscriptionLinkDecodesItself()
+    {
+        const QString link = QStringLiteral("https://sub.example/u/abc?t=1");
+        QCOMPARE(decodedSubscriptionLink(QString::fromLatin1(link.toUtf8().toBase64())), link);
+        QCOMPARE(decodedSubscriptionLink(QString::fromLatin1(link.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals))), link);
+        QCOMPARE(decodedSubscriptionLink(link), link);
+        // A base64 list of server links is a subscription body, left to the parser.
+        const QString body = QString::fromLatin1(QByteArrayLiteral("vless://id@h:443#A\nvless://id@h:444#B").toBase64());
+        QCOMPARE(decodedSubscriptionLink(body), body);
+        QCOMPARE(decodedSubscriptionLink(QStringLiteral("hello")), QStringLiteral("hello"));
+    }
+
+    // B12: .json/.txt files are read as text, pictures go to the QR reader.
+    void configurationFilesAreReadAsText()
+    {
+        QTemporaryDir dir;
+        QFile json(dir.filePath(QStringLiteral("server.json")));
+        QVERIFY(json.open(QIODevice::WriteOnly));
+        json.write("\xEF\xBB\xBF{\"outbounds\":[]}");
+        json.close();
+        QCOMPARE(ImportFiles::text(json.fileName()).value_or(QStringLiteral("none")), QStringLiteral("{\"outbounds\":[]}"));
+        QVERIFY(!ImportFiles::text(dir.filePath(QStringLiteral("code.png"))));
+        QCOMPARE(ImportFiles::text(dir.filePath(QStringLiteral("missing.txt"))).value_or(QStringLiteral("none")), QString());
     }
 
     // C9: a subscription's own connect on open wins and picks among its servers; the app-wide one

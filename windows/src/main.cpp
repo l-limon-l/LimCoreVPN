@@ -7,6 +7,7 @@
 #include "core/AppPaths.h"
 #include "system/QpaChoice.h"
 #include "system/SingleInstance.h"
+#include "app/CommandLine.h"
 #include "system/WindowsSystem.h"
 #include "ui/TextMenuFilter.h"
 
@@ -345,6 +346,7 @@ int main(int argc, char *argv[])
 #endif
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
+    args = limcore::CommandLine::withActionLinks(args);
     if (args.contains(Setup::Arg)) return runSetup(argc, argv, args);
     waitForRestartedApp(args);
 #ifndef Q_OS_WIN

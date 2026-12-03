@@ -3,6 +3,7 @@
 #include "data/ProviderHeaders.h"
 #include "core/AppLog.h"
 #include "core/Lang.h"
+#include "data/SubscriptionChoices.h"
 #include "parser/ShareUrl.h"
 
 #include <QCryptographicHash>
@@ -424,7 +425,7 @@ void ProfileRepository::deleteProfile(const QString &id)
 
 void ProfileRepository::import(const QString &text, std::function<void(int, const QString &)> done)
 {
-    const QString trimmed = text.trimmed();
+    const QString trimmed = decodedSubscriptionLink(text.trimmed());
     if (trimmed.startsWith(QLatin1String("http://")) || trimmed.startsWith(QLatin1String("https://"))) {
         const QString url = trimmed.split(QLatin1Char('\n')).first().trimmed();
         Subscription options;

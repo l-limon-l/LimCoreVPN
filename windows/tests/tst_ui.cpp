@@ -1,6 +1,7 @@
 // DeepLinkTest of the Kotlin apps, and the icons the interface draws: every Lucide icon parses
 // into strokes, and morph plans start and end at their icons.
 #include "app/BuildInfo.h"
+#include "app/CommandLine.h"
 #include "data/DeepLink.h"
 #include "system/QpaChoice.h"
 #include "ui/Icons.h"
@@ -187,6 +188,15 @@ private slots:
             minY = qMin(minY, p.y()); maxY = qMax(maxY, p.y());
         }
         QVERIFY(maxY - minY > maxX - minX);
+    }
+    // B12: --connect / --disconnect / --toggle are the limcore:// links of the same name.
+    void actionKeysBecomeDeepLinks()
+    {
+        const QStringList args = CommandLine::withActionLinks({QStringLiteral("--autostart"), QStringLiteral("--connect"), QStringLiteral("--toggle"), QStringLiteral("--disconnect")});
+        QCOMPARE(args, (QStringList{QStringLiteral("--autostart"), QStringLiteral("limcore://connect"), QStringLiteral("limcore://toggle"), QStringLiteral("limcore://disconnect")}));
+        QCOMPARE(DeepLink::parse(args[1])->kind, DeepLink::Kind::Connect);
+        QCOMPARE(DeepLink::parse(args[2])->kind, DeepLink::Kind::Toggle);
+        QCOMPARE(DeepLink::parse(args[3])->kind, DeepLink::Kind::Disconnect);
     }
     // C6: the Linux platform plugin chosen at start.
     void platformPluginFollowsTheSettingWhereTheSessionHasIt()

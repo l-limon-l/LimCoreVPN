@@ -78,6 +78,11 @@ Page {
                     onTriggered: { moreMenu.close(); page.addClicked() }
                 }
                 MenuEntry {
+                    text: Theme.tr("Вставить из буфера", "Paste from clipboard")
+                    icon: "Clipboard"
+                    onTriggered: { moreMenu.close(); App.importText(App.clipboardText().trim()) }
+                }
+                MenuEntry {
                     text: Theme.tr("Пинг всех", "Ping all")
                     icon: "Gauge"
                     enabled: !page.anyPinging

@@ -943,6 +943,42 @@
    }
   },
   {
+   "header": "inbound-socks-port",
+   "value": "20808",
+   "expect": {
+    "local_socks_port": 20808
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "1–65535",
+    "text": "Порт локального SOCKS5-прокси. Совпадающий с портом HTTP-прокси не применяется."
+   },
+   "en": {
+    "values": "1–65535",
+    "text": "Port of the local SOCKS5 proxy. One equal to the HTTP proxy's port is not applied."
+   }
+  },
+  {
+   "header": "inbound-http-port",
+   "value": "20809",
+   "expect": {
+    "local_http_port": 20809
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "1–65535",
+    "text": "Порт локального HTTP-прокси. Совпадающий с портом SOCKS5-прокси не применяется."
+   },
+   "en": {
+    "values": "1–65535",
+    "text": "Port of the local HTTP proxy. One equal to the SOCKS5 proxy's port is not applied."
+   }
+  },
+  {
    "header": "dns-from-json-enable",
    "value": "1",
    "expect": {

@@ -10,6 +10,28 @@
 namespace limcore {
 
 /**
+ * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
+ * becomes the link itself; any other text comes back unchanged.
+ */
+inline QString decodedSubscriptionLink(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty() || trimmed.contains(QStringLiteral("://")) || trimmed.size() > 8192) return text;
+    for (const QChar c : trimmed)
+        if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != QLatin1Char('+') && c != QLatin1Char('/') && c != QLatin1Char('-') && c != QLatin1Char('_') && c != QLatin1Char('='))
+            return text;
+    const auto options = (trimmed.contains(QLatin1Char('-')) || trimmed.contains(QLatin1Char('_')) ? QByteArray::Base64UrlEncoding : QByteArray::Base64Encoding)
+                         | QByteArray::AbortOnBase64DecodingErrors;
+    const auto decoded = QByteArray::fromBase64Encoding(trimmed.toLatin1(), options);
+    if (!decoded) return text;
+    const QString link = QString::fromUtf8(*decoded).trimmed();
+    const bool web = link.startsWith(QLatin1String("https://")) || link.startsWith(QLatin1String("http://"));
+    for (const QChar c : link)
+        if (c.isSpace() || c.unicode() < 32) return text;
+    return web && QUrl(link).isValid() && !QUrl(link).host().isEmpty() ? link : text;
+}
+
+/**
  * B4: a subscription link that asks for a full reset of the app carries the query parameter
  * reset-app=1 (or true/yes). Returns the link without it (that is what gets added, so the reset
  * can't repeat), or nothing for an ordinary link or anything that isn't one http(s) link.

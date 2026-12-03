@@ -1,6 +1,7 @@
 #include "app/AppController.h"
 
 #include "app/BuildInfo.h"
+#include "data/ImportFiles.h"
 #include "data/SubscriptionChoices.h"
 #include "core/CoreErrors.h"
 #include "core/QrWriter.h"
@@ -624,7 +625,7 @@ bool AppController::hasData() const { return !m_servers->empty(); }
 
 void AppController::importText(const QString &text)
 {
-    const QString trimmed = text.trimmed();
+    const QString trimmed = decodedSubscriptionLink(text.trimmed());
     if (trimmed.isEmpty()) return emit importFailed(ImportErrors::emptyClipboard(), {});
     if (handleDeepLink(trimmed)) return;
     if (const auto clean = resetDemand(trimmed)) return emit subscriptionResetRequested(*clean, {}, false, false);
@@ -652,7 +653,7 @@ bool AppController::handleDeepLink(const QString &text)
     if (!link) return false;
     switch (link->kind) {
     case DeepLink::Kind::Add:
-        if (const auto clean = resetDemand(link->payload)) {
+        if (const auto clean = resetDemand(decodedSubscriptionLink(link->payload))) {
             emit showRequested();
             emit subscriptionResetRequested(*clean, {}, false, false);
             break;
@@ -682,8 +683,9 @@ void AppController::resetAndAddSubscription(const QString &url, const QString &n
     addSubscription(resetDemand(url).value_or(url), name, hideSettings, allowInsecure);
 }
 
-void AppController::addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure)
+void AppController::addSubscription(const QString &given, const QString &name, bool hideSettings, bool allowInsecure)
 {
+    const QString url = decodedSubscriptionLink(given);
     if (const auto clean = resetDemand(url); clean) return emit subscriptionResetRequested(*clean, name, hideSettings, allowInsecure);
     Subscription options;
     options.url = url.trimmed();
@@ -1675,6 +1677,15 @@ QString AppController::clipboardText() const
     const QMimeData *mime = clipboard->mimeData();
     if (mime && mime->hasImage()) return QrReader::read(clipboard->image()).join(QLatin1Char('\n'));
     return text;
+}
+
+QString AppController::importFile(const QUrl &file)
+{
+    const QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    const auto text = ImportFiles::text(path);
+    if (!text) return qrFromFile(file);
+    if (text->trimmed().isEmpty()) showMessage(Lang::t(QStringLiteral("Файл пуст или слишком большой"), QStringLiteral("The file is empty or too large")));
+    return *text;
 }
 
 QString AppController::qrFromFile(const QUrl &file)

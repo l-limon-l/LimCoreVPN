@@ -126,6 +126,20 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     update("http_user", textVariant(text("http-auth-user")), true);
     update("http_password", textVariant(text("http-auth-password")), true);
     update("local_http", asVariant(boolean("inbound-http-enable")), true);
+    // B12, LimCore's own (Happ has none): the local SOCKS5 and HTTP inbounds' ports. The two never
+    // share a port (as in Settings → Inbounds): a header that would make them equal is ignored.
+    auto port = [&](const char *header) -> std::optional<int> {
+        const auto v = text(header);
+        bool ok = false;
+        const int value = v ? v->toInt(&ok) : 0;
+        return ok && value >= 1 && value <= 65535 ? std::optional<int>(value) : std::nullopt;
+    };
+    auto socksPort = port("inbound-socks-port");
+    auto httpPort = port("inbound-http-port");
+    if (socksPort && *socksPort == httpPort.value_or(settings.number(QStringLiteral("local_http_port")))) socksPort.reset();
+    if (httpPort && *httpPort == socksPort.value_or(settings.number(QStringLiteral("local_socks_port")))) httpPort.reset();
+    if (socksPort) update("local_socks_port", QVariant(*socksPort), true);
+    if (httpPort) update("local_http_port", QVariant(*httpPort), true);
     update("dns_from_json", asVariant(boolean("dns-from-json-enable")), true);
     update("sniffing", asVariant(boolean("sniffing-enable")), true);
     update("resolve_server", asVariant(boolean("server-address-resolve-enable")), true);

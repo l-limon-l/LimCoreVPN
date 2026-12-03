@@ -333,6 +333,8 @@ public:
 
     /** The clipboard's text or, for a picture (a screenshot), the QR codes in it, one per line. */
     Q_INVOKABLE QString clipboardText() const;
+    /** B12: «Добавить → QR-код → Выбрать файл»: a text file's text (.json, .txt), else the QR codes in the picture. */
+    Q_INVOKABLE QString importFile(const QUrl &file);
     /** The QR codes in an image file the user picked, one per line; empty (and a message) if there's none. */
     Q_INVOKABLE QString qrFromFile(const QUrl &file);
     Q_INVOKABLE void copyText(const QString &text);
