@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui
 
+import com.limcore.vpn.data.MEMES_ENABLED
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.app
@@ -722,7 +723,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit, diameter: Dp = 220
                 if (gradient != null) Modifier.fillMaxSize().background(gradient, alpha = glow) else Modifier,
                 contentAlignment = Alignment.Center,
             ) {
-                if (connected && memeConnectedFace) {
+                if (connected && memeConnectedFace && MEMES_ENABLED) {
                     ConnectedMeme(
                         Modifier.size(100.dp * sizeRatio),
                         contentDescription = stringResource(R.string.disconnect),

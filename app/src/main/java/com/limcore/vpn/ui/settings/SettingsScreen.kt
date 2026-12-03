@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import com.limcore.vpn.data.MEMES_ENABLED
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Spacer
@@ -129,7 +130,7 @@ fun SettingsScreen(
             )
             NavigationRow(stringResource(R.string.colors)) { onOpen(SettingsRoute.COLORS) }
             NavigationRow(stringResource(R.string.interface_settings)) { onOpen(SettingsRoute.INTERFACE) }
-            NavigationRow(stringResource(R.string.meme_settings)) { onOpen(SettingsRoute.MEME) }
+            if (MEMES_ENABLED) NavigationRow(stringResource(R.string.meme_settings)) { onOpen(SettingsRoute.MEME) }
         }
 
         SectionTitle(stringResource(R.string.section_tunnel))

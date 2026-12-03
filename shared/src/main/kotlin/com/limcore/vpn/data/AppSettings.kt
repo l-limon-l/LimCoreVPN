@@ -6,6 +6,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Meme settings are off while they are reworked (owner, 2026-12-03): their page is hidden and the
+ * emoji are never drawn, but the stored choices stay, so turning this back on restores them.
+ */
+const val MEMES_ENABLED = false
+
 enum class AppLanguage(val tag: String?) { AUTO(null), ENGLISH("en"), RUSSIAN("ru") }
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }

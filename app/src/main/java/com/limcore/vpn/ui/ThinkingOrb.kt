@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui
 
+import com.limcore.vpn.data.MEMES_ENABLED
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -172,7 +173,7 @@ fun OrbMorph(
     dotScale: Float = 2f,
     color: Color = LocalContentColor.current,
     /** Meme settings: the thinking emoji (a GIF's frames) spins instead of the orb. */
-    face: Boolean = LocalContext.current.app.settings.memePingFace.state.collectAsStateWithLifecycle().value,
+    face: Boolean = MEMES_ENABLED && LocalContext.current.app.settings.memePingFace.state.collectAsStateWithLifecycle().value,
 ) {
     val m by animateFloatAsState(
         if (active) 1f else 0f,

@@ -1,5 +1,6 @@
 package com.limcore.vpn.vpn
 
+import com.limcore.vpn.data.MEMES_ENABLED
 import com.limcore.vpn.needsVpnConsent
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -60,7 +61,7 @@ class VpnTileService : TileService() {
     private fun update(status: VpnStatus) {
         val tile = qsTile ?: return
         // Refresh already-added tiles too: System UI can retain the previous icon on upgrade.
-        val face = app.settings.memeTileFace.value
+        val face = MEMES_ENABLED && app.settings.memeTileFace.value
         tile.icon = Icon.createWithResource(this, if (face) R.drawable.ic_qs_smirk else R.drawable.ic_qs_shield)
         tile.state = when (status.state) {
             VpnState.CONNECTED -> Tile.STATE_ACTIVE
