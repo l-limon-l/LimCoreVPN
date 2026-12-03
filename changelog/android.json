@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.43",
+    "date": "2026-12-03",
+    "ru": "- Подписку можно добавить и ссылкой, закодированной в base64: приложение раскроет её само.\n- Запросы MX, SRV, HTTPS и другие (не только адреса) теперь получают настоящий ответ через сервер, а не пустой.\n- Правила по доменам в JSON-конфигах подписок срабатывают и для приложений, которые обращаются по IP.\n- Исправлено: подписка, сменившая адрес, сразу загружается с нового адреса, а не при следующем обновлении.\n- Исправлено: после обновления подписки остаётся выбранным тот же сервер, даже если у нескольких серверов одинаковые имена.\n- Провайдерам: ссылка подписки с параметром `reset-app=1` просит полный сброс приложения; перед добавлением пользователь видит вопрос «Подписка требует сброса» и может отказаться.",
+    "en": "- A subscription can be added with a base64-encoded link too: the app decodes it itself.\n- MX, SRV, HTTPS and other queries (not only addresses) now get a real answer through the server instead of an empty one.\n- Domain rules in subscriptions' JSON configs now work for apps that connect by IP as well.\n- Fixed: a subscription that moved to a new address loads from it at once, not on the next update.\n- Fixed: the same server stays selected after a subscription update even when several servers share a name.\n- For providers: a subscription link with `reset-app=1` asks for a full reset of the app; before it is added the user sees \"The subscription asks for a reset\" and can decline."
+  },
+  {
     "version": "2.3.41",
     "date": "2026-11-29",
     "ru": "- Выбор канала обновлений: «Настройки → О программе → Канал обновлений». «Стабильный» — проверенные версии, как раньше. «Бета» — новые версии приходят раньше, но могут работать нестабильно. Чтобы вернуться, выберите «Стабильный»: установленная бета останется, пока стабильная версия её не догонит.",
