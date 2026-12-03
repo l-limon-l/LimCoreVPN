@@ -1295,7 +1295,8 @@ private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
         },
         stringResource(R.string.refresh_subscription),
         size = 21.dp,
-        tint = color,
+        // Updated: the tick is green, success in the traffic-light colours.
+        tint = animateColorAsState(if (updated && !refreshing) LocalPingColors.current.good else color, label = "refreshTint").value,
         modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
     )
 }
