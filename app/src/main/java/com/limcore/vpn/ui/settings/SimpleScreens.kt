@@ -529,8 +529,7 @@ fun AboutScreen(
                     left <= 3 -> Toast.makeText(context, context.getString(R.string.advanced_taps_left, left), Toast.LENGTH_SHORT).show()
                 }
             }
-        }
-        SettingsGroup {
+            // In the same card as the version (its own card sat flush against this one, with no gap).
             ChoiceRow(
                 title = stringResource(R.string.update_channel),
                 options = UpdateChannel.entries,

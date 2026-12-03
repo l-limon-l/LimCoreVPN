@@ -2,3 +2,4 @@
 - "Manual input" for Shadowsocks: a "UDP over TCP" switch.
 - The tick after a subscription updates is now green.
 - The "AntiFilter (byedpi)" setting is gone.
+- Fixed: Update channel in About no longer runs into the card above it.
