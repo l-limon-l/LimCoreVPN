@@ -1,1 +1,2 @@
-- Fixed: the full core could not be downloaded on routers where GitHub does not serve files. It now comes from limcore.org, like the lite one ("Status → LimCore → Core").
+- Fixed: a subscription update that coincided with a core replacement (for example, switching between the full and the lite core) removed every Hysteria2 server and changed the main server. The servers are kept now.
+- Fixed: the "Devices" page showed an XHR error while the service was restarting. The table now simply waits for the next refresh.

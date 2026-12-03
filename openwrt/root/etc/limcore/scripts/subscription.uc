@@ -666,10 +666,13 @@ function readSettings(uci) {
 	};
 }
 
-/* Links of a subscription are kept even if this core cannot run them; an unknown core can do all. */
+/* Links of a subscription are kept even if this core cannot run them; an unknown core can do all.
+ * Unknown also when the core is there but gave no version (being replaced, or too slow to answer):
+ * its tags would be missing, and the update dropped every Hysteria2 node and moved the main node. */
 function coreFeatures(io) {
+	let found = io.features();
 	return {
-		...(io.features() ?? { with_quic: true, with_utls: true }),
+		...((type(found) == 'object' && found.version) ? found : { with_quic: true, with_utls: true }),
 		with_naive_outbound: true, with_wireguard: true, with_gvisor: true
 	};
 }

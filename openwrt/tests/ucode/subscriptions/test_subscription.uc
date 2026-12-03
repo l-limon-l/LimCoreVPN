@@ -560,6 +560,14 @@ for (let t in [ { failRead: true }, { failRun: 'S3cr3t' } ]) {
 }
 let s0 = system_({ answers: { [URL_A]: 'hysteria2://pw@h.example.com#H' }, features: null }), u0 = mock(base());
 check('unknown features lose no nodes', [ update(u0, s0.io), labels(u0) ], [ true, [ 'H' ] ]);
+/* rpcd's answer while the core is being replaced or gave no version: no tags, no version */
+for (let f in [ { core_type: null, version: null, available_cores: [] }, { core_type: 'singbox', version: null } ]) {
+	let s = system_({ answers: { [URL_A]: 'hysteria2://pw@h.example.com#H' }, features: f }), u = mock(base());
+	check(sprintf('a core without a version loses no nodes %J', f), [ update(u, s.io), labels(u) ], [ true, [ 'H' ] ]);
+}
+let sq = system_({ answers: { [URL_A]: 'hysteria2://pw@h.example.com#H' }, features: { core_type: 'singbox', version: '1.14.3' } }), uq = mock(base());
+update(uq, sq.io);
+check('a known core without QUIC still skips them', labels(uq), []);
 
 /* ---- secrets and hostile answers ---- */
 

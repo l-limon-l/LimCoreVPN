@@ -94,7 +94,8 @@ return view.extend({
 	busy: false,
 
 	load: function() {
-		return Promise.all([ callDevices(), uci.load('limcore') ]).then(result => result[0]);
+		/* rpcd serves one call at a time: during a service reload it may not answer in time */
+		return Promise.all([ L.resolveDefault(callDevices(), []), uci.load('limcore') ]).then(result => result[0]);
 	},
 
 	renderHeader: function() {
@@ -206,7 +207,8 @@ return view.extend({
 			return Promise.resolve();
 
 		var self = this;
-		return callDevices().then(function(devices) { self.redraw(devices); });
+		/* A missed answer keeps the table as it is: no XHR error every 10 s while rpcd is busy */
+		return callDevices().then(function(devices) { self.redraw(devices); }, function() {});
 	},
 
 	handleVpnNode: function(dev) {
