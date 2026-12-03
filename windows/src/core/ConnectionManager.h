@@ -7,6 +7,7 @@
 #include "data/TrafficStats.h"
 
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QObject>
 #include <QTimer>
 #include <QVariantMap>
@@ -59,6 +60,10 @@ int watchPort(const QString &configJson);
  * can use it; the watchdog's probe gets a 407) unless the config already has one it can probe.
  */
 QString withWatchInbound(const QString &configJson, int port, const QString &user, const QString &password);
+/** A proxy into the core through the inbound watchPort() picks, with its account (B11's IP lookup). */
+std::optional<QNetworkProxy> loopbackProxy(const QString &configJson);
+/** "ip=…" and "loc=…" of Cloudflare's /cdn-cgi/trace, or a bare address (ipify): {ip, country}. */
+QVariantMap parseExitIp(const QByteArray &body);
 
 /** A TUN another program makes (Happ's tun-type): the options the core hands to it. */
 struct TunProvider {
@@ -95,6 +100,8 @@ class ConnectionManager : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
     /** proxyUp/proxyDown/directUp/directDown (bytes/s) and proxyUpTotal… (bytes) of this connection. */
     Q_PROPERTY(QVariantMap traffic READ traffic NOTIFY trafficChanged)
+    /** {ip, country} the sites see through the connection, looked up when main_stats is on (B11). */
+    Q_PROPERTY(QVariantMap exitIp READ exitIp NOTIFY exitIpChanged)
 
 public:
     enum class State { Disconnected, Connecting, Connected, Disconnecting };
@@ -122,6 +129,7 @@ public:
     qint64 since() const { return m_since; }
     QString error() const { return m_error; }
     QVariantMap traffic() const { return m_traffic; }
+    QVariantMap exitIp() const { return m_exitIp; }
 
     /** The installed LimCore service runs an older core than this app ships. */
     std::function<bool()> serviceOutdated = [] { return false; };
@@ -179,6 +187,7 @@ public:
 signals:
     void statusChanged();
     void trafficChanged();
+    void exitIpChanged();
     /** Connecting failed: the core's own [error] (untranslated) in [mode], for telemetry. */
     void connectFailed(const QString &error, const QString &mode);
     /** Xray refused the routing profile's geo files (geoErrorText): update them, or connect without the profile. */
@@ -235,6 +244,10 @@ private:
     TrafficStats &m_trafficStats;
     CoreClient &m_core;
     QNetworkAccessManager m_network;
+    void lookupExitIp();
+    QVariantMap m_exitIp;
+    /** Bumped on every lookup and disconnect: a late answer of an earlier one is dropped. */
+    int m_exitIpRun = 0;
 
     State m_state = State::Disconnected;
     QString m_profileName;

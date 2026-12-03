@@ -7,6 +7,7 @@
 #include "system/Interception.h"
 #include "system/PortOwner.h"
 #include "system/SystemProxy.h"
+#include "system/WindowsSystem.h"
 #include "vpn/Ipv4Routes.h"
 #include "xray/ServerResolver.h"
 
@@ -18,6 +19,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkInterface>
+#include <QNetworkProxy>
+#include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -302,6 +305,33 @@ QString withWatchInbound(const QString &configJson, int port, const QString &use
     return compact(config);
 }
 
+std::optional<QNetworkProxy> loopbackProxy(const QString &configJson)
+{
+    const int port = watchPort(configJson);
+    if (port <= 0) return std::nullopt;
+    for (const auto &in : objects(parse(configJson).value(QStringLiteral("inbounds")))) {
+        if (in.value(QStringLiteral("port")).toInt() != port) continue;
+        const QJsonObject account = in.value(QStringLiteral("settings")).toObject().value(QStringLiteral("accounts")).toArray().first().toObject();
+        const auto type = str(in, "protocol") == QLatin1String("http") ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy;
+        return QNetworkProxy(type, QStringLiteral("127.0.0.1"), quint16(port), str(account, "user"), str(account, "pass"));
+    }
+    return std::nullopt;
+}
+
+QVariantMap parseExitIp(const QByteArray &body)
+{
+    QString ip, country;
+    for (const QByteArray &line : body.split('\n')) {
+        if (line.startsWith("ip=")) ip = QString::fromLatin1(line.mid(3)).trimmed();
+        else if (line.startsWith("loc=")) country = QString::fromLatin1(line.mid(4)).trimmed().toLower();
+    }
+    if (ip.isEmpty()) ip = QString::fromLatin1(body).trimmed();
+    if (QHostAddress(ip).isNull()) return {};
+    // Cloudflare's "XX"/"T1" (unknown, Tor) aren't countries.
+    if (country.size() != 2 || country == QLatin1String("xx") || country == QLatin1String("t1")) country.clear();
+    return {{QStringLiteral("ip"), ip}, {QStringLiteral("country"), country}};
+}
+
 }  // namespace DesktopConfig
 
 namespace {
@@ -341,6 +371,10 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
         if (isUp()) connectSelected();
     });
     connect(&m_watchdog, &CoreWatchdog::hung, this, &ConnectionManager::restartHungCore);
+    // The main window's statistics turned on while connected: their IP now, not at the next connect.
+    connect(&m_settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == QLatin1String("main_stats")) lookupExitIp();
+    });
 
     connect(&m_core, &CoreClient::serviceEvent, this, &ConnectionManager::serviceEvent);
     connect(&m_core, &CoreClient::serviceLost, this, [this](bool hung, const QString &) { serviceLost(hung); });
@@ -532,6 +566,45 @@ void ConnectionManager::monitor()
         m_watchdog.start(port);
         AppLog::i(QStringLiteral("core watchdog on 127.0.0.1:%1").arg(port), AppLog::Tag::Core);
     }
+    lookupExitIp();
+}
+
+void ConnectionManager::lookupExitIp()
+{
+    const int run = ++m_exitIpRun;
+    if (!m_exitIp.isEmpty()) {
+        m_exitIp.clear();
+        emit exitIpChanged();
+    }
+    // Asked only for the main window's statistics: nothing leaves otherwise.
+    if (!m_settings.flag(QStringLiteral("main_stats")) || m_state != State::Connected) return;
+    const auto proxy = DesktopConfig::loopbackProxy(m_runningConfig);
+    if (!proxy) return;
+    // Through the core, so the answer is the address sites see over this connection (its routing included).
+    auto *network = new QNetworkAccessManager(this);
+    network->setProxy(*proxy);
+    auto ask = std::make_shared<std::function<void(int)>>();
+    *ask = [this, run, network, ask](int attempt) {
+        static const QStringList urls{QStringLiteral("https://www.cloudflare.com/cdn-cgi/trace"), QStringLiteral("https://api.ipify.org")};
+        if (run != m_exitIpRun || attempt >= urls.size()) {
+            network->deleteLater();
+            *ask = nullptr;
+            return;
+        }
+        QNetworkRequest request{QUrl(urls.at(attempt))};
+        request.setTransferTimeout(10'000);
+        QNetworkReply *reply = network->get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, run, reply, ask, attempt] {
+            reply->deleteLater();
+            const QVariantMap found = reply->error() == QNetworkReply::NoError ? DesktopConfig::parseExitIp(reply->readAll()) : QVariantMap{};
+            if (run != m_exitIpRun) return (*ask)(1000);
+            if (found.isEmpty()) return (*ask)(attempt + 1);
+            m_exitIp = found;
+            emit exitIpChanged();
+            (*ask)(1000);
+        });
+    };
+    (*ask)(0);
 }
 
 void ConnectionManager::setStatus(State state, const QString &name, std::optional<TunnelMode> mode, qint64 since, const QString &error)
@@ -1034,6 +1107,11 @@ void ConnectionManager::startStats(const QString &config)
 
 void ConnectionManager::stopStats()
 {
+    ++m_exitIpRun;
+    if (!m_exitIp.isEmpty()) {
+        m_exitIp.clear();
+        emit exitIpChanged();
+    }
     m_watchdog.stop();
     m_statsTimer.stop();
     m_lastStats.reset();
@@ -1071,6 +1149,8 @@ void ConnectionManager::pollStats()
             {QStringLiteral("directUp"), up(directSpeed)},     {QStringLiteral("directDown"), down(directSpeed)},
             {QStringLiteral("proxyUpTotal"), up(proxyNow)},    {QStringLiteral("proxyDownTotal"), down(proxyNow)},
             {QStringLiteral("directUpTotal"), up(directNow)},  {QStringLiteral("directDownTotal"), down(directNow)},
+            // B11: memory of the app and the core (the service's, when it runs the core).
+            {QStringLiteral("appMemory"), WindowsSystem::processMemory()}, {QStringLiteral("coreMemory"), stats.memory},
         };
         emit trafficChanged();
         if (m_lastStats) m_trafficStats.add(up(proxyDelta + directDelta), down(proxyDelta + directDelta));

@@ -23,6 +23,8 @@ struct CoreStats {
     /** DNS queries through the tunnel answered / unanswered since the core started (A4). */
     qint64 dnsAnswered = 0;
     qint64 dnsFailed = 0;
+    /** The core process's working set / resident memory in bytes (B11), 0 from an older core. */
+    qint64 memory = 0;
 };
 
 /**

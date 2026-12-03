@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkProxy>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -213,6 +214,33 @@ private slots:
         // A local proxy open to the LAN is reachable on 127.0.0.1 too; one bound to another address is not.
         QCOMPARE(DesktopConfig::watchPort(QStringLiteral(R"({"inbounds":[{"tag":"local-http","protocol":"http","listen":"0.0.0.0","port":10809}]})")), 10809);
         QCOMPARE(DesktopConfig::watchPort(QStringLiteral(R"({"inbounds":[{"tag":"local-http","protocol":"http","listen":"192.168.1.5","port":10809}]})")), 0);
+    }
+
+    void theExitIpIsAskedThroughTheCore()
+    {
+        // B11: the main window's IP lookup goes through the probed inbound, with its account.
+        const QString watched = DesktopConfig::withWatchInbound(QStringLiteral(R"({"inbounds":[{"tag":"tun-in","protocol":"tun"}]})"), 40001,
+                                                                QStringLiteral("u"), QStringLiteral("p"));
+        const auto proxy = DesktopConfig::loopbackProxy(watched);
+        QVERIFY(proxy);
+        QCOMPARE(proxy->type(), QNetworkProxy::Socks5Proxy);
+        QCOMPARE(proxy->port(), quint16(40001));
+        QCOMPARE(proxy->user(), QStringLiteral("u"));
+        QCOMPARE(proxy->password(), QStringLiteral("p"));
+        const auto http = DesktopConfig::loopbackProxy(QStringLiteral(R"({"inbounds":[{"tag":"local-http","protocol":"http","listen":"127.0.0.1","port":10809}]})"));
+        QVERIFY(http);
+        QCOMPARE(http->type(), QNetworkProxy::HttpProxy);
+        QVERIFY(http->user().isEmpty());
+        QVERIFY(!DesktopConfig::loopbackProxy(QStringLiteral(R"({"inbounds":[]})")));
+
+        const QVariantMap trace = DesktopConfig::parseExitIp("fl=1\nh=www.cloudflare.com\nip=203.0.113.7\nts=1\nloc=FI\ntls=TLSv1.3\n");
+        QCOMPARE(trace.value(QStringLiteral("ip")).toString(), QStringLiteral("203.0.113.7"));
+        QCOMPARE(trace.value(QStringLiteral("country")).toString(), QStringLiteral("fi"));
+        const QVariantMap plain = DesktopConfig::parseExitIp("2001:db8::5\n");
+        QCOMPARE(plain.value(QStringLiteral("ip")).toString(), QStringLiteral("2001:db8::5"));
+        QVERIFY(plain.value(QStringLiteral("country")).toString().isEmpty());
+        QCOMPARE(DesktopConfig::parseExitIp("ip=1.2.3.4\nloc=XX\n").value(QStringLiteral("country")).toString(), QString());
+        QVERIFY(DesktopConfig::parseExitIp("<html>blocked</html>").isEmpty());
     }
 
     void everyConnectionModeHasAProbedInbound()

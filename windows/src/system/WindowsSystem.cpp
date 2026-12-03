@@ -11,6 +11,7 @@
 #include <dxgi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <psapi.h>
 
 namespace limcore::WindowsSystem {
 
@@ -169,6 +170,18 @@ QString model()
     const QString name = qEnvironmentVariable("COMPUTERNAME", QStringLiteral("PC"));
     const QString arch = QSysInfo::currentCpuArchitecture() == QLatin1String("arm64") ? QStringLiteral("arm64") : QStringLiteral("x86_64");
     return name + QLatin1Char('_') + arch;
+}
+
+}  // namespace limcore::WindowsSystem
+
+namespace limcore::WindowsSystem {
+
+qint64 processMemory()
+{
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
+    return qint64(counters.WorkingSetSize);
 }
 
 }  // namespace limcore::WindowsSystem

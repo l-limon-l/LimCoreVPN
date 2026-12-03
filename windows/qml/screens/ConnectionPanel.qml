@@ -76,6 +76,48 @@ Rectangle {
                 Speed { icon: "ArrowUp"; value: (panel.connection.traffic.proxyUp || 0) + (panel.connection.traffic.directUp || 0) }
             }
         }
+        // Settings → Interface → «Показывать статистику на главном окне» (B11).
+        Item {
+            id: statsBox
+            readonly property bool shown: panel.connected && App.settings.main_stats
+            readonly property var t: panel.connection.traffic
+            readonly property var ip: panel.connection.exitIp
+            width: parent.width
+            height: shown ? stats.implicitHeight + 14 : 0
+            clip: true
+            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+            Column {
+                id: stats
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                spacing: 4
+                opacity: parent.shown ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 260 } }
+                StatLine {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Theme.tr("Загружено ", "Down ") + Format.bytes((statsBox.t.proxyDownTotal || 0) + (statsBox.t.directDownTotal || 0), Theme.ru)
+                          + Theme.tr(" · отдано ", " · up ") + Format.bytes((statsBox.t.proxyUpTotal || 0) + (statsBox.t.directUpTotal || 0), Theme.ru)
+                }
+                StatLine {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    readonly property real app: statsBox.t.appMemory || 0
+                    readonly property real core: statsBox.t.coreMemory || 0
+                    text: Theme.tr("Память ", "Memory ") + Format.bytes(app + core, Theme.ru)
+                          + (core > 0 ? Theme.tr(" (приложение ", " (app ") + Format.bytes(app, Theme.ru) + Theme.tr(", ядро ", ", core ") + Format.bytes(core, Theme.ru) + ")" : "")
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+                    FlagBadge {
+                        visible: (statsBox.ip.country || "").length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        code: statsBox.ip.country || ""
+                        size: 14
+                    }
+                    StatLine { text: "IP " + (statsBox.ip.ip || "…") }
+                }
+            }
+        }
         // Errors, and the service TUN mode needs, as in Happ.
         Item {
             width: parent.width
@@ -187,6 +229,12 @@ Rectangle {
             enabled: parent.selected.length > 0
             onClicked: App.pingProfiles([parent.selected])
         }
+    }
+
+    component StatLine: LText {
+        font.pixelSize: 12
+        font.family: Theme.mono
+        color: Theme.inkMuted
     }
 
     component Speed: Row {

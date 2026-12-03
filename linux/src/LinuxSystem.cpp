@@ -301,3 +301,16 @@ QString systemAccent()
 }
 
 }  // namespace limcore::WindowsSystem
+
+namespace limcore::WindowsSystem {
+
+qint64 processMemory()
+{
+    QFile statm(QStringLiteral("/proc/self/statm"));
+    if (!statm.open(QIODevice::ReadOnly)) return 0;
+    const QList<QByteArray> fields = statm.readAll().split(' ');
+    if (fields.size() < 2) return 0;
+    return fields.at(1).toLongLong() * sysconf(_SC_PAGESIZE);
+}
+
+}  // namespace limcore::WindowsSystem

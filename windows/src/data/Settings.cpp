@@ -140,6 +140,8 @@ QVariantMap defaults()
         {QStringLiteral("ping_timeout"), 7},
         // Servers measured at once (Pinger, 1..32).
         {QStringLiteral("ping_concurrency"), 10},
+        // Main window: traffic, memory and the current IP under the speeds (B11).
+        {QStringLiteral("main_stats"), false},
         {QStringLiteral("ping_fast_v1"), false},
         {QStringLiteral("ping_url_v1"), false},
         {QStringLiteral("ping_on_open"), false},

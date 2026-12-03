@@ -223,6 +223,8 @@ func dispatch(req request) (any, error) {
 			// A4: DNS queries through the tunnel answered / unanswered since the start.
 			"dnsAnswered": libcore.DNSAnswered(),
 			"dnsFailed":   libcore.DNSFailed(),
+			// B11: the core's own memory for the main window's statistics.
+			"memory": processMemory(),
 		}, nil
 	case "delay":
 		config, err := serviceConfig(req.Config)

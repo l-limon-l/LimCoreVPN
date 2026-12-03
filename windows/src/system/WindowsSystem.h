@@ -11,6 +11,8 @@ namespace limcore::WindowsSystem {
 inline const QString AutostartArg = QStringLiteral("--autostart");
 
 bool isAdmin();
+/** This process's working set (Windows) / resident set (Linux) in bytes, 0 if unknown. */
+qint64 processMemory();
 /** Whether this is the installed LimCore.exe (not a build folder), so it can be registered with Windows. */
 bool isPackaged();
 /** Starts another copy of the app as administrator (UAC); true if it was launched, then this one should quit. */
