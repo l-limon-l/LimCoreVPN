@@ -30,6 +30,8 @@ class Updater : public QObject {
     Q_PROPERTY(QVariantMap notes READ notes NOTIFY changed)
     Q_PROPERTY(qreal progress READ progress NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    /** C10: "" , "required" (below update.json's min_version) or "blocked" (in its blocked list). */
+    Q_PROPERTY(QString gate READ gate NOTIFY changed)
 
 public:
 #ifdef Q_OS_WIN
@@ -50,6 +52,11 @@ public:
     QVariantMap notes() const { return m_release.value(QStringLiteral("notes")).toMap(); }
     qreal progress() const { return m_progress; }
     QString error() const { return m_error; }
+    QString gate() const { return m_gate; }
+    /** The gate saved by an earlier check of this same version: it holds until a check says otherwise. */
+    void restoreGate(const QString &gate);
+    /** C10: what update.json says about [current]: "blocked", "required" or "". */
+    static QString gateFor(const QVariantMap &release, const QString &current);
 
     Q_INVOKABLE void check();
     /** Downloads, checks and starts the installer; quitRequested follows when it runs. */
@@ -97,6 +104,7 @@ private:
     QVariantMap m_release;
     qreal m_progress = 0;
     QString m_error;
+    QString m_gate;
     bool m_restartExternally = false;
     bool m_beta = false;
 };

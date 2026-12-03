@@ -266,6 +266,26 @@ private slots:
         QVERIFY(DesktopConfig::parseExitIp("<html>blocked</html>").isEmpty());
     }
 
+    // C10: a version update.json requires to update, or blocks, doesn't connect.
+    void aGatedVersionDoesNotConnect()
+    {
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        ProfileRepository repository(dir.filePath(QStringLiteral("profiles.json")), DeviceIdentity{});
+        ConnectionOptions options(settings, repository);
+        TrafficStats traffic(dir.filePath(QStringLiteral("traffic.json")));
+        CoreClient core;
+        ConnectionManager manager(settings, repository, options, traffic, core);
+        QString gate = QStringLiteral("blocked");
+        manager.updateGate = [&gate] { return gate; };
+        manager.connectSelected();
+        QTRY_COMPARE(manager.error(), ConnectionManager::ErrorVersionBlocked);
+        gate = QStringLiteral("required");
+        manager.connectSelected();
+        QTRY_COMPARE(manager.error(), ConnectionManager::ErrorUpdateRequired);
+        QVERIFY(!manager.isUp());
+    }
+
     void everyConnectionModeHasAProbedInbound()
     {
         QTemporaryDir dir;

@@ -227,8 +227,20 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     });
     // Updates are not optional: a new version found on start or every hour is
     // downloaded and installed right away. A connection that was up comes back after it.
+    // C10: the version gate survives a restart and a failed check (it's for this version only).
+    {
+        const QString saved = m_settings->text(QStringLiteral("update_gate"));
+        if (saved.section(QLatin1Char('@'), 1) == QLatin1String(LIMCORE_VERSION)) m_updater->restoreGate(saved.section(QLatin1Char('@'), 0, 0));
+    }
+    m_connection->updateGate = [this] { return m_updater->gate(); };
     connect(m_updater.get(), &Updater::changed, this, [this] {
         if (m_updater->state() == QLatin1String("available") && !m_testMode && m_updater->installsByItself()) m_updater->install();
+        const QString state = m_updater->state();
+        if (state == QLatin1String("available") || state == QLatin1String("upToDate")) {
+            const QString gate = m_updater->gate();
+            m_settings->set(QStringLiteral("update_gate"), gate.isEmpty() ? QString() : gate + QLatin1Char('@') + QStringLiteral(LIMCORE_VERSION));
+            if (!gate.isEmpty() && m_connection->isUp()) m_connection->disconnectNow();
+        }
     });
     connect(m_updater.get(), &Updater::quitRequested, this, [this] {
         m_settings->set(QStringLiteral("resume_after_update"), m_connection->isUp());

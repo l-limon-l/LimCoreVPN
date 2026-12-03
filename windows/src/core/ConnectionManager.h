@@ -111,6 +111,9 @@ public:
 
     static inline const QString ErrorNeedsService = QStringLiteral("needs-service");
     static inline const QString ErrorServiceOutdated = QStringLiteral("service-outdated");
+    /** C10: update.json asks this version to update first, or blocks it. */
+    static inline const QString ErrorUpdateRequired = QStringLiteral("update-required");
+    static inline const QString ErrorVersionBlocked = QStringLiteral("version-blocked");
 
     /** The texts A3.3 asks for, one per way the service can fail; [detail] is its error, if any. */
     static QString serviceUnavailableText(const QString &detail);
@@ -135,6 +138,8 @@ public:
 
     /** The installed LimCore service runs an older core than this app ships. */
     std::function<bool()> serviceOutdated = [] { return false; };
+    /** C10: the updater's gate ("required", "blocked" or ""); anything but "" refuses to connect. */
+    std::function<QString()> updateGate = [] { return QString(); };
     /** Whether this process may run a TUN itself (it is elevated). */
     std::function<bool()> isAdmin = [] { return false; };
     /** While true a pending reconnect waits (a setting is being typed in). */

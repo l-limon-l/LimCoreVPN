@@ -31,6 +31,22 @@ bool Updater::newer(const QString &candidate, const QString &current)
     return false;
 }
 
+QString Updater::gateFor(const QVariantMap &release, const QString &current)
+{
+    for (const QVariant &v : release.value(QStringLiteral("blocked")).toList())
+        if (v.toString().trimmed() == current) return QStringLiteral("blocked");
+    const QString minimum = release.value(QStringLiteral("min_version")).toString().trimmed();
+    if (!minimum.isEmpty() && newer(minimum, current)) return QStringLiteral("required");
+    return {};
+}
+
+void Updater::restoreGate(const QString &gate)
+{
+    if (gate == m_gate || (gate != QLatin1String("required") && gate != QLatin1String("blocked"))) return;
+    m_gate = gate;
+    emit changed();
+}
+
 QVariantMap Updater::asset() const
 {
 #ifndef Q_OS_WIN
@@ -147,6 +163,8 @@ void Updater::check()
         }
         m_release = QJsonDocument::fromJson(body).object().toVariantMap();
         if (version().isEmpty()) return setState(QStringLiteral("failed"), QStringLiteral("bad update.json"));
+        m_gate = gateFor(m_release, QStringLiteral(LIMCORE_VERSION));
+        if (!m_gate.isEmpty()) AppLog::e(QStringLiteral("this version may not connect: ") + m_gate, AppLog::Tag::Init);
         setState(newer(version(), QStringLiteral(LIMCORE_VERSION)) ? QStringLiteral("available") : QStringLiteral("upToDate"));
     });
 }

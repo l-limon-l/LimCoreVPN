@@ -153,6 +153,8 @@ QVariantMap defaults()
         {QStringLiteral("sub_auto_update"), true},
         // App updates: STABLE (updates/<platform>) or BETA (updates/<platform>-beta, new versions first).
         {QStringLiteral("update_channel"), QStringLiteral("STABLE")},
+        // C10: "<gate>@<version>": the version gate the last check found, for that version only.
+        {QStringLiteral("update_gate"), QString()},
         {QStringLiteral("sub_interval_hours"), 0},
         {QStringLiteral("sub_update_on_start"), true},
         {QStringLiteral("sub_update_notifications"), false},

@@ -683,6 +683,11 @@ void ConnectionManager::restoreSystemProxy()
 
 void ConnectionManager::connectStep(std::function<void()> finished)
 {
+    if (const QString gate = updateGate(); !gate.isEmpty()) {
+        AppLog::i(QStringLiteral("not connecting: this version is ") + gate, AppLog::Tag::Core);
+        setStatus(State::Disconnected, {}, std::nullopt, 0, gate == QLatin1String("blocked") ? ErrorVersionBlocked : ErrorUpdateRequired);
+        return finished();
+    }
     const Profile *selected = m_repository.selectedProfile();
     if (!selected) {
         setStatus(State::Disconnected, {}, std::nullopt, 0, Lang::t(QStringLiteral("Нет выбранного сервера"), QStringLiteral("No server selected")));
