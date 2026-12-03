@@ -360,7 +360,7 @@ Window {
                         MorphIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 22; height: 22
-                            visible: !(menu.connected && App.settings.meme_connected_face)
+                            visible: !(menu.connected && Theme.memes && App.settings.meme_connected_face)
                             icon: menu.connected ? "ShieldCheck" : "Power"
                             iconFraction: 0.8
                             active: menu.busy
@@ -372,7 +372,7 @@ Window {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 22; height: 22
                             cool: true
-                            visible: menu.connected && App.settings.meme_connected_face
+                            visible: menu.connected && Theme.memes && App.settings.meme_connected_face
                         }
                         LText {
                             anchors.verticalCenter: parent.verticalCenter

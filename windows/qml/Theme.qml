@@ -74,6 +74,9 @@ QtObject {
     readonly property TextMetrics pingWidest: TextMetrics { font.family: theme.mono; font.pixelSize: 11; text: "9999" + theme.tr(" мс", " ms") }
     readonly property TextMetrics pingTimeout: TextMetrics { font.family: theme.mono; font.pixelSize: 11; text: theme.tr("Таймаут", "Timeout") }
 
+    // Meme settings are off while they are reworked (owner, 2026-12-03): their page is hidden and the
+    // emoji are never drawn; the stored choices stay, so true brings them back as they were.
+    readonly property bool memes: false
     // The meme emoji's colours (Settings → Meme settings): face, details, hand, glasses, glove.
     // In the theme's colours the face takes the accent, eyes, brows and mouth the colour drawn on it.
     readonly property var memeThemeColors: [scheme.PRIMARY, scheme.ON_PRIMARY, Palette.lerp(scheme.PRIMARY, scheme.ON_PRIMARY, 0.3),

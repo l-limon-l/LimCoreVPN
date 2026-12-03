@@ -22,6 +22,7 @@ Page {
                      : updateState === "upToDate" ? Theme.tr("Последняя версия, ", "Latest, ") + App.version
                      : updateState === "failed" ? Theme.tr("Не удалось, повторить", "Failed, retry")
                      : App.version
+                valueColor: updateState === "upToDate" ? Theme.pingGood : updateState === "failed" ? Theme.pingBad : Theme.ink
                 clickable: updateState !== "checking" && updateState !== "downloading"
                 onClicked: App.checkUpdates()
             }
@@ -141,6 +142,7 @@ Page {
         property string label
         property string value
         property bool link: false
+        property color valueColor: link ? Theme.primary : Theme.ink
         property bool last: false
         property bool clickable: false
         // Clickable without showing it: no hover colour, no hand cursor.
@@ -163,7 +165,7 @@ Page {
             clip: true
             // Rows that open something take the click; the others let their value be selected.
             enabled: !aboutRow.clickable
-            color: aboutRow.link ? Theme.primary : Theme.ink
+            color: aboutRow.valueColor
             selectionColor: Theme.alpha(Theme.primary, 0.35)
             font.family: Theme.font
             font.pixelSize: 13

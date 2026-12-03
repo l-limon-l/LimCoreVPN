@@ -96,7 +96,7 @@ ApplicationWindow {
         property: "tooltip"
         value: App.connection.state === 2 /* Connected */ ? "LimCore — " + App.connection.profileName : "LimCore"
     }
-    Binding { target: Tray; property: "memeFace"; value: App.settings.meme_tile_face }
+    Binding { target: Tray; property: "memeFace"; value: Theme.memes && App.settings.meme_tile_face }
     // The tray's shield turns green while connected.
     Binding {
         target: Tray
@@ -291,6 +291,7 @@ ApplicationWindow {
 
     // A new version found on start: its changelog and Update / Later / Skip.
     UpdateDialog {}
+    UpdateGateDialog {}
 
     // zapret or GoodbyeDPI found on opening or connecting: unload them.
     ConflictDialog {}
@@ -354,7 +355,7 @@ ApplicationWindow {
         id: grabTour
         property var steps: [
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
-            ["settings", "interface"], ["settings", "meme"], ["settings", "urlSchemes"], ["settings", "reset"],
+            ["settings", "interface"], ["settings", "urlSchemes"], ["settings", "reset"],
             ["settings", "excludedRoutes"], ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["routing", "owner"], ["routing", "profile"], ["routing", "rules"], ["routing", "list"], ["routing", "tags"],
             ["statistics", "main"], ["logs", "main"], ["about", "main"],
             ["settings", "colors"], ["mix", "main"], ["mix", "colors"],

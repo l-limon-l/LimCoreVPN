@@ -909,7 +909,7 @@ void SelfTest::run()
     }
 
     // ---- Settings: every page, every element ----
-    const QStringList routes{QStringLiteral("main"), QStringLiteral("interface"), QStringLiteral("colors"), QStringLiteral("meme"), QStringLiteral("routing"), QStringLiteral("perApp"),
+    const QStringList routes{QStringLiteral("main"), QStringLiteral("interface"), QStringLiteral("colors"), QStringLiteral("routing"), QStringLiteral("perApp"),
                              QStringLiteral("inbounds"), QStringLiteral("advanced"), QStringLiteral("subscriptions"), QStringLiteral("ping"),
                              QStringLiteral("reset"), QStringLiteral("urlSchemes"), QStringLiteral("excludedRoutes")};
     for (const QString &route : routes + routingRoutes()) {

@@ -271,6 +271,7 @@ Page {
         iconSize: 16
         tooltip: Theme.tr("Копировать", "Copy")
         icon: copied.running ? "Check" : "Copy"
+        iconColor: copied.running ? Theme.pingGood : Theme.inkMuted
         onClicked: {
             App.copyText(text)
             copied.restart()

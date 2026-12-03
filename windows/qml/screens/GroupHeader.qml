@@ -131,7 +131,9 @@ Item {
                             anchors.centerIn: parent
                             width: 17; height: 17
                             icon: header.refreshing ? "LoaderCircle" : updatedTick.running ? "Check" : "Refresh"
-                            color: Theme.inkMuted
+                            // Updated: the tick is green, success in the traffic-light colours.
+                            color: updatedTick.running ? Theme.pingGood : Theme.inkMuted
+                            Behavior on color { ColorAnimation { duration: 200 } }
                             RotationAnimation on rotation {
                                 running: header.refreshing
                                 loops: Animation.Infinite

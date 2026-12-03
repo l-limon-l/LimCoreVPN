@@ -61,6 +61,7 @@ Column {
         IconButton {
             anchors.verticalCenter: parent ? parent.verticalCenter : undefined
             icon: copied.running ? "Check" : "Copy"
+            iconColor: copied.running ? Theme.pingGood : Theme.inkMuted
             iconSize: 16
             tooltip: Theme.tr("Копировать", "Copy")
             onClicked: {

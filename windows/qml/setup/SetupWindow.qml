@@ -161,7 +161,8 @@ ApplicationWindow {
             x: (window.width - width) / 2
             y: window.heroY - height / 2
             readonly property bool disc: !window.welcome
-            readonly property color glow: window.failed ? Theme.error : Theme.primary
+            // Installed: the disc turns green with its tick, success in the traffic-light colours.
+            readonly property color glow: window.failed ? Theme.error : window.done ? Theme.pingGood : Theme.primary
 
             // Waves spread from the disc once it's done, as from the connected power button.
             property real wave: 0
@@ -305,7 +306,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         radius: width / 2
                         rotation: 45
-                        opacity: Theme.accentGradient && !window.failed ? 1 : 0
+                        opacity: Theme.accentGradient && !window.failed && !window.done ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 500 } }
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
@@ -321,7 +322,7 @@ ApplicationWindow {
                         iconFraction: 0.72
                         dots: 96
                         dotScale: 1.3
-                        color: window.failed ? "#FFFFFF" : Theme.inkOnPrimary
+                        color: window.failed || window.done ? "#FFFFFF" : Theme.inkOnPrimary
                     }
                 }
                 // The tick lands: a small swell and a soft settle.

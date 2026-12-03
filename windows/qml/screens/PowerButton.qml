@@ -109,7 +109,7 @@ Item {
         MorphIcon {
             anchors.centerIn: parent
             width: 76; height: 76
-            visible: !(button.connected && App.settings.meme_connected_face)
+            visible: !(button.connected && Theme.memes && App.settings.meme_connected_face)
             icon: button.connected ? "ShieldCheck" : "Power"
             iconFraction: 0.74
             active: button.busy
@@ -122,7 +122,7 @@ Item {
             anchors.centerIn: parent
             width: 76; height: 76
             cool: true
-            visible: button.connected && App.settings.meme_connected_face
+            visible: button.connected && Theme.memes && App.settings.meme_connected_face
         }
         MouseArea {
             id: press
