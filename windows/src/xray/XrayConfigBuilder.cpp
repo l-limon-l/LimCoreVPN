@@ -4,6 +4,7 @@
 #include "parser/ShareUrl.h"
 
 #include <QHash>
+#include <QRandomGenerator>
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -210,11 +211,8 @@ QJsonObject fragmentOutbound(const FragmentSettings &f)
                                                     });
     }
     if (f.noises) {
-        settings.insert(QStringLiteral("noises"), QJsonArray{QJsonObject{
-                                                      {QStringLiteral("type"), f.noiseType},
-                                                      {QStringLiteral("packet"), f.noisePacket},
-                                                      {QStringLiteral("delay"), f.noiseDelay},
-                                                  }});
+        const QJsonArray noises = XrayConfigBuilder::noiseEntries(f);
+        if (!noises.isEmpty()) settings.insert(QStringLiteral("noises"), noises);
     }
     return {{QStringLiteral("tag"), FragmentTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")}, {QStringLiteral("settings"), settings}};
 }
@@ -1153,6 +1151,52 @@ QStringList directOutboundTags(const QString &configJson)
             tags << str(o, QStringLiteral("tag"));
     }
     return tags;
+}
+
+}  // namespace limcore::XrayConfigBuilder
+
+namespace limcore::XrayConfigBuilder {
+
+QJsonArray noiseEntries(const FragmentSettings &f)
+{
+    // C5: one noise per line of the packet field.
+    QJsonArray noises;
+    static const QRegularExpression range(QStringLiteral("^(\\d+)\\s*-\\s*(\\d+)$"));
+    auto bounds = [](const QString &text, int floor, int ceiling) -> std::optional<std::pair<int, int>> {
+        const auto m = range.match(text.trimmed());
+        if (!m.hasMatch()) {
+            bool ok = false;
+            const int single = text.trimmed().toInt(&ok);
+            if (!ok || single < floor || single > ceiling) return std::nullopt;
+            return std::pair{single, single};
+        }
+        const int a = m.captured(1).toInt(), b = m.captured(2).toInt();
+        if (a < floor || b > ceiling || a > b) return std::nullopt;
+        return std::pair{a, b};
+    };
+    for (const QString &raw : f.noisePacket.split(QLatin1Char('\n'))) {
+        const QString line = raw.trimmed();
+        if (line.isEmpty()) continue;
+        QJsonObject noise{{QStringLiteral("delay"), f.noiseDelay}};
+        if (f.noiseType == QLatin1String("randrange")) {
+            // Xray has no byte range: the bytes are drawn here, each time the config is built
+            // (every connect), and go to Xray as a hex packet.
+            const auto length = bounds(line, 1, 8192);
+            const auto bytes = bounds(f.noiseRange.isEmpty() ? QStringLiteral("0-255") : f.noiseRange, 0, 255);
+            if (!length || !bytes) continue;
+            auto *random = QRandomGenerator::global();
+            const int size = int(random->bounded(length->first, length->second + 1));
+            QByteArray packet(size, Qt::Uninitialized);
+            for (char &c : packet) c = char(random->bounded(bytes->first, bytes->second + 1));
+            noise.insert(QStringLiteral("type"), QStringLiteral("hex"));
+            noise.insert(QStringLiteral("packet"), QString::fromLatin1(packet.toHex()));
+        } else {
+            noise.insert(QStringLiteral("type"), f.noiseType);
+            noise.insert(QStringLiteral("packet"), line);
+        }
+        noises << noise;
+    }
+    return noises;
 }
 
 }  // namespace limcore::XrayConfigBuilder

@@ -153,8 +153,10 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     update("fragment_noises", asVariant(boolean("noises-enable")), true);
     if (const auto t = text("noises-packet-type")) {
         const QString l = t->toLower();
-        if (QStringList{QStringLiteral("rand"), QStringLiteral("str"), QStringLiteral("hex"), QStringLiteral("base64")}.contains(l)) update("noise_type", QVariant(l), true);
+        if (QStringList{QStringLiteral("rand"), QStringLiteral("randrange"), QStringLiteral("str"), QStringLiteral("hex"), QStringLiteral("base64")}.contains(l))
+            update("noise_type", QVariant(l), true);
     }
+    update("noise_range", textVariant(text("noises-rand-range")), true);
     update("noise_packet", textVariant(text("noises-packet") ? text("noises-packet") : text("noises-rand")), true);
     update("noise_delay", textVariant(text("noises-delay")), true);
 

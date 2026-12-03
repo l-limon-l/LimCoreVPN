@@ -72,12 +72,27 @@ Page {
                 RowDivider {}
                 DropdownRow {
                     title: Theme.tr("Тип шума", "Noise type")
-                    options: ["rand", "str", "hex", "base64"]
+                    options: ["rand", "randrange", "str", "hex", "base64"]
                     current: page.s.noise_type
                     onPicked: (v) => page.set("noise_type", v)
                 }
                 RowDivider {}
-                TextRow { title: Theme.tr("Пакет шума", "Noise packet"); fieldWidth: 110; value: page.s.noise_packet; onEdited: (v) => page.set("noise_packet", v.trim()) }
+                // C5: several packets, one per line; rand/randrange take length ranges.
+                NavRow {
+                    readonly property bool lengths: page.s.noise_type === "rand" || page.s.noise_type === "randrange"
+                    title: lengths ? Theme.tr("Длина пакета (мин-макс), по одной на строку", "Packet length (min-max), one per line")
+                                   : Theme.tr("Пакет (по одному на строку)", "Packet (one per line)")
+                    value: page.s.noise_packet.split("\n").filter((l) => l.trim().length > 0).join(", ")
+                    onClicked: {
+                        noiseEditor.initial = page.s.noise_packet
+                        noiseEditor.open()
+                    }
+                }
+                Unfold {
+                    shown: page.s.noise_type === "randrange"
+                    RowDivider {}
+                    TextRow { title: Theme.tr("Диапазон байтов (0-255)", "Byte range (0-255)"); fieldWidth: 110; value: page.s.noise_range; onEdited: (v) => page.set("noise_range", v.trim()) }
+                }
                 RowDivider {}
                 TextRow { title: Theme.tr("Задержка шума (мин-макс)", "Noise delay (min-max)"); fieldWidth: 110; value: page.s.noise_delay; onEdited: (v) => page.set("noise_delay", v.trim()) }
             }
@@ -166,5 +181,12 @@ Page {
         NavRow { title: Theme.tr("URL-схемы", "URL schemes"); onClicked: page.navigate("urlSchemes") }
         RowDivider {}
         NavRow { title: Theme.tr("О программе", "About"); onClicked: page.leave("about") }
+    }
+
+    TextAreaDialog {
+        id: noiseEditor
+        title: Theme.tr("Пакеты шума", "Noise packets")
+        hint: Theme.tr("По одному на строку: каждая строка — отдельный пакет шума.", "One per line: each line is a noise packet of its own.")
+        onSaved: (text) => page.set("noise_packet", text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0).join("\n"))
     }
 }

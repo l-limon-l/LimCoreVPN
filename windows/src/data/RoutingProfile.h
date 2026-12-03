@@ -217,9 +217,14 @@ struct FragmentSettings {
     QString maxSplit = QStringLiteral("100-200");
     /** UDP noise before connections (freedom "noises"), independent of fragmentation. */
     bool noises = false;
-    /** rand, str, hex or base64. */
+    /**
+     * rand, randrange, str, hex or base64. noisePacket holds one noise per line: a length range
+     * (rand, randrange) or the packet itself.
+     */
     QString noiseType = QStringLiteral("rand");
     QString noisePacket = QStringLiteral("10-20");
+    /** randrange: the bytes' range, "0-255" (C5). */
+    QString noiseRange = QStringLiteral("0-255");
     QString noiseDelay = QStringLiteral("10-16");
 
     /** Whether the "fragment" freedom outbound is needed at all. */

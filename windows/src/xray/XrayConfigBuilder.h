@@ -78,6 +78,8 @@ namespace XrayConfigBuilder {
 inline const QString TunTag = QStringLiteral("tun-in");
 inline const QString ProxyTag = QStringLiteral("proxy");
 inline const QString FragmentTag = QStringLiteral("fragment");
+/** The fragment outbound's "noises": one per line of the packet field; randrange drawn as hex (C5). */
+QJsonArray noiseEntries(const FragmentSettings &f);
 inline const QString LocalDnsTag = QStringLiteral("dns-in");
 inline const QString RoutingDirectTag = QStringLiteral("limcore-direct");
 inline const QString RoutingBlockTag = QStringLiteral("limcore-block");

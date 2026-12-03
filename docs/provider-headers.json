@@ -1238,12 +1238,30 @@
     "desktop"
    ],
    "ru": {
-    "values": "rand / str / hex / base64",
+    "values": "rand / randrange (ПК) / str / hex / base64",
     "text": "Формат шума."
    },
    "en": {
-    "values": "rand / str / hex / base64",
+    "values": "rand / randrange (PC) / str / hex / base64",
     "text": "Noise format."
+   }
+  },
+  {
+   "header": "noises-rand-range",
+   "value": "1-200",
+   "expect": {
+    "noise_range": "1-200"
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "ru": {
+    "values": "диапазон байтов, например 0-255",
+    "text": "Для шума randrange: байты пакета случайны в этом диапазоне. Только ПК."
+   },
+   "en": {
+    "values": "a byte range such as 0-255",
+    "text": "For randrange noise: the packet bytes are random within this range. PC only."
    }
   },
   {
@@ -1718,12 +1736,6 @@
    "value": "1",
    "ru": "режим No Limit — собственная функция Happ",
    "en": "No Limit mode is Happ's own"
-  },
-  {
-   "header": "noises-rand-range",
-   "value": "0-255",
-   "ru": "у шума Xray нет диапазона байтов",
-   "en": "Xray noise has no byte range"
   },
   {
    "header": "manual-block-user-agent",

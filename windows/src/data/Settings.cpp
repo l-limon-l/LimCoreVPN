@@ -100,6 +100,7 @@ QVariantMap defaults()
         {QStringLiteral("noise_type"), QStringLiteral("rand")},
         {QStringLiteral("noise_packet"), QStringLiteral("10-20")},
         {QStringLiteral("noise_delay"), QStringLiteral("10-16")},
+        {QStringLiteral("noise_range"), QStringLiteral("0-255")},
         {QStringLiteral("mux"), false},
         {QStringLiteral("mux_concurrency"), 8},
         {QStringLiteral("mux_xudp"), 16},
@@ -299,6 +300,7 @@ FragmentSettings Settings::fragment() const
     f.noiseType = text(QStringLiteral("noise_type"));
     f.noisePacket = text(QStringLiteral("noise_packet"));
     f.noiseDelay = text(QStringLiteral("noise_delay"));
+    f.noiseRange = text(QStringLiteral("noise_range"));
     return f;
 }
 
@@ -313,6 +315,7 @@ void Settings::setFragment(const FragmentSettings &f)
     set(QStringLiteral("noise_type"), f.noiseType);
     set(QStringLiteral("noise_packet"), f.noisePacket);
     set(QStringLiteral("noise_delay"), f.noiseDelay);
+    set(QStringLiteral("noise_range"), f.noiseRange);
 }
 
 MuxSettings Settings::mux() const

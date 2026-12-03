@@ -164,6 +164,35 @@ private slots:
         QCOMPARE(tags(arr(rule[QStringLiteral("inboundTag")])), QStringList{QStringLiteral("tun-in")});
     }
 
+    void noisesOnePerLineAndRandRangeAsHex()
+    {
+        // C5: several packets, and randrange (a byte range Xray lacks) drawn into a hex packet.
+        FragmentSettings f;
+        f.noises = true;
+        f.noiseType = QStringLiteral("str");
+        f.noisePacket = QStringLiteral("hello\n\n  world  \n");
+        QJsonArray noises = X::noiseEntries(f);
+        QCOMPARE(noises.size(), 2);
+        QCOMPARE(noises[1].toObject().value(QStringLiteral("packet")).toString(), QStringLiteral("world"));
+        QCOMPARE(noises[0].toObject().value(QStringLiteral("type")).toString(), QStringLiteral("str"));
+        QCOMPARE(noises[0].toObject().value(QStringLiteral("delay")).toString(), f.noiseDelay);
+
+        f.noiseType = QStringLiteral("randrange");
+        f.noisePacket = QStringLiteral("5-8\n3\nbad");
+        f.noiseRange = QStringLiteral("65-70");
+        noises = X::noiseEntries(f);
+        QCOMPARE(noises.size(), 2);
+        for (int i = 0; i < noises.size(); ++i) {
+            const QJsonObject noise = noises[i].toObject();
+            QCOMPARE(noise.value(QStringLiteral("type")).toString(), QStringLiteral("hex"));
+            const QByteArray bytes = QByteArray::fromHex(noise.value(QStringLiteral("packet")).toString().toLatin1());
+            QVERIFY(i == 0 ? bytes.size() >= 5 && bytes.size() <= 8 : bytes.size() == 3);
+            for (char c : bytes) QVERIFY(c >= 65 && c <= 70);
+        }
+        f.noiseRange = QStringLiteral("300-400");
+        QVERIFY(X::noiseEntries(f).isEmpty());
+    }
+
     void fragmentationRoutesProxyOutboundsThroughTheFragmentOutbound()
     {
         const QString base = X::fromOutbound(link(QStringLiteral("vless://uuid@r.example.com:443?security=reality&sni=a.com&pbk=K&sid=1&flow=xtls-rprx-vision&type=tcp#R")));
