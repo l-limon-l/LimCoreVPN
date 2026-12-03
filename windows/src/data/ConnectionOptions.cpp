@@ -40,6 +40,16 @@ TunnelMode TunnelMode::fromName(const QString &name)
     return {Tun};
 }
 
+QString ConnectionOptions::perAppLimit(const QString &tunnelMode, const QString &tunProvider, const QString &tunCustom)
+{
+    const TunnelMode mode = TunnelMode::fromName(tunnelMode);
+    if (mode.usesTun() && tunProvider == QLatin1String("TUN2PROXY")) return QStringLiteral("provider");
+    if (mode.usesTun() && tunProvider == QLatin1String("SINGBOX") && !tunCustom.trimmed().isEmpty()) return QStringLiteral("custom");
+    if (mode.value == TunnelMode::SystemProxy) return QStringLiteral("systemProxy");
+    if (mode.value == TunnelMode::ProxyOnly) return QStringLiteral("proxyOnly");
+    return {};
+}
+
 namespace {
 
 /** Torrent clients that go direct with "Bypass torrents" (Xray process rules: exe names). */

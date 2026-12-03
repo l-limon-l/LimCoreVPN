@@ -317,6 +317,11 @@ public:
     Q_INVOKABLE void requestTunTemplate();
     /** Why [text] can't be the custom TUN configuration, empty when it can. */
     Q_INVOKABLE QString tunCustomProblem(const QString &text) const;
+    /** C12: ConnectionOptions::perAppLimit for the settings' values (passed in, so QML rebinds). */
+    Q_INVOKABLE QString perAppLimit(const QString &tunnelMode, const QString &tunProvider, const QString &tunCustom) const
+    {
+        return ConnectionOptions::perAppLimit(tunnelMode, tunProvider, tunCustom);
+    }
     bool pendingReconnect() const { return m_pendingReconnect; }
     Q_INVOKABLE void resetTunnel();
     Q_INVOKABLE void resetTraffic();

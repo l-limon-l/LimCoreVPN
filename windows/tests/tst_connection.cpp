@@ -110,6 +110,21 @@ class Connection : public QObject {
     Q_OBJECT
 
 private slots:
+    // C12: the line under «Прокси для приложений» in the main settings.
+    void perAppLimitFollowsModeAndTunProvider()
+    {
+        const QString none;
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("TUN"), QStringLiteral("XRAY"), none), QString());
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("TUN"), QStringLiteral("SINGBOX"), none), QString());
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("TUN"), QStringLiteral("SINGBOX"), QStringLiteral("{}")), QStringLiteral("custom"));
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("MIXED"), QStringLiteral("TUN2PROXY"), none), QStringLiteral("provider"));
+        // The custom sing-box configuration matters only while sing-box is the provider.
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("TUN"), QStringLiteral("XRAY"), QStringLiteral("{}")), QString());
+        // Without TUN the provider doesn't matter; the proxy modes reach only the apps that use them.
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("SYSTEM_PROXY"), QStringLiteral("TUN2PROXY"), none), QStringLiteral("systemProxy"));
+        QCOMPARE(ConnectionOptions::perAppLimit(QStringLiteral("PROXY_ONLY"), QStringLiteral("SINGBOX"), QStringLiteral("{}")), QStringLiteral("proxyOnly"));
+    }
+
     void initTestCase()
     {
         // AppPaths: logs and the proxy backup go to a temporary APPDATA.

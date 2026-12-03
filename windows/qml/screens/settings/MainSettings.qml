@@ -42,7 +42,17 @@ Page {
     Group {
         NavRow { title: Theme.tr("Правила маршрутизации", "Routing rules"); value: App.activeRoutingName; onClicked: page.navigate("routing") }
         RowDivider {}
-        NavRow { title: Theme.tr("Настройки прокси для приложений", "Per-app proxy"); onClicked: page.navigate("perApp") }
+        // C12: when the mode or TUN provider keeps per-app proxy from working, it says so here.
+        NavRow {
+            readonly property string limit: App.perAppLimit(page.s.desktop_tunnel_mode, page.s.desktop_tun_provider, page.s.desktop_tun_custom)
+            title: Theme.tr("Настройки прокси для приложений", "Per-app proxy")
+            subtitle: limit === "provider" ? Theme.tr("Недоступно для выбранного провайдера TUN (tun2proxy)", "Unavailable with the chosen TUN provider (tun2proxy)")
+                    : limit === "custom" ? Theme.tr("Недоступно при пользовательской конфигурации TUN", "Unavailable with a custom TUN configuration")
+                    : limit === "systemProxy" ? Theme.tr("В режиме системного прокси — только для приложений, которые им пользуются", "In system proxy mode only for apps that use it")
+                    : limit === "proxyOnly" ? Theme.tr("В режиме «Только прокси» — только для приложений, настроенных на локальный прокси", "In proxy only mode only for apps set to the local proxy")
+                    : ""
+            onClicked: page.navigate("perApp")
+        }
         RowDivider {}
         // Fragmentation and its noise; the options unfold under the switch, as in Happ.
         SwitchRow {

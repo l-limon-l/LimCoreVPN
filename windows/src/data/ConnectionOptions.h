@@ -63,6 +63,14 @@ public:
     bool proxyMode() const { return !tunnelMode().usesTun(); }
 
     /**
+     * C12: why per-app proxy can't (fully) work with these settings, for the line under its row:
+     * "provider" (TUN through tun2proxy, which has no process rules), "custom" (sing-box with the
+     * user's own configuration), "systemProxy" (only apps that use the system proxy), "proxyOnly"
+     * (only apps pointed at the local proxy) or "" (works for every app).
+     */
+    static QString perAppLimit(const QString &tunnelMode, const QString &tunProvider, const QString &tunCustom);
+
+    /**
      * Options from Settings applied on top of every server config. Delay tests run a second
      * core next to the connection, so they get no local proxy (its ports are taken) and no
      * routing profile (they measure the server itself). A subscription can turn routing off

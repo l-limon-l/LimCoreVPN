@@ -33,6 +33,18 @@ Page {
     function replace(old, entry) { store(current.map((a) => a === old ? entry : a)) }
     function remove(entry) { store(current.filter((a) => a !== entry)) }
 
+    // C12: the TUN provider can't take the rules on this page.
+    readonly property string limit: App.perAppLimit(s.desktop_tunnel_mode, s.desktop_tun_provider, s.desktop_tun_custom)
+    Hint {
+        visible: page.limit === "provider" || page.limit === "custom"
+        color: Theme.pingBad
+        text: page.limit === "provider"
+              ? Theme.tr("Недоступно для выбранного провайдера TUN: у tun2proxy нет правил по программам. Выберите Xray TUN или Sing-box в «Дополнительных настройках → TUN».",
+                         "Unavailable with the chosen TUN provider: tun2proxy has no per-program rules. Choose Xray TUN or Sing-box in Advanced settings → TUN.")
+              : Theme.tr("Недоступно при пользовательской конфигурации TUN: правила по программам задаёт она сама.",
+                         "Unavailable with a custom TUN configuration: it sets the per-program rules itself.")
+    }
+
     SectionLabel { text: Theme.tr("Режим маршрутизации трафика", "Traffic routing mode") }
     Group {
         RadioRow {
