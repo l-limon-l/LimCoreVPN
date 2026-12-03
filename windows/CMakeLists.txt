@@ -116,6 +116,16 @@ add_library(qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
 target_include_directories(qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
 target_link_libraries(limcore_logic PRIVATE qrcodegen)
 target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
+# The build date in About (C11): the last commit's, refreshed at every build.
+set(LIMCORE_BUILD_DATE_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/limcore_build_date.h")
+add_custom_target(limcore_build_date
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${LIMCORE_BUILD_DATE_HEADER}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildDate.cmake
+    BYPRODUCTS ${LIMCORE_BUILD_DATE_HEADER}
+    COMMENT "Build date")
+add_dependencies(limcore_logic limcore_build_date)
+target_sources(limcore_logic PRIVATE src/app/BuildInfo.h src/app/BuildInfo.cpp)
+target_include_directories(limcore_logic PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 # Lucide icons, their morphing and the orb: drawn by C++ for QML, tested on their own.
 add_library(limcore_icons STATIC

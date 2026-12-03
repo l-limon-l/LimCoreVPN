@@ -25,6 +25,12 @@ Page {
                 clickable: updateState !== "checking" && updateState !== "downloading"
                 onClicked: App.checkUpdates()
             }
+            // C11: the date of the code this build is made of.
+            AboutRow {
+                visible: App.buildDate.length > 0
+                label: Theme.tr("Сборка от", "Build date")
+                value: App.buildDate
+            }
             AboutRow {
                 id: channelRow
                 // Beta gets new versions first (updates/<platform>-beta); only newer ones install.

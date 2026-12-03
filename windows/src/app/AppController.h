@@ -43,6 +43,8 @@ class AppController : public QObject {
     Q_PROPERTY(Promo *promo READ promo CONSTANT)
     Q_PROPERTY(AppLog *log READ log CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    /** C11: «Сборка от 03.12.2026» in About, the date of the code (app/BuildInfo). */
+    Q_PROPERTY(QString buildDate READ buildDate CONSTANT)
     Q_PROPERTY(bool isAdmin READ isAdmin CONSTANT)
     /** Routing changed while connected: it applies on the next connection (C3, ReconnectHint). */
     Q_PROPERTY(bool pendingReconnect READ pendingReconnect NOTIFY pendingReconnectChanged)
@@ -103,6 +105,7 @@ public:
     Promo *promo() const { return m_promo.get(); }
     AppLog *log() const { return &AppLog::instance(); }
     QString version() const { return QStringLiteral(LIMCORE_VERSION); }
+    QString buildDate() const;
     bool isAdmin() const;
     bool isPackaged() const;
     QVariantMap pings() const { return m_pings; }

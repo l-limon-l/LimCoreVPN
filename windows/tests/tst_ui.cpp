@@ -1,5 +1,6 @@
 // DeepLinkTest of the Kotlin apps, and the icons the interface draws: every Lucide icon parses
 // into strokes, and morph plans start and end at their icons.
+#include "app/BuildInfo.h"
 #include "data/DeepLink.h"
 #include "system/QpaChoice.h"
 #include "ui/Icons.h"
@@ -225,6 +226,14 @@ private slots:
         QCOMPARE(left(20, false), QStringLiteral("in 1 minute"));  // under a minute still says one
         QCOMPARE(left(0, true), QString());
         QCOMPARE(left(-3600, true), QString());
+    }
+    // C11: About's «Сборка от»: a real date, no later than today and no earlier than this item.
+    void buildDateIsTheCodesDate()
+    {
+        const QDate date = buildDate();
+        QVERIFY(date.isValid());
+        QVERIFY(date >= QDate(2026, 12, 3));
+        QVERIFY(date <= QDate::currentDate().addDays(1));
     }
 };
 

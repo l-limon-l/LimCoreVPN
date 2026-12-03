@@ -1,5 +1,6 @@
 #include "app/AppController.h"
 
+#include "app/BuildInfo.h"
 #include "core/CoreErrors.h"
 #include "core/QrWriter.h"
 #include "xray/ManualServer.h"
@@ -524,6 +525,12 @@ void AppController::consumeMessage()
 }
 
 QStringList AppController::refreshing() const { return m_repository->refreshing().values(); }
+
+QString AppController::buildDate() const
+{
+    const QDate date = limcore::buildDate();
+    return date.isValid() ? date.toString(QStringLiteral("dd.MM.yyyy")) : QString();
+}
 
 QString AppController::selectedId() const { return m_repository->data().selectedProfileId; }
 
