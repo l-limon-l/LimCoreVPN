@@ -157,19 +157,43 @@ Page {
                 displaced: Transition {
                     NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic }
                 }
-                // At the panel's edge, beside the cards; shown while scrolling or pointed at.
+                // In the gutter at the panel's edge, beside the cards (outside listClip, which would cut it
+                // off): a thin pill whenever the list runs past the window, wider and brighter under the
+                // pointer or while dragged, over a faint track.
                 ScrollBar.vertical: ScrollBar {
-                    parent: listView.parent
+                    id: listBar
+                    parent: listClip.parent
                     anchors.right: parent.right
                     anchors.rightMargin: -22
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    contentItem: Rectangle {
-                        implicitWidth: 4
-                        radius: 2
-                        color: Theme.alpha(Theme.ink, parent.hovered || parent.pressed ? 0.4 : 0.22)
-                        opacity: parent.active || parent.hovered ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 250 } }
+                    width: 14
+                    padding: 2
+                    minimumSize: 0.08
+                    policy: listView.contentHeight > listView.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    readonly property bool lit: hovered || pressed
+                    contentItem: Item {
+                        implicitWidth: 10
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: listBar.lit ? 6 : 3
+                            height: parent.height
+                            radius: width / 2
+                            color: Theme.alpha(Theme.ink, listBar.pressed ? 0.55 : listBar.hovered ? 0.4 : listView.moving ? 0.3 : 0.16)
+                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 180 } }
+                        }
+                    }
+                    background: Item {
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 6
+                            height: parent.height
+                            radius: 3
+                            color: Theme.alpha(Theme.ink, 0.06)
+                            opacity: listBar.lit ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                        }
                     }
                 }
                 delegate: Loader {
