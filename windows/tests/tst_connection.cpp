@@ -112,6 +112,53 @@ class Connection : public QObject {
     Q_OBJECT
 
 private slots:
+    // Part D (Happ 4.5.6): MX/SRV/HTTPS queries in the TUN must not come back empty: our dns outbound
+    // answers A/AAAA and passes the rest on through the proxy.
+    void nonAddressDnsQueriesArePassedOnThroughTheProxy()
+    {
+        Setup setup;
+        auto check = [](const QJsonObject &config, const QString &tag) {
+            const QJsonObject dns = single(objects(config[QStringLiteral("outbounds")]), QStringLiteral("tag"), tag);
+            const QList<QJsonObject> dnsRules = objects(obj(dns[QStringLiteral("settings")])[QStringLiteral("rules")]);
+            QCOMPARE(dnsRules.size(), 2);
+            QCOMPARE(s(dnsRules[0][QStringLiteral("action")]), QStringLiteral("hijack"));
+            QCOMPARE(s(dnsRules[0][QStringLiteral("qType")]), QStringLiteral("1,28"));
+            QCOMPARE(s(dnsRules[1][QStringLiteral("action")]), QStringLiteral("direct"));
+            QCOMPARE(s(obj(obj(dns[QStringLiteral("streamSettings")])[QStringLiteral("sockopt")])[QStringLiteral("dialerProxy")]), XrayConfigBuilder::ProxyTag);
+        };
+        check(setup.build(TunnelMode::Tun), QStringLiteral("dns-out"));
+        setup.settings->set(QStringLiteral("local_dns"), true);
+        const QJsonObject config = setup.build(TunnelMode::Tun);
+        QVERIFY(hasOutbound(config, QStringLiteral("dns-out")));
+    }
+
+    // Part D (Happ 4.8.3): a JSON config's domain rules need sniffing behind the tunnel.
+    void tunnelInboundsAlwaysSniffNames()
+    {
+        Setup setup;
+        auto tunSniffing = [&](const char *inboundSniffing, TunnelMode::Value mode) {
+            setup.settings->set(QStringLiteral("desktop_tunnel_mode"), TunnelMode{mode}.name());
+            Profile p;
+            p.id = QStringLiteral("j1");
+            p.name = QStringLiteral("JSON");
+            p.xrayJson = QStringLiteral(R"({"inbounds":[{"tag":"socks","port":10808,"protocol":"socks","sniffing":%1}],)"
+                                        R"("outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"example.com","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000000","encryption":"none"}]}]},"streamSettings":{"security":"tls"}}],)"
+                                        R"("routing":{"rules":[{"domain":["geosite:category-ru"],"outboundTag":"proxy"}]}})")
+                             .arg(QLatin1String(inboundSniffing));
+            const QJsonObject config = parse(setup.manager->buildConfig(p, TunnelMode{mode}));
+            for (const auto &in : inbounds(config))
+                if (s(in[QStringLiteral("tag")]) == XrayConfigBuilder::TunTag) return obj(in[QStringLiteral("sniffing")]);
+            return QJsonObject();
+        };
+        QJsonObject sniffing = tunSniffing(R"({"enabled":false})", TunnelMode::Tun);
+        QVERIFY(sniffing[QStringLiteral("enabled")].toBool());
+        QVERIFY(sniffing[QStringLiteral("routeOnly")].toBool());
+        QVERIFY(strings(sniffing[QStringLiteral("destOverride")]).contains(QStringLiteral("tls")));
+        sniffing = tunSniffing(R"({"enabled":true,"destOverride":["http"],"metadataOnly":false})", TunnelMode::Tun);
+        QCOMPARE(strings(sniffing[QStringLiteral("destOverride")]), (QStringList{QStringLiteral("http"), QStringLiteral("tls"), QStringLiteral("quic")}));
+        QVERIFY(!sniffing.contains(QStringLiteral("routeOnly")));
+    }
+
     // B4: reset-app=1 marks a link that asks for a reset; what gets added is the link without it.
     void aResetDemandIsFoundAndStrippedFromTheLink()
     {

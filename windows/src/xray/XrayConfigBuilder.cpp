@@ -81,7 +81,26 @@ QJsonObject localInbound(const LocalInbound &inbound, const std::optional<QJsonO
     }
     if (userLevel != 0) settings.insert(QStringLiteral("userLevel"), userLevel);
     o.insert(QStringLiteral("settings"), settings);
-    if (sniffing) {
+    // Part D (Happ 4.8.3): a tunnel brings IP addresses, so a JSON config's domain rules match only
+    // with sniffing. Its inbound was written for apps that send names (a SOCKS proxy) and may sniff
+    // nothing or not TLS: behind a TUN (Tun, and Socks behind hev or a TUN provider) http/tls/quic
+    // are always sniffed. A config that didn't sniff at all gets routeOnly, so its targets stay the
+    // addresses. Settings → «Анализ пакетов» off still turns it off (withoutSniffing).
+    const bool tunnel = inbound.kind != LocalInbound::Kind::Proxy;
+    if (sniffing && tunnel && !sniffing->value(QStringLiteral("enabled")).toBool()) {
+        o.insert(QStringLiteral("sniffing"), QJsonObject{
+                                                 {QStringLiteral("enabled"), true},
+                                                 {QStringLiteral("destOverride"), QJsonArray{QStringLiteral("http"), QStringLiteral("tls"), QStringLiteral("quic")}},
+                                                 {QStringLiteral("routeOnly"), true},
+                                             });
+    } else if (sniffing && tunnel) {
+        QJsonObject s = *sniffing;
+        QJsonArray overrides = s.value(QStringLiteral("destOverride")).toArray();
+        for (const char *p : {"http", "tls", "quic"})
+            if (!overrides.contains(QLatin1String(p))) overrides.append(QLatin1String(p));
+        s.insert(QStringLiteral("destOverride"), overrides);
+        o.insert(QStringLiteral("sniffing"), s);
+    } else if (sniffing) {
         o.insert(QStringLiteral("sniffing"), *sniffing);
     } else {
         o.insert(QStringLiteral("sniffing"), QJsonObject{
@@ -217,6 +236,38 @@ QJsonObject fragmentOutbound(const FragmentSettings &f)
     return {{QStringLiteral("tag"), FragmentTag}, {QStringLiteral("protocol"), QStringLiteral("freedom")}, {QStringLiteral("settings"), settings}};
 }
 
+/**
+ * Happ 4.5.6 (part D): with no rules Xray's dns outbound answers only A/AAAA and gives every other
+ * query (MX, SRV, TXT, HTTPS/SVCB…) an empty "success". LimCore's own dns outbound answers A/AAAA
+ * itself and passes the rest on to the DNS server they were for, through [proxyTag], so they
+ * neither come back empty nor leave around the VPN. No proxy: Xray's default (nothing leaks).
+ */
+QJsonObject ownDnsOutbound(const QString &tag, const QString &proxyTag)
+{
+    QJsonObject outbound{{QStringLiteral("tag"), tag}, {QStringLiteral("protocol"), QStringLiteral("dns")}};
+    if (proxyTag.isEmpty()) return outbound;
+    outbound.insert(QStringLiteral("settings"), QJsonObject{{QStringLiteral("rules"), QJsonArray{
+        QJsonObject{{QStringLiteral("action"), QStringLiteral("hijack")}, {QStringLiteral("qType"), QStringLiteral("1,28")}},
+        QJsonObject{{QStringLiteral("action"), QStringLiteral("direct")}},
+    }}});
+    // As the core's own DNS policy (libcore dns_policy.go, "DNS through VPN") does it.
+    outbound.insert(QStringLiteral("streamSettings"), QJsonObject{{QStringLiteral("sockopt"), QJsonObject{{QStringLiteral("dialerProxy"), proxyTag}}}});
+    return outbound;
+}
+
+/** The config's first proxy outbound (not freedom, blackhole, dns or loopback); empty if none. */
+QString firstProxyTag(const QJsonArray &outbounds)
+{
+    for (const auto &v : outbounds) {
+        const QJsonObject o = v.toObject();
+        const QString protocol = str(o, QStringLiteral("protocol"));
+        if (protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole") && protocol != QLatin1String("dns")
+            && protocol != QLatin1String("loopback") && !str(o, QStringLiteral("tag")).isEmpty())
+            return str(o, QStringLiteral("tag"));
+    }
+    return {};
+}
+
 /** Local DNS: tunnel DNS queries go to Xray's DNS, which also answers on 127.0.0.1:[port]. */
 QJsonObject withLocalDns(QJsonObject config, int port)
 {
@@ -229,7 +280,7 @@ QJsonObject withLocalDns(QJsonObject config, int port)
             break;
         }
     if (dnsOut.isEmpty()) {
-        outbounds.append(QJsonObject{{QStringLiteral("tag"), DnsOutTag}, {QStringLiteral("protocol"), QStringLiteral("dns")}});
+        outbounds.append(ownDnsOutbound(DnsOutTag, firstProxyTag(outbounds)));
         dnsOut = DnsOutTag;
     }
     const QJsonObject inbound{
@@ -1063,7 +1114,7 @@ QString fromOutbound(const Outbound &outbound, const LocalInbound &inbound)
                                           outboundJson(outbound),
                                           QJsonObject{{QStringLiteral("tag"), QStringLiteral("direct")}, {QStringLiteral("protocol"), QStringLiteral("freedom")}},
                                           QJsonObject{{QStringLiteral("tag"), QStringLiteral("block")}, {QStringLiteral("protocol"), QStringLiteral("blackhole")}},
-                                          QJsonObject{{QStringLiteral("tag"), QStringLiteral("dns-out")}, {QStringLiteral("protocol"), QStringLiteral("dns")}},
+                                          ownDnsOutbound(QStringLiteral("dns-out"), ProxyTag),
                                       }},
         {QStringLiteral("routing"), QJsonObject{
                                         {QStringLiteral("domainStrategy"), QStringLiteral("AsIs")},
