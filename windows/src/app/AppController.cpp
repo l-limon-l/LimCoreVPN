@@ -1,6 +1,7 @@
 #include "app/AppController.h"
 
 #include "app/BuildInfo.h"
+#include "data/SubscriptionChoices.h"
 #include "core/CoreErrors.h"
 #include "core/QrWriter.h"
 #include "xray/ManualServer.h"
@@ -355,7 +356,7 @@ void AppController::start()
                     m_settings->set(QStringLiteral("resume_after_update"), false);
                     const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
                     if (reconnect) m_connection->connectSelected();
-                    else if (m_settings->flag(QStringLiteral("connect_on_open")) && !m_headless) autoConnect();
+                    else if (!m_headless) autoConnect();
                 });
             };
             // A tunnel left by a previous run of the app (it crashed): start clean.
@@ -711,6 +712,9 @@ void AppController::refreshQuietly(const QString &subscriptionId, bool backgroun
             ? QStringLiteral(", traffic %1 of %2").arg(gb(s->upload + s->download), s->total > 0 ? gb(s->total) : QStringLiteral("∞"))
             : QString();
         AppLog::i(QStringLiteral("%1: %2 servers%3").arg(s->title()).arg(count).arg(traffic), AppLog::Tag::Subscription);
+        // C9: «Уведомление после обновления», for updates the user didn't start.
+        if (background && notifiesAfterUpdate(*s, m_settings->flag(QStringLiteral("sub_update_notifications"))))
+            emit notificationRequested(s->title(), Lang::t(QStringLiteral("Подписка обновлена: серверов — %1"), QStringLiteral("Subscription updated: %1 servers")).arg(count));
     });
 }
 
@@ -1030,17 +1034,23 @@ void AppController::uninstallService()
 
 void AppController::autoConnect()
 {
-    const QString mode = m_settings->text(QStringLiteral("connect_to"));
-    const auto &profiles = m_repository->data().profiles;
-    if (profiles.isEmpty() || mode == QLatin1String("LAST_USED")) return m_connection->connectSelected();
-    if (mode == QLatin1String("RANDOM")) {
-        select(profiles[QRandomGenerator::global()->bounded(int(profiles.size()))].id);
+    const AutoConnectType appWide = autoConnectTypeFromName(m_settings->text(QStringLiteral("connect_to")));
+    const auto plan = autoConnectPlan(m_repository->data(), m_settings->flag(QStringLiteral("connect_on_open")), appWide);
+    if (!plan) return;
+    if (!plan->subscriptionId.isEmpty())
+        AppLog::i(QStringLiteral("connect on open: asked by ") + m_repository->subscription(plan->subscriptionId)->title(), AppLog::Tag::Core);
+    switch (plan->type) {
+    case AutoConnectType::LastUsed:
+        // The last server if it's among the choices, else the first of them.
+        if (!plan->ids.contains(m_repository->data().selectedProfileId)) select(plan->ids.first());
         return m_connection->connectSelected();
+    case AutoConnectType::Random:
+        select(plan->ids[QRandomGenerator::global()->bounded(int(plan->ids.size()))]);
+        return m_connection->connectSelected();
+    case AutoConnectType::LowestDelay:
+        // Every server is measured first.
+        return connectFastest(plan->ids);
     }
-    // Lowest delay: every server is measured first.
-    QStringList ids;
-    for (const auto &p : profiles) ids << p.id;
-    connectFastest(ids);
 }
 
 QVariantList AppController::geoDownloads() const { return m_routing->downloadList(); }
@@ -1121,6 +1131,12 @@ QVariantMap AppController::subscriptionInfo(const QString &id) const
         {QStringLiteral("timeout"), s->requestTimeoutSeconds.value_or(0)},
         {QStringLiteral("sendHwid"), s->hwidRequired || s->sendHwid.value_or(m_settings->flag(QStringLiteral("sub_send_hwid")))},
         {QStringLiteral("hwidRequired"), s->hwidRequired},
+        {QStringLiteral("autoConnect"), s->autoConnect},
+        {QStringLiteral("autoConnectType"), autoConnectTypeName(s->autoConnectType)},
+        {QStringLiteral("notifyUpdates"), notifiesAfterUpdate(*s, m_settings->flag(QStringLiteral("sub_update_notifications")))},
+        {QStringLiteral("userAgent"), s->userAgent},
+        {QStringLiteral("userAgentByProvider"), s->userAgentByProvider},
+        {QStringLiteral("defaultUserAgent"), ProfileRepository::userAgent()},
         // JSON subscriptions route on their own (as in Happ).
         {QStringLiteral("json"), m_routing->isJsonOwner(id)},
     };
@@ -1136,6 +1152,10 @@ void AppController::setSubscriptionOption(const QString &id, const QString &key,
         else if (key == QLatin1String("sort")) s.sort = value.toString().isEmpty() ? std::nullopt : serverSortFromName(value.toString());
         else if (key == QLatin1String("timeout")) s.requestTimeoutSeconds = value.toInt() > 0 ? std::optional<int>(value.toInt()) : std::nullopt;
         else if (key == QLatin1String("sendHwid")) { if (!s.hwidRequired) s.sendHwid = value.toBool(); }
+        else if (key == QLatin1String("autoConnect")) s.autoConnect = value.toBool();
+        else if (key == QLatin1String("autoConnectType")) s.autoConnectType = autoConnectTypeFromName(value.toString());
+        else if (key == QLatin1String("notifyUpdates")) s.notifyUpdates = value.toBool();
+        else if (key == QLatin1String("userAgent")) { if (!s.userAgentByProvider) s.userAgent = value.toString().trimmed().left(512); }
     });
 }
 

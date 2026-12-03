@@ -52,12 +52,39 @@ Dialog {
                             onPicked: (v) => dialog.set("autoUpdateHours", v)
                         }
                     }
+                    RowDivider {}
+                    // C9: a notice when an update the user didn't start went through.
+                    SwitchRow {
+                        title: Theme.tr("Уведомление после обновления", "Notify after an update")
+                        checked: dialog.info.notifyUpdates === true
+                        onToggled: (v) => dialog.set("notifyUpdates", v)
+                    }
                 }
                 SectionLabel { text: Theme.tr("Основные", "General") }
                 Group {
                     SwitchRow { title: Theme.tr("Обновлять при открытии", "Update on open"); checked: dialog.info.updateOnOpen === true; onToggled: (v) => dialog.set("updateOnOpen", v) }
                     RowDivider {}
                     SwitchRow { title: Theme.tr("Пинг при открытии", "Ping on open"); checked: dialog.info.pingOnOpen === true; onToggled: (v) => dialog.set("pingOnOpen", v) }
+                    RowDivider {}
+                    // C9: this subscription's own connect on open, over the app-wide one.
+                    SwitchRow {
+                        title: Theme.tr("Подключаться при открытии", "Connect on open")
+                        subtitle: Theme.tr("К одному из серверов этой подписки", "To one of this subscription's servers")
+                        checked: dialog.info.autoConnect === true
+                        onToggled: (v) => dialog.set("autoConnect", v)
+                    }
+                    Unfold {
+                        shown: dialog.info.autoConnect === true
+                        RowDivider {}
+                        DropdownRow {
+                            title: Theme.tr("Подключаться к", "Connect to")
+                            options: ["LAST_USED", "LOWEST_DELAY", "RANDOM"]
+                            current: dialog.info.autoConnectType
+                            labelOf: (v) => v === "LAST_USED" ? Theme.tr("Последнему", "Last used") : v === "LOWEST_DELAY" ? Theme.tr("С наименьшим пингом", "Lowest delay") : Theme.tr("Случайному", "Random")
+                            boxWidth: 170
+                            onPicked: (v) => dialog.set("autoConnectType", v)
+                        }
+                    }
                     RowDivider {}
                     DropdownRow {
                         title: Theme.tr("Сортировка серверов", "Server order")
@@ -86,6 +113,17 @@ Dialog {
                         enabled: dialog.info.hwidRequired !== true
                         checked: dialog.info.sendHwid === true
                         onToggled: (v) => dialog.set("sendHwid", v)
+                    }
+                    RowDivider {}
+                    // C9: the User-Agent of this subscription's downloads; the provider's change-user-agent locks it.
+                    TextRow {
+                        title: "User-Agent"
+                        subtitle: dialog.info.userAgentByProvider ? Theme.tr("Редактирование User-Agent ограничено провайдером", "The provider has locked the User-Agent") : ""
+                        enabled: dialog.info.userAgentByProvider !== true
+                        fieldWidth: 230
+                        value: dialog.info.userAgent || ""
+                        placeholder: dialog.info.defaultUserAgent || ""
+                        onEdited: (v) => dialog.set("userAgent", v)
                     }
                 }
             }

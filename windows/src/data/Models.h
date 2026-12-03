@@ -147,6 +147,10 @@ struct Subscription {
     std::optional<SubscriptionInfo> info;
     QString fallbackUrl;
     QString userAgent;
+    /** The provider sent change-user-agent in the last update: the field is its, not the user's (C9). */
+    bool userAgentByProvider = false;
+    /** «Уведомление после обновления» for this subscription; empty: as in Settings (C9). */
+    std::optional<bool> notifyUpdates;
     // Device data sent for this subscription only (advanced settings); empty = the app-wide value.
     QString deviceHwid, deviceOs, deviceOsVersion, deviceModel;
 
@@ -172,5 +176,8 @@ struct StoredData {
 
 QString serverSortName(ServerSort s);
 std::optional<ServerSort> serverSortFromName(const QString &name);
+/** LAST_USED, LOWEST_DELAY, RANDOM (the settings' connect_to and profiles.json). */
+QString autoConnectTypeName(AutoConnectType t);
+AutoConnectType autoConnectTypeFromName(const QString &name);
 
 }  // namespace limcore

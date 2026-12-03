@@ -5,6 +5,7 @@
 #include "core/CoreErrors.h"
 #include "data/Settings.h"
 #include "data/ProviderHeaders.h"
+#include "data/SubscriptionChoices.h"
 #include "parser/ShareLinkParser.h"
 #include "parser/SubscriptionParser.h"
 #include "system/SystemProxy.h"
@@ -110,6 +111,70 @@ class Connection : public QObject {
     Q_OBJECT
 
 private slots:
+    // C9: a subscription's own connect on open wins and picks among its servers; the app-wide one
+    // takes every server; nothing without either.
+    void subscriptionConnectOnOpenWinsOverTheAppWideOne()
+    {
+        StoredData data;
+        Subscription a, b;
+        a.id = QStringLiteral("a");
+        b.id = QStringLiteral("b");
+        data.subscriptions = {a, b};
+        auto server = [](const char *id, const char *sub) {
+            Profile p;
+            p.id = QLatin1String(id);
+            p.subscriptionId = QLatin1String(sub);
+            return p;
+        };
+        data.profiles = {server("a1", "a"), server("b1", "b"), server("b2", "b"), server("m1", "")};
+        QVERIFY(!autoConnectPlan(data, false, AutoConnectType::LastUsed));
+        auto all = autoConnectPlan(data, true, AutoConnectType::Random);
+        QVERIFY(all && all->subscriptionId.isEmpty());
+        QCOMPARE(all->ids.size(), 4);
+        QCOMPARE(all->type, AutoConnectType::Random);
+
+        data.subscriptions[1].autoConnect = true;
+        data.subscriptions[1].autoConnectType = AutoConnectType::LowestDelay;
+        auto own = autoConnectPlan(data, false, AutoConnectType::Random);
+        QVERIFY(own);
+        QCOMPARE(own->subscriptionId, QStringLiteral("b"));
+        QCOMPARE(own->ids, (QStringList{QStringLiteral("b1"), QStringLiteral("b2")}));
+        QCOMPARE(own->type, AutoConnectType::LowestDelay);
+        // A subscription with no servers left doesn't block the app-wide choice.
+        data.profiles.removeIf([](const Profile &p) { return p.subscriptionId == QLatin1String("b"); });
+        QVERIFY(!autoConnectPlan(data, false, AutoConnectType::Random));
+        QCOMPARE(autoConnectPlan(data, true, AutoConnectType::Random)->ids.size(), 2);
+    }
+
+    // C9: the notice after a background update, the User-Agent the provider locks, and both kept in profiles.json.
+    void subscriptionNoticeAndUserAgent()
+    {
+        Subscription s;
+        QVERIFY(!notifiesAfterUpdate(s, false));
+        QVERIFY(notifiesAfterUpdate(s, true));
+        s.notifyUpdates = false;
+        QVERIFY(!notifiesAfterUpdate(s, true));
+        s.notifyUpdates = true;
+        QVERIFY(notifiesAfterUpdate(s, false));
+
+        s.userAgent = QStringLiteral("Mine/1.0");
+        SubscriptionMeta meta;
+        meta.userAgent = QStringLiteral("Provider/2.0");
+        Subscription updated = ProviderHeaders::apply(s, meta, 0);
+        QCOMPARE(updated.userAgent, QStringLiteral("Provider/2.0"));
+        QVERIFY(updated.userAgentByProvider);
+        // The header gone: the last value stays and is the user's to edit again.
+        updated = ProviderHeaders::apply(updated, SubscriptionMeta{}, 0);
+        QCOMPARE(updated.userAgent, QStringLiteral("Provider/2.0"));
+        QVERIFY(!updated.userAgentByProvider);
+
+        updated.userAgentByProvider = true;
+        const Subscription back = Subscription::fromJson(updated.toJson());
+        QVERIFY(back.userAgentByProvider);
+        QCOMPARE(back.notifyUpdates, std::optional<bool>(true));
+        QVERIFY(!Subscription::fromJson(Subscription{}.toJson()).notifyUpdates.has_value());
+    }
+
     // C12: the line under «Прокси для приложений» in the main settings.
     void perAppLimitFollowsModeAndTunProvider()
     {

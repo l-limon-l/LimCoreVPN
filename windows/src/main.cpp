@@ -397,6 +397,7 @@ int main(int argc, char *argv[])
     };
     QObject::connect(&instance, &SingleInstance::received, &controller, handleArgs);
     QObject::connect(&tray, &Tray::openRequested, &controller, &AppController::requestShow);
+    QObject::connect(&controller, &AppController::notificationRequested, &tray, &Tray::notify);
     QObject::connect(&controller, &AppController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&app, &QApplication::aboutToQuit, &controller, &AppController::shutdown);
     WindowsSystem::registerUrlScheme();

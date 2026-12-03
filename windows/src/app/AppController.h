@@ -373,6 +373,8 @@ public:
 
 signals:
     void pendingReconnectChanged();
+    /** C9: a system notification (the tray shows it), e.g. a subscription updated in the background. */
+    void notificationRequested(const QString &title, const QString &text);
     void tunTemplateReady(const QString &config, const QString &error);
     /** C1: the manual server was added ([error] empty) or why not. */
     void manualServerAdded(const QString &error);

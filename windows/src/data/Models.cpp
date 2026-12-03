@@ -90,6 +90,9 @@ std::optional<Protocol> protocolFromName(const QString &name)
     return std::nullopt;
 }
 
+QString autoConnectTypeName(AutoConnectType t) { return autoConnectName(t); }
+AutoConnectType autoConnectTypeFromName(const QString &name) { return autoConnectFromName(name); }
+
 QString serverSortName(ServerSort s)
 {
     switch (s) {
@@ -263,6 +266,8 @@ QJsonObject Subscription::toJson() const
     }
     put(o, "fallbackUrl", fallbackUrl);
     put(o, "userAgent", userAgent);
+    put(o, "userAgentByProvider", userAgentByProvider, false);
+    if (notifyUpdates) o.insert(QStringLiteral("notifyUpdates"), *notifyUpdates);
     put(o, "deviceHwid", deviceHwid);
     put(o, "deviceOs", deviceOs);
     put(o, "deviceOsVersion", deviceOsVersion);
@@ -321,6 +326,8 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     }
     s.fallbackUrl = str(o, "fallbackUrl");
     s.userAgent = str(o, "userAgent");
+    s.userAgentByProvider = boolean(o, "userAgentByProvider", false);
+    if (o.contains(QLatin1String("notifyUpdates"))) s.notifyUpdates = o.value(QLatin1String("notifyUpdates")).toBool();
     s.deviceHwid = str(o, "deviceHwid");
     s.deviceOs = str(o, "deviceOs");
     s.deviceOsVersion = str(o, "deviceOsVersion");

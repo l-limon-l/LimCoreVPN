@@ -1,0 +1,42 @@
+#pragma once
+
+#include "data/Models.h"
+
+#include <QStringList>
+#include <optional>
+
+namespace limcore {
+
+/** What «Подключаться при открытии» connects to (C9): servers to choose from and how. */
+struct AutoConnectPlan {
+    /** The subscription that asked for it; empty: the app-wide setting. */
+    QString subscriptionId;
+    QStringList ids;
+    AutoConnectType type = AutoConnectType::LastUsed;
+};
+
+/**
+ * A subscription's own «Подключаться при открытии» (the user's switch in its settings, or the
+ * provider's subscription-autoconnect) wins and picks among that subscription's servers; else the
+ * app-wide switch among all of them (as the Android app). Nothing: don't connect.
+ */
+inline std::optional<AutoConnectPlan> autoConnectPlan(const StoredData &data, bool connectOnOpen, AutoConnectType appWide)
+{
+    for (const Subscription &s : data.subscriptions) {
+        if (!s.autoConnect) continue;
+        AutoConnectPlan plan{s.id, {}, s.autoConnectType};
+        for (const Profile &p : data.profiles)
+            if (p.subscriptionId == s.id) plan.ids << p.id;
+        if (!plan.ids.isEmpty()) return plan;
+    }
+    if (!connectOnOpen) return std::nullopt;
+    AutoConnectPlan plan{QString(), {}, appWide};
+    for (const Profile &p : data.profiles) plan.ids << p.id;
+    if (plan.ids.isEmpty()) return std::nullopt;
+    return plan;
+}
+
+/** «Уведомление после обновления»: the subscription's own choice, else Settings → Subscriptions. */
+inline bool notifiesAfterUpdate(const Subscription &s, bool appWide) { return s.notifyUpdates.value_or(appWide); }
+
+}  // namespace limcore

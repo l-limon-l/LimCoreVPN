@@ -43,6 +43,8 @@ Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 n
     r.info = meta.info;
     r.fallbackUrl = meta.fallbackUrl.value_or(s.fallbackUrl);
     r.userAgent = meta.userAgent.value_or(s.userAgent);
+    // While the provider sends change-user-agent the user can't edit it (C9); without it the last value stays, editable.
+    r.userAgentByProvider = meta.userAgent.has_value();
     r.hwidRequired = meta.hwidRequired.value_or(s.hwidRequired);
     if (meta.hwidRequired == true) r.sendHwid = true;
     return r;

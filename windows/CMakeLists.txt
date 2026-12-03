@@ -22,6 +22,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 # the app and into the tests.
 add_library(limcore_logic STATIC
     src/data/Models.h src/data/Models.cpp
+    src/data/SubscriptionChoices.h
     src/data/RoutingProfile.h src/data/RoutingProfile.cpp
     src/data/Settings.h src/data/Settings.cpp
     src/data/ProviderHeaders.h src/data/ProviderHeaders.cpp
