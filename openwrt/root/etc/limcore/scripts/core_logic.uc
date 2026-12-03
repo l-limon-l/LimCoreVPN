@@ -197,9 +197,16 @@ function cleanVersion(v) {
 	return whole(v, /^[A-Za-z0-9._+-]{1,80}$/) ? v : null;
 }
 
-/* { tag, version, release } or { error } */
+/* { tag, version, release } or { error }. The full core's packages are mirrored on limcore.org
+ * (update.json `full`); GitHub's own release stays the way out for a site that has no mirror yet. */
 function latest(io, variant) {
-	let data = fetchJson(io, variant == 'lite' ? LITE_BASE + 'update.json' : RELEASE_API);
+	let data = fetchJson(io, LITE_BASE + 'update.json');
+	if (variant == 'full' && type(data?.full) == 'object' && cleanVersion(data.full.tag)) {
+		let tag = data.full.tag;
+		return { tag: tag, version: startsWith(tag, 'v') ? substr(tag, 1) : tag, release: data.full };
+	}
+	if (variant == 'full')
+		data = fetchJson(io, RELEASE_API);
 	if (!data)
 		return { error: (variant == 'lite' ? 'limcore.org' : 'GitHub') + ' does not answer' };
 	let tag = cleanVersion(variant == 'lite' ? data.version : data.tag_name);
@@ -224,16 +231,6 @@ function checkedFile(url, size, sha256) {
 	return { dl_url: url, dl_size: size, sha256: lc(sha256) };
 }
 
-function fullFile(release, arch, ext) {
-	for (let asset in (type(release.assets) == 'array' ? release.assets : []))
-		if (type(asset?.name) == 'string' && endsWith(asset.name, '_openwrt_' + arch + '.' + ext)) {
-			let digest = type(asset.digest) == 'string' ? asset.digest : '';
-			return checkedFile(asset.browser_download_url, asset.size,
-				startsWith(digest, 'sha256:') ? substr(digest, 7) : null);
-		}
-	return { error: 'the release has no package for ' + arch };
-}
-
 /* a/b/c.gz: nothing empty, no `.` or `..` */
 function relativePath(path) {
 	if (type(path) != 'string' || length(path) > 256)
@@ -242,6 +239,22 @@ function relativePath(path) {
 		if (!whole(part, /^[A-Za-z0-9._-]+$/) || part == '.' || part == '..')
 			return false;
 	return true;
+}
+
+function fullFile(release, arch, ext) {
+	if (type(release.files) == 'object') {
+		let file = release.files[arch + '.' + ext];
+		if (!relativePath(file?.file))
+			return { error: 'the release has no package for ' + arch };
+		return checkedFile(LITE_BASE + file.file, file.size, file.sha256);
+	}
+	for (let asset in (type(release.assets) == 'array' ? release.assets : []))
+		if (type(asset?.name) == 'string' && endsWith(asset.name, '_openwrt_' + arch + '.' + ext)) {
+			let digest = type(asset.digest) == 'string' ? asset.digest : '';
+			return checkedFile(asset.browser_download_url, asset.size,
+				startsWith(digest, 'sha256:') ? substr(digest, 7) : null);
+		}
+	return { error: 'the release has no package for ' + arch };
 }
 
 function liteFile(release, arch) {
@@ -275,6 +288,12 @@ function prepare(io, wanted) {
 	if (found.error)
 		return { error: found.error };
 	let file = lite ? liteFile(found.release, arch) : fullFile(found.release, arch, router.pkg_manager == 'apk' ? 'apk' : 'ipk');
+	if (file.error && !lite && type(found.release.files) == 'object') {
+		/* an architecture the mirror on limcore.org does not carry: GitHub's own release */
+		let github = fetchJson(io, RELEASE_API);
+		if (github)
+			file = fullFile(github, arch, router.pkg_manager == 'apk' ? 'apk' : 'ipk');
+	}
 	if (file.error)
 		return file;
 	return {

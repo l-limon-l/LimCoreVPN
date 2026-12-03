@@ -59,6 +59,7 @@ for t in $TARGETS; do
     gzip -9 -n -c "$OUT/sing-box-$name" > "$OUT/lite/sing-box-lite-$name.gz"
 done
 
+export LIMCORE_CORE_REPO="$REPO"
 PY="$(command -v python3 >/dev/null && python3 -c "" 2>/dev/null && echo python3 || echo python)"
 "$PY" - "$OUT" "$VERSION" "$TAG" "$COMMIT" "$TAGS" <<'PY'
 import datetime, hashlib, json, os, sys
@@ -73,6 +74,12 @@ for gz in sorted(os.listdir(os.path.join(out, "lite"))):
         "sha256": hashlib.sha256(data).hexdigest(),
         "unpacked": os.path.getsize(os.path.join(out, "sing-box-" + name)),
     }
+# The full core's mirror (tools/core-full/sync.sh) lives in the same update.json: keep it.
+full = None
+try:
+    full = json.load(open(os.path.join(os.environ["LIMCORE_CORE_REPO"], "update.json"), encoding="utf-8")).get("full")
+except (OSError, ValueError, KeyError):
+    pass
 manifest = {
     "version": version,
     "date": datetime.date.today().isoformat(),
@@ -80,6 +87,8 @@ manifest = {
     "tags": tags,
     "files": files,
 }
+if full:
+    manifest["full"] = full
 open(os.path.join(out, "update.json"), "w", encoding="utf-8", newline="\n").write(json.dumps(manifest, indent=2) + "\n")
 for k, v in files.items():
     print("  %-8s %5.1f MB packed, %5.1f MB unpacked" % (k, v["size"] / 1048576, v["unpacked"] / 1048576))
