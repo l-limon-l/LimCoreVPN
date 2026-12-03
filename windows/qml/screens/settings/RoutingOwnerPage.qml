@@ -17,6 +17,8 @@ Page {
     signal leave(string section)
     onParentClicked: leave("servers")
 
+    ReconnectHint {}
+
     SectionLabel {
         text: Theme.tr("Общие", "General")
         IconButton {

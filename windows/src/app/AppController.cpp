@@ -161,6 +161,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     connect(m_routing.get(), &RoutingManager::changed, this, [this] {
         ++m_routingRevision;
         emit routingChanged();
+        if (m_connection->state() == ConnectionManager::State::Connected) setPendingReconnect(true);
     });
     connect(m_routing.get(), &RoutingManager::geoChanged, this, [this] {
         ++m_routingRevision;
@@ -215,6 +216,8 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     // the tunnel (on a Steam Deck zapret took the whole network down). The core finds it, see
     // interceptors.go.
     connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
+        // A new connection (or none) has whatever changed before it.
+        if (m_connection->state() != ConnectionManager::State::Connected) setPendingReconnect(false);
         const auto reason = m_conflictNotice.onState(m_connection->state());
         if (reason && !m_testMode) checkInterceptors(*reason);
     });
@@ -251,6 +254,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             QStringLiteral("desktop_tun_dns"), QStringLiteral("desktop_tun_provider"), QStringLiteral("desktop_tun_stack"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
             QStringLiteral("sniffing"), QStringLiteral("torrent_bypass"), QStringLiteral("resolve_server"), QStringLiteral("resolve_dns_domain"), QStringLiteral("resolve_dns_ip"),
             QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("per_app_driver"), QStringLiteral("ip_mode"),
+            QStringLiteral("per_app_block"),
             QStringLiteral("vpn_mtu"), QStringLiteral("vpn_dns"), QStringLiteral("excluded_routes"), QStringLiteral("local_proxy"),
             QStringLiteral("local_socks_port"), QStringLiteral("socks_auth"), QStringLiteral("local_proxy_user"), QStringLiteral("local_proxy_password"),
             QStringLiteral("local_http"), QStringLiteral("local_http_port"), QStringLiteral("http_auth"), QStringLiteral("http_user"),
@@ -1505,6 +1509,19 @@ void AppController::resetUserData()
     m_pings.clear();
     ++m_pingRevision;
     emit pingsChanged();
+}
+
+void AppController::reconnectNow()
+{
+    setPendingReconnect(false);
+    m_connection->reconnectIfActive();
+}
+
+void AppController::setPendingReconnect(bool pending)
+{
+    if (pending == m_pendingReconnect) return;
+    m_pendingReconnect = pending;
+    emit pendingReconnectChanged();
 }
 
 void AppController::resetSettings()

@@ -14,6 +14,8 @@ Page {
     readonly property var library: { App.routingRevision; return App.routingLibrary() }
     signal navigate(string route)
 
+    ReconnectHint {}
+
     SectionLabel {
         text: Theme.tr("Правила маршрутизации", "Routing rules")
         IconButton {

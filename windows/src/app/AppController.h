@@ -44,6 +44,8 @@ class AppController : public QObject {
     Q_PROPERTY(AppLog *log READ log CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(bool isAdmin READ isAdmin CONSTANT)
+    /** Routing changed while connected: it applies on the next connection (C3, ReconnectHint). */
+    Q_PROPERTY(bool pendingReconnect READ pendingReconnect NOTIFY pendingReconnectChanged)
     Q_PROPERTY(bool isPackaged READ isPackaged CONSTANT)
     /** Linux: Steam's Game Mode (full screen, no tray, Steam's keyboard) and a Steam Deck. */
     Q_PROPERTY(bool gameMode READ gameMode CONSTANT)
@@ -306,6 +308,9 @@ public:
 
     Q_INVOKABLE void resetUserData();
     Q_INVOKABLE void resetSettings();
+    /** Reconnects now so pending changes apply. */
+    Q_INVOKABLE void reconnectNow();
+    bool pendingReconnect() const { return m_pendingReconnect; }
     Q_INVOKABLE void resetTunnel();
     Q_INVOKABLE void resetTraffic();
     Q_INVOKABLE void setDevice(const QString &hwid, const QString &os, const QString &osVersion, const QString &model);
@@ -355,6 +360,7 @@ public:
     Q_INVOKABLE void showKeyboard();
 
 signals:
+    void pendingReconnectChanged();
     /** C1: the manual server was added ([error] empty) or why not. */
     void manualServerAdded(const QString &error);
     /** B8: the server menu's «Поделиться QR-кодом» (the window lives in Main.qml). */
@@ -419,6 +425,8 @@ private:
 
     bool m_autostarted;
     bool m_testMode = false;
+    bool m_pendingReconnect = false;
+    void setPendingReconnect(bool pending);
     bool m_headless = false;
     QString m_testClipboard;
     std::unique_ptr<Settings> m_settings;

@@ -231,6 +231,7 @@ qt_add_qml_module(LimCore
         qml/components/AppMenu.qml
         qml/components/MenuEntry.qml
         qml/components/TextEditMenu.qml
+        qml/components/ReconnectHint.qml
         qml/components/MenuDivider.qml
         qml/components/MenuLabel.qml
         qml/components/FlagBadge.qml

@@ -16,11 +16,19 @@ Rectangle {
     color: Theme.panelOnWindow
 
     TransportDropdown {
+        id: transport
         anchors.top: parent.top
         anchors.topMargin: 22
         anchors.right: parent.right
         anchors.rightMargin: 24
         width: Math.min(260, parent.width - 48)
+    }
+    ReconnectHint {
+        anchors.top: transport.bottom
+        anchors.topMargin: 10
+        anchors.right: transport.right
+        width: transport.width
+        z: 1
     }
 
     // Milliseconds since the connection came up, ticking every second.
