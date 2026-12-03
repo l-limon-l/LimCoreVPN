@@ -1,1 +1,4 @@
-- Update channel choice: «Settings → About → Update channel». "Stable" gets tested versions, as before. "Beta" gets new versions first, but they may be unstable. To go back, pick "Stable": the installed beta stays until the stable version catches up.
+- Servers from socks:// and wireguard:// links are now added from subscriptions, by pasting and from QR codes.
+- "Manual input" for Shadowsocks: a "UDP over TCP" switch.
+- The tick after a subscription updates is now green.
+- The "AntiFilter (byedpi)" setting is gone.
