@@ -111,6 +111,20 @@ class Connection : public QObject {
     Q_OBJECT
 
 private slots:
+    // B4: reset-app=1 marks a link that asks for a reset; what gets added is the link without it.
+    void aResetDemandIsFoundAndStrippedFromTheLink()
+    {
+        QCOMPARE(resetDemand(QStringLiteral("https://sub.example/u/abc?reset-app=1")).value_or(QString()), QStringLiteral("https://sub.example/u/abc"));
+        QCOMPARE(resetDemand(QStringLiteral(" https://sub.example/u?token=x%2By&reset-app=true&lang=ru ")).value_or(QString()),
+                 QStringLiteral("https://sub.example/u?token=x%2By&lang=ru"));
+        QVERIFY(!resetDemand(QStringLiteral("https://sub.example/u/abc")));
+        QVERIFY(!resetDemand(QStringLiteral("https://sub.example/u/abc?reset-app=0")));
+        QVERIFY(!resetDemand(QStringLiteral("vless://id@host:443?reset-app=1#x")));
+        QVERIFY(!resetDemand(QStringLiteral("https://a.example/?reset-app=1\nhttps://b.example/")));
+        // The stripped link never asks again.
+        QVERIFY(!resetDemand(*resetDemand(QStringLiteral("https://sub.example/?reset-app=yes"))));
+    }
+
     // C9: a subscription's own connect on open wins and picks among its servers; the app-wide one
     // takes every server; nothing without either.
     void subscriptionConnectOnOpenWinsOverTheAppWideOne()

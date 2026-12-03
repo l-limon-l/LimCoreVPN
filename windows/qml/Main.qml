@@ -292,6 +292,23 @@ ApplicationWindow {
     // A new version found on start: its changelog and Update / Later / Skip.
     UpdateDialog {}
     UpdateGateDialog {}
+    // B4: a subscription link with reset-app=1. Cancel: nothing is added.
+    ConfirmDialog {
+        id: resetDemandDialog
+        property var request: ({})
+        title: Theme.tr("Подписка требует сброса", "The subscription asks for a reset")
+        text: Theme.tr("Эта подписка требует полного сброса LimCore: все подписки, серверы, профили маршрутизации и настройки будут удалены, затем подписка добавится заново. Продолжить?",
+                       "This subscription asks for a full reset of LimCore: all subscriptions, servers, routing profiles and settings will be deleted, then the subscription is added again. Continue?")
+        confirmText: Theme.tr("Сбросить и добавить", "Reset and add")
+        onConfirmed: App.resetAndAddSubscription(request.url, request.name, request.hideSettings, request.allowInsecure)
+    }
+    Connections {
+        target: App
+        function onSubscriptionResetRequested(url, name, hideSettings, allowInsecure) {
+            resetDemandDialog.request = { url: url, name: name, hideSettings: hideSettings, allowInsecure: allowInsecure }
+            resetDemandDialog.open()
+        }
+    }
 
     // zapret or GoodbyeDPI found on opening or connecting: unload them.
     ConflictDialog {}

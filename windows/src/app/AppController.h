@@ -178,6 +178,8 @@ public:
     /** limcore://, happ:// links (from the clipboard or a second launch); true if it was one. */
     Q_INVOKABLE bool handleDeepLink(const QString &text);
     Q_INVOKABLE void addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
+    /** B4: the user agreed: everything is wiped (as «Сбросить всё»), then the subscription is added. */
+    Q_INVOKABLE void resetAndAddSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
     Q_INVOKABLE void refresh(const QString &subscriptionId);
     Q_INVOKABLE void refreshAll();
     Q_INVOKABLE void deleteSubscription(const QString &id);
@@ -382,6 +384,8 @@ signals:
     void shareQrRequested(const QString &profileId, const QString &name);
     /** B2: pasted [text] gave nothing; [reason] says why (the window shows it and offers the text itself). */
     void importFailed(const QString &reason, const QString &text);
+    /** B4: the subscription link asks to reset the app first; [url] is the link without that mark. */
+    void subscriptionResetRequested(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
     void pingsChanged();
     void refreshingChanged();
     void messageChanged();

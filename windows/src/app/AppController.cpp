@@ -627,6 +627,7 @@ void AppController::importText(const QString &text)
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty()) return emit importFailed(ImportErrors::emptyClipboard(), {});
     if (handleDeepLink(trimmed)) return;
+    if (const auto clean = resetDemand(trimmed)) return emit subscriptionResetRequested(*clean, {}, false, false);
     QSet<QString> before;
     for (const auto &s : m_repository->data().subscriptions) before.insert(s.id);
     m_repository->import(trimmed, [this, before, trimmed](int added, const QString &error) {
@@ -651,6 +652,11 @@ bool AppController::handleDeepLink(const QString &text)
     if (!link) return false;
     switch (link->kind) {
     case DeepLink::Kind::Add:
+        if (const auto clean = resetDemand(link->payload)) {
+            emit showRequested();
+            emit subscriptionResetRequested(*clean, {}, false, false);
+            break;
+        }
         m_repository->import(link->payload, [this](int added, const QString &error) {
             showMessage(error.isEmpty() ? Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(added) : error);
         });
@@ -668,8 +674,17 @@ bool AppController::handleDeepLink(const QString &text)
     return true;
 }
 
+void AppController::resetAndAddSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure)
+{
+    AppLog::i(QStringLiteral("the subscription %1 asked for a reset: everything is wiped").arg(hostOf(url)), AppLog::Tag::Subscription);
+    resetUserData();
+    // Never a second question: the mark is gone from [url], and stripped again in case it isn't.
+    addSubscription(resetDemand(url).value_or(url), name, hideSettings, allowInsecure);
+}
+
 void AppController::addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure)
 {
+    if (const auto clean = resetDemand(url); clean) return emit subscriptionResetRequested(*clean, name, hideSettings, allowInsecure);
     Subscription options;
     options.url = url.trimmed();
     options.customName = name.trimmed();
