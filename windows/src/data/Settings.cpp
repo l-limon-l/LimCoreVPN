@@ -44,6 +44,7 @@ QVariantMap defaults()
         {QStringLiteral("theme_colors"), QString()},
         {QStringLiteral("desktop_ui_scale"), 100},
         {QStringLiteral("desktop_render_api"), QStringLiteral("DEFAULT")},
+        {QStringLiteral("desktop_qpa"), QStringLiteral("DEFAULT")},
         {QStringLiteral("desktop_rail_expanded"), false},
         {QStringLiteral("desktop_onboarded"), false},
         {QStringLiteral("desktop_close_to_tray"), true},

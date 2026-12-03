@@ -5,6 +5,7 @@
 #include "app/Setup.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
+#include "system/QpaChoice.h"
 #include "system/SingleInstance.h"
 #include "system/WindowsSystem.h"
 #include "ui/TextMenuFilter.h"
@@ -330,11 +331,17 @@ void takeOverFromHeadless()
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_LINUX
-    // A Wayland desktop: windows go through XWayland, where they can be placed (the tray menu
-    // over the panel's corner, the installer in the middle); plain Wayland lets only the
-    // compositor do that. QT_QPA_PLATFORM set by hand wins.
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
-        qputenv("QT_QPA_PLATFORM", "xcb");
+    // The platform plugin (C6, QpaChoice.h): «Плагин платформы» in the interface settings; by
+    // default a Wayland desktop goes through XWayland, where windows can be placed.
+    {
+        QFile f(AppPaths::dataDir() + QStringLiteral("/settings.json"));
+        QString setting;
+        if (f.open(QIODevice::ReadOnly))
+            setting = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("desktop_qpa")).toString();
+        const QString platform = limcore::qpaPlatform(setting, !qEnvironmentVariableIsEmpty("DISPLAY"), !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"),
+                                                      qEnvironmentVariable("QT_QPA_PLATFORM"));
+        if (!platform.isEmpty()) qputenv("QT_QPA_PLATFORM", platform.toLatin1());
+    }
 #endif
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);

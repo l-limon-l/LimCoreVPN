@@ -34,6 +34,28 @@ Page {
                        "Pick another backend if the window draws wrong. Software rendering is much slower but sometimes helps. Applies after a restart.")
     }
 
+    // C6: Linux only, the window system Qt draws through; read at start.
+    SectionLabel { visible: Qt.platform.os === "linux"; text: Theme.tr("Плагин платформы", "Platform plugin") }
+    Group {
+        visible: Qt.platform.os === "linux"
+        DropdownRow {
+            title: Theme.tr("Плагин платформы", "Platform plugin")
+            options: ["DEFAULT", "XCB", "WAYLAND"]
+            current: page.s.desktop_qpa
+            labelOf: (v) => v === "XCB" ? "X11 (XCB)" : v === "WAYLAND" ? "Wayland" : Theme.tr("По умолчанию", "Default")
+            onPicked: (v) => {
+                if (v === page.s.desktop_qpa) return
+                page.s.desktop_qpa = v
+                restartDialog.open()
+            }
+        }
+    }
+    Hint {
+        visible: Qt.platform.os === "linux"
+        text: Theme.tr("По умолчанию на Wayland окна идут через XWayland: так меню трея и окна встают на свои места. Wayland — окна размещает сам рабочий стол. Если выбранного нет в сеансе, остаётся вариант по умолчанию. Применяется после перезапуска.",
+                       "By default a Wayland desktop gets the windows through XWayland, so the tray menu and windows land where they should. Wayland lets the desktop place them. A choice this session lacks falls back to the default. Applies after a restart.")
+    }
+
     SectionLabel { text: Theme.tr("Окно", "Window") }
     Group {
         SwitchRow {
@@ -53,5 +75,14 @@ Page {
             checked: page.s.desktop_system_frame
             onToggled: (v) => page.s.desktop_system_frame = v
         }
+    }
+
+    ConfirmDialog {
+        id: restartDialog
+        title: Theme.tr("Требуется перезапуск", "Restart required")
+        text: Theme.tr("Плагин платформы сменится после перезапуска LimCore. Подключение восстановится само.",
+                       "The platform plugin changes when LimCore restarts. The connection comes back by itself.")
+        confirmText: Theme.tr("Перезапустить", "Restart")
+        onConfirmed: App.restart()
     }
 }

@@ -1,6 +1,7 @@
 // DeepLinkTest of the Kotlin apps, and the icons the interface draws: every Lucide icon parses
 // into strokes, and morph plans start and end at their icons.
 #include "data/DeepLink.h"
+#include "system/QpaChoice.h"
 #include "ui/Icons.h"
 #include "ui/MemeScene.h"
 
@@ -183,6 +184,22 @@ private slots:
             minY = qMin(minY, p.y()); maxY = qMax(maxY, p.y());
         }
         QVERIFY(maxY - minY > maxX - minX);
+    }
+    // C6: the Linux platform plugin chosen at start.
+    void platformPluginFollowsTheSettingWhereTheSessionHasIt()
+    {
+        const QString none;
+        // Default: XWayland where both exist, Qt's own choice otherwise.
+        QCOMPARE(qpaPlatform(QStringLiteral("DEFAULT"), true, true, none), QStringLiteral("xcb"));
+        QCOMPARE(qpaPlatform(QStringLiteral("DEFAULT"), false, true, none), QString());
+        QCOMPARE(qpaPlatform(QString(), true, false, none), QString());
+        QCOMPARE(qpaPlatform(QStringLiteral("WAYLAND"), true, true, none), QStringLiteral("wayland"));
+        QCOMPARE(qpaPlatform(QStringLiteral("XCB"), true, false, none), QStringLiteral("xcb"));
+        // A choice the session can't serve falls back to the default.
+        QCOMPARE(qpaPlatform(QStringLiteral("WAYLAND"), true, false, none), QString());
+        QCOMPARE(qpaPlatform(QStringLiteral("XCB"), false, true, none), QString());
+        // QT_QPA_PLATFORM set by hand wins over everything.
+        QCOMPARE(qpaPlatform(QStringLiteral("WAYLAND"), true, true, QStringLiteral("xcb")), QString());
     }
 };
 
