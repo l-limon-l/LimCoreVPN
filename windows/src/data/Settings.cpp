@@ -87,6 +87,8 @@ QVariantMap defaults()
         {QStringLiteral("per_app_last_mode"), QStringLiteral("BYPASS")},
         {QStringLiteral("per_app_block"), QStringList()},
         {QStringLiteral("per_app_packages"), QStringList()},
+        // Server groups folded on the servers screen (ServerListModel), kept across runs.
+        {QStringLiteral("collapsed_groups"), QStringList()},
         // Windows, per-app modes in TUN: Mullvad's split tunnel driver moves programs out of the tunnel
         // (in "direct" the selected ones, in "proxy only" the others). On by default since 2.7.12: through
         // the core, games' UDP lost its ports and GTA Online dropped the player from sessions. If the

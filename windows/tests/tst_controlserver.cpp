@@ -97,6 +97,9 @@ private slots:
             }
             return false;
         };
+        // Read back from the file, as the next run does.
+        Settings reread(dir.filePath(QStringLiteral("settings.json")));
+        QCOMPARE(reread.list(QStringLiteral("collapsed_groups")), QStringList{QStringLiteral("own")});
         ServerListModel next(repository, settings);
         QVERIFY(collapsed(next, QStringLiteral("own")));
         QVERIFY(!collapsed(next, QStringLiteral("provider")));

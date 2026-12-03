@@ -102,6 +102,19 @@ class Headers : public QObject {
     Q_OBJECT
 
 private slots:
+    // Settings are read back only for keys with a default: the folded groups have one.
+    void collapsedGroupsSurviveARestart()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("settings.json"));
+        {
+            Settings settings(file);
+            settings.set(QStringLiteral("collapsed_groups"), QStringList{QStringLiteral("manual"), QStringLiteral("sub-1")});
+        }
+        Settings reread(file);
+        QCOMPARE(reread.list(QStringLiteral("collapsed_groups")), (QStringList{QStringLiteral("manual"), QStringLiteral("sub-1")}));
+    }
+
     void subscriptionHeadersDoWhatTheDocumentationSaysEachUpdate()
     {
         for (const QJsonObject &e : entries(QStringLiteral("subscription"))) {
