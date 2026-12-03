@@ -1,6 +1,8 @@
 #include "app/AppController.h"
 
+#include "core/CoreErrors.h"
 #include "core/QrWriter.h"
+#include "xray/ManualServer.h"
 
 #include <QNetworkInformation>
 
@@ -840,6 +842,39 @@ QString AppController::shareText(const QString &profileId) const
     if (!p) return {};
     if (p->outbound) return ShareLinkEncoder::encode(p->name, *p->outbound);
     return editableJson(profileId);
+}
+
+QVariantMap AppController::manualOptions() const
+{
+    QVariantMap labels;
+    for (const QString &p : ManualServer::Protocols) labels.insert(p, ManualServer::label(p));
+    return {
+        {QStringLiteral("protocols"), ManualServer::Protocols},   {QStringLiteral("labels"), labels},
+        {QStringLiteral("flows"), ManualServer::Flows},           {QStringLiteral("vmessSecurity"), ManualServer::VmessSecurity},
+        {QStringLiteral("ssMethods"), ManualServer::SsMethods},   {QStringLiteral("networks"), ManualServer::Networks},
+        {QStringLiteral("headerTypes"), ManualServer::HeaderTypes}, {QStringLiteral("kcpHeaderTypes"), ManualServer::KcpHeaderTypes},
+        {QStringLiteral("xhttpModes"), ManualServer::XhttpModes}, {QStringLiteral("securities"), ManualServer::Securities},
+        {QStringLiteral("fingerprints"), ManualServer::Fingerprints}, {QStringLiteral("alpns"), ManualServer::Alpns},
+    };
+}
+
+void AppController::addManualServer(const QVariantMap &fields)
+{
+    const ManualServer server = ManualServer::fromMap(fields);
+    ManualServer::Problem problem = ManualServer::Problem::None;
+    const QString config = server.toConfig(&problem);
+    if (problem != ManualServer::Problem::None) return emit manualServerAdded(ManualServer::problemText(problem));
+    // Xray checks it first, as the server editor does.
+    const QString adapted = XrayConfigBuilder::adaptJson(config, LocalInbound::socks(1, QStringLiteral("check"), QStringLiteral("check")));
+    m_core->check(adapted, [this, config](const QString &error) {
+        if (!error.isEmpty()) return emit manualServerAdded(CoreErrors::humanize(error));
+        m_repository->import(config, [this](int added, const QString &importError) {
+            if (!importError.isEmpty() || added == 0) return emit manualServerAdded(importError);
+            AppLog::i(QStringLiteral("a server was added by hand"), AppLog::Tag::Subscription);
+            showMessage(Lang::t(QStringLiteral("Сервер добавлен"), QStringLiteral("Server added")));
+            emit manualServerAdded({});
+        });
+    });
 }
 
 QString AppController::qrImage(const QString &text) const { return QrWriter::dataUrl(text, 8); }

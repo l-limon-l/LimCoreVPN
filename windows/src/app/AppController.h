@@ -199,6 +199,10 @@ public:
 
     /** The server's share link, or its config as JSON. */
     Q_INVOKABLE QString shareText(const QString &profileId) const;
+    /** C1: the manual entry's choices (protocols, flows, methods, networks…) for its dropdowns. */
+    Q_INVOKABLE QVariantMap manualOptions() const;
+    /** C1: a server typed in field by field; checked by the core, added, then manualServerAdded. */
+    Q_INVOKABLE void addManualServer(const QVariantMap &fields);
     /** B8: a QR code of [text] as a PNG data URL for an Image; empty if the text is too long for one. */
     Q_INVOKABLE QString qrImage(const QString &text) const;
     Q_INVOKABLE QString editableJson(const QString &profileId) const;
@@ -351,6 +355,8 @@ public:
     Q_INVOKABLE void showKeyboard();
 
 signals:
+    /** C1: the manual server was added ([error] empty) or why not. */
+    void manualServerAdded(const QString &error);
     /** B8: the server menu's «Поделиться QR-кодом» (the window lives in Main.qml). */
     void shareQrRequested(const QString &profileId, const QString &name);
     /** B2: pasted [text] gave nothing; [reason] says why (the window shows it and offers the text itself). */

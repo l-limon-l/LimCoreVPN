@@ -30,6 +30,8 @@ data class ManualServer(
     /** VLESS encryption, VMess security or Shadowsocks method. */
     val encryption: String = "",
     val user: String = "",
+    /** Shadowsocks: UDP over TCP («UDP через TCP»). */
+    val uot: Boolean = false,
     // WireGuard.
     val secretKey: String = "",
     val localAddress: String = "10.0.0.2/32",
@@ -148,6 +150,7 @@ data class ManualServer(
                         put("port", port)
                         put("method", encryption.trim().ifEmpty { SS_METHODS.first() })
                         put("password", required(secret))
+                        if (uot) put("uot", true)
                     }
                 }
                 SOCKS -> putJsonArray("servers") {

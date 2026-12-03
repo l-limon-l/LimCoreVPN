@@ -175,6 +175,7 @@ private fun ProtocolFields(server: ManualServer, update: ((ManualServer) -> Manu
                     onSelect = { v -> update { it.copy(encryption = v) } },
                 )
                 FieldRow(stringResource(R.string.password), server.secret, ascii = true) { v -> update { it.copy(secret = v) } }
+                SwitchRow(stringResource(R.string.manual_uot), server.uot) { v -> update { it.copy(uot = v) } }
             }
             ManualServer.SOCKS -> {
                 FieldRow(stringResource(R.string.manual_user), server.user, ascii = true) { v -> update { it.copy(user = v) } }

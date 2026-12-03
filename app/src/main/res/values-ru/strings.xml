@@ -430,6 +430,7 @@
     <string name="manual_kcp_window">Должен быть >= MTU</string>
     <string name="manual_final_mask">FinalMask raw JSON, format: { FinalMaskObject }</string>
     <string name="manual_allow_insecure">Разрешить небезопасное соединение</string>
+    <string name="manual_uot">UDP через TCP</string>
     <string name="manual_pinned_cert">Отпечаток сертификата (SHA-256)</string>
     <string name="manual_cert_names">Домены сертификата</string>
     <string name="manual_custom_json">JSON outbound</string>

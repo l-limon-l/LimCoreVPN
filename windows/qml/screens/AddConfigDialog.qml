@@ -19,7 +19,37 @@ Popup {
     readonly property string url: urlField.input.text.trim()
     readonly property bool urlValid: (url.startsWith("https://") || url.startsWith("http://")) && url.length > 10
     readonly property bool canAdd: type === "subscription" ? (editing && editInfo.encrypted) || urlValid
+                                 : type === "manual" ? !manualBusy && (manual.protocol === "custom" ? manual.customJson.trim().length > 0 : manual.address.trim().length > 0)
                                  : type === "json" ? jsonArea.text.trim().length > 0 : configArea.text.trim().length > 0
+
+    // C1: the manual entry (Happ's «Конфигурация»): its fields as one object, replaced on every change.
+    readonly property var manualDefaults: ({
+        protocol: "vless", name: "", address: "", port: "443", secret: "", flow: "", encryption: "", user: "", uot: false,
+        secretKey: "", localAddress: "10.0.0.2/32", peerPublicKey: "", preSharedKey: "", reserved: "", wgMtu: "1420", allowedIps: "0.0.0.0/0, ::/0",
+        obfsPassword: "", hopPorts: "", hopInterval: "30", udpIdleTimeout: "",
+        network: "tcp", headerType: "none", host: "", path: "", xhttpMode: "auto", xhttpExtra: "", serviceName: "", authority: "", multiMode: false,
+        security: "none", sni: "", fingerprint: "", alpn: "", allowInsecure: false, pinnedPeerCertSha256: "", publicKey: "", shortId: "", spiderX: "",
+        customJson: ""
+    })
+    property var manual: manualDefaults
+    property bool manualBusy: false
+    property string manualError
+    readonly property var manualOptions: App.manualOptions()
+    function setManual(key, value) {
+        const next = Object.assign({}, manual)
+        next[key] = value
+        manual = next
+        manualError = ""
+    }
+    readonly property bool manualTransport: ["vless", "vmess", "trojan", "shadowsocks", "socks"].indexOf(manual.protocol) >= 0
+    Connections {
+        target: App
+        function onManualServerAdded(error) {
+            dialog.manualBusy = false
+            if (error.length === 0) dialog.close()
+            else dialog.manualError = error
+        }
+    }
 
     function openAdd() {
         editId = ""
@@ -47,6 +77,12 @@ Popup {
     }
     function submit() {
         if (!canAdd) return
+        if (type === "manual") {
+            manualBusy = true
+            manualError = ""
+            App.addManualServer(manual)
+            return
+        }
         if (editing) App.editSubscription(editId, nameField.input.text, urlField.input.text, hideSwitch.checked, encryptedSwitch.checked, insecureSwitch.checked, editInfo.hwidInCookie === true)
         else if (type === "subscription") addSubscription(url, nameField.input.text.trim(), hideSwitch.checked, insecureSwitch.checked)
         else addConfig((type === "json" ? jsonArea.text : configArea.text).trim())
@@ -67,6 +103,9 @@ Popup {
         urlField.input.text = editing ? editInfo.url : ""
         configArea.text = ""
         jsonArea.text = ""
+        manual = manualDefaults
+        manualError = ""
+        manualBusy = false
         hideSwitch.checked = editing && editInfo.hideSettings === true
         encryptedSwitch.checked = editing && editInfo.encrypted === true
         insecureSwitch.checked = editing && editInfo.allowInsecure === true
@@ -133,10 +172,10 @@ Popup {
             Dropdown {
                 visible: !dialog.editing
                 width: parent.width
-                options: ["subscription", "config", "json", "qr"]
+                options: ["subscription", "config", "json", "qr", "manual"]
                 current: dialog.type
                 labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : v === "config" ? Theme.tr("Конфигурация", "Configuration")
-                                                     : v === "qr" ? Theme.tr("QR-код", "QR code") : "JSON"
+                                                     : v === "qr" ? Theme.tr("QR-код", "QR code") : v === "manual" ? Theme.tr("Вручную", "Manual entry") : "JSON"
                 onPicked: (v) => dialog.type = v
             }
 
@@ -277,6 +316,121 @@ Popup {
                                    "A full Xray config (an object or an array). Don't change parameters you aren't sure about, especially routes and ports.")
                 }
             }
+            // C1: a server typed in field by field; the fields follow the protocol, transport and security.
+            Column {
+                width: parent.width
+                visible: dialog.type === "manual"
+                readonly property var m: dialog.manual
+                readonly property var o: dialog.manualOptions
+
+                FieldLabel { text: Theme.tr("Протокол", "Protocol") }
+                Dropdown {
+                    width: parent.width
+                    options: parent.o.protocols
+                    current: parent.m.protocol
+                    labelOf: (v) => dialog.manualOptions.labels[v] || v
+                    onPicked: (v) => dialog.setManual("protocol", v)
+                }
+                ManualField { key: "name"; label: Theme.tr("Имя", "Name") }
+                // Custom: an outbound object or a whole config.
+                Column {
+                    width: parent.width
+                    visible: parent.m.protocol === "custom"
+                    FieldLabel { text: Theme.tr("Outbound или конфигурация Xray (JSON)", "An outbound or an Xray config (JSON)") }
+                    Rectangle {
+                        width: parent.width
+                        height: 200
+                        radius: Theme.controlRadius
+                        color: Theme.surfaceContainerLowest
+                        border.color: customArea.activeFocus ? Theme.alpha(Theme.primary, 0.6) : Theme.outlineVariant
+                        ScrollView {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            TextArea {
+                                id: customArea
+                                text: dialog.manual.customJson
+                                onTextChanged: if (text !== dialog.manual.customJson) dialog.setManual("customJson", text)
+                                wrapMode: TextArea.Wrap
+                                color: Theme.ink
+                                font.family: Theme.mono
+                                font.pixelSize: 13
+                                background: null
+                            }
+                        }
+                    }
+                }
+                Column {
+                    width: parent.width
+                    visible: parent.m.protocol !== "custom"
+                    readonly property var m: dialog.manual
+                    readonly property var o: dialog.manualOptions
+                    readonly property string p: m.protocol
+                    ManualField { key: "address"; label: Theme.tr("Адрес", "Address") }
+                    ManualField { key: "port"; label: Theme.tr("Порт", "Port") }
+                    ManualField { visible: parent.p === "vless" || parent.p === "vmess"; key: "secret"; label: "UUID" }
+                    ManualField { visible: ["trojan", "shadowsocks", "socks"].indexOf(parent.p) >= 0; key: "secret"; label: Theme.tr("Пароль", "Password") }
+                    ManualField { visible: parent.p === "hysteria"; key: "secret"; label: Theme.tr("Пароль (auth)", "Password (auth)") }
+                    ManualChoice { visible: parent.p === "vless"; key: "flow"; label: "Flow"; options: parent.o.flows; labelOf: (v) => v.length ? v : Theme.tr("нет", "none") }
+                    ManualField { visible: parent.p === "vless"; key: "encryption"; label: Theme.tr("Шифрование", "Encryption"); placeholder: "none" }
+                    ManualChoice { visible: parent.p === "vmess"; key: "encryption"; label: Theme.tr("Шифрование", "Security"); options: parent.o.vmessSecurity; fallback: "auto" }
+                    ManualChoice { visible: parent.p === "shadowsocks"; key: "encryption"; label: Theme.tr("Метод", "Method"); options: parent.o.ssMethods; fallback: parent.o.ssMethods[0] }
+                    ManualSwitch { visible: parent.p === "shadowsocks"; key: "uot"; label: Theme.tr("UDP через TCP", "UDP over TCP") }
+                    ManualField { visible: parent.p === "socks"; key: "user"; label: Theme.tr("Пользователь", "User") }
+                    // WireGuard.
+                    ManualField { visible: parent.p === "wireguard"; key: "secretKey"; label: Theme.tr("Секретный ключ", "Secret key") }
+                    ManualField { visible: parent.p === "wireguard"; key: "localAddress"; label: Theme.tr("Локальный адрес", "Local address") }
+                    ManualField { visible: parent.p === "wireguard"; key: "peerPublicKey"; label: Theme.tr("Публичный ключ пира", "Peer public key") }
+                    ManualField { visible: parent.p === "wireguard"; key: "preSharedKey"; label: Theme.tr("Общий ключ (необязательно)", "Pre-shared key (optional)") }
+                    ManualField { visible: parent.p === "wireguard"; key: "reserved"; label: "Reserved"; placeholder: "0, 0, 0" }
+                    ManualField { visible: parent.p === "wireguard"; key: "wgMtu"; label: "MTU" }
+                    ManualField { visible: parent.p === "wireguard"; key: "allowedIps"; label: "Allowed IPs" }
+                    // Hysteria2.
+                    ManualField { visible: parent.p === "hysteria"; key: "obfsPassword"; label: Theme.tr("Пароль obfs (Salamander)", "Obfs password (Salamander)") }
+                    ManualField { visible: parent.p === "hysteria"; key: "hopPorts"; label: Theme.tr("Порты для прыжков", "Port hopping"); placeholder: "20000-50000" }
+                    ManualField { visible: parent.p === "hysteria" && parent.m.hopPorts.length > 0; key: "hopInterval"; label: Theme.tr("Интервал прыжков, с", "Hop interval, s") }
+                    ManualField { visible: parent.p === "hysteria"; key: "udpIdleTimeout"; label: Theme.tr("Таймаут UDP-сессии, с", "UDP session timeout, s"); placeholder: "2–600" }
+                    // Transport.
+                    ManualChoice { visible: dialog.manualTransport; key: "network"; label: Theme.tr("Сеть", "Network"); options: parent.o.networks }
+                    ManualChoice { visible: dialog.manualTransport && parent.m.network === "tcp"; key: "headerType"; label: Theme.tr("Тип заголовка", "Header type"); options: parent.o.headerTypes }
+                    ManualChoice { visible: dialog.manualTransport && parent.m.network === "kcp"; key: "headerType"; label: Theme.tr("Тип заголовка", "Header type"); options: parent.o.kcpHeaderTypes }
+                    ManualField {
+                        visible: dialog.manualTransport && (["ws", "httpupgrade", "xhttp"].indexOf(parent.m.network) >= 0 || (parent.m.network === "tcp" && parent.m.headerType === "http")
+                                                           || (parent.m.network === "kcp" && parent.m.headerType === "dns"))
+                        key: "host"; label: parent.m.network === "kcp" ? Theme.tr("Домен", "Domain") : "Host"
+                    }
+                    ManualField {
+                        visible: dialog.manualTransport && (["ws", "httpupgrade", "xhttp"].indexOf(parent.m.network) >= 0 || (parent.m.network === "tcp" && parent.m.headerType === "http"))
+                        key: "path"; label: Theme.tr("Путь", "Path"); placeholder: "/"
+                    }
+                    ManualChoice { visible: dialog.manualTransport && parent.m.network === "xhttp"; key: "xhttpMode"; label: Theme.tr("Режим XHTTP", "XHTTP mode"); options: parent.o.xhttpModes }
+                    ManualField { visible: dialog.manualTransport && parent.m.network === "xhttp"; key: "xhttpExtra"; label: "Extra (JSON)" }
+                    ManualField { visible: dialog.manualTransport && parent.m.network === "grpc"; key: "serviceName"; label: "Service name" }
+                    ManualField { visible: dialog.manualTransport && parent.m.network === "grpc"; key: "authority"; label: "Authority" }
+                    ManualSwitch { visible: dialog.manualTransport && parent.m.network === "grpc"; key: "multiMode"; label: "Multi mode" }
+                    // TLS / REALITY (Hysteria2 always runs over TLS).
+                    ManualChoice { visible: dialog.manualTransport; key: "security"; label: Theme.tr("Безопасность", "Security"); options: parent.o.securities }
+                    readonly property bool tls: (dialog.manualTransport && m.security === "tls") || p === "hysteria"
+                    readonly property bool reality: dialog.manualTransport && m.security === "reality"
+                    ManualField { visible: parent.tls || parent.reality; key: "sni"; label: "SNI" }
+                    ManualChoice { visible: parent.tls || parent.reality; key: "fingerprint"; label: Theme.tr("Отпечаток", "Fingerprint"); options: parent.o.fingerprints; labelOf: (v) => v.length ? v : Theme.tr("нет", "none") }
+                    ManualChoice { visible: parent.tls; key: "alpn"; label: "ALPN"; options: parent.o.alpns; labelOf: (v) => v.length ? v : Theme.tr("по умолчанию", "default") }
+                    ManualSwitch { visible: parent.tls; key: "allowInsecure"; label: Theme.tr("Разрешить небезопасное соединение", "Allow insecure") }
+                    ManualField { visible: parent.tls; key: "pinnedPeerCertSha256"; label: Theme.tr("SHA-256 сертификата (необязательно)", "Certificate SHA-256 (optional)") }
+                    ManualField { visible: parent.reality; key: "publicKey"; label: Theme.tr("Публичный ключ", "Public key") }
+                    ManualField { visible: parent.reality; key: "shortId"; label: "Short ID" }
+                    ManualField { visible: parent.reality; key: "spiderX"; label: "SpiderX" }
+                }
+                LText {
+                    visible: dialog.manualError.length > 0
+                    width: parent.width
+                    topPadding: 10
+                    text: dialog.manualError
+                    color: Theme.error
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                }
+            }
+
             // Happ's "QR-Code": a picture with the code; what it holds goes to the matching form.
             Column {
                 width: parent.width
@@ -335,6 +489,43 @@ Popup {
         onAccepted: dialog.useQr(App.qrFromFile(selectedFile))
     }
 
+    component ManualField: Column {
+        property string key
+        property string label
+        property string placeholder
+        width: parent ? parent.width : 0
+        FieldLabel { text: parent.label }
+        InlineField {
+            width: parent.width
+            height: 38
+            placeholder: parent.placeholder
+            text: dialog.manual[parent.key] ?? ""
+            onEdited: (v) => dialog.setManual(parent.key, v)
+        }
+    }
+    component ManualChoice: Column {
+        property string key
+        property string label
+        property var options: []
+        property string fallback: ""
+        property var labelOf: (v) => v
+        width: parent ? parent.width : 0
+        FieldLabel { text: parent.label }
+        Dropdown {
+            width: parent.width
+            options: parent.options
+            current: (dialog.manual[parent.key] || "").length ? dialog.manual[parent.key] : parent.fallback
+            labelOf: parent.labelOf
+            onPicked: (v) => dialog.setManual(parent.key, v)
+        }
+    }
+    component ManualSwitch: OptionSwitch {
+        property string key
+        property string label
+        title: label
+        checked: dialog.manual[key] === true
+        onCheckedChanged: if (checked !== (dialog.manual[key] === true)) dialog.setManual(key, checked)
+    }
     component FieldLabel: LText {
         topPadding: 14
         bottomPadding: 6

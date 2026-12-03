@@ -189,4 +189,11 @@ class ManualServerTest {
             }
         }
     }
+
+    @Test
+    fun shadowsocksUdpOverTcp() {
+        val base = ManualServer(protocol = ManualServer.SHADOWSOCKS, address = "1.2.3.4", port = "8388", secret = "pw")
+        assertFalse(base.toConfig().contains("\"uot\""))
+        assertTrue(base.copy(uot = true).toConfig().contains("\"uot\":true"))
+    }
 }

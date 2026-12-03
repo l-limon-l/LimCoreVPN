@@ -424,6 +424,7 @@
     <string name="manual_kcp_window">At least MTU</string>
     <string name="manual_final_mask">FinalMask raw JSON, format: { FinalMaskObject }</string>
     <string name="manual_allow_insecure">Allow insecure</string>
+    <string name="manual_uot">UDP over TCP</string>
     <string name="manual_pinned_cert">Certificate fingerprint (SHA-256)</string>
     <string name="manual_cert_names">Certificate domains</string>
     <string name="manual_custom_json">Outbound JSON</string>

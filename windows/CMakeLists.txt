@@ -35,6 +35,7 @@ add_library(limcore_logic STATIC
     src/parser/SubscriptionParser.h src/parser/SubscriptionParser.cpp
     src/xray/XrayConfigBuilder.h src/xray/XrayConfigBuilder.cpp
     src/xray/ServerResolver.h src/xray/ServerResolver.cpp
+    src/xray/ManualServer.h src/xray/ManualServer.cpp
     src/vpn/Ipv4Routes.h src/vpn/Ipv4Routes.cpp
     src/core/AppPaths.h src/core/AppPaths.cpp
     src/core/AppLog.h src/core/AppLog.cpp
