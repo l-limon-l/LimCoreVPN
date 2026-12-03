@@ -240,6 +240,12 @@ func dispatch(req request) (any, error) {
 			return nil, err
 		}
 		return map[string]int64{"ms": ms}, nil
+	case "tunTemplate":
+		body, err := tunTemplate(req.Config)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"config": body}, nil
 	case "tcping":
 		ms, err := tcpPing(req.Host, req.Port, req.TimeoutMs)
 		if err != nil {

@@ -50,6 +50,8 @@ type tunOptions struct {
 		// Block: programs whose connections always fail (B7), in every mode.
 		Block []string `json:"block"`
 	} `json:"perApp"`
+	// Custom: the user's own sing-box configuration (tunprovider_custom.go), sing-box only.
+	Custom json.RawMessage `json:"custom,omitempty"`
 }
 
 // tunPlan: what startTunProvider runs once Xray listens.
@@ -115,6 +117,18 @@ func (o *tunOptions) check() error {
 	}
 	if o.MTU < 576 || o.MTU > 65535 {
 		o.MTU = 1500
+	}
+	if len(o.Custom) > 0 {
+		if o.Provider != "singbox" {
+			return errors.New("a custom TUN configuration is for sing-box only")
+		}
+		var custom map[string]any
+		if err := json.Unmarshal(o.Custom, &custom); err != nil {
+			return fmt.Errorf("custom TUN configuration: %w", err)
+		}
+		if err := checkCustomSingBox(custom); err != nil {
+			return err
+		}
 	}
 	switch o.PerApp.Mode {
 	case "", "OFF", "BYPASS", "ON":
@@ -379,7 +393,11 @@ func startTunProviderLocked(plan *tunPlan) error {
 		if err != nil {
 			return err
 		}
-		body, err := json.Marshal(singBoxConfig(plan))
+		config, err := singBoxConfig(plan)
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(config)
 		if err != nil {
 			return err
 		}
@@ -552,7 +570,14 @@ func coreProcesses() []string {
 	return names
 }
 
-func singBoxConfig(plan *tunPlan) map[string]any {
+func singBoxConfig(plan *tunPlan) (map[string]any, error) {
+	if len(plan.options.Custom) > 0 {
+		return customSingBoxConfig(plan)
+	}
+	return singBoxDefaultConfig(plan), nil
+}
+
+func singBoxDefaultConfig(plan *tunPlan) map[string]any {
 	o := plan.options
 	dns := o.DNS
 	if dns == "" {

@@ -4,6 +4,8 @@
 #include "core/QrWriter.h"
 #include "xray/ManualServer.h"
 
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <QNetworkInformation>
 
 #include "core/AppPaths.h"
@@ -254,7 +256,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             QStringLiteral("desktop_tun_dns"), QStringLiteral("desktop_tun_provider"), QStringLiteral("desktop_tun_stack"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
             QStringLiteral("sniffing"), QStringLiteral("torrent_bypass"), QStringLiteral("resolve_server"), QStringLiteral("resolve_dns_domain"), QStringLiteral("resolve_dns_ip"),
             QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("per_app_driver"), QStringLiteral("ip_mode"),
-            QStringLiteral("per_app_block"),
+            QStringLiteral("per_app_block"), QStringLiteral("desktop_tun_custom"),
             QStringLiteral("vpn_mtu"), QStringLiteral("vpn_dns"), QStringLiteral("excluded_routes"), QStringLiteral("local_proxy"),
             QStringLiteral("local_socks_port"), QStringLiteral("socks_auth"), QStringLiteral("local_proxy_user"), QStringLiteral("local_proxy_password"),
             QStringLiteral("local_http"), QStringLiteral("local_http_port"), QStringLiteral("http_auth"), QStringLiteral("http_user"),
@@ -1515,6 +1517,36 @@ void AppController::reconnectNow()
 {
     setPendingReconnect(false);
     m_connection->reconnectIfActive();
+}
+
+void AppController::requestTunTemplate()
+{
+    DesktopConfig::TunProvider tun;
+    tun.provider = QStringLiteral("singbox");
+    tun.stack = m_settings->text(QStringLiteral("desktop_tun_stack")).toLower();
+    const int mtu = m_settings->number(QStringLiteral("vpn_mtu"));
+    tun.mtu = mtu > 0 ? mtu : XrayConfigBuilder::TunMtu;
+    tun.excludedRoutes = m_settings->text(QStringLiteral("excluded_routes"));
+    m_core->tunTemplate(DesktopConfig::withTunProvider(QStringLiteral("{}"), tun, false), [this](const QString &config, const QString &error) {
+        emit tunTemplateReady(config, CoreClient::isUnknownMethod(error)
+                                          ? Lang::t(QStringLiteral("Обновите службу LimCore: она не знает пользовательскую конфигурацию TUN"),
+                                                    QStringLiteral("Update the LimCore service: it doesn't know custom TUN configurations"))
+                                          : error);
+    });
+}
+
+QString AppController::tunCustomProblem(const QString &text) const
+{
+    QJsonParseError error{};
+    const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject())
+        return Lang::t(QStringLiteral("Это не JSON-объект: %1"), QStringLiteral("Not a JSON object: %1")).arg(error.errorString());
+    const QJsonArray inbounds = doc.object().value(QStringLiteral("inbounds")).toArray();
+    if (inbounds.size() != 1 || inbounds.first().toObject().value(QStringLiteral("type")).toString() != QLatin1String("tun"))
+        return Lang::t(QStringLiteral("Нужен ровно один вход (inbounds) — типа tun"), QStringLiteral("Exactly one inbound, of type tun"));
+    if (doc.object().contains(QStringLiteral("experimental")))
+        return Lang::t(QStringLiteral("Раздел experimental не поддерживается"), QStringLiteral("The experimental section isn't supported"));
+    return {};
 }
 
 void AppController::setPendingReconnect(bool pending)

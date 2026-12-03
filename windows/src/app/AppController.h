@@ -310,6 +310,10 @@ public:
     Q_INVOKABLE void resetSettings();
     /** Reconnects now so pending changes apply. */
     Q_INVOKABLE void reconnectNow();
+    /** The default sing-box configuration as a start for a custom one: tunTemplateReady (C4). */
+    Q_INVOKABLE void requestTunTemplate();
+    /** Why [text] can't be the custom TUN configuration, empty when it can. */
+    Q_INVOKABLE QString tunCustomProblem(const QString &text) const;
     bool pendingReconnect() const { return m_pendingReconnect; }
     Q_INVOKABLE void resetTunnel();
     Q_INVOKABLE void resetTraffic();
@@ -361,6 +365,7 @@ public:
 
 signals:
     void pendingReconnectChanged();
+    void tunTemplateReady(const QString &config, const QString &error);
     /** C1: the manual server was added ([error] empty) or why not. */
     void manualServerAdded(const QString &error);
     /** B8: the server menu's «Поделиться QR-кодом» (the window lives in Main.qml). */

@@ -78,6 +78,8 @@ public:
      * running tunnel. An older core answers UnknownMethod.
      */
     void serverPing(bool icmp, const QString &host, int port, int timeoutMs, std::function<void(qint64 ms, const QString &error)> done);
+    /** The core's default sing-box configuration for [optionsConfig]'s limcoreTun (C4). */
+    void tunTemplate(const QString &optionsConfig, std::function<void(const QString &config, const QString &error)> done);
     static bool isUnknownMethod(const QString &error) { return error.startsWith(QLatin1String("unknown method")); }
 
     /**

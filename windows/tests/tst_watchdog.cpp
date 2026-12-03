@@ -216,6 +216,29 @@ private slots:
         QCOMPARE(DesktopConfig::watchPort(QStringLiteral(R"({"inbounds":[{"tag":"local-http","protocol":"http","listen":"192.168.1.5","port":10809}]})")), 0);
     }
 
+    void aCustomTunConfigurationReplacesPerAppRules()
+    {
+        // C4: the user's sing-box configuration goes to the core; LimCore's per-app list doesn't.
+        DesktopConfig::TunProvider tun;
+        tun.provider = QStringLiteral("singbox");
+        tun.perAppMode = QStringLiteral("BYPASS");
+        tun.perAppApps = {QStringLiteral("game.exe")};
+        tun.perAppBlock = {QStringLiteral("bad.exe")};
+        tun.custom = QStringLiteral(R"({"inbounds":[{"type":"tun","stack":"gvisor"}]})");
+        const QJsonObject options = QJsonDocument::fromJson(DesktopConfig::withTunProvider(QStringLiteral("{}"), tun, false).toUtf8())
+                                        .object().value(DesktopConfig::TunProviderKey).toObject();
+        QCOMPARE(options.value(QStringLiteral("custom")).toObject().value(QStringLiteral("inbounds")).toArray().first().toObject()
+                     .value(QStringLiteral("stack")).toString(), QStringLiteral("gvisor"));
+        const QJsonObject perApp = options.value(QStringLiteral("perApp")).toObject();
+        QCOMPARE(perApp.value(QStringLiteral("mode")).toString(), QStringLiteral("OFF"));
+        QVERIFY(perApp.value(QStringLiteral("apps")).toArray().isEmpty());
+        QCOMPARE(perApp.value(QStringLiteral("block")).toArray().first().toString(), QStringLiteral("bad.exe"));
+        // tun2proxy has no custom configuration.
+        tun.provider = QStringLiteral("tun2proxy");
+        QVERIFY(!QJsonDocument::fromJson(DesktopConfig::withTunProvider(QStringLiteral("{}"), tun, false).toUtf8())
+                     .object().value(DesktopConfig::TunProviderKey).toObject().contains(QStringLiteral("custom")));
+    }
+
     void theExitIpIsAskedThroughTheCore()
     {
         // B11: the main window's IP lookup goes through the probed inbound, with its account.

@@ -105,6 +105,25 @@ Page {
                     labelOf: (v) => v === "GVISOR" ? "gVisor" : v === "MIXED" ? "Mixed" : "System"
                     onPicked: (v) => page.set("desktop_tun_stack", v)
                 }
+                RowDivider {}
+                // C4: the user's own sing-box configuration instead of LimCore's.
+                DropdownRow {
+                    title: Theme.tr("Конфигурация TUN", "TUN configuration")
+                    subtitle: page.s.desktop_tun_custom.length > 0
+                              ? Theme.tr("Прокси для приложений недоступен при пользовательской конфигурации", "Per-app proxy is unavailable with a custom configuration") : ""
+                    options: ["DEFAULT", "CUSTOM"]
+                    current: page.s.desktop_tun_custom.length > 0 ? "CUSTOM" : "DEFAULT"
+                    labelOf: (v) => v === "CUSTOM" ? Theme.tr("Пользовательская…", "Custom…") : Theme.tr("По умолчанию", "Default")
+                    onPicked: (v) => {
+                        if (v === "DEFAULT") page.set("desktop_tun_custom", "")
+                        else page.editTunConfig()
+                    }
+                }
+                NavRow {
+                    visible: page.s.desktop_tun_custom.length > 0
+                    title: Theme.tr("Изменить конфигурацию TUN", "Edit the TUN configuration")
+                    onClicked: page.editTunConfig()
+                }
             }
             RowDivider {}
             SwitchRow { title: Theme.tr("Включить DNS для TUN", "DNS for the TUN"); checked: page.s.desktop_tun_dns; onToggled: (v) => page.set("desktop_tun_dns", v) }
@@ -135,5 +154,33 @@ Page {
         initial: page.s.desktop_proxy_exceptions
         hint: Theme.tr("Адреса разделяются точкой с запятой (;)", "Separate addresses with a semicolon (;)")
         onSaved: (text) => page.set("desktop_proxy_exceptions", text.trim())
+    }
+
+    function editTunConfig() {
+        if (page.s.desktop_tun_custom.length > 0) {
+            tunEditor.initial = page.s.desktop_tun_custom
+            tunEditor.open()
+        } else {
+            App.requestTunTemplate()
+        }
+    }
+    Connections {
+        target: App
+        function onTunTemplateReady(config, error) {
+            if (error.length > 0) return App.showMessage(error)
+            tunEditor.initial = config
+            tunEditor.open()
+        }
+    }
+    TextAreaDialog {
+        id: tunEditor
+        title: Theme.tr("Конфигурация TUN (sing-box)", "TUN configuration (sing-box)")
+        hint: Theme.tr("Конфигурация sing-box для провайдера TUN. Выход «proxy» (сервер LimCore), выход «direct» и первые правила маршрутизации LimCore заполняет сам; файлы и раздел experimental не принимаются.",
+                       "A sing-box configuration for the TUN provider. LimCore fills the \"proxy\" outbound (its server), the \"direct\" outbound and the first routing rules itself; files and the experimental section aren't accepted.")
+        onSaved: (text) => {
+            const problem = App.tunCustomProblem(text)
+            if (problem.length > 0) return App.showMessage(problem, 6000)
+            page.set("desktop_tun_custom", text.trim())
+        }
     }
 }

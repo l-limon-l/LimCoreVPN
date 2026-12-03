@@ -75,6 +75,8 @@ struct TunProvider {
     QString perAppMode;  // sing-box only
     QStringList perAppApps;
     QStringList perAppBlock;  // B7
+    /** The user's own sing-box configuration (C4); empty: LimCore's. Per-app proxy is off with it. */
+    QString custom;
 };
 inline const QString TunProviderKey = QStringLiteral("limcoreTun");
 /**

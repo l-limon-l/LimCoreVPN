@@ -142,6 +142,8 @@ QVariantMap defaults()
         {QStringLiteral("ping_concurrency"), 10},
         // Main window: traffic, memory and the current IP under the speeds (B11).
         {QStringLiteral("main_stats"), false},
+        // The user's sing-box configuration for the TUN provider (C4); empty: LimCore's own.
+        {QStringLiteral("desktop_tun_custom"), QString()},
         {QStringLiteral("ping_fast_v1"), false},
         {QStringLiteral("ping_url_v1"), false},
         {QStringLiteral("ping_on_open"), false},

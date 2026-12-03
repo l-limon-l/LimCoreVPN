@@ -164,6 +164,12 @@ QString withTunProvider(const QString &configJson, const TunProvider &tun, bool 
     QStringList block;
     for (const QString &app : tun.perAppBlock)
         if (!app.trimmed().isEmpty()) block << app.trimmed();
+    const QJsonObject custom = tun.provider == QLatin1String("singbox") ? QJsonDocument::fromJson(tun.custom.toUtf8()).object() : QJsonObject{};
+    if (!custom.isEmpty()) {
+        options.insert(QStringLiteral("custom"), custom);
+        // The user's routing decides; LimCore's per-app rules would fight it.
+        apps.clear();
+    }
     if (tun.provider == QLatin1String("singbox") && (!apps.isEmpty() || !block.isEmpty())) {
         QJsonObject perApp{{QStringLiteral("mode"), apps.isEmpty() ? QStringLiteral("OFF") : tun.perAppMode}, {QStringLiteral("apps"), QJsonArray::fromStringList(apps)}};
         if (!block.isEmpty()) perApp.insert(QStringLiteral("block"), QJsonArray::fromStringList(block));
@@ -1026,6 +1032,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         tun.perAppMode = m_settings.text(QStringLiteral("per_app_mode"));
         tun.perAppApps = m_settings.list(QStringLiteral("per_app_packages"));
         tun.perAppBlock = m_settings.list(QStringLiteral("per_app_block"));
+        if (tun.provider == QLatin1String("singbox")) tun.custom = m_settings.text(QStringLiteral("desktop_tun_custom")).trimmed();
         if (tun.provider == QLatin1String("tun2proxy") && tun.perAppMode != QLatin1String("OFF") && !tun.perAppApps.isEmpty())
             AppLog::i(QStringLiteral("per-app proxy isn't available with tun2proxy; choose sing-box or Xray TUN"), AppLog::Tag::Tun);
         config = DesktopConfig::withTunProvider(config, tun, ipMode == QLatin1String("IPV4"));

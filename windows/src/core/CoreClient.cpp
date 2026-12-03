@@ -415,6 +415,13 @@ void CoreClient::delay(const QString &config, const QString &url, int timeoutMs,
     });
 }
 
+void CoreClient::tunTemplate(const QString &optionsConfig, std::function<void(const QString &, const QString &)> done)
+{
+    call(QStringLiteral("tunTemplate"), {{QStringLiteral("config"), optionsConfig}}, 10'000, [done](const QJsonObject &result, const QString &error) {
+        done(result.value(QStringLiteral("config")).toString(), error);
+    });
+}
+
 void CoreClient::serverPing(bool icmp, const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done)
 {
     QJsonObject params{{QStringLiteral("host"), host}, {QStringLiteral("timeoutMs"), timeoutMs}};

@@ -103,7 +103,7 @@ func TestSingBoxConfig(t *testing.T) {
 		Excluded: []string{"192.168.0.0/16"}}
 	plan.options.PerApp.Mode = "BYPASS"
 	plan.options.PerApp.Apps = []string{"game.exe", `C:\Games\launcher.exe`}
-	body, _ := json.Marshal(singBoxConfig(plan))
+	body, _ := json.Marshal(singBoxDefaultConfig(plan))
 	text := string(body)
 	for _, want := range []string{`"type":"tun"`, `"stack":"system"`, `"strict_route":true`, `"route_exclude_address":["192.168.0.0/16"]`,
 		`"server_port":34567`, `"username":"u1"`, `"action":"hijack-dns"`, `"final":"proxy"`, `"bind_interface":"Wi-Fi"`,
@@ -113,12 +113,12 @@ func TestSingBoxConfig(t *testing.T) {
 		}
 	}
 	// The core's own processes go out directly, before anything else.
-	rules := singBoxConfig(plan)["route"].(map[string]any)["rules"].([]any)
+	rules := singBoxDefaultConfig(plan)["route"].(map[string]any)["rules"].([]any)
 	if rules[0].(map[string]any)["outbound"] != "direct" {
 		t.Errorf("first rule: %v", rules[0])
 	}
 	plan.options.PerApp.Mode = "ON"
-	if singBoxConfig(plan)["route"].(map[string]any)["final"] != "direct" {
+	if singBoxDefaultConfig(plan)["route"].(map[string]any)["final"] != "direct" {
 		t.Error("proxy-only-for-selected must send the rest direct")
 	}
 }
@@ -203,7 +203,7 @@ func TestSingBoxRejectsTheBlockList(t *testing.T) {
 	plan.options.PerApp.Mode = "BYPASS"
 	plan.options.PerApp.Apps = []string{"chrome.exe"}
 	plan.options.PerApp.Block = []string{"evil.exe", `C:\Games\cheat.exe`}
-	rules := singBoxConfig(plan)["route"].(map[string]any)["rules"].([]any)
+	rules := singBoxDefaultConfig(plan)["route"].(map[string]any)["rules"].([]any)
 	var rejectAt, appAt = -1, -1
 	for i, r := range rules {
 		rule := r.(map[string]any)
