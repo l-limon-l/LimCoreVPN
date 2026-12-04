@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.9",
+    "date": "2026-12-04",
+    "ru": "- Исправлено: обновление подписки, совпавшее с заменой ядра (например, при переключении между полным и облегчённым ядром), удаляло все серверы Hysteria2 и меняло основной сервер. Теперь серверы сохраняются.\n- Исправлено: на странице «Устройства» всплывала ошибка XHR, пока служба перезапускалась. Теперь таблица просто ждёт следующего обновления.\n- Исправлено: в режиме «Россия» с включёнными широкими IP-списками («LimCore → Маршрутизация → Настройки маршрутизации → Широкие IP-списки») торрент-пиры на хостингах вроде Hetzner, OVH или AWS шли через VPN, и провайдер подписки присылал предупреждение о торрентах. Теперь адреса из этих списков идут через VPN только на веб-портах 80 и 443, остальной трафик к ним, включая торренты, идёт напрямую. Сайты по именам работают как раньше.",
+    "en": "- Fixed: a subscription update that coincided with a core replacement (for example, switching between the full and the lite core) removed every Hysteria2 server and changed the main server. The servers are kept now.\n- Fixed: the \"Devices\" page showed an XHR error while the service was restarting. The table now simply waits for the next refresh.\n- Fixed: in the Russia mode with the wide IP lists on (\"LimCore → Routing → Routing Settings → Wide IP lists\"), torrent peers on hosting networks such as Hetzner, OVH or AWS went through the VPN, and the subscription provider sent a torrent warning. Addresses from these lists now go through the VPN only on the web ports 80 and 443; other traffic to them, torrents included, goes direct. Sites by name work as before."
+  },
+  {
     "version": "2.5.7",
     "date": "2026-12-03",
     "ru": "- Исправлено: полное ядро не скачивалось на роутерах, где GitHub не отдаёт файлы. Теперь оно загружается с limcore.org, как и облегчённое («Статус → LimCore → Ядро»).",
