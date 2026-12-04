@@ -145,8 +145,13 @@ equal('global: no DoH', make({ config: { routing_mode: 'global', block_doh: '1' 
 	equal('bad lines reported once', made.problems, ['IP list bad: ignoring 2 invalid lines']);
 	has('wide left out', sprintf('%J', made.cfg.lists), '160.79.104.0/21');
 	hasnt('wide left out', sprintf('%J', made.cfg.lists), '3.0.0.0/9');
-	made = make({ config: { rules_wide_ips: '1' }, rule_lists: lists });
-	has('wide on', sprintf('%J', made.cfg.lists.rules2), '3.0.0.0/9');
+	made = make({ config: { rules_wide_ips: '1' }, rule_lists: [...lists, { name: 'cf', wide: true, text: '104.16.0.0/13\n1.2.3.0/24 udp 3478' }] });
+	const group = (ports) => filter(made.cfg.groups, (g) => g.ports === ports)[0];
+	equal('wide on: web ports only', group('80,443'), { name: group('80,443')?.name, proto: 'both', ports: '80,443' });
+	equal('wide on: the web group', made.cfg.lists[group('80,443').name].ip4, ['3.0.0.0/9', '104.16.0.0/13']);
+	equal('wide on: a line with its own ports keeps them', made.cfg.lists[group('3478').name].ip4, ['1.2.3.0/24']);
+	hasnt('wide on: not on every port', sprintf('%J', made.cfg.lists[group(null).name]), '3.0.0.0/9');
+	has('wide on: nft', made.post, 'meta l4proto { tcp, udp } th dport { 80, 443 }');
 	equal('no telegram without its rule', index(sprintf('%J', made.cfg.lists.rules1), '91.108.4.0/22'), -1);
 	equal('no lists in global mode', make({ config: { routing_mode: 'global' }, rules, rule_lists: lists }).cfg.groups, []);
 }

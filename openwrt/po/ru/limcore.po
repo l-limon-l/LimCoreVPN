@@ -2222,8 +2222,8 @@ msgid "Wide IP lists"
 msgstr "Широкие IP-списки"
 
 #: htdocs/luci-static/resources/limcore/settings.js:624
-msgid "Some IP lists cover other people's services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too."
-msgstr "Некоторые IP-списки цепляют и чужие сервисы: адреса Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. По умолчанию по адресам они в VPN не попадают: их сервисы работают по именам (через FakeIP), а программа, которая подключается к голому адресу такой сети, идёт напрямую. Включите, чтобы через прокси шли и эти сети целиком."
+msgid "Some IP lists cover other people's services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too (web ports 80 and 443 only, so torrent peers there stay direct)."
+msgstr "Некоторые IP-списки цепляют и чужие сервисы: адреса Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. По умолчанию по адресам они в VPN не попадают: их сервисы работают по именам (через FakeIP), а программа, которая подключается к голому адресу такой сети, идёт напрямую. Включите, чтобы через прокси шли и эти сети целиком (только веб-порты 80 и 443, так что торрент-пиры там идут напрямую)."
 
 #: htdocs/luci-static/resources/limcore/settings.js:629
 msgid "Block public DoH resolvers"

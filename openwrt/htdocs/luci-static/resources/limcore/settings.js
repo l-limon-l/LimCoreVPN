@@ -621,7 +621,7 @@ function buildRoutingTab(s, features, live) {
 	};
 
 	o = s.taboption('routing', form.Flag, 'rules_wide_ips', _('Wide IP lists'),
-		_('Some IP lists cover other people\'s services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too.'));
+		_('Some IP lists cover other people\'s services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too (web ports 80 and 443 only, so torrent peers there stay direct).'));
 	o.default = '0';
 	o.rmempty = false;
 	dependsSelective(o);

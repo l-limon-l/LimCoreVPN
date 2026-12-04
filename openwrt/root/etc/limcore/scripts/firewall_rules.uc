@@ -40,6 +40,8 @@ const DOH_V6 = ['2606:4700:4700::1111', '2606:4700:4700::1001', '2606:4700::6810
 	'2620:fe::fe', '2620:fe::9', '2a10:50c0::ad1:ff', '2a10:50c0::ad2:ff', '2a02:6b8::feed:ff', '2a02:6b8:0:1::feed:ff'];
 
 const MAX_LIST_ENTRIES = 100000;
+/* The ports of a wide list's line without its own (TCP and UDP, so QUIC too): one set, not one per protocol */
+const WIDE_PORTS = [['both', '80,443']];
 
 const RESERVED_V4 = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
 	'192.0.0.0/24', '192.0.2.0/24', '192.31.196.0/24', '192.52.193.0/24', '192.88.99.0/24', '192.168.0.0/16',
@@ -131,8 +133,9 @@ function address(text, size) {
 }
 
 /* A text list of a rule (firewall.md, section 3a): { groups: [{ key, proto, ports, ip4, ip6 }], count, bad }.
- * A line is `address`, or `address tcp|udp ports`; # starts a comment. */
-function address_list(text) {
+ * A line is `address`, or `address tcp|udp ports`; # starts a comment. bare: [[proto, ports]] that a line without
+ * ports stands for (the wide lists), null for every port. */
+function address_list(text, bare) {
 	let out = { groups: [], count: 0, bad: 0 }, by_key = {};
 	for (let line in split(type(text) === 'string' ? text : '', '\n')) {
 		line = trim(split(line, '#')[0]);
@@ -149,11 +152,14 @@ function address_list(text) {
 			out.bad++;
 			continue;
 		}
-		const key = ports ? `${m[3]} ${ports}` : '';
-		let group = by_key[key];
-		if (!group)
-			push(out.groups, group = by_key[key] = { key, proto: ports ? m[3] : null, ports, ip4: [], ip6: [] });
-		push(index(a.element, ':') >= 0 ? group.ip6 : group.ip4, a.element);
+		for (let pair in (ports ? [[m[3], ports]] : (bare ?? [[null, null]]))) {
+			const proto = pair[0], list = pair[1];
+			const key = list ? `${proto} ${list}` : '';
+			let group = by_key[key];
+			if (!group)
+				push(out.groups, group = by_key[key] = { key, proto: list ? proto : null, ports: list, ip4: [], ip6: [] });
+			push(index(a.element, ':') >= 0 ? group.ip6 : group.ip4, a.element);
+		}
 		out.count++;
 	}
 	return out;
@@ -255,7 +261,9 @@ function settings(raw, problems) {
 				push(lists, list);
 		let by_key = {};
 		for (let list in lists) {
-			const parsed = address_list(list.text);
+			/* A wide list is whole hosting networks: only their web ports are taken. Torrent peers on seedboxes there
+			 * came through the proxy (the core does not see every BitTorrent flow as one) and the provider flagged it. */
+			const parsed = address_list(list.text, list.wide ? WIDE_PORTS : null);
 			if (parsed.bad)
 				push(problems, sprintf('IP list %s: ignoring %d invalid lines', match(`${list.name}`, /^[A-Za-z0-9_.\/-]{1,128}$/) ? list.name : '?', parsed.bad));
 			for (let group in parsed.groups) {
@@ -423,8 +431,9 @@ function conditions(cfg, test, list) {
 	case 'dst': return in_list(cfg, list, 'daddr');
 	case 'rules': {
 		const group = filter(cfg.groups, (g) => g.name === list)[0];
-		const ports = !group.ports ? '' : (index(group.ports, ',') >= 0 ? ` ${group.proto} dport { ${replace(group.ports, /,/g, ', ')} }`
-			: ` ${group.proto} dport ${group.ports}`);
+		const proto = group.proto === 'both' ? 'meta l4proto { tcp, udp } th' : group.proto;
+		const ports = !group.ports ? '' : (index(group.ports, ',') >= 0 ? ` ${proto} dport { ${replace(group.ports, /,/g, ', ')} }`
+			: ` ${proto} dport ${group.ports}`);
 		return map(in_list(cfg, list, 'daddr'), (m) => m + ports);
 	}
 	case 'dns': return ['udp dport 53'];
