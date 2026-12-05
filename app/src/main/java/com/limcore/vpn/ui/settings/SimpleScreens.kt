@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import com.limcore.vpn.ui.OrbMorph
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
@@ -477,6 +478,20 @@ private fun DeviceIdentity.valueOf(field: DeviceField) = when (field) {
 /** Taps on the Xray version that open the advanced settings, like Android's build number. */
 private const val ADVANCED_TAPS = 7
 
+/** What the APK carries from others (About → Third-Party Licenses); keep in step with windows/qml/screens/AboutScreen.qml. */
+private val THIRD_PARTY = listOf(
+    "LimCore — GPL-3.0 (github.com/l-limon-l/LimCoreVPN)",
+    "Xray-core — Mozilla Public License 2.0 (github.com/XTLS/Xray-core)",
+    "sing, sing-shadowsocks — GPL-3.0 (github.com/SagerNet/sing)",
+    "hev-socks5-tunnel — MIT (github.com/heiher/hev-socks5-tunnel)",
+    "Kotlin, Jetpack Compose, AndroidX — Apache 2.0",
+    "kotlinx.serialization, kotlinx.coroutines — Apache 2.0",
+    "ZXing — Apache 2.0 (github.com/zxing/zxing)",
+    "flag-icons — MIT (github.com/lipis/flag-icons)",
+    "Lucide icons — ISC (lucide.dev)",
+    "Loyalsoldier v2ray-rules-dat — GPL-3.0 (geo data)",
+)
+
 @Composable
 fun AboutScreen(
     info: AppInfo,
@@ -501,6 +516,7 @@ fun AboutScreen(
         settings.deviceModel.state.collectAsStateWithLifecycle().value,
     )
     var taps by remember { mutableIntStateOf(0) }
+    var showLicenses by remember { mutableStateOf(false) }
     val channel by settings.updateChannel.state.collectAsStateWithLifecycle()
 
     SettingsPage(stringResource(R.string.about), onBack) {
@@ -553,8 +569,27 @@ fun AboutScreen(
             NavigationRow(stringResource(R.string.about_site), "limcore.org") {
                 openContact("https://limcore.org")
             }
+            NavigationRow(stringResource(R.string.about_source), "GitHub") {
+                openContact("https://github.com/l-limon-l/LimCoreVPN")
+            }
+            NavigationRow("Third-Party Licenses", stringResource(R.string.about_licenses_show)) { showLicenses = true }
         }
         HintText(stringResource(R.string.about_contact_hint))
+        if (showLicenses) {
+            AlertDialog(
+                onDismissRequest = { showLicenses = false },
+                title = { Text("Third-Party Licenses") },
+                text = {
+                    Column(
+                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        (THIRD_PARTY + stringResource(R.string.about_licenses_go)).forEach { Text("• $it") }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(stringResource(R.string.done)) } },
+            )
+        }
         if (advanced) {
             SectionTitle(stringResource(R.string.advanced_settings))
             SettingsGroup {

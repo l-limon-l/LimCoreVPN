@@ -118,13 +118,26 @@ Page {
         cardWidth: 520
         Repeater {
             model: [
+                "LimCore — GPL-3.0 (github.com/l-limon-l/LimCoreVPN)",
                 "Xray-core — Mozilla Public License 2.0 (github.com/XTLS/Xray-core)",
-                "Wintun — Prebuilt Binaries License, WireGuard LLC (wintun.net)",
+                "sing, sing-shadowsocks — GPL-3.0 (github.com/SagerNet/sing)",
+                "sing-box — GPL-3.0 (github.com/SagerNet/sing-box)",
+                "tun2proxy — MIT (github.com/tun2proxy/tun2proxy)",
+            ].concat(Qt.platform.os === "windows"
+                ? ["Wintun — Prebuilt Binaries License, WireGuard LLC (wintun.net)"] : []).concat([
                 "Qt 6 — LGPL 3.0 (qt.io)",
+                "quirc — ISC (github.com/dlbeer/quirc)",
+                "circle-flags — MIT (github.com/HatScripts/circle-flags)",
                 "flag-icons — MIT (github.com/lipis/flag-icons)",
                 "Lucide icons — ISC (lucide.dev)",
+            ]).concat(Qt.platform.os === "windows" ? [] : [
+                "Inter — SIL Open Font License 1.1 (rsms.me/inter)",
+                "Noto Color Emoji — SIL Open Font License 1.1 (github.com/googlefonts/noto-emoji)",
+            ]).concat([
                 "Loyalsoldier v2ray-rules-dat — GPL-3.0 (geo data)",
-            ]
+                Theme.tr("Другие модули Go ядра — на условиях их лицензий (native/libcore/go.mod)",
+                         "Other Go modules of the core — under their own licenses (native/libcore/go.mod)"),
+            ])
             LText {
                 required property string modelData
                 width: parent.width

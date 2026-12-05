@@ -687,6 +687,9 @@
     <string name="about_channel">Telegram channel</string>
     <string name="about_email">Support email</string>
     <string name="about_site">Website</string>
+    <string name="about_source">Source code</string>
+    <string name="about_licenses_show">Show</string>
+    <string name="about_licenses_go">Other Go modules of the core — under their own licenses (native/libcore/go.mod)</string>
     <string name="about_contact_hint">Send me bugs, questions and ideas for LimCore in Telegram or by email.</string>
     <string name="about_no_link_app">No app is available to open this link.</string>
     <string name="home_connection">Connection</string>

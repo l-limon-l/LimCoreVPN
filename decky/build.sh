@@ -12,7 +12,8 @@ pnpm run build
 stage="$here/out/stage/LimCore"
 rm -rf "$here/out"
 mkdir -p "$stage/dist"
-cp plugin.json package.json main.py "$stage/"
+cp plugin.json package.json main.py LICENSE-LSFG-VK "$stage/"
+cp "$here/../LICENSE" "$stage/LICENSE"
 cp dist/index.js "$stage/dist/"
 (cd "$here/out/stage" && zip -qr "$here/out/LimCore-decky.zip" LimCore)
 rm -rf "$here/out/stage"
