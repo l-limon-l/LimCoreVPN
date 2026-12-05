@@ -32,7 +32,11 @@ site = json.load(open(work + "/site.json", encoding="utf-8"))
 tag = rel["tag_name"]
 if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-extended-[0-9.]+", tag) or rel.get("prerelease") or rel.get("draft"):
     sys.exit(0)
-if force or (site.get("full") or {}).get("tag") != tag:
+# Behind: another release, or packages of this one the site doesn't list yet.
+have = (site.get("full") or {}).get("files") or {}
+want = {re.fullmatch(r"sing-box-extended_[0-9A-Za-z.+-]+_openwrt_([A-Za-z0-9_.-]+\.(?:apk|ipk))", a["name"]).group(1)
+        for a in rel["assets"] if re.fullmatch(r"sing-box-extended_[0-9A-Za-z.+-]+_openwrt_([A-Za-z0-9_.-]+\.(?:apk|ipk))", a["name"])}
+if force or (site.get("full") or {}).get("tag") != tag or not want <= set(have):
     print(tag)
 PY
 )
@@ -59,9 +63,9 @@ import hashlib, json, os, re, shutil, sys, urllib.request
 work, repo, tag = sys.argv[1:]
 rel = json.load(open(work + "/release.json", encoding="utf-8"))
 files = {}
-# Uploading is slow (about 1 MB/s), so only the common router architectures are mirrored; the
-# router takes any other from GitHub's release itself (core_logic.uc `prepare`).
-WANTED = r"(aarch64_|x86_64$|mipsel_24kc$|mips_24kc$)"
+# Every OpenWrt architecture. Uploading is slow (about 1 MB/s, an hour for a release), but the task
+# runs unattended every 15 minutes and an interrupted run goes on from what is already uploaded.
+WANTED = r".*"
 os.makedirs(repo + "/full", exist_ok=True)
 for a in rel["assets"]:
     m = re.fullmatch(r"sing-box-extended_[0-9A-Za-z.+-]+_openwrt_([A-Za-z0-9_.-]+)\.(apk|ipk)", a["name"])

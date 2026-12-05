@@ -29,23 +29,13 @@ https://github.com/user-attachments/assets/d3701be2-686f-48ec-b569-c7113755dba5
 
 ### 📦 Installation
 
-OpenWrt 25.12+ and snapshots use `apk`; earlier versions use `opkg`.
-
-**opkg** (OpenWrt < 25.12):
+The theme ships with LimCore for OpenWrt. Its installer offers the theme (yes by default) and updates keep it current:
 
 ```sh
-cd /tmp && uclient-fetch -O luci-theme-limcore.ipk \
-  https://github.com/l-limon-l/luci-theme-limcore/releases/latest/download/luci-theme-limcore_1.0.3-r20261018_all.ipk \
-  && opkg install luci-theme-limcore.ipk
+wget -qO- https://limcore.org/updates/openwrt/install.sh | sh -s -- --theme=yes
 ```
 
-**apk** (OpenWrt 25.12+):
-
-```sh
-cd /tmp && uclient-fetch -O luci-theme-limcore.apk \
-  https://github.com/l-limon-l/luci-theme-limcore/releases/latest/download/luci-theme-limcore-1.0.3-r20261018.apk \
-  && apk add --allow-untrusted luci-theme-limcore.apk
-```
+`--theme=no` skips it. Updates refresh the theme only where it is installed.
 
 ### ✅ Compatibility
 - **OpenWrt** 23.05+
@@ -83,23 +73,13 @@ Apache License 2.0. Credit where it is due: this theme builds on [luci-theme-aur
 
 ### 📦 Установка
 
-OpenWrt 25.12+ и снапшоты используют `apk`, более ранние версии — `opkg`.
-
-**opkg** (OpenWrt < 25.12):
+Тема входит в LimCore для OpenWrt. Установщик предлагает поставить её (по умолчанию да), обновления держат её свежей:
 
 ```sh
-cd /tmp && uclient-fetch -O luci-theme-limcore.ipk \
-  https://github.com/l-limon-l/luci-theme-limcore/releases/latest/download/luci-theme-limcore_1.0.3-r20261018_all.ipk \
-  && opkg install luci-theme-limcore.ipk
+wget -qO- https://limcore.org/updates/openwrt/install.sh | sh -s -- --theme=yes
 ```
 
-**apk** (OpenWrt 25.12+):
-
-```sh
-cd /tmp && uclient-fetch -O luci-theme-limcore.apk \
-  https://github.com/l-limon-l/luci-theme-limcore/releases/latest/download/luci-theme-limcore-1.0.3-r20261018.apk \
-  && apk add --allow-untrusted luci-theme-limcore.apk
-```
+`--theme=no` — без темы. Обновления обновляют тему только там, где она уже стоит.
 
 ### ✅ Совместимость
 - **OpenWrt** 23.05+
@@ -118,11 +98,10 @@ Apache License 2.0. Тема основана на [luci-theme-aurora](https://g
 ### 💬 Связь
 - **Telegram**: [Канал](https://t.me/LimCoreChannel)
 
-## Сборка вручную
+## Сборка / Build
 
-GitHub Actions отключены. Тема собирается в OpenWrt SDK как пакет luci-theme-limcore
-для нужной версии OpenWrt и архитектуры, через стандартный package/luci-theme-limcore/compile.
-Прежний workflow использовал eamonxg/build-luci-package@v1 с типами ipk/apk,
-обновлением feeds base/luci и release notes из .dev/docs/changelog/<version>.md.
-Для новой сборки агент должен выбрать соответствующий OpenWrt SDK; автоматической
-публикации по тегу больше нет.
+Пакет собирается вместе с LimCore: `openwrt/build/build-ipk.sh` (версия темы — `PKG_VERSION` в
+`openwrt/theme/Makefile`). CSS пересобирается из `.dev` (Vite + Tailwind) после правки исходников.
+
+The package is built with LimCore by `openwrt/build/build-ipk.sh` (the theme's version is `PKG_VERSION`
+in `openwrt/theme/Makefile`). Rebuild the CSS from `.dev` (Vite + Tailwind) after editing its sources.
