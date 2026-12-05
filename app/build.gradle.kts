@@ -48,8 +48,8 @@ android {
 
     signingConfigs {
         // Every release must carry the same key, or Android refuses to install it as an
-        // update. The key lives in this private repo (signing/limcore.keystore); the
-        // LIMCORE_KEYSTORE* environment variables can point elsewhere.
+        // update. The official key is not in the repository: point LIMCORE_KEYSTORE* at
+        // your own, or the release build is signed with the debug key.
         create("release") {
             storeFile = file(System.getenv("LIMCORE_KEYSTORE") ?: rootProject.file("signing/limcore.keystore").path)
             storePassword = System.getenv("LIMCORE_KEYSTORE_PASSWORD") ?: "android"
@@ -60,7 +60,9 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(
+                if (signingConfigs.getByName("release").storeFile?.exists() == true) "release" else "debug"
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

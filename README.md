@@ -1,141 +1,102 @@
-# LimCore VPN
+<p align="center">
+  <img src="windows/resources/limcore.png" width="112" alt="LimCore">
+</p>
 
-Android-клиент для Xray-core (аналог Happ): подписки с Xray JSON-конфигами (балансировщики,
-маршрутизация, DNS), ссылки `vless://`, `vmess://`, `trojan://`, `ss://`, Material You.
+<h1 align="center">LimCore VPN</h1>
 
-## Что где лежит
+<p align="center">
+  Клиент Xray-core для Android, Windows, Linux, Steam Deck и роутеров OpenWrt.<br>
+  <a href="https://limcore.org/vpn/">Скачать</a> ·
+  <a href="https://limcore.org/changelog/">Что нового</a> ·
+  <a href="https://t.me/l_limon_l">Связь с автором</a>
+</p>
 
-Все платформы в одной ветке `main`, каждая в своей папке:
+---
 
-| Папка | Что это | Публикуется в |
+LimCore — VPN-клиент для подписок на Xray. Он понимает полные Xray JSON-конфиги провайдеров
+(балансировщики, observatory, маршрутизация, DNS), а не только одиночные ссылки, и следует
+заголовкам провайдера, которые знакомы пользователям Happ и Incy.
+
+## Возможности
+
+- **Подписки**: Xray JSON (массив или объект), списки ссылок `vless://`, `vmess://`, `trojan://`,
+  `ss://` в base64 или текстом; заголовки `subscription-userinfo`,
+  `profile-title`, `profile-update-interval`, `routing` и другие.
+- **Балансировщики без провалов**: ядро само замечает упавший сервер и за секунды переключается
+  на живой, не дожидаясь observatory.
+- **Профили маршрутизации** с geoip/geosite, импорт ссылками `happ://`, `limcore://`, `incy://`.
+- **Режимы**: TUN, системный прокси, локальный SOCKS/HTTP; раздельное туннелирование по приложениям.
+- **Фрагментация, noise, mux** поверх любого конфига; пинг прокси, TCP или ICMP.
+- **Ручной ввод** серверов: VLESS, VMess, Trojan, Shadowsocks, SOCKS, WireGuard, Hysteria2.
+- **OpenWrt**: страница в LuCI, ядро sing-box, перехват по правилам для России, своя тема LuCI.
+- **Steam Deck**: плагин Decky для игрового режима.
+
+## Платформы
+
+| Папка | Платформа | Стек |
 |---|---|---|
-| `app/` | Android (Kotlin, Compose) | limcore.org/updates/android |
-| `windows/` | Windows (C++, Qt 6, QML) | limcore.org/updates/desktop |
-| `desktop/` | прежний Windows-клиент на Compose Desktop, пока `windows/` не догонит | — |
-| `linux/`, `decky/` | Linux и Steam Deck (поверх `windows/`) | limcore.org/updates/linux |
-| `openwrt/` | роутеры OpenWrt (LuCI, ucode, sing-box) | limcore.org/updates/openwrt |
-| `shared/` | общий Kotlin-код Android и `desktop/` | — |
-| `native/` | Go-ядро на Xray-core для всех клиентов, hev-socks5-tunnel | — |
+| [`app/`](app) | Android 8+ | Kotlin, Jetpack Compose |
+| [`windows/`](windows) | Windows (x64) | C++, Qt 6.8, QML |
+| [`linux/`](linux) | Linux (AppImage, .deb, .rpm) | тот же Qt-проект |
+| [`decky/`](decky) | Steam Deck, игровой режим | Decky Loader, TypeScript |
+| [`openwrt/`](openwrt) | роутеры OpenWrt | LuCI, ucode, sing-box |
+| [`shared/`](shared) | общий Kotlin-код | Kotlin/JVM |
+| [`native/`](native) | ядро всех клиентов | Go, Xray-core, hev-socks5-tunnel |
 
-`openwrt/` с остальными кода не делит. Исходники находятся здесь, а установочные
-файлы, update.json и публичный ключ — в LimCoreWRT. Выпуск выполняется агентом
-по команде владельца через tools/publish-openwrt-release.sh.
+## Установка
 
-## Сборка в сессиях ИИ
+Готовые сборки — на [limcore.org/vpn](https://limcore.org/vpn/). Приложения обновляются сами.
 
-GitHub Actions отключены. Полная настройка Codex/Claude, подписи APK, команды
-Android/Linux/Windows/OpenWrt и публикация: [docs/agent-builds.md](docs/agent-builds.md).
+Роутер с OpenWrt:
 
-```bash
-bash scripts/setup-agent.sh android
-bash scripts/build-agent.sh android
+```sh
+wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 ```
 
-Результат — один подписанный universal APK: `app/build/outputs/apk/release/app-release.apk`.
-Используются прежние ключи из приватного `signing/`. При старте сессии приложение
-не собирается и не публикуется. Файлы выпусков лежат только на limcore.org; локальные папки снимков
-(../LimCore-Android и др.) хранят один текущий снимок. Полная история версий — в `changelog/*.json`
-этого репозитория (`tools/changelog.py`); из неё скрипты публикации делают `changelog.json` и
-`CHANGELOG.md` снимка, а сайт показывает её на https://limcore.org/changelog/.
+## Сборка
 
-## Рекламные карточки
+Клонируйте вместе с подмодулями:
 
-Карточки над списком серверов в Android- и Windows-версии. Обе версии читают один файл,
-`promo.json` на сайте: https://limcore.org/updates/promo/. Карточки создаются и правятся в панели
-stats.limcore.org (раздел «Промо»), формат описан в [docs/promo-repo](docs/promo-repo). Обновлять
-приложения не нужно: файл скачивается при каждом запуске. Если он недоступен, показывается последняя
-скачанная версия.
-
-### Как выглядит карточка
-
-```
-┌──────────────────────────────────────────────┐
-│  (●)  Заголовок                            › │
-│       Подзаголовок                           │
-└──────────────────────────────────────────────┘
+```sh
+git clone --recurse-submodules https://github.com/l-limon-l/LimCoreVPN.git
 ```
 
-- Значок: круг 40×40.
-- Заголовок и подзаголовок: по одной строке. Длинный текст обрезается многоточием.
-- Одна карточка растягивается на всю ширину. Если карточек несколько, на телефоне каждая
-  занимает ~82% ширины, на ПК — половину окна (не меньше 240 px), и они листаются вбок.
-- Нажатие открывает `url`.
+**Android.** Нужны JDK 21, Android SDK с NDK и Go 1.27+ (ядро собирается gomobile автоматически).
 
-### Пример
-
-```json
-{
-  "show": true,
-  "cards": [
-    {
-      "url": "https://t.me/channel",
-      "title": { "ru": "Наш Telegram-канал", "en": "Our Telegram channel" },
-      "subtitle": { "ru": "Новости и бесплатные серверы", "en": "News and free servers" },
-      "icon": "telegram"
-    },
-    {
-      "url": "https://example.com/vpn",
-      "title": "Premium-подписка",
-      "subtitle": { "ru": "Скидка 30% до конца месяца", "en": "30% off until the end of the month" },
-      "icon": "icons/premium.png",
-      "platforms": ["android"]
-    },
-    {
-      "url": "https://youtube.com/@channel",
-      "title": { "ru": "Обзор LimCore", "en": "LimCore review" },
-      "icon": "youtube",
-      "color": ["#8E2DE2", "#4A00E0"],
-      "platforms": ["windows"]
-    }
-  ]
-}
+```sh
+./gradlew assembleDebug                 # APK в app/build/outputs/apk/debug
+./gradlew testDebugUnitTest lintDebug   # тесты и lint
 ```
 
-### Поля
+Release-сборка без своего ключа (`LIMCORE_KEYSTORE`, `LIMCORE_KEYSTORE_PASSWORD`,
+`LIMCORE_KEY_ALIAS`, `LIMCORE_KEY_PASSWORD`) подписывается debug-ключом и не обновит
+официальное приложение.
 
-| Поле | Что делает |
-|---|---|
-| `show` (верхний) | `false` прячет все карточки сразу |
-| `cards` | Карточки по порядку слева направо |
-| `url` | Куда ведёт карточка: `https://…` или `tg://…`. Обязательное поле, карточка без него не показывается |
-| `title` | Заголовок: строка или `{"ru": …, "en": …}`. Если не указан, текст подбирается по сервису («Подпишитесь на канал», «Посетите сайт»…) |
-| `subtitle` | Вторая строка, тоже строка или по языкам. Если не указана, показывается ссылка |
-| `icon` | Встроенный значок (`telegram`, `instagram`, `whatsapp`, `vk`, `youtube`, `globe`), картинка из репо (`icons/x.png`) или ссылка `https://…`. Если не указан, значок выбирается по домену ссылки |
-| `color` | Фон встроенного значка: `"#RRGGBB"` или градиент `["#…", "#…"]` сверху вниз. Логотип остаётся белым |
-| `platforms` | `android` и/или `windows`. Если не указано, карточка показывается везде |
-| `show` | `false` прячет одну карточку, не удаляя её из файла |
+**Windows.** MSVC 2022, Qt 6.8 (`LIMCORE_QT`), CMake, Ninja, Go.
 
-Текст выбирается по языку интерфейса: `ru` или `en`. Если нужного языка нет, берётся `en`,
-а затем любой из указанных.
+```powershell
+windows\build.ps1            # сборка и тесты
+windows\package.ps1          # установщик в windows\build\installer
+```
 
-### Как сделать красиво
+**Linux.** Qt 6.8, CMake, Go; пакеты собираются на Ubuntu 22.04.
 
-- **Встроенные значки.** Официальные логотипы Telegram, Instagram, WhatsApp, VK и YouTube уже
-  есть в приложениях и выглядят одинаково на обеих платформах. Для ссылок на эти сервисы
-  своя картинка не нужна.
-- **Свой цвет.** `color` перекрашивает круг под встроенным логотипом. Лучше брать насыщенные
-  цвета: логотип белый и на светлом фоне потеряется. Глобус (`globe`) без `color` берёт
-  акцентный цвет темы пользователя и подходит к любой палитре.
-- **Своя картинка.** Квадратная, 256×256, PNG/WebP/JPG, до ~100 КБ. Её обрежут в круг, поэтому
-  важное держите в центре, а не в углах. Фон заливайте целиком: прозрачные края на тёмной
-  и светлой теме будут выглядеть по-разному. SVG показывает только Windows.
-- **Обновление картинки.** Достаточно заменить файл в репо под тем же именем: приложения
-  скачивают картинки заново при каждом запуске (Android с 2.1.0, Windows с 2.4.0). Если
-  скачать не вышло, остаётся прошлая копия.
-- **Текст.** Заголовок до ~25 символов, подзаголовок до ~35: на телефоне при нескольких
-  карточках места меньше всего. В заголовке призыв («Наш канал», «Скидка 30%»), в
-  подзаголовке подробность. Обязательно заполняйте и `ru`, и `en`.
-- **Количество.** 1–3 карточки. Одна заметнее всего, она занимает всю ширину.
-- **Платформы.** Предложения только для телефона (APK, мобильная подписка) помечайте
-  `"platforms": ["android"]`, чтобы они не висели на ПК.
-- **Временно убрать.** `"show": false` у карточки или у всего файла. Удалять не нужно.
+```sh
+linux/build.sh --tests
+linux/package.sh             # AppImage
+linux/packages.sh            # .deb и .rpm
+```
 
-### Проверка
+**Ядро.**
 
-1. Проверьте JSON на валидность (например, `python -m json.tool promo.json`). Если в файле
-   ошибка, приложения оставят прошлую версию.
-2. Закоммитьте в `main` и подождите до 5 минут.
-3. Перезапустите приложение: карточки читаются при запуске.
+```sh
+cd native/libcore && go run ./cmd/xray-patch && go vet ./... && go test ./...
+```
 
-Старые версии (Android до 2.1.0, Windows до 2.4.0) читают `promo.txt` в репозиториях
-релизов, а не `promo.json`.
+## Лицензии
+
+`openwrt/` — GPL-2.0-only ([openwrt/LICENSE](openwrt/LICENSE)), тема LuCI в `openwrt/theme/` —
+Apache-2.0. Сторонние компоненты (Xray-core, sing-box, hev-socks5-tunnel, Qt, флаги, шрифты)
+распространяются на своих условиях, их лицензии лежат рядом с ними.
+
+Имя LimCore, логотип и значок не входят в лицензию кода.

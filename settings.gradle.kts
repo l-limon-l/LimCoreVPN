@@ -24,8 +24,8 @@ rootProject.name = "LimCoreVPN"
 
 // Platform-neutral code (parsers, Xray config builder, settings, subscriptions).
 include(":shared")
-// Windows app (Compose Desktop).
-include(":desktop")
+// The old Windows app (Compose Desktop), replaced by windows/ and not in the public tree.
+if (file("desktop/build.gradle.kts").exists()) include(":desktop")
 
 // The Android app needs the Android SDK; machines that only build the desktop app skip it
 // (or force it with -Plimcore.android=true / false).

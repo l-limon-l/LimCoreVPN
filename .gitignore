@@ -14,12 +14,11 @@ build/
 __pycache__/
 *.pyc
 
-# Signing
+# Signing (the official keys stay on the owner's machine)
 *.jks
 *.keystore
-# The release key: this repo is private and every update must be signed with it.
-!signing/limcore.keystore
 keystore.properties
+/signing/
 
 # Native core build output (produced by native/build.sh)
 /app/libs/*.aar
@@ -49,3 +48,35 @@ keystore.properties
 # Hosting-only settings (passwords, keys)
 site/reviews/app/config.php
 tools/telemetry-php/stats/app/config.php
+
+# Local MCP servers (personal paths)
+.mcp.json
+
+# Kept on the owner's machine, not in the public repository: agent notes, internal docs,
+# promo material, the site and its server side, release publishing.
+/CLAUDE.md
+/AGENTS.md
+/.claude/
+/cleanroom/
+/desktop/
+/docs/agent-builds.md
+/docs/plans/
+/docs/diagnostics/
+/docs/happ-spec/
+/docs/site-migration.md
+/docs/openwrt-wiki/
+/docs/openwrt-spec/
+/docs/promo/
+/docs/brand/
+/docs/design/
+/site/
+/tools/telemetry-php/
+/tools/site/
+/tools/site-upload.py
+/tools/site-chrome.py
+/tools/headers-doc.py
+/tools/publish-*.sh
+/tools/promote-*.sh
+/tools/post-telegram.py
+/tools/openwrt-origin.py
+aqtinstall.log
