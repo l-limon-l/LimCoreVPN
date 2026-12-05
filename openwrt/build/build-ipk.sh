@@ -177,6 +177,9 @@ mkdir -p "$main/www" "$main/usr/share/limcore" "$main/lib/upgrade/keep.d"
 cp -R "$tree/root/." "$main"
 cp -R "$tree/htdocs/." "$main/www"
 cp "$tree/LICENSE" "$main/usr/share/limcore/LICENSE"
+# Only official builds (signed with LimCore's key, APK_SIGN_KEY) send telemetry: a package built
+# from the public source without it reports nothing to LimCore.
+[ -n "${APK_SIGN_KEY:-}" ] || sed -i 's|^ENDPOINT=.*|ENDPOINT=""|' "$main/usr/bin/limcore-telemetry"
 rm -rf "$main/etc/capabilities"
 block conffiles | grep '^/etc/config/' > "$work/conffiles"
 block conffiles | grep -v '^/etc/config/' > "$main/lib/upgrade/keep.d/$APP"

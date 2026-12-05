@@ -30,8 +30,14 @@ public:
     /**
      * The deployed worker (tools/telemetry/README.md). Empty: telemetry is off. Keep it equal to
      * Telemetry.ENDPOINT in shared/src/main/kotlin/com/limcore/vpn/telemetry/Telemetry.kt.
+     * Only official builds (made with LimCore's signing keys, LIMCORE_OFFICIAL_BUILD from CMake)
+     * send anything: a fork built from this source reports nothing to LimCore.
      */
+#ifdef LIMCORE_OFFICIAL_BUILD
     static inline const QString Endpoint = QStringLiteral("https://stats.limcore.org");
+#else
+    static inline const QString Endpoint;
+#endif
     static constexpr int MaxLogs = 1'000'000;
     /**
      * Logs go zlib-compressed in pieces of PartBytes (~8 KB of base64), a connection for each, to

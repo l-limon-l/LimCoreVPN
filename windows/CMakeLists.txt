@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.7.21 LANGUAGES C CXX)
+project(LimCore VERSION 2.7.22 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,11 @@ add_library(qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
 target_include_directories(qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
 target_link_libraries(limcore_logic PRIVATE qrcodegen)
 target_compile_definitions(limcore_logic PUBLIC LIMCORE_VERSION="${PROJECT_VERSION}")
+# An official build: made where LimCore's signing keys are (only the owner's machines; signing/ is
+# not in the public repository). Only such builds send telemetry (core/Telemetry.h).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../signing/limcore.keystore")
+    target_compile_definitions(limcore_logic PUBLIC LIMCORE_OFFICIAL_BUILD)
+endif()
 # The build date in About (C11): the last commit's, refreshed at every build.
 set(LIMCORE_BUILD_DATE_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/limcore_build_date.h")
 add_custom_target(limcore_build_date

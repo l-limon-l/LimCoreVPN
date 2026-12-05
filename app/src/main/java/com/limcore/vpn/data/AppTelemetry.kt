@@ -22,6 +22,8 @@ fun AppTelemetry(context: Context, settings: AppSettings) = Telemetry(
     settings = settings,
     transport = AndroidTransport,
     queueFile = File(context.filesDir, "telemetry-queue.json"),
+    // A fork built from the public source (no LimCore signing key) reports nothing to LimCore.
+    endpoint = if (BuildConfig.OFFICIAL) Telemetry.ENDPOINT else "",
     info = {
         ClientInfo(
             platform = "android",

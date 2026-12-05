@@ -20,8 +20,12 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.org/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 82
-        versionName = "2.3.44"
+        versionCode = 83
+        versionName = "2.3.45"
+
+        // An official build is made where LimCore's signing key is (not in the public repository);
+        // only such builds send telemetry (data/AppTelemetry).
+        buildConfigField("boolean", "OFFICIAL", rootProject.file("signing/limcore.keystore").exists().toString())
 
         // One APK containing all supported architectures; no per-ABI outputs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

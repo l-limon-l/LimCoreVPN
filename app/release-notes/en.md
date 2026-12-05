@@ -1,2 +1,2 @@
-- Collapsed subscriptions stay collapsed after the app restarts.
-- The offer to send apps that look Russian to grow the list is gone: nothing about the apps on the phone is sent any more. The bypass for Russian apps works as before.
+- LimCore's source code is now open under the GPL-3.0 licence. The link is in "Settings → About → Source code".
+- "Settings → About → Third-Party Licenses": the third-party components LimCore runs on and their licences.
