@@ -95,6 +95,7 @@ cd native/libcore && go run ./cmd/xray-patch && go vet ./... && go test ./...
 
 ## Лицензии
 
+Клиенты (Android, Windows, Linux, Steam Deck) и ядро — [GPL-3.0](LICENSE).
 `openwrt/` — GPL-2.0-only ([openwrt/LICENSE](openwrt/LICENSE)), тема LuCI в `openwrt/theme/` —
 Apache-2.0. Сторонние компоненты (Xray-core, sing-box, hev-socks5-tunnel, Qt, флаги, шрифты)
 распространяются на своих условиях, их лицензии лежат рядом с ними.
