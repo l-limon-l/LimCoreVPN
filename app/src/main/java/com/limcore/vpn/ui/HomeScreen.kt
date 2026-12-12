@@ -21,7 +21,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -428,29 +429,32 @@ private fun HomeServerList(
                 .then(if (framed) Modifier else Modifier.softEdges(listState)),
             contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (groups.isEmpty()) {
-                item { EmptyState(actions) }
-            }
-            items(groups, key = { it.id }) { group ->
-                // Hand-added servers have no provider: the user's choice, else time.
-                val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
-                val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
-                val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
-                Box(Modifier.animateItem()) {
-                    val canCollapse = collapsible
-                    CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
-                        GroupCard(
-                            group,
-                            canCollapse,
-                            canCollapse && group.id in collapsed,
-                            group.id in refreshing,
-                            group.id in justUpdated,
-                            selectedId,
-                            pings,
-                            actions,
-                        )
+            if (groups.isEmpty()) item { EmptyState(actions) }
+            // Keep each row independently recyclable, even for a single large subscription.
+            groups.forEachIndexed { index, group ->
+                val folded = collapsible && group.id in collapsed
+                val hasRows = !folded && group.profiles.isNotEmpty()
+                item(key = "header:${group.id}", contentType = "header") {
+                    if (index > 0) Spacer(Modifier.height(12.dp))
+                    GroupHeader(group, collapsible, folded, group.id in refreshing,
+                        group.id in justUpdated, pings, actions)
+                }
+                if (hasRows) {
+                    val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
+                    val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
+                    val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
+                    items(
+                        count = group.profiles.size,
+                        key = { "server:${group.profiles[it].id}" },
+                        contentType = { "server" },
+                    ) { row ->
+                        val profile = group.profiles[row]
+                        CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
+                            GroupServer(profile, row == 0, row == group.profiles.lastIndex,
+                                group.subscription?.settingsHidden == true, profile.id == selectedId,
+                                pings[profile.id], pings.containsKey(profile.id), actions)
+                        }
                     }
                 }
             }
@@ -786,13 +790,12 @@ private fun PillButton(icon: ImageVector, text: Int, onClick: () -> Unit, modifi
 }
 
 @Composable
-private fun GroupCard(
+private fun GroupHeader(
     group: ServerGroup,
     canCollapse: Boolean,
     collapsed: Boolean,
     refreshing: Boolean,
     updated: Boolean,
-    selectedId: String?,
     pings: Map<String, Long?>,
     actions: HomeActions,
 ) {
@@ -801,7 +804,8 @@ private fun GroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(if (collapsed || group.profiles.isEmpty()) RoundedCornerShape(20.dp)
+                else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(colors.surfaceContainerLow),
     ) {
         Row(
@@ -888,42 +892,44 @@ private fun GroupCard(
             ProviderNotices(subscription)
         }
 
-        AnimatedVisibility(
-            visible = !collapsed && group.profiles.isNotEmpty(),
-            enter = expandVertically(tween(260)) + fadeIn(tween(260)),
-            exit = shrinkVertically(tween(220)) + fadeOut(tween(160)),
-        ) {
-            Column(Modifier.padding(top = 6.dp)) {
-                group.profiles.forEachIndexed { index, profile ->
-                    if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
-                    val onEdit = if (subscription?.settingsHidden == true) null else ({ actions.onEditProfile(profile) })
-                    val onMenu = if (subscription?.settingsHidden == true) null else ({ actions.onServerMenu(profile) })
-                    val (swipeRight, swipeLeft) = LocalSwipes.current
-                    fun swipe(action: SwipeAction): (() -> Unit)? = when (action) {
-                        SwipeAction.PING -> ({ actions.onPingProfile(profile) })
-                        SwipeAction.DELETE -> ({ actions.onDeleteProfile(profile) })
-                        SwipeAction.EDIT -> onEdit
-                        SwipeAction.MENU -> onMenu
-                        SwipeAction.NONE -> null
-                    }
-                    SwipeActions(
-                        right = swipe(swipeRight)?.let { swipeRight to it },
-                        left = swipe(swipeLeft)?.let { swipeLeft to it },
-                    ) {
-                        ServerRow(
-                            profile = profile,
-                            selected = profile.id == selectedId,
-                            ping = pings[profile.id],
-                            pingRequested = pings.containsKey(profile.id),
-                            onEdit = onEdit,
-                            onLongClick = onMenu,
-                            onClick = { actions.onSelect(profile) },
-                        )
-                    }
-                }
-            }
+        Spacer(Modifier.height(if (collapsed || group.profiles.isEmpty()) 8.dp else 6.dp))
+    }
+}
+
+@Composable
+private fun GroupServer(
+    profile: Profile, first: Boolean, last: Boolean, hidden: Boolean, selected: Boolean,
+    ping: Long?, pingRequested: Boolean, actions: HomeActions,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = if (last) RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+        else androidx.compose.ui.graphics.RectangleShape
+    Column(Modifier.clip(shape).background(colors.surfaceContainerLow)) {
+        if (!first) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
+        val onEdit = if (hidden) null else ({ actions.onEditProfile(profile) })
+        val onMenu = if (hidden) null else ({ actions.onServerMenu(profile) })
+        val (swipeRight, swipeLeft) = LocalSwipes.current
+        fun swipe(action: SwipeAction): (() -> Unit)? = when (action) {
+            SwipeAction.PING -> ({ actions.onPingProfile(profile) })
+            SwipeAction.DELETE -> ({ actions.onDeleteProfile(profile) })
+            SwipeAction.EDIT -> onEdit
+            SwipeAction.MENU -> onMenu
+            SwipeAction.NONE -> null
         }
-        if (collapsed || group.profiles.isEmpty()) Spacer(Modifier.height(8.dp))
+        SwipeActions(
+            right = swipe(swipeRight)?.let { swipeRight to it },
+            left = swipe(swipeLeft)?.let { swipeLeft to it },
+        ) {
+            ServerRow(
+                profile = profile,
+                selected = selected,
+                ping = ping,
+                pingRequested = pingRequested,
+                onEdit = onEdit,
+                onLongClick = onMenu,
+                onClick = { actions.onSelect(profile) },
+            )
+        }
     }
 }
 
@@ -1109,7 +1115,7 @@ private fun SwipeActions(
         if (nowArmed && !armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         armed = nowArmed
     }
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    Box(Modifier.fillMaxWidth()) {
         val side = if (offset > 0) right else if (offset < 0) left else null
         if (side != null) {
             val action = side.first
@@ -1187,7 +1193,7 @@ private fun ServerRow(
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
-    val (flag, name) = splitFlag(profile.name)
+    val (flag, name) = remember(profile.name) { splitFlag(profile.name) }
     val rowColor by animateColorAsState(
         if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow,
         tween(250),
@@ -1199,21 +1205,14 @@ private fun ServerRow(
             .fillMaxWidth()
             // Long names wrap to a second line instead of hiding behind the ping (as in Happ).
             .heightIn(min = 54.dp)
-            .height(IntrinsicSize.Min)
             .background(rowColor)
+            .drawBehind { drawRect(barColor, size = Size(3.dp.toPx(), size.height)) }
             .onFocusChanged { focused = it.isFocused }
             .then(if (focused) Modifier.border(2.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Accent bar marks the selected server, as in Happ.
-        Box(
-            Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(barColor),
-        )
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(16.dp))
         // Servers without a flag show no picture, as in Happ: the name gets the room. Balancers keep ⚡.
         if (flag != null || profile.isBalancer) {
             FlagBadge(flag, fallback = LucideIcons.Zap)

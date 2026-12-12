@@ -41,16 +41,18 @@ fun formatUpdatedFull(epochMillis: Long): String = SimpleDateFormat("dd.MM.yyyy 
  */
 fun splitFlag(name: String): Pair<String?, String> {
     val trimmed = name.trimInvisible()
-    if (trimmed.isEmpty()) return null to trimmed
-    val iterator = java.text.BreakIterator.getCharacterInstance()
-    iterator.setText(trimmed)
-    val end = iterator.next()
-    if (end < trimmed.length && trimmed.codePointAt(0).isRegionalIndicator()) {
-        val rest = trimmed.substring(end).trimInvisible()
-        if (rest.isNotEmpty()) return trimmed.substring(0, end) to rest
+    // A country flag is two regional indicators, each two UTF-16 code units.
+    // Avoid a locale-dependent character iterator for every new row.
+    val flagLength = 4
+    if (trimmed.length <= flagLength) return null to trimmed
+    fun flagAt(index: Int) = trimmed.codePointAt(index).isRegionalIndicator() &&
+        trimmed.codePointAt(index + 2).isRegionalIndicator()
+    if (flagAt(0)) {
+        val rest = trimmed.substring(flagLength).trimInvisible()
+        if (rest.isNotEmpty()) return trimmed.substring(0, flagLength) to rest
     }
-    val start = iterator.last().let { iterator.previous() }
-    if (start > 0 && trimmed.codePointAt(start).isRegionalIndicator()) {
+    val start = trimmed.length - flagLength
+    if (flagAt(start)) {
         val rest = trimmed.substring(0, start).trimInvisible()
         if (rest.isNotEmpty()) return trimmed.substring(start) to rest
     }

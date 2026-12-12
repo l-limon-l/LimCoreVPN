@@ -62,7 +62,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.RoutingStore
-import com.limcore.vpn.data.sortedFor
+import com.limcore.vpn.ui.serverGroups
+import com.limcore.vpn.ui.sortedByLatency
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.ui.ClockDialog
@@ -663,17 +664,12 @@ class MainActivity : ComponentActivity() {
 
         val subscriptionSort by app.settings.subscriptionSort.state.collectAsStateWithLifecycle()
         val subscriptionsCollapse by app.settings.subscriptionsCollapse.state.collectAsStateWithLifecycle()
-        val groups = buildList {
-            // Pinned subscriptions go first; the rest keep the order they were added in.
-            data.subscriptions.sortedByDescending { it.pinned }.forEach { sub ->
-                add(ServerGroup(sub.id, sub, data.profiles.filter { it.subscriptionId == sub.id }.sortedFor(sub.sort ?: subscriptionSort, pings)))
-            }
-            val groupIds = data.groups.map { it.id }.toSet()
-            data.groups.forEach { group ->
-                add(ServerGroup(group.id, null, data.profiles.filter { it.subscriptionId == null && it.groupId == group.id }, configGroup = group))
-            }
-            val manual = data.profiles.filter { it.subscriptionId == null && it.groupId !in groupIds }
-            if (manual.isNotEmpty()) add(ServerGroup(HomeViewModel.MANUAL_GROUP, null, manual))
+        // Group once per data change. Ping updates only affect subscriptions sorted by latency.
+        val baseGroups = remember(data.subscriptions, data.groups, data.profiles, subscriptionSort) {
+            data.serverGroups(subscriptionSort)
+        }
+        val groups = remember(baseGroups, subscriptionSort, pings) {
+            baseGroups.sortedByLatency(subscriptionSort, pings)
         }
 
         val promo by app.promo.cards.collectAsStateWithLifecycle()

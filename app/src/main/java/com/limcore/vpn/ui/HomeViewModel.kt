@@ -292,14 +292,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Measures the group's profiles without duplicating an existing measurement. */
     fun pingGroup(groupId: String): List<Job> {
         val groupIds = data.value.groups.map { it.id }.toSet()
-        return data.value.profiles
+        val pending = data.value.profiles
             .filter { (it.subscriptionId ?: it.groupId?.takeIf { g -> g in groupIds } ?: MANUAL_GROUP) == groupId }
             .filter { it.id !in pingJobs }
-            .map { startPing(it, interactive = false) }
+        if (pending.isEmpty()) return emptyList()
+        // Publish pending rows together instead of copying the entire map once per server.
+        _pings.update { current ->
+            current.toMutableMap().apply { pending.forEach { put(it.id, null) } }
+        }
+        return pending.map { startPing(it, interactive = false) }
     }
 
     private fun startPing(profile: Profile, interactive: Boolean): Job {
-        _pings.update { it + (profile.id to null) }
+        if (interactive) _pings.update { it + (profile.id to null) }
         if (interactive) interactivePings.add(profile.id)
         lateinit var task: Job
         // Register before starting: an older cancelled job must never overwrite this result.
