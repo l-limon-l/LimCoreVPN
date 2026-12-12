@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.3.46",
+    "date": "2026-12-12",
+    "ru": "- Длинные списки серверов прокручиваются плавнее. При проверке пинга приложение выполняет меньше работы, особенно в больших подписках.\n- Касание в затенённой области сверху или снизу списка больше не выбирает сервер. Начать прокрутку там по-прежнему можно.\n- Вместо размытия по краям списка теперь плавное затухание. Группы серверов раскрываются и сворачиваются без анимации.\n- Исходный код LimCore теперь открыт и доступен по лицензии GPL-3.0. Ссылка на него — в «Настройки → О программе → Исходный код».\n- «Настройки → О программе → Third-Party Licenses»: список сторонних компонентов, на которых работает LimCore, и их лицензий.",
+    "en": "- Long server lists scroll more smoothly. Ping checks now require less work, especially for large subscriptions.\n- Tapping the faded edges of the list no longer selects a server. You can still start scrolling there.\n- A simple fade replaces the blur at the edges of the list. Server groups now expand and collapse without animation.\n- LimCore's source code is now open under the GPL-3.0 licence. The link is in \"Settings → About → Source code\".\n- \"Settings → About → Third-Party Licenses\": the third-party components LimCore runs on and their licences."
+  },
+  {
     "version": "2.3.44",
     "date": "2026-12-03",
     "ru": "- Свёрнутые подписки остаются свёрнутыми после перезапуска приложения.\n- Убрано предложение отправить похожие на российские приложения для пополнения списка: о приложениях на телефоне больше ничего не отправляется. Обход российских приложений работает как раньше.",
