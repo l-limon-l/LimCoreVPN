@@ -737,37 +737,28 @@ object XrayConfigBuilder {
         }
     }
 
-    /** Address of the server behind [tag] (or the first proxy outbound), for TCP/ICMP pings. */
-    fun serverOf(profile: Profile, tag: String? = null): Pair<String, Int>? {
-        if (profile.outbound != null) return profile.outbound.address to profile.outbound.port
+    data class PingTarget(val host: String, val port: Int, val udpOnly: Boolean)
+
+    /** Read the endpoint and protocol together so TCP probes parse a JSON profile only once. */
+    fun pingTarget(profile: Profile, tag: String? = null): PingTarget? {
+        profile.outbound?.let { return PingTarget(it.address, it.port, false) }
         val config = Json.parseToJsonElement(profile.xrayJson ?: return null).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
-            // A WireGuard-only config (wireguard:// links, manual entry).
             ?: outbounds.firstOrNull { tag == null && it.string("protocol") == "wireguard" }
             ?: return null
+        val udpOnly = outbound.string("protocol") in UDP_PROTOCOLS
         val settings = outbound["settings"] as? JsonObject ?: return null
-        wireGuardEndpoint(settings)?.let { return it }
+        wireGuardEndpoint(settings)?.let { return PingTarget(it.first, it.second, udpOnly) }
         val server = listOf("vnext", "servers").firstNotNullOfOrNull { (settings[it] as? JsonArray)?.firstOrNull() as? JsonObject }
             ?: settings
         val address = server.string("address") ?: return null
         val port = (server["port"] as? JsonPrimitive)?.intOrNull ?: return null
-        return address to port
+        return PingTarget(address, port, udpOnly)
     }
 
-    /**
-     * Whether the server answers only over UDP (Hysteria2, WireGuard): a TCP ping can't reach it,
-     * so delay tests ping it by ICMP instead.
-     */
-    fun isUdpServer(profile: Profile, tag: String? = null): Boolean {
-        if (profile.outbound != null) return false
-        val config = runCatching { Json.parseToJsonElement(profile.xrayJson ?: return false).jsonObject }.getOrNull() ?: return false
-        val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
-            ?: outbounds.firstOrNull { tag == null && it.string("protocol") == "wireguard" }
-            ?: return false
-        return outbound.string("protocol") in UDP_PROTOCOLS
-    }
+    fun serverOf(profile: Profile, tag: String? = null): Pair<String, Int>? =
+        pingTarget(profile, tag)?.let { it.host to it.port }
 
     private val UDP_PROTOCOLS = setOf("hysteria", "wireguard")
 

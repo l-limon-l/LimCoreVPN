@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +84,7 @@ import com.limcore.vpn.ui.ServerAction
 import com.limcore.vpn.ui.ServerActionsSheet
 import com.limcore.vpn.ui.ManualServerScreen
 import com.limcore.vpn.ui.UpdateDialog
+import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.parser.ShareLinkEncoder
@@ -129,6 +131,8 @@ import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,7 +197,13 @@ class MainActivity : ComponentActivity() {
                 }
                 enableEdgeToEdge(style, style)
             }
-            LimCoreTheme(themeMode, fontSize.scale, themeColors) { AppContent() }
+            LimCoreTheme(themeMode, fontSize.scale, themeColors) {
+                val ready by app.profilesReady.collectAsStateWithLifecycle()
+                if (ready) AppContent()
+                else androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) { androidx.compose.material3.CircularProgressIndicator() }
+            }
         }
     }
 
@@ -668,8 +678,20 @@ class MainActivity : ComponentActivity() {
         val baseGroups = remember(data.subscriptions, data.groups, data.profiles, subscriptionSort) {
             data.serverGroups(subscriptionSort)
         }
-        val groups = remember(baseGroups, subscriptionSort, pings) {
-            baseGroups.sortedByLatency(subscriptionSort, pings)
+        var groups by remember(baseGroups, subscriptionSort) { mutableStateOf(baseGroups) }
+        LaunchedEffect(baseGroups, subscriptionSort) {
+            val sortByPing = baseGroups.any { group ->
+                group.subscription?.let { (it.sort ?: subscriptionSort) == ServerSort.PING } == true
+            }
+            if (!sortByPing) return@LaunchedEffect
+            snapshotFlow { pings }.collectLatest { measurements ->
+                groups = withContext(Dispatchers.Default) {
+                    baseGroups.sortedByLatency(subscriptionSort, measurements)
+                }
+            }
+        }
+        val selected = remember(data.profiles, data.selectedProfileId) {
+            data.profiles.firstOrNull { it.id == data.selectedProfileId }
         }
 
         val promo by app.promo.cards.collectAsStateWithLifecycle()
@@ -677,7 +699,7 @@ class MainActivity : ComponentActivity() {
             status = status,
             promo = promo,
             groups = groups,
-            selected = data.profiles.firstOrNull { it.id == data.selectedProfileId },
+            selected = selected,
             pings = pings,
             pingResult = pingResult,
             pingColor = pingColor,
@@ -834,7 +856,7 @@ class MainActivity : ComponentActivity() {
                     } else if (group.configGroup != null) {
                         viewModel.deleteGroup(group.id)
                     } else {
-                        group.profiles.forEach { viewModel.deleteProfile(it.id) }
+                        viewModel.deleteProfiles(group.profiles)
                     }
                 },
                 onDismiss = { groupToDelete = null },
@@ -930,7 +952,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         val link = intent?.dataString ?: return
-        handleText(link)
+        lifecycleScope.launch {
+            app.profilesReady.first { it }
+            handleText(link)
+        }
     }
 
     /** A deep link, a subscription URL, share links or JSON — from a link, QR code, file or paste. */

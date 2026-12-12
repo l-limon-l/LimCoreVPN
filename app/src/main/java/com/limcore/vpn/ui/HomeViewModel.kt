@@ -25,7 +25,7 @@ import libcore.Libcore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,7 +81,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             AutoConnectType.LAST_USED -> profiles.firstOrNull { it.id == data.value.selectedProfileId } ?: profiles.first()
             AutoConnectType.RANDOM -> profiles.random()
             AutoConnectType.LOWEST_DELAY -> {
-                pingGroup(groupId).joinAll()
+                pingGroup(groupId)
                 // Delays may already be measuring (ping on open); wait for those too.
                 val pings = _pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
                 profiles.filter { (pings[it.id] ?: -1) >= 0 }.minByOrNull { pings[it.id]!! } ?: profiles.first()
@@ -112,7 +112,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _collapsed.value = if (collapsed) groupIds() else emptySet()
     }
 
-    private fun groupIds() = data.value.subscriptions.map { it.id }.toSet() + MANUAL_GROUP
+    private fun groupIds() = buildSet {
+        add(MANUAL_GROUP)
+        data.value.subscriptions.forEach { add(it.id) }
+        data.value.groups.forEach { add(it.id) }
+    }
 
     /** A subscription whose server's certificate failed: offered again without the check (Happ asks the same). */
     private val _insecureOffer = MutableStateFlow<Pair<String, Subscription?>?>(null)
@@ -238,6 +242,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteSubscription(subscriptionId: String) = repository.deleteSubscription(subscriptionId)
 
+    fun deleteProfiles(profiles: List<Profile>) = repository.deleteProfiles(profiles.mapTo(hashSetOf()) { it.id })
+
     fun deleteProfile(profileId: String) = repository.deleteProfile(profileId)
 
     fun createGroup(name: String) = repository.createGroup(name)
@@ -251,6 +257,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Profiles whose delay test is running; a new request for them is ignored. */
     private val pingJobs = mutableMapOf<String, Job>()
     private val interactivePings = mutableSetOf<String>()
+    private val queue = PingQueue()
+    private var flushJob: Job? = null
 
     // After every property: viewModelScope runs on Main.immediate, so until its first suspension
     // this coroutine runs inside the constructor (with nothing to refresh, straight into pingGroup).
@@ -275,8 +283,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             // Providers can ask for fresh delays whenever the app is opened.
             val pingAll = application.app.settings.pingOnOpen.value
-            data.value.subscriptions.filter { pingAll || it.pingOnOpen }.forEach { pingGroup(it.id) }
-            if (pingAll && data.value.profiles.any { it.subscriptionId == null }) pingGroup(MANUAL_GROUP)
+            val onOpenIds = data.value.subscriptions.filter { it.pingOnOpen }.mapTo(hashSetOf()) { it.id }
+            if (pingAll || onOpenIds.isNotEmpty()) {
+                enqueue(data.value.profiles.filter { pingAll || it.subscriptionId in onOpenIds })
+            }
             autoConnect()
             SubscriptionUpdater.notifyExpiring(application)
         }
@@ -285,52 +295,81 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** A swipe gets its own slot and replaces this row's pending background measurement. */
     fun pingProfile(profile: Profile) {
         if (profile.id in interactivePings) return
-        pingJobs[profile.id]?.cancel()
+        queue.remove(profile.id)
+        pingJobs.remove(profile.id)?.cancel()
         startPing(profile, interactive = true)
+        pump()
     }
 
-    /** Measures the group's profiles without duplicating an existing measurement. */
-    fun pingGroup(groupId: String): List<Job> {
+    fun pingGroup(groupId: String) {
         val groupIds = data.value.groups.map { it.id }.toSet()
-        val pending = data.value.profiles
-            .filter { (it.subscriptionId ?: it.groupId?.takeIf { g -> g in groupIds } ?: MANUAL_GROUP) == groupId }
-            .filter { it.id !in pingJobs }
-        if (pending.isEmpty()) return emptyList()
-        // Publish pending rows together instead of copying the entire map once per server.
-        _pings.update { current ->
-            current.toMutableMap().apply { pending.forEach { put(it.id, null) } }
-        }
-        return pending.map { startPing(it, interactive = false) }
+        enqueue(data.value.profiles.filter {
+            (it.subscriptionId ?: it.groupId?.takeIf { id -> id in groupIds } ?: MANUAL_GROUP) == groupId
+        })
     }
 
-    private fun startPing(profile: Profile, interactive: Boolean): Job {
-        if (interactive) _pings.update { it + (profile.id to null) }
-        if (interactive) interactivePings.add(profile.id)
+    private fun enqueue(profiles: List<Profile>) {
+        val pending = queue.add(profiles, pingJobs.keys)
+        if (pending.isEmpty()) return
+        _pings.update { current ->
+            current.toMutableMap().apply { pending.forEach { put(it, null) } }
+        }
+        pump()
+    }
+
+    // Only create as many background jobs as the probe pool can actually run.
+    private fun pump() {
+        while (viewModelScope.isActive && pingJobs.size - interactivePings.size < Pinger.PARALLELISM) {
+            startPing(queue.next() ?: break, interactive = false)
+        }
+    }
+
+    private fun publishResults() {
+        flushJob = null
+        _pings.value = queue.mergeInto(_pings.value)
+    }
+
+    private fun startPing(profile: Profile, interactive: Boolean) {
+        if (interactive) {
+            _pings.update { it + (profile.id to null) }
+            interactivePings.add(profile.id)
+        }
         lateinit var task: Job
         // Register before starting: an older cancelled job must never overwrite this result.
         task = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val ms = try {
-                    Pinger.delay(getApplication(), profile, interactive)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    AppLog.e("delay ${profile.name}", e)
-                    Pinger.FAILED
+                val ms = withContext(Dispatchers.IO) {
+                    try {
+                        Pinger.delay(getApplication(), profile, interactive)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        runCatching { AppLog.e("delay ${profile.name}", e) }
+                        Pinger.FAILED
+                    }
                 }
                 if (pingJobs[profile.id] === task) {
-                    _pings.update { it + (profile.id to ms) }
+                    queue.complete(profile.id, ms)
+                    if (interactive || (pingJobs.size == 1 && queue.isEmpty)) {
+                        flushJob?.cancel()
+                        publishResults()
+                    } else if (flushJob == null) {
+                        flushJob = viewModelScope.launch {
+                            delay(120)
+                            publishResults()
+                        }
+                    }
                 }
             } finally {
                 if (pingJobs[profile.id] === task) {
                     pingJobs.remove(profile.id)
                     interactivePings.remove(profile.id)
+                    pump()
                 }
             }
         }
         pingJobs[profile.id] = task
         task.start()
-        return task
     }
 
     private fun launchWithErrors(block: suspend () -> Unit) {

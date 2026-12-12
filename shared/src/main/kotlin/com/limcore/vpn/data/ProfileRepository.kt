@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -17,6 +16,8 @@ import java.util.UUID
 class ProfileRepository(
     private val file: File,
     private val fetcher: SubscriptionFetcher,
+    private val selection: KeyValueStore? = null,
+    private val dispatchWrite: (() -> Unit) -> Unit = { it() },
 ) {
     /** Settings → Subscriptions, for options a subscription leaves to the global ones. */
     var defaults: () -> SubscriptionDefaults = { SubscriptionDefaults() }
@@ -28,8 +29,12 @@ class ProfileRepository(
     var onProviderHeaders: (Subscription, SubscriptionMeta, Boolean) -> Unit = { _, _, _ -> }
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val _data = MutableStateFlow(load())
-    val data: StateFlow<StoredData> = _data.asStateFlow()
+    // Android warms this up on IO. Services and widgets always see a complete snapshot.
+    private val _data by lazy { MutableStateFlow(load()) }
+    val data: StateFlow<StoredData> by lazy { _data.asStateFlow() }
+    private val diskLock = Any()
+    private var revision = 0L
+    private var savedRevision = 0L
 
     /** Device id sent to subscription panels. */
     /** The device as it really is (Settings → About shows it next to the user's values). */
@@ -172,11 +177,13 @@ class ProfileRepository(
     /** B4: every subscription, server and group gone (a subscription's reset demand). */
     fun clearAll() = mutate { StoredData() }
 
-    fun deleteProfile(profileId: String) = mutate { d ->
-        val profiles = d.profiles.filterNot { it.id == profileId }
+    fun deleteProfile(profileId: String) = deleteProfiles(setOf(profileId))
+
+    fun deleteProfiles(ids: Set<String>) = mutate { d ->
+        val profiles = d.profiles.filterNot { it.id in ids }
         d.copy(
             profiles = profiles,
-            selectedProfileId = d.selectedProfileId.takeIf { it != profileId } ?: profiles.firstOrNull()?.id,
+            selectedProfileId = d.selectedProfileId.takeIf { it !in ids } ?: profiles.firstOrNull()?.id,
         )
     }
 
@@ -241,16 +248,44 @@ class ProfileRepository(
         }
     }
 
-    @Synchronized
     private fun mutate(change: (StoredData) -> StoredData) {
-        _data.update(change)
-        save(_data.value)
+        synchronized(this) {
+            val old = _data.value
+            val next = change(old)
+            if (next == old) return
+            val onlySelection = selection != null && old.profiles === next.profiles &&
+                old.groups === next.groups && old.subscriptions === next.subscriptions
+            if (old.selectedProfileId != next.selectedProfileId) {
+                selection?.edit { putString("selectedProfileId", next.selectedProfileId.orEmpty()) }
+            }
+            if (!onlySelection) revision++
+            _data.value = next
+            if (onlySelection) return
+        }
+        dispatchWrite(::saveLatest)
     }
 
-    private fun load(): StoredData = try {
-        if (file.exists()) json.decodeFromString<StoredData>(file.readText()) else StoredData()
-    } catch (_: Exception) {
-        StoredData()
+    // Never hold the state lock during serialization or disk IO. Queued and synchronous
+    // writers share one lock and always take the newest snapshot, even if reordered.
+    private fun saveLatest() = synchronized(diskLock) {
+        val (version, snapshot) = synchronized(this) { revision to _data.value }
+        if (version > savedRevision) {
+            save(snapshot)
+            savedRevision = version
+        }
+    }
+
+    private fun load(): StoredData {
+        if (!file.exists()) return StoredData()
+        val stored = try {
+            json.decodeFromString<StoredData>(file.readText())
+        } catch (_: Exception) {
+            return StoredData()
+        }
+        val id = selection?.getString("selectedProfileId", null)
+        return if (!id.isNullOrEmpty() && stored.profiles.any { it.id == id }) {
+            stored.copy(selectedProfileId = id)
+        } else stored
     }
 
     private fun save(data: StoredData) {

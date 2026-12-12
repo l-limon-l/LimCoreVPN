@@ -1228,7 +1228,7 @@ private fun ServerRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                profile.summary,
+                remember(profile) { profile.summary },
                 fontSize = 10.sp,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,

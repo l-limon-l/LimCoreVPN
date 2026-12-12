@@ -33,7 +33,7 @@ object Pinger {
      * Tests block in native code, so they run on their own small pool: they must never
      * occupy Dispatchers.IO, which subscription downloads and connecting also need.
      */
-    private const val PARALLELISM = 10
+    internal const val PARALLELISM = 10
     private val executor = Executors.newFixedThreadPool(PARALLELISM + 1) { Thread(it, "delay-test").apply { isDaemon = true } }
     private val dispatcher = executor.asCoroutineDispatcher()
 
@@ -52,7 +52,7 @@ object Pinger {
      * Returns ms or [FAILED].
      */
     suspend fun delay(context: Context, profile: Profile, interactive: Boolean = false): Long {
-        val members = withContext(Dispatchers.Default) {
+        val members = if (!profile.isBalancer) emptyList() else withContext(Dispatchers.Default) {
             runCatching { XrayConfigBuilder.balancerMembers(profile) }.getOrDefault(emptyList())
         }
         val type = context.app.settings.pingType.value
@@ -60,9 +60,9 @@ object Pinger {
         if (type == PingType.PROXY_GET || type == PingType.PROXY_HEAD) {
             return measureWithDeadline(context, profile, null, members, interactive)
         }
-        val targets = members.ifEmpty { listOf(null) }
+        if (members.isEmpty()) return measureWithDeadline(context, profile, null, interactive = interactive)
         val results = coroutineScope {
-            targets.map { member ->
+            members.map { member ->
                 async { measureWithDeadline(context, profile, member) }
             }.awaitAll()
         }
@@ -81,17 +81,17 @@ object Pinger {
         val slots = if (interactive) interactivePermits else permits
         val queuedAt = SystemClock.elapsedRealtime()
         slots.acquire()
-        AppLog.i("delay test $label: queued ${SystemClock.elapsedRealtime() - queuedAt} ms, members ${members.size.coerceAtLeast(1)}")
         // Released when the native call returns, not when the caller stops waiting, so a
         // stuck call keeps its thread counted.
         val test = scope.async {
             val startedAt = SystemClock.elapsedRealtime()
             try {
+                AppLog.i("delay test $label: queued ${startedAt - queuedAt} ms, members ${members.size.coerceAtLeast(1)}")
                 CoreEnvironment.prepare(context)
                 measure(context, profile, member, label, members)
             } finally {
-                AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
                 slots.release()
+                AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
             }
         }
         return withTimeoutOrNull(deadline) { test.await() } ?: FAILED.also {
@@ -119,9 +119,9 @@ object Pinger {
                     }
                 }
                 PingType.TCP, PingType.ICMP -> {
-                    val (host, port) = XrayConfigBuilder.serverOf(profile, member) ?: error("no server address")
+                    val (host, port, udpOnly) = XrayConfigBuilder.pingTarget(profile, member) ?: error("no server address")
                     // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
-                    if (type == PingType.TCP && !XrayConfigBuilder.isUdpServer(profile, member)) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
+                    if (type == PingType.TCP && !udpOnly) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
                 }
             }.also { AppLog.i("delay ($type) $label: $it ms") }
         } catch (e: Throwable) {

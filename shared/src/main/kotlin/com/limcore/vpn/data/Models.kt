@@ -67,8 +67,9 @@ data class Profile(
     /** The user's config group ([ConfigGroup]) of a server added by hand; null: "My servers". */
     val groupId: String? = null,
 ) {
-    val isBalancer: Boolean
-        get() = xrayJson != null && "\"balancers\"" in xrayJson
+    // Derived once when loading/importing, never serialized into profiles.json.
+    @kotlinx.serialization.Transient
+    val isBalancer: Boolean = xrayJson != null && "\"balancers\"" in xrayJson
 
     /** "VLESS / TCP / REALITY | JSON", as Happ shows it under the server name. */
     val summary: String

@@ -9,6 +9,7 @@ import com.limcore.vpn.data.ConnectionOptions
 import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.Platform
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.SharedPreferencesStore
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.Promo
 import com.limcore.vpn.data.RoutingManager
@@ -34,6 +35,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,6 +45,7 @@ class LimCoreApp : Application() {
     /** Subscriptions whose provider sent subscriptions-expand-now: the home screen opens them. */
     val expandRequests = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    val profilesReady = MutableStateFlow(false)
     lateinit var repository: ProfileRepository
         private set
     lateinit var settings: AppSettings
@@ -89,10 +93,19 @@ class LimCoreApp : Application() {
         repository = ProfileRepository(File(filesDir, "profiles.json"), SubscriptionFetcher(this).also { fetcher ->
             // Over 3 minutes off: VMess and REALITY refuse the client; the main screen says so.
             fetcher.onServerClock = { skew -> clockSkewMinutes.value = if (abs(skew) > 180) (abs(skew) / 60).toInt() else 0 }
-        })
+        }, selection = SharedPreferencesStore(getSharedPreferences("profile_selection", MODE_PRIVATE)),
+            dispatchWrite = { write ->
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    scope.launch {
+                        runCatching { write() }.onFailure { AppLog.e("save profiles", it) }
+                    }
+                } else write()
+            })
         repository.onProviderHeaders = ::applyProviderHeaders
         scope.launch {
-            repository.data.collectLatest {
+            val profiles = repository.data
+            profilesReady.value = true
+            profiles.collectLatest {
                 withContext(Dispatchers.Main) { ToggleWidget.refresh(this@LimCoreApp) }
             }
         }
@@ -171,7 +184,7 @@ private fun LimCoreApp.setUpRouting() {
     }
     scope.launch {
         routing.checkGeoFiles()
-        repository.data.collectLatest { routing.prune() }
+        repository.data.map { it.subscriptions }.distinctUntilChanged().collectLatest { routing.prune() }
     }
 }
 

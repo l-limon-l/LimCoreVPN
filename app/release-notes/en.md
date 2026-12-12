@@ -1,5 +1,3 @@
-- Long server lists scroll more smoothly. Ping checks now require less work, especially for large subscriptions.
-- Tapping the faded edges of the list no longer selects a server. You can still start scrolling there.
-- A simple fade replaces the blur at the edges of the list. Server groups now expand and collapse without animation.
-- LimCore's source code is now open under the GPL-3.0 licence. The link is in "Settings → About → Source code".
-- "Settings → About → Third-Party Licenses": the third-party components LimCore runs on and their licences.
+- The server list loads in the background on startup. The selected server is stored separately, so switching servers no longer rewrites large subscriptions.
+- Bulk latency results update in batches, and sorting by latency runs in the background.
+- Collapse all now includes custom groups, and their collapsed state survives a restart. Clearing My servers now takes a single operation.
