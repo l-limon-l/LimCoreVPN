@@ -19,6 +19,7 @@ struct TcpConnection {
     qint64 pid = 0;
     bool remoteLoopback = false;
     quint16 remotePort = 0;
+    quint16 localPort = 0;
 };
 
 struct Finding {
@@ -31,7 +32,8 @@ struct Finding {
 
 /**
  * The interceptor's listening port among [connections]: one of [ours] (pids) talks to a loopback
- * port that is not in [ourPorts] (ports our own processes listen on). 0 if nothing like that.
+ * port. Neither endpoint may be in [ourPorts] (ports our own processes listen on).
+ * A matching local port identifies an accepted connection. Returns 0 if no candidate matches.
  */
 quint16 interceptedPort(const QList<TcpConnection> &connections, const QSet<qint64> &ours, const QSet<quint16> &ourPorts);
 

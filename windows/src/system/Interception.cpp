@@ -18,7 +18,9 @@ namespace limcore::Interception {
 quint16 interceptedPort(const QList<TcpConnection> &connections, const QSet<qint64> &ours, const QSet<quint16> &ourPorts)
 {
     for (const TcpConnection &c : connections)
-        if (ours.contains(c.pid) && c.remoteLoopback && c.remotePort != 0 && !ourPorts.contains(c.remotePort)) return c.remotePort;
+        if (ours.contains(c.pid) && c.remoteLoopback && c.remotePort != 0
+            && !ourPorts.contains(c.localPort) && !ourPorts.contains(c.remotePort))
+            return c.remotePort;
     return 0;
 }
 
@@ -58,6 +60,7 @@ void readTable(ULONG family, const QSet<qint64> &ours, QSet<quint16> &listening,
         }
         TcpConnection c;
         c.pid = pid;
+        c.localPort = ntohs(u_short(row.dwLocalPort));
         c.remotePort = ntohs(u_short(row.dwRemotePort));
         if constexpr (std::is_same_v<Row, MIB_TCPROW_OWNER_PID>) {
             c.remoteLoopback = (ntohl(row.dwRemoteAddr) >> 24) == 127;

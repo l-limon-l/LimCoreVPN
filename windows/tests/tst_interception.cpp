@@ -25,6 +25,16 @@ private slots:
     {
         QVERIFY(!detect({QStringLiteral("no-such-process-limcore.exe")}).has_value());
     }
+
+    void ignoresAcceptedLocalProxyConnections()
+    {
+        const QSet<qint64> ours{100};
+        const QSet<quint16> listeners{10809};
+        const TcpConnection accepted{100, true, 58043, 10809};
+        const TcpConnection outgoing{100, true, 9090, 58044};
+        QCOMPARE(interceptedPort({accepted}, ours, listeners), quint16(0));
+        QCOMPARE(interceptedPort({accepted, outgoing}, ours, listeners), quint16(9090));
+    }
 };
 
 QTEST_GUILESS_MAIN(InterceptionTest)

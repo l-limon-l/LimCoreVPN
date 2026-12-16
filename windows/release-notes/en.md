@@ -1,2 +1,1 @@
-- LimCore's source code is now open under the GPL-3.0 licence: github.com/l-limon-l/LimCoreVPN.
-- "About → Third-Party Licenses" shows the full list of third-party components and their licences.
+- Windows only: fixed a false traffic interception warning when applications connect to the LimCore local HTTP proxy.
