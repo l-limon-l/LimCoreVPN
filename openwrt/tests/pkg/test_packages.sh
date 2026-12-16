@@ -162,7 +162,8 @@ check 'apk info' "$(apk adbdump "$apk" | sed -n '/^info:/,/^paths:/p' | grep -v 
   arch: noarch
   maintainer: l_limon_l
   url: https://limcore.org
-  depends: # 3 items
+  depends: # 4 items
+    - curl
     - firewall4
     - libc
     - ucode-mod-digest"
@@ -187,7 +188,7 @@ for kind in '' -legacy; do
 	[ -z "$kind" ] || extra=
 	check "ipk$kind control" "$(sed 's/^\(Installed-Size: \)[1-9][0-9]*$/\1N/' "$at/control/control")" "Package: luci-app-limcore
 Version: 1.0.0
-Depends: libc, firewall4, kmod-nft-tproxy$extra
+Depends: libc, curl, firewall4, kmod-nft-tproxy$extra
 Section: luci
 Architecture: all
 Installed-Size: N
@@ -314,10 +315,10 @@ in_root() { apk --root "$root" --no-network --allow-untrusted --arch noarch --re
 root=$scratch/apk-root
 make_root "$root" 1
 in_root --initdb add > /dev/null 2>&1
-for name in libc firewall4 ucode-mod-digest; do
+for name in libc curl firewall4 ucode-mod-digest; do
 	apk mkpkg --info "name:$name" --info version:1 --info arch:noarch --output "$scratch/$name.apk"
 done
-in_root add "$scratch/libc.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" > /dev/null
+in_root add "$scratch/libc.apk" "$scratch/curl.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" > /dev/null
 before=$(cd "$root" && find . -path ./lib/apk -prune -o -print | sort)
 
 ok 'apk add' in_root add "$apk"
@@ -367,7 +368,7 @@ check 'apk del: own files' "$(cd "$root" && ls lib/apk/packages 2> /dev/null)" '
 root=$scratch/bare-root
 make_root "$root" 0
 in_root --initdb add > /dev/null 2>&1
-ok 'apk add without functions.sh' in_root add "$scratch/libc.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" "$apk"
+ok 'apk add without functions.sh' in_root add "$scratch/libc.apk" "$scratch/curl.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" "$apk"
 check 'apk add without functions.sh: calls' "$(trace "$root" 4)" 'limcore-netpause enable
 limcore-netpause start
 ucode /etc/limcore/scripts/migrate_config.uc

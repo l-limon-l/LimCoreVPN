@@ -188,9 +188,9 @@ block prerm > "$work/prerm"
 sh "$out/normalize-package-modes.sh" "$main"
 
 case "$format$legacy" in
-apk) depends='libc firewall4 ucode-mod-digest' ;;
-ipk) depends='libc, firewall4, kmod-nft-tproxy, ucode-mod-digest' ;;
-ipk-legacy) depends='libc, firewall4, kmod-nft-tproxy' ;;
+apk) depends='libc curl firewall4 ucode-mod-digest' ;;
+ipk) depends='libc, curl, firewall4, kmod-nft-tproxy, ucode-mod-digest' ;;
+ipk-legacy) depends='libc, curl, firewall4, kmod-nft-tproxy' ;;
 esac
 "pack_$format" "$APP" "$title" "$depends" "$main"
 

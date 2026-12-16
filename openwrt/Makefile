@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-limcore
-PKG_VERSION:=2.5.9
+PKG_VERSION:=2.5.10
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=l_limon_l
@@ -12,7 +12,7 @@ PKG_MAINTAINER:=l_limon_l
 LUCI_TITLE:=LimCore, a VPN client for the router
 LUCI_URL:=https://limcore.org
 LUCI_PKGARCH:=all
-LUCI_DEPENDS:=+firewall4 +kmod-nft-tproxy +ucode-mod-digest +ucode-mod-socket
+LUCI_DEPENDS:=+firewall4 +curl +kmod-nft-tproxy +ucode-mod-digest +ucode-mod-socket
 
 # build/build-ipk.sh reads the version, the title and the three blocks below
 

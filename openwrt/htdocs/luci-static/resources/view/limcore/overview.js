@@ -529,7 +529,7 @@ return view.extend({
 			/* Turning on a pool that has no members yet means choosing them first. */
 			if (sid === null && !pool.length)
 				return editPool();
-			if (isPool && (sid === null || pool.includes(sid))) {
+			if (running && isPool && (sid === null || pool.includes(sid))) {
 				/* The pool keeps running and only the pick changes: no restart. */
 				tile.classList.add('busy');
 				return L.resolveDefault(callSelectNode('main-out', sid ? 'cfg-' + sid + '-out' : AUTO), {}).then((ret) => {
@@ -539,8 +539,11 @@ return view.extend({
 					return refreshActive();
 				});
 			}
+			// Without a core, persist the main node and keep the pool list for later.
+			if (!running && mainNode === (sid || 'urltest'))
+				return;
 			const target = sid ? nodeLabel(sid) : _('Best node');
-			if (!confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target)))
+			if (running && !confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target)))
 				return;
 			tile.classList.add('busy');
 			uci.set('limcore', 'config', 'main_node', sid || 'urltest');
@@ -1006,8 +1009,8 @@ return view.extend({
 		let activeTag = null;
 		const refreshActive = () => {
 			if (!running) {
-				for (const row of nodeRows) row.tile.classList.remove('active');
-				autoTile.tile.classList.remove('active');
+				for (const row of nodeRows) row.tile.classList.toggle('active', row.sid === mainNode);
+				autoTile.tile.classList.toggle('active', isPool);
 				markLive();
 				return Promise.resolve();
 			}
@@ -1187,7 +1190,7 @@ return view.extend({
 			const was = running;
 			running = !!st.running;
 			paintPower(st);
-			if (running && !was) refreshActive();
+			if (running !== was) refreshActive();
 		});
 		poll.add(refreshSvc, 5);
 		refreshActive();
