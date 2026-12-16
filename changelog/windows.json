@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.7.23",
+    "date": "2026-12-16",
+    "ru": "- Только Windows: исправлено ложное предупреждение о перехвате трафика при обращении приложений к локальному HTTP-прокси LimCore.",
+    "en": "- Windows only: fixed a false traffic interception warning when applications connect to the LimCore local HTTP proxy."
+  },
+  {
     "version": "2.7.21",
     "date": "2026-12-03",
     "ru": "- Исправлено: свёрнутые подписки снова раскрывались после перезапуска приложения.",
