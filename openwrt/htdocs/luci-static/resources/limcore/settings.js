@@ -256,6 +256,8 @@ function addStrategies(option) {
 }
 
 function dependsSelective(option, extra) {
+	// Keep hidden options when LuCI saves another routing mode.
+	option.retain = true;
 	for (const mode of SELECTIVE_MODES)
 		option.depends(Object.assign({ routing_mode: mode }, extra));
 }
@@ -768,7 +770,7 @@ function buildResolversTab(s) {
 	o.default = '77.88.8.8';
 	o.rmempty = false;
 	o.validate = (sid, value) => sid ? checkRussiaResolver(value) : true;
-	o.depends('routing_mode', 'proxy_banned_ru');
+	dependsSelective(o);
 
 	o = s.taboption('dns_main', form.Value, 'secure_dns_server', _('Secure DNS server'),
 		_('Resolves blocked domains via proxy — your ISP cannot see which sites you look up. Uses encrypted DNS (DoH/DoT = DNS over HTTPS/TLS).'));
@@ -824,12 +826,11 @@ const SERVICE_SOURCES = [
 	[ 'aws', _('AWS (game servers on Amazon: EC2, GameLift)') ]
 ];
 
-function proxyRulesDescription(mode) {
+function proxyRulesDescription() {
 	return _('Default route is Direct. Added rules are proxied, with automatic priority:<br>1. Smaller lists (YouTube, Discord etc.)<br>2. <b>Russia Inside</b> (1000+ domains, itdoginfo) — the in-Russia must-have set (YouTube, Discord, Telegram, Meta…) routed through the proxy<br>3. <b>Re-filter</b> (60000+ domains + 25000+ IPs) — community blocklist of domains and IPs banned in Russia (Roskomnadzor)');
 }
 
 function buildProxyRulesTab(s) {
-	const mode = storedMode();
 	const nodes = nodeChoices();
 	const nodeList = nodeChoices('grouped');
 	let o;
@@ -842,7 +843,7 @@ function buildProxyRulesTab(s) {
 	ss.addremove = true;
 	ss.sortable = true;
 	ss.nodescriptions = true;
-	ss.description = proxyRulesDescription(mode);
+	ss.description = proxyRulesDescription();
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
 		const field = this.getOption('source');
@@ -857,9 +858,10 @@ function buildProxyRulesTab(s) {
 	o.editable = true;
 
 	o = ss.option(form.ListValue, 'source', _('Source'));
-	/* An empty first choice: a staged empty row must not silently become the first service. */
+	/* The grid can appear before the new mode is saved. Include all sources
+	   even when loaded in global mode and keep new rows empty. */
 	setChoices(o, [ [ '', _('— not selected —') ] ]
-		.concat(mode == 'proxy_banned_ru' ? RUSSIA_SOURCES : [], SERVICE_SOURCES));
+		.concat(RUSSIA_SOURCES, SERVICE_SOURCES));
 	o.rmempty = false;
 	o.editable = true;
 	o.validate = function(sid, value) {
