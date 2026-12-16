@@ -135,7 +135,7 @@ function survey(io) {
 		/* what there will be once the running core has gone */
 		room: {
 			full: held,
-			lite: held + (core.variant == 'full' ? installed : 0)
+			lite: held + installed
 		},
 		ram_free: memory.MemAvailable ?? memory.MemFree ?? 0,
 		ram_total: memory.MemTotal ?? 0
@@ -414,16 +414,7 @@ function installPackage(io, path, manager) {
 	return answer.code == 0 ? null : tailOf(answer);
 }
 
-function installLite(io, path) {
-	/* before the working core goes */
-	if (io.run([ 'gunzip', '-t', path ], 60000) != 0)
-		return 'the downloaded file is damaged';
-	let manager = packageManager(io);
-	if (registered(io, manager)) {
-		let answer = removePackage(io, manager);
-		if (registered(io, manager))
-			return tailOf(answer);
-	}
+function unpackLite(io, path) {
 	io.unlink(FRESH);
 	if (io.run([ 'gunzip', '-c', path ], 120000, { out: FRESH }) != 0 || !io.chmod(FRESH, 0755)) {
 		io.unlink(FRESH);
@@ -439,6 +430,63 @@ function installLite(io, path) {
 		return 'the core could not be put in place';
 	}
 	return null;
+}
+
+/* Only for Lite-to-Lite upgrades that cannot stage both binaries on flash.
+ * Keep the verified rollback archive until the replacement passes its version check. */
+function replaceLite(io, path) {
+	let memory = memInfo(io);
+	let error = spaceError('/tmp', TMP_NEED.lite, freeSpace(io, '/tmp')) ??
+		spaceError('RAM', TMP_NEED.lite + 8192, memory.MemAvailable ?? memory.MemFree ?? 0);
+	if (error)
+		return error;
+	let made = io.capture([ 'mktemp', '-d', '/tmp/limcore-lite.XXXXXX' ], 3000);
+	let dir = trim(made.out ?? '');
+	if (made.code != 0 || !whole(dir, /^\/tmp\/limcore-lite\.[a-zA-Z0-9]{6}$/))
+		return 'cannot create a temporary backup directory';
+	let backup = dir + '/previous.gz';
+	try {
+		if (io.run([ 'gzip', '-c', CORE_PATH ], 180000, { out: backup }) != 0 ||
+		    io.run([ 'gunzip', '-t', backup ], 120000) != 0)
+			error = 'cannot back up the installed lite core';
+		else {
+			io.unlink(CORE_PATH);
+			error = io.lstat(CORE_PATH) ? 'cannot remove the installed lite core' : unpackLite(io, path);
+		}
+	}
+	catch (e) {
+		error = 'lite update failed: ' + (e.message ?? e);
+	}
+	if (error && !io.lstat(CORE_PATH)) {
+		io.unlink(path);
+		if (unpackLite(io, backup))
+			return error + '; restore failed, backup kept at ' + backup;
+		error += '; previous lite core restored';
+	}
+	io.unlink(backup);
+	io.run([ 'rmdir', dir ], 3000);
+	return error;
+}
+
+function installLite(io, path) {
+	/* before the working core goes */
+	if (io.run([ 'gunzip', '-t', path ], 60000) != 0)
+		return 'the downloaded file is damaged';
+	let manager = packageManager(io);
+	if (registered(io, manager)) {
+		let answer = removePackage(io, manager);
+		if (registered(io, manager))
+			return tailOf(answer);
+	}
+	else if (io.lstat(CORE_PATH)?.type == 'file' && installedCore(io).variant == 'lite') {
+		let where = flash(io), free = freeSpace(io, where.mount);
+		let need = where.compresses ? FLASH_NEED_COMPRESSED.lite : FLASH_NEED.lite;
+		if (free < need) {
+			let error = spaceError('the flash', need, free + occupied(io.stat(CORE_PATH).size, where));
+			return error ?? replaceLite(io, path);
+		}
+	}
+	return unpackLite(io, path);
 }
 
 function install(io, path, manager) {

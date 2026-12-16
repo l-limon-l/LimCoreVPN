@@ -99,6 +99,12 @@ function router(with) {
 				io.files['/usr/bin/sing-box'] = { exec: true, size: 100 * 1048576, mtime: 9, out: FULL };
 				return 0;
 			}
+			if (name == 'mktemp')
+				return { code: 0, out: '/tmp/limcore-lite.abc123' };
+			if (name == 'gzip')
+				return with.backupFail ? 1 : { code: 0, out: 'backup' };
+			if (argv[2] == '/tmp/limcore-lite.abc123/previous.gz')
+				return with.restoreFail && argv[1] == '-c' ? 1 : { code: 0, out: 'old' };
 			if (line == 'gunzip -t ' + GZ)
 				return with.damaged ? 1 : 0;
 			if (line == 'gunzip -c ' + GZ)
@@ -110,7 +116,7 @@ function router(with) {
 	let chmod = io.chmod;
 	io.chmod = function(path, mode) {
 		if (io.files[path])
-			io.files[path].out = with.unpacked ?? LITE;
+			io.files[path].out = io.files[path].data == 'old' ? LITE : (with.unpacked ?? LITE);
 		return chmod(path, mode);
 	};
 	io.state = state;
@@ -200,7 +206,7 @@ for (let row in [
 	[ { fs: 'ext4', overlay: 81919 }, 'full', 'not enough space in the flash: 81920 KiB needed, 81919 KiB free' ],
 	[ { fs: 'f2fs', overlay: 55295 }, 'lite', 'not enough space in the flash: 55296 KiB needed, 55295 KiB free' ],
 	[ { overlay: 100, core: 'full' }, 'full', 'not enough space in the flash: 32768 KiB needed, 100 KiB free' ],
-	[ { overlay: 100, core: 'lite' }, 'lite', 'not enough space in the flash: 24576 KiB needed, 100 KiB free' ],
+	[ { overlay: 14336, core: 'lite' }, 'lite', null ],
 	[ { overlay: 100, core: 'full' }, 'lite', null ],
 	[ { overlay: 100, files: HELD }, 'full', null ],
 	[ { overlay: 32768, tmp: 30720 }, 'full', null ],
@@ -371,6 +377,21 @@ for (let row in [
 	[ GZ, 'x', 'illegal package manager' ], [ '/tmp/x.apk', 'apk', 'illegal file' ]
 ])
 	check('install ' + row[2], act(router({ files: FILE }), 'install_pkg', row[0], row[1]), { result: false, error: row[2] });
+for (let opts in [ {}, { nospace: true }, { backupFail: true }, { tmp: 100 }, { unpacked: FULL }, { nospace: true, restoreFail: true } ]) {
+	io = router({ files: FILE, running: true, core: 'lite', overlay: 14336, ...opts });
+	reply = act(io, 'install_pkg', GZ, 'apk');
+	check('low flash result', reply.result, !length(keys(opts)));
+	check('old core removed only after backup', logged(io, 'unlink /usr/bin/sing-box'), !(opts.backupFail || opts.tmp));
+	check('rollback archive retained only on restore failure', !!io.files['/tmp/limcore-lite.abc123/previous.gz'], !!opts.restoreFail);
+	check('usable core', !!io.files['/usr/bin/sing-box']?.exec, !opts.restoreFail);
+	if ((opts.nospace || opts.unpacked) && !opts.restoreFail)
+		check('restored bytes', io.files['/usr/bin/sing-box'].data, 'old');
+}
+
+io = router({ core: 'lite', overlay: 14336, running: true, files: { ...FILE, '/proc/meminfo': 'MemAvailable: 10000 kB\n' } });
+reply = act(io, 'install_pkg', GZ, 'apk');
+check('low RAM leaves Lite installed and restarts it', [ reply.result, logged(io, 'unlink /usr/bin/sing-box'), length(ran(io, 'limcore start')) ], [ false, false, 1 ]);
+
 check('missing', act(router({}), 'install_pkg', APK, 'apk'), { result: false, error: 'the downloaded file is missing' });
 check('empty', act(router({ files: { [APK]: '' } }), 'install_pkg', APK, 'apk').error, 'the downloaded file is missing');
 check('link', act(router({ files: { [APK]: { data: 'x', link: true } } }), 'install_pkg', APK, 'apk').error, 'the downloaded file is missing');
