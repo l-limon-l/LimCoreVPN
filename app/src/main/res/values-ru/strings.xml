@@ -147,7 +147,6 @@
     <string name="seconds_short">%1$d с</string>
     <string name="autostart">Автозапуск приложения</string>
 
-    <string name="copy_performance">Скопировать статистику кадров без логов</string>
     <string name="logs">Логи</string>
     <string name="logs_export_failed">Не удалось экспортировать логи</string>
     <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>
@@ -593,10 +592,10 @@
     <string name="crash_ask_send">Отправить</string>
     <string name="crash_ask_always">Всегда</string>
     <string name="crash_ask_no">Не отправлять</string>
-    <string name="logs_send">Отправить разработчику</string>
-    <string name="logs_send_title">Отправить логи разработчику</string>
+    <string name="logs_send">Отправить диагностику</string>
+    <string name="logs_send_title">Диагностика</string>
     <string name="logs_send_note">Что случилось (необязательно)</string>
-    <string name="logs_send_text">Адреса, ссылки, имена серверов, ключи и идентификаторы вырезаются перед отправкой. Вы получите код для поддержки.</string>
+    <string name="logs_send_text">Одно нажатие отправит разработчику журналы приложения, соединений и ядра, ошибки, статистику кадров и сведения об устройстве. Адреса и ключи фильтруются. Вы получите код для поддержки.</string>
     <string name="logs_send_confirm">Отправить</string>
     <string name="logs_send_failed">Не отправлено: %1$s</string>
     <string name="logs_sent_title">Логи отправлены</string>

@@ -708,11 +708,8 @@ private fun DeviceFieldDialog(
 @Composable
 fun LogsScreen(
     text: String,
-    onCopyPerformance: () -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
     onClear: () -> Unit,
     /** Sends the logs to the developer; null when telemetry is off in this build. */
     onSendToDeveloper: (() -> Unit)? = null,
@@ -725,13 +722,19 @@ fun LogsScreen(
     ) {
         ScreenTopBar(stringResource(R.string.logs), onBack) {
             ActionIcon(LucideIcons.Refresh, R.string.refresh, onRefresh)
-            ActionIcon(LucideIcons.Copy, R.string.copy, onCopy)
-            if (onSendToDeveloper != null) ActionIcon(LucideIcons.Send, R.string.logs_send, onSendToDeveloper)
-            ActionIcon(LucideIcons.Share, R.string.share, onShare)
             ActionIcon(LucideIcons.Trash, R.string.clear, onClear)
         }
-        TextButton(onClick = onCopyPerformance, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.copy_performance))
+        if (onSendToDeveloper != null) {
+            androidx.compose.material3.Button(
+                onClick = onSendToDeveloper,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            ) { Text(stringResource(R.string.logs_send)) }
+            Text(
+                stringResource(R.string.logs_send_text),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         SelectionContainer(
             Modifier

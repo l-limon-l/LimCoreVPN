@@ -159,6 +159,15 @@ class TelemetryTest {
     }
 
     @Test
+    fun fullDiagnosticRetainsSummaryAndLastTrace() {
+        assertEquals("<redacted>", Scrubber.diagnosticLine("Authorization: Bearer abc"))
+        val text = "summary sub.example.com\n" + ("test message ".repeat(100) + "\n").repeat(1200) + "last trace"
+        telemetry.sendLogs(text, "", diagnostic = true)
+        assertTrue(server.requests.all { it.second["diagnostic"].toString() == "true" })
+        assertEquals(text.replace("sub.example.com", "<host>"), assembled())
+    }
+
+    @Test
     fun logsGoInSmallPiecesOnTheirOwn() {
         // Random short words compress badly: well over 10 pieces, and nothing the scrubber touches.
         val random = java.util.Random(7)

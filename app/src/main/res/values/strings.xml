@@ -143,7 +143,6 @@
     <string name="seconds_short">%1$d s</string>
     <string name="autostart">Auto-start application</string>
 
-    <string name="copy_performance">Copy frame statistics without logs</string>
     <string name="logs">Logs</string>
     <string name="logs_export_failed">Could not export logs</string>
     <string name="logs_empty">Nothing yet. Connect or test ping, then refresh.</string>
@@ -581,10 +580,10 @@
     <string name="crash_ask_send">Send</string>
     <string name="crash_ask_always">Always</string>
     <string name="crash_ask_no">Don\'t send</string>
-    <string name="logs_send">Send to the developer</string>
-    <string name="logs_send_title">Send logs to the developer</string>
+    <string name="logs_send">Send diagnostics</string>
+    <string name="logs_send_title">Diagnostics</string>
     <string name="logs_send_note">What went wrong (optional)</string>
-    <string name="logs_send_text">Addresses, links, server names, keys and ids are removed before sending. You\'ll get a code to give to support.</string>
+    <string name="logs_send_text">One tap sends app, connection and core logs, errors, frame statistics and device details to the developer. Addresses and keys are filtered. You’ll get a support code.</string>
     <string name="logs_send_confirm">Send</string>
     <string name="logs_send_failed">Not sent: %1$s</string>
     <string name="logs_sent_title">Logs sent</string>

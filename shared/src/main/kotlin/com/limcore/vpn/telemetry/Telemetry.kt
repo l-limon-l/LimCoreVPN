@@ -161,28 +161,22 @@ class Telemetry(
         if (send("/v1/event", body.toString()) !in 200..499) enqueue("/v1/event", body.toString())
     }
 
-    /**
-     * Sends [logs] (already gathered by the app, trimmed to their last [MAX_LOGS] characters and
-     * scrubbed here) with the user's [note]; returns the code the user gives to support.
-     *
-     * Some Russian networks cut a connection to Cloudflare after 16-20 KB, so the logs go
-     * zlib-compressed in pieces of [PART_BYTES] to /v1/logs/part, a connection for each; the worker
-     * puts them together when the last one arrives.
-     */
-    fun sendLogs(logs: String, note: String): String {
+    /** Manual reports must either fit completely or fail before sending any part. */
+    fun sendLogs(logs: String, note: String, diagnostic: Boolean = false): String {
         if (!enabled) throw TelemetryException("telemetry is not configured in this build")
-        var text = Scrubber.scrub(logs.takeLast(MAX_LOGS))
-        var packed = pack(text)
-        while (packed.size > MAX_PARTS * PART_BYTES) {
-            text = text.takeLast(text.length * 3 / 4)
-            packed = pack(text)
-        }
+        val text = if (diagnostic) logs.lineSequence().joinToString("\n") { Scrubber.diagnosticLine(it) }
+            else Scrubber.scrub(logs.takeLast(MAX_LOGS))
+        if (text.toByteArray().size > 16 * 1024 * 1024) throw TelemetryException("report exceeds 16 MiB")
+        val packed = pack(text)
+        if (packed.size > (if (diagnostic) 768 else MAX_PARTS) * PART_BYTES)
+            throw TelemetryException("compressed report too large")
         val upload = UUID.randomUUID().toString().replace("-", "")
         val total = (packed.size + PART_BYTES - 1) / PART_BYTES
         var answer = ""
         for (n in 0 until total) {
             val piece = packed.copyOfRange(n * PART_BYTES, minOf(packed.size, (n + 1) * PART_BYTES))
             val body = common(withDevice = true) + buildJsonObject {
+                if (diagnostic) put("diagnostic", true)
                 put("upload", upload)
                 put("n", n)
                 put("total", total)

@@ -519,7 +519,7 @@ class MainActivity : ComponentActivity() {
             }, onBack)
             SettingsRoute.LOGS -> {
                 var text by remember { mutableStateOf("") }
-                var sendingLogs by rememberSaveable { mutableStateOf(false) }
+                val report by viewModel.report.collectAsStateWithLifecycle()
                 val scope = rememberCoroutineScope()
                 val reload: () -> Unit = { scope.launch { text = withContext(Dispatchers.IO) { readLogs() } } }
                 LaunchedEffect(Unit) { reload() }
@@ -527,47 +527,20 @@ class MainActivity : ComponentActivity() {
                     text = text,
                     onBack = onBack,
                     onRefresh = reload,
-                    onCopyPerformance = {
-                        val data = app.repository.data.value
-                        val report = frames.summary(data.profiles.size, data.subscriptions.size)
-                        getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("LimCore performance", report))
-                        toast(getString(R.string.copied))
-                    },
-                    onCopy = {
-                        getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("LimCore logs", text))
-                        toast(getString(R.string.copied))
-                    },
-                    onShare = {
-                        scope.launch {
-                            runCatching {
-                                val report = withContext(Dispatchers.IO) { AppLog.createReport(this@MainActivity) }
-                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.reports", report)
-                                val send = Intent(Intent.ACTION_SEND).setType("application/zip")
-                                    .putExtra(Intent.EXTRA_STREAM, uri)
-                                    .apply {
-                                        clipData = ClipData.newRawUri("LimCore logs", uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                startActivity(Intent.createChooser(send, getString(R.string.share)))
-                            }.onFailure { toast(getString(R.string.logs_export_failed)) }
-                        }
-                    },
                     onClear = {
                         AppLog.clear()
                         reload()
                     },
-                    onSendToDeveloper = { sendingLogs = true }.takeIf { app.telemetry.enabled },
+                    onSendToDeveloper = { viewModel.sendReport(::logsForDeveloper) }.takeIf { app.telemetry.enabled },
                 )
-                if (sendingLogs) {
+                report?.let { state ->
                     SendLogsDialog(
-                        send = { note -> app.telemetry.sendLogs(logsForDeveloper(), note) },
+                        state = state,
                         onCopy = { code ->
                             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", code))
                             toast(getString(R.string.copied))
                         },
-                        onDismiss = { sendingLogs = false },
+                        onDismiss = viewModel::closeReport,
                     )
                 }
             }
@@ -1034,11 +1007,20 @@ class MainActivity : ComponentActivity() {
         append(runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"))
         append("\nAndroid ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
         append("mode ${if (app.proxyMode) "proxy" else if (app.settings.xrayTun.value) "xray-tun" else "vpn"}, log level ${app.settings.coreLogLevel.value}\n")
-        append("\n== app\n").append(AppLog.tail(AppLog.appLog, 256 * 1024))
-        append("\n== xray errors\n").append(AppLog.tail(AppLog.xrayErrorLog, 384 * 1024))
-        append("\n== hev-socks5-tunnel\n").append(AppLog.tail(AppLog.hevLog, 64 * 1024))
-        append("\n== xray connections\n").append(AppLog.tail(AppLog.xrayAccessLog, 192 * 1024))
-        CrashReporter.file(this@MainActivity).takeIf { it.exists() }?.let { append("\n== last crash\n").append(it.readText()) }
+        val data = app.repository.data.value
+        appendLine(frames.summary(data.profiles.size, data.subscriptions.size))
+        appendLine("state=" + viewModel.status.value.state + " pingPending=" + viewModel.pings.value.values.count { it == null })
+        for ((label, file) in listOf(
+            "app" to AppLog.appLog, "xray errors" to AppLog.xrayErrorLog,
+            "hev-socks5-tunnel" to AppLog.hevLog, "xray connections" to AppLog.xrayAccessLog,
+            "last crash" to CrashReporter.file(this@MainActivity),
+        )) {
+            appendLine("\n== $label")
+            if (file.isFile) {
+                require(file.length() + length <= 16L * 1024 * 1024) { "report exceeds 16 MiB" }
+                append(file.readText())
+            }
+        }
     }
 
     private fun readLogs(): String = buildString {

@@ -9,11 +9,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -21,9 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.ui.theme.MonoFamily
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The last run crashed and error reports are set to "Ask": send this one, always, or not. */
 @Composable
@@ -42,18 +34,9 @@ fun CrashReportDialog(onSend: () -> Unit, onAlways: () -> Unit, onDecline: () ->
     )
 }
 
-/**
- * Sends the logs to the developer: the user adds a note, [send] (blocking, run on IO) returns
- * the code for support, shown with a copy button.
- */
 @Composable
-fun SendLogsDialog(send: (note: String) -> String, onCopy: (String) -> Unit, onDismiss: () -> Unit) {
-    var note by rememberSaveable { mutableStateOf("") }
-    var sending by rememberSaveable { mutableStateOf(false) }
-    var code by rememberSaveable { mutableStateOf<String?>(null) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val done = code
+fun SendLogsDialog(state: HomeViewModel.Report, onCopy: (String) -> Unit, onDismiss: () -> Unit) {
+    val done = state.code
     when {
         done != null -> AlertDialog(
             onDismissRequest = onDismiss,
@@ -68,33 +51,17 @@ fun SendLogsDialog(send: (note: String) -> String, onCopy: (String) -> Unit, onD
             confirmButton = { TextButton(onClick = { onCopy(done) }) { Text(stringResource(R.string.copy)) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.crash_close)) } },
         )
-        sending -> AlertDialog(
+        state.error == null -> AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.logs_send_title)) },
             text = { LinearProgressIndicator() },
             confirmButton = {},
         )
-        else -> InputDialog(
-            title = stringResource(R.string.logs_send_title),
-            value = note,
-            onValueChange = { note = it },
-            onConfirm = {
-                sending = true
-                error = null
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { send(note) } }
-                        .onSuccess { code = it }
-                        .onFailure { error = it.message ?: it.toString() }
-                    sending = false
-                }
-            },
-            onDismiss = onDismiss,
-            confirmLabel = stringResource(R.string.logs_send_confirm),
-            cancelLabel = stringResource(R.string.cancel),
-            placeholder = stringResource(R.string.logs_send_note),
-            supportingText = error?.let { stringResource(R.string.logs_send_failed, it) } ?: stringResource(R.string.logs_send_text),
-            isError = error != null,
-            multiline = true,
+        else -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.logs_send_title)) },
+            text = { Text(stringResource(R.string.logs_send_failed, state.error)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.crash_close)) } },
         )
     }
 }

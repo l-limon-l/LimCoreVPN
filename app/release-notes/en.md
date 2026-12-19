@@ -1,3 +1,3 @@
 - Bulk latency checks update visible rows. Reading and saving large subscriptions uses less temporary memory.
 - The app keeps a local recovery copy when saving profiles.
-- In Settings → Logs, tap “Copy frame statistics without logs” to copy a summary without server addresses or subscription contents. Nothing is sent.
+- Tap Settings → Logs → Send diagnostics to send saved logs, error traces and statistics in one report. Give the resulting code to support.

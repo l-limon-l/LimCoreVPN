@@ -44,7 +44,7 @@ object AppLog {
 
     @Synchronized
     fun e(message: String, error: Throwable? = null) =
-        write("E", if (error == null) message else "$message: ${error.message ?: error}")
+        write("E", if (error == null) message else "$message: ${error.stackTraceToString()}")
 
     private fun write(level: String, message: String) {
         val log = appLog

@@ -38,6 +38,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = application.app.repository
 
+    data class Report(val code: String? = null, val error: String? = null)
+    private val _report = MutableStateFlow<Report?>(null)
+    val report = _report.asStateFlow()
+
+    fun sendReport(collect: () -> String) {
+        if (!_report.compareAndSet(null, Report())) return
+        viewModelScope.launch {
+            _report.value = try {
+                val code = withContext(Dispatchers.IO) {
+                    getApplication<Application>().app.telemetry.sendLogs(collect(), "", diagnostic = true)
+                }
+                Report(code = code)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Report(error = e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun closeReport() {
+        if (_report.value != Report()) _report.value = null
+    }
+
     val data = repository.data
     val status = VpnController.statusFlow
     val traffic = VpnController.trafficFlow
