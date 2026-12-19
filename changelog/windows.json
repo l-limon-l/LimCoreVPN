@@ -2,8 +2,8 @@
   {
     "version": "2.8.0",
     "date": "2026-12-19",
-    "ru": "- При проверке пинга всех серверов результаты обновляются порциями. Список перестраивается только там, где нужна сортировка по задержке.\n- Ускорена группировка серверов из большого числа подписок.\n- В настройках нажмите «Отправить диагностику». Сохранённые журналы, ошибки и сведения о системе отправятся одним ZIP-архивом со сводкой JSON. Сообщите полученный код поддержке.",
-    "en": "- Bulk latency checks now update results in batches. The list skips unnecessary rebuilds when sorting by delay is off.\n- Faster server grouping for large collections of subscriptions.\n- Open Settings and click Send diagnostics to send saved logs, errors and system details in one ZIP archive with a JSON summary. Give the resulting code to support."
+    "ru": "- При проверке пинга всех серверов результаты обновляются порциями. Список перестраивается только там, где нужна сортировка по задержке.\n- Ускорена группировка серверов из большого числа подписок.\n- В настройках нажмите «Отправить диагностику». Сохранённые журналы, ошибки и сведения о системе отправятся одним ZIP-архивом со сводкой JSON. Сообщите полученный код поддержке.\n- По умолчанию ядро записывает подробный журнал (debug). Уровень можно изменить в настройках.",
+    "en": "- Bulk latency checks now update results in batches. The list skips unnecessary rebuilds when sorting by delay is off.\n- Faster server grouping for large collections of subscriptions.\n- Open Settings and click Send diagnostics to send saved logs, errors and system details in one ZIP archive with a JSON summary. Give the resulting code to support.\n- Detailed core logging (debug) is now the default. You can change the level in Settings."
   },
   {
     "version": "2.7.23",
