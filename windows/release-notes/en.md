@@ -1,4 +1,2 @@
-- Bulk latency checks now update results in batches. The list skips unnecessary rebuilds when sorting by delay is off.
-- Faster server grouping for large collections of subscriptions.
-- Open Settings and click Send diagnostics to send saved logs, errors and system details in one ZIP archive with a JSON summary. Give the resulting code to support.
-- Detailed core logging (debug) is now the default. You can change the level in Settings.
+- Core logging now defaults to the most detailed level (debug). Your previous manual selection is preserved.
+- In Settings, click Send diagnostics to send saved logs, errors and system details in one ZIP archive. Share the resulting code with support.
