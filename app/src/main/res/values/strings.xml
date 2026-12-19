@@ -143,6 +143,7 @@
     <string name="seconds_short">%1$d s</string>
     <string name="autostart">Auto-start application</string>
 
+    <string name="copy_performance">Copy frame statistics without logs</string>
     <string name="logs">Logs</string>
     <string name="logs_export_failed">Could not export logs</string>
     <string name="logs_empty">Nothing yet. Connect or test ping, then refresh.</string>

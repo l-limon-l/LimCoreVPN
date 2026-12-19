@@ -147,6 +147,7 @@
     <string name="seconds_short">%1$d с</string>
     <string name="autostart">Автозапуск приложения</string>
 
+    <string name="copy_performance">Скопировать статистику кадров без логов</string>
     <string name="logs">Логи</string>
     <string name="logs_export_failed">Не удалось экспортировать логи</string>
     <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>

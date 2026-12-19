@@ -1,3 +1,3 @@
-- The server list loads in the background on startup. The selected server is stored separately, so switching servers no longer rewrites large subscriptions.
-- Bulk latency results update in batches, and sorting by latency runs in the background.
-- Collapse all now includes custom groups, and their collapsed state survives a restart. Clearing My servers now takes a single operation.
+- Bulk latency checks update visible rows. Reading and saving large subscriptions uses less temporary memory.
+- The app keeps a local recovery copy when saving profiles.
+- In Settings → Logs, tap “Copy frame statistics without logs” to copy a summary without server addresses or subscription contents. Nothing is sent.

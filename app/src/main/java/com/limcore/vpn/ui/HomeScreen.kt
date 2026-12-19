@@ -219,7 +219,7 @@ fun HomeScreen(
     promo: List<PromoCard>,
     groups: List<ServerGroup>,
     selected: Profile?,
-    pings: Map<String, Long?>,
+    pings: androidx.compose.runtime.State<Map<String, Long?>>,
     /** Settings → Ping → result: the user's choice or each subscription's provider. */
     pingResult: PingResultChoice,
     /** Settings → Ping → color: the user's choice or each subscription's provider. */
@@ -415,7 +415,7 @@ private fun CollapseAllButton(groups: List<ServerGroup>, collapsible: Boolean, c
 
 @Composable
 private fun HomeServerList(
-    groups: List<ServerGroup>, selectedId: String?, pings: Map<String, Long?>,
+    groups: List<ServerGroup>, selectedId: String?, pings: androidx.compose.runtime.State<Map<String, Long?>>,
     pingResult: PingResultChoice, pingColor: PingColorChoice,
     swipeRight: SwipeAction, swipeLeft: SwipeAction, collapsible: Boolean,
     collapsed: Set<String>, refreshing: Set<String>, justUpdated: Set<String>,
@@ -453,7 +453,7 @@ private fun HomeServerList(
                         CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
                             GroupServer(profile, row == 0, row == group.profiles.lastIndex,
                                 group.subscription?.settingsHidden == true, profile.id == selectedId,
-                                pings[profile.id], pings.containsKey(profile.id), actions)
+                                pings.value[profile.id], pings.value.containsKey(profile.id), actions)
                         }
                     }
                 }
@@ -796,7 +796,7 @@ private fun GroupHeader(
     collapsed: Boolean,
     refreshing: Boolean,
     updated: Boolean,
-    pings: Map<String, Long?>,
+    pings: androidx.compose.runtime.State<Map<String, Long?>>,
     actions: HomeActions,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -872,7 +872,12 @@ private fun GroupHeader(
                     RefreshMorph(refreshing, updated, colors.onSurface)
                 }
             }
-            val groupPinging = group.profiles.any { pings.containsKey(it.id) && pings[it.id] == null }
+            val groupPinging by remember(group, pings) {
+                androidx.compose.runtime.derivedStateOf {
+                    val results = pings.value
+                    group.profiles.any { results.containsKey(it.id) && results[it.id] == null }
+                }
+            }
             val pingLabel = stringResource(R.string.test_ping)
             IconButton(onClick = { actions.onPing(group.id) }, enabled = !groupPinging, modifier = Modifier.size(44.dp)) {
                 // While the group is measured the gauge breaks into the orb's dots and back.

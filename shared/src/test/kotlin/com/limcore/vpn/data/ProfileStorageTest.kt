@@ -46,6 +46,29 @@ class ProfileStorageTest {
         assertEquals(StoredData(), ProfileRepository(file, fetcher, store).data.value)
     }
 
+    @Test fun damagedFileRecoversLatestSnapshotAndIndependentSelection() {
+        seed(2000)
+        val repo = ProfileRepository(file, fetcher, store)
+        repo.createGroup("Группа 🌐")
+        repo.select("1999")
+        file.writeText("{")
+        val recovered = ProfileRepository(file, fetcher, store)
+        assertEquals(repo.data.value, recovered.data.value)
+        recovered.clearAll()
+        assertTrue(file.delete())
+        assertEquals(StoredData(), ProfileRepository(file, fetcher, store).data.value)
+    }
+
+    @Test fun validPrimaryWinsAndTwoBrokenCopiesStartEmpty() {
+        seed(2)
+        ProfileRepository(file, fetcher).createGroup("A")
+        seed(3)
+        assertEquals(3, ProfileRepository(file, fetcher).data.value.profiles.size)
+        file.writeText("bad")
+        folder.root.resolve("profiles.json.bak").writeText("[")
+        assertEquals(StoredData(), ProfileRepository(file, fetcher).data.value)
+    }
+
     @Test fun staleSelectionDoesNotOverrideRestoredProfiles() {
         seed(4)
         ProfileRepository(file, fetcher, store).select("3")

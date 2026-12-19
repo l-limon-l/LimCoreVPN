@@ -8,11 +8,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
 /** Subscriptions, servers and the current selection, persisted as JSON in app storage. */
+@OptIn(ExperimentalSerializationApi::class)
 class ProfileRepository(
     private val file: File,
     private val fetcher: SubscriptionFetcher,
@@ -138,7 +142,7 @@ class ProfileRepository(
         val updated = ProviderHeaders.apply(subscription, meta)
         mutate { d ->
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }
-            val oldIds = oldProfiles.groupBy({ it.name }, { it.id }).mapValues { it.value.toMutableList() }
+            val oldIds = oldProfiles.groupBy({ it.name }, { it.id }).mapValues { ArrayDeque(it.value) }
             val newProfiles = servers.map { server ->
                 val profile = server.toProfile(subscriptionId)
                 oldIds[profile.name]?.removeFirstOrNull()?.let { profile.copy(id = it) } ?: profile
@@ -226,9 +230,13 @@ class ProfileRepository(
         }
         val servers = SubscriptionParser.parse(trimmed)
         require(servers.isNotEmpty()) { "Не найдено поддерживаемых конфигураций" }
-        val manual = _data.value.profiles.filter { it.subscriptionId == null }
-        val profiles = servers.map { it.toProfile(subscriptionId = null) }.filterNot { new ->
-            defaults().rejectDuplicates && manual.any { it.outbound == new.outbound && it.xrayJson == new.xrayJson }
+        val existing = if (defaults().rejectDuplicates) {
+            _data.value.profiles.asSequence().filter { it.subscriptionId == null }
+                .map { it.outbound to it.xrayJson }.toHashSet()
+        } else null
+        val profiles = servers.mapNotNull { server ->
+            val profile = server.toProfile(subscriptionId = null)
+            profile.takeUnless { existing?.contains(it.outbound to it.xrayJson) == true }
         }
         require(profiles.isNotEmpty()) { "Эти серверы уже добавлены" }
         mutate { d ->
@@ -275,13 +283,18 @@ class ProfileRepository(
         }
     }
 
+    private val backup get() = File(file.parentFile, file.name + ".bak")
+
+    private fun readSnapshot(source: File): StoredData? = try {
+        source.inputStream().buffered().use { json.decodeFromStream<StoredData>(it) }
+    } catch (_: java.io.IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     private fun load(): StoredData {
-        if (!file.exists()) return StoredData()
-        val stored = try {
-            json.decodeFromString<StoredData>(file.readText())
-        } catch (_: Exception) {
-            return StoredData()
-        }
+        val stored = readSnapshot(file) ?: readSnapshot(backup) ?: return StoredData()
         val id = selection?.getString("selectedProfileId", null)
         return if (!id.isNullOrEmpty() && stored.profiles.any { it.id == id }) {
             stored.copy(selectedProfileId = id)
@@ -290,8 +303,17 @@ class ProfileRepository(
 
     private fun save(data: StoredData) {
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(json.encodeToString(StoredData.serializer(), data))
+        tmp.outputStream().buffered().use { json.encodeToStream(StoredData.serializer(), data, it) }
         replaceFile(tmp, file)
+        // Mirror the current snapshot so recovery cannot undo a deletion. Selection-only
+        // changes skip this path. A full disk must not turn a successful save into a failure.
+        try {
+            file.copyTo(tmp, overwrite = true)
+            replaceFile(tmp, backup)
+        } catch (_: java.io.IOException) {
+            tmp.delete()
+            backup.delete()
+        }
     }
 
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')

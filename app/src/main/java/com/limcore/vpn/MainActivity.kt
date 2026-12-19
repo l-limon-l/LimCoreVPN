@@ -207,8 +207,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val frames = FrameReport()
+
+    override fun onStop() {
+        frames.stop(window)
+        super.onStop()
+    }
+
     override fun onStart() {
         super.onStart()
+        frames.start(window)
         // Also when the app comes back from the background, e.g. with the VPN on.
         app.updater.checkOnOpen()
     }
@@ -519,6 +527,13 @@ class MainActivity : ComponentActivity() {
                     text = text,
                     onBack = onBack,
                     onRefresh = reload,
+                    onCopyPerformance = {
+                        val data = app.repository.data.value
+                        val report = frames.summary(data.profiles.size, data.subscriptions.size)
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("LimCore performance", report))
+                        toast(getString(R.string.copied))
+                    },
                     onCopy = {
                         getSystemService(ClipboardManager::class.java)
                             .setPrimaryClip(ClipData.newPlainText("LimCore logs", text))
@@ -616,7 +631,7 @@ class MainActivity : ComponentActivity() {
         pendingAdd: AppAddAction?, onAddHandled: () -> Unit) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val status by viewModel.status.collectAsStateWithLifecycle()
-        val pings by viewModel.pings.collectAsStateWithLifecycle()
+        val pings = viewModel.pings.collectAsStateWithLifecycle()
         val collapsed by viewModel.collapsed.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
         val justUpdated by viewModel.justUpdated.collectAsStateWithLifecycle()
@@ -684,7 +699,7 @@ class MainActivity : ComponentActivity() {
                 group.subscription?.let { (it.sort ?: subscriptionSort) == ServerSort.PING } == true
             }
             if (!sortByPing) return@LaunchedEffect
-            snapshotFlow { pings }.collectLatest { measurements ->
+            snapshotFlow { pings.value }.collectLatest { measurements ->
                 groups = withContext(Dispatchers.Default) {
                     baseGroups.sortedByLatency(subscriptionSort, measurements)
                 }

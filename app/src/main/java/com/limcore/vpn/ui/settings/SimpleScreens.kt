@@ -708,6 +708,7 @@ private fun DeviceFieldDialog(
 @Composable
 fun LogsScreen(
     text: String,
+    onCopyPerformance: () -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onCopy: () -> Unit,
@@ -728,6 +729,9 @@ fun LogsScreen(
             if (onSendToDeveloper != null) ActionIcon(LucideIcons.Send, R.string.logs_send, onSendToDeveloper)
             ActionIcon(LucideIcons.Share, R.string.share, onShare)
             ActionIcon(LucideIcons.Trash, R.string.clear, onClear)
+        }
+        TextButton(onClick = onCopyPerformance, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.copy_performance))
         }
         SelectionContainer(
             Modifier
