@@ -143,9 +143,6 @@
     <string name="seconds_short">%1$d s</string>
     <string name="autostart">Auto-start application</string>
 
-    <string name="logs">Logs</string>
-    <string name="logs_export_failed">Could not export logs</string>
-    <string name="logs_empty">Nothing yet. Connect or test ping, then refresh.</string>
     <string name="reset_settings">Reset settings</string>
     <string name="reset_settings_confirm">Reset settings?</string>
     <string name="reset_settings_hint">Subscriptions and servers are kept.</string>
@@ -203,7 +200,7 @@
     <string name="stats_reset">Reset statistics</string>
     <string name="stats_reset_confirm">Reset traffic statistics?</string>
     <string name="faq_q_connect">Connected, but nothing loads</string>
-    <string name="faq_a_connect">Try another server, and update the subscription (↻ on its card). If one server is slow, check its ping. Settings → Logs shows why connections fail — send it to support.</string>
+    <string name="faq_a_connect">Try another server and refresh the subscription. If the connection still drops, tap Settings → Send diagnostics and give support the code.</string>
     <string name="faq_q_auto">What is “Auto select”?</string>
     <string name="faq_a_auto">A configuration with a balancer: Xray measures its servers and sends traffic through the best one. Its ping shows the best of those servers.</string>
     <string name="faq_q_ping">Why is the ping “—”?</string>
@@ -215,7 +212,7 @@
     <string name="faq_q_tun">What is Xray TUN?</string>
     <string name="faq_a_tun">By default traffic goes tun → hev-socks5-tunnel → Xray. Xray TUN makes Xray read the VPN interface itself. Switch it only if the default mode doesn\'t work for you.</string>
     <string name="faq_q_logs">How do I report a problem?</string>
-    <string name="faq_a_logs">Reproduce it, then Settings → Logs → Share, and send the logs with a short description.</string>
+    <string name="faq_a_logs">Tap Settings → Send diagnostics and give the resulting code to support.</string>
     <string name="show_all">Show all</string>
     <string name="hide_all">Hide all</string>
     <string name="expires_on">Expires: %1$s</string>
@@ -582,9 +579,7 @@
     <string name="crash_ask_no">Don\'t send</string>
     <string name="logs_send">Send diagnostics</string>
     <string name="logs_send_title">Diagnostics</string>
-    <string name="logs_send_note">What went wrong (optional)</string>
-    <string name="logs_send_text">One tap sends app, connection and core logs, errors, frame statistics and device details to the developer. Addresses and keys are filtered. You’ll get a support code.</string>
-    <string name="logs_send_confirm">Send</string>
+    <string name="logs_send_text">Send logs, errors, statistics and device details to the developer. Keys and subscription links are filtered.</string>
     <string name="logs_send_failed">Not sent: %1$s</string>
     <string name="logs_sent_title">Logs sent</string>
     <string name="logs_sent_text">Give this code to support: it finds your logs.</string>

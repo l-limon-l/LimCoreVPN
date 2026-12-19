@@ -111,7 +111,6 @@ import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
 import com.limcore.vpn.ui.settings.MemeSettingsScreen
 import com.limcore.vpn.vpn.VpnTileService
 import com.limcore.vpn.ui.settings.LanguageScreen
-import com.limcore.vpn.ui.settings.LogsScreen
 import com.limcore.vpn.ui.settings.PerAppScreen
 import com.limcore.vpn.ui.settings.PingSettingsScreen
 import com.limcore.vpn.ui.settings.ResetScreen
@@ -310,6 +309,18 @@ class MainActivity : ComponentActivity() {
                 onDecline = app::declineCrash,
             )
         }
+        val report by viewModel.report.collectAsStateWithLifecycle()
+        report?.let { state ->
+            SendLogsDialog(
+                state = state,
+                onCopy = { code ->
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", code))
+                    toast(getString(R.string.copied))
+                },
+                onDismiss = viewModel::closeReport,
+            )
+        }
+
         // A subscription whose TLS failed: offered again without the certificate check, as Happ does.
         val insecureOffer by viewModel.insecureOffer.collectAsStateWithLifecycle()
         if (insecureOffer != null) {
@@ -470,6 +481,7 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.MAIN -> SettingsScreen(
                 settings = app.settings,
                 appVersion = BuildConfig.VERSION_NAME,
+                onSendReport = { viewModel.sendReport(::logsForDeveloper) }.takeIf { app.telemetry.enabled },
                 onOpen = { setRoute(it) },
                 onBack = { setRoute(null) },
                 onSettingsChanged = {
@@ -517,33 +529,6 @@ class MainActivity : ComponentActivity() {
                 app.settings.updateChannel.set(channel)
                 app.updater.onChannelChanged()
             }, onBack)
-            SettingsRoute.LOGS -> {
-                var text by remember { mutableStateOf("") }
-                val report by viewModel.report.collectAsStateWithLifecycle()
-                val scope = rememberCoroutineScope()
-                val reload: () -> Unit = { scope.launch { text = withContext(Dispatchers.IO) { readLogs() } } }
-                LaunchedEffect(Unit) { reload() }
-                LogsScreen(
-                    text = text,
-                    onBack = onBack,
-                    onRefresh = reload,
-                    onClear = {
-                        AppLog.clear()
-                        reload()
-                    },
-                    onSendToDeveloper = { viewModel.sendReport(::logsForDeveloper) }.takeIf { app.telemetry.enabled },
-                )
-                report?.let { state ->
-                    SendLogsDialog(
-                        state = state,
-                        onCopy = { code ->
-                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", code))
-                            toast(getString(R.string.copied))
-                        },
-                        onDismiss = viewModel::closeReport,
-                    )
-                }
-            }
             SettingsRoute.MAIN, SettingsRoute.APP_TRAFFIC -> Unit
         }
     }
@@ -722,7 +707,6 @@ class MainActivity : ComponentActivity() {
                 onOpenSettings = { onOpenRoute(SettingsRoute.MAIN) },
                 onOpenStatistics = { onOpenRoute(SettingsRoute.STATISTICS) },
                 onOpenAppTraffic = { onOpenRoute(SettingsRoute.APP_TRAFFIC) },
-                onOpenLogs = { onOpenRoute(SettingsRoute.LOGS) },
                 onOpenAbout = { onOpenRoute(SettingsRoute.ABOUT) },
             ),
         )
@@ -1021,13 +1005,6 @@ class MainActivity : ComponentActivity() {
                 append(file.readText())
             }
         }
-    }
-
-    private fun readLogs(): String = buildString {
-        append("== app\n").append(AppLog.tail(AppLog.appLog))
-        append("\n== xray errors\n").append(AppLog.tail(AppLog.xrayErrorLog))
-        append("\n== hev-socks5-tunnel\n").append(AppLog.tail(AppLog.hevLog))
-        append("\n== xray connections\n").append(AppLog.tail(AppLog.xrayAccessLog))
     }
 
     private fun appInfo() = AppInfo(

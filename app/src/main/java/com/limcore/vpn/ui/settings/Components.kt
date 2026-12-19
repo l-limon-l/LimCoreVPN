@@ -271,6 +271,7 @@ fun NavigationRow(
     singleLineTitle: Boolean = false,
     /** Taps count but nothing shows it: no chevron, no ripple. */
     quiet: Boolean = false,
+    send: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -299,7 +300,7 @@ fun NavigationRow(
         if (onClick != null && !quiet) {
             Spacer(Modifier.width(8.dp))
             Icon(
-                LucideIcons.ChevronRight,
+                if (send) LucideIcons.Send else LucideIcons.ChevronRight,
                 null,
                 Modifier.size(20.dp),
                 tint = if (danger) color else MaterialTheme.colorScheme.onSurfaceVariant,

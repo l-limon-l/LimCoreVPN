@@ -11,8 +11,8 @@ class AppNavigationTest {
     }
 
     @Test fun `rail order controls direction even when both pages have the same depth`() {
-        assertEquals(NavigationMotion.UP, navigationMotion(AppSection.STATISTICS, AppSection.LOGS, 2, 2, useRailTransitions = true))
-        assertEquals(NavigationMotion.DOWN, navigationMotion(AppSection.LOGS, AppSection.STATISTICS, 2, 2, useRailTransitions = true))
+        assertEquals(NavigationMotion.UP, navigationMotion(AppSection.STATISTICS, AppSection.ABOUT, 2, 2, useRailTransitions = true))
+        assertEquals(NavigationMotion.DOWN, navigationMotion(AppSection.ABOUT, AppSection.STATISTICS, 2, 2, useRailTransitions = true))
     }
 
     @Test fun `nested settings retain horizontal forward and back navigation`() {
@@ -34,9 +34,9 @@ class AppNavigationTest {
 
     @Test fun `portrait ignores rail order and retains the original same depth direction`() {
         assertEquals(NavigationMotion.BACKWARD,
-            navigationMotion(AppSection.STATISTICS, AppSection.LOGS, 2, 2, useRailTransitions = false))
+            navigationMotion(AppSection.STATISTICS, AppSection.ABOUT, 2, 2, useRailTransitions = false))
         assertEquals(NavigationMotion.BACKWARD,
-            navigationMotion(AppSection.LOGS, AppSection.STATISTICS, 2, 2, useRailTransitions = false))
+            navigationMotion(AppSection.ABOUT, AppSection.STATISTICS, 2, 2, useRailTransitions = false))
     }
     @Test fun `landscape retains its existing same section transition rule`() {
         assertEquals(NavigationMotion.FORWARD,

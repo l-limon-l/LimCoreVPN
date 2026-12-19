@@ -101,7 +101,6 @@ private fun RailItem(section: AppSection, current: AppSection, onSelect: (AppSec
         AppSection.SERVERS -> LucideIcons.Globe to R.string.my_servers
         AppSection.SETTINGS -> LucideIcons.Settings to R.string.settings
         AppSection.STATISTICS -> LucideIcons.Activity to R.string.statistics
-        AppSection.LOGS -> LucideIcons.SquareTerminal to R.string.logs
         AppSection.ABOUT -> LucideIcons.Info to R.string.about
     }
     Surface(

@@ -4,7 +4,6 @@ import androidx.compose.foundation.selection.selectable
 import com.limcore.vpn.ui.theme.appBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -703,59 +702,6 @@ private fun DeviceFieldDialog(
             }
         },
     )
-}
-
-@Composable
-fun LogsScreen(
-    text: String,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    onClear: () -> Unit,
-    /** Sends the logs to the developer; null when telemetry is off in this build. */
-    onSendToDeveloper: (() -> Unit)? = null,
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .appBackground()
-            .navigationBarsPadding(),
-    ) {
-        ScreenTopBar(stringResource(R.string.logs), onBack) {
-            ActionIcon(LucideIcons.Refresh, R.string.refresh, onRefresh)
-            ActionIcon(LucideIcons.Trash, R.string.clear, onClear)
-        }
-        if (onSendToDeveloper != null) {
-            androidx.compose.material3.Button(
-                onClick = onSendToDeveloper,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            ) { Text(stringResource(R.string.logs_send)) }
-            Text(
-                stringResource(R.string.logs_send_text),
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        SelectionContainer(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .verticalScroll(rememberScrollState())
-                .horizontalScroll(rememberScrollState())
-                .padding(12.dp),
-        ) {
-            Text(
-                text.ifEmpty { stringResource(R.string.logs_empty) },
-                fontFamily = MonoFamily,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-    }
 }
 
 @Composable

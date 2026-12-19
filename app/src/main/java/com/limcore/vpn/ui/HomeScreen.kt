@@ -195,7 +195,6 @@ class HomeActions(
     val onOpenStatistics: () -> Unit,
     /** The chart button by the power button: which apps use the VPN (vpn/AppTraffic). */
     val onOpenAppTraffic: () -> Unit,
-    val onOpenLogs: () -> Unit,
     val onOpenAbout: () -> Unit,
 )
 

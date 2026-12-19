@@ -147,9 +147,6 @@
     <string name="seconds_short">%1$d с</string>
     <string name="autostart">Автозапуск приложения</string>
 
-    <string name="logs">Логи</string>
-    <string name="logs_export_failed">Не удалось экспортировать логи</string>
-    <string name="logs_empty">Пока пусто. Подключитесь или проверьте пинг, затем обновите.</string>
     <string name="reset_settings">Сброс настроек</string>
     <string name="reset_settings_confirm">Сбросить настройки?</string>
     <string name="reset_settings_hint">Подписки и серверы останутся.</string>
@@ -207,7 +204,7 @@
     <string name="stats_reset">Сбросить статистику</string>
     <string name="stats_reset_confirm">Сбросить статистику трафика?</string>
     <string name="faq_q_connect">Подключено, но ничего не грузится</string>
-    <string name="faq_a_connect">Попробуйте другой сервер и обновите подписку (↻ на карточке). Если медленный один сервер — проверьте пинг. В «Настройки → Логи» видно, почему рвутся соединения, — отправьте их в поддержку.</string>
+    <string name="faq_a_connect">Попробуйте другой сервер и обновите подписку. Если соединение по-прежнему прерывается, нажмите «Настройки → Отправить диагностику» и сообщите код поддержке.</string>
     <string name="faq_q_auto">Что такое «Автовыбор»?</string>
     <string name="faq_a_auto">Конфигурация с балансировщиком: Xray замеряет свои серверы и пускает трафик через лучший. Её пинг — лучший из этих серверов.</string>
     <string name="faq_q_ping">Почему пинг «—»?</string>
@@ -219,7 +216,7 @@
     <string name="faq_q_tun">Что такое Xray TUN?</string>
     <string name="faq_a_tun">По умолчанию трафик идёт tun → hev-socks5-tunnel → Xray. Xray TUN заставляет Xray самому читать VPN-интерфейс. Включайте, только если основной режим у вас не работает.</string>
     <string name="faq_q_logs">Как сообщить о проблеме?</string>
-    <string name="faq_a_logs">Воспроизведите проблему, затем «Настройки → Логи → Поделиться» и отправьте логи с коротким описанием.</string>
+    <string name="faq_a_logs">Нажмите «Настройки → Отправить диагностику» и сообщите полученный код поддержке.</string>
     <string name="show_all">Показать все</string>
     <string name="hide_all">Скрыть все</string>
     <string name="expires_on">Истекает: %1$s</string>
@@ -594,9 +591,7 @@
     <string name="crash_ask_no">Не отправлять</string>
     <string name="logs_send">Отправить диагностику</string>
     <string name="logs_send_title">Диагностика</string>
-    <string name="logs_send_note">Что случилось (необязательно)</string>
-    <string name="logs_send_text">Одно нажатие отправит разработчику журналы приложения, соединений и ядра, ошибки, статистику кадров и сведения об устройстве. Адреса и ключи фильтруются. Вы получите код для поддержки.</string>
-    <string name="logs_send_confirm">Отправить</string>
+    <string name="logs_send_text">Отправить разработчику журналы, ошибки, статистику и данные устройства без ключей и ссылок подписок.</string>
     <string name="logs_send_failed">Не отправлено: %1$s</string>
     <string name="logs_sent_title">Логи отправлены</string>
     <string name="logs_sent_text">Сообщите этот код в поддержку: по нему найдут ваши логи.</string>

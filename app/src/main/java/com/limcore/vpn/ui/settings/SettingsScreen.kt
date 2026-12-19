@@ -38,7 +38,7 @@ import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.xray.XrayConfigBuilder
 
 enum class SettingsRoute {
-    MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, LOGS, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET, MEME,
+    MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET, MEME,
     /** App traffic, opened from the home screen (back goes home). */
     APP_TRAFFIC,
 }
@@ -69,6 +69,7 @@ fun perAppModeLabel(mode: PerAppMode) = stringResource(
 fun SettingsScreen(
     settings: AppSettings,
     appVersion: String,
+    onSendReport: (() -> Unit)?,
     onOpen: (SettingsRoute) -> Unit,
     onBack: () -> Unit,
     onSettingsChanged: () -> Unit,
@@ -250,7 +251,13 @@ fun SettingsScreen(
         SectionTitle(stringResource(R.string.section_other))
         SettingsGroup {
             NavigationRow(stringResource(R.string.statistics)) { onOpen(SettingsRoute.STATISTICS) }
-            NavigationRow(stringResource(R.string.logs)) { onOpen(SettingsRoute.LOGS) }
+            if (onSendReport != null) {
+                NavigationRow(
+                    title = stringResource(R.string.logs_send),
+                    subtitle = stringResource(R.string.logs_send_text),
+                    send = true, onClick = onSendReport,
+                )
+            }
             ChoiceRow(
                 title = stringResource(R.string.core_log_level),
                 options = AppSettings.LOG_LEVELS,
