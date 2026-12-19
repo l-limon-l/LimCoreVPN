@@ -217,7 +217,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
      * Xray log level written to the Logs screen (one of [LOG_LEVELS]). Warning by default:
      * "info" writes a line per connection and DNS query, which costs a phone CPU and battery.
      */
-    val coreLogLevel = stringPref("core_log_level", "warning")
+    val coreLogLevel = stringPref("core_log_level", "debug")
 
     /** Server groups the user folded on the home screen (subscription ids, "manual"); kept across runs. */
     val collapsedGroups = Pref(

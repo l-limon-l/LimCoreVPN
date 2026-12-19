@@ -77,7 +77,7 @@ QVariantMap defaults()
         {QStringLiteral("resolve_server"), false},
         {QStringLiteral("resolve_dns_domain"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
         {QStringLiteral("resolve_dns_ip"), QStringLiteral("1.1.1.1")},
-        {QStringLiteral("core_log_level"), QStringLiteral("info")},
+        {QStringLiteral("core_log_level"), QStringLiteral("debug")},
         // Telemetry (core/Telemetry): the daily usage ping and error reports.
         {QStringLiteral("telemetry_errors"), QStringLiteral("ASK")},
         {QStringLiteral("telemetry_id"), QString()},
