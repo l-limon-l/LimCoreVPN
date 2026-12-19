@@ -214,8 +214,8 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val swipeLeft = enumPref("swipe_left", SwipeAction.DELETE)
 
     /**
-     * Xray log level written to the Logs screen (one of [LOG_LEVELS]). Warning by default:
-     * "info" writes a line per connection and DNS query, which costs a phone CPU and battery.
+     * Xray log level for saved diagnostics (one of [LOG_LEVELS]).
+     * Debug includes connection and DNS events and can increase CPU and battery use.
      */
     val coreLogLevel = stringPref("core_log_level", "debug")
 
