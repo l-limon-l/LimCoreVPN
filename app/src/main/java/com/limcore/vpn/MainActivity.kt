@@ -985,25 +985,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** What goes to the developer: a header and larger tails than the screen shows (scrubbed by Telemetry). */
-    private fun logsForDeveloper(): String = buildString {
-        append("LimCore ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Xray ")
-        append(runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"))
-        append("\nAndroid ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
-        append("mode ${if (app.proxyMode) "proxy" else if (app.settings.xrayTun.value) "xray-tun" else "vpn"}, log level ${app.settings.coreLogLevel.value}\n")
-        val data = app.repository.data.value
-        appendLine(frames.summary(data.profiles.size, data.subscriptions.size))
-        appendLine("state=" + viewModel.status.value.state + " pingPending=" + viewModel.pings.value.values.count { it == null })
-        for ((label, file) in listOf(
-            "app" to AppLog.appLog, "xray errors" to AppLog.xrayErrorLog,
-            "hev-socks5-tunnel" to AppLog.hevLog, "xray connections" to AppLog.xrayAccessLog,
-            "last crash" to CrashReporter.file(this@MainActivity),
+    private fun logsForDeveloper(): Map<String, String> = buildMap {
+        put("summary", buildString {
+            append("LimCore ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Xray ")
+            append(runCatching { libcore.Libcore.xrayVersion() }.getOrDefault("?"))
+            append("\nAndroid ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
+            append("mode ${if (app.proxyMode) "proxy" else if (app.settings.xrayTun.value) "xray-tun" else "vpn"}, log level ${app.settings.coreLogLevel.value}\n")
+            val data = app.repository.data.value
+            appendLine(frames.summary(data.profiles.size, data.subscriptions.size))
+            appendLine("state=" + viewModel.status.value.state + " pingPending=" + viewModel.pings.value.values.count { it == null })
+        })
+        var size = 0L
+        for ((name, file) in listOf(
+            "app.log" to AppLog.appLog, "xray-error.log" to AppLog.xrayErrorLog,
+            "hev.log" to AppLog.hevLog, "xray-access.log" to AppLog.xrayAccessLog,
+            "crash.log" to CrashReporter.file(this@MainActivity),
         )) {
-            appendLine("\n== $label")
-            if (file.isFile) {
-                require(file.length() + length <= 16L * 1024 * 1024) { "report exceeds 16 MiB" }
-                append(file.readText())
-            }
+            size += file.length()
+            require(size <= 16L * 1024 * 1024) { "report exceeds 16 MiB" }
+            put(name, if (file.isFile) file.readText() else "")
         }
     }
 

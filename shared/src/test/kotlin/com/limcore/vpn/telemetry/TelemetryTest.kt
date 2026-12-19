@@ -162,9 +162,23 @@ class TelemetryTest {
     fun fullDiagnosticRetainsSummaryAndLastTrace() {
         assertEquals("<redacted>", Scrubber.diagnosticLine("Authorization: Bearer abc"))
         val text = "summary sub.example.com\n" + ("test message ".repeat(100) + "\n").repeat(1200) + "last trace"
-        telemetry.sendLogs(text, "", diagnostic = true)
-        assertTrue(server.requests.all { it.second["diagnostic"].toString() == "true" })
-        assertEquals(text.replace("sub.example.com", "<host>"), assembled())
+        telemetry.sendDiagnostic(mapOf("summary" to "frames=15", "app.log" to text, "crash.log" to "last trace", "other" to "ignore"))
+        val bytes = ByteArrayOutputStream()
+        server.requests.forEach { (_, body) ->
+            assertEquals("zip", body.str("format"))
+            bytes.write(Base64.getDecoder().decode(body.str("data")!!))
+        }
+        val files = mutableMapOf<String, String>()
+        java.util.zip.ZipInputStream(ByteArrayInputStream(bytes.toByteArray())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                files[entry.name] = zip.readBytes().decodeToString()
+            }
+        }
+        assertEquals(setOf("summary.json", "app.log", "crash.log"), files.keys)
+        assertTrue(files.getValue("summary.json").contains("\"frames\":15"))
+        assertEquals(text.replace("sub.example.com", "<host>"), files["app.log"])
+        assertEquals("last trace", files["crash.log"])
     }
 
     @Test

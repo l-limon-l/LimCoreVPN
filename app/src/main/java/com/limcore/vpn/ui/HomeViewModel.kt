@@ -42,12 +42,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _report = MutableStateFlow<Report?>(null)
     val report = _report.asStateFlow()
 
-    fun sendReport(collect: () -> String) {
+    fun sendReport(collect: () -> Map<String, String>) {
         if (!_report.compareAndSet(null, Report())) return
         viewModelScope.launch {
             _report.value = try {
                 val code = withContext(Dispatchers.IO) {
-                    getApplication<Application>().app.telemetry.sendLogs(collect(), "", diagnostic = true)
+                    getApplication<Application>().app.telemetry.sendDiagnostic(collect())
                 }
                 Report(code = code)
             } catch (e: CancellationException) {

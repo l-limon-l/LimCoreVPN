@@ -11,6 +11,8 @@ import java.time.ZoneOffset
 import java.util.Base64
 import java.util.UUID
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -161,13 +163,47 @@ class Telemetry(
         if (send("/v1/event", body.toString()) !in 200..499) enqueue("/v1/event", body.toString())
     }
 
-    /** Manual reports must either fit completely or fail before sending any part. */
-    fun sendLogs(logs: String, note: String, diagnostic: Boolean = false): String {
+    fun sendLogs(logs: String, note: String): String =
+        upload(pack(Scrubber.scrub(logs.takeLast(MAX_LOGS))), note, false)
+
+    /** Only known diagnostic sources are accepted. Scrub before the first byte goes into the ZIP. */
+    fun sendDiagnostic(files: Map<String, String>): String {
         if (!enabled) throw TelemetryException("telemetry is not configured in this build")
-        val text = if (diagnostic) logs.lineSequence().joinToString("\n") { Scrubber.diagnosticLine(it) }
-            else Scrubber.scrub(logs.takeLast(MAX_LOGS))
-        if (text.toByteArray().size > 16 * 1024 * 1024) throw TelemetryException("report exceeds 16 MiB")
-        val packed = pack(text)
+        val client = info()
+        val out = ByteArrayOutputStream()
+        var bytes = 0L
+        ZipOutputStream(out).use { zip ->
+            fun add(name: String, text: String) {
+                val data = text.toByteArray()
+                bytes += data.size
+                if (bytes > 16 * 1024 * 1024) throw TelemetryException("report exceeds 16 MiB")
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            val summary = files.getValue("summary").lines().map(Scrubber::diagnosticLine)
+            val metrics = Regex("""\b([A-Za-z][A-Za-z0-9]*)=(\d+)""").findAll(summary.joinToString("\n"))
+            add("summary.json", buildJsonObject {
+                put("schema", 1)
+                put("platform", client.platform)
+                put("version", client.version)
+                put("os", Scrubber.diagnosticLine(client.os))
+                put("arch", client.arch)
+                put("metrics", buildJsonObject {
+                    for (match in metrics) match.groupValues[2].toLongOrNull()?.let { put(match.groupValues[1], it) }
+                })
+                put("details", JsonArray(summary.map { JsonPrimitive(it) }))
+            }.toString())
+            for (name in listOf("app.log", "xray-error.log", "hev.log", "xray-access.log", "crash.log")) {
+                val value = files[name] ?: continue
+                add(name, value.lineSequence().joinToString("\n", transform = Scrubber::diagnosticLine))
+            }
+        }
+        return upload(out.toByteArray(), "", true)
+    }
+
+    private fun upload(packed: ByteArray, note: String, diagnostic: Boolean): String {
+        if (!enabled) throw TelemetryException("telemetry is not configured in this build")
         if (packed.size > (if (diagnostic) 768 else MAX_PARTS) * PART_BYTES)
             throw TelemetryException("compressed report too large")
         val upload = UUID.randomUUID().toString().replace("-", "")
@@ -176,7 +212,10 @@ class Telemetry(
         for (n in 0 until total) {
             val piece = packed.copyOfRange(n * PART_BYTES, minOf(packed.size, (n + 1) * PART_BYTES))
             val body = common(withDevice = true) + buildJsonObject {
-                if (diagnostic) put("diagnostic", true)
+                if (diagnostic) {
+                    put("diagnostic", true)
+                    put("format", "zip")
+                }
                 put("upload", upload)
                 put("n", n)
                 put("total", total)

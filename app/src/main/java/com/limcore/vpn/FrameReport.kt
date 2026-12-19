@@ -42,7 +42,7 @@ internal class FrameReport {
         val runtime = Runtime.getRuntime()
         val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576
         return "LimCore ${BuildConfig.VERSION_NAME}, Android API ${android.os.Build.VERSION.SDK_INT}\n" +
-            "frames=$count >32ms=$over32 >100ms=$over100 maxMs=${worst / 1_000_000} droppedSamples=$droppedSamples\n" +
+            "frames=$count over32ms=$over32 over100ms=$over100 maxMs=${worst / 1_000_000} droppedSamples=$droppedSamples\n" +
             "servers=$servers subscriptions=$subscriptions javaHeapMiB=$heap"
     }
 }
