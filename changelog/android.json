@@ -2,8 +2,8 @@
   {
     "version": "2.8.0",
     "date": "2026-12-19",
-    "ru": "- При массовой проверке пинга обновляются видимые строки. Снижена нагрузка на память при чтении и сохранении больших подписок.\n- После сохранения профилей приложение хранит локальную копию на случай повреждения основного файла.\n- В настройках нажмите «Отправить диагностику». Все сохранённые журналы, трассировки ошибок и статистика отправятся одним ZIP-архивом со сводкой JSON. Сообщите полученный код поддержке.",
-    "en": "- Bulk latency checks update visible rows. Reading and saving large subscriptions uses less temporary memory.\n- The app keeps a local recovery copy when saving profiles.\n- Tap Settings → Send diagnostics to send saved logs, error traces and statistics in one ZIP archive with a JSON summary. Give the resulting code to support."
+    "ru": "- При массовой проверке пинга обновляются видимые строки. Снижена нагрузка на память при чтении и сохранении больших подписок.\n- После сохранения профилей приложение хранит локальную копию на случай повреждения основного файла.\n- В настройках нажмите «Отправить диагностику». Все сохранённые журналы, трассировки ошибок и статистика отправятся одним ZIP-архивом со сводкой JSON. Сообщите полученный код поддержке.\n- По умолчанию ядро записывает подробный журнал (debug). Уровень можно изменить в настройках.",
+    "en": "- Bulk latency checks update visible rows. Reading and saving large subscriptions uses less temporary memory.\n- The app keeps a local recovery copy when saving profiles.\n- Tap Settings → Send diagnostics to send saved logs, error traces and statistics in one ZIP archive with a JSON summary. Give the resulting code to support.\n- Detailed core logging (debug) is now the default. You can change the level in Settings."
   },
   {
     "version": "2.3.47",
