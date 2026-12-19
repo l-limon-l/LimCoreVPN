@@ -6,6 +6,8 @@
 #include "data/Settings.h"
 
 #include <QElapsedTimer>
+#include <QBuffer>
+#include <QtCore/private/qzipreader_p.h>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -196,6 +198,26 @@ private slots:
         for (const auto &r : m_requests) paths << r.path;
         QCOMPARE(paths, (QStringList{QStringLiteral("/v1/ping"), QStringLiteral("/v1/event"), QStringLiteral("/v1/event")}));
         QVERIFY(!QFile::exists(queueFile()));
+    }
+
+    void completeDiagnosticPreservesBothEnds()
+    {
+        const QString body = QStringLiteral("test message ").repeated(100) + QLatin1Char('\n');
+        const QString logs = QStringLiteral("summary sub.example.com\nAuthorization: Bearer abc\n") + body.repeated(1200) + QStringLiteral("last trace");
+        QString code;
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")}, {QStringLiteral("app.log"), logs}}, {}, [&](const QString &c, const QString &) { code = c; });
+        QTRY_COMPARE_WITH_TIMEOUT(code, QStringLiteral("K7M2-Q9XA"), 30000);
+        QVERIFY(m_requests.first().body.value(QStringLiteral("diagnostic")).toBool());
+        QByteArray archive;
+        for (const auto &part : m_requests) {
+            QCOMPARE(part.body.value(QStringLiteral("format")).toString(), QStringLiteral("zip"));
+            archive += QByteArray::fromBase64(part.body.value(QStringLiteral("data")).toString().toLatin1());
+        }
+        QBuffer buffer(&archive);
+        buffer.open(QIODevice::ReadOnly);
+        QZipReader zip(&buffer);
+        QCOMPARE(QJsonDocument::fromJson(zip.fileData(QStringLiteral("summary.json"))).object().value(QStringLiteral("schema")).toInt(), 1);
+        QCOMPARE(QString::fromUtf8(zip.fileData(QStringLiteral("app.log"))), QStringLiteral("summary <host>\n<redacted>\n") + body.repeated(1200) + QStringLiteral("last trace"));
     }
 
     void logsComeBackWithACode()

@@ -327,6 +327,12 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_promoTimer.setInterval(15 * 60 * 1000);
     connect(&m_promoTimer, &QTimer::timeout, this, [this] { m_promo->refresh(); });
     // "Sort by delay" re-sorts once a burst of results has come in.
+    m_pingNotifyTimer.setSingleShot(true);
+    m_pingNotifyTimer.setInterval(100);
+    connect(&m_pingNotifyTimer, &QTimer::timeout, this, [this] {
+        ++m_pingRevision;
+        emit pingsChanged();
+    });
     m_pingSortTimer.setSingleShot(true);
     m_pingSortTimer.setInterval(400);
     connect(&m_pingSortTimer, &QTimer::timeout, m_servers.get(), &ServerListModel::rebuild);
@@ -854,20 +860,34 @@ void AppController::connectTo(const QString &profileId)
 void AppController::pingProfiles(const QStringList &ids)
 {
     QList<Profile> fresh;
+    const auto &data = m_repository->data();
+    QHash<QString, const Profile *> index;
+    if (ids.size() > 1) {
+        index.reserve(data.profiles.size());
+        for (const auto &p : data.profiles) index.insert(p.id, &p);
+    }
     for (const QString &id : ids) {
         if (m_pings.value(id, 0).toLongLong() == -2) continue;
-        if (const Profile *p = m_repository->data().profile(id)) fresh << *p;
+        const Profile *p = ids.size() == 1 ? data.profile(id) : index.value(id);
+        if (!p) continue;
+        fresh << *p;
+        m_pings.insert(id, -2);
+        ++m_pendingByGroup[p->subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p->subscriptionId];
     }
     if (fresh.isEmpty()) return;
-    for (const Profile &p : fresh) m_pings.insert(p.id, -2);
     ++m_pingRevision;
     emit pingsChanged();
     for (const Profile &p : fresh) {
-        m_pinger->delay(p, [this, id = p.id](qint64 ms) {
+        const QString group = p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId;
+        m_pinger->delay(p, [this, id = p.id, group, generation = m_pingGeneration](qint64 ms) {
+            if (generation != m_pingGeneration) return;
             m_pings.insert(id, ms);
-            ++m_pingRevision;
-            emit pingsChanged();
-            m_pingSortTimer.start();
+            if (--m_pendingByGroup[group] == 0) m_pendingByGroup.remove(group);
+            // Bound UI notifications during bursts. Queue the final result even for a
+            // synchronous failure so connectFastest has installed its listener.
+            if (!anyPinging()) m_pingNotifyTimer.start(0);
+            else if (!m_pingNotifyTimer.isActive()) m_pingNotifyTimer.start(100);
+            if (m_servers->sortedByPing()) m_pingSortTimer.start();
         });
     }
 }
@@ -889,9 +909,7 @@ void AppController::pingAll()
 
 bool AppController::groupPinging(const QString &groupId) const
 {
-    for (const auto &p : m_repository->data().profiles)
-        if ((p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) == groupId && m_pings.value(p.id, 0).toLongLong() == -2) return true;
-    return false;
+    return m_pendingByGroup.contains(groupId);
 }
 
 // ---- Servers ----
@@ -1578,6 +1596,10 @@ void AppController::resetUserData()
     for (const auto &o : m_routing->store().owners) owners << o.id;
     for (const QString &id : owners) m_routing->removeOwner(id);
     m_settings->reset();
+    ++m_pingGeneration;
+    m_pingNotifyTimer.stop();
+    m_pingSortTimer.stop();
+    m_pendingByGroup.clear();
     m_pings.clear();
     ++m_pingRevision;
     emit pingsChanged();
@@ -1903,11 +1925,37 @@ void AppController::sendLogs(const QString &note, const QString &extra)
     QStringList summary;
     for (const QString &line : reportSummary().split(QLatin1Char('\n')))
         if (!line.startsWith(QLatin1String("  - "))) summary << line;
-    QString logs = summary.join(QLatin1Char('\n'));
-    for (const auto &[name, which] : {std::pair{"app", "app"}, {"core", "core"}, {"service", "service"}, {"console", "console"}, {"connections", "access"}})
-        logs += QStringLiteral("\n== %1\n").arg(QLatin1String(name)) + readLog(QLatin1String(which));
-    if (!extra.isEmpty()) logs += QLatin1Char('\n') + extra;
-    m_telemetry->sendLogs(withoutHwid(logs), note, [this](const QString &code, const QString &error) {
+    QMap<QString, QString> logs;
+    logs.insert(QStringLiteral("summary"), summary.join(QLatin1Char('\n')));
+    logs.insert(QStringLiteral("runtime.log"), appCpuReport(0).section(QLatin1Char('\n'), 2));
+    logs.insert(QStringLiteral("crash.log"), m_pendingCrash);
+    logs.insert(QStringLiteral("cpu.log"), m_pendingCpuReport);
+    qint64 bytes = 0;
+    const auto appDir = AppPaths::logsDir();
+    const auto coreDir = m_core->logsDir();
+    const QList<QPair<QString, QString>> files{
+        {QStringLiteral("app.log"), appDir + QStringLiteral("/app.log")},
+        {QStringLiteral("xray-error.log"), coreDir + QStringLiteral("/xray-error.log")},
+        {QStringLiteral("service.log"), AppPaths::serviceLogsDir() + QStringLiteral("/service.log")},
+        {QStringLiteral("core-console.log"), appDir + QStringLiteral("/core-console.log")},
+        {QStringLiteral("xray-access.log"), coreDir + QStringLiteral("/xray-access.log")},
+    };
+    for (const auto &[name, path] : files) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            logs.insert(name, name == QLatin1String("app.log") ? readLog(QStringLiteral("app")) : QStringLiteral("[unavailable]"));
+            continue;
+        }
+        constexpr qint64 limit = 16 * 1024 * 1024;
+        bytes += file.size();
+        if (bytes > limit) return emit logsSent({}, QStringLiteral("report exceeds 16 MiB"));
+        logs.insert(name, QString::fromUtf8(file.read(limit + 1)));
+        if (!file.atEnd() || file.error() != QFileDevice::NoError)
+            return emit logsSent({}, QStringLiteral("could not read complete log"));
+    }
+    if (!extra.isEmpty()) logs.insert(QStringLiteral("plugin.log"), extra);
+    for (auto &value : logs) value = withoutHwid(value);
+    m_telemetry->sendDiagnostic(logs, note, [this](const QString &code, const QString &error) {
         if (!code.isEmpty()) AppLog::i(QStringLiteral("logs sent to the developer, code ") + code);
         else AppLog::e(QStringLiteral("logs not sent: ") + error);
         emit logsSent(code, error);

@@ -5,6 +5,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QJsonObject>
+#include <QMap>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
@@ -79,6 +80,8 @@ public:
     void reportCrash(const QString &stack, const QString &log, const QString &code = QStringLiteral("uncaught"), bool userChose = false);
     /** Sends logs with the user's note; [done] gets the code for support or an error. */
     void sendLogs(const QString &logs, const QString &note, std::function<void(const QString &code, const QString &error)> done);
+    using ReportDone = std::function<void(const QString &, const QString &)>;
+    void sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done);
     /** Sends the reports that waited; ones the server refused (4xx) are dropped too. */
     void flush();
 
@@ -89,6 +92,7 @@ private:
     QJsonObject common(bool withDevice);
     void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log);
     void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done);
+    void sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done);
     void sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt,
                   std::function<void(const QString &code, const QString &error)> done);
     QJsonObject errorCounts() const;

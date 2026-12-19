@@ -11,11 +11,7 @@ Page {
     scroll: false
     signal addClicked()
 
-    readonly property bool anyPinging: {
-        const pings = App.pings
-        for (const id in pings) if (pings[id] === -2) return true
-        return false
-    }
+    readonly property bool anyPinging: App.anyPinging
 
     Row {
         id: tools

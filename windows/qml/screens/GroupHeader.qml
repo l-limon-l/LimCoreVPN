@@ -11,7 +11,7 @@ Item {
     readonly property bool isSubscription: entry.isSubscription
     readonly property string groupId: entry.groupId
     readonly property bool refreshing: App.refreshing.indexOf(groupId) >= 0
-    readonly property bool pinging: { App.pings; return App.groupPinging(groupId) }
+    readonly property bool pinging: { App.pingRevision; return App.groupPinging(groupId) }
     readonly property bool hasBand: isSubscription && (entry.used > 0 || entry.total > 0 || entry.expire > 0 || entry.supportUrl.length > 0)
     // C13: the countdown to the subscription's end, refreshed each minute while it's shown.
     property real now: Date.now()

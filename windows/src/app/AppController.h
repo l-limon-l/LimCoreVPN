@@ -55,7 +55,8 @@ class AppController : public QObject {
     Q_PROPERTY(bool steamDeck READ steamDeck CONSTANT)
     /** Delay per profile id: absent = not measured, -2 = measuring, -1 = failed, else ms. */
     Q_PROPERTY(QVariantMap pings READ pings NOTIFY pingsChanged)
-    /** Bumps with every delay result; rows read theirs with pingOf (App.pings copies the whole map). */
+    Q_PROPERTY(bool anyPinging READ anyPinging NOTIFY pingsChanged)
+    /** Bumps once per batch; rows read theirs with pingOf (App.pings copies the whole map). */
     Q_PROPERTY(int pingRevision READ pingRevision NOTIFY pingsChanged)
     /** Ids of subscriptions being downloaded. */
     Q_PROPERTY(QStringList refreshing READ refreshing NOTIFY refreshingChanged)
@@ -110,6 +111,7 @@ public:
     bool isAdmin() const;
     bool isPackaged() const;
     QVariantMap pings() const { return m_pings; }
+    bool anyPinging() const { return !m_pendingByGroup.isEmpty(); }
     int pingRevision() const { return m_pingRevision; }
     /** One server's delay: undefined = not measured, -2 = measuring, < 0 = failed. */
     Q_INVOKABLE QVariant pingOf(const QString &profileId) const { return m_pings.value(profileId); }
@@ -503,6 +505,9 @@ private:
     QTimer m_updateTimer;
     QTimer m_promoTimer;
     QTimer m_pingSortTimer;
+    QTimer m_pingNotifyTimer;
+    QHash<QString, int> m_pendingByGroup;
+    int m_pingGeneration = 0;
 };
 
 }  // namespace limcore

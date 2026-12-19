@@ -218,6 +218,7 @@ void ServerListModel::rebuild()
     const bool canCollapse = m_settings.flag(QStringLiteral("subscriptions_collapse"));
     const ServerSort defaultSort = serverSortFromName(m_settings.text(QStringLiteral("sub_sort"))).value_or(ServerSort::None);
 
+    m_sortedByPing = false;
     auto group = [&](const QString &id, const Subscription *subscription, QList<const Profile *> profiles) {
         QList<const Profile *> visible;
         for (const Profile *p : profiles)
@@ -232,6 +233,7 @@ void ServerListModel::rebuild()
             std::stable_sort(visible.begin(), visible.end(), [](const Profile *a, const Profile *b) { return a->name.compare(b->name, Qt::CaseInsensitive) < 0; });
             break;
         case ServerSort::Ping: {
+            if (visible.size() > 1) m_sortedByPing = true;
             auto key = [this](const Profile *p) {
                 const qint64 ms = ping(p->id);
                 return ms >= 0 ? ms : std::numeric_limits<qint64>::max();
@@ -263,15 +265,10 @@ void ServerListModel::rebuild()
     QList<const Subscription *> subscriptions;
     for (const auto &s : data.subscriptions) subscriptions << &s;
     std::stable_sort(subscriptions.begin(), subscriptions.end(), [](const Subscription *a, const Subscription *b) { return a->pinned && !b->pinned; });
-    for (const Subscription *s : subscriptions) {
-        QList<const Profile *> profiles;
-        for (const auto &p : data.profiles)
-            if (p.subscriptionId == s->id) profiles << &p;
-        group(s->id, s, profiles);
-    }
-    QList<const Profile *> manual;
-    for (const auto &p : data.profiles)
-        if (p.subscriptionId.isEmpty()) manual << &p;
+    QHash<QString, QList<const Profile *>> bySubscription;
+    for (const auto &p : data.profiles) bySubscription[p.subscriptionId] << &p;
+    for (const Subscription *s : subscriptions) group(s->id, s, bySubscription.value(s->id));
+    const auto manual = bySubscription.value(QString());
     if (!manual.isEmpty()) group(ManualGroup, nullptr, manual);
     // The same rows in the same order (a ping came in, a subscription was refreshed): their data
     // changes in place, so the list keeps its scroll position. Anything else resets it.

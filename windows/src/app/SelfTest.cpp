@@ -712,8 +712,11 @@ void SelfTest::checkScale()
     const QVariant logLevel = m_app->settings()->get(QStringLiteral("core_log_level"));
     m_window->resize(900, 600);
     m_app->settings()->set(key, 200);
-    go(QStringLiteral("logs"));
-    if (auto *more = find("IconButton").value(0)) {
+    go(QStringLiteral("settings"), QStringLiteral("main"));
+    QQuickItem *level = nullptr;
+    for (auto *row : find("DropdownRow"))
+        if (row->objectName() == QLatin1String("coreLogLevel")) level = row;
+    if (auto *more = level ? find("Dropdown", level).value(0) : nullptr) {
         click(more);
         settle(250);
         const auto popups = openPopups();
@@ -737,6 +740,19 @@ void SelfTest::checkScale()
 
 void SelfTest::run()
 {
+    go(QStringLiteral("settings"), QStringLiteral("main"));
+    if (m_app->telemetryEnabled()) {
+        QQuickItem *action = nullptr;
+        for (auto *row : find("NavRow"))
+            if (row->objectName() == QLatin1String("diagnosticAction")) action = row;
+        if (action) click(action);
+        settle(400);
+        if (!openPopups().isEmpty() && buttonWithText(QStringLiteral("Копировать код")) && m_window->property("section").toString() == QLatin1String("settings"))
+            pass(QStringLiteral("Диагностика"), QStringLiteral("opens in settings"));
+        else fail(QStringLiteral("Диагностика"), QStringLiteral("missing report dialog"));
+        closePopups();
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_DIAGNOSTICS_ONLY")) return finish();
     checkScale();
     if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_SCALE_ONLY")) return finish();
     QObject *root = m_window;
@@ -857,7 +873,7 @@ void SelfTest::run()
 
     // ---- The rail ----
     {
-        const QStringList sections{QStringLiteral("servers"), QStringLiteral("settings"), QStringLiteral("statistics"), QStringLiteral("logs"), QStringLiteral("about")};
+        const QStringList sections{QStringLiteral("servers"), QStringLiteral("settings"), QStringLiteral("statistics"), QStringLiteral("about")};
         for (const QString &section : sections) {
             go(QStringLiteral("servers"));
             QQuickItem *rail = find("NavigationRail").value(0);
@@ -1039,31 +1055,10 @@ void SelfTest::run()
         }
     }
 
-    // ---- Statistics, logs, about ----
+    // ---- Statistics and about ----
     go(QStringLiteral("statistics"));
     if (find("NavRow").size() >= 10) pass(QStringLiteral("Статистика"), QStringLiteral("%1 rows").arg(find("NavRow").size()));
     else fail(QStringLiteral("Статистика"), QStringLiteral("rows missing"));
-    go(QStringLiteral("logs"));
-    checkMenus(QStringLiteral("Логи"));
-    {
-        auto page = find("LogsScreen").value(0);
-        if (page) {
-            const QStringList tabs{QStringLiteral("core"), QStringLiteral("tunnel"), QStringLiteral("access"), QStringLiteral("subscriptions"), QStringLiteral("service"), QStringLiteral("app")};
-            // Tab strip items are plain Items with a MouseArea; click by their labels' positions.
-            QList<QQuickItem *> labels = find("LText", page);
-            int switched = 0;
-            for (QQuickItem *l : labels) {
-                const QString t = l->property("text").toString();
-                if ((!t.startsWith(QStringLiteral("Лог ")) && !t.startsWith(QStringLiteral("Основной"))) || is(l->parentItem(), "Row")) continue;
-                const QString before = page->property("tab").toString();
-                click(l);
-                settle(300);
-                if (page->property("tab").toString() != before || t.startsWith(QStringLiteral("Основной"))) ++switched;
-                else fail(QStringLiteral("Логи"), t + QStringLiteral(": tab doesn't switch"));
-            }
-            pass(QStringLiteral("Логи"), QStringLiteral("%1 tabs switch").arg(switched));
-        }
-    }
     go(QStringLiteral("about"));
     {
         auto rows = find("AboutRow");

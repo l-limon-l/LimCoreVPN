@@ -163,9 +163,32 @@ Page {
 
     SectionLabel { text: Theme.tr("Другие", "Other") }
     Group {
-        NavRow { title: Theme.tr("Логи", "Logs"); onClicked: page.leave("logs") }
-        RowDivider {}
-        NavRow { title: Theme.tr("Создать отчёт", "Create a report"); subtitle: Theme.tr("Логи и сводка в zip в папке «Загрузки»", "Logs and a summary in a zip in Downloads"); onClicked: App.createReport() }
+        Unfold {
+            shown: App.telemetryEnabled
+            NavRow {
+                objectName: "diagnosticAction"
+                title: Theme.tr("Отправить диагностику", "Send diagnostics")
+                subtitle: Theme.tr("Журналы, ошибки и сведения о системе будут отправлены разработчику. Адреса и ключи фильтруются.",
+                                   "Send logs, errors and system details to the developer. Addresses and keys are filtered.")
+                opens: false
+                enabled: !sendLogs.sending
+                onClicked: sendLogs.open()
+                MorphIcon {
+                    width: 18; height: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "Send"
+                    color: Theme.inkMuted
+                }
+            }
+            RowDivider {}
+        }
+        DropdownRow {
+            objectName: "coreLogLevel"
+            title: Theme.tr("Уровень логов ядра", "Core log level")
+            options: ["none", "error", "warning", "info", "debug"]
+            current: page.s.core_log_level
+            onPicked: (v) => page.set("core_log_level", v)
+        }
         RowDivider {}
         // Telemetry (core/Telemetry), only in builds that have a server for it.
         Unfold {
@@ -193,6 +216,7 @@ Page {
         NavRow { title: Theme.tr("О программе", "About"); onClicked: page.leave("about") }
     }
 
+    SendLogsDialog { id: sendLogs }
     TextAreaDialog {
         id: noiseEditor
         title: Theme.tr("Пакеты шума", "Noise packets")

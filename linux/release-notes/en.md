@@ -1,2 +1,3 @@
-- LimCore's source code is now open under the GPL-3.0 licence: github.com/l-limon-l/LimCoreVPN.
-- "About → Third-Party Licenses" shows the full list of third-party components and their licences.
+- Bulk latency checks now update results in batches. The list skips unnecessary rebuilds when sorting by delay is off.
+- Faster server grouping for large collections of subscriptions.
+- Open Settings and click Send diagnostics to send saved logs, errors and system details in one ZIP archive with a JSON summary. Give the resulting code to support.

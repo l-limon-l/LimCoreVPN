@@ -78,6 +78,7 @@ public:
     Q_INVOKABLE void toggleAll();
     /** Rebuilds the rows (data, settings or pings changed). */
     Q_INVOKABLE void rebuild();
+    bool sortedByPing() const { return m_sortedByPing; }
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -112,6 +113,7 @@ private:
     QSet<QString> m_collapsed;
     /** The next rebuild opens or closes groups: rows are inserted and removed, not reset. */
     bool m_animate = false;
+    bool m_sortedByPing = false;
     /** Groups closing: their rows are still listed, folding away. */
     QSet<QString> m_closing;
     /** How far a moving group is open (0..1); absent = at rest (open, or collapsed). The header's

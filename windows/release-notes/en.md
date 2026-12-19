@@ -1,1 +1,3 @@
-- Windows only: fixed a false traffic interception warning when applications connect to the LimCore local HTTP proxy.
+- Bulk latency checks now update results in batches. The list skips unnecessary rebuilds when sorting by delay is off.
+- Faster server grouping for large collections of subscriptions.
+- Open Settings and click Send diagnostics to send saved logs, errors and system details in one ZIP archive with a JSON summary. Give the resulting code to support.

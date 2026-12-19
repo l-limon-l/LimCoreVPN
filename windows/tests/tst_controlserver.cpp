@@ -107,6 +107,33 @@ private slots:
         QVERIFY(settings.list(QStringLiteral("collapsed_groups")).isEmpty());
     }
 
+    void largeListOnlyNeedsPingSortingWhenMultipleRowsAreVisible()
+    {
+        QTemporaryDir dir;
+        QJsonArray profiles;
+        for (int i = 0; i < 2000; ++i) {
+            const QString id = QString::number(i);
+            profiles.append(QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("name"), id},
+                                        {QStringLiteral("xrayJson"), QStringLiteral(R"({"outbounds":[{"protocol":"freedom"}]})")}});
+        }
+        QFile file(dir.filePath(QStringLiteral("profiles.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(QJsonObject{{QStringLiteral("profiles"), profiles}}).toJson());
+        file.close();
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        ProfileRepository repository(file.fileName(), DeviceIdentity{});
+        ServerListModel model(repository, settings);
+        QCOMPARE(model.rowCount(), 2001);
+        QVERIFY(!model.sortedByPing());
+        model.ping = [](const QString &id) { return qint64(2000 - id.toInt()); };
+        settings.set(QStringLiteral("sub_sort"), QStringLiteral("PING"));
+        QVERIFY(model.sortedByPing());
+        QCOMPARE(model.data(model.index(1), ServerListModel::ProfileIdRole).toString(), QStringLiteral("1999"));
+        model.setFilter(QStringLiteral("1999"));
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(!model.sortedByPing());
+    }
+
     void splitFlagFindsFlagsInRightToLeftNames()
     {
         using P = QPair<QString, QString>;

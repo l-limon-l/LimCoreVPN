@@ -4,13 +4,13 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.7.23 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg Widgets Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent Gui Network Qml Quick QuickControls2 Svg Widgets Test)
 if(NOT WIN32)
     # The tray icon of its own (StatusNotifierItem) and desktop notifications.
     find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
@@ -83,7 +83,7 @@ else()
 endif()
 target_include_directories(limcore_logic PUBLIC src)
 target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
-target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate)
+target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate Qt6::Concurrent)
 
 # quirc (ISC, github.com/dlbeer/quirc): reads QR codes from pictures (core/QrReader), pinned by SHA-256.
 include(FetchContent)
@@ -295,7 +295,6 @@ qt_add_qml_module(LimCore
         qml/screens/settings/ExcludedRoutes.qml
         qml/screens/SubscriptionOptionsDialog.qml
         qml/screens/StatisticsScreen.qml
-        qml/screens/LogsScreen.qml
         qml/screens/AboutScreen.qml
         qml/screens/DeviceDialog.qml
         qml/screens/AddScreen.qml

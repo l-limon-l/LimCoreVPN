@@ -26,7 +26,7 @@ ApplicationWindow {
     }
     font.family: Theme.font
 
-    readonly property var sections: ["servers", "settings", "statistics", "logs", "about"]
+    readonly property var sections: ["servers", "settings", "statistics", "about"]
     property string section: "servers"
     // Under the app's own title strip, or a panel gap below the system's caption.
     readonly property real topInset: Chrome.systemFrame ? Theme.panelGap : Chrome.titleHeight / Theme.uiScale
@@ -116,6 +116,7 @@ ApplicationWindow {
     }
 
     Shortcut {
+        enabled: !App.telemetryEnabled
         sequence: "Ctrl+R"
         onActivated: App.createReport()
     }
@@ -190,7 +191,6 @@ ApplicationWindow {
                 switch (section) {
                 case "settings": return settingsComponent
                 case "statistics": return statisticsComponent
-                case "logs": return logsComponent
                 case "about": return aboutComponent
                 default: return serversComponent
                 }
@@ -272,7 +272,6 @@ ApplicationWindow {
         }
     }
     Component { id: statisticsComponent; StatisticsScreen {} }
-    Component { id: logsComponent; LogsScreen {} }
     Component { id: aboutComponent; AboutScreen {} }
 
     AddScreen {
@@ -374,7 +373,7 @@ ApplicationWindow {
             ["servers", "main"], ["settings", "main"], ["settings", "advanced"], ["settings", "inbounds"], ["settings", "subscriptions"],
             ["settings", "interface"], ["settings", "urlSchemes"], ["settings", "reset"],
             ["settings", "excludedRoutes"], ["settings", "ping"], ["settings", "perApp"], ["settings", "routing"], ["routing", "owner"], ["routing", "profile"], ["routing", "rules"], ["routing", "list"], ["routing", "tags"],
-            ["statistics", "main"], ["logs", "main"], ["about", "main"],
+            ["statistics", "main"], ["about", "main"],
             ["settings", "colors"], ["mix", "main"], ["mix", "colors"],
             ["add", "main"], ["tray", "main"], ["light", "main"]
         ]

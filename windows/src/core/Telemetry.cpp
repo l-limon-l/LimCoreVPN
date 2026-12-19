@@ -3,6 +3,11 @@
 #include "core/Scrubber.h"
 
 #include <QFile>
+#include <QFutureWatcher>
+#include <QBuffer>
+#include <QtCore/private/qzipwriter_p.h>
+#include <QRegularExpression>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -164,11 +169,71 @@ void Telemetry::sendLogs(const QString &logs, const QString &note, std::function
         text = text.right(text.size() * 3 / 4);
         packed = qCompress(text.toUtf8()).mid(4);
     }
+    sendPacked(packed, note, false, std::move(done));
+}
+
+void Telemetry::sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done)
+{
+    if (!enabled()) return done({}, QStringLiteral("telemetry is not configured in this build"));
+    auto *watcher = new QFutureWatcher<QByteArray>(this);
+    connect(watcher, &QFutureWatcher<QByteArray>::finished, this, [this, watcher, note, done] {
+        watcher->deleteLater();
+        const auto packed = watcher->result();
+        if (packed.isEmpty() || packed.size() > 768 * PartBytes)
+            return done({}, QStringLiteral("diagnostic report too large"));
+        sendPacked(packed, note, true, done);
+    });
+    watcher->setFuture(QtConcurrent::run([logs, client = m_info()] {
+        static const QRegularExpression credential(QStringLiteral(
+            R"((?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?\s*[:=][^\r\n]*)"));
+        QByteArray archive;
+        QBuffer buffer(&archive);
+        buffer.open(QIODevice::WriteOnly);
+        QZipWriter zip(&buffer);
+        qint64 bytes = 0;
+        for (auto it = logs.cbegin(); it != logs.cend(); ++it) {
+            const QString &source = it.value();
+            QByteArray clean;
+            for (qsizetype start = 0; start < source.size();) {
+                qsizetype end = source.indexOf(QLatin1Char('\n'), qMin(source.size(), start + 32768));
+                if (end < 0) end = source.size();
+                else ++end;
+                QString block = source.mid(start, end - start);
+                block.replace(credential, QStringLiteral("<redacted>"));
+                clean += scrub(block).toUtf8();
+                start = end;
+            }
+            QString name = it.key();
+            if (name == QLatin1String("summary")) {
+                name = QStringLiteral("summary.json");
+                const QJsonObject summary{
+                    {QStringLiteral("schema"), 1}, {QStringLiteral("platform"), client.platform},
+                    {QStringLiteral("version"), client.version}, {QStringLiteral("os"), scrub(client.os)},
+                    {QStringLiteral("arch"), client.arch},
+                    {QStringLiteral("details"), QJsonArray::fromStringList(QString::fromUtf8(clean).split(QLatin1Char('\n')))}
+                };
+                clean = QJsonDocument(summary).toJson();
+            }
+            bytes += clean.size();
+            if (bytes > 16 * 1024 * 1024) return QByteArray();
+            zip.addFile(name, clean);
+        }
+        zip.close();
+        return zip.status() == QZipWriter::NoError ? archive : QByteArray();
+    }));
+}
+
+void Telemetry::sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done)
+{
     const QString upload = QUuid::createUuid().toString(QUuid::Id128);
     const int total = int((packed.size() + PartBytes - 1) / PartBytes);
     auto parts = std::make_shared<QList<QByteArray>>();
     for (int n = 0; n < total; ++n) {
         QJsonObject body = common(true);
+        if (diagnostic) {
+            body.insert(QStringLiteral("diagnostic"), true);
+            body.insert(QStringLiteral("format"), QStringLiteral("zip"));
+        }
         body.insert(QStringLiteral("upload"), upload);
         body.insert(QStringLiteral("n"), n);
         body.insert(QStringLiteral("total"), total);

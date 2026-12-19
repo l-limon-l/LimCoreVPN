@@ -19,7 +19,7 @@ Rectangle {
 
     // Where each section's item sits inside the rail.
     function itemTop(section) {
-        const item = { servers: serversItem, settings: settingsItem, statistics: statisticsItem, logs: logsItem, about: aboutItem }[section]
+        const item = { servers: serversItem, settings: settingsItem, statistics: statisticsItem, about: aboutItem }[section]
         return item ? item.mapToItem(rail, 0, 0).y : -100
     }
     // The highlight moves only when the section changes; a click on the open section or a resize
@@ -95,7 +95,6 @@ Rectangle {
         RailItem { id: serversItem; icon: "Globe"; label: Theme.tr("Серверы", "Servers"); active: rail.current === "servers"; onClicked: rail.selected("servers") }
         RailItem { id: settingsItem; icon: "Settings"; label: Theme.tr("Настройки", "Settings"); active: rail.current === "settings"; onClicked: rail.selected("settings") }
         RailItem { id: statisticsItem; icon: "Activity"; label: Theme.tr("Статистика", "Statistics"); active: rail.current === "statistics"; onClicked: rail.selected("statistics") }
-        RailItem { id: logsItem; icon: "SquareTerminal"; label: Theme.tr("Логи", "Logs"); active: rail.current === "logs"; onClicked: rail.selected("logs") }
     }
     RailItem {
         id: aboutItem

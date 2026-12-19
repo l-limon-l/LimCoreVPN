@@ -1,21 +1,23 @@
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import LimCore
 
-// Sends the logs to the developer (core/Telemetry): a note, then a code the user gives to support.
-// Addresses, links, server names, keys and the HWID are cut out before they leave.
+// Opening the dialog starts one upload. Its result is the support code.
 Dialog {
     id: dialog
-    title: Theme.tr("Отправить логи разработчику", "Send logs to the developer")
+    title: Theme.tr("Диагностика", "Diagnostics")
+    closePolicy: sending ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     cardWidth: 480
     property bool sending: false
     property string code
     property string error
 
     onAboutToShow: {
-        note.input.text = ""
-        sending = false
+        if (sending) return
+        sending = true
         code = ""
         error = ""
+        App.sendLogs("")
     }
 
     Connections {
@@ -29,19 +31,8 @@ Dialog {
 
     LText {
         width: parent.width
-        visible: dialog.code === ""
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
-        color: Theme.inkMuted
-        text: Theme.tr("Адреса, ссылки, имена серверов, ключи и HWID вырезаются перед отправкой. Вы получите код для поддержки.",
-                       "Addresses, links, server names, keys and the HWID are removed before sending. You'll get a code to give to support.")
-    }
-    InlineField {
-        id: note
-        width: parent.width
-        visible: dialog.code === ""
-        enabled: !dialog.sending
-        placeholder: Theme.tr("Что случилось (необязательно)", "What went wrong (optional)")
+        visible: dialog.sending
+        text: Theme.tr("Отправка диагностики…", "Sending diagnostics…")
     }
     LText {
         visible: dialog.error !== ""
@@ -70,18 +61,9 @@ Dialog {
 
     buttons: [
         TextAction {
-            text: dialog.code === "" ? Theme.tr("Отмена", "Cancel") : Theme.tr("Закрыть", "Close")
+            visible: !dialog.sending
+            text: Theme.tr("Закрыть", "Close")
             onClicked: dialog.close()
-        },
-        PrimaryButton {
-            visible: dialog.code === ""
-            enabled: !dialog.sending
-            text: dialog.sending ? Theme.tr("Отправка…", "Sending…") : Theme.tr("Отправить", "Send")
-            onClicked: {
-                dialog.sending = true
-                dialog.error = ""
-                App.sendLogs(note.input.text)
-            }
         },
         PrimaryButton {
             visible: dialog.code !== ""
