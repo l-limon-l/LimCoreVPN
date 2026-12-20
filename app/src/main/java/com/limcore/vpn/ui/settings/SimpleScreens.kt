@@ -102,6 +102,7 @@ fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
 @Composable
 fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val speed by settings.speedInNotification.state.collectAsStateWithLifecycle()
+    val reduceEffects by settings.reduceHomeEffects.state.collectAsStateWithLifecycle()
     val speedOnHome by settings.speedOnHome.state.collectAsStateWithLifecycle()
     val updateMessages by settings.subscriptionUpdateMessages.state.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.state.collectAsStateWithLifecycle()
@@ -111,6 +112,9 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     SettingsPage(stringResource(R.string.interface_settings), onBack) {
         SectionTitle(stringResource(R.string.interface_settings))
         SettingsGroup {
+            SwitchRow(stringResource(R.string.reduce_home_effects), reduceEffects, stringResource(R.string.reduce_home_effects_hint)) {
+                settings.reduceHomeEffects.set(it)
+            }
             SwitchRow(stringResource(R.string.speed_in_notification), speed) { settings.speedInNotification.set(it) }
         }
         HintText(stringResource(R.string.speed_in_notification_hint))

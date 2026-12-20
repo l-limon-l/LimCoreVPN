@@ -8,6 +8,7 @@
 package libcore
 
 import (
+	"context"
 	"os"
 	"sync"
 
@@ -37,13 +38,16 @@ func Setup(assetDir string) {
 
 // connection is one running VPN connection.
 type connection struct {
-	xray     *core.Instance
-	stats    trafficStats
-	failover *failover
-	tunFd    int32 // the core's own copy of the VPN descriptor, or ≤ 0
+	health    *failover
+	healthTag string
+	xray      *core.Instance
+	stats     trafficStats
+	failover  *failover
+	tunFd     int32 // the core's own copy of the VPN descriptor, or ≤ 0
 }
 
 func (s *connection) close() error {
+	s.health.stop()
 	s.failover.stop()
 	err := s.xray.Close()
 	retireTunFd(s.tunFd)
@@ -70,6 +74,11 @@ func Start(configJSON string, tunFd int32) error {
 	}
 	resetDNSHealth()
 	s := &connection{xray: inst, failover: startFailover(inst, configJSON), tunFd: fd}
+	if tag := singleServerTag(configJSON); tag != "" {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.health = &failover{ctx: ctx, cancel: cancel, inst: inst}
+		s.healthTag = tag
+	}
 	s.stats.bind(inst)
 	current = s
 	return nil

@@ -42,6 +42,8 @@ object Pinger {
 
     /** A test holds one while it actually runs on the pool; the rest wait their turn. */
     private val permits = Semaphore(PARALLELISM)
+    // Each background GET starts its own Xray instance.
+    private val proxyGetPermits = Semaphore(3)
     // A swipe must not sit behind an automatic subscription sweep.
     private val interactivePermits = Semaphore(1)
 
@@ -58,12 +60,12 @@ object Pinger {
         val type = context.app.settings.pingType.value
         // One core and deadline for the whole balancer, not one queue slot per member.
         if (type == PingType.PROXY_GET || type == PingType.PROXY_HEAD) {
-            return measureWithDeadline(context, profile, null, members, interactive)
+            return measureWithDeadline(context, profile, null, type, members, interactive)
         }
-        if (members.isEmpty()) return measureWithDeadline(context, profile, null, interactive = interactive)
+        if (members.isEmpty()) return measureWithDeadline(context, profile, null, type, interactive = interactive)
         val results = coroutineScope {
             members.map { member ->
-                async { measureWithDeadline(context, profile, member) }
+                async { measureWithDeadline(context, profile, member, type) }
             }.awaitAll()
         }
         return results.filter { it != FAILED }.minOrNull() ?: FAILED
@@ -75,12 +77,22 @@ object Pinger {
      * The deadline counts from when the test gets a thread: when a whole subscription is
      * tested at once, the ones still queued behind slow servers used to time out unrun.
      */
-    private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?, members: List<String> = emptyList(), interactive: Boolean = false): Long {
+    suspend fun probe(context: Context, profile: Profile): Long =
+        measureWithDeadline(context, profile, null, PingType.PROXY_GET)
+
+    private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?, type: PingType, members: List<String> = emptyList(), interactive: Boolean = false): Long {
         val label = if (member == null) profile.name else "${profile.name} / $member"
         val deadline = context.app.settings.pingTimeoutSeconds.value * 1_000L + 5_000L
         val slots = if (interactive) interactivePermits else permits
         val queuedAt = SystemClock.elapsedRealtime()
-        slots.acquire()
+        val getSlots = if (!interactive && type == PingType.PROXY_GET) proxyGetPermits else null
+        getSlots?.acquire()
+        try {
+            slots.acquire()
+        } catch (e: Throwable) {
+            getSlots?.release()
+            throw e
+        }
         // Released when the native call returns, not when the caller stops waiting, so a
         // stuck call keeps its thread counted.
         val test = scope.async {
@@ -88,9 +100,10 @@ object Pinger {
             try {
                 AppLog.i("delay test $label: queued ${startedAt - queuedAt} ms, members ${members.size.coerceAtLeast(1)}")
                 CoreEnvironment.prepare(context)
-                measure(context, profile, member, label, members)
+                measure(context, profile, member, label, members, type)
             } finally {
                 slots.release()
+                getSlots?.release()
                 AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
             }
         }
@@ -99,11 +112,10 @@ object Pinger {
         }
     }
 
-    private fun measure(context: Context, profile: Profile, member: String?, label: String, members: List<String>): Long {
+    private fun measure(context: Context, profile: Profile, member: String?, label: String, members: List<String>, type: PingType): Long {
         // Also covers Errors from native code; a test must always produce a result.
         val settings = context.app.settings
         val timeoutMs = settings.pingTimeoutSeconds.value * 1000
-        val type = settings.pingType.value
         return try {
             when (type) {
                 PingType.PROXY_GET, PingType.PROXY_HEAD -> {

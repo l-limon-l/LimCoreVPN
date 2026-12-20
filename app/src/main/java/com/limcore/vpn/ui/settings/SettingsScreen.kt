@@ -38,7 +38,7 @@ import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.xray.XrayConfigBuilder
 
 enum class SettingsRoute {
-    MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, VPN, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET, MEME,
+    MAIN, LANGUAGE, INTERFACE, COLORS, PER_APP, PING, URL_SCHEMES, ABOUT, VPN, PRESETS, INBOUNDS, ROUTING, SUBSCRIPTIONS, STATISTICS, FAQ, RESET, MEME,
     /** App traffic, opened from the home screen (back goes home). */
     APP_TRAFFIC,
 }
@@ -217,6 +217,7 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.section_advanced))
         SettingsGroup {
+            NavigationRow(stringResource(R.string.preset_title)) { onOpen(SettingsRoute.PRESETS) }
             NavigationRow(stringResource(R.string.vpn_settings)) { onOpen(SettingsRoute.VPN) }
             NavigationRow(stringResource(R.string.subscriptions)) { onOpen(SettingsRoute.SUBSCRIPTIONS) }
             NavigationRow(stringResource(R.string.ping)) { onOpen(SettingsRoute.PING) }

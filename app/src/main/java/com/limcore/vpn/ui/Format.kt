@@ -59,6 +59,20 @@ fun splitFlag(name: String): Pair<String?, String> {
     return null to trimmed
 }
 
+// Country names come from the flag supplied with the profile. No remote GeoIP lookup.
+private val countryNames by lazy {
+    Locale.getISOCountries().associate { code ->
+        val locale = Locale.Builder().setRegion(code).build()
+        val flag = buildString { code.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
+        flag to listOf(code, locale.getDisplayCountry(RU), locale.getDisplayCountry(Locale.ENGLISH))
+    }
+}
+
+internal fun matchesCountry(name: String, term: String): Boolean {
+    val flag = splitFlag(name).first ?: return false
+    return countryNames[flag]?.any { it.contains(term, ignoreCase = true) } == true
+}
+
 private fun Int.isRegionalIndicator() = this in 0x1F1E6..0x1F1FF
 
 /** Trims spaces and invisible format characters (U+200E/F, U+202A–E, U+2066–9, BOM…). */

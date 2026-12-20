@@ -357,3 +357,48 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+// Use the same live outbound and request path as balancer failover. Checks are
+// initiated by the clients only when the user opted in and there was traffic.
+// Returns 1 for a response, 0 for a failure and -1 for no applicable connection.
+func ProbeActiveServer(url string) int32 {
+	mu.Lock()
+	s := current
+	if s == nil || s.health == nil {
+		mu.Unlock()
+		return -1
+	}
+	health := s.health
+	health.wg.Add(1)
+	mu.Unlock()
+	defer health.wg.Done()
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		url = failoverProbeURL
+	}
+	probe := &failover{ctx: health.ctx, inst: health.inst, probeURL: url}
+	_, err := failoverProbe(probe, s.healthTag)
+	if health.ctx.Err() != nil {
+		return -1
+	}
+	if err != nil {
+		return 0
+	}
+	return 1
+}
+
+func singleServerTag(configJSON string) string {
+	var cfg struct {
+		Outbounds []struct{ Tag, Protocol string }
+		Routing   struct{ Balancers []json.RawMessage }
+	}
+	if json.Unmarshal([]byte(configJSON), &cfg) != nil || len(cfg.Routing.Balancers) != 0 {
+		return ""
+	}
+	for _, out := range cfg.Outbounds {
+		switch strings.ToLower(out.Protocol) {
+		case "vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2", "wireguard", "socks", "http":
+			return out.Tag
+		}
+	}
+	return ""
+}

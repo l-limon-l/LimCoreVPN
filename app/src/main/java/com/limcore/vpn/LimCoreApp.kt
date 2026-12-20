@@ -111,6 +111,7 @@ class LimCoreApp : Application() {
         }
         options = ConnectionOptions(settings, repository)
         setUpRouting()
+        observePresetNetworks()
         repository.defaults = options::subscriptionDefaults
         migrateBypassLan()
         // A provider's subscriptions-collapse: 0 could turn collapsing off; it's the user's choice now.

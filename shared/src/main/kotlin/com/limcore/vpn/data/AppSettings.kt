@@ -96,6 +96,7 @@ enum class SwipeAction { PING, DELETE, EDIT, MENU, NONE }
 enum class AppTrafficSort { SPEED, TOTAL, NAME }
 
 /** Xray "fragment" of the TLS ClientHello (and optional UDP noise) against DPI. */
+@kotlinx.serialization.Serializable
 data class FragmentSettings(
     val enabled: Boolean = false,
     /** "tlshello" or a packet range such as "1-3". */
@@ -119,6 +120,7 @@ data class FragmentSettings(
 }
 
 /** Xray mux options (Happ: TCP connections, XUDP connections, QUIC handling). */
+@kotlinx.serialization.Serializable
 data class MuxSettings(
     val enabled: Boolean = false,
     /** -1…1024; -1 turns TCP multiplexing off. */
@@ -157,6 +159,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val speedInNotification = boolPref("speed_in_notification", false)
 
     /** Download and upload speed under the power button while connected. */
+    val reduceHomeEffects = boolPref("reduce_home_effects", false)
     val speedOnHome = boolPref("speed_on_home", true)
 
     /** App traffic screen (Android): its order, and whether system apps and services are hidden. */
@@ -199,6 +202,7 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     val sniffing = boolPref("sniffing", true)
 
     /** BitTorrent goes direct, not through the server (providers warn about or limit torrents). */
+    val autoSwitch = boolPref("auto_switch", false)
     val torrentBypass = boolPref("torrent_bypass", true)
 
     /** Resolve server domains over DoH before connecting (against poisoned system DNS). */
@@ -226,6 +230,24 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
     )
 
     val perAppMode = enumPref("per_app_mode", PerAppMode.OFF)
+    val presets = Pref(
+        read = { prefs.getString("connection_presets", null)?.let {
+            runCatching { json.decodeFromString<List<ConnectionPreset>>(it) }.getOrNull()
+        }.orEmpty() },
+        write = { putString("connection_presets", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ConnectionPreset.serializer()), it)) },
+    )
+    val networkRules = Pref(
+        read = { prefs.getString("preset_rules", null)?.let {
+            runCatching { json.decodeFromString<NetworkRules>(it) }.getOrNull()
+        } ?: NetworkRules() },
+        write = { putString("preset_rules", json.encodeToString(NetworkRules.serializer(), it)) },
+    )
+
+    val favorites = Pref(
+        read = { prefs.getStringSet("favorite_servers", null).orEmpty().toSet() },
+        write = { putStringSet("favorite_servers", it) },
+    )
+
     val perAppPackages = Pref(
         read = { prefs.getStringSet("per_app_packages", null).orEmpty().toSet() },
         write = { putStringSet("per_app_packages", it) },

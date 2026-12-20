@@ -49,6 +49,10 @@ internal fun lanAddresses(): List<String> = runCatching {
 @Composable
 fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
+    var qr by remember { mutableStateOf<String?>(null) }
+    qr?.let { uri ->
+        com.limcore.vpn.ui.QrDialog(uri, uri, { qr = null }, caption = stringResource(R.string.proxy_hotspot))
+    }
     val socks by settings.localSocks.state.collectAsStateWithLifecycle()
     val socksPort by settings.localSocksPort.state.collectAsStateWithLifecycle()
     val socksAuth by settings.socksAuth.state.collectAsStateWithLifecycle()
@@ -134,18 +138,25 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
                     onChanged()
                 }
                 ExpandableRows(allowLan) {
-                    val addresses = remember { lanAddresses() }
-                    NavigationRow(
-                        stringResource(R.string.lan_addresses),
-                        subtitle = addresses.joinToString("\n") { address ->
-                            listOfNotNull(
-                                "$address:$socksPort (SOCKS5)".takeIf { socks },
-                                "$address:$httpPort (HTTP)".takeIf { http },
-                            ).joinToString(", ")
-                        }.ifEmpty { stringResource(R.string.lan_no_network) },
-                    )
+                    val addresses by androidx.compose.runtime.produceState(initialValue = emptyList<String>()) {
+                        while (true) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lanAddresses().distinct() }
+                            kotlinx.coroutines.delay(5000)
+                        }
+                    }
+                    if (addresses.isEmpty()) NavigationRow(stringResource(R.string.lan_addresses),
+                        subtitle = stringResource(R.string.lan_no_network))
+                    for (address in addresses) {
+                        if (socks) NavigationRow("SOCKS5 · QR", subtitle = "$address:$socksPort") {
+                            qr = "socks5://$address:$socksPort"
+                        }
+                        if (http) NavigationRow("HTTP · QR", subtitle = "$address:$httpPort") {
+                            qr = "http://$address:$httpPort"
+                        }
+                    }
                 }
             }
+            ExpandableBlock(allowLan) { HintText(stringResource(R.string.proxy_hotspot)) }
             val open = (socks && socksAuth == InboundAuth.DISABLED) || (http && httpAuth == InboundAuth.DISABLED)
             ExpandableBlock(allowLan && open) { HintText(stringResource(R.string.lan_without_auth_warning)) }
         }

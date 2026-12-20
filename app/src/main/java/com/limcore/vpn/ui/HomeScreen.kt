@@ -16,13 +16,14 @@ import android.graphics.BitmapFactory
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +73,9 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,8 +100,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -294,17 +296,19 @@ fun HomeScreen(
             } else {
                 Column(Modifier.fillMaxSize()) {
                     TopBar(actions)
-                    Box(Modifier.fillMaxWidth().height(236.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.offset(y = (-24).dp)) { PowerButton(status.state, actions.onToggleVpn) }
-                        LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
-                        Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
-                            CollapseAllButton(groups, collapsible, collapsed, actions)
+                    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                        Box(Modifier.fillMaxWidth().height(236.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.offset(y = (-24).dp)) { PowerButton(status.state, actions.onToggleVpn) }
+                            LiveSpeed(speedOnHome && status.state == VpnState.CONNECTED, Modifier.align(Alignment.BottomCenter))
+                            Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
+                                CollapseAllButton(groups, collapsible, collapsed, actions)
+                            }
+                            Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
+                                AppTrafficButton(actions)
+                            }
                         }
-                        Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
-                            AppTrafficButton(actions)
-                        }
+                        HomePromos(promo)
                     }
-                    HomePromos(promo)
                     Box(Modifier.weight(1f)) { serverList(false) }
                 }
             }
@@ -420,44 +424,130 @@ private fun HomeServerList(
     collapsed: Set<String>, refreshing: Set<String>, justUpdated: Set<String>,
     listState: androidx.compose.foundation.lazy.LazyListState, actions: HomeActions, framed: Boolean = false,
 ) {
-    CompositionLocalProvider(LocalSwipes provides (swipeRight to swipeLeft)) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (framed) Modifier else Modifier.softEdges(listState)),
-            contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        ) {
-            if (groups.isEmpty()) item { EmptyState(actions) }
-            // Keep each row independently recyclable, even for a single large subscription.
-            groups.forEachIndexed { index, group ->
-                val folded = collapsible && group.id in collapsed
-                val hasRows = !folded && group.profiles.isNotEmpty()
-                item(key = "header:${group.id}", contentType = "header") {
-                    if (index > 0) Spacer(Modifier.height(12.dp))
-                    GroupHeader(group, collapsible, folded, group.id in refreshing,
-                        group.id in justUpdated, pings, actions)
+    val settings = LocalContext.current.app.settings
+    val reduced by settings.reduceHomeEffects.state.collectAsStateWithLifecycle()
+    val favorites by settings.favorites.state.collectAsStateWithLifecycle()
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var starred by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val filtering = query.isNotBlank() || starred
+    var previousFilters by remember { mutableStateOf(query to starred) }
+    LaunchedEffect(query, starred) {
+        if (previousFilters != (query to starred)) {
+            previousFilters = query to starred
+            listState.scrollToItem(0)
+        }
+    }
+    val visible = remember(groups, query, starred, if (starred) favorites else null) {
+        val term = query.trim()
+        groups.mapNotNull { group ->
+            val rows = if (!filtering) group.profiles else group.profiles.filter {
+                (!starred || it.id in favorites) &&
+                    (it.name.contains(term, true) || it.address.contains(term, true) || it.description.contains(term, true) ||
+                        matchesCountry(it.name, term))
+            }
+            if (filtering && rows.isEmpty()) null else group to rows
+        }
+    }
+    CompositionLocalProvider(LocalReducedEffects provides reduced, LocalSwipes provides (swipeRight to swipeLeft)) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            if (groups.isNotEmpty()) {
+                ServerSearch(query, starred, framed,
+                    onQuery = { query = it },
+                    onStarred = { starred = it },
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (framed || reduced) Modifier else Modifier.softEdges(listState)),
+                contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            ) {
+                if (groups.isEmpty()) item { EmptyState(actions) }
+                if (groups.isNotEmpty() && visible.isEmpty()) item {
+                    Text(
+                        stringResource(R.string.server_no_matches),
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                if (hasRows) {
-                    val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
-                    val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
-                    val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
-                    items(
-                        count = group.profiles.size,
-                        key = { "server:${group.profiles[it].id}" },
-                        contentType = { "server" },
-                    ) { row ->
-                        val profile = group.profiles[row]
-                        CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
-                            GroupServer(profile, row == 0, row == group.profiles.lastIndex,
-                                group.subscription?.settingsHidden == true, profile.id == selectedId,
-                                pings.value[profile.id], pings.value.containsKey(profile.id), actions)
+                visible.forEachIndexed { index, (group, rows) ->
+                    val folded = !filtering && collapsible && group.id in collapsed
+                    val hasRows = !folded && rows.isNotEmpty()
+                    item(key = "header:${group.id}", contentType = "header") {
+                        if (index > 0) Spacer(Modifier.height(12.dp))
+                        GroupHeader(group, collapsible && !filtering, folded, group.id in refreshing,
+                            group.id in justUpdated, pings, actions)
+                    }
+                    if (hasRows) {
+                        val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
+                        val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
+                        val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
+                        items(
+                            count = rows.size,
+                            key = { "server:${rows[it].id}" },
+                            contentType = { "server" },
+                        ) { row ->
+                            val profile = rows[row]
+                            CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
+                                GroupServer(profile, row == 0, row == rows.lastIndex,
+                                    group.subscription?.settingsHidden == true, profile.id == selectedId,
+                                    pings.value[profile.id], pings.value.containsKey(profile.id), actions)
+                            }
                         }
                     }
                 }
+                item { Spacer(Modifier.navigationBarsPadding()) }
             }
-            item { Spacer(Modifier.navigationBarsPadding()) }
+        }
+    }
+}
+
+@Composable
+private fun ServerSearch(
+    query: String,
+    starred: Boolean,
+    framed: Boolean,
+    onQuery: (String) -> Unit,
+    onStarred: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val fill = if (framed) colors.surfaceContainerHigh else colors.surfaceContainer
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = if (framed) 8.dp else 12.dp).padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LimTextField(
+            value = query,
+            onValueChange = onQuery,
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.server_filter),
+            minHeight = 48.dp,
+            leading = {
+                Icon(LucideIcons.Search, stringResource(R.string.search),
+                    Modifier.padding(start = 6.dp, end = 10.dp).size(20.dp), colors.onSurfaceVariant)
+            },
+            trailing = if (query.isEmpty()) null else ({
+                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
+                    Icon(LucideIcons.X, stringResource(R.string.clear), Modifier.size(18.dp))
+                }
+            }),
+        )
+        IconToggleButton(
+            checked = starred,
+            onCheckedChange = onStarred,
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                .background(if (starred) colors.primary else fill),
+        ) {
+            Icon(
+                LucideIcons.Star,
+                stringResource(R.string.server_favorites),
+                Modifier.size(22.dp),
+                tint = if (starred) colors.onPrimary else colors.onSurfaceVariant,
+            )
         }
     }
 }
@@ -659,6 +749,7 @@ private fun LiveSpeed(visible: Boolean, modifier: Modifier = Modifier, stableCol
 @Composable
 private fun PowerButton(state: VpnState, onClick: () -> Unit, diameter: Dp = 220.dp) {
     val colors = MaterialTheme.colorScheme
+    val reduced by LocalContext.current.app.settings.reduceHomeEffects.state.collectAsStateWithLifecycle()
     val memeConnectedFace by LocalContext.current.app.settings.memeConnectedFace.state.collectAsStateWithLifecycle()
     val connected = state == VpnState.CONNECTED
     val connecting = state == VpnState.CONNECTING
@@ -680,7 +771,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit, diameter: Dp = 220
     val sizeRatio = diameter / 220.dp
     Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         // Soft glow behind the button while connected.
-        if (glow > 0f) {
+        if (!reduced && glow > 0f) {
             val glowColor = colors.primary.copy(alpha = 0.18f * glow)
             val glowEnd = (if (gradient != null) colors.tertiary else colors.primary).copy(alpha = 0.18f * glow)
             Canvas(Modifier.fillMaxSize()) {
@@ -689,7 +780,7 @@ private fun PowerButton(state: VpnState, onClick: () -> Unit, diameter: Dp = 220
                 )
             }
         }
-        if (connecting) {
+        if (connecting && !reduced) {
             val transition = rememberInfiniteTransition(label = "connecting")
             val angle by transition.animateFloat(
                 0f,
@@ -808,7 +899,7 @@ private fun GroupHeader(
             .background(colors.surfaceContainerLow),
     ) {
         Row(
-            Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (canCollapse) {
@@ -820,7 +911,7 @@ private fun GroupHeader(
                     )
                 }
             } else {
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -840,30 +931,6 @@ private fun GroupHeader(
                             modifier = Modifier.padding(start = 6.dp).size(14.dp),
                         )
                     }
-                }
-                if (subscription != null && subscription.updatedAt > 0) {
-                    val updated = formatUpdatedFull(subscription.updatedAt)
-                    val interval = if (subscription.updateIntervalHours > 0) {
-                        stringResource(R.string.auto_update_every, subscription.updateIntervalHours)
-                    } else {
-                        null
-                    }
-                    // "date | interval" on one line when it fits, otherwise the interval
-                    // goes to a second line instead of being cut off.
-                    var wrap by remember(updated, interval) { mutableStateOf(false) }
-                    Text(
-                        when {
-                            interval == null -> updated
-                            wrap -> updated + "\n" + interval
-                            else -> "$updated | $interval"
-                        },
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        color = colors.onSurfaceVariant,
-                        maxLines = if (wrap) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (!wrap && interval != null && it.hasVisualOverflow) wrap = true },
-                    )
                 }
             }
             if (subscription != null) {
@@ -892,6 +959,17 @@ private fun GroupHeader(
         }
 
         if (subscription != null) {
+            if (subscription.updatedAt > 0) {
+                val date = remember(subscription.updatedAt) { formatUpdatedFull(subscription.updatedAt) }
+                val interval = subscription.updateIntervalHours
+                Text(
+                    if (interval > 0) "$date  ·  " + stringResource(R.string.auto_update_every, interval) else date,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             SubscriptionInfo(subscription)
             ProviderNotices(subscription)
         }
@@ -909,7 +987,11 @@ private fun GroupServer(
     val shape = if (last) RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
         else androidx.compose.ui.graphics.RectangleShape
     Column(Modifier.clip(shape).background(colors.surfaceContainerLow)) {
-        if (!first) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), thickness = 0.5.dp)
+        HorizontalDivider(
+            modifier = Modifier.padding(start = if (first) 16.dp else 56.dp, end = 16.dp),
+            color = colors.outlineVariant.copy(alpha = 0.45f),
+            thickness = 0.5.dp,
+        )
         val onEdit = if (hidden) null else ({ actions.onEditProfile(profile) })
         val onMenu = if (hidden) null else ({ actions.onServerMenu(profile) })
         val (swipeRight, swipeLeft) = LocalSwipes.current
@@ -944,50 +1026,40 @@ private fun SmallIconButton(icon: ImageVector, description: Int, onClick: () -> 
     }
 }
 
-/** Happ-style info line: (i), traffic bar, expiry, support; the announce text below. */
 @Composable
 private fun SubscriptionInfo(subscription: Subscription) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
     val used = subscription.upload + subscription.download
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            LucideIcons.Info,
-            contentDescription = stringResource(R.string.description),
-            tint = colors.onSurfaceVariant,
-            // The ripple circle is larger than the icon so it doesn't cut off its corners.
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .clickable(enabled = subscription.webPageUrl.isNotEmpty()) { uriHandler.openUri(subscription.webPageUrl) }
-                .padding(4.dp),
-        )
-        TrafficBar(used, subscription.total, Modifier.weight(1f))
-        if (subscription.expire > 0) {
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+            val total = if (subscription.total > 0) formatBytes(subscription.total) else "∞"
+            val usage = "${formatBytes(used)} / $total"
+            val expiry = if (subscription.expire > 0) {
+                stringResource(R.string.expires_on, formatDate(subscription.expire))
+            } else null
             Text(
-                stringResource(R.string.expires_on, formatDate(subscription.expire)),
-                fontSize = 11.sp,
+                if (expiry == null) usage else "$usage  ·  $expiry",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
                 color = colors.onSurface,
-                maxLines = 1,
             )
+            if (subscription.total > 0) {
+                TrafficBar(used, subscription.total, Modifier.fillMaxWidth().padding(top = 5.dp))
+            }
+        }
+        if (subscription.webPageUrl.isNotEmpty()) {
+            IconButton(onClick = { uriHandler.openUri(subscription.webPageUrl) }, modifier = Modifier.size(40.dp)) {
+                Icon(LucideIcons.Info, stringResource(R.string.description), Modifier.size(19.dp), colors.onSurfaceVariant)
+            }
         }
         if (subscription.supportUrl.isNotEmpty()) {
-            Icon(
-                LucideIcons.Send,
-                contentDescription = stringResource(R.string.support),
-                tint = colors.primary,
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .clickable { uriHandler.openUri(subscription.supportUrl) }
-                    .padding(4.dp),
-            )
+            IconButton(onClick = { uriHandler.openUri(subscription.supportUrl) }, modifier = Modifier.size(40.dp)) {
+                Icon(LucideIcons.Send, stringResource(R.string.support), Modifier.size(19.dp), colors.onSurfaceVariant)
+            }
         }
     }
     if (subscription.announce.isNotEmpty()) {
@@ -995,12 +1067,12 @@ private fun SubscriptionInfo(subscription: Subscription) {
             subscription.announce,
             fontSize = 11.sp,
             color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 2.dp),
         )
     }
 }
@@ -1052,39 +1124,12 @@ private fun Notice(text: String, accent: androidx.compose.ui.graphics.Color, but
     }
 }
 
-/** Outlined pill with "used / total"; fills up when the plan has a limit. */
 @Composable
 private fun TrafficBar(used: Long, total: Long, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-    Box(
-        modifier
-            .height(20.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, colors.outline, RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (fraction > 0f) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction)
-                    .align(Alignment.CenterStart)
-                    .background(colors.primary.copy(alpha = 0.25f)),
-            )
-        }
-        Text(
-            formatBytes(used).replace(" ", "") + "/" + if (total > 0) formatBytes(total).replace(" ", "") else "∞",
-            fontSize = 11.sp,
-            fontFamily = MonoFamily,
-            maxLines = 1,
-            // Without this the text keeps the theme's 24sp line and sits low in the 20dp bar.
-            style = LocalTextStyle.current.copy(
-                lineHeight = 11.sp,
-                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
+    Box(modifier.height(4.dp).clip(CircleShape).background(colors.surfaceContainerHighest)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(colors.primary))
     }
 }
 
@@ -1198,31 +1243,38 @@ private fun ServerRow(
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val (flag, name) = remember(profile.name) { splitFlag(profile.name) }
+    val duration = if (LocalReducedEffects.current) 0 else 250
     val rowColor by animateColorAsState(
-        if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow,
-        tween(250),
+        if (selected) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+        tween(duration),
         label = "row",
     )
-    val barColor by animateColorAsState(if (selected) colors.primary else colors.surfaceContainerLow, tween(250), label = "bar")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // Long names wrap to a second line instead of hiding behind the ping (as in Happ).
             .heightIn(min = 54.dp)
             .background(rowColor)
-            .drawBehind { drawRect(barColor, size = Size(3.dp.toPx(), size.height)) }
+            .semantics { this.selected = selected }
             .onFocusChanged { focused = it.isFocused }
             .then(if (focused) Modifier.border(2.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(16.dp))
-        // Servers without a flag show no picture, as in Happ: the name gets the room. Balancers keep ⚡.
-        if (flag != null || profile.isBalancer) {
-            FlagBadge(flag, fallback = LucideIcons.Zap)
-            Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(28.dp)) {
+            FlagBadge(flag, fallback = if (profile.isBalancer) LucideIcons.Zap else LucideIcons.Globe)
+            if (selected) {
+                Icon(
+                    LucideIcons.Check, null,
+                    Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(16.dp)
+                        .background(colors.primary, CircleShape).border(1.dp, rowColor, CircleShape).padding(3.dp),
+                    tint = colors.onPrimary,
+                )
+            }
         }
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 name,
                 fontSize = 15.sp,
@@ -1233,7 +1285,8 @@ private fun ServerRow(
             )
             Text(
                 remember(profile) { profile.summary },
-                fontSize = 10.sp,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1257,6 +1310,20 @@ private fun ServerRow(
                 ) { PingLabel(ping) }
             }
         }
+        val favorites = LocalContext.current.app.settings.favorites
+        val ids by favorites.state.collectAsStateWithLifecycle()
+        val favoriteLabel = stringResource(R.string.server_favorites)
+        val favorite = profile.id in ids
+        IconToggleButton(
+            checked = favorite,
+            onCheckedChange = { favorites.set(if (it) favorites.value + profile.id else favorites.value - profile.id) },
+            modifier = Modifier.size(36.dp).semantics { contentDescription = favoriteLabel },
+        ) {
+            Icon(
+                LucideIcons.Star, null, Modifier.size(18.dp),
+                tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            )
+        }
         if (onEdit != null) {
             // The chevron opens the server's config, as in Happ; the row itself selects it.
             IconButton(onClick = onEdit, modifier = Modifier.padding(end = 2.dp).size(40.dp)) {
@@ -1277,11 +1344,15 @@ private fun ServerRow(
  * Refresh arrows that morph into an open ring spinning while the subscription downloads,
  * into a tick when it's done, and back.
  */
+private val LocalReducedEffects = staticCompositionLocalOf { false }
+
 @Composable
 private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
     val rotation = remember { Animatable(0f) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
+    val reduced = LocalReducedEffects.current
+    LaunchedEffect(refreshing, reduced) {
+        if (reduced) rotation.snapTo(0f)
+        else if (refreshing) {
             while (true) rotation.animateTo(rotation.value + 360f, tween(900, easing = LinearEasing))
         } else {
             // Finish the turn smoothly instead of snapping back.
@@ -1334,6 +1405,7 @@ private fun PingText(text: String, color: Color, background: Color, modifier: Mo
         // "876 ms" stays in this order in right-to-left languages too.
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         fontFamily = MonoFamily,
+        lineHeight = 18.sp,
         fontSize = 12.sp,
         color = color,
         modifier = modifier

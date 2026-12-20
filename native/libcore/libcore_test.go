@@ -126,6 +126,10 @@ func TestProxyEndToEnd(t *testing.T) {
 		t.Fatalf("outbound counters: proxy=%d direct=%d", OutboundTotal("proxy"), OutboundTotal("direct"))
 	}
 
+	if result := ProbeActiveServer(httpServer.URL); result != 1 {
+		t.Fatalf("active server probe = %d, want healthy", result)
+	}
+
 	// Real delay through the same server, routed by an inboundTag rule like subscription configs.
 	delayConfig := fmt.Sprintf(`{
   "outbounds": [

@@ -505,6 +505,7 @@ class MainActivity : ComponentActivity() {
             SettingsRoute.COLORS -> ColorsScreen(settings, onBack) { toast(it) }
             SettingsRoute.PER_APP -> PerAppScreen(settings, app.russianApps, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.PING -> PingSettingsScreen(settings, onBack)
+            SettingsRoute.PRESETS -> com.limcore.vpn.ui.settings.PresetsScreen(onBack) { toast(it) }
             SettingsRoute.VPN -> VpnSettingsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.INBOUNDS -> InboundsScreen(settings, onBack, reconnectIfRunning) { toast(it) }
             SettingsRoute.ROUTING -> RoutingScreen(routingUi, null, onBack)

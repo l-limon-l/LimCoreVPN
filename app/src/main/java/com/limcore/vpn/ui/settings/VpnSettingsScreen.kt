@@ -61,6 +61,9 @@ private enum class VpnField { DNS, LOCAL_DNS_PORT, RESOLVE_DOMAIN, RESOLVE_IP }
 @Composable
 fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
+    val autoSwitch by settings.autoSwitch.state.collectAsStateWithLifecycle()
+    val service by com.limcore.vpn.vpn.LimVpnService.running.collectAsStateWithLifecycle()
+    var protection by remember(service) { mutableStateOf<Int?>(null) }
     val dns by settings.vpnDns.state.collectAsStateWithLifecycle()
     val routes by settings.excludedRoutes.state.collectAsStateWithLifecycle()
     val localDns by settings.localDns.state.collectAsStateWithLifecycle()
@@ -80,8 +83,19 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     // Re-checked on return from the system battery settings.
     var unrestricted by remember { mutableStateOf(isUnrestricted(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { unrestricted = isUnrestricted(context) }
+    LaunchedEffect(lifecycle, service) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            unrestricted = isUnrestricted(context)
+            protection = if (android.os.Build.VERSION.SDK_INT >= 29) service?.get()?.let {
+                runCatching {
+                    when {
+                        it.isLockdownEnabled -> R.string.vpn_block_on
+                        it.isAlwaysOn -> R.string.vpn_always_only
+                        else -> R.string.vpn_block_off
+                    }
+                }.getOrNull()
+            } else null
+        }
     }
 
     if (routesOpen) {
@@ -142,6 +156,20 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
             stringResource(R.string.vpn_settings_warning) +
                 if (mode == ConnectionMode.PROXY) "\n\n" + stringResource(R.string.mode_proxy_hint) else "",
         )
+
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.auto_switch), autoSwitch, stringResource(R.string.auto_switch_hint)) {
+                settings.autoSwitch.set(it)
+            }
+            if (mode == ConnectionMode.VPN) {
+                val missing = stringResource(R.string.vpn_settings_missing)
+                NavigationRow(stringResource(R.string.vpn_block), subtitle = protection?.let { stringResource(it) }) {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+                        .onFailure { onMessage(missing) }
+                }
+            }
+        }
+        if (mode == ConnectionMode.VPN) HintText(stringResource(R.string.vpn_block_hint))
 
         SectionTitle(stringResource(R.string.background_settings))
         SettingsGroup {

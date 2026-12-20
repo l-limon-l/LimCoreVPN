@@ -151,3 +151,15 @@ func TestFailoverSamplesWideChoice(t *testing.T) {
 		t.Fatalf("a narrow choice is probed whole: %v", probed)
 	}
 }
+
+func TestSingleServerTag(t *testing.T) {
+	for config, want := range map[string]string{
+		`{"outbounds":[{"protocol":"dns","tag":"dns"},{"protocol":"vless","tag":"selected"}]}`: "selected",
+		`{"outbounds":[{"protocol":"freedom","tag":"direct"}]}`:                                "",
+		`{"routing":{"balancers":[{}]},"outbounds":[{"protocol":"vless","tag":"member"}]}`:     "",
+	} {
+		if got := singleServerTag(config); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

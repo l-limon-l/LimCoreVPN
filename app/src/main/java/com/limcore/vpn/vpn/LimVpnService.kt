@@ -41,6 +41,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -55,6 +61,7 @@ class LimVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var connectJob: Job? = null
+    private val switches = SwitchHistory()
     private var trafficJob: Job? = null
     private var tun: ParcelFileDescriptor? = null
 
@@ -84,6 +91,7 @@ class LimVpnService : VpnService() {
     }
 
     private fun connect(profile: Profile) {
+        trafficJob?.cancel()
         connectJob?.cancel()
         // App traffic: a fresh connection counts from zero, a server switch keeps counting.
         if (VpnController.status.value.state == VpnState.DISCONNECTED) AppTraffic.newConnection()
@@ -187,7 +195,7 @@ class LimVpnService : VpnService() {
             VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
             startedAt = System.currentTimeMillis(),
         )
-        startTrafficMonitor(profile.name)
+        startTrafficMonitor(profile)
     }
 
     /** Loopback SOCKS inbound on a free port with one-off credentials. */
@@ -272,9 +280,65 @@ class LimVpnService : VpnService() {
         }
     }
 
-    private fun startTrafficMonitor(profileName: String) {
+    private fun switchEnabled(profile: Profile) =
+        app.repository.data.value.subscriptions.firstOrNull { it.id == profile.subscriptionId }?.autoSwitch
+            ?: app.settings.autoSwitch.value
+
+    private suspend fun watchServer(profile: Profile) {
+        var up = Libcore.uplinkTotal()
+        var failures = 0
+        var warned = false
+        while (true) {
+            delay(15_000)
+            val previous = up
+            up = Libcore.uplinkTotal()
+            if (up <= previous || !switches.allowed(SystemClock.elapsedRealtime())) continue
+            val live = Libcore.probeActiveServer(app.settings.pingUrl.value)
+            if (live > 0 || (live < 0 && Pinger.probe(this, profile) != Pinger.FAILED)) {
+                failures = 0
+                warned = false
+                continue
+            }
+            if (++failures < 2) continue
+            failures = 0
+            val repo = app.repository
+            val candidates = switches.candidates(profile, repo.data.value.profiles, SystemClock.elapsedRealtime())
+            val best = coroutineScope {
+                candidates.map { candidate ->
+                    async { candidate to Pinger.probe(this@LimVpnService, candidate) }
+                }.awaitAll().filter { it.second >= 0 }.minByOrNull { it.second }?.first
+            }
+            withContext(Dispatchers.Main) {
+                val status = VpnController.status.value
+                if (status.state != VpnState.CONNECTED || status.profileId != profile.id ||
+                    !switchEnabled(profile) || repo.selectedProfile != profile) return@withContext
+                if (best == null && warned) return@withContext
+                if (best != null && best !in repo.data.value.profiles) return@withContext
+                val message = if (best == null) {
+                    warned = true
+                    getString(R.string.auto_switch_none, profile.name)
+                } else {
+                    switches.record(profile.id, SystemClock.elapsedRealtime())
+                    repo.select(best.id)
+                    connect(best)
+                    getString(R.string.auto_switch_to, profile.name, best.name)
+                }
+                android.widget.Toast.makeText(this@LimVpnService, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun startTrafficMonitor(profile: Profile) {
+        val profileName = profile.name
         trafficJob?.cancel()
         trafficJob = scope.launch {
+            if (!profile.isBalancer) launch {
+                combine(app.settings.autoSwitch.state, app.repository.data) { _, _ ->
+                    switchEnabled(profile)
+                }.distinctUntilChanged().collectLatest { enabled ->
+                    if (enabled) watchServer(profile)
+                }
+            }
             var lastUp = Libcore.uplinkTotal()
             var lastDown = Libcore.downlinkTotal()
             var lastTick = SystemClock.elapsedRealtime()
@@ -378,6 +442,7 @@ class LimVpnService : VpnService() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        running.value = java.lang.ref.WeakReference(this)
         scope.launch(Dispatchers.Main) {
             VpnController.statusFlow.collect {
                 VpnTileService.refresh(this@LimVpnService)
@@ -400,6 +465,7 @@ class LimVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        if (running.value?.get() === this) running.value = null
         stopCore()
         if (VpnController.status.value.state != VpnState.DISCONNECTED) {
             VpnController.status.value = VpnStatus()
@@ -450,6 +516,7 @@ class LimVpnService : VpnService() {
     )
 
     companion object {
+        internal val running = kotlinx.coroutines.flow.MutableStateFlow<java.lang.ref.WeakReference<LimVpnService>?>(null)
         private const val ACTION_STOP = "com.limcore.vpn.STOP"
 
         /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (Android 16 Live Updates). */

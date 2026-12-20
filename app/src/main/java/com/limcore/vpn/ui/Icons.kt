@@ -84,6 +84,7 @@ object LucideIcons {
     val ArrowLeft = icon("m12 19-7-7 7-7", "M19 12H5", mirrored = true)
     val ChevronsUpDown = icon("m7 15 5 5 5-5", "m7 9 5-5 5 5")
     val Check = icon("M20 6 9 17l-5-5")
+    val Star = icon("M12 2.5 15 8.7 21.8 9.7 16.9 14.5 18.1 21.3 12 18.1 5.9 21.3 7.1 14.5 2.2 9.7 9 8.7 Z")
     val Search = icon(circle(11f, 11f, 8f), "m21 21-4.3-4.3")
     val CheckCheck = icon("M18 6 7 17l-5-5", "m22 10-7.5 7.5L13 16")
     val Invert = icon("m16 3 4 4-4 4", "M20 7H4", "m8 21-4-4 4-4", "M4 17h16")

@@ -158,6 +158,7 @@ data class Subscription(
     val deviceOs: String = "",
     val deviceOsVersion: String = "",
     val deviceModel: String = "",
+    val autoSwitch: Boolean? = null,
 ) {
     /** What this subscription's delay colors say: the user's choice, else the provider's, else latency. */
     fun pingColorFor(choice: PingColorChoice): PingColor = when (choice) {

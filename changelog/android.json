@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.1",
+    "date": "2026-12-20",
+    "ru": "- На главном экране появился поиск по названию сервера, стране и адресу. Отметьте серверы звёздочкой, чтобы быстро открыть избранное.\n- Обновили оформление подписок и списка серверов. Выбранный сервер отмечен галочкой.\n- При массовой проверке пинга через PROXY_GET одновременно запускаются до трёх фоновых проверок вместо десяти. Для ручной проверки есть отдельное место.\n- Добавили профили подключения и правила их применения при смене сети. В настройках можно включить автоматическое переключение на доступный сервер своей группы.",
+    "en": "- Search by server name, country or address on the home screen. Star servers to find them quickly in Favorites.\n- Updated subscription details and server rows. A checkmark identifies the selected server.\n- Bulk PROXY_GET latency tests now run up to three background checks at a time instead of ten. A separate slot is available for manual checks.\n- Save connection presets and apply them when the network changes. You can also enable automatic switching to an available server in the same group."
+  },
+  {
     "version": "2.8.0",
     "date": "2026-12-19",
     "ru": "- При массовой проверке пинга обновляются видимые строки. Снижена нагрузка на память при чтении и сохранении больших подписок.\n- После сохранения профилей приложение хранит локальную копию на случай повреждения основного файла.\n- В настройках нажмите «Отправить диагностику». Все сохранённые журналы, трассировки ошибок и статистика отправятся одним ZIP-архивом со сводкой JSON. Сообщите полученный код поддержке.\n- По умолчанию ядро записывает подробный журнал (debug). Уровень можно изменить в настройках.",
