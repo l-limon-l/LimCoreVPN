@@ -53,6 +53,24 @@ class TelemetryTest : public QObject {
 
 private slots:
     // Half a core for a whole minute is reported once, then not for 6 hours; a short burst isn't.
+    void cpuWindowDetails()
+    {
+        CpuWatch watch;
+        int interval = 0;
+        watch.takeActivity = [&] { return QString::number(++interval); };
+        for (int i = 0; i <= 4; ++i) {
+            for (int frame = 0; frame < 450; ++frame) watch.frames->swapped();
+            watch.add(i * 15000, i * 9000);
+        }
+        const QString report = watch.details();
+        QCOMPARE(report.count(QStringLiteral("15000ms total=9000")), 4);
+        QVERIFY(report.contains(QStringLiteral("FPS=30.0 2")));
+        QVERIFY(report.endsWith(QStringLiteral("FPS=30.0 5")));
+#ifdef Q_OS_WIN
+        QVERIFY(report.contains(QStringLiteral("render=in-GUI")));
+#endif
+    }
+
     void cpuWatchReportsBusyMinute()
     {
         CpuWatch watch;

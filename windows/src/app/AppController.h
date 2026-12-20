@@ -167,6 +167,7 @@ public:
     void start();
     /** Before the process exits. */
     void shutdown();
+    void watchFrames(QWindow *window);
 
     Q_INVOKABLE void showMessage(const QString &text, int ms = 3500);
     QString interceptor() const { return m_interceptor; }
@@ -474,6 +475,8 @@ private:
     QString m_pendingCrash;
     QString m_pendingCpuReport;
     CpuWatch m_cpuWatch;
+    int m_cpuResets = 0;
+    int m_cpuRefreshChanges = 0;
     SleepWatch m_sleepWatch;
     /** Bumped by each wake: an older wake's wait for the network gives up. */
     quint64 m_wakeUpdates = 0;

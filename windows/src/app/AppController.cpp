@@ -1,3 +1,4 @@
+#include <QMetaEnum>
 #include "app/AppController.h"
 
 #include "app/BuildInfo.h"
@@ -312,7 +313,20 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         AppLog::e(QStringLiteral("LimCore is using the processor heavily:\n") + report, AppLog::Tag::Ui);
         offerCpuReport(report);
     });
-    if (!m_testMode) m_cpuWatch.start();
+    if (!m_testMode) {
+        connect(m_servers.get(), &QAbstractItemModel::modelReset, this, [this] { ++m_cpuResets; });
+        connect(this, &AppController::refreshingChanged, this, [this] { ++m_cpuRefreshChanges; });
+        m_cpuWatch.takeActivity = [this, revision = m_pingRevision]() mutable {
+            const QString activity = QStringLiteral("modelResets=%1 pingUpdates=%2 refreshChanges=%3 end(pinging=%4 refreshing=%5 state=%6)")
+                .arg(m_cpuResets).arg(m_pingRevision - revision).arg(m_cpuRefreshChanges)
+                .arg(anyPinging()).arg(refreshing().size())
+                .arg(QString::fromLatin1(QMetaEnum::fromType<ConnectionManager::State>().valueToKey(int(m_connection->state()))));
+            revision = m_pingRevision;
+            m_cpuResets = m_cpuRefreshChanges = 0;
+            return activity;
+        };
+        m_cpuWatch.start();
+    }
     // The daily ping, checked hourly: the app often runs for days.
     m_telemetryTimer.setInterval(60 * 60 * 1000);
     connect(&m_telemetryTimer, &QTimer::timeout, this, &AppController::pingTelemetry);
@@ -1853,11 +1867,21 @@ void AppController::offerCpuReport(const QString &report)
     else emit cpuReportPendingChanged();
 }
 
+void AppController::watchFrames(QWindow *window)
+{
+    if (auto *quick = qobject_cast<QQuickWindow *>(window); quick && !m_testMode) {
+        // frameSwapped runs on the render thread. Only touch the shared atomic counters here.
+        connect(quick, &QQuickWindow::frameSwapped, this,
+                [frames = m_cpuWatch.frames] { frames->swapped(); }, Qt::DirectConnection);
+    }
+}
+
 QString AppController::appCpuReport(double cores) const
 {
     // The first line names the program and nothing else: the error reports are grouped by it.
     QStringList lines{QStringLiteral("high CPU in LimCore"),
                       QStringLiteral("LimCore used %1 cores (of %2) for a minute").arg(cores, 0, 'f', 2).arg(QThread::idealThreadCount())};
+    if (cores > 0) lines << m_cpuWatch.details();
     static const char *apis[] = {"unknown", "software", "openvg", "opengl", "direct3d11", "vulkan", "metal", "null", "direct3d12"};
     // What the window really draws with: QQuickWindow::graphicsApi() names the default one even when the CPU draws.
     int api = int(QQuickWindow::graphicsApi());

@@ -431,6 +431,7 @@ int main(int argc, char *argv[])
         // The filter first: attach() makes Windows recompute the frame, which it answers.
         app.installNativeEventFilter(&chrome);
         chrome.attach(window);
+        controller.watchFrames(window);
         window->installEventFilter(new ZoomWheel(&controller));
     }
 

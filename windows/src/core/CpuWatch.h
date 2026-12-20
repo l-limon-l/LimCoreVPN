@@ -3,6 +3,10 @@
 #include <QList>
 #include <QObject>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <atomic>
+#include <functional>
+#include <memory>
 
 // The app's own CPU watch, like the core's (cpuwatch.go): every 15 s it reads how much processor
 // time LimCore has used and, when it took half a core or more for a whole minute, says so once
@@ -19,6 +23,14 @@ public:
 
     explicit CpuWatch(QObject *parent = nullptr);
     void start();
+    struct Frames {
+        std::atomic<quint64> count{0};
+        std::atomic<quint32> threadId{0};
+        void swapped();
+    };
+    const std::shared_ptr<Frames> frames = std::make_shared<Frames>();
+    std::function<QString()> takeActivity;
+    QString details() const { return m_details; }
 
     // Processor time (user + kernel) this process has used, in ms; -1 when unknown.
     static qint64 processCpuMs();
@@ -34,7 +46,15 @@ private:
     struct Sample {
         qint64 at;
         qint64 cpu;
+        qint64 gui;
+        qint64 render;
+        quint32 renderId;
+        quint64 frames;
+        QString activity;
     };
+    QString describeWindow() const;
+    QString m_details;
+    QElapsedTimer m_clock;
     QTimer m_timer;
     QList<Sample> m_samples;
     qint64 m_reportedAt = -1;
