@@ -2,7 +2,7 @@
 # -SelfTest also runs the interface self-test (7 minutes, opens windows and needs the focus).
 # Needs the MSVC build tools, Qt 6.8 for msvc2022_64 ($env:LIMCORE_QT or
 # ~\.limcore-tools\qt\6.8.3\msvc2022_64), CMake and Ninja (on PATH or from Python's cmake/ninja packages).
-param([string]$Config = "Release", [switch]$NoTests, [switch]$SelfTest)
+param([string]$Config = "Release", [switch]$NoTests, [switch]$SelfTest, [switch]$Clean)
 $ErrorActionPreference = "Stop"
 
 $qt = if ($env:LIMCORE_QT) { $env:LIMCORE_QT } else { "$env:USERPROFILE\.limcore-tools\qt\6.8.3\msvc2022_64" }
@@ -31,7 +31,7 @@ $here = $PSScriptRoot
 $build = Join-Path $here "build\$Config"
 cmake -S $here -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$qt"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-cmake --build $build
+if ($Clean) { cmake --build $build --clean-first } else { cmake --build $build }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if (-not $NoTests) {
     $env:PATH = "$qt\bin;$env:PATH"

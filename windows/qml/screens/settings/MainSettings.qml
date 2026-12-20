@@ -142,6 +142,8 @@ Page {
 
     SectionLabel { text: Theme.tr("Дополнительные настройки", "More") }
     Group {
+        NavRow { title: Theme.tr("Профили подключения", "Connection profiles"); onClicked: page.navigate("presets") }
+        RowDivider {}
         NavRow { title: Theme.tr("Дополнительные настройки", "Advanced settings"); onClicked: page.navigate("advanced") }
         RowDivider {}
         NavRow { title: Theme.tr("Подписки", "Subscriptions"); onClicked: page.navigate("subscriptions") }

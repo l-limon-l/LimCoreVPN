@@ -79,11 +79,21 @@ int Pinger::parallel() const
     return qBound(1, m_settings.number(QStringLiteral("ping_concurrency")), MaxParallel);
 }
 
-void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done)
+void Pinger::probe(const Profile &profile, std::function<void(qint64)> done)
+{
+    schedule([this, profile, done](std::function<void()> release) {
+        measure(profile, {}, [done, release](qint64 ms) {
+            release();
+            done(ms);
+        }, true);
+    });
+}
+
+void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done, bool probe)
 {
     const QString label = member.isEmpty() ? profile.name : profile.name + QStringLiteral(" / ") + member;
     const int timeoutMs = m_settings.number(QStringLiteral("ping_timeout")) * 1000;
-    const QString type = m_settings.text(QStringLiteral("ping_type"));
+    const QString type = probe ? QStringLiteral("PROXY_GET") : m_settings.text(QStringLiteral("ping_type"));
     auto report = [type, label, done](qint64 ms, const QString &error) {
         if (!error.isEmpty() || ms < 0) {
             AppLog::e(QStringLiteral("%1 %2: %3").arg(type, label, error.isEmpty() ? QStringLiteral("failed") : error), AppLog::Tag::Ping);

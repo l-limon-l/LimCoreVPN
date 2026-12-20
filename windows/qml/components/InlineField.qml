@@ -10,6 +10,7 @@ Rectangle {
     property bool enabled: true
     property bool bare: false
     property bool mono: false
+    property int trailingInset: 10
     property alias input: input
     signal edited(string value)
     signal accepted()
@@ -26,7 +27,7 @@ Rectangle {
         id: input
         anchors.fill: parent
         anchors.leftMargin: 10
-        anchors.rightMargin: 10
+        anchors.rightMargin: field.trailingInset
         verticalAlignment: TextInput.AlignVCenter
         clip: true
         text: field.text
@@ -48,7 +49,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: 10
         anchors.right: parent.right
-        anchors.rightMargin: 10
+        anchors.rightMargin: field.trailingInset
         anchors.verticalCenter: parent.verticalCenter
         visible: input.text.length === 0
         text: field.placeholder

@@ -1,6 +1,7 @@
 #include "data/Settings.h"
 
 #include <QFile>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -73,6 +74,15 @@ QVariantMap defaults()
         {QStringLiteral("dns_through_vpn_off_v1"), false},
         {QStringLiteral("dns_from_json"), false},
         {QStringLiteral("sniffing"), true},
+        {QStringLiteral("connection_presets"), QStringLiteral("[]")},
+        {QStringLiteral("preset_ssids"), QStringLiteral("[]")},
+        {QStringLiteral("preset_wifi"), QString()},
+        {QStringLiteral("preset_mobile"), QString()},
+        {QStringLiteral("preset_other"), QString()},
+        {QStringLiteral("kill_switch"), false},
+        {QStringLiteral("kill_switch_lan"), false},
+        {QStringLiteral("kill_switch_active"), false},
+        {QStringLiteral("auto_switch"), false},
         {QStringLiteral("torrent_bypass"), true},
         {QStringLiteral("resolve_server"), false},
         {QStringLiteral("resolve_dns_domain"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
@@ -86,6 +96,7 @@ QVariantMap defaults()
         {QStringLiteral("per_app_mode"), QStringLiteral("OFF")},
         {QStringLiteral("per_app_last_mode"), QStringLiteral("BYPASS")},
         {QStringLiteral("per_app_block"), QStringList()},
+        {QStringLiteral("per_app_servers"), QStringLiteral("{}")},
         {QStringLiteral("per_app_packages"), QStringList()},
         // Server groups folded on the servers screen (ServerListModel), kept across runs.
         {QStringLiteral("collapsed_groups"), QStringList()},
@@ -241,6 +252,67 @@ Settings::Settings(const QString &file, QObject *parent)
     }
 }
 
+QVariantMap Settings::connectionSnapshot() const
+{
+    // Never serialize the entire settings map: it contains credentials, identity and telemetry.
+    static const auto fields = QStringLiteral(
+        "desktop_tunnel_mode desktop_tun_provider per_app_mode per_app_packages per_app_block per_app_servers "
+        "fragment_enabled fragment_packets fragment_length fragment_interval fragment_max_split fragment_noises "
+        "noise_type noise_packet noise_delay noise_range mux mux_concurrency mux_xudp mux_quic "
+        "vpn_dns local_dns local_dns_port dns_through_vpn dns_from_json ip_mode auto_switch kill_switch kill_switch_lan"
+    ).split(QLatin1Char(' '));
+    QVariantMap result;
+    for (const auto &field : fields) result.insert(field, get(field));
+    return result;
+}
+
+bool Settings::restoreConnectionSnapshot(const QVariantMap &values, bool validateOnly)
+{
+    const auto current = connectionSnapshot();
+    if (values.keys() != current.keys()) return false;
+    QVariantMap normalized;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        const auto &key = it.key();
+        const auto input = QJsonValue::fromVariant(it.value());
+        const auto type = current.value(key).typeId();
+        if (type == QMetaType::QStringList) {
+            if (!input.isArray()) return false;
+            QStringList items;
+            for (const auto &item : input.toArray()) {
+                if (!item.isString() || item.toString().isEmpty()) return false;
+                items << item.toString();
+            }
+            normalized.insert(key, items);
+        } else if (type == QMetaType::Int) {
+            if (!input.isDouble() || input.toInt() != input.toDouble()) return false;
+            const int n = input.toInt();
+            if (key == QLatin1String("local_dns_port") ? (n < 1 || n > 65535) : (n < -1 || n > 1024)) return false;
+            normalized.insert(key, n);
+        } else {
+            if (type == QMetaType::Bool ? !input.isBool() : !input.isString()) return false;
+            normalized.insert(key, it.value());
+        }
+    }
+    const auto valid = [&](const char *key, const char *allowed) {
+        return QString::fromLatin1(allowed).split(QLatin1Char(' ')).contains(normalized.value(QLatin1String(key)).toString());
+    };
+    if (!valid("desktop_tunnel_mode", "TUN MIXED SYSTEM_PROXY PROXY_ONLY") ||
+        !valid("ip_mode", "IPV4 IPV6 IPV4_IPV6") ||
+        QHostAddress(normalized.value(QStringLiteral("vpn_dns")).toString()).protocol() != QAbstractSocket::IPv4Protocol ||
+        !valid("desktop_tun_provider", "XRAY SINGBOX TUN2PROXY") || !valid("per_app_mode", "OFF ON BYPASS") ||
+        !QJsonDocument::fromJson(normalized.value(QStringLiteral("per_app_servers")).toString().toUtf8()).isObject()) return false;
+    if (validateOnly) return true;
+    QStringList changes;
+    for (auto it = normalized.cbegin(); it != normalized.cend(); ++it) {
+        if (it.value() == current.value(it.key())) continue;
+        insert(it.key(), it.value());
+        changes.append(it.key());
+    }
+    if (!changes.isEmpty()) save();
+    for (const auto &key : changes) emit changed(key);
+    return true;
+}
+
 void Settings::set(const QString &key, const QVariant &v)
 {
     if (value(key) == v) return;
@@ -269,7 +341,7 @@ void Settings::reset(bool keepRouting)
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) {
         if (keepRouting && it.key() == QLatin1String("routing")) continue;
         // The install stays the same install.
-        if (it.key() == QLatin1String("telemetry_id")) continue;
+        if (it.key() == QLatin1String("telemetry_id") || it.key() == QLatin1String("kill_switch_active")) continue;
         if (value(it.key()) != it.value()) {
             insert(it.key(), it.value());
             emit changed(it.key());

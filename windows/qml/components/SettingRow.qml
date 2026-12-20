@@ -17,8 +17,9 @@ Rectangle {
 
     width: parent ? parent.width : 0
     readonly property bool stacked: controlsRow.implicitWidth > 0 && width < controlsRow.implicitWidth + 220
-    implicitHeight: Math.max(Theme.rowHeight, texts.implicitHeight + 16
-                            + (stacked ? controlsRow.implicitHeight + 8 : 0))
+    implicitHeight: Math.max(Theme.rowHeight, 16 + (stacked
+        ? texts.implicitHeight + 8 + controlsRow.implicitHeight
+        : Math.max(texts.implicitHeight, controlsRow.implicitHeight)))
     color: mouse.containsMouse && clickable && enabled ? Theme.tileHover : Theme.tile
     Behavior on color { ColorAnimation { duration: 160 } }
 

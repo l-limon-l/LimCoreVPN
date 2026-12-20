@@ -25,6 +25,7 @@ Page {
             height: parent.height
             InlineField {
                 id: search
+                trailingInset: 34
                 anchors.fill: parent
                 placeholder: Theme.tr("Введите текст для поиска", "Search")
                 text: App.servers.filter

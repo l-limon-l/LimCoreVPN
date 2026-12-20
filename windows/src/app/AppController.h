@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QVariantMap>
 #include <QWindow>
 #include <memory>
@@ -240,6 +241,8 @@ public:
     Q_INVOKABLE void openSubscription(const QString &id, const QString &what) { emit subscriptionRequested(id, what); }
     Q_INVOKABLE void saveProfileJson(const QString &profileId, const QString &name, const QString &json);
 
+    Q_INVOKABLE QVariantMap capturePreset(const QString &name) const;
+    Q_INVOKABLE bool applyPreset(const QVariantMap &preset, bool validateOnly = false);
     Q_INVOKABLE void setTunnelMode(bool tun, bool systemProxy);
     Q_INVOKABLE void installService(bool connectAfter = false);
     /** A3.4 «Сбросить службу»: disconnect, restart the service with administrator rights, say how it went. */
@@ -511,6 +514,18 @@ private:
     QTimer m_pingNotifyTimer;
     QHash<QString, int> m_pendingByGroup;
     int m_pingGeneration = 0;
+    void watchPresetNetworks();
+    void checkFailover();
+    bool failoverEnabled(const Profile &profile) const;
+    void findReplacement(const Profile &profile, int generation);
+    QElapsedTimer m_failoverClock;
+    QTimer m_failoverTimer;
+    QList<QPair<qint64, QString>> m_switchHistory;
+    int m_failoverGeneration = 0;
+    int m_failedChecks = 0;
+    bool m_checkingServer = false;
+    bool m_uploadSeen = false;
+    bool m_noReplacement = false;
 };
 
 }  // namespace limcore

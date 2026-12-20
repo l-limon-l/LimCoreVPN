@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.3",
+    "date": "2026-12-20",
+    "ru": "- Добавили профили подключения. Сохраняйте текущие настройки и выбирайте, как менять подключение при переходе между сетями.\n- Включите автопереключение, чтобы после двух неудачных проверок LimCore искал доступный сервер в той же подписке.\n- В режиме Xray TUN можно назначить отдельный сервер выбранному приложению.\n- В дополнительных настройках появилась блокировка интернета без VPN. Её можно снять на главном экране или через меню в трее. Для блокировки нужны Xray TUN, служба LimCore и nftables.\n- Обновили панель подключения, сделали подписи серверов крупнее и исправили отображение длинных путей и поисковых запросов.",
+    "en": "- Save connection presets and choose what happens when you switch networks.\n- Enable automatic switching to look for an available server in the same subscription after two failed checks.\n- With Xray TUN, you can assign a separate server to a selected app.\n- Advanced settings now include an option to block internet access without the VPN. You can unblock it from the main screen or the tray menu. Blocking requires Xray TUN, the LimCore service and nftables.\n- Updated the connection panel, increased server label sizes and improved how long paths and search queries fit."
+  },
+  {
     "version": "2.8.1",
     "date": "2026-12-19",
     "ru": "- По умолчанию включён самый подробный журнал ядра (debug). Если вы выбирали уровень вручную, он сохранится.\n- В настройках кнопка «Отправить диагностику» отправляет сохранённые журналы, ошибки и сведения о системе одним ZIP-архивом. Передайте полученный код поддержке.",

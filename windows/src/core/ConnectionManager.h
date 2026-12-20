@@ -40,6 +40,7 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
  * Per-app proxy (Happ's "Настройки прокси для приложений") with Xray's `process` rules:
  * BYPASS sends the programs direct, ON proxies only them. Placed after the config's DNS rules.
  */
+QString withAppServer(const QString &configJson, const QString &secondaryJson, const QStringList &apps, int index);
 QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps);
 /** B7: the block list's programs go to a blackhole, by the very first rule, in every mode. */
 inline const QString BlockAppsTag = QStringLiteral("limcore-app-block");
@@ -220,6 +221,9 @@ private:
     void runNext();
     void connectStep(std::function<void()> finished);
     void disconnectStep(std::function<void()> finished);
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+    void lockdown(int operation, std::function<void(bool)> done, const QString &config = {});
+#endif
     void startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished);
     /** Points the core at the geo data the routing profile wants, downloading it if needed. */
     void prepareAssets(const Profile &profile, std::function<void(const QString &error)> then);

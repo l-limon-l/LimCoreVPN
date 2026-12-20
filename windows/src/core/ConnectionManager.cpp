@@ -13,6 +13,8 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QEventLoop>
+#include <QPointer>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -184,6 +186,106 @@ QString withTunProvider(const QString &configJson, const TunProvider &tun, bool 
     config.insert(TunProviderKey, options);
     if (ipv4Only) config = withIpv6Blocked(config);
     return compact(config);
+}
+
+// Import only outbound dependencies. Keep DNS and the primary routing policy local.
+QString withAppServer(const QString &configJson, const QString &secondaryJson, const QStringList &apps, int index)
+{
+    auto config = parse(configJson);
+    const auto secondary = parse(secondaryJson);
+    if (apps.isEmpty() || !XrayConfigBuilder::loopbackTags(secondary).isEmpty()) return configJson;
+    const auto prefix = QStringLiteral("app-%1-").arg(index);
+    const auto outKey = QStringLiteral("outbounds");
+    const auto tagKey = QStringLiteral("tag");
+    const auto routingKey = QStringLiteral("routing");
+    const auto balKey = QStringLiteral("balancers");
+    auto out = config.value(outKey).toArray();
+    auto routing = config.value(routingKey).toObject();
+    auto balancers = routing.value(balKey).toArray();
+    for (const auto &v : out)
+        if (str(v.toObject(), "tag").startsWith(prefix)) return configJson;
+    for (const auto &v : balancers)
+        if (str(v.toObject(), "tag").startsWith(prefix)) return configJson;
+
+    QString first;
+    QSet<QString> tags;
+    const auto extra = objects(secondary.value(outKey));
+    for (auto item : extra) {
+        const auto protocol = str(item, "protocol");
+        if (protocol.isEmpty() || protocol == QLatin1String("dns")) continue;
+        auto tag = str(item, "tag");
+        if (tag.isEmpty()) tag = QStringLiteral("unnamed-%1").arg(tags.size());
+        if (tags.contains(tag)) return configJson;
+        tags.insert(tag);
+        if (first.isEmpty() && protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole"))
+            first = prefix + tag;
+        item.insert(tagKey, prefix + tag);
+        const auto proxyKey = QStringLiteral("proxySettings");
+        auto proxy = item.value(proxyKey).toObject();
+        if (!str(proxy, "tag").isEmpty()) {
+            proxy.insert(tagKey, prefix + str(proxy, "tag"));
+            item.insert(proxyKey, proxy);
+        }
+        const auto streamKey = QStringLiteral("streamSettings");
+        auto stream = item.value(streamKey).toObject();
+        const auto sockKey = QStringLiteral("sockopt");
+        auto sock = stream.value(sockKey).toObject();
+        if (!str(sock, "dialerProxy").isEmpty()) {
+            sock.insert(QStringLiteral("dialerProxy"), prefix + str(sock, "dialerProxy"));
+            stream.insert(sockKey, sock);
+            item.insert(streamKey, stream);
+        }
+        out.append(item);
+    }
+    if (first.isEmpty()) return configJson;
+    config.insert(outKey, out);
+    QJsonObject rule{{QStringLiteral("process"), QJsonArray::fromStringList(apps)}};
+    const auto secondaryRouting = secondary.value(routingKey).toObject();
+    const auto pools = objects(secondaryRouting.value(balKey));
+    if (pools.isEmpty()) rule.insert(QStringLiteral("outboundTag"), first);
+    else {
+        if (pools.size() != 1) return configJson;
+        auto pool = pools.first();
+        const auto tag = str(pool, "tag");
+        if (tag.isEmpty()) return configJson;
+        const auto prefixed = [&](const QJsonArray &values) {
+            QJsonArray result;
+            for (const auto &v : values) result.append(prefix + v.toString());
+            return result;
+        };
+        pool.insert(tagKey, prefix + tag);
+        const auto selector = QStringLiteral("selector");
+        pool.insert(selector, prefixed(pool.value(selector).toArray()));
+        if (!str(pool, "fallbackTag").isEmpty())
+            pool.insert(QStringLiteral("fallbackTag"), prefix + str(pool, "fallbackTag"));
+        balancers.append(pool);
+        routing.insert(balKey, balancers);
+        config.insert(routingKey, routing);
+        rule.insert(QStringLiteral("balancerTag"), prefix + tag);
+        for (const auto &key : {QStringLiteral("observatory"), QStringLiteral("burstObservatory")}) {
+            if (!secondary.contains(key)) continue;
+            auto observer = secondary.value(key).toObject();
+            const auto subjects = QStringLiteral("subjectSelector");
+            auto list = prefixed(observer.take(subjects).toArray());
+            if (config.contains(key)) {
+                auto existing = config.value(key).toObject();
+                auto original = existing.take(subjects).toArray();
+                if (existing != observer) return configJson;
+                for (const auto &v : list) original.append(v);
+                list = original;
+            }
+            observer.insert(subjects, list);
+            config.insert(key, observer);
+        }
+    }
+    if (!XrayConfigBuilder::loopbackTags(config).isEmpty()) {
+        QJsonArray inputs;
+        for (const auto &v : objects(config.value(QStringLiteral("inbounds"))))
+            if (!str(v, "tag").isEmpty()) inputs.append(str(v, "tag"));
+        if (inputs.isEmpty()) return configJson;
+        rule.insert(QStringLiteral("inboundTag"), inputs);
+    }
+    return compact(withDirectRules(config, {rule}, false));
 }
 
 QString withPerApp(const QString &configJson, const QString &mode, const QStringList &apps)
@@ -387,6 +489,12 @@ ConnectionManager::ConnectionManager(Settings &settings, ProfileRepository &repo
                                      CoreClient &core, QObject *parent)
     : QObject(parent), m_settings(settings), m_repository(repository), m_options(options), m_trafficStats(traffic), m_core(core)
 {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+    connect(&m_core, &CoreClient::viaServiceChanged, this, [this] {
+        if (m_core.viaService()) lockdown(3, [](bool) {});
+    });
+    if (m_core.viaService()) lockdown(3, [](bool) {});
+#endif
     m_statsTimer.setInterval(1000);
     connect(&m_statsTimer, &QTimer::timeout, this, &ConnectionManager::pollStats);
     m_reconnectTimer.setSingleShot(true);
@@ -660,7 +768,16 @@ void ConnectionManager::disconnectNow()
     m_sleep.cancel();
     m_reconnectTimer.stop();
     m_options.setWithoutRouting(false);
-    enqueue([this](auto finished) { disconnectStep(finished); });
+    enqueue([this](auto finished) {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        disconnectStep([this, finished] {
+            if (!m_settings.flag(QStringLiteral("kill_switch_active"))) return finished();
+            lockdown(0, [finished](bool) { finished(); });
+        });
+#else
+        disconnectStep(finished);
+#endif
+    });
 }
 
 void ConnectionManager::reconnectIfActive()
@@ -855,6 +972,23 @@ QString ConnectionManager::geoErrorText(const QString &error)
     return error;
 }
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+void ConnectionManager::lockdown(int operation, std::function<void(bool)> done, const QString &config)
+{
+    if (!m_core.viaService()) return done(false);
+    m_core.call(QStringLiteral("killswitch"), {{QStringLiteral("mode"), operation}, {QStringLiteral("config"), config}}, 12000,
+        [this, operation, done](const QJsonObject &result, const QString &error) {
+            const auto active = result.value(QStringLiteral("active"));
+            if (!error.isEmpty() || !active.isBool()) {
+                if (operation != 3) AppLog::e(QStringLiteral("VPN lockdown: ") + error, AppLog::Tag::Service);
+                return done(false);
+            }
+            m_settings.set(QStringLiteral("kill_switch_active"), active.toBool());
+            done(operation == 3 || active.toBool() == (operation != 0));
+        });
+}
+#endif
+
 void ConnectionManager::startCore(const QString &config, const QString &name, TunnelMode mode, std::function<void()> finished)
 {
     QSaveFile last(AppPaths::logsDir() + QStringLiteral("/last-config.json"));
@@ -862,7 +996,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         last.write(config.toUtf8());
         last.commit();
     }
-    m_core.start(config, [this, config, name, mode, finished](const QString &error) {
+    auto started = [this, config, name, mode, finished](const QString &error) {
         const AppLog::Tag tag = mode.usesTun() ? AppLog::Tag::Tun : AppLog::Tag::Core;
         if (!error.isEmpty()) {
             AppLog::e(QStringLiteral("connect %1 (%2): %3").arg(name, mode.name(), error), tag);
@@ -945,7 +1079,27 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
             QTimer::singleShot(5000, this, [this, since] { checkInterception(since); });
         }
         finished();
-    });
+    };
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+    const bool guard = m_settings.flag(QStringLiteral("kill_switch")) && mode.usesTun();
+    const bool armed = m_settings.flag(QStringLiteral("kill_switch_active"));
+    if (guard || armed) {
+        const auto failed = [this, finished] {
+            setStatus(State::Disconnected, {}, std::nullopt, 0,
+                      Lang::t(QStringLiteral("Проверьте службу LimCore, системный фильтр и режим Xray TUN"),
+                              QStringLiteral("Check the LimCore service, system firewall and Xray TUN mode")));
+            finished();
+        };
+        if (guard && m_settings.text(QStringLiteral("desktop_tun_provider")) != QLatin1String("XRAY")) return failed();
+        const int operation = !guard ? 0 : m_settings.flag(QStringLiteral("kill_switch_lan")) ? 2 : 1;
+        lockdown(operation, [this, config, started, failed](bool ok) {
+            if (!ok) return failed();
+            m_core.start(config, started);
+        }, config);
+        return;
+    }
+#endif
+    m_core.start(config, started);
 }
 
 void ConnectionManager::restartHungCore(int port)
@@ -995,6 +1149,15 @@ void ConnectionManager::disconnectStep(std::function<void()> finished)
 
 void ConnectionManager::shutdown()
 {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+    if (m_core.viaService() && m_settings.flag(QStringLiteral("kill_switch_active"))) {
+        QEventLoop wait;
+        QPointer<QEventLoop> loop(&wait);
+        lockdown(0, [loop](bool) { if (loop) loop->quit(); });
+        QTimer::singleShot(6500, &wait, &QEventLoop::quit);
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+    }
+#endif
     stopStats();
     m_trafficStats.flush();
     if (m_systemProxySet || SystemProxy::hasStaleBackup()) SystemProxy::restore();
@@ -1084,6 +1247,23 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         config = compact(runtime);
     }
     if (!external) config = DesktopConfig::withPerApp(config, m_settings.text(QStringLiteral("per_app_mode")), m_settings.list(QStringLiteral("per_app_packages")));
+    if (!external && mode.usesTun() && m_settings.text(QStringLiteral("per_app_mode")) == QLatin1String("ON")) {
+        const auto assignments = parse(m_settings.text(QStringLiteral("per_app_servers")));
+        QMap<QString, QStringList> groups;
+        for (const auto &app : m_settings.list(QStringLiteral("per_app_packages"))) {
+            const auto id = assignments.value(app).toString();
+            if (!id.isEmpty() && id != profile.id) groups[id].append(app);
+        }
+        int index = 0;
+        for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+            const Profile *server = m_repository.data().profile(it.key());
+            const auto before = config;
+            if (server && XrayConfigBuilder::plaintextReason(*server).isEmpty())
+                config = DesktopConfig::withAppServer(config, XrayConfigBuilder::build(*server), it.value(), ++index);
+            if (config == before)
+                AppLog::e(QStringLiteral("Per-app server unavailable or incompatible, using selected server"), AppLog::Tag::Core);
+        }
+    }
     // B7: last, so its rule is the very first one (behind a TUN provider sing-box rejects them itself).
     if (!external) config = DesktopConfig::withBlockedApps(config, m_settings.list(QStringLiteral("per_app_block")));
 #ifdef Q_OS_WIN

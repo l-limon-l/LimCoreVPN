@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -56,7 +57,7 @@ func mustJSON(v any) string {
 type recorder struct {
 	conns  atomic.Int32
 	mu     sync.Mutex
-	chunks [][]int // per connection: sizes of the first reads from the client
+	prefix []byte // beginning of the first client stream, across TCP reads
 }
 
 func startRecorder(t *testing.T, target string) int {
@@ -76,9 +77,6 @@ func startRecorder(t *testing.T, target string) int {
 				return
 			}
 			idx := int(r.conns.Add(1)) - 1
-			r.mu.Lock()
-			r.chunks = append(r.chunks, nil)
-			r.mu.Unlock()
 			go func() {
 				defer c.Close()
 				s, err := net.Dial("tcp", target)
@@ -91,11 +89,12 @@ func startRecorder(t *testing.T, target string) int {
 				for {
 					n, err := c.Read(buf)
 					if n > 0 {
-						r.mu.Lock()
-						if len(r.chunks[idx]) < 32 {
-							r.chunks[idx] = append(r.chunks[idx], n)
+						if idx == 0 {
+							r.mu.Lock()
+							remaining := (64 << 10) - len(r.prefix)
+							r.prefix = append(r.prefix, buf[:min(n, remaining)]...)
+							r.mu.Unlock()
 						}
-						r.mu.Unlock()
 						s.Write(buf[:n])
 					}
 					if err != nil {
@@ -184,7 +183,41 @@ func vlessOutbound(port int, tlsPin string) map[string]any {
 	return ob
 }
 
-// Fragmentation must split the TLS ClientHello into 50-100 byte pieces on the wire.
+// TCP reads can split or combine records. Count only TLS payload bytes until
+// the complete first handshake message has been received.
+func clientHelloFragments(t *testing.T) []int {
+	t.Helper()
+	r := recorderOf(t)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stream := r.prefix
+	var sizes []int
+	var hello []byte
+	for {
+		if len(stream) < 5 || stream[0] != 22 {
+			t.Fatalf("missing TLS handshake record after %v", sizes)
+		}
+		n := int(binary.BigEndian.Uint16(stream[3:5]))
+		stream = stream[5:]
+		if n == 0 || n > len(stream) {
+			t.Fatalf("invalid TLS payload length %d with %d bytes captured", n, len(stream))
+		}
+		sizes = append(sizes, n)
+		hello = append(hello, stream[:n]...)
+		stream = stream[n:]
+		if len(hello) < 4 {
+			continue
+		}
+		if hello[0] != 1 {
+			t.Fatalf("expected ClientHello, got handshake type %d", hello[0])
+		}
+		length := 4 + int(binary.BigEndian.Uint32(hello[:4])&0xffffff)
+		if len(hello) >= length {
+			return sizes
+		}
+	}
+}
+
 func TestFragmentSplitsClientHello(t *testing.T) {
 	hs := okServer(t)
 	serverPort, pin := vlessServer(t, true)
@@ -201,23 +234,18 @@ func TestFragmentSplitsClientHello(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	r := recorderOf(t)
-	r.mu.Lock()
-	first := r.chunks[0]
-	r.mu.Unlock()
-	// The ClientHello (~500 bytes) must arrive as several reads, each within the length range.
-	if len(first) < 4 {
-		t.Fatalf("ClientHello not fragmented: first reads %v", first)
+	sizes := clientHelloFragments(t)
+	if len(sizes) < 2 {
+		t.Fatalf("ClientHello not fragmented: %v", sizes)
 	}
-	for _, n := range first[:3] {
-		if n < 50 || n > 100 {
-			t.Fatalf("fragment of %d bytes outside 50-100: %v", n, first)
+	for i, n := range sizes {
+		// Only the final remainder may be shorter than the minimum.
+		if n > 100 || (n < 50 && i != len(sizes)-1) {
+			t.Fatalf("unexpected ClientHello payload length %d: %v", n, sizes)
 		}
 	}
-	t.Logf("first reads on the wire: %v", first)
 }
 
-// Without fragmentation the ClientHello arrives in one piece (the recorder can see it).
 func TestNoFragmentBaseline(t *testing.T) {
 	hs := okServer(t)
 	serverPort, pin := vlessServer(t, true)
@@ -228,11 +256,8 @@ func TestNoFragmentBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	r := recorderOf(t)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.chunks[0][0] < 200 {
-		t.Fatalf("expected the whole ClientHello in the first read, got %v", r.chunks[0])
+	if sizes := clientHelloFragments(t); len(sizes) != 1 {
+		t.Fatalf("expected one ClientHello record, got %v", sizes)
 	}
 }
 

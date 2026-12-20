@@ -214,6 +214,7 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     m.routingEnabled = boolean("routing-enable");
     m.routing = text("routing");
     m.expandNow = boolean("subscriptions-expand-now") == true;
+    m.autoSwitch = boolean("auto-switch");
     m.autoConnect = boolean("subscription-autoconnect");
     if (const auto t = text("subscription-autoconnect-type")) {
         const QString v = t->toLower();

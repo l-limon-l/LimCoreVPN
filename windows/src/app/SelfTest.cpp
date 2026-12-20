@@ -740,6 +740,27 @@ void SelfTest::checkScale()
 
 void SelfTest::run()
 {
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_PRESETS_ONLY")) {
+        const auto where = QStringLiteral("Connection presets");
+        go(QStringLiteral("settings"), QStringLiteral("presets"));
+        if (find("ConnectionPresets").isEmpty()) fail(where, QStringLiteral("page did not open"));
+        else pass(where, QStringLiteral("page opened"));
+        const auto snapshot = m_app->capturePreset(QStringLiteral("Home"));
+        auto *settings = m_app->settings();
+        const auto key = QStringLiteral("auto_switch");
+        const bool original = settings->flag(key);
+        settings->set(key, !original);
+        if (!m_app->applyPreset(snapshot) || settings->flag(key) != original)
+            fail(where, QStringLiteral("applying a saved profile did not restore failover"));
+        else pass(where, QStringLiteral("restored connection options"));
+        auto missing = snapshot;
+        missing.insert(QStringLiteral("server"), QStringLiteral("missing"));
+        if (m_app->applyPreset(missing)) fail(where, QStringLiteral("accepted missing server"));
+        else pass(where, QStringLiteral("rejected missing server"));
+        go(QStringLiteral("settings"), QStringLiteral("advanced"));
+        go(QStringLiteral("settings"), QStringLiteral("perApp"));
+        return finish();
+    }
     go(QStringLiteral("settings"), QStringLiteral("main"));
     if (m_app->telemetryEnabled()) {
         QQuickItem *action = nullptr;

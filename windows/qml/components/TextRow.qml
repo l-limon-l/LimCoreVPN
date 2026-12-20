@@ -11,6 +11,7 @@ SettingRow {
 
     InlineField {
         id: field
+        width: Math.min(implicitWidth, Math.max(0, row.width - 32))
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         enabled: row.enabled
         onEdited: (v) => row.edited(v)

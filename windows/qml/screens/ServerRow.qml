@@ -58,6 +58,7 @@ Item {
             size: 22
         }
         Column {
+            spacing: 2
             anchors.left: flag.right
             anchors.leftMargin: 12
             anchors.right: pingBox.left
@@ -66,13 +67,14 @@ Item {
             LText {
                 width: parent.width
                 text: row.entry.name
-                font.pixelSize: 13
+                font.pixelSize: 14
+                font.weight: Font.Medium
             }
             LText {
                 width: parent.width
                 visible: text.length > 0
                 text: row.entry.summary
-                font.pixelSize: 10
+                font.pixelSize: 11
                 color: Theme.inkMuted
             }
         }

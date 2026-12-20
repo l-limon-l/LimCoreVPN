@@ -25,11 +25,12 @@ public:
     ~Pinger() override;
 
     /** Delay of [profile] in ms, or Failed. */
+    void probe(const Profile &profile, std::function<void(qint64)> done);
     void delay(const Profile &profile, std::function<void(qint64 ms)> done);
 
 private:
     using Job = std::function<void(std::function<void()> release)>;
-    void measure(const Profile &profile, const QString &member, std::function<void(qint64)> done);
+    void measure(const Profile &profile, const QString &member, std::function<void(qint64)> done, bool probe = false);
     void tcp(const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done);
     void icmp(const QString &host, int timeoutMs, std::function<void(qint64, const QString &)> done);
     void schedule(Job job);

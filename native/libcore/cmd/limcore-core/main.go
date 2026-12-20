@@ -209,6 +209,8 @@ func dispatch(req request) (any, error) {
 		}
 		config = withoutKey(withoutKey(config, tunKey), splitKey)
 		return nil, libcore.CheckConfig(config)
+	case "probeActive":
+		return map[string]any{"result": libcore.ProbeActiveServer(req.URL)}, nil
 	case "stats":
 		outbounds := make(map[string]int64, len(req.Tags))
 		for _, tag := range req.Tags {

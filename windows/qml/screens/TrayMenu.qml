@@ -21,6 +21,7 @@ Window {
     height: 200
 
     readonly property var connection: App.connection
+    readonly property bool locked: ["linux", "windows"].indexOf(Qt.platform.os) >= 0 && App.settings.kill_switch_active && state_ === 0
     readonly property int state_: connection.state
     readonly property bool connected: state_ === 2
     readonly property bool busy: state_ === 1 || state_ === 3
@@ -187,7 +188,7 @@ Window {
                         case 2: return Theme.tr("Подключено", "Connected") + " · " + Format.duration(menu.now - menu.connection.since)
                         case 1: return Theme.tr("Подключение…", "Connecting…")
                         case 3: return Theme.tr("Отключение…", "Disconnecting…")
-                        default: return Theme.tr("Не подключено", "Not connected")
+                        default: return menu.locked ? Theme.tr("Интернет заблокирован", "Internet blocked") : Theme.tr("Не подключено", "Not connected")
                         }
                     }
                 }
@@ -230,7 +231,7 @@ Window {
             // Connected: the same button as inside a subscription, right under the server, on the
             // first page only (inside a subscription that button is already there).
             Item {
-                visible: menu.groupId.length === 0 && (menu.connected || menu.state_ === 3)
+                visible: menu.groupId.length === 0 && (menu.connected || menu.state_ === 3 || menu.locked)
                 width: parent.width
                 height: visible ? 44 : 0
                 Rectangle {
@@ -253,7 +254,7 @@ Window {
                         }
                         LText {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Theme.tr("Отключить", "Disconnect")
+                            text: menu.locked ? Theme.tr("Снять блокировку", "Unblock") : Theme.tr("Отключить", "Disconnect")
                             font.pixelSize: 14
                         }
                     }
@@ -261,7 +262,7 @@ Window {
                         anchors.fill: parent
                         enabled: !menu.busy
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: menu.connection.toggle()
+                        onClicked: menu.locked ? menu.connection.disconnectNow() : menu.connection.toggle()
                     }
                 }
             }

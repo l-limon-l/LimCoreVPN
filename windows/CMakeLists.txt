@@ -4,7 +4,13 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.8.2 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.3 LANGUAGES C CXX)
+
+# On Russian MSVC, CMake can decode UTF-8 /showIncludes output as OEM 866.
+# Ninja then misses header dependencies and mixes incompatible object layouts.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^╨Я╤А")
+    set(CMAKE_CL_SHOWINCLUDES_PREFIX "Примечание: включение файла: ")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,7 +89,7 @@ else()
 endif()
 target_include_directories(limcore_logic PUBLIC src)
 target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
-target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate Qt6::Concurrent)
+target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate PUBLIC Qt6::Concurrent)
 
 # quirc (ISC, github.com/dlbeer/quirc): reads QR codes from pictures (core/QrReader), pinned by SHA-256.
 include(FetchContent)
@@ -173,7 +179,7 @@ target_include_directories(LimCore PRIVATE src src/ui)
 target_link_libraries(LimCore PRIVATE limcore_logic limcore_icons
     Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Widgets Qt6::Test)
 if(WIN32)
-    target_link_libraries(LimCore PRIVATE dwmapi ole32 oleaut32 uuid)
+    target_link_libraries(LimCore PRIVATE dwmapi ole32 oleaut32 uuid wlanapi)
 endif()
 
 # The installer: the stub that unpacks the app and runs its LimCore.exe --setup (setup/SetupStub.cpp,
@@ -281,6 +287,7 @@ qt_add_qml_module(LimCore
         qml/screens/settings/InboundsSettings.qml
         qml/screens/settings/AuthRows.qml
         qml/screens/settings/AdvancedSettings.qml
+        qml/screens/settings/ConnectionPresets.qml
         qml/screens/settings/SubscriptionSettings.qml
         qml/screens/settings/PingSettings.qml
         qml/screens/settings/ResetSettings.qml

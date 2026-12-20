@@ -20,9 +20,23 @@ Page {
 
     function nameOf(entry) { return entry.indexOf("/") >= 0 ? entry.substring(entry.lastIndexOf("/") + 1) : entry }
     function nativePath(path) { return path.replace(/\//g, "\\") }
+    readonly property var assignments: {
+        try { return JSON.parse(s.per_app_servers || "{}") || {} } catch (e) { return {} }
+    }
+    function assign(entry, id) {
+        const next = Object.assign({}, assignments)
+        if (id) next[entry] = id
+        else delete next[entry]
+        s.per_app_servers = JSON.stringify(next)
+    }
     function store(list) {
         if (target === "block") s.per_app_block = list
-        else s.per_app_packages = list
+        else {
+            const next = {}
+            for (const app of list) if (assignments[app]) next[app] = assignments[app]
+            s.per_app_servers = JSON.stringify(next)
+            s.per_app_packages = list
+        }
     }
     function setMode(mode) { s.per_app_mode = mode }
     function add(entry) {
@@ -30,7 +44,11 @@ Page {
         store(current.concat([entry]))
         if (target === "block") App.showMessage(Theme.tr("Приложение добавлено в Block-лист", "The app is added to the block list"))
     }
-    function replace(old, entry) { store(current.map((a) => a === old ? entry : a)) }
+    function replace(old, entry) {
+        const id = assignments[old]
+        store(current.map((a) => a === old ? entry : a))
+        if (target === "main" && id) assign(entry, id)
+    }
     function remove(entry) { store(current.filter((a) => a !== entry)) }
 
     // C12: the TUN provider can't take the rules on this page.
@@ -217,7 +235,11 @@ Page {
         property string path
         title: Theme.tr("Сведения о приложении", "App details")
         cardWidth: 520
+        property var servers: []
+        readonly property bool canAssign: page.target === "main" && page.s.per_app_mode === "ON"
+            && page.s.desktop_tun_provider === "XRAY" && ["TUN", "MIXED"].indexOf(page.s.desktop_tunnel_mode) >= 0
         function openFor(e) {
+            servers = canAssign ? App.serverEntries() : []
             entry = e
             path = e.indexOf("/") >= 0 ? e : ""
             if (!path) {
@@ -234,6 +256,20 @@ Page {
             NavRow { clickable: false; title: Theme.tr("Путь", "Path"); value: details.path.length ? details.path : "—" }
             RowDivider {}
             DropdownRow {
+                visible: details.canAssign
+                title: Theme.tr("Сервер", "Server")
+                options: [""].concat(details.servers.map((p) => p.id))
+                current: page.assignments[details.entry] || ""
+                labelOf: (v) => {
+                    if (!v) return Theme.tr("Текущий", "Current")
+                    const p = details.servers.find((item) => item.id === v)
+                    return p ? (p.flag + " " + p.name).trim() : Theme.tr("Удалён · текущий", "Removed · current")
+                }
+                boxWidth: 250
+                onPicked: (v) => page.assign(details.entry, v)
+            }
+            RowDivider { visible: details.canAssign }
+            DropdownRow {
                 title: Theme.tr("Режим сопоставления", "Match mode")
                 options: details.path.length ? ["path", "name"] : ["name"]
                 current: details.byPath ? "path" : "name"
@@ -245,6 +281,15 @@ Page {
                     details.entry = next
                 }
             }
+        }
+        LText {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            color: Theme.inkMuted
+            visible: details.canAssign
+            text: Theme.tr("DNS использует основной маршрут. Если сервер удалён или конфигурации несовместимы, используется текущий сервер.",
+                           "DNS uses the main route. Removed servers and incompatible configurations fall back to the current server.")
         }
         LText {
             width: parent.width

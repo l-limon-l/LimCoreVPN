@@ -37,7 +37,33 @@ Page {
             TextRow { title: Theme.tr("DNS домен для резолвинга сервера", "DNS domain for resolving servers"); fieldWidth: 280; value: page.s.resolve_dns_domain; onEdited: (v) => page.s.resolve_dns_domain = v.trim() }
         }
         RowDivider {}
+        SwitchRow {
+            visible: ["linux", "windows"].indexOf(Qt.platform.os) >= 0
+            enabled: page.s.kill_switch || (page.s.desktop_tun_provider === "XRAY" && ["TUN", "MIXED"].indexOf(page.s.desktop_tunnel_mode) >= 0)
+            title: Theme.tr("Блокировать интернет без VPN", "Block internet without VPN")
+            subtitle: Theme.tr("Требуются Xray TUN и служба LimCore. В Linux также нужны nftables. При сбое блокировка сохранится до ручного отключения.",
+                               "Requires Xray TUN and the LimCore service. Linux also requires nftables. After a crash the block remains until you disconnect.")
+            checked: page.s.kill_switch
+            onToggled: (v) => page.set("kill_switch", v)
+        }
+        RowDivider { visible: lanAccess.visible }
+        SwitchRow {
+            id: lanAccess
+            visible: ["linux", "windows"].indexOf(Qt.platform.os) >= 0 && page.s.kill_switch
+            title: Theme.tr("Разрешить локальную сеть", "Allow local network")
+            checked: page.s.kill_switch_lan
+            onToggled: (v) => page.set("kill_switch_lan", v)
+        }
+        RowDivider { visible: ["linux", "windows"].indexOf(Qt.platform.os) >= 0 }
+        SwitchRow {
+            title: Theme.tr("Переключать на рабочий сервер", "Switch to a working server")
+            subtitle: Theme.tr("При наличии трафика после двух неудачных проверок искать замену в той же подписке", "After two failed checks during traffic, try other servers in the same subscription")
+            checked: page.s.auto_switch
+            onToggled: (v) => page.set("auto_switch", v)
+        }
+        RowDivider {}
         SwitchRow { title: Theme.tr("Анализ пакетов", "Packet sniffing"); checked: page.s.sniffing; onToggled: (v) => page.set("sniffing", v) }
+        RowDivider {}
         SwitchRow {
             title: Theme.tr("Торренты в обход VPN", "Bypass torrents")
             subtitle: Theme.tr("BitTorrent идёт напрямую, мимо сервера: провайдер VPN не видит торренты", "BitTorrent goes direct, not through the server, so the VPN provider doesn't see torrents")

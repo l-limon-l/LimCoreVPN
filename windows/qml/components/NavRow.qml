@@ -13,7 +13,7 @@ SettingRow {
     TextEdit {
         visible: row.value.length > 0 && !row.clickable
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: Math.min(implicitWidth, 420)
+        width: Math.max(0, Math.min(implicitWidth, 420, row.width - 32 - (row.opens ? 24 : 0)))
         text: row.value
         readOnly: true
         selectByMouse: true
@@ -21,13 +21,14 @@ SettingRow {
         selectionColor: Theme.alpha(Theme.primary, 0.3)
         font.family: Theme.font
         font.pixelSize: 13
-        wrapMode: TextEdit.NoWrap
+        wrapMode: TextEdit.Wrap
+        textFormat: TextEdit.PlainText
         clip: true
     }
     LText {
         visible: row.value.length > 0 && row.clickable
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: Math.min(implicitWidth, 420)
+        width: Math.max(0, Math.min(implicitWidth, 420, row.width - 32 - (row.opens ? 24 : 0)))
         text: row.value
         color: Theme.inkMuted
         font.pixelSize: 13

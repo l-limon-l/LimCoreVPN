@@ -1,2 +1,5 @@
-- Core logging now defaults to the most detailed level (debug). Your previous manual selection is preserved.
-- In Settings, click Send diagnostics to send saved logs, errors and system details in one ZIP archive. Share the resulting code with support.
+- Save connection presets and choose what happens when you switch networks.
+- Enable automatic switching to look for an available server in the same subscription after two failed checks.
+- With Xray TUN, you can assign a separate server to a selected app.
+- Advanced settings now include an option to block internet access without the VPN. You can unblock it from the main screen or the tray menu. Blocking requires Xray TUN, the LimCore service and nftables.
+- Updated the connection panel, increased server label sizes and improved how long paths and search queries fit.

@@ -93,6 +93,22 @@ private slots:
         QVERIFY(!bad.isEmpty());
     }
 
+    void perAppMergedConfigPassesNativeCheck()
+    {
+        CoreClient core;
+        const auto secondary = QStringLiteral(R"({
+            "outbounds":[{"tag":"proxy","protocol":"socks","settings":{"servers":[{"address":"127.0.0.1","port":10809}]}}],
+            "routing":{"balancers":[{"tag":"pool","selector":["proxy"],"strategy":{"type":"random"}}]}
+        })");
+        const auto merged = DesktopConfig::withAppServer(loopbackConfig(freePort()), secondary,
+                                                         {QStringLiteral("browser.exe")}, 1);
+        QVERIFY(merged.contains(QStringLiteral("app-1-pool")));
+        QString result = QStringLiteral("pending");
+        core.check(merged, [&](const QString &error) { result = error; });
+        QTRY_VERIFY_WITH_TIMEOUT(result != QLatin1String("pending"), 30000);
+        QVERIFY2(result.isEmpty(), qPrintable(result));
+    }
+
     void serverPingsGoThroughTheCore()
     {
         // happ-desktop.md B9: TCP and ICMP pings are the core's, past a running tunnel.

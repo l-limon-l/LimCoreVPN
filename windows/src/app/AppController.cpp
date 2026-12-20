@@ -11,6 +11,9 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QNetworkInformation>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include "app/PresetWifi.h"
 
 #include "core/AppPaths.h"
 #include "core/CrashGuard.h"
@@ -96,6 +99,18 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_routing->load();
     m_options->setRouting(&m_routing->store());
     m_pinger = std::make_unique<Pinger>(*m_settings, *m_options, *m_core);
+    m_failoverClock.start();
+    connect(&m_failoverTimer, &QTimer::timeout, this, &AppController::checkFailover);
+    connect(m_connection.get(), &ConnectionManager::trafficChanged, this, [this] {
+        if (m_connection->traffic().value(QStringLiteral("proxyUp")).toLongLong() > 0) m_uploadSeen = true;
+    });
+    connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
+        ++m_failoverGeneration;
+        m_failedChecks = 0;
+        m_checkingServer = m_uploadSeen = m_noReplacement = false;
+        if (m_connection->state() == ConnectionManager::State::Connected) m_failoverTimer.start(15000);
+        else m_failoverTimer.stop();
+    });
     m_updater = std::make_unique<Updater>();
     m_updater->setBeta(m_settings->text(QStringLiteral("update_channel")) == QLatin1String("BETA"));
     // Where the site is blocked, updates come through the servers (the selected one first).
@@ -277,8 +292,8 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
             QStringLiteral("desktop_tunnel_mode"), QStringLiteral("desktop_bypass_local"), QStringLiteral("desktop_proxy_exceptions"),
             QStringLiteral("desktop_tun_dns"), QStringLiteral("desktop_tun_provider"), QStringLiteral("desktop_tun_stack"), QStringLiteral("local_dns"), QStringLiteral("local_dns_port"), QStringLiteral("dns_from_json"),
             QStringLiteral("sniffing"), QStringLiteral("torrent_bypass"), QStringLiteral("resolve_server"), QStringLiteral("resolve_dns_domain"), QStringLiteral("resolve_dns_ip"),
-            QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("per_app_driver"), QStringLiteral("ip_mode"),
-            QStringLiteral("per_app_block"), QStringLiteral("desktop_tun_custom"),
+            QStringLiteral("core_log_level"), QStringLiteral("per_app_mode"), QStringLiteral("per_app_packages"), QStringLiteral("per_app_servers"), QStringLiteral("per_app_driver"), QStringLiteral("ip_mode"),
+            QStringLiteral("per_app_block"), QStringLiteral("desktop_tun_custom"), QStringLiteral("kill_switch"), QStringLiteral("kill_switch_lan"),
             QStringLiteral("vpn_mtu"), QStringLiteral("vpn_dns"), QStringLiteral("excluded_routes"), QStringLiteral("local_proxy"),
             QStringLiteral("local_socks_port"), QStringLiteral("socks_auth"), QStringLiteral("local_proxy_user"), QStringLiteral("local_proxy_password"),
             QStringLiteral("local_http"), QStringLiteral("local_http_port"), QStringLiteral("http_auth"), QStringLiteral("http_user"),
@@ -383,6 +398,7 @@ void AppController::start()
                 m_core->setup(AppPaths::coreDir(), [this](const QString &error) {
                     if (!error.isEmpty()) AppLog::e(QStringLiteral("core setup: ") + error, AppLog::Tag::Core);
                     else AppLog::i(QStringLiteral("Xray %1, assets %2").arg(m_core->xrayVersion(), QDir::toNativeSeparators(AppPaths::coreDir())), AppLog::Tag::Core);
+                    if (!m_testMode) watchPresetNetworks();
                     updateOnStart();
                     m_routing->checkGeoFiles();
                     if (!m_testMode) checkInterceptors(ConflictNotice::Reason::NewConnection);
@@ -856,6 +872,102 @@ QString AppController::subscriptionUrl(const QString &subscriptionId) const
     return s && !s->encrypted ? s->url : QString();
 }
 
+bool AppController::failoverEnabled(const Profile &profile) const
+{
+    const auto *selected = m_repository->selectedProfile();
+    if (!selected || selected->id != profile.id || selected->isBalancer()
+        || selected->subscriptionId != profile.subscriptionId || selected->xrayJson != profile.xrayJson
+        || selected->outbound != profile.outbound || m_connection->state() != ConnectionManager::State::Connected)
+        return false;
+    const auto *subscription = m_repository->subscription(profile.subscriptionId);
+    if (subscription && subscription->autoSwitch) return *subscription->autoSwitch;
+    return m_settings->flag(QStringLiteral("auto_switch"));
+}
+
+void AppController::checkFailover()
+{
+    const bool active = m_uploadSeen;
+    m_uploadSeen = false;
+    const auto *profile = m_repository->selectedProfile();
+    if (!profile || !failoverEnabled(*profile)) {
+        m_failedChecks = 0;
+        return;
+    }
+    if (!active || m_checkingServer) return;
+    const auto now = m_failoverClock.elapsed();
+    while (!m_switchHistory.isEmpty() && now - m_switchHistory.first().first >= 3600000)
+        m_switchHistory.removeFirst();
+    if (m_switchHistory.size() >= 5 || (!m_switchHistory.isEmpty() && now - m_switchHistory.last().first < 120000))
+        return;
+    m_checkingServer = true;
+    const auto checked = [this, current = *profile, generation = m_failoverGeneration](qint64 ms) {
+        if (generation != m_failoverGeneration) return;
+        m_checkingServer = false;
+        if (!failoverEnabled(current) || ms >= 0) {
+            m_failedChecks = 0;
+            m_noReplacement = false;
+            return;
+        }
+        if (++m_failedChecks < 2) return;
+        m_failedChecks = 0;
+        findReplacement(current, generation);
+    };
+    m_core->call(QStringLiteral("probeActive"), {{QStringLiteral("url"), m_settings->text(QStringLiteral("ping_url"))}}, 8000,
+        [this, checked, current = *profile, generation = m_failoverGeneration](const QJsonObject &result, const QString &error) {
+            if (generation != m_failoverGeneration) return;
+            const int live = result.value(QStringLiteral("result")).toInt(-1);
+            if (!error.isEmpty() || live < 0) m_pinger->probe(current, checked);
+            else checked(live > 0 ? 0 : Pinger::Failed);
+        });
+}
+
+void AppController::findReplacement(const Profile &profile, int generation)
+{
+    const auto now = m_failoverClock.elapsed();
+    QList<Profile> candidates;
+    for (const auto &p : m_repository->data().profiles) {
+        if (p.subscriptionId != profile.subscriptionId || p.id == profile.id || p.isBalancer()
+            || (!p.outbound && !p.isJson())) continue;
+        if (std::any_of(m_switchHistory.cbegin(), m_switchHistory.cend(), [&](const auto &item) {
+            return item.second == p.id && now - item.first < 600000;
+        })) continue;
+        candidates.append(p);
+    }
+    std::shuffle(candidates.begin(), candidates.end(), *QRandomGenerator::global());
+    if (candidates.size() > 8) candidates.resize(8);
+    struct Batch { qsizetype left; qint64 best = -1; Profile winner; };
+    auto batch = std::make_shared<Batch>();
+    batch->left = candidates.size();
+    m_checkingServer = true;
+    const auto finish = [this, profile, batch, generation] {
+        if (generation != m_failoverGeneration) return;
+        m_checkingServer = false;
+        if (!failoverEnabled(profile)) return;
+        const auto *winner = m_repository->data().profile(batch->winner.id);
+        if (batch->best < 0 || !winner || winner->subscriptionId != profile.subscriptionId
+            || winner->outbound != batch->winner.outbound || winner->xrayJson != batch->winner.xrayJson) {
+            if (!m_noReplacement)
+                showMessage(Lang::t(QStringLiteral("Нет доступной замены для %1"), QStringLiteral("No working alternative for %1")).arg(profile.name));
+            m_noReplacement = true;
+            return;
+        }
+        m_switchHistory.append(qMakePair(m_failoverClock.elapsed(), profile.id));
+        select(batch->winner.id);
+        showMessage(Lang::t(QStringLiteral("%1 не отвечает. Переключение на %2"), QStringLiteral("%1 is unavailable. Switching to %2"))
+                        .arg(profile.name, batch->winner.name));
+    };
+    if (candidates.isEmpty()) return finish();
+    for (const auto &p : candidates) {
+        m_pinger->probe(p, [batch, finish, p](qint64 ms) {
+            if (ms >= 0 && (batch->best < 0 || ms < batch->best)) {
+                batch->best = ms;
+                batch->winner = p;
+            }
+            if (--batch->left == 0) finish();
+        });
+    }
+}
+
 void AppController::select(const QString &profileId)
 {
     if (profileId == selectedId()) return;
@@ -1048,6 +1160,116 @@ void AppController::saveProfileJson(const QString &profileId, const QString &nam
 }
 
 // ---- Connection and service ----
+
+void AppController::watchPresetNetworks()
+{
+    if (!QNetworkInformation::loadDefaultBackend()) return;
+    auto *network = QNetworkInformation::instance();
+    if (!network) return;
+    using Medium = QNetworkInformation::TransportMedium;
+    auto *timer = new QTimer(this);
+    auto *watcher = new QFutureWatcher<QString>(this);
+    auto last = std::make_shared<QElapsedTimer>();
+    auto identity = std::make_shared<QString>();
+    const auto apply = [this, network, last, identity](const QString &ssid) {
+        const auto medium = network->transportMedium();
+        if (medium == Medium::Unknown && ssid.isEmpty()) return;
+        const auto key = !ssid.isEmpty() || medium == Medium::WiFi ? QStringLiteral("preset_wifi")
+            : medium == Medium::Cellular ? QStringLiteral("preset_mobile") : QStringLiteral("preset_other");
+        const auto current = key + QLatin1Char('/') + ssid;
+        if (*identity == current || (last->isValid() && last->elapsed() < 10000)) return;
+        *identity = current;
+        auto action = m_settings->text(key);
+        if (!ssid.isEmpty()) {
+            const auto rules = QJsonDocument::fromJson(m_settings->text(QStringLiteral("preset_ssids")).toUtf8()).array();
+            for (const auto &rule : rules) {
+                if (rule.toObject().value(QStringLiteral("ssid")).toString() != ssid) continue;
+                action = rule.toObject().value(QStringLiteral("action")).toString();
+                break;
+            }
+        }
+        if (action.isEmpty()) return;
+        last->start();
+        if (action == QLatin1String("connect")) {
+            if (!m_connection->isUp()) m_connection->connectSelected();
+        } else if (action == QLatin1String("disconnect")) {
+            if (m_connection->isUp()) m_connection->disconnectNow();
+        } else {
+            const auto list = QJsonDocument::fromJson(m_settings->text(QStringLiteral("connection_presets")).toUtf8()).array();
+            for (const auto &v : list) {
+                if (QStringLiteral("profile/") + v.toObject().value(QStringLiteral("name")).toString() != action) continue;
+                if (!applyPreset(v.toObject().toVariantMap()))
+                    showMessage(Lang::t(QStringLiteral("Профиль недоступен"), QStringLiteral("Profile unavailable")));
+                break;
+            }
+        }
+    };
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [network, watcher, apply] {
+        const auto medium = network->transportMedium();
+        if (medium == Medium::WiFi || medium == Medium::Unknown) apply(watcher->result());
+    });
+    const auto check = [this, network, watcher, apply] {
+        const auto medium = network->transportMedium();
+        if ((medium == Medium::WiFi || medium == Medium::Unknown)
+            && m_settings->text(QStringLiteral("preset_ssids")) != QLatin1String("[]")) {
+            if (!watcher->isRunning()) watcher->setFuture(QtConcurrent::run(presetWifiName));
+        } else apply({});
+    };
+    const auto schedule = [this, timer, check] {
+        const bool active = !m_settings->text(QStringLiteral("preset_wifi")).isEmpty()
+            || !m_settings->text(QStringLiteral("preset_mobile")).isEmpty()
+            || !m_settings->text(QStringLiteral("preset_other")).isEmpty()
+            || m_settings->text(QStringLiteral("preset_ssids")) != QLatin1String("[]");
+        if (active) {
+            timer->start(10000);
+            QTimer::singleShot(1000, this, check);
+        } else timer->stop();
+    };
+    connect(timer, &QTimer::timeout, this, check);
+    connect(network, &QNetworkInformation::transportMediumChanged, this, [this, timer, check] {
+        if (timer->isActive()) QTimer::singleShot(1000, this, check);
+    });
+    connect(m_settings.get(), &Settings::changed, this, [schedule](const QString &key) {
+        if (key.startsWith(QLatin1String("preset_"))) schedule();
+    });
+    schedule();
+}
+
+QVariantMap AppController::capturePreset(const QString &name) const
+{
+    const auto *selected = m_repository->selectedProfile();
+    if (!selected || name.trimmed().isEmpty() || name.size() > 64) return {};
+    const auto *owner = m_routing->store().owner(ConnectionOptions::ownerOf(*selected));
+    return {{QStringLiteral("version"), 1}, {QStringLiteral("name"), name.trimmed()},
+            {QStringLiteral("server"), selected->id},
+            {QStringLiteral("routing"), owner ? owner->selected : QString()},
+            {QStringLiteral("enabled"), owner && owner->enabled && !owner->providerDisabled},
+            {QStringLiteral("options"), m_settings->connectionSnapshot()}};
+}
+
+bool AppController::applyPreset(const QVariantMap &preset, bool validateOnly)
+{
+    const auto *server = m_repository->data().profile(preset.value(QStringLiteral("server")).toString());
+    const auto name = preset.value(QStringLiteral("name")).toString().trimmed();
+    if (preset.size() != 6 || !server || name.isEmpty() || name.size() > 64 || preset.value(QStringLiteral("version")).toInt() != 1
+        || preset.value(QStringLiteral("routing")).typeId() != QMetaType::QString
+        || preset.value(QStringLiteral("enabled")).typeId() != QMetaType::Bool) return false;
+    const auto id = server->id;
+    const auto ownerId = ConnectionOptions::ownerOf(*server);
+    const auto *owner = m_routing->store().owner(ownerId);
+    const auto route = preset.value(QStringLiteral("routing")).toString();
+    const bool enabled = preset.value(QStringLiteral("enabled")).toBool();
+    if ((enabled || !route.isEmpty()) && (!owner || !owner->find(route) || owner->find(route)->notAvailable)) return false;
+    const auto values = preset.value(QStringLiteral("options")).toMap();
+    if (!m_settings->restoreConnectionSnapshot(values, true)) return false;
+    if (validateOnly) return true;
+    if (!route.isEmpty()) m_routing->select(ownerId, route);
+    if (!m_routing->isJsonOwner(ownerId) && m_routing->store().owner(ownerId)) m_routing->setEnabled(ownerId, enabled);
+    m_repository->select(id);
+    m_settings->restoreConnectionSnapshot(values);
+    m_connection->reconnectIfActive();
+    return true;
+}
 
 void AppController::setTunnelMode(bool tun, bool systemProxy)
 {

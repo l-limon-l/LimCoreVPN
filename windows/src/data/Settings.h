@@ -41,6 +41,8 @@ public:
 
     /** Stores [value] and tells listeners; no-op if it didn't change. */
     void set(const QString &key, const QVariant &value);
+    QVariantMap connectionSnapshot() const;
+    bool restoreConnectionSnapshot(const QVariantMap &values, bool validateOnly = false);
     /** Back to the defaults (the routing profiles too, unless kept). */
     Q_INVOKABLE void reset(bool keepRouting = false);
 

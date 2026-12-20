@@ -24,11 +24,24 @@ Rectangle {
         width: Math.min(260, parent.width - 48)
     }
     ReconnectHint {
+        id: reconnect
         anchors.top: transport.bottom
         anchors.topMargin: 10
         anchors.right: transport.right
         width: transport.width
         z: 1
+    }
+
+    SecondaryButton {
+        id: unblock
+        width: Math.min(implicitWidth, panel.width - 32)
+        visible: ["linux", "windows"].indexOf(Qt.platform.os) >= 0 && App.settings.kill_switch_active && panel.state_ === 0
+        anchors.top: transport.bottom
+        anchors.topMargin: 8
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: Theme.tr("Интернет заблокирован · Снять", "Internet blocked · Unblock")
+        onClicked: panel.connection.disconnectNow()
+        z: 2
     }
 
     // Milliseconds since the connection came up, ticking every second.
@@ -41,131 +54,164 @@ Rectangle {
         onTriggered: panel.now = Date.now()
     }
 
-    Column {
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -45
-        width: parent.width - 48
-        spacing: 0
+    // Keep connection status and service actions between the toolbar and the server card.
+    Flickable {
+        id: centerArea
+        anchors.top: unblock.visible ? unblock.bottom : reconnect.visible ? reconnect.bottom : transport.bottom
+        anchors.topMargin: 8
+        anchors.bottom: selectedBox.top
+        anchors.bottomMargin: 28
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - 32
+        clip: true
+        contentWidth: width
+        contentHeight: Math.max(height, controls.implicitHeight)
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
 
-        PowerButton {
-            anchors.horizontalCenter: parent.horizontalCenter
-            state_: panel.state_
-            onClicked: panel.connection.toggle()
-        }
-        Item { width: 1; height: 20 }
-        LText {
-            id: status
-            anchors.horizontalCenter: parent.horizontalCenter
-            font.pixelSize: 16
-            font.family: panel.connected ? Theme.mono : Theme.font
-            color: Theme.inkMuted
-            text: {
-                switch (panel.state_) {
-                case 1: return Theme.tr("Подключение…", "Connecting…")
-                case 2: return Format.duration(panel.now - panel.connection.since)
-                case 3: return Theme.tr("Отключение…", "Disconnecting…")
-                default: return Theme.tr("Не подключено", "Not connected")
-                }
-            }
-        }
-        // Speeds unfold under the timer once connected.
-        Item {
-            width: parent.width
-            height: panel.connected ? 34 : 0
-            clip: true
-            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                spacing: 20
-                opacity: panel.connected ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 260 } }
-                Speed { icon: "ArrowDown"; value: (panel.connection.traffic.proxyDown || 0) + (panel.connection.traffic.directDown || 0) }
-                Speed { icon: "ArrowUp"; value: (panel.connection.traffic.proxyUp || 0) + (panel.connection.traffic.directUp || 0) }
-            }
-        }
-        // Settings → Interface → «Показывать статистику на главном окне» (B11).
-        Item {
-            id: statsBox
-            readonly property bool shown: panel.connected && App.settings.main_stats
-            readonly property var t: panel.connection.traffic
-            readonly property var ip: panel.connection.exitIp
-            width: parent.width
-            height: shown ? stats.implicitHeight + 14 : 0
-            clip: true
-            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
-            Column {
-                id: stats
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                spacing: 4
-                opacity: parent.shown ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 260 } }
-                StatLine {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Theme.tr("Загружено ", "Down ") + Format.bytes((statsBox.t.proxyDownTotal || 0) + (statsBox.t.directDownTotal || 0), Theme.ru)
-                          + Theme.tr(" · отдано ", " · up ") + Format.bytes((statsBox.t.proxyUpTotal || 0) + (statsBox.t.directUpTotal || 0), Theme.ru)
-                }
-                StatLine {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    readonly property real app: statsBox.t.appMemory || 0
-                    readonly property real core: statsBox.t.coreMemory || 0
-                    text: Theme.tr("Память ", "Memory ") + Format.bytes(app + core, Theme.ru)
-                          + (core > 0 ? Theme.tr(" (приложение ", " (app ") + Format.bytes(app, Theme.ru) + Theme.tr(", ядро ", ", core ") + Format.bytes(core, Theme.ru) + ")" : "")
-                }
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 6
-                    FlagBadge {
-                        visible: (statsBox.ip.country || "").length > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        code: statsBox.ip.country || ""
-                        size: 14
-                    }
-                    StatLine { text: "IP " + (statsBox.ip.ip || "…") }
-                }
-            }
-        }
-        // Errors, and the service TUN mode needs, as in Happ.
-        Item {
-            width: parent.width
-            height: panel.error.length > 0 ? errorColumn.implicitHeight + 16 : 0
-            clip: true
-            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
-            Column {
-                id: errorColumn
-                y: 16
+        Column {
+            id: controls
+            width: centerArea.width
+            y: Math.max(0, (centerArea.height - implicitHeight) / 2)
+
+            Item {
                 width: parent.width
-                spacing: 10
-                opacity: panel.error.length > 0 ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                LText {
-                    width: Math.min(parent.width, 340)
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    maximumLineCount: 5
-                    color: panel.needsService ? Theme.inkMuted : Theme.error
-                    text: panel.error === "service-outdated"
-                          ? Theme.tr("Службу LimCore нужно обновить до версии приложения. ", "The LimCore service needs updating to this app's version. ") + Theme.adminPrompt
-                          : panel.error === "needs-service"
-                            ? (App.gameMode
-                               ? Theme.tr("Для режима TUN нужна служба LimCore. Установите её один раз в режиме рабочего стола: в игровом режиме пароль не запросить.",
-                                          "TUN mode needs the LimCore service. Install it once in Desktop Mode: Game Mode can't ask for a password.")
-                               : Theme.tr("Для режима TUN нужна служба LimCore. Она устанавливается один раз. ", "TUN mode needs the LimCore service. It's installed once. ") + Theme.adminPrompt)
-                            : panel.error
+                height: Math.max(120, Math.min(260, width, centerArea.height - details.implicitHeight - 12))
+                PowerButton {
+                    anchors.centerIn: parent
+                    scale: parent.height / height
+                    state_: panel.state_
+                    onClicked: panel.connection.toggle()
                 }
-                SecondaryButton {
-                    visible: panel.needsService
+            }
+            Item { width: 1; height: 12 }
+            Column {
+                id: details
+                width: parent.width
+                LText {
+                    id: status
                     anchors.horizontalCenter: parent.horizontalCenter
-                    icon: "Shield"
-                    text: App.serviceBusy ? Theme.tr("Установка…", "Installing…")
-                        : panel.error === "service-outdated" ? Theme.tr("Обновить службу", "Update the service")
-                        : Theme.tr("Установить службу", "Install the service")
-                    onClicked: if (!App.serviceBusy) {
-                        panel.connection.clearError()
-                        App.installService(true)
+                    font.pixelSize: 16
+                    font.family: panel.connected ? Theme.mono : Theme.font
+                    color: Theme.inkMuted
+                    text: {
+                        switch (panel.state_) {
+                        case 1: return Theme.tr("Подключение…", "Connecting…")
+                        case 2: return Format.duration(panel.now - panel.connection.since)
+                        case 3: return Theme.tr("Отключение…", "Disconnecting…")
+                        default: return Theme.tr("Не подключено", "Not connected")
+                        }
+                    }
+                }
+                // Speeds unfold under the timer once connected.
+                Item {
+                    width: parent.width
+                    height: panel.connected ? 34 : 0
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        spacing: 20
+                        opacity: panel.connected ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 260 } }
+                        Speed { icon: "ArrowDown"; value: (panel.connection.traffic.proxyDown || 0) + (panel.connection.traffic.directDown || 0) }
+                        Speed { icon: "ArrowUp"; value: (panel.connection.traffic.proxyUp || 0) + (panel.connection.traffic.directUp || 0) }
+                    }
+                }
+                // Settings → Interface → «Показывать статистику на главном окне» (B11).
+                Item {
+                    id: statsBox
+                    readonly property bool shown: panel.connected && App.settings.main_stats
+                    readonly property var t: panel.connection.traffic
+                    readonly property var ip: panel.connection.exitIp
+                    width: parent.width
+                    height: shown ? stats.implicitHeight + 14 : 0
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                    Column {
+                        id: stats
+                        width: parent.width
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        spacing: 4
+                        opacity: parent.shown ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 260 } }
+                        StatLine {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Theme.tr("Загружено ", "Down ") + Format.bytes((statsBox.t.proxyDownTotal || 0) + (statsBox.t.directDownTotal || 0), Theme.ru)
+                                  + Theme.tr(" · отдано ", " · up ") + Format.bytes((statsBox.t.proxyUpTotal || 0) + (statsBox.t.directUpTotal || 0), Theme.ru)
+                        }
+                        StatLine {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            readonly property real app: statsBox.t.appMemory || 0
+                            readonly property real core: statsBox.t.coreMemory || 0
+                            text: Theme.tr("Память ", "Memory ") + Format.bytes(app + core, Theme.ru)
+                                  + (core > 0 ? Theme.tr(" (приложение ", " (app ") + Format.bytes(app, Theme.ru) + Theme.tr(", ядро ", ", core ") + Format.bytes(core, Theme.ru) + ")" : "")
+                        }
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 6
+                            FlagBadge {
+                                visible: (statsBox.ip.country || "").length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                code: statsBox.ip.country || ""
+                                size: 14
+                            }
+                            StatLine { text: "IP " + (statsBox.ip.ip || "…") }
+                        }
+                    }
+                }
+                // Errors, and the service TUN mode needs, as in Happ.
+                Item {
+                    width: parent.width
+                    height: panel.error.length > 0 ? errorColumn.implicitHeight + 16 : 0
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
+                    Column {
+                        id: errorColumn
+                        y: 16
+                        width: parent.width
+                        spacing: 10
+                        opacity: panel.error.length > 0 ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                        LText {
+                            width: Math.min(parent.width, 340)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            maximumLineCount: 5
+                            color: panel.needsService ? Theme.inkMuted : Theme.error
+                            text: panel.error === "service-outdated"
+                                  ? Theme.tr("Службу LimCore нужно обновить до версии приложения. ", "The LimCore service needs updating to this app's version. ") + Theme.adminPrompt
+                                  : panel.error === "needs-service"
+                                    ? (App.gameMode
+                                       ? Theme.tr("Для режима TUN нужна служба LimCore. Установите её один раз в режиме рабочего стола: в игровом режиме пароль не запросить.",
+                                                  "TUN mode needs the LimCore service. Install it once in Desktop Mode: Game Mode can't ask for a password.")
+                                       : Theme.tr("Для режима TUN нужна служба LimCore. Она устанавливается один раз. ", "TUN mode needs the LimCore service. It's installed once. ") + Theme.adminPrompt)
+                                    : panel.error
+                        }
+                        SecondaryButton {
+                            visible: panel.needsService
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            icon: "Shield"
+                            text: App.serviceBusy ? Theme.tr("Установка…", "Installing…")
+                                : panel.error === "service-outdated" ? Theme.tr("Обновить службу", "Update the service")
+                                : Theme.tr("Установить службу", "Install the service")
+                            onClicked: if (!App.serviceBusy) {
+                                panel.connection.clearError()
+                                App.installService(true)
+                            }
+                        }
                     }
                 }
             }
@@ -203,11 +249,12 @@ Rectangle {
             spacing: 8
             LText {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, panel.width - 140)
+                width: Math.max(0, Math.min(implicitWidth, selectedBox.width - (pingSlot.visible ? pingSlot.width + 8 : 0)))
                 text: App.selectedName
                 font.pixelSize: 14
             }
             Item {
+                id: pingSlot
                 visible: selectedBox.measured
                 anchors.verticalCenter: parent.verticalCenter
                 width: selectedPing.asIcon ? 20 : Math.max(20, Theme.pingSlot)
@@ -232,7 +279,7 @@ Rectangle {
         Item { width: 1; height: 2 }
         PrimaryButton {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 200
+            width: Math.min(200, parent.width)
             text: Theme.tr("Тест пинга", "Ping test")
             enabled: parent.selected.length > 0
             onClicked: App.pingProfiles([parent.selected])

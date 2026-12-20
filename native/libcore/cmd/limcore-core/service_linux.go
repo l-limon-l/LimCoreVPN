@@ -243,7 +243,17 @@ func serveConnection(conn *net.UnixConn) {
 			requestUID.Store(int64(uid))
 			prepareLogs(int(uid))
 		}
-		resp = handle(req)
+		if req.Method == "killswitch" {
+			resp.ID = req.ID
+			result, err := linuxLockdown(req.Mode, req.Config)
+			if err != nil {
+				resp.Error = err.Error()
+			} else {
+				resp.Result = map[string]bool{"active": result}
+			}
+		} else {
+			resp = handle(req)
+		}
 		switch {
 		case req.Method == "start" || req.Method == "stop":
 			if resp.Error != "" {
@@ -559,6 +569,9 @@ func uninstall() error {
 	logf("uninstalling")
 	dir := installedDir()
 	_ = exec.Command("systemctl", "disable", "--now", unitName).Run()
+	if _, err := linuxLockdown(0, ""); err != nil {
+		return fmt.Errorf("remove VPN lockdown before uninstalling: %w", err)
+	}
 	_ = os.Remove(unitPath)
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	if dir != "" && dir != "/" {

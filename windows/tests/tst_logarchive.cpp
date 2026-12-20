@@ -10,6 +10,22 @@ using namespace limcore;
 class LogArchiveTest : public QObject {
     Q_OBJECT
 private slots:
+    void werIncludesOnlyCrashSignature()
+    {
+        const QByteArray report = "EventType=APPCRASH\r\nSig[0].Value=LimCore.exe\r\nSig[1].Value=2.8.1.0\n"
+                                  "Sig[3].Value=example.dll\nSig[6].Value=c0000005\nSig[7].Value=0123abcd\n"
+                                  "AppPath=C:\\Users\\private\\LimCore.exe\nLoadedModule[1]=private.dll\n";
+        const auto summary = summarizeWer(report);
+        QVERIFY(summary.contains(QStringLiteral("example.dll")));
+        QVERIFY(summary.contains(QStringLiteral("c0000005")));
+        QVERIFY(!summary.contains(QStringLiteral("private")));
+        QByteArray utf16("\xFF\xFE", 2);
+        for (const auto c : report) { utf16.append(c); utf16.append(char(0)); }
+        QCOMPARE(summarizeWer(utf16), summary);
+        QVERIFY(summarizeWer(QByteArray(report).replace("LimCore.exe", "other.exe")).isEmpty());
+        QVERIFY(summarizeWer(QByteArray(report).replace("APPCRASH", "BEX")).isEmpty());
+    }
+
     void preservesCompleteFilesAndSeparateSources()
     {
         QTemporaryDir root;

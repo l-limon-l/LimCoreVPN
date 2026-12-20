@@ -652,6 +652,53 @@ private slots:
         QVERIFY(!obj(http[QStringLiteral("settings")]).contains(QStringLiteral("accounts")));
     }
 
+    void presetsValidateBeforeChangingSettings()
+    {
+        Setup setup;
+        auto &settings = *setup.settings;
+        const auto original = settings.connectionSnapshot();
+        QVERIFY(!original.contains(QStringLiteral("local_proxy_password")));
+        QVERIFY(!original.contains(QStringLiteral("kill_switch_active")));
+        auto invalid = original;
+        invalid.insert(QStringLiteral("language"), QStringLiteral("ENGLISH"));
+        QVERIFY(!settings.restoreConnectionSnapshot(invalid));
+        invalid = original;
+        invalid.insert(QStringLiteral("local_dns_port"), 0);
+        QVERIFY(!settings.restoreConnectionSnapshot(invalid));
+        QCOMPARE(settings.connectionSnapshot(), original);
+        auto changed = original;
+        changed.insert(QStringLiteral("auto_switch"), true);
+        QVERIFY(settings.restoreConnectionSnapshot(QJsonObject::fromVariantMap(changed).toVariantMap()));
+        QVERIFY(settings.flag(QStringLiteral("auto_switch")));
+        QVERIFY(settings.restoreConnectionSnapshot(original));
+        QCOMPARE(settings.connectionSnapshot(), original);
+    }
+
+    void secondaryServerIsIsolated()
+    {
+        const auto primary = QStringLiteral(R"({"outbounds":[{"protocol":"vless","tag":"proxy"}],"dns":{"tag":"main"}})");
+        const auto secondary = QStringLiteral(R"({"outbounds":[{"protocol":"vmess","tag":"proxy","proxySettings":{"tag":"hop"}},{"protocol":"socks","tag":"hop"}],"dns":{"tag":"ignored"},"inbounds":[{"port":1234}]})");
+        const auto merged = DesktopConfig::withAppServer(primary, secondary, {QStringLiteral("browser")}, 1);
+        const auto doc = QJsonDocument::fromJson(merged.toUtf8()).object();
+        const auto out = doc.value(QStringLiteral("outbounds")).toArray();
+        QCOMPARE(out.at(1).toObject().value(QStringLiteral("tag")).toString(), QStringLiteral("app-1-proxy"));
+        QCOMPARE(out.at(1).toObject().value(QStringLiteral("proxySettings")).toObject().value(QStringLiteral("tag")).toString(), QStringLiteral("app-1-hop"));
+        QCOMPARE(doc.value(QStringLiteral("dns")).toObject().value(QStringLiteral("tag")).toString(), QStringLiteral("main"));
+        QVERIFY(!doc.contains(QStringLiteral("inbounds")));
+        QCOMPARE(rules(doc).first().value(QStringLiteral("outboundTag")).toString(), QStringLiteral("app-1-proxy"));
+        QCOMPARE(DesktopConfig::withAppServer(merged, secondary, {QStringLiteral("other")}, 1), merged);
+    }
+
+    void secondaryBalancerPrefixesSelectors()
+    {
+        const auto secondary = QStringLiteral(R"({"outbounds":[{"protocol":"vless","tag":"node"}],"routing":{"balancers":[{"tag":"pool","selector":["node"]}]},"observatory":{"subjectSelector":["node"]}})");
+        const auto merged = DesktopConfig::withAppServer(QStringLiteral("{}"), secondary, {QStringLiteral("test")}, 2);
+        QCOMPARE(rules(QJsonDocument::fromJson(merged.toUtf8()).object()).first().value(QStringLiteral("balancerTag")).toString(), QStringLiteral("app-2-pool"));
+        const auto doc = QJsonDocument::fromJson(merged.toUtf8()).object();
+        QCOMPARE(doc.value(QStringLiteral("observatory")).toObject().value(QStringLiteral("subjectSelector")).toArray().first().toString(),
+                 QStringLiteral("app-2-node"));
+    }
+
     void perAppBypassSendsTheChosenProgramsDirectBeforeTheConfigsRules()
     {
         Setup setup;

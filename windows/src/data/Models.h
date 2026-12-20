@@ -139,6 +139,7 @@ struct Subscription {
     bool routingEnabled = true;
     QString routingProfileId;  // empty: the one active in Settings
     bool hwidRequired = false;
+    std::optional<bool> autoSwitch;
     bool autoConnect = false;
     AutoConnectType autoConnectType = AutoConnectType::LastUsed;
     bool expireNotify = false;

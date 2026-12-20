@@ -36,6 +36,7 @@ Item {
             case "routing": return routingPage
             case "perApp": return perAppPage
             case "inbounds": return inboundsPage
+            case "presets": return presetsPage
             case "advanced": return advancedPage
             case "subscriptions": return subscriptionsPage
             case "meme": return memePage
@@ -97,6 +98,7 @@ Item {
     Component { id: excludedRoutesPage; ExcludedRoutes { onParentClicked: screen.navigate("advanced") } }
     Component { id: perAppPage; PerAppSettings { onParentClicked: screen.navigate("main") } }
     Component { id: inboundsPage; InboundsSettings { onParentClicked: screen.navigate("main") } }
+    Component { id: presetsPage; ConnectionPresets { onParentClicked: screen.navigate("main") } }
     Component { id: advancedPage; AdvancedSettings { onParentClicked: screen.navigate("main"); onNavigate: (r) => screen.navigate(r) } }
     Component { id: subscriptionsPage; SubscriptionSettings { onParentClicked: screen.navigate("main") } }
     Component { id: memePage; MemeSettings { onParentClicked: screen.navigate("main") } }

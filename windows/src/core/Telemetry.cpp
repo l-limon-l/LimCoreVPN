@@ -1,4 +1,5 @@
 #include "core/Telemetry.h"
+#include "core/LogArchive.h"
 
 #include "core/Scrubber.h"
 
@@ -190,6 +191,10 @@ void Telemetry::sendDiagnostic(const QMap<QString, QString> &logs, const QString
         QBuffer buffer(&archive);
         buffer.open(QIODevice::WriteOnly);
         QZipWriter zip(&buffer);
+#ifdef Q_OS_WIN
+        const auto wer = recentWerCrashes();
+        if (!wer.isEmpty()) zip.addFile(QStringLiteral("windows-wer.log"), wer.toUtf8());
+#endif
         qint64 bytes = 0;
         for (auto it = logs.cbegin(); it != logs.cend(); ++it) {
             const QString &source = it.value();

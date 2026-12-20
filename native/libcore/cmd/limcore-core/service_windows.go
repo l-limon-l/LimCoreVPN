@@ -230,7 +230,23 @@ func serveConnection(h windows.Handle) {
 		resp = response{ID: -1, Error: "bad request: " + err.Error()}
 		logf("bad request: %v", err)
 	} else {
-		resp = handle(req)
+		if req.Method == "killswitch" {
+			resp.ID = req.ID
+			active, err := windowsLockdown(req.Mode)
+			if err != nil {
+				resp.Error = err.Error()
+			} else {
+				resp.Result = map[string]bool{"active": active}
+			}
+		} else {
+			resp = handle(req)
+			if req.Method == "start" && resp.Error == "" {
+				if err := allowRunningTunnel(req.Config); err != nil {
+					_ = stopCore()
+					resp = response{ID: req.ID, Error: err.Error()}
+				}
+			}
+		}
 		// Stats come every second and delay tests by the dozen: only what changes the state.
 		switch {
 		case req.Method == "start" || req.Method == "stop":
@@ -341,6 +357,10 @@ func uninstall() error {
 		return nil
 	}
 	stopService(s)
+	if _, err := windowsLockdown(0); err != nil {
+		s.Close()
+		return fmt.Errorf("remove VPN lockdown before uninstalling: %w", err)
+	}
 	err = s.Delete()
 	s.Close()
 	// The split tunnel driver holds its file while loaded.

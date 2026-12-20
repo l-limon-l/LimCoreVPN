@@ -35,6 +35,7 @@ Subscription apply(const Subscription &s, const SubscriptionMeta &meta, qint64 n
     r.autoUpdate = meta.autoUpdate.value_or(s.autoUpdate);
     if (meta.requestTimeoutSeconds) r.requestTimeoutSeconds = meta.requestTimeoutSeconds;
     r.routingEnabled = meta.routingEnabled.value_or(s.routingEnabled);
+    r.autoSwitch = meta.autoSwitch;
     r.autoConnect = meta.autoConnect.value_or(s.autoConnect);
     r.autoConnectType = meta.autoConnectType.value_or(s.autoConnectType);
     r.expireNotify = meta.expireNotify.value_or(s.expireNotify);

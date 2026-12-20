@@ -267,6 +267,7 @@ QJsonObject Subscription::toJson() const
     put(o, "fallbackUrl", fallbackUrl);
     put(o, "userAgent", userAgent);
     put(o, "userAgentByProvider", userAgentByProvider, false);
+    if (autoSwitch) o.insert(QStringLiteral("autoSwitch"), *autoSwitch);
     if (notifyUpdates) o.insert(QStringLiteral("notifyUpdates"), *notifyUpdates);
     put(o, "deviceHwid", deviceHwid);
     put(o, "deviceOs", deviceOs);
@@ -327,6 +328,7 @@ Subscription Subscription::fromJson(const QJsonObject &o)
     s.fallbackUrl = str(o, "fallbackUrl");
     s.userAgent = str(o, "userAgent");
     s.userAgentByProvider = boolean(o, "userAgentByProvider", false);
+    if (o.value(QStringLiteral("autoSwitch")).isBool()) s.autoSwitch = o.value(QStringLiteral("autoSwitch")).toBool();
     if (o.contains(QLatin1String("notifyUpdates"))) s.notifyUpdates = o.value(QLatin1String("notifyUpdates")).toBool();
     s.deviceHwid = str(o, "deviceHwid");
     s.deviceOs = str(o, "deviceOs");
