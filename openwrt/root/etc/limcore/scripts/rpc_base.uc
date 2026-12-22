@@ -189,7 +189,7 @@ export function features(io, timeout) {
 	out.lc_has_ip_full = !!io.stat('/usr/libexec/ip-full');
 	out.lc_has_tcp_brutal = module('brutal');
 	out.lc_has_tproxy = module('nft_tproxy') || !!io.stat('/etc/modules.d/nft-tproxy');
-	out.lc_has_tun = module('tun') || !!io.stat('/etc/modules.d/30-tun');
+	out.lc_has_tun = module('tun') || io.stat('/dev/net/tun')?.type == 'char' || !!io.stat('/etc/modules.d/30-tun');
 	out.available_cores = isProgram(io, CORE_PATH) ? [ 'singbox' ] : [];
 	return out;
 };

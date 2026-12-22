@@ -170,6 +170,10 @@ const FEATURES = {
 };
 check('features', call(io, 'singbox_get_features'), FEATURES);
 check('features again', call(io, 'singbox_get_features'), FEATURES);
+for (let kind in [ 'char', 'file' ]) {
+	let device = fakeIo({ files: { '/dev/net/tun': { type: kind } } });
+	check('tun device ' + kind, call(device, 'singbox_get_features').lc_has_tun, kind == 'char');
+}
 check('version read once', length(ran(io, 'version')), 1);
 check('cache', json(io.files['/tmp/limcore-core-version.json'].data), { key: '/usr/bin/sing-box 100 5', out: VERSION });
 io.files['/usr/bin/sing-box'].mtime = 6;

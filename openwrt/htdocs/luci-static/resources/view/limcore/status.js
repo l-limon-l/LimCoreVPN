@@ -388,7 +388,7 @@ function renderCoreCard(info) {
 			return fail(installed.error || _('Installation failed'));
 
 		step(_('Installing kernel modules...'));
-		await coreMgmt('install_kmods', pkgManager);
+		const modules = await coreMgmt('install_kmods', pkgManager);
 
 		const fresh = asObject((await coreMgmt('info')).singbox);
 		if (!fresh.installed)
@@ -404,7 +404,10 @@ function renderCoreCard(info) {
 		setPositive(installButton, false);
 		enableInstall(true);
 		removeButton.disabled = false;
-		paint(message, _('Installed successfully'), 'ok');
+		if (modules.result)
+			paint(message, _('Installed successfully'), 'ok');
+		else
+			paint(message, _('Core installed. Check kmod-nft-tproxy and kmod-tun in the package manager. Module installation was not confirmed.'), 'warn');
 	}
 
 	function remove() {

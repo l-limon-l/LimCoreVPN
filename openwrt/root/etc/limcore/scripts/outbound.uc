@@ -663,7 +663,8 @@ function bodyNodes(body, env) {
 export function readBody(body, env) {
 	let out = { kind: 'empty', nodes: [], messages: [] };
 	body = type(body) == 'string' ? body : '';
-	if (substr(body, 0, 3) == '\xef\xbb\xbf')
+	// OpenWrt 24.10 ucode encodes high \x escapes as Unicode code points.
+	if (substr(body, 0, 3) == '\uFEFF')
 		body = substr(body, 3);
 	try {
 		let found = bodyNodes(trim(body), env ?? {});

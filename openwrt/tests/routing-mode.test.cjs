@@ -4,6 +4,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/limcore/settings.js'), 'utf8');
 const part = (start, end) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)));
+const proxyField = new Function('features', 'saved', `
+	const _ = x => x, stored = () => saved;
+	const o = { choices: [], value(key) { this.choices.push(key); } };
+	${part('const savedProxy =', 'o.rmempty = false;')}
+	return o;
+`);
+
+test('RPC failure keeps the configured proxy mode without suggesting missing modules', () => {
+	for (const features of [{}, { lc_has_tun: false }]) {
+		const field = proxyField(features, 'redirect_tproxy');
+		assert.deepEqual(field.choices, ['redirect_tproxy']);
+		assert.equal(field.readonly, true);
+		assert.match(field.description, /RPC/);
+		assert.doesNotMatch(field.description, /kmod/);
+	}
+});
+
+test('TProxy UDP is independent of TUN and a missing module never drops the saved choice', () => {
+	for (const tun of [false, true]) for (const tproxy of [false, true]) {
+		const features = { lc_has_tun: tun, lc_has_tproxy: tproxy };
+		const field = proxyField(features, 'redirect');
+		assert.equal(field.choices.includes('redirect_tproxy'), tproxy);
+		assert.equal(field.choices.includes('redirect_tun'), tun);
+		assert.equal(field.choices.includes('tun'), tun);
+		assert.equal(field.description.includes('kmod-nft-tproxy'), !tproxy);
+		assert.equal(field.description.includes('kmod-tun'), !tun);
+		for (const mode of ['redirect_tproxy', 'redirect_tun', 'tun'])
+			assert.ok(proxyField(features, mode).choices.includes(mode));
+	}
+});
 const build = new Function('storedMode', 'uci', `
 	const CONFIG = 'limcore', SELECTIVE_MODES = ['proxy_banned_ru'];
 	const _ = x => x, form = {}, limcore = {}, groupNodes = () => {}, nodeChoices = () => [];

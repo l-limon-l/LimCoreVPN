@@ -483,7 +483,7 @@ if [ "$CHOICE" != none ]; then
 	fi
 	if [ "$CORE_OK" = 1 ]; then
 		spin "ставлю модули ядра Linux (tproxy, tun)" ucode "$CM" install_kmods "$PMG"
-		jtrue "$SPIN_OUT" || warn "не удалось поставить kmod — без kmod-nft-tproxy/kmod-tun прокси не будет маршрутизировать."
+		jtrue "$SPIN_OUT" || warn "проверьте модули в менеджере пакетов. Для TProxy UDP нужен kmod-nft-tproxy, для режимов TUN нужен kmod-tun."
 	fi
 
 	# Финальная проверка по факту, а не по коду возврата установщика

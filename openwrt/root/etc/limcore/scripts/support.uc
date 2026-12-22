@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 'use strict';
-import { open, popen, readfile, writefile, unlink, mkdtemp, rmdir, stat } from 'fs';
+import { open, popen, readfile, writefile, unlink, rmdir, stat } from 'fs';
 
 /* "Send logs to the developer" on the router: the same scrubbing as the apps (tools/telemetry,
  * scrub.js and scrub-cases.json) in ucode's POSIX regexes, which have no lookbehind; the worker
@@ -198,8 +198,10 @@ function submit(note, dir) {
 }
 
 export function send_logs(note) {
-	let dir = mkdtemp('/tmp/limcore-report.XXXXXX');
-	if (!dir) return { result: false, error: 'no temporary directory' };
+	// Importing fs.mkdtemp prevents the entire rpcd object from loading on OpenWrt 24.10.
+	const dir = trim(run('umask 077; mktemp -d /tmp/limcore-report.XXXXXX'));
+	if (!match(dir, /^\/tmp\/limcore-report\.[a-zA-Z0-9]{6}$/))
+		return { result: false, error: 'no temporary directory' };
 	let result;
 	try { result = submit(note, dir); }
 	catch (e) { result = { result: false, error: 'could not prepare or send logs' }; }

@@ -639,17 +639,31 @@ function buildRoutingTab(s, features, live) {
 	o.depends({ routing_mode: 'custom' });
 
 	o = s.taboption('routing', form.ListValue, 'proxy_mode', _('Proxy mode'));
-	o.value('redirect', _('Redirect TCP'));
-	if (features.lc_has_tproxy)
-		o.value('redirect_tproxy', _('Redirect TCP + TProxy UDP'));
-	if (features.lc_has_tun) {
-		o.value('redirect_tun', _('Redirect TCP + Tun UDP'));
-		o.value('tun', _('Tun TCP/UDP'));
+	// LuCI otherwise selects the first option when the stored value is missing.
+	const savedProxy = stored('config', 'proxy_mode') || 'redirect_tproxy';
+	const tproxy = features.lc_has_tproxy, tun = features.lc_has_tun;
+	const checked = typeof tproxy === 'boolean' && typeof tun === 'boolean';
+	const proxyChoice = (key, label, available) => {
+		if (key === savedProxy || (checked && available))
+			o.value(key, label);
+	};
+	proxyChoice('redirect', _('Redirect TCP'), true);
+	proxyChoice('redirect_tproxy', _('Redirect TCP + TProxy UDP'), tproxy);
+	proxyChoice('redirect_tun', _('Redirect TCP + Tun UDP'), tun);
+	proxyChoice('tun', _('Tun TCP/UDP'), tun);
+	if (!checked) {
+		o.readonly = true;
+		o.description = _('LimCore RPC did not report kernel modules. The saved mode is shown. Reload the page to retry.');
 	}
 	else {
-		o.description = _('To enable Tun support, you need to install <code>kmod-tun</code>');
+		const hints = [];
+		if (!tproxy)
+			hints.push(_('TProxy UDP requires kmod-nft-tproxy. LimCore could not detect it.'));
+		if (!tun)
+			hints.push(_('Only TUN modes require kmod-tun. LimCore could not detect it.'));
+		o.description = hints.join(' ');
 	}
-	o.default = 'redirect_tproxy';
+	o.default = savedProxy;
 	o.rmempty = false;
 	o.depends({ routing_mode: 'custom_json', '!reverse': true });
 

@@ -2273,9 +2273,21 @@ msgstr "Redirect TCP + Tun UDP"
 msgid "Tun TCP/UDP"
 msgstr "Tun TCP/UDP"
 
-#: htdocs/luci-static/resources/limcore/settings.js:653
-msgid "To enable Tun support, you need to install <code>kmod-tun</code>"
-msgstr "Чтобы включить поддержку Tun, установите <code>kmod-tun</code>"
+#: htdocs/luci-static/resources/limcore/settings.js
+msgid "LimCore RPC did not report kernel modules. The saved mode is shown. Reload the page to retry."
+msgstr "Не удалось проверить модули ядра через RPC LimCore. Показан сохранённый режим. Обновите страницу для повторной проверки."
+
+#: htdocs/luci-static/resources/limcore/settings.js
+msgid "TProxy UDP requires kmod-nft-tproxy. LimCore could not detect it."
+msgstr "Для TProxy UDP нужен kmod-nft-tproxy. LimCore не обнаружил этот модуль."
+
+#: htdocs/luci-static/resources/limcore/settings.js
+msgid "Only TUN modes require kmod-tun. LimCore could not detect it."
+msgstr "Модуль kmod-tun нужен только для режимов TUN. LimCore не обнаружил этот модуль."
+
+#: htdocs/luci-static/resources/view/limcore/status.js
+msgid "Core installed. Check kmod-nft-tproxy and kmod-tun in the package manager. Module installation was not confirmed."
+msgstr "Ядро установлено. Установка модулей не подтверждена. Проверьте kmod-nft-tproxy и kmod-tun в менеджере пакетов."
 
 #: htdocs/luci-static/resources/limcore/settings.js:659
 msgid "IPv6 support"

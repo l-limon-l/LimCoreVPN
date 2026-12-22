@@ -272,7 +272,7 @@ for (let t in [
 	[ 'sip008 array', '[{"remarks":"S1","server":"s.example.com","server_port":"1080","method":"none"}]', [ 'sip008', [ 'S1' ], [] ] ],
 	[ 'links', LINKS, [ 'links', [ 'T1', 'V1' ], [ 'Limit reached' ] ] ],
 	[ 'base64', b64enc(LINKS) + '\n', [ 'links', [ 'T1', 'V1' ], [ 'Limit reached' ] ] ],
-	[ 'BOM', '\xef\xbb\xbf' + LINKS, [ 'links', [ 'T1', 'V1' ], [ 'Limit reached' ] ] ],
+	[ 'BOM', chr(0xef, 0xbb, 0xbf) + LINKS, [ 'links', [ 'T1', 'V1' ], [ 'Limit reached' ] ] ],
 	[ 'JSON on a later line', 'x\n{"servers":[]}', [ 'links', [], [] ] ],
 	[ 'html', ' <!doctype html><a href="trojan://p@s.example.com">', [ 'html', [], [] ] ],
 	[ 'empty', ' \n ', [ 'empty', [], [] ] ],
@@ -310,7 +310,7 @@ fromCore({ ...CORE, type: 'tor\nx' }, null, ENV);
 check('a name with a newline is not logged', logged[0], 'N: unsupported type ?');
 
 logged = [];
-fromCore({ ...CORE, type: 'tor', tag: "a\nb\x1b[0m\x00c\xc2\x85d" }, null, ENV);
+fromCore({ ...CORE, type: 'tor', tag: "a\nb\x1b[0m\x00c\u0085d" }, null, ENV);
 check('control characters of a label', logged[0], 'ab[0mcd: unsupported type tor');
 check('cleanText', [ cleanText(null), cleanText({}), cleanText(' a\tb '), cleanText(5), cleanText('имя 🇫🇮') ], [ '', '', 'ab', '5', 'имя 🇫🇮' ]);
 
