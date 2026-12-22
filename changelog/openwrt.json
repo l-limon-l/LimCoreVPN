@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.14",
+    "date": "2026-12-22",
+    "ru": "Исправлена проверка скорости одного и нескольких узлов. Замер больше не зависит от доступности Google и прямого TCP-подключения к узлу. Если первый сервер Ookla не отвечает, LimCore проверяет следующие. В диагностический отчёт добавлены этапы замера и журнал тестового ядра.",
+    "en": "Fixed single and multi-node speed tests. Measurements no longer require access to Google or a direct TCP connection to the node. LimCore tries other Ookla servers if the first one fails to respond. Diagnostic reports now include test stages and the temporary core log."
+  },
+  {
     "version": "2.5.13",
     "date": "2026-12-22",
     "ru": "- Исправлено автообновление ядра при актуальной версии LuCI. Роутер проверяет размер и SHA-256 пакета перед установкой и сохраняет выбранный вариант Full или Lite.",
