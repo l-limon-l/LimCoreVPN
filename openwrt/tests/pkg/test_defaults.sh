@@ -42,7 +42,7 @@ config.proxy_mode=redirect_tproxy
 config.ipv6_support=0
 config.no_proxy_torrents=1
 config.dns_through_vpn=0
-config.log_level=warn
+config.log_level=debug
 infra
 infra.common_port=22,53,80,143,443,465,587,853,873,993,995,5222,8080,8443,9418
 infra.mixed_port=5330
@@ -107,7 +107,7 @@ check 'menu: old path' "$(query "$menu" 'let o = j["admin/services/limcore"]; pr
 # In the whole tree every view of the menu exists; here there may be no views at all
 views=$base/htdocs/luci-static/resources/view
 if [ -d "$views" ]; then
-	for view in $(query "$menu" 'for (let k, v in j) if (v.action.path) print(v.action.path, "\n");'); do
+	for view in $(query "$menu" 'for (let k, v in j) if (v.action.type == "view" && v.action.path) print(v.action.path, "\n");'); do
 		check "view $view" "$(ls "$views/$view.js" 2>&1)" "$views/$view.js"
 	done
 fi

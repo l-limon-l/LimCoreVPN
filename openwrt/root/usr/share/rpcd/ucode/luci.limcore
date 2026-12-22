@@ -565,10 +565,10 @@ const methods = {
 	 * its tail is read. */
 	overview_stats: {
 		call: function() {
-			const core = get_active_core();
+			// A temporary speed/delay probe may be another, newer sing-box process.
 			let pid = null, uptime = null, up = null, down = null, memory = null;
-			let fd = popen('pidof ' + shellquote(core?.proc_name || 'sing-box') + ' 2>/dev/null');
-			if (fd) { pid = split(trim(fd.read('all')), ' ')[0]; fd.close(); }
+			let fd = popen(`ubus call service list '{"name":"limcore"}' 2>/dev/null | jsonfilter -e '@.limcore.instances.limcore.pid'`);
+			if (fd) { pid = trim(fd.read('all') || ''); fd.close(); }
 			if (pid && match(pid, /^[0-9]+$/)) {
 				const stat = readfile(`/proc/${pid}/stat`);
 				const sys_up = +split(readfile('/proc/uptime') || '0', ' ')[0];
@@ -1184,7 +1184,7 @@ ${workers}
 			const CRONTAB = '/etc/crontabs/root';
 			const lines = filter(split(readfile(CRONTAB) || '', '\n'),
 				(l) => length(l) && index(l, '#limcore_appupdate') < 0);
-			push(lines, '0 * * * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #limcore_appupdate');
+			push(lines, '0 * * * * /usr/bin/limcore-update --if-newer >>/tmp/limcore-update.log 2>&1 #limcore_appupdate');
 			writefile(CRONTAB, join('\n', lines) + '\n');
 			system('/etc/init.d/cron restart >/dev/null 2>&1');
 			return { result: true, enabled: true };
@@ -1214,20 +1214,51 @@ ${workers}
 	},
 
 	/* "Send logs to the developer" (System tools → Support): scrubbed logs, answered with a code. */
+	// rpcd must stay available while the background sender waits for the network.
 	telemetry_send_logs: {
 		args: { note: '' },
 		call: function(req) {
-			const note = substr(`${req.args?.note ?? ''}`, 0, 2000);
-			const fd = popen(`ucode /etc/limcore/scripts/send_logs.uc ${shellquote(note)} 2>&1`);
-			const out = fd ? fd.read('all') : '';
-			if (fd) fd.close();
-			try {
-				return json(out) || { result: false, error: 'no answer' };
-			} catch (e) {
-				/* The script died before answering: show its first error line, not a guess. */
-				const why = filter(split(out || '', '\n'), (l) => length(trim(l)))[0];
-				return { result: false, error: why ? substr(trim(why), 0, 200) : 'could not send the logs' };
+			const dir = '/var/run/limcore/report';
+			if (system('umask 077; mkdir -p ' + dir + ' && chmod 700 ' + dir) != 0)
+				return { result: false, error: 'report directory unavailable' };
+			const busy = dir + '/busy';
+			if (access(busy)) {
+				const pid = trim(readfile(dir + '/pid') || '');
+				if (time() - lstat(busy).mtime < 10 || (match(pid, /^[0-9]+$/) && access('/proc/' + pid)))
+					return { result: false, error: 'upload in progress' };
+				unlink(busy);
 			}
+			const job = trim(readfile('/proc/sys/kernel/random/uuid') || '');
+			if (!match(job, /^[a-f0-9-]{36}$/)) return { result: false };
+			const note = sprintf('%J', substr(req.args?.note || '', 0, 2000));
+			if (!writefile(busy, job) || writefile(dir + '/note', note) != length(note)) {
+				unlink(busy);
+				return { result: false };
+			}
+			unlink(dir + '/result');
+			const worker = 'umask 077; cd ' + dir + ' || exit 1; echo $$ >pid; ' +
+				'ucode /etc/limcore/scripts/send_logs.uc --stdin-json <note >result.new; ' +
+				'mv -f result.new result; rm -f note pid; mv -f busy last';
+			const launch = (access('/usr/bin/setsid') ? 'setsid ' : '') + 'sh -c ' + shellquote(worker);
+			if (system(launch + ' </dev/null >/dev/null 2>&1 &') != 0) {
+				unlink(dir + '/note');
+				unlink(busy);
+				return { result: false };
+			}
+			return { running: true, job };
+		}
+	},
+
+	telemetry_logs_status: {
+		args: { job: '' },
+		call: function(req) {
+			const dir = '/var/run/limcore/report/';
+			if (access(dir + 'busy'))
+				return readfile(dir + 'busy') == req.args?.job ? { running: true } : { result: false };
+			if (readfile(dir + 'last') != req.args?.job || !req.args?.job)
+				return { result: false, error: 'report unavailable' };
+			try { return json(readfile(dir + 'result')) || { result: false }; }
+			catch (e) { return { result: false, error: 'upload interrupted' }; }
 		}
 	},
 
@@ -1257,7 +1288,9 @@ ${workers}
 			if (!access(UPDATE_BIN))
 				return { result: false, error: 'limcore-update is not installed' };
 
-			system(`rm -f ${UPDATE_LOG} ${UPDATE_PID}`);
+			const pid = trim(readfile(UPDATE_PID) || '');
+			if (match(pid, /^[0-9]+$/) && access(`/proc/${pid}`))
+				return { result: false, error: 'Update already running' };
 
 			/* setsid is mandatory, not a nicety: install.sh restarts rpcd, and a plain
 			 * background child of rpcd is reaped with it — the update would die halfway
@@ -1270,8 +1303,8 @@ ${workers}
 			 * "Permission denied" in the log. The interpreter is explicit here so
 			 * packaging can't disable self-update again. */
 			const cmd = access('/usr/bin/setsid')
-				? `setsid sh ${UPDATE_BIN} >${UPDATE_LOG} 2>&1 &`
-				: `sh ${UPDATE_BIN} >${UPDATE_LOG} 2>&1 &`;
+				? `setsid sh ${UPDATE_BIN} >>${UPDATE_LOG} 2>&1 &`
+				: `sh ${UPDATE_BIN} >>${UPDATE_LOG} 2>&1 &`;
 
 			const rc = system(cmd);
 			return { result: rc === 0, detached: !!access('/usr/bin/setsid') };
@@ -1404,9 +1437,16 @@ ${workers}
 				system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000);
 				return { success: false, error: 'Could not apply the device route. Previous settings were restored.' };
 			}
-			np_prune(uci, section); uci.commit(NP_CONFIG);
-			if ((mode === 'block' || old_mode === 'block') && np_apply_ruleset() !== 0)
+			if ((mode === 'block' || old_mode === 'block') && np_apply_ruleset() !== 0) {
+				store(before.node, before.mode);
+				np_prune(uci, section);
+				uci.commit(NP_CONFIG);
+				if (reload)
+					system('/etc/init.d/limcore reload >/dev/null 2>&1', 60000);
+				np_apply_ruleset();
 				return { success: false, error: 'Could not apply the device block.' };
+			}
+			np_prune(uci, section); uci.commit(NP_CONFIG);
 			return { success: true, applied: running || mode === 'block' || old_mode === 'block', node: target, mode: mode };
 		}
 	},
@@ -1425,21 +1465,25 @@ ${workers}
 
 			let section = np_find_section(uci, mac);
 
-			if (want) {
-				if (!section) {
-					section = uci.add(NP_CONFIG, 'device');
-					uci.set(NP_CONFIG, section, 'mac', mac);
-				}
-				uci.set(NP_CONFIG, section, 'paused', '1');
+			const previous = section ? uci.get(NP_CONFIG, section, 'paused') : null;
+			if (!section && want) {
+				section = uci.add(NP_CONFIG, 'device');
+				uci.set(NP_CONFIG, section, 'mac', mac);
 			}
-			else if (section) {
-				uci.set(NP_CONFIG, section, 'paused', '0');
-				np_prune(uci, section);
-			}
-
+			if (section)
+				uci.set(NP_CONFIG, section, 'paused', want ? '1' : '0');
 			uci.commit(NP_CONFIG);
-
-			return { success: (np_apply_ruleset() === 0), mac: mac, paused: want };
+			const success = np_apply_ruleset() === 0;
+			if (section) {
+				if (!success) {
+					if (previous == null) uci.delete(NP_CONFIG, section, 'paused');
+					else uci.set(NP_CONFIG, section, 'paused', previous);
+				}
+				np_prune(uci, section);
+				uci.commit(NP_CONFIG);
+				if (!success) np_apply_ruleset();
+			}
+			return { success, mac: mac, paused: success ? want : previous === '1' };
 		}
 	},
 
@@ -1500,14 +1544,23 @@ ${workers}
 					push(sections, d['.name']);
 			});
 
-			for (let s in sections) {
+			if (!length(sections))
+				return { success: true, resumed: 0 };
+			// Keep pause-only sections until nft has accepted the new rules.
+			for (let s in sections)
 				uci.set(NP_CONFIG, s, 'paused', '0');
-				np_prune(uci, s);
-			}
-
 			uci.commit(NP_CONFIG);
-
-			return { success: (np_apply_ruleset() === 0), resumed: length(sections) };
+			if (np_apply_ruleset() !== 0) {
+				for (let s in sections)
+					uci.set(NP_CONFIG, s, 'paused', '1');
+				uci.commit(NP_CONFIG);
+				np_apply_ruleset();
+				return { success: false, resumed: 0 };
+			}
+			for (let s in sections)
+				np_prune(uci, s);
+			uci.commit(NP_CONFIG);
+			return { success: true, resumed: length(sections) };
 		}
 	}
 };

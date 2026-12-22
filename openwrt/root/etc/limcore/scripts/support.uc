@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 'use strict';
-import { open, popen, readfile, writefile, unlink } from 'fs';
+import { open, popen, readfile, writefile, unlink, mkdtemp, rmdir, stat } from 'fs';
 
 /* "Send logs to the developer" on the router: the same scrubbing as the apps (tools/telemetry,
  * scrub.js and scrub-cases.json) in ucode's POSIX regexes, which have no lookbehind; the worker
@@ -39,6 +39,8 @@ function keep_domain(token) {
  * [pre] and put back, a [tail] that would continue the token makes the match stay as it was. */
 export function scrub(text) {
 	if (!text) return '';
+	text = replace(text, /[^\r\n]*(authorization|password|secret|token|private[_-]?key)["' \t]*[:=][^\r\n]*/gi, '<redacted>');
+	text = replace(text, /([a-f0-9]{2}[:-]){5}[a-f0-9]{2}/gi, '<mac>');
 	text = replace(text, /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^ \t\r\n"'<>]+/g, '<url>');
 	text = replace(text, /[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+/g, '<email>');
 	text = replace(text, /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, '<uuid>');
@@ -63,15 +65,35 @@ export function scrub(text) {
 
 const ENDPOINT = 'https://stats.limcore.org';
 
-function tail(path, bytes) {
+// Discard partial lines at both ends of a snapshot. A token must never straddle scrub passes.
+function emit(out, text) {
+	if (out.write(text) != length(text)) die('short write');
+}
+
+function appendTail(out, path, limit) {
 	const f = open(path, 'r');
-	if (!f) return '';
+	if (!f) return;
 	f.seek(0, 2);
 	const size = f.tell();
-	f.seek(size > bytes ? size - bytes : 0);
-	const text = f.read('all') || '';
+	let left = min(size, limit), drop = size > left, carry = '';
+	f.seek(size - left, 0);
+	while (left > 0) {
+		let buf = f.read(min(left, 4096));
+		if (!buf) break;
+		left -= length(buf);
+		if (drop) {
+			let cut = index(buf, '\n');
+			if (cut < 0) continue;
+			buf = substr(buf, cut + 1);
+			drop = false;
+		}
+		buf = carry + buf;
+		let end = rindex(buf, '\n');
+		if (end >= 0) emit(out, scrub(substr(buf, 0, end + 1)));
+		carry = substr(buf, end + 1);
+		if (length(carry) > 4096) { carry = ''; drop = true; }
+	}
 	f.close();
-	return text;
 }
 
 function run(cmd) {
@@ -88,7 +110,7 @@ function clean(s) {
 
 /* LimCore's logs on the router, newest lines kept: the core and daemon logs, the system log's
  * LimCore lines, the last update's output and a summary of the settings that shape them. */
-function collect() {
+function collect(out) {
 	const release = readfile('/etc/openwrt_release') || '';
 	const field = (name) => match(release, regexp(name + "='([^']*)'"))?.[1] || '';
 	const summary = [
@@ -96,29 +118,36 @@ function collect() {
 		'OpenWrt ' + field('DISTRIB_RELEASE') + ' ' + field('DISTRIB_TARGET'),
 		'core ' + trim(readfile('/var/run/limcore/core.info') || ''),
 	];
-	return join('\n', summary) +
-		'\n== core\n' + tail('/var/run/limcore/core.log', 160 * 1024) +
-		'\n== daemon\n' + tail('/var/run/limcore/daemon.log', 96 * 1024) +
-		'\n== logread\n' + substr(run("logread -e limcore 2>/dev/null; logread -e sing-box 2>/dev/null"), -96 * 1024) +
-		'\n== update\n' + tail('/tmp/limcore-update.log', 16 * 1024);
+	emit(out, scrub(join('\n', summary)) + '\n');
+	for (let name, kib in { core: 64, daemon: 24, health: 16 }) {
+		emit(out, '\n== ' + name + '\n');
+		let path = '/var/run/limcore/' + name + '.log';
+		appendTail(out, path + '.1', kib * 512);
+		appendTail(out, path, kib * 1024);
+	}
+	let lines = run("(logread -e limcore; logread -e sing-box) 2>/dev/null | tail -c 16384");
+	let cut = index(lines, '\n');
+	emit(out, '\n== logread\n' + (cut < 0 ? '' : scrub(substr(lines, cut + 1))));
+	emit(out, '\n== update\n');
+	appendTail(out, '/tmp/limcore-update.log', 8192);
 }
 
 /* Some Russian networks cut a connection to Cloudflare after 16-20 KB, so the logs go gzipped in
- * pieces of PART bytes (~8 KB of base64), a wget (and so a connection) for each; the worker puts
+ * pieces of PART bytes (~8 KB of base64), a curl request for each; the worker puts
  * them together when the last one arrives and answers it with the support code. */
 const PART = 6000;
 const MAX_PARTS = 40;
 
 function post_part(file) {
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const answer = run(`wget -q -T 30 -O - --post-file=${file} ${ENDPOINT}/v1/logs/part 2>/dev/null`);
+		const answer = run('curl -q -fsS --max-time 15 --max-filesize 4096 -H "Content-Type: application/json" --data-binary @' + file + ' ' + ENDPOINT + '/v1/logs/part 2>/dev/null | head -c 4096');
 		if (answer) return answer;
 	}
 	return null;
 }
 
 /* Sends the scrubbed logs (and an optional note) to the developer; the answer is a support code. */
-export function send_logs(note) {
+function submit(note, dir) {
 	const id = trim(run('/usr/bin/limcore-telemetry id 2>/dev/null'));
 	if (!match(id, /^[0-9a-f]{32}$/)) return { result: false, error: 'no install id' };
 	const release = readfile('/etc/openwrt_release') || '';
@@ -134,30 +163,45 @@ export function send_logs(note) {
 		device: clean(readfile('/tmp/sysinfo/model')),
 		tz: clean(trim(run('uci -q get system.@system[0].zonename'))),
 	};
-	const raw = '/tmp/limcore-logs.txt';
-	writefile(raw, scrub(collect()));
-	system(`gzip -c ${raw} > ${raw}.gz`);
-	const packed = readfile(`${raw}.gz`) || '';
-	unlink(raw);
-	unlink(`${raw}.gz`);
-	if (!length(packed)) return { result: false, error: 'could not pack the logs' };
-	const total = int((length(packed) + PART - 1) / PART);
-	if (total > MAX_PARTS) return { result: false, error: 'logs too large' };
+	// The protocol needs total before the first POST. Only the compressed stream is spooled.
+	const archive = dir + '/stream.gz', file = dir + '/part.json';
+	const out = popen('umask 077; ulimit -f 480; exec gzip -c > ' + archive, 'w');
+	if (!out) return { result: false, error: 'cannot start gzip' };
+	collect(out);
+	if (out.close() != 0) return { result: false, error: 'could not pack logs' };
+	const size = stat(archive)?.size ?? 0;
+	if (!size || size > PART * MAX_PARTS) return { result: false, error: 'invalid log size' };
+	const total = int((size + PART - 1) / PART);
 	const upload = replace(trim(readfile('/proc/sys/kernel/random/uuid') || ''), /-/g, '');
 	if (!match(upload, /^[0-9a-f]{32}$/)) return { result: false, error: 'no random id' };
-
-	const file = '/tmp/limcore-logs.json';
-	let answer = null;
-	for (let n = 0; n < total; n++) {
-		const body = { upload, n, total, format: 'gzip', data: b64enc(substr(packed, n * PART, PART)) };
-		for (let k in common) body[k] = common[k];
-		if (n == 0 && note) body.note = scrub(substr(note, 0, 2000));
-		writefile(file, sprintf('%J', body));
-		answer = post_part(file);
-		if (!answer) break;
-	}
-	unlink(file);
+	const input = open(archive, 'r');
 	let code = null;
-	try { code = json(answer)?.code; } catch (e) { code = null; }
-	return code ? { result: true, code } : { result: false, error: answer ? 'bad answer from the server' : 'no answer from the server (or too many logs today)' };
+	for (let n = 0; n < total; n++) {
+		let chunk = input.read(PART);
+		if (length(chunk) != min(PART, size - n * PART)) break;
+		const body = { ...common, upload, n, total, format: 'gzip', data: b64enc(chunk) };
+		if (n == 0 && note) body.note = scrub(substr(note, 0, 2000));
+		let payload = sprintf('%J', body);
+		if (length(payload) > 16000 || writefile(file, payload) != length(payload)) break;
+		const answer = post_part(file);
+		if (!answer) break;
+		let reply = json(answer);
+		if (n == total - 1) code = reply?.code;
+		else if (reply?.received != n + 1 || reply?.total != total) break;
+	}
+	input.close();
+	return code && match(code, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+		? { result: true, code } : { result: false, error: 'upload not confirmed' };
+}
+
+export function send_logs(note) {
+	let dir = mkdtemp('/tmp/limcore-report.XXXXXX');
+	if (!dir) return { result: false, error: 'no temporary directory' };
+	let result;
+	try { result = submit(note, dir); }
+	catch (e) { result = { result: false, error: 'could not prepare or send logs' }; }
+	unlink(dir + '/part.json');
+	unlink(dir + '/stream.gz');
+	rmdir(dir);
+	return result;
 };

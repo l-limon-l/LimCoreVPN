@@ -19,26 +19,46 @@ const callSendLogs = rpc.declare({
 	expect: { '': {} }
 });
 
+const callStatus = rpc.declare({
+	object: 'luci.limcore',
+	method: 'telemetry_logs_status',
+	params: ['job'],
+	expect: { '': {} }
+});
+
+async function send(note) {
+	let ret = await callSendLogs(note);
+	const job = ret?.job;
+	const deadline = Date.now() + 10 * 60 * 1000;
+	while (job && ret?.running && Date.now() < deadline) {
+		await new Promise(resolve => window.setTimeout(resolve, 1500));
+		ret = await callStatus(job);
+	}
+	return ret;
+}
+
 function sendLogsCard() {
 	const note = E('textarea', {
-		'class': 'cbi-input-textarea', 'rows': 3, 'style': 'width:100%; max-width:600px',
+		'class': 'cbi-input-textarea', 'rows': 3, 'maxlength': 2000, 'style': 'width:100%; max-width:600px',
 		'placeholder': _('What happened (optional)')
 	});
 	const result = E('div', { 'style': 'margin-top:8px' });
 	const button = E('button', { 'class': 'btn cbi-button cbi-button-action' }, [ _('Send logs') ]);
 	button.addEventListener('click', function() {
+		note.readOnly = true;
 		button.disabled = true;
 		dom.content(result, E('em', {}, _('Sending…')));
-		return L.resolveDefault(callSendLogs(note.value), {}).then(function(ret) {
+		return L.resolveDefault(send(note.value), {}).then(function(ret) {
+			note.readOnly = false;
 			button.disabled = false;
-			if (ret.result) {
+			if (ret?.result && ret.code) {
 				note.value = '';
 				dom.content(result, [
 					_('Logs sent. Give this code to support:') + ' ',
 					E('strong', { 'style': 'font-size:1.2em; user-select:all' }, ret.code)
 				]);
 			} else {
-				dom.content(result, E('span', { 'style': 'color:red' }, _('Not sent: %s').format(ret.error || _('no answer from the router'))));
+				dom.content(result, E('span', { 'style': 'color:red' }, _('Not sent: %s').format(ret?.error || _('no answer from the router'))));
 			}
 		});
 	});
@@ -56,8 +76,7 @@ return view.extend({
 	},
 
 	render: function() {
-		const m = new form.Map('limcore', _('Support'),
-			_('Logs for the developer when something goes wrong.'));
+		const m = new form.Map('limcore', _('Support'));
 
 		let s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
 		s.anonymous = true;

@@ -2100,8 +2100,8 @@ function removeSubscriptionNodes() {
 	for (const option of [ 'main_urltest_nodes', 'main_udp_urltest_nodes' ]) {
 		const pool = uci.get('limcore', 'config', option);
 
-		if (Array.isArray(pool))
-			uci.set('limcore', 'config', option, pool.filter((sid) => !removed.has(sid)));
+		if (pool)
+			uci.set('limcore', 'config', option, [].concat(pool).filter((sid) => !removed.has(sid)));
 	}
 
 	return removed;
@@ -2362,7 +2362,6 @@ return baseclass.extend({
 					ui.hideModal();
 					ui.addNotification(null, E('p', {},
 						_('An error occurred during updating subscriptions: %s').format(err?.message ?? err)), 'error');
-					return m.reset();
 				});
 		};
 
@@ -2378,6 +2377,8 @@ return baseclass.extend({
 			o.readonly = true;
 		}
 		o.onclick = function() {
+			if (!confirm(_('Remove all nodes from subscriptions') + ' (' + nodeCount + ')?'))
+				return Promise.resolve();
 			removeSubscriptionNodes();
 			this.inputtitle = _('%s nodes removed').format(nodeCount);
 			this.readonly = true;

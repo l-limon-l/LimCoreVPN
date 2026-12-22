@@ -78,7 +78,7 @@ function add_migration() {
 function fix_log_levels() {
 	for (let section in [ 'config', 'server' ])
 		if (uci.get(CONF, section) != null && uci.get(CONF, section, 'log_level') == null)
-			store(section, 'log_level', 'warn');
+			store(section, 'log_level', section == 'config' ? 'debug' : 'warn');
 }
 
 function drop_all_ports() {

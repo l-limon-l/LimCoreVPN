@@ -14,7 +14,17 @@ NAME="limcore"
 RUN_DIR="/var/run/$NAME"
 LOG="$RUN_DIR/health.log"
 INTERVAL="${1:-60}"
-MAX_KB=200
+MAX_KB=64
+umask 077
+case "$INTERVAL" in ''|*[!0-9]*) INTERVAL=60;; esac
+[ "$INTERVAL" -ge 5 ] || INTERVAL=5
+
+# BusyBox date may silently omit %N. Linux uptime has centisecond resolution.
+uptime_cs() {
+	local t rest
+	read -r t rest < /proc/uptime
+	echo "${t%.*}${t#*.}"
+}
 
 mkdir -p "$RUN_DIR"
 
@@ -59,10 +69,10 @@ while true; do
 	fi
 
 	# Local resolution, through dnsmasq and the core's DNS inbound.
-	DS=$(date +%s%N)
+	DS=$(uptime_cs)
 	nslookup ya.ru 127.0.0.1 >/dev/null 2>&1 && DOK=ok || DOK=FAIL
-	DE=$(date +%s%N)
-	DNS=$(( (DE - DS) / 1000000 ))
+	DE=$(uptime_cs)
+	DNS=$(( (DE - DS) * 10 ))
 
 	# "DOWN" reads better than "DOWNms", and a failed sample is the one you will be
 	# squinting at later, so keep it unambiguous.
@@ -82,12 +92,10 @@ while true; do
 	# falling mem= is only enough to rule the log back in or out, and the investigation
 	# stalls exactly where it did last time.
 	#
-	# No pgrep on this device, hence ps + grep; the bracket keeps the grep out of its own
-	# match. RSS is the resident figure — sing-box is Go and reserves over a gigabyte of
-	# address space, so VSZ from ps is meaningless here and would read as a permanent leak.
-	CORE_PID=$(ps w | grep '[s]ing-box run' | awk '{print $1}' | head -1)
+	# A speed test can have a second sing-box process.
+	CORE_PID=$(ubus call service list '{"name":"limcore"}' 2>/dev/null | jsonfilter -e '@.limcore.instances.limcore.pid')
 	if [ -n "$CORE_PID" ]; then
-		RSS=$(( $(awk '/^VmRSS:/{print $2}' "/proc/$CORE_PID/status" 2>/dev/null || echo 0) / 1024 ))
+		RSS=$(( $(awk '/^VmRSS:/{r=$2} END{print r+0}' "/proc/$CORE_PID/status" 2>/dev/null ) / 1024 ))
 	else
 		RSS=0
 	fi
@@ -104,7 +112,7 @@ while true; do
 	# file, and cost a router. Leaving a second copy of that pattern around is a trap for
 	# whoever changes how this line is written.
 	if [ -s "$LOG" ] && [ "$(( $(wc -c < "$LOG") / 1024 ))" -ge "$MAX_KB" ]; then
-		cp -f "$LOG" "$LOG.1"
+		tail -c 65536 "$LOG" > "$LOG.1"
 		: > "$LOG"
 	fi
 

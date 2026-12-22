@@ -98,7 +98,7 @@ const DOH_RULE = {
 	],
 	action: 'predefined', rcode: 'NXDOMAIN'
 };
-eq(made.log, { level: 'warn', output: '/var/run/limcore/core.log', timestamp: true }, 'log');
+eq(made.log, { level: 'debug', output: '/var/run/limcore/core.log', timestamp: true }, 'log');
 eq(made.ntp, { enabled: true, server: 'time.apple.com', detour: 'direct-out', domain_resolver: 'default-dns' }, 'ntp');
 eq(tags(made.outbounds), [ 'direct-out', 'block-out', 'main-out' ], 'outbounds');
 eq(made.outbounds[2].server, 'a.example.com', 'the main node');

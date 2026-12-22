@@ -131,7 +131,12 @@ function section(title, tools, body) {
 }
 
 const actionButton = (label, handler, style) =>
-	E('button', { 'class': 'cbi-button cbi-button-' + (style || 'action'), 'click': handler }, [ label ]);
+	E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-' + (style || 'action'), 'click': async (event) => {
+		const button = event.currentTarget;
+		button.disabled = true;
+		try { await handler(); }
+		finally { button.disabled = false; }
+	} }, [ label ]);
 
 /* ---- Checks: each fills its own box and resolves when done ---- */
 
@@ -280,6 +285,8 @@ return view.extend({
 		const restartMessage = E('span');
 		const runCore = () => checkCore(coreBox);
 		const restart = () => {
+			if (!confirm(_('Restart LimCore now? The connection drops for a few seconds.')))
+				return Promise.resolve();
 			dom.content(restartMessage, waiting(_('Restarting… (may take ~5 s)')));
 
 			return callServiceRestart().then((reply) => {
@@ -302,7 +309,9 @@ return view.extend({
 
 		/* DNS */
 		const dnsBox = E('div');
-		const dnsCard = section(_('DNS Tests'), [ actionButton(_('Test'), () => checkDns(dnsCard, dnsBox)) ], dnsBox);
+		let pendingDns;
+		const runDns = () => pendingDns ||= checkDns(dnsCard, dnsBox).finally(() => { pendingDns = null; });
+		const dnsCard = section(_('DNS Tests'), [ actionButton(_('Test'), runDns) ], dnsBox);
 		dnsCard.style.display = 'none';
 
 		/* nftables */
@@ -323,7 +332,7 @@ return view.extend({
 		const watchNode = (label, tag) => {
 			const value = E('span', { 'class': 'diag-gray' }, [ '—' ]);
 
-			poll.add(() => callActiveNode(tag).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
+			poll.add(() => document.hidden ? Promise.resolve() : callActiveNode(tag).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
 			nodeRows.push(diagRow(label, value));
 		};
 
@@ -346,6 +355,7 @@ return view.extend({
 		});
 
 		const generateReport = () => {
+			copyButton.disabled = downloadButton.disabled = true;
 			area.value = collecting;
 			dom.content(reportStatus, '');
 
@@ -353,7 +363,8 @@ return view.extend({
 				if (reply == null)
 					dom.content(reportStatus, failure(_('RPC error')));
 
-				area.value = (reply && reply.report) || '(empty)';
+				area.value = reply?.report || '';
+				copyButton.disabled = downloadButton.disabled = !area.value.trim();
 			});
 		};
 
@@ -382,17 +393,20 @@ return view.extend({
 			URL.revokeObjectURL(url);
 		};
 
-		const runAll = () => Promise.all([ runCore(), runConfig(), runNft(), ...siteRuns.map((run) => run()) ]);
+		const copyButton = actionButton(_('Copy'), copyReport, 'neutral');
+		const downloadButton = actionButton(_('Download'), downloadReport, 'neutral');
+		copyButton.disabled = downloadButton.disabled = true;
+
+		const runAll = () => Promise.all([ runCore(), runConfig(), runDns(), runNft(), ...siteRuns.map((run) => run()) ]);
 
 		/* The DNS card shows itself once it has something to say. */
-		checkDns(dnsCard, dnsBox);
+		runDns();
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [ _('LimCore Diagnostics') ]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'class': 'diag-tools' }, [
-					actionButton(_('Run All Tests'), runAll, 'action important'),
-					E('em', { 'class': 'diag-gray' }, [ _('Runs Core, Config, Network, and Connectivity checks simultaneously.') ])
+					actionButton(_('Run All Tests'), runAll, 'action important')
 				])
 			]),
 			section(_('Core & System'), [
@@ -406,8 +420,7 @@ return view.extend({
 			section(_('Connectivity'), null, E('div', {}, [ ...siteRows, ...nodeRows ])),
 			section(_('Diagnostics Report'), [
 				actionButton(_('Generate'), generateReport),
-				actionButton(_('Copy'), copyReport, 'neutral'),
-				actionButton(_('Download'), downloadReport, 'neutral'),
+				copyButton, downloadButton,
 				E('em', { 'class': 'diag-gray' }, [ _('Sensitive values (passwords, keys, UUIDs) are redacted.') ]),
 				reportStatus
 			], area)

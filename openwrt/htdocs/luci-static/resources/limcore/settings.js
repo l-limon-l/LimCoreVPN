@@ -533,13 +533,8 @@ function buildRoutingTab(s, features, live) {
 	o.depends(pool);
 	o.renderWidget = () => live.renderRecheck();
 
-	o = s.taboption('routing', form.DummyValue, '_urltest_info', _('URLTest'),
-		_('Automatically picks the fastest node by periodically measuring latency. Traffic is sent through the lowest-latency node in the pool, as long as it beats the node in use by more than the test tolerance below.<br>Latency is all this measures: a node can answer quickly and still carry traffic badly, so if one keeps stalling, test its speed on the Nodes page and take it out of the pool.<br>If you have connection problems and a node stays orange/grey for a long time, try removing it from the URLTest pool.'));
-	o.rawhtml = true;
-	o.default = '';
-	o.depends(pool);
-
-	o = s.taboption('routing', limcore.CBIStaticList, 'main_urltest_nodes', _('URLTest nodes'), _('List of nodes to test.'));
+	o = s.taboption('routing', limcore.CBIStaticList, 'main_urltest_nodes', _('URLTest nodes'),
+		_('Automatic selection compares latency, not download speed. Select the nodes to test.'));
 	setChoices(o, nodeList);
 	o.rmempty = false;
 	o.depends(pool);
@@ -1748,7 +1743,7 @@ return baseclass.extend({
 					uci.load('luci'),
 					limcore.getBuiltinFeatures(),
 					network.getHostHints(),
-					limcore.loadNodeDelays()
+					name === 'routing' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
 				]);
 			},
 
@@ -1761,7 +1756,7 @@ return baseclass.extend({
 
 				/* Only the Routing page shows the pool controls. */
 				if (name == 'routing')
-					poll.add(live.refresh);
+					poll.add(() => document.hidden ? Promise.resolve() : live.refresh());
 
 				this.live = live;
 				this.map = map;

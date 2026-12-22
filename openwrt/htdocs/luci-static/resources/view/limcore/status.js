@@ -39,12 +39,12 @@ const declare = (method, params) => safe(rpc.declare({
 	expect: { '': {} }
 }));
 
-const callInitAction = safe(rpc.declare({
+const callInitAction = rpc.declare({
 	object: 'rc',
 	method: 'init',
 	params: ['name', 'action'],
 	expect: { '': {} }
-}));
+});
 
 const callAppCheckUpdate = declare('app_check_update');
 const callCheckAllUpdates = declare('check_all_updates', ['refresh']);
@@ -188,7 +188,7 @@ function renderLimcoreCard() {
 			clearTimeout(updateTimer);
 			updateTimer = null;
 		}
-		updateButton.disabled = false;
+		channelSelect.disabled = updateButton.disabled = false;
 		paint(status, word, wordTone);
 		paint(message, text, tone);
 	}
@@ -227,14 +227,14 @@ function renderLimcoreCard() {
 	}
 
 	function startUpdate() {
-		updateButton.disabled = true;
+		channelSelect.disabled = updateButton.disabled = true;
 		paint(status, _('Updating...'), 'warn');
 		paint(message, _('Starting LimCore update...'), 'muted');
 
 		return callAppUpdate().then((reply) => {
 			/* Only a launched update is worth polling (T3). */
 			if (reply.result !== true) {
-				updateButton.disabled = false;
+				channelSelect.disabled = updateButton.disabled = false;
 				paint(status, _('Installed'), 'ok');
 				paint(message, reply.error || _('Failed to launch update process'), 'err');
 				return;
@@ -255,10 +255,10 @@ function renderLimcoreCard() {
 			return Promise.resolve();
 		}
 
-		channelSelect.disabled = true;
+		updateButton.disabled = channelSelect.disabled = true;
 
 		return callAppSetChannel(next).then((reply) => {
-			channelSelect.disabled = false;
+			updateButton.disabled = channelSelect.disabled = false;
 
 			if (!reply.result) {
 				channelSelect.value = channel;
@@ -302,6 +302,12 @@ function renderCoreCard(info) {
 	const checkButton = button(_('Check update'), null, () => checkRemote());
 	const installButton = button('', 'action', () => install());
 	const removeButton = button(_('Remove'), 'negative', () => remove());
+	let variantSelect, changingBuild = false;
+	const lockBuild = (locked) => {
+		changingBuild = locked;
+		if (variantSelect) variantSelect.disabled = locked;
+		checkButton.disabled = locked;
+	};
 
 	if (!pkgManager)
 		installButton.setAttribute('title', _('No supported package manager detected'));
@@ -325,11 +331,14 @@ function renderCoreCard(info) {
 	}
 
 	function checkRemote() {
+		const variant = state.selected;
 		checkButton.disabled = true;
 		paint(remote, _('Checking...'), 'muted');
 
-		return coreMgmt('check_remote', state.selected).then((reply) => {
+		return coreMgmt('check_remote', variant).then((reply) => {
+			if (changingBuild) return;
 			checkButton.disabled = false;
+			if (variant !== state.selected) return;
 			setPositive(installButton, false);
 
 			if (reply.error)
@@ -347,6 +356,7 @@ function renderCoreCard(info) {
 	}
 
 	function fail(text) {
+		lockBuild(false);
 		showStatus();
 		enableInstall(true);
 		removeButton.disabled = !state.installed;
@@ -354,6 +364,7 @@ function renderCoreCard(info) {
 	}
 
 	async function install() {
+		lockBuild(true);
 		const variant = state.selected;
 		const step = (text) => paint(message, text, 'muted');
 
@@ -363,8 +374,8 @@ function renderCoreCard(info) {
 
 		step(_('Checking requirements...'));
 		const plan = await coreMgmt('prepare_install', variant);
-		if (plan.error)
-			return fail(plan.error);
+		if (plan.error || !plan.dl_url || !plan.tmp_path)
+			return fail(plan.error || _('Check failed'));
 
 		step(_('Downloading...'));
 		const download = await coreMgmt('download_pkg', plan.dl_url, plan.tmp_path, plan.dl_size || 0, plan.sha256);
@@ -383,6 +394,7 @@ function renderCoreCard(info) {
 		if (!fresh.installed)
 			return fail(_('Package installed but the sing-box binary is missing — retry the installation'));
 
+		lockBuild(false);
 		state.installed = true;
 		state.version = fresh.version || null;
 		state.variant = fresh.variant || variant;
@@ -396,11 +408,15 @@ function renderCoreCard(info) {
 	}
 
 	function remove() {
+		if (!confirm(_('Remove') + ' sing-box-extended?'))
+			return Promise.resolve();
 		installButton.disabled = true;
 		removeButton.disabled = true;
 		paint(message, _('Removing...'), 'muted');
 
+		lockBuild(true);
 		return coreMgmt('remove').then((reply) => {
+			lockBuild(false);
 			if (!reply.result) {
 				enableInstall(true);
 				removeButton.disabled = false;
@@ -445,8 +461,9 @@ function renderCoreCard(info) {
 	if (info.lite_arch)
 		rows.push(row(_('Build'),
 			_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'),
-			[ select({ full: _('Full'), lite: _('Lite') }, state.selected, (ev) => {
+			[ variantSelect = select({ full: _('Full'), lite: _('Lite') }, state.selected, (ev) => {
 				state.selected = ev.target.value;
+				setPositive(installButton, false);
 				paint(remote, '');
 				relabel();
 			}) ]));
@@ -511,8 +528,10 @@ function renderService() {
 				if (!confirm(_('Restart LimCore now? The connection drops for a few seconds.')))
 					return Promise.resolve();
 
-				return callInitAction('limcore', 'restart').then(() =>
-					ui.addNotification(null, E('p', {}, [ _('LimCore is restarting.') ]), 'info'));
+				return callInitAction('limcore', 'restart').then((reply) => {
+					if (reply?.result === false || reply?.error) throw new Error(reply.error || _('Check failed'));
+					ui.addNotification(null, E('p', {}, [ _('LimCore is restarting.') ]), 'info');
+				}).catch((err) => ui.addNotification(null, E('p', {}, err.message || _('Check failed')), 'error'));
 			}) ])
 	]);
 }
@@ -553,7 +572,13 @@ function renderLog(map, title, type) {
 			box.scrollTop = box.scrollHeight;
 	}
 
-	poll.add(() => Promise.resolve()
+	const panel = E('details', { 'class': 'cbi-map lc-ui-log' }, [
+		E('summary', {}, [ _('%s log').format(title) ])
+	]);
+	let reading;
+	const refresh = () => {
+		if (!panel.open || document.hidden || !panel.isConnected) return Promise.resolve();
+		return reading ||= Promise.resolve()
 		.then(() => fs.read_direct('/var/run/limcore/%s.log'.format(type), 'text'))
 		.then((text) => show(String(text || '').trim() || _('Log is empty.')), (err) => {
 			const said = String(err && err.name) + ' ' + String(err && err.message) + ' ' + String(err);
@@ -561,31 +586,39 @@ function renderLog(map, title, type) {
 			show(/NotFoundError/.test(said)
 				? _('Log file does not exist.')
 				: _('Unknown error: %s').format((err && err.message) || err));
-		}), L.env.pollinterval);
+		}).finally(() => { reading = null; });
+	};
+	panel.addEventListener('toggle', refresh);
+	poll.add(refresh, L.env.pollinterval);
 
 	const controls = [];
 
 	if (type === 'core') {
 		const current = uci.get(CONFIG, 'config', 'log_level');
 
-		controls.push(select(LEVELS, LEVELS[current] ? current : 'warn', (ev) => {
+		controls.push(select(LEVELS, LEVELS[current] ? current : 'debug', (ev) => {
 			uci.set(CONFIG, 'config', 'log_level', ev.target.value);
 			return map.save(null, true).then(() => ui.changes.apply(true));
 		}, 'width:6em'), ' ');
 	}
 
-	controls.push(button(_('Clean log'), 'action', () => callLogClean(type)));
+	controls.push(button(_('Clean log'), 'action', async () => {
+		if (!confirm(_('Clean log') + ' — ' + title + '?')) return;
+		const reply = await callLogClean(type);
+		if (reply.result !== true)
+			return ui.addNotification(null, E('p', {}, reply.error || _('RPC error')), 'error');
+		await reading;
+		return refresh();
+	}));
 
-	return E('div', { 'class': 'cbi-map lc-ui-log' }, [
-		E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' }, [
-			E('h3', {}, [ _('%s log').format(title) ]),
-			E('div', {}, controls)
-		]),
+	panel.append(
+		E('div', { 'style': 'margin-bottom:.5em' }, controls),
 		box,
 		E('div', { 'style': 'text-align:right' }, [
 			E('small', {}, [ _('Refresh every %s seconds.').format(L.env.pollinterval) ])
 		])
-	]);
+	);
+	return panel;
 }
 
 return view.extend({

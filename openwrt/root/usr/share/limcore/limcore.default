@@ -8,7 +8,7 @@ config limcore 'config'
 	option ipv6_support '0'
 	option no_proxy_torrents '1'
 	option dns_through_vpn '0'
-	option log_level 'warn'
+	option log_level 'debug'
 
 config limcore 'infra'
 	option common_port '22,53,80,143,443,465,587,853,873,993,995,5222,8080,8443,9418'

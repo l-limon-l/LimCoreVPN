@@ -1055,7 +1055,7 @@ export function coreConfig(snapshot, env) {
 	let iface_ = iface(c.control.bind_interface);
 	let config = compact({
 		log: {
-			level: oneOf(LOG_LEVELS)(c.config.log_level) ?? 'warn', output: RUN + '/core.log', timestamp: true
+			level: oneOf(LOG_LEVELS)(c.config.log_level) ?? 'debug', output: RUN + '/core.log', timestamp: true
 		},
 		ntp: ntp(c),
 		dns: dns,

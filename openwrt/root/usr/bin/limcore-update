@@ -17,8 +17,16 @@
 G='\033[0;32m'; R='\033[0;31m'; C='\033[0;36m'; N='\033[0m'
 
 PIDFILE="/tmp/limcore-update.pid"
-echo $$ > "$PIDFILE"
-trap 'rm -f "$PIDFILE"' EXIT INT TERM
+# Serialize LuCI, cron and service-start checks. Do not pass the lock to the installer.
+exec 9>/var/lock/limcore-update.lock
+flock -n 9 || exit 1
+# Callers append until the lock is ours, so a racing check cannot erase an active log.
+if [ "$(readlink /proc/$$/fd/1)" = /tmp/limcore-update.log ]; then
+	exec >/tmp/limcore-update.log 2>&1
+fi
+echo $$ > "$PIDFILE" || exit 1
+trap 'rm -f "$PIDFILE"' EXIT
+trap 'exit 1' INT TERM
 
 echo -e "${C}=== LimCore Auto-Updater ===${N}"
 
@@ -64,6 +72,33 @@ latest_version() {
 	done
 }
 
+# Compare upstream and extended version numbers separately from the LuCI release.
+core_newer() {
+	awk -v old="$1" -v new="$2" 'BEGIN {
+		re = "^[0-9]+[.][0-9]+[.][0-9]+-extended-[0-9]+([.][0-9]+)*(-lite)?$"
+		if (old !~ re || new !~ re || (old ~ /-lite$/) != (new ~ /-lite$/)) exit 1
+		sub(/-lite$/, "", old); sub(/-lite$/, "", new)
+		n = split(old, a, /-extended-|[.]/)
+		m = split(new, b, /-extended-|[.]/)
+		for (i=1; i<=n || i<=m; ++i)
+			if (a[i]+0 != b[i]+0) exit (b[i]+0 > a[i]+0 ? 0 : 1)
+		exit 1
+	}'
+}
+
+core_pending() {
+	CORE_NOW=$(/usr/bin/sing-box version 2>/dev/null | sed -n '1s/^sing-box version //p')
+	case "$CORE_NOW" in
+		*-extended-*-lite) field='@.version' ;;
+		*-extended-*) field='@.full.tag' ;;
+		*) return 1 ;;
+	esac
+	wget -qO /tmp/limcore-core-check.json --timeout=20 https://limcore.org/updates/core/update.json 2>/dev/null || return 1
+	CORE_NEXT=$(jsonfilter -i /tmp/limcore-core-check.json -e "$field" 2>/dev/null)
+	CORE_NEXT=${CORE_NEXT#v}
+	core_newer "$CORE_NOW" "$CORE_NEXT"
+}
+
 if [ "$1" = "--if-newer" ]; then
 	INSTALLED=$(installed_version | head -1)
 	LATEST=$(latest_version)
@@ -77,13 +112,16 @@ if [ "$1" = "--if-newer" ]; then
 
 	# Inequality, not ordering: a plain string comparison would rank 2.0.9 above 2.0.30,
 	# and the move from date-based tags (2026.08.11-r30) to 2.0 went "down" by design.
-	if [ "$INSTALLED" = "$LATEST" ]; then
-		echo -e "${G}Установлена последняя версия ($INSTALLED) — обновлять нечего.${N}"
+	if [ "$INSTALLED" != "$LATEST" ]; then
+		echo -e "${C}Установлено $INSTALLED, доступно $LATEST — обновляю.${N}"
+	elif core_pending; then
+		echo "Ядро $CORE_NOW → $CORE_NEXT"
+	else
+		echo -e "${G}LuCI $INSTALLED актуальна. Обновление ядра не обнаружено.${N}"
 		echo "LIMCORE_UPDATE_RC=0"
 		exit 0
 	fi
 
-	echo -e "${C}Установлено $INSTALLED, доступно $LATEST — обновляю.${N}"
 fi
 
 echo -e "${C}Скачиваю установщик...${N}"
@@ -105,7 +143,7 @@ if ! head -1 "$TMP" | grep -q '^#!/bin/sh'; then
 fi
 
 echo -e "${C}Запускаю обновление LimCore...${N}"
-sh "$TMP" --auto --channel="$CHANNEL"
+sh "$TMP" --auto --channel="$CHANNEL" 9>&-
 RC=$?
 rm -f "$TMP"
 

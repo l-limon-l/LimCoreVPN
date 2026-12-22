@@ -38,3 +38,17 @@ test('running pool still switches live in both directions', async () => {
 	assert.deepEqual(await click(true, 'urltest', 'b'), [['main-out', 'cfg-b-out'], 'refresh']);
 	assert.deepEqual(await click(true, 'urltest', null), [['main-out', 'main-urltest-out'], 'refresh']);
 });
+
+test('unknown service state never changes the saved node', async () => {
+	assert.deepEqual(await click(null, 'a', 'b'), []);
+});
+
+test('legacy scalar pool and subscription entries render as one item', () => {
+	const uci = { get: (_, section) => section === 'config' ? 'a' : 'https://example.org/list#name' };
+	const nodes = [{ '.name': 'a' }];
+	const limcore = { calcStringMD5: url => url };
+	const list = name => new Function('uci', 'nodes', 'limcore',
+		src.match(new RegExp('const ' + name + ' = [^;]+;'))[0] + ' return ' + name)(uci, nodes, limcore);
+	assert.deepEqual(list('pool'), ['a']);
+	assert.deepEqual(list('liveHashes'), ['https://example.org/list']);
+});

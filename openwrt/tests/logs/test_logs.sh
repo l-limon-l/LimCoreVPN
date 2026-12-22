@@ -69,12 +69,16 @@ check "49 KiB log untouched" '[ "$(kib "$D")" -eq 49 ] && [ ! -e "$D.1" ]'
 rm -f "$D"
 fill "$D.1" 500
 ino="$(inode "$D.1")"
-fill "$C.1" 499
+fill "$C.1" 96
 run_cleaner
 check "runaway .1 emptied" '[ -e "$D.1" ] && [ ! -s "$D.1" ]'
 check "runaway .1 inode kept" '[ "$(inode "$D.1")" = "$ino" ]'
-check "499 KiB .1 kept" '[ "$(kib "$C.1")" -eq 499 ]'
+check "96 KiB .1 kept" '[ "$(kib "$C.1")" -eq 96 ]'
 check "missing log not created" '[ ! -e "$D" ]'
+
+fill "$C" 1024
+run_cleaner
+check "burst retains just 96 KiB" '[ ! -s "$C" ] && [ "$(kib "$C.1")" -eq 96 ]'
 
 # update_crond.sh passes the exit code of update_subscriptions.uc.
 mkdir -p "$TMP/scripts"

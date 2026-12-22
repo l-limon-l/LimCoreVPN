@@ -73,9 +73,9 @@ by_rules() { # Russia mode intercepts by rules (firewall.md, section 3a)
 make_config() { # <file>
 	rm -f "$1"
 	if [ "$(cfg config routing_mode)" = custom_json ]; then
-		cp /etc/limcore/core.json "$1" 2>/dev/null && ucode "$SCRIPTS/protect_dns.uc" "$1" >/dev/null
+		cp /etc/limcore/core.json "$1" 2>/dev/null && ucode "$SCRIPTS/protect_dns.uc" "$1" >/dev/null || return 1
 	else
-		LIMCORE_CORE_OUT="$1" ucode "$SCRIPTS/generate_client.uc" >/dev/null
+		LIMCORE_CORE_OUT="$1" ucode "$SCRIPTS/generate_client.uc" >/dev/null || return 1
 	fi
 	[ -s "$1" ]
 }
@@ -92,8 +92,8 @@ mem_limit() {
 check_config() { # <file>: prints why the core rejects it
 	local out
 	# shellcheck disable=SC2046
-	out="$(env $(mem_limit) "$CORE" check -c "$1" 2>&1)" || out="${out:-the core ended with code $?}"
-	[ -n "$out" ] || return 0
+	out="$(env $(mem_limit) "$CORE" check -c "$1" 2>&1)" && return 0
+	out="${out:-the core ended with code $?}"
 	echo "$out" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tr '\n' ' '
 	return 1
 }
@@ -120,7 +120,7 @@ own_minute() { # the same after every restart
 }
 
 cron_appupdate() {
-	echo "$(own_minute) * * * * /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #limcore_appupdate"
+	echo "$(own_minute) * * * * /usr/bin/limcore-update --if-newer >>/tmp/limcore-update.log 2>&1 #limcore_appupdate"
 }
 
 cron_service() {
@@ -157,9 +157,9 @@ dnsmasq_redirected() {
 dnsmasq_up() {
 	local dir
 	dir="$(dnsmasq_dir)"
-	mkdir -p "$dir/dnsmasq-limcore.d"
-	printf 'no-poll\nno-resolv\nserver=127.0.0.1#%s\n' "$(cfg infra dns_port 5333)" > "$dir/dnsmasq-limcore.d/redirect-dns.conf"
-	echo "conf-dir=$dir/dnsmasq-limcore.d" > "$dir/dnsmasq-limcore.conf"
+	mkdir -p "$dir/dnsmasq-limcore.d" || return 1
+	printf 'no-poll\nno-resolv\nserver=127.0.0.1#%s\n' "$(cfg infra dns_port 5333)" > "$dir/dnsmasq-limcore.d/redirect-dns.conf" || return 1
+	echo "conf-dir=$dir/dnsmasq-limcore.d" > "$dir/dnsmasq-limcore.conf" || return 1
 	/etc/init.d/dnsmasq restart >/dev/null 2>&1
 }
 
@@ -199,8 +199,8 @@ routes_up() {
 	table="$(cfg infra table_mark 100)"
 	! cfg_on config ipv6_support || families="-4 -6"
 	for family in $families; do
-		ip $family rule add fwmark "$mark" table "$table"
-		ip $family route replace local default dev lo table "$table"
+		ip $family rule add fwmark "$mark" table "$table" || return 1
+		ip $family route replace local default dev lo table "$table" || return 1
 	done
 }
 
@@ -214,7 +214,7 @@ nft_removal() {
 		END { printf "%s%s%s", flush, chains, sets }'
 }
 
-firewall_down() {
+clear_firewall() {
 	local file commands line
 	mkdir -p "$RUN"
 	for file in $FW_FILES; do
@@ -234,17 +234,25 @@ firewall_lock() { # on|off: firewall files and fw4 reload one at a time (start a
 	if [ "$1" = on ]; then lock "$FW_LOCK"; else lock -u "$FW_LOCK"; fi
 }
 
+firewall_down() {
+	firewall_lock on || return 1
+	clear_firewall
+	firewall_lock off
+}
+
 firewall_files() {
-	LIMCORE_FW_DIR="$RUN" ucode "$SCRIPTS/firewall.uc" >/dev/null || log "Failed to generate the firewall rules."
-	fw4 reload >/dev/null 2>&1 || log "fw4 reload failed."
+	LIMCORE_FW_DIR="$RUN" ucode "$SCRIPTS/firewall.uc" >/dev/null || { log "Failed to generate the firewall rules."; return 1; }
+	fw4 reload >/dev/null 2>&1 || { log "fw4 reload failed."; return 1; }
 }
 
 firewall_up() {
 	# fw4 keeps what an unclean stop or an older release left, and the new rules may declare it differently
-	[ -z "$(nft_removal)" ] || firewall_down
-	firewall_lock on
-	firewall_files
+	local status=0
+	firewall_lock on || return 1
+	[ -z "$(nft_removal)" ] || clear_firewall
+	firewall_files || status=1
 	firewall_lock off
+	return "$status"
 }
 
 network_touched() {
@@ -299,7 +307,7 @@ app_updates() {
 	pid="$(cat /tmp/limcore-update.pid 2>/dev/null)"
 	[ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null || return 0
 	# The installer restarts this service
-	in_background '/usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1'
+	in_background '/usr/bin/limcore-update --if-newer >>/tmp/limcore-update.log 2>&1'
 }
 
 # The rules' address lists (service.md, section 2a); a new list rebuilds the firewall, the core keeps running.
@@ -311,9 +319,16 @@ ip_lists() {
 	by_rules || return 0
 	# shellcheck disable=SC2086
 	[ "$(ucode "$SCRIPTS/ip_lists.uc" $only)" = changed ] || return 0
-	[ -s "$STATE" ] && core_running || return 0
-	firewall_lock on
-	firewall_files
+	# Serialize the apply phase with procd stop/reload even without /sbin/lock.
+	procd_lock
+	config_load limcore
+	by_rules || return 0
+	firewall_lock on || return 1
+	if [ ! -s "$STATE" ] || ! core_running; then
+		firewall_lock off
+		return 0
+	fi
+	firewall_files || { firewall_lock off; return 1; }
 	firewall_lock off
 	log "The rules' address lists changed, the firewall is rebuilt."
 }
@@ -342,7 +357,8 @@ open_instance() { # <name> <command...>
 start_service() {
 	local env reason node
 
-	[ "$PKG_UPGRADE" != 1 ] || enabled || return 0
+	START_RESULT=failed
+	[ "$PKG_UPGRADE" != 1 ] || enabled || { START_RESULT=skip; return 0; }
 
 	app_updates
 
@@ -377,8 +393,6 @@ start_service() {
 	reason="$(check_config "$RUN/core.json")" ||
 		{ start_failed "The core rejects the config: $reason"; return 1; }
 
-	dnsmasq_up
-	routes_up
 
 	open_instance limcore "$CORE" run --config "$RUN/core.json"
 	env="$(mem_limit)"
@@ -405,13 +419,50 @@ start_service() {
 	procd_close_instance
 
 	# Copied and emptied, not moved: a core that keeps running writes on into the same file
-	[ ! -s "$CORE_LOG" ] || cp "$CORE_LOG" "$CORE_LOG.1"
+	[ ! -s "$CORE_LOG" ] || tail -c 98304 "$CORE_LOG" > "$CORE_LOG.1"
 	: > "$CORE_LOG"
+	chmod 600 "$CORE_LOG"
 
-	firewall_up
+	START_RESULT=ready
+}
+
+dns_ready() {
+	local pid port sockets
+	pid="$(core_instance pid)"
+	[ -n "$pid" ] || return 1
+	port="$(printf '%04X' "$(cfg infra dns_port 5333)")" || return 1
+	sockets="$(awk -v port=":$port" '$2 ~ (port "$") && $4 == "07" {print $10}' /proc/net/udp /proc/net/udp6 2>/dev/null)"
+	[ -n "$sockets" ] || return 1
+	ls -l /proc/"$pid"/fd/ 2>/dev/null | awk -v ids="$sockets" '
+		BEGIN { n = split(ids, a); for (i=1; i<=n; i++) wanted["socket:[" a[i] "]"]=1 }
+		$NF in wanted { found=1 }
+		END { exit !found }'
+}
+
+service_started() {
+	local tries=0
+	case "$START_RESULT" in
+		skip) return 0 ;;
+		ready) ;;
+		*) return 1 ;;
+	esac
+	while ! dns_ready; do
+		if [ "$tries" -ge 10 ]; then
+			log "Core DNS listener did not start."
+			stop
+			return 1
+		fi
+		tries=$((tries + 1))
+		sleep 1
+	done
+	if ! routes_up || ! firewall_up || ! dnsmasq_up; then
+		log "Failed to apply network settings, stopping LimCore."
+		stop
+		return 1
+	fi
 	cron_service | cron_replace 'autosetup|telemetry|iplists'
 
-	infra_state > "$STATE"
+	infra_state > "$STATE" || { stop; return 1; }
 	! by_rules || in_background '/etc/init.d/limcore ip_lists >/dev/null 2>&1'
 	log "sing-box started."
 }
@@ -427,8 +478,7 @@ stop_service() {
 	rm -f "$STATE"
 	firewall_down
 	dnsmasq_down
-	# Moved: the core's last lines land there too, and the next start finds nothing to overwrite it with
-	[ ! -s "$CORE_LOG" ] || mv -f "$CORE_LOG" "$CORE_LOG.1"
+
 }
 
 service_stopped() {
@@ -438,6 +488,10 @@ service_stopped() {
 		sleep 1
 		tries=$((tries + 1))
 	done
+	# Wait for the final lines and then retain only a bounded tail.
+	if [ -s "$CORE_LOG" ]; then
+		tail -c 98304 "$CORE_LOG" > "$CORE_LOG.1" && rm -f "$CORE_LOG"
+	fi
 	if [ -s "$RUN/cache.db" ] && ! cmp -s "$RUN/cache.db" "$KEPT_CACHE"; then
 		if cp "$RUN/cache.db" "$KEPT_CACHE.new"; then
 			mv -f "$KEPT_CACHE.new" "$KEPT_CACHE"
@@ -449,10 +503,36 @@ service_stopped() {
 	return 0
 }
 
+prepare_reload() {
+	local reason
+	rm -rf "$NEW"
+	mkdir -p "$NEW" || return 1
+	if ! find_core || ! make_config "$NEW/core.json" || ! reason="$(check_config "$NEW/core.json")"; then
+		log "Cannot apply the new config, keeping the running one: $reason"
+		rm -rf "$NEW"
+		return 1
+	fi
+	infra_state > "$NEW/infra.state" || return 1
+	LIMCORE_FW_DIR="$NEW" ucode "$SCRIPTS/firewall.uc" >/dev/null || { rm -rf "$NEW"; return 1; }
+}
+
+# rc.common's default restart stops the working core before start_service runs.
+restart() {
+	procd_lock
+	if core_running; then
+		config_load limcore
+		prepare_reload || return 1
+	fi
+	full_restart "explicit restart"
+}
+
 full_restart() { # <why>
 	log "Full restart: $1."
 	rm -rf "$NEW"
-	restart
+	trap '' TERM
+	stop
+	trap - TERM
+	start
 }
 
 hup_core() {
@@ -460,35 +540,35 @@ hup_core() {
 }
 
 reload_service() {
-	local file reason
+	local file
 
 	config_load limcore
 	# A config change or a subscription update never starts what the user turned off
 	core_running || enabled || { log "Not running and disabled: nothing to reload."; return 0; }
 	core_running || { full_restart "the core is not running"; return; }
+	prepare_reload || {
+		[ -z "$WAN_UP" ] || hup_core
+		return 1
+	}
 	[ -s "$STATE" ] || { full_restart "no record of the running setup"; return; }
 	dnsmasq_redirected || { full_restart "dnsmasq's redirect is missing"; return; }
-
-	rm -rf "$NEW"
-	mkdir -p "$NEW"
-	infra_state > "$NEW/infra.state"
 	cmp -s "$NEW/infra.state" "$STATE" || { full_restart "the service's settings changed"; return; }
-	LIMCORE_FW_DIR="$NEW" ucode "$SCRIPTS/firewall.uc" >/dev/null
 	for file in $FW_FILES; do
 		same "$NEW/$file" "$RUN/$file" || { full_restart "the firewall rules changed"; return; }
 	done
-	make_config "$NEW/core.json" || { full_restart "no core config was generated"; return; }
 
 	if cmp -s "$NEW/core.json" "$RUN/core.json"; then
 		log "Nothing changed, the core keeps running."
-		[ -z "$WAN_UP" ] || hup_core
-	elif reason="$(check_config "$NEW/core.json")"; then
-		mv -f "$NEW/core.json" "$RUN/core.json"
-		hup_core
-		log "Core config reloaded in place."
+		[ -z "$WAN_UP" ] || hup_core || return 1
 	else
-		log "The core rejects the new config, the running one stays: $reason"
-		[ -z "$WAN_UP" ] || hup_core
+		cp "$RUN/core.json" "$NEW/previous.json" || return 1
+		mv -f "$NEW/core.json" "$RUN/core.json" || return 1
+		if ! hup_core; then
+			mv -f "$NEW/previous.json" "$RUN/core.json"
+			log "Failed to signal the core."
+			return 1
+		fi
+		log "Sent the new config to the core."
 	fi
 	rm -rf "$NEW"
 	# A rule or the wide lists just turned on: their address lists are not cached yet (start does this itself)

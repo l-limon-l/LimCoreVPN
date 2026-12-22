@@ -207,8 +207,7 @@ return view.extend({
 		const features = data[1] || {};
 		let m, s, o;
 
-		m = new form.Map(CONFIG, _('LimCore Server'),
-			_('The modern multi-core proxy platform. Created by l_limon_l.'));
+		m = new form.Map(CONFIG, _('LimCore Server'));
 
 		/* ---- Global ---- */
 

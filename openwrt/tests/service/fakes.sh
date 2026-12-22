@@ -105,7 +105,9 @@ enabled() { [ -e /etc/rc.d/S99limcore ]; }
 
 . "$initscript"
 
-start() { procd_open_service; start_service "$@"; procd_close_service; }
+start() { procd_open_service; start_service "$@"; procd_close_service; service_started; }
+# The fake core is a shell process without sockets.
+dns_ready() { core_running; }
 stop() { procd_lock; stop_service "$@"; procd_kill; service_stopped; }
 reload() { procd_lock; reload_service "$@"; }
 restart() { stop "$@"; start "$@"; }

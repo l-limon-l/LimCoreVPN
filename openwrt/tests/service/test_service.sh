@@ -266,7 +266,7 @@ ok "firewall: chains and sets" eq "$(ours | wc -l)" 3
 ok "firewall: forward" contains "$(nft list chain inet fw4 forward)" "jump limcore_proxy"
 ok "firewall: input" contains "$(nft list chain inet fw4 input)" "@limcore_lan accept"
 no "no leftover of the fw4 fake" test -s /fake/fw4_errors
-ok "cron: update" grep -qE "^[0-9]+ \* \* \* \* /usr/bin/limcore-update --if-newer >/tmp/limcore-update.log 2>&1 #limcore_appupdate$" $CT
+ok "cron: update" grep -qE "^[0-9]+ \* \* \* \* /usr/bin/limcore-update --if-newer >>/tmp/limcore-update.log 2>&1 #limcore_appupdate$" $CT
 ok "cron: telemetry" grep -qE "^[0-9]+ \* \* \* \* /usr/bin/limcore-telemetry #limcore_telemetry$" $CT
 no "cron: no subscriptions" grep -q autosetup $CT
 ok "cron: the user's own line" grep -qx "15 4 \* \* \* reboot" $CT
@@ -670,7 +670,11 @@ untouched_network
 ok "subscription and telemetry cron are on" eq "$(grep -cE "#limcore_(autosetup|telemetry)$" $CT)" 2
 $S stop
 no "stopped: they are off" grep -qE "autosetup|telemetry" $CT
-for bad in WARN KILLED; do
+echo "{WARN}" > /fake/generated
+$S start
+ok "warnings with exit 0 allow startup" core_up
+$S stop
+for bad in KILLED; do
 	CASE="rejected config: $bad"
 	echo "{$bad}" > /fake/generated
 	$S restart
@@ -736,12 +740,12 @@ $S reload
 ok "reload: unchanged" logged "Nothing changed, the core keeps running\.$"
 echo "{custom 2}" > /etc/limcore/core.json
 $S reload
-ok "reload: in place" logged "Core config reloaded in place\.$"
+ok "reload: in place" logged "Sent the new config to the core\.$"
 rm /etc/limcore/core.json
 $S reload
-ok "reload: file gone" logged "Full restart: no core config was generated"
-no "core stopped" core_up
-untouched_network
+ok "reload: file gone" logged "Cannot apply the new config"
+ok "previous core still running" core_up
+ok "dns still redirected" test -s $DM/dnsmasq-limcore.conf
 }
 
 t_broken_settings_file() {
@@ -779,11 +783,13 @@ new_case "firewall.uc or fw4 fails"
 : > /fake/firewall_fails
 $S start
 ok "logged" logged "Failed to generate the firewall rules"
-ok "core runs" core_up
+no "core stopped after firewall failure" core_up
+untouched_network
 rm /fake/firewall_fails
 : > /fake/fw4_fails
 $S restart
 ok "fw4 logged" logged "fw4 reload failed"
+no "core stopped after fw4 failure" core_up
 }
 
 t_reload_nothing_changed() {
@@ -792,7 +798,7 @@ $S reload
 settle
 ok "logged" logged "Nothing changed, the core keeps running\.$"
 no "no signal" called signal
-no "no check" called "core check"
+ok "preflight ran" called "core check"
 stays
 }
 
@@ -801,7 +807,7 @@ reload_case "new config"
 echo "{config 2}" > /fake/generated
 $S reload
 settle
-ok "logged" logged "Core config reloaded in place\.$"
+ok "logged" logged "Sent the new config to the core\.$"
 ok "checked" called "core check -c $RUN/new/core.json GOMEMLIMIT=[0-9]+MiB"
 ok "core.json replaced" eq "$(cat $RUN/core.json)" "{config 2}"
 ok "signal once" eq "$(cat_calls ^signal)" "signal limcore limcore HUP"
@@ -818,17 +824,17 @@ reload_case "rejected config"
 echo "{BAD}" > /fake/generated
 $S reload
 settle
-ok "logged" logged "The core rejects the new config, the running one stays: FATAL\[0000\] unknown field"
+ok "logged" logged "Cannot apply the new config, keeping the running one: FATAL\[0000\] unknown field"
 ok "core.json stays" eq "$(cat $RUN/core.json)" "{config 1}"
 no "no signal" called signal
 stays
 }
 
-t_reload_rejected_a_warning_only() {
-reload_case "rejected: a warning only"
+t_reload_accepts_a_warning_only() {
+reload_case "accepted: a warning only"
 echo "{WARN}" > /fake/generated
 $S reload
-ok "core.json stays" eq "$(cat $RUN/core.json)" "{config 1}"
+ok "core.json updated" eq "$(cat $RUN/core.json)" "{WARN}"
 stays
 }
 
@@ -837,9 +843,9 @@ reload_case "nothing generated"
 rm /fake/generated
 $S reload
 settle
-ok "logged why" logged "Full restart: no core config was generated"
-no "core stopped" core_up
-untouched_network
+ok "logged why" logged "Cannot apply the new config"
+ok "previous core still running" core_up
+ok "dns still redirected" test -s $DM/dnsmasq-limcore.conf
 }
 
 t_reload_core_not_running() {
@@ -1070,7 +1076,8 @@ t_wan_up_nothing_generated() {
 reload_case "wan_up, nothing generated"
 rm /fake/generated
 $S wan_up
-ok "full restart" logged "Full restart: no core config was generated"
+ok "rejected" logged "Cannot apply the new config"
+stays
 }
 
 t_firewall_includes() {

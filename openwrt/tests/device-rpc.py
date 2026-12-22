@@ -9,15 +9,21 @@ for name in ['np_normalise_mac','np_valid_mac','np_device_mode','np_prune','np_f
 a=s.index('\n\tset_device_node: {');b=s.index('\n\tset_paused:',a)
 body=s[a:b];start=body.index('call: function(req) {')+len('call: ');end=body.rfind('\n\t\t}')+len('\n\t\t}')
 function='const setDeviceNode = '+body[start:end]+';'
+paused=s[b:s.index('\n\tset_info:',b)]
+function+='\nconst setPaused = '+paused[paused.index('call: function(req) {')+len('call: '):paused.rfind('\n\t\t}')+len('\n\t\t}')]+';'
+resume=s[s.index('\n\tresume_all: {'):s.index('\n};',s.index('\n\tresume_all: {'))]
+function+='\nconst resumeAll = '+resume[resume.index('call: function() {')+len('call: '):resume.rfind('\n\t\t}')+len('\n\t\t}')]+';'
 prefix="""'use strict';
 const NP_CONFIG = 'limcore';
 let core_version = '1.14.3';
 function get_active_core() { return { path: '/test/sing-box' }; }
+function core_version_output(path) { return 'sing-box version ' + core_version; }
 function shellquote(text) { return text; }
 function popen() { return { read: function() { return 'sing-box version ' + core_version; }, close: function() {} }; }
 let data = { server1: { '.type': 'node', type: 'vless' }, server2: { '.type': 'node', type: 'vless' } };
 let number = 0, reloads = 0, applies = 0, running = true, fail_next_reload = false;
-function np_apply_ruleset() { applies++; return 0; }
+let fail_apply = false;
+function np_apply_ruleset() { applies++; return fail_apply ? 1 : 0; }
 const fake = {
  load: function() {}, commit: function() {},
  get: function(c,s,k) { return k == null ? data[s]?.['.type'] : data[s]?.[k]; },
@@ -67,6 +73,18 @@ check(block.success && data.device2.vpn_mode == 'block' && applies == 1 && reloa
 const r1 = reloads;
 check(setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:02', node: '', mode: '' } }).success && applies == 2 && reloads == r1, 'leaving block mode did not reapply netpause only');
 check(data.device2 == null, 'device back on router defaults not pruned');
+fail_apply = true;
+check(!setDeviceNode({ args: { mac: 'aa:bb:cc:dd:ee:03', mode: 'block' } }).success && !data.device3, 'failed block persisted');
+check(!setPaused({ args: { mac: 'aa:bb:cc:dd:ee:04', paused: true } }).success && !data.device4, 'failed pause persisted');
+fail_apply = false;
+check(setPaused({ args: { mac: 'aa:bb:cc:dd:ee:04', paused: true } }).success, 'pause failed');
+fail_apply = true;
+check(!setPaused({ args: { mac: 'aa:bb:cc:dd:ee:04', paused: false } }).success && data.device5.paused == '1', 'failed resume cleared pause');
+const failedResume = resumeAll();
+check(!failedResume.success && failedResume.resumed === 0 && data.device5.paused === '1', 'failed resume all lost pause');
+fail_apply = false;
+check(resumeAll().resumed === 1 && !data.device5, 'resume all did not prune pause-only entry');
+check(resumeAll().resumed === 0, 'resume all counted twice');
 print('PASS: device RPC validation, VPN modes, persistence, rollback, stopped-service behavior and pruning');
 """
 with tempfile.TemporaryDirectory(prefix='limcore-device-rpc-') as root:

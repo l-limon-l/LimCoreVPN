@@ -26,6 +26,7 @@ return baseclass.extend({
 				all.checked = shown.length > 0 && shown.every((row) => selected.has(row.getAttribute('data-sid')));
 				all.indeterminate = chosen.length > 0 && !all.checked;
 				all.disabled = options.map.readonly || !shown.length;
+				count.parentElement.style.display = chosen.length || busy.size ? 'flex' : 'none';
 				count.textContent = _('Selected: %d').format(chosen.length);
 				for (const button of actions) button.disabled = busy.has(button) || options.map.readonly || !chosen.length;
 			}
@@ -75,7 +76,7 @@ return baseclass.extend({
 							if (ids.has(uci.get('limcore', 'config', option))) uci.set('limcore', 'config', option, 'nil');
 						for (const option of [ 'main_urltest_nodes', 'main_udp_urltest_nodes' ]) {
 							const pool = uci.get('limcore', 'config', option);
-							if (Array.isArray(pool)) uci.set('limcore', 'config', option, pool.filter((sid) => !ids.has(sid)));
+							if (pool) uci.set('limcore', 'config', option, [].concat(pool).filter((sid) => !ids.has(sid)));
 						}
 						return save().then(ui.hideModal);
 					}) }, _('Delete'))

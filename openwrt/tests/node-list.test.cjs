@@ -16,7 +16,7 @@ before(async () => {
       res.end('<!doctype html><html><head><style>body{font:14px Arial;background:#202020;color:#ddd}button{padding:.4em}td,th{padding:.5em;border-bottom:1px solid #555}.cbi-section-table-titles.named::before,.cbi-section-table-row[data-title]::before{content:attr(data-title);display:table-cell}label{font-family:Arial!important}</style></head><body><div id="fixture"></div><div id="modal"></div></body></html>');
       return;
     }
-    const filename = path.resolve(resourceRoot, '.' + req.url);
+    const filename = path.resolve(resourceRoot, '.' + req.url.split('?')[0]);
     if (!filename.startsWith(resourceRoot + path.sep) || !fs.existsSync(filename)) {
       res.writeHead(404); res.end(); return;
     }
@@ -30,14 +30,17 @@ before(async () => {
 });
 after(async () => {
   if (browser) await browser.close();
-  if (server) await new Promise(resolve => server.close(resolve));
+  if (server) await new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections?.();
+  });
 });
 
 async function fixture(t, readonly = false) {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(address);
-  await page.evaluate(({ common, selection, readonly }) => {
+  await page.evaluate(({ common, selection, readonly, helpersSource }) => {
     window._ = s => s;
     String.prototype.format = function(...values) { let i = 0; return this.replace(/%[ds]/g, () => String(values[i++])); };
     window.E = (tag, attrs = {}, children = []) => {
@@ -76,7 +79,9 @@ async function fixture(t, readonly = false) {
       addNotification: (_title, body) => calls.errors.push(body.textContent),
       createHandlerFn: (_ctx, fn) => (...args) => Promise.resolve(fn(...args)).catch(err => calls.errors.push(err.message))
     };
-    window.limcore = new Function('baseclass', 'uci', 'ui', 'form', common)(baseclass, uci, ui, { DynamicList: baseclass });
+    const rpc = { declare: () => async () => ({}) };
+    const helpers = new Function('baseclass', 'uci', 'ui', 'form', 'rpc', 'fs', helpersSource)(baseclass, uci, ui, { DynamicList: baseclass }, rpc, {});
+    window.limcore = new Function('baseclass', 'uci', 'ui', 'rpc', 'helpers', common)(baseclass, uci, ui, rpc, helpers);
     const module = new Function('baseclass', 'uci', 'ui', 'limcore', selection)(baseclass, uci, ui, limcore);
     window.folder = 'A';
     const visible = sid => !config[sid]?.grouphash && (folder == null || (config[sid]?.folder || '') === folder);
@@ -101,7 +106,7 @@ async function fixture(t, readonly = false) {
       controller.refresh();
     };
     draw();
-  }, { common: fs.readFileSync(path.join(resourceRoot, 'limcore.js'), 'utf8'), selection: fs.readFileSync(path.join(resourceRoot, 'limcore/node-selection.js'), 'utf8'), readonly });
+  }, { helpersSource: fs.readFileSync(path.join(resourceRoot, 'limcore/helpers.js'), 'utf8'), common: fs.readFileSync(path.join(resourceRoot, 'limcore.js'), 'utf8'), selection: fs.readFileSync(path.join(resourceRoot, 'limcore/node-selection.js'), 'utf8'), readonly });
   return page;
 }
 
@@ -149,7 +154,7 @@ test('selection, keyboard input and select-all respect visible folders', async t
   await page.getByRole('button', { name: 'Check delay', exact: true }).click();
   assert.deepEqual(await page.evaluate(() => calls.delay), [['a', 'b']]);
   await page.evaluate(() => setFolder('B'));
-  assert.equal(await page.getByRole('button', { name: 'Check delay', exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('.lc-node-selection').isVisible(), false);
   await all(page).check();
   await page.getByRole('button', { name: 'Check speed', exact: true }).click();
   assert.deepEqual(await page.evaluate(() => calls.speed), [['c']]);
@@ -160,7 +165,7 @@ test('selection, keyboard input and select-all respect visible folders', async t
   await page.evaluate(() => setFolder(null));
   assert.equal(await all(page).evaluate(cb => cb.indeterminate), true);
   await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: 'Delete selected', exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('.lc-node-selection').isVisible(), false);
 });
 
 test('selection survives rerenders without duplicating controls', async t => {
@@ -208,7 +213,7 @@ test('readonly maps do not expose editable bulk controls', async t => {
   const page = await fixture(t, true);
   assert.equal(await all(page).isDisabled(), true);
   assert.equal(await check(page, 'a').isDisabled(), true);
-  assert.equal(await page.getByRole('button', { name: 'Delete selected', exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('.lc-node-selection').isVisible(), false);
 });
 
 test('clearing selection during a running check keeps bulk buttons disabled', async t => {
@@ -220,12 +225,12 @@ test('clearing selection during a running check keeps bulk buttons disabled', as
   assert.equal(await page.getByRole('button', { name: 'Check delay', exact: true }).isDisabled(), true);
   await page.evaluate(() => finishDelay());
   await page.waitForFunction(() => !document.querySelector('button.spinning'));
-  assert.equal(await page.getByRole('button', { name: 'Check delay', exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('.lc-node-selection').isVisible(), false);
 });
 
 test('an empty node table disables select-all and bulk actions', async t => {
   const page = await fixture(t);
   await page.evaluate(() => { delete config.a; delete config.b; delete config.c; draw(); });
   assert.equal(await all(page).isDisabled(), true);
-  assert.equal(await page.getByRole('button', { name: 'Move to folder', exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('.lc-node-selection').isVisible(), false);
 });

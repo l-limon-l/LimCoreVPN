@@ -2054,19 +2054,19 @@ msgstr "Основной узел"
 
 #: htdocs/luci-static/resources/limcore/settings.js:507
 msgid "Active URLTest node"
-msgstr "Активный узел URLTest"
+msgstr "Активный узел"
 
 #: htdocs/luci-static/resources/limcore/settings.js:508
 msgid "Automatic: the pool picks by latency itself.<br>Choose a node to hold traffic on it — useful when the fastest node by ping is not the best one to use.<br>Applies at once, without a restart, and survives one."
-msgstr "«Автоматически» — пул сам выбирает по задержке.<br>Выберите узел, чтобы удержать трафик на нём, — полезно, когда самый быстрый по пингу узел не лучший для работы.<br>Применяется сразу, без перезапуска, и сохраняется после него."
+msgstr "Автовыбор учитывает задержку. Ручной выбор действует сразу и сохраняется после перезапуска."
 
 #: htdocs/luci-static/resources/limcore/settings.js:512
 msgid "Return to automatic by itself"
-msgstr "Сам возвращать автовыбор"
+msgstr "Возврат к автовыбору"
 
 #: htdocs/luci-static/resources/limcore/settings.js:513
 msgid "Watches the node picked by hand and hands the choice back to URLTest when it stops answering or falls too far behind the best node in the pool.<br>Without this a hand-picked node stays, whatever happens to it."
-msgstr "Следит за узлом, выбранным вручную, и возвращает выбор URLTest, если он перестал отвечать или сильно отстал от лучшего узла пула.<br>Без этого выбранный вручную узел остаётся, что бы с ним ни случилось."
+msgstr "Вернуться к автовыбору, если закреплённый узел перестал отвечать или стал заметно медленнее."
 
 #: htdocs/luci-static/resources/limcore/settings.js:518
 msgid "Return threshold"
@@ -2098,7 +2098,7 @@ msgstr "Перепроверить пул"
 
 #: htdocs/luci-static/resources/limcore/settings.js:530
 msgid "Measures every node in the pool one after another and lets URLTest pick again on the fresh numbers."
-msgstr "Измеряет каждый узел пула подряд и даёт URLTest выбрать заново по свежим числам."
+msgstr "Заново измерить задержку всех узлов и обновить выбор."
 
 #: htdocs/luci-static/resources/limcore/settings.js:534
 #: htdocs/luci-static/resources/limcore/settings.js:558
@@ -2107,8 +2107,8 @@ msgid "URLTest"
 msgstr "URLTest"
 
 #: htdocs/luci-static/resources/limcore/settings.js:535
-msgid "Automatically picks the fastest node by periodically measuring latency. Traffic is sent through the lowest-latency node in the pool, as long as it beats the node in use by more than the test tolerance below.<br>Latency is all this measures: a node can answer quickly and still carry traffic badly, so if one keeps stalling, test its speed on the Nodes page and take it out of the pool.<br>If you have connection problems and a node stays orange/grey for a long time, try removing it from the URLTest pool."
-msgstr "Автоматически выбирает самый быстрый узел, периодически измеряя задержку. Трафик идёт через узел с наименьшей задержкой в пуле — но только если он выигрывает у текущего узла больше, чем на «допуск теста» ниже.<br>Измеряется только задержка: узел может быстро отвечать и при этом плохо тянуть трафик, поэтому если какой-то узел постоянно подвисает — проверьте его скорость на странице «Узлы» и уберите из пула.<br>Если вы испытываете проблемы с подключением, а узел остаётся оранжевым/серым продолжительное время — попробуйте удалить его из списка URLTest."
+msgid "Automatic selection compares latency, not download speed. Select the nodes to test."
+msgstr "Выберите узлы для автовыбора. URLTest сравнивает задержку, а не скорость скачивания."
 
 #: htdocs/luci-static/resources/limcore/settings.js:540
 #: htdocs/luci-static/resources/limcore/settings.js:564
@@ -2140,11 +2140,11 @@ msgstr "Как часто проверяется каждый узел (в се�
 #: htdocs/luci-static/resources/limcore/settings.js:903
 #: htdocs/luci-static/resources/limcore/settings.js:1028
 msgid "Test tolerance"
-msgstr "Допуск теста"
+msgstr "Порог переключения"
 
 #: htdocs/luci-static/resources/limcore/settings.js:552
 msgid "How much faster (ms) a node must be before traffic moves to it.<br>It is a head start for the node in use: at 150 ms a 90 ms node does not take over from a 200 ms one.<br>Empty — switch on any improvement. Raise it only if the pool flaps between equally good nodes."
-msgstr "На сколько мс более быстрый узел должен выигрывать, чтобы трафик перешёл на него.<br>Это фора для текущего узла: при 150 мс узел с 90 мс не отберёт трафик у узла с 200 мс.<br>Пусто — переключаться при любом улучшении. Повышайте, только если пул мечется между одинаково хорошими узлами."
+msgstr "Минимальный выигрыш в миллисекундах для смены узла. Оставьте поле пустым для переключения при любом улучшении."
 
 #: htdocs/luci-static/resources/limcore/settings.js:557
 msgid "Main UDP node"
@@ -2192,11 +2192,11 @@ msgstr "Режим маршрутизации"
 
 #: htdocs/luci-static/resources/limcore/settings.js:592
 msgid "Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy."
-msgstr "Россия: всё идёт напрямую, кроме сервисов на вкладке «Правила прокси». Без правил через прокси не идёт ничего."
+msgstr "В режиме «Россия» через VPN идут только сервисы из включённых правил. Без правил весь трафик идёт напрямую."
 
 #: htdocs/luci-static/resources/limcore/settings.js:593
 msgid "Only traffic to the addresses of the enabled rules goes into the VPN, on any port: their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall. Everything else, games and calls among it, never reaches the VPN. Devices have to ask the router for names: their DNS queries are redirected to it."
-msgstr "В VPN попадает только трафик к адресам включённых правил, на любом порту: их сайты получают в ответах DNS адреса из 198.18.0.0/15 (FakeIP), их IP-списки уходят в файрвол. Всё остальное, включая игры и звонки, до VPN не доходит. Устройства должны спрашивать имена у роутера: их DNS-запросы перенаправляются на него."
+msgstr "Для правил по доменам нужен DNS роутера. Он выдаёт адреса FakeIP из 198.18.0.0/15."
 
 #: htdocs/luci-static/resources/limcore/settings.js:594
 msgid "Russia (Proxy Banned)"
@@ -2223,7 +2223,7 @@ msgstr "Широкие IP-списки"
 
 #: htdocs/luci-static/resources/limcore/settings.js:624
 msgid "Some IP lists cover other people's services as well: the addresses of Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. By default they stay out of the VPN as addresses: their services work by name (through FakeIP), and a program that connects to a bare address of such a network goes direct. Turn this on to send these whole networks through the proxy too (web ports 80 and 443 only, so torrent peers there stay direct)."
-msgstr "Некоторые IP-списки цепляют и чужие сервисы: адреса Re:filter, AWS, Cloudflare, CloudFront, DigitalOcean, Hetzner, OVH. По умолчанию по адресам они в VPN не попадают: их сервисы работают по именам (через FakeIP), а программа, которая подключается к голому адресу такой сети, идёт напрямую. Включите, чтобы через прокси шли и эти сети целиком (только веб-порты 80 и 443, так что торрент-пиры там идут напрямую)."
+msgstr "Направлять через VPN целые сети AWS, Cloudflare и других провайдеров на портах 80 и 443. Это затронет и сторонние сайты. По умолчанию достаточно правил по доменам."
 
 #: htdocs/luci-static/resources/limcore/settings.js:629
 msgid "Block public DoH resolvers"
@@ -2231,7 +2231,7 @@ msgstr "Блокировать публичные DoH-серверы"
 
 #: htdocs/luci-static/resources/limcore/settings.js:630
 msgid "Rejects devices' DNS over HTTPS and over TLS (ports 443 and 853) to well-known public resolvers (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Yandex, NextDNS, Control D), so that browsers fall back to the router's DNS. Without it a device with its own DNS over HTTPS gets real addresses and goes direct."
-msgstr "Отклоняет DNS через HTTPS и через TLS (порты 443 и 853) от устройств к известным публичным серверам (Cloudflare, Google, Quad9, AdGuard, OpenDNS, Яндекс, NextDNS, Control D), чтобы браузеры вернулись к DNS роутера. Без этого устройство со своим DNS через HTTPS получит настоящие адреса и пойдёт напрямую."
+msgstr "Блокировать DoH и DoT известных провайдеров на портах 443 и 853. Собственный DNS устройства может обходить правила по доменам."
 
 #: htdocs/luci-static/resources/limcore/settings.js:635
 msgid "Routing ports"
@@ -4947,7 +4947,7 @@ msgstr "Служба"
 
 #: htdocs/luci-static/resources/view/limcore/status.js:625
 msgid "core client"
-msgstr "клиент ядра"
+msgstr "ядра"
 
 #: htdocs/luci-static/resources/view/limcore/support.js:25
 msgid "What happened (optional)"

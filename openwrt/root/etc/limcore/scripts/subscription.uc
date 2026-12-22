@@ -18,7 +18,6 @@ const CONFIG = 'limcore';
 const SERVICE = '/etc/init.d/limcore';
 const DEFAULT_AGENT = 'Wget/1.21 (LimCore, like v2rayN)';
 const XRAY_AGENT = 'v2rayNG/1.9.0';
-const PROBE_URL = 'https://www.gstatic.com/generate_204';
 
 /* ---- small things ---- */
 
@@ -138,6 +137,14 @@ export function wgetCommand(url, agent, headers, file) {
 	return sprintf('( ulimit -f 16384; exec /usr/bin/wget -qO %s %s --timeout=10 %s ) >/dev/null 2>&1',
 		shellQuote(file), httpOptions(headers, '--user-agent=', agent, '--header='), shellQuote(url));
 };
+
+function proxyCommand(url, agent, headers, file, proxy) {
+	let options = httpOptions(headers, '-A ', agent, '-H ');
+	let command = sprintf("/usr/bin/curl -q -fsSLg --proxy socks5h://127.0.0.1:%d --noproxy '' %s --max-time 10 %s",
+		proxy, options, shellQuote(url));
+	return file ? sprintf('( ulimit -f 16384; exec %s -o %s ) >/dev/null 2>&1', command, shellQuote(file))
+		: command + ' -D - -o /dev/null 2>/dev/null';
+}
 
 /* -g: no globbing in the URL */
 export function curlCommand(url, agent, headers) {
@@ -595,11 +602,11 @@ function quietLog(io, name) {
 }
 
 /* The answer's text, or null. The file goes whatever happens. */
-function fetchText(io, url, agent, headers) {
+function fetchText(io, url, agent, headers, proxy) {
 	let file = null, body = null;
 	try {
 		file = io.temp();
-		if (file && io.run(wgetCommand(url, agent, headers, file)) == 0)
+		if (file && io.run(proxy ? proxyCommand(url, agent, headers, file, proxy) : wgetCommand(url, agent, headers, file)) == 0)
 			body = io.read(file);
 	}
 	catch (e) {}
@@ -627,20 +634,24 @@ function fetchOne(io, settings, sub, env) {
 		env.log('not an http or https address');
 		return out;
 	}
-	let headers = requestHeaders(io, sub.hwid);
+	let headers = requestHeaders(io, sub.hwid), proxy = settings.proxy;
+	if (proxy && !io.exists('/usr/bin/curl')) {
+		env.log('proxy download requires curl');
+		return out;
+	}
 	if (io.exists('/usr/bin/curl')) {
-		let about = readHeaders(io.capture(curlCommand(sub.url, settings.agent, headers)));
+		let about = readHeaders(io.capture(proxy ? proxyCommand(sub.url, settings.agent, headers, null, proxy) : curlCommand(sub.url, settings.agent, headers)));
 		out.title = about?.title;
 		out.info = about?.info;
 	}
 
-	let configs = readConfigs(fetchText(io, sub.url, XRAY_AGENT, headers));
+	let configs = readConfigs(fetchText(io, sub.url, XRAY_AGENT, headers, proxy));
 	let found = configs ? xrayServers(configs, env) : { nodes: [], messages: [] };
 	let messages = found.messages, listed = length(found.nodes) > 0;
 	if (!listed) {
-		found = readBody(fetchText(io, sub.url, settings.agent, headers), env);
+		found = readBody(fetchText(io, sub.url, settings.agent, headers, proxy), env);
 		if (found.kind in [ 'empty', 'html' ])
-			found = readBody(fetchText(io, sub.url + '/raw', settings.agent, headers), env);
+			found = readBody(fetchText(io, sub.url + '/raw', settings.agent, headers, proxy), env);
 		push(messages, ...found.messages);
 	}
 
@@ -656,13 +667,24 @@ function fetchOne(io, settings, sub, env) {
 	return out;
 }
 
+function subscriptionPort(uci) {
+	let mode = uci.get(CONFIG, 'config', 'routing_mode');
+	// Generated presets route delay-in straight to main-out. Custom rules own mixed-in.
+	if (mode != 'custom' && mode != 'custom_json')
+		return 9094;
+	let port = uci.get(CONFIG, 'infra', 'mixed_port') || '5330';
+	if (!whole(port, /^[0-9]{1,5}$/) || +port < 1 || +port > 65535)
+		die('invalid mixed port');
+	return +port;
+}
+
 function readSettings(uci) {
 	let get = (option) => scalar(uci.get(CONFIG, 'subscription', option));
 	return {
 		agent: cleanText(get('user_agent')) || DEFAULT_AGENT,
 		insecure: get('allow_insecure') == '1',
 		packetEncoding: get('packet_encoding') || 'xudp',
-		viaProxy: get('update_via_proxy') == '1'
+		proxy: get('update_via_proxy') == '1' ? subscriptionPort(uci) : null
 	};
 }
 
@@ -689,21 +711,8 @@ function fetchAll(io, settings, subs) {
 	return out;
 }
 
-function anything(results) {
-	for (let hash, found in results)
-		if (length(found.nodes) || length(found.messages))
-			return true;
-	return false;
-}
-
 function service(io, action) {
 	return io.run(SERVICE + ' ' + action + ' >/dev/null 2>&1');
-}
-
-function proxyIsDead(io) {
-	return service(io, 'running') == 0 && io.run((io.exists('/usr/bin/curl')
-		? '/usr/bin/curl -s -o /dev/null --max-time 10 ' : '/usr/bin/wget -qO /dev/null --timeout=10 ') +
-		shellQuote(PROBE_URL) + ' >/dev/null 2>&1') != 0;
 }
 
 /* ---- the update ---- */
@@ -748,7 +757,7 @@ function errorPlace(e) {
 
 /* Updates all subscriptions, or the one with the given hash. True when at least one was updated. */
 export function update(uci, io, only) {
-	let stopped = false, changed = false, updated = false;
+	let changed = false, updated = false;
 	try {
 		uci.load(CONFIG);
 		let store = openStore(uci), settings = readSettings(uci), subs = subscriptions(uci);
@@ -757,12 +766,6 @@ export function update(uci, io, only) {
 			io.log(length(only) ? 'no such subscription' : 'no subscriptions');
 		else {
 			let before = snapshot(store.sections()), results = fetchAll(io, settings, targets);
-			if (!anything(results) && !settings.viaProxy && proxyIsDead(io)) {
-				io.log('nothing came and the proxy does not answer: trying without it');
-				stopped = true;
-				service(io, 'stop');
-				results = fetchAll(io, settings, targets);
-			}
 			updated = applyAll(store, io, subs, targets, results);
 			if (store.dirty) {
 				let differs = snapshot(store.sections()) != before;
@@ -778,9 +781,9 @@ export function update(uci, io, only) {
 		}
 		catch (e) {}
 	}
-	if (stopped)
-		service(io, 'start');
-	else if (changed)
-		service(io, 'reload');
+	if (changed && service(io, 'reload') != 0) {
+		io.log('subscriptions saved but reload failed');
+		return false;
+	}
 	return updated;
 };

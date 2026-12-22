@@ -2107,7 +2107,7 @@ msgid "URLTest"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:535
-msgid "Automatically picks the fastest node by periodically measuring latency. Traffic is sent through the lowest-latency node in the pool, as long as it beats the node in use by more than the test tolerance below.<br>Latency is all this measures: a node can answer quickly and still carry traffic badly, so if one keeps stalling, test its speed on the Nodes page and take it out of the pool.<br>If you have connection problems and a node stays orange/grey for a long time, try removing it from the URLTest pool."
+msgid "Automatic selection compares latency, not download speed. Select the nodes to test."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:540

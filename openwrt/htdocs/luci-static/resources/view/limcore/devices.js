@@ -208,7 +208,7 @@ return view.extend({
 
 		var self = this;
 		/* A missed answer keeps the table as it is: no XHR error every 10 s while rpcd is busy */
-		return callDevices().then(function(devices) { self.redraw(devices); }, function() {});
+		return callDevices().then(function(devices) { if (!self.busy) self.redraw(devices); }, function() {});
 	},
 
 	handleVpnNode: function(dev) {
@@ -392,15 +392,13 @@ return view.extend({
 		var self = this;
 
 		return callSetInfo(dev.mac, labelInput.value || '', noteInput.value || '').then(function(res) {
-			if (res && res.success === false)
-				ui.addNotification(null,
-					E('p', {}, _('Could not save: %s').format(res.error || _('unknown error'))), 'error');
-		}).catch(function(err) {
-			ui.addNotification(null, E('p', {}, _('Request failed: %s').format(err.message)), 'error');
-		}).finally(function() {
+			if (res?.success !== true)
+				return ui.addNotification(null, E('p', {}, _('Could not save: %s').format(res?.error || _('unknown error'))), 'error');
 			self.busy = false;
 			ui.hideModal();
 			return self.refresh();
+		}).catch(function(err) {
+			ui.addNotification(null, E('p', {}, _('Request failed: %s').format(err.message)), 'error');
 		});
 	},
 
@@ -409,9 +407,9 @@ return view.extend({
 		this.busy = true;
 
 		return callSetPaused(dev.mac, !dev.paused).then(function(res) {
-			if (res && res.success === false)
+			if (res?.success !== true)
 				ui.addNotification(null,
-					E('p', {}, _('Could not change %s: %s').format(dev.display, res.error || _('unknown error'))),
+					E('p', {}, _('Could not change %s: %s').format(dev.display, res?.error || _('unknown error'))),
 					'error');
 			else
 				ui.addNotification(null,
@@ -432,6 +430,8 @@ return view.extend({
 		this.busy = true;
 
 		return callResumeAll().then(function(res) {
+			if (res?.success !== true)
+				return ui.addNotification(null, E('p', {}, res?.error || _('RPC error')), 'error');
 			ui.addNotification(null,
 				E('p', {}, _('Resumed %d device(s).').format((res && res.resumed) || 0)), 'info');
 		}).catch(function(err) {
@@ -459,7 +459,7 @@ return view.extend({
 			'click': ui.createHandlerFn(this, 'handleResumeAll')
 		}, _('Resume all'));
 
-		poll.add(function() { return self.refresh(); }, 10);
+		poll.add(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', { 'name': 'content' }, _('Device Control')),

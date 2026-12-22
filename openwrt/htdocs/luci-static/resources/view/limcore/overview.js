@@ -110,25 +110,6 @@ const callCheckAll = rpc.declare({
 	expect: { '': {} }
 });
 
-const callSetChannel = rpc.declare({
-	object: 'luci.limcore',
-	method: 'app_set_channel',
-	params: ['channel'],
-	expect: { '': {} }
-});
-
-const callAppUpdate = rpc.declare({
-	object: 'luci.limcore',
-	method: 'app_update',
-	expect: { '': {} }
-});
-
-const callAppUpdateStatus = rpc.declare({
-	object: 'luci.limcore',
-	method: 'app_update_status',
-	expect: { '': {} }
-});
-
 const css = '\
 .lc-ov {\
  --lc-tile: color-mix(in srgb, currentColor 5.5%, transparent);\
@@ -266,17 +247,22 @@ a.lc-ov-row:hover { background: var(--lc-well); }\
 .lc-ov-row .val { font-size: 12px; color: var(--lc-muted); text-align: right; }\
 .lc-ov-row .val.warn { color: var(--lc-warn); font-weight: 600; }\
 .lc-ov-row .val.ok { color: var(--lc-ok); }\
-.lc-ov-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
-.lc-ov-seg button { height: 28px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; cursor: pointer; font-size: 12px; transition: background-color 120ms; }\
-.lc-ov-seg button.on { background: var(--lc-sel); font-weight: 600; }\
 .lc-ov-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2em .8em; }\
 .lc-ov-pick { display: flex; align-items: center; gap: .3em; cursor: pointer; }\
 .lc-ov-poolgrp { margin-bottom: .8em; }\
 .lc-ov-poolhead { margin-bottom: .3em; }\
 @media (max-width: 600px) {\
  .lc-ov { gap: 22px; }\
- .lc-ov-hero { padding: 22px 20px; gap: 20px; border-radius: 22px; }\
- .lc-ov-power { width: 72px; height: 72px; }\
+ .lc-ov-hero { display: grid; grid-template-columns: 60px minmax(0,1fr); padding: 20px; gap: 20px; border-radius: 22px; }\
+ .lc-ov-power { width: 60px; height: 60px; }\
+ .lc-ov-power.on, .lc-ov-power.on:hover { box-shadow: 0 0 0 6px var(--lc-halo); }\
+ .lc-ov-state { gap: 4px; overflow-wrap: anywhere; }\
+ .lc-ov-via { gap: 4px 8px; font-size: 13px; }\
+ .lc-ov-meters { grid-column: 1 / -1; gap: 8px; }\
+ .lc-ov-meter { min-width: 0; padding: 12px; border-radius: 14px; }\
+ .lc-ov-meter .muted { min-height: 32px; line-height: 16px; }\
+ .lc-ov-meter .v { font-size: clamp(15px,4.6vw,20px); line-height: 24px; font-variant-numeric: tabular-nums; }\
+ .lc-ov-meter svg { margin-top: 8px; height: 24px; }\
  .lc-ov-title { font-size: 22px; line-height: 28px; }\
  .lc-ov-card { padding: 12px; border-radius: 20px; }\
  .lc-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }\
@@ -400,7 +386,7 @@ return view.extend({
 		 * or a node was just changed - it times out and says nothing. Nothing is not "off":
 		 * an unknown state is shown as such and read again below. */
 		const svc = services?.limcore || null;
-		let running = !!svc?.running;
+		let running = svc ? !!svc.running : null;
 		const mode = uci.get('limcore', 'config', 'routing_mode') || 'proxy_banned_ru';
 		const rules = uci.sections('limcore', 'proxy_ru_rule').filter((r) => r.enabled !== '0' && r.source);
 		/* The servers inside a provider's auto-select group are its business, not choices of
@@ -458,7 +444,9 @@ return view.extend({
 				'%s,%s'.format(n > 1 ? (i * 120 / (n - 1)).toFixed(1) : '120', (22 - (x || 0) / max * 20).toFixed(1))).join(' '));
 		};
 
+		let switching = false;
 		const paintPower = (st) => {
+			powerBtn.disabled = !st || switching;
 			const on = !!(st && st.running);
 			powerBtn.classList.toggle('on', on);
 			powerBtn.setAttribute('aria-label', on ? _('Turn the VPN off') : _('Turn the VPN on'));
@@ -481,13 +469,22 @@ return view.extend({
 			const on = !powerBtn.classList.contains('on');
 			if (!on && !confirm(_('Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on.')))
 				return;
+			switching = true;
 			powerBtn.disabled = true;
 			titleEl.textContent = on ? _('Starting…') : _('Stopping…');
 			/* enable/disable as well as start/stop, and first: a switch left off should stay
 			 * off across a reboot, and stopping a running core outlasts rpcd's wait. */
 			const steps = on ? [ 'enable', 'start' ] : [ 'disable', 'stop' ];
-			return steps.reduce((p, a) => p.then(() => L.resolveDefault(callServiceInit('limcore', a), {})), Promise.resolve())
-				.then(() => window.setTimeout(() => location.reload(), 1500));
+			return steps.reduce((p, a) => p.then(() => callServiceInit('limcore', a).then((reply) => {
+				if (reply?.result === false || reply?.error) throw new Error(reply.error || a);
+			})), Promise.resolve())
+				.then(() => window.setTimeout(() => location.reload(), 1500))
+				.catch((err) => {
+					switching = false;
+					paintPower(null);
+					ui.addNotification(null, E('p', {}, err.message || _('Check failed')), 'error');
+					return refreshSvc();
+				});
 		});
 
 		const hero = E('section', { 'class': 'lc-ov-hero', 'aria-label': _('Status') }, [
@@ -499,7 +496,7 @@ return view.extend({
 		/* Speed from the core's byte counters, two polls apart. */
 		let lastStats = null;
 		const refreshStats = () => L.resolveDefault(callOverviewStats(), null).then((st) => {
-			if (!st || !st.running) {
+			if (!st || !st.running || st.down == null || st.up == null) {
 				lastStats = null;
 				uptimeText = '';
 				drawMeter(downM, null); drawMeter(upM, null);
@@ -522,10 +519,12 @@ return view.extend({
 		const groupMain = nodes.some((n) => n['.name'] === mainNode && n.type === 'urltest');
 		/* Only members that still exist: a pool keeps the names of nodes a removed
 		 * subscription took with it. */
-		const pool = (uci.get('limcore', 'config', 'main_urltest_nodes') || [])
+		const pool = [].concat(uci.get('limcore', 'config', 'main_urltest_nodes') || [])
 			.filter((sid) => nodes.some((n) => n['.name'] === sid));
 
 		const choose = (tile, sid) => {
+			if (running == null || tile.classList.contains?.('busy'))
+				return;
 			/* Turning on a pool that has no members yet means choosing them first. */
 			if (sid === null && !pool.length)
 				return editPool();
@@ -547,7 +546,8 @@ return view.extend({
 				return;
 			tile.classList.add('busy');
 			uci.set('limcore', 'config', 'main_node', sid || 'urltest');
-			return uci.save().then(() => ui.changes.apply(true));
+			return uci.save().then(() => ui.changes.apply(true))
+				.finally(() => tile.classList.remove('busy'));
 		};
 
 		const mini = (iconName, title, onClick, href) => E(href ? 'a' : 'button', {
@@ -556,7 +556,7 @@ return view.extend({
 			'click': (ev) => { ev.stopPropagation(); return onClick ? onClick(ev) : null; }
 		}, svgIcon(iconName, 14));
 
-		const liveHashes = (uci.get('limcore', 'subscription', 'subscription_url') || [])
+		const liveHashes = [].concat(uci.get('limcore', 'subscription', 'subscription_url') || [])
 			.map((url) => limcore.calcStringMD5(url.replace(/#.*$/, '')));
 
 		const makeTile = (sid, label, sub) => {
@@ -698,7 +698,10 @@ return view.extend({
 		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
 
 		const sweepMsg = E('span', { 'class': 'muted', 'style': 'font-size:12px' }, '');
+		let delayBusy = false;
 		const runDelay = (rows) => {
+			if (delayBusy || !rows.length) return Promise.resolve();
+			delayBusy = true;
 			for (const r of rows) { r.delay.textContent = '…'; r.delay.classList.remove('mid', 'bad'); }
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Testing…');
@@ -711,6 +714,7 @@ return view.extend({
 				const step = () => new Promise((ok) => window.setTimeout(ok, 1500))
 					.then(callNodesProbeStatus)
 					.then((st) => {
+						if (typeof st?.running !== 'boolean') throw new Error(_('RPC error'));
 						for (const r of (st?.results || [])) {
 							const row = rowOf(r.section);
 							if (row) paint(row, r.delay);
@@ -728,7 +732,12 @@ return view.extend({
 						return step();
 					});
 				return step();
-			}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); });
+			}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); })
+				.finally(() => {
+					delayBusy = false;
+					for (const r of rows)
+						if (r.delay.textContent === '…') r.delay.textContent = '—';
+				});
 		};
 		const sweepBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
@@ -755,6 +764,7 @@ return view.extend({
 		};
 
 		const runSpeed = (rows) => {
+			if (!rows.length) return Promise.resolve();
 			const mine = {};
 			for (const r of rows) mine[r.sid] = true;
 
@@ -783,7 +793,8 @@ return view.extend({
 				const step = () => new Promise((ok) => window.setTimeout(ok, 1500))
 					.then(callSpeedtestStatus)
 					.then((st) => {
-						const results = st?.results || [];
+						if (typeof st?.running !== 'boolean') throw new Error(_('RPC error'));
+						const results = st.results || [];
 						for (const r of results) {
 							const row = rowOf(r.section);
 							if (row) paintSpeed(row, r);
@@ -823,6 +834,9 @@ return view.extend({
 				showStop(false);
 				sweepMsg.style.color = '#c33';
 				sweepMsg.textContent = e.message || _('Test failed');
+			}).finally(() => {
+				for (const r of rows)
+					if (r.speed.textContent === '…') r.speed.textContent = '';
 			});
 		};
 
@@ -1105,48 +1119,6 @@ return view.extend({
 
 		/* --- updates and channel -------------------------------------------------------- */
 		const updRows = E('div', { 'class': 'lc-ov-rows' }, E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Collecting data...'))));
-		const chanMsg = E('div', { 'class': 'lc-ov-hint' }, _('A new version installs by itself. The beta comes first and is tested less.'));
-		const segBtn = (id, label) => E('button', {
-			'type': 'button', 'class': (channel === id) ? 'on' : '', 'aria-pressed': (channel === id) ? 'true' : 'false',
-			'click': () => switchChannel(id)
-		}, label);
-		const channelRow = E('div', { 'class': 'lc-ov-row' }, [
-			E('span', { 'class': 'k' }, _('Channel')),
-			E('span', { 'class': 'lc-ov-seg', 'role': 'group', 'aria-label': _('Update channel') }, [
-				segBtn('release', _('Stable')), segBtn('dev', _('Beta'))
-			])
-		]);
-		const switchChannel = (to) => {
-			if (to === channel) return;
-			const question = (to === 'dev')
-				? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
-				: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
-			if (!confirm(question)) return;
-			Array.prototype.forEach.call(channelRow.querySelectorAll('button'), (b) => b.disabled = true);
-			chanMsg.textContent = _('Switching the channel…');
-			return L.resolveDefault(callSetChannel(to), {}).then((res) => {
-				if (!res || !res.result) throw new Error((res && res.error) || _('Could not change the channel'));
-				return L.resolveDefault(callAppUpdate(), {});
-			}).then((res) => {
-				if (!res || res.result === false) throw new Error((res && res.error) || _('Failed to launch update process'));
-				chanMsg.textContent = _('Installing the other channel\'s version… the page reloads by itself.');
-				let polls = 0;
-				const timer = window.setInterval(() => L.resolveDefault(callAppUpdateStatus(), {}).then((st) => {
-					polls++;
-					if ((st && st.finished) || polls > 150) {
-						window.clearInterval(timer);
-						if (st && st.finished && st.exit_code !== 0)
-							chanMsg.textContent = _('Update failed (exit code %d) — see /tmp/limcore-update.log').format(st.exit_code);
-						else
-							location.reload();
-					}
-				}), 2000);
-			}).catch((e) => {
-				chanMsg.textContent = e.message;
-				Array.prototype.forEach.call(channelRow.querySelectorAll('button'), (b) => b.disabled = false);
-			});
-		};
-
 		const showUpdates = (ret, tries) => {
 			if (ret && (ret.pending || ret.refreshing) && tries < 30)
 				window.setTimeout(() => L.resolveDefault(callCheckAll(''), null)
@@ -1161,7 +1133,8 @@ return view.extend({
 					let text, warn = false;
 					if (c.latest === null) text = (short(c.installed) || '?') + ' · ' + _('could not check');
 					else if (c.update_available) { text = '%s → %s'.format(short(c.installed), short(c.latest)); warn = true; }
-					else text = short(c.installed || c.latest) + ' · ' + _('latest');
+					else if (!c.installed) text = '—';
+					else text = short(c.installed) + ' · ' + _('latest');
 					const name = (c.name === 'LimCore App') ? 'LimCore'
 						: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
 					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
@@ -1169,7 +1142,7 @@ return view.extend({
 			const app = ret?.components?.find((c) => c.name === 'LimCore App');
 			if (app && app.installed)
 				versionChip.textContent = app.installed + (channel === 'dev' ? ' · ' + _('beta') : '');
-			dom.content(updRows, rows.concat([ channelRow ]));
+			dom.content(updRows, rows);
 		};
 		L.resolveDefault(callCheckAll(''), null).then((ret) => showUpdates(ret, 0));
 
@@ -1178,25 +1151,29 @@ return view.extend({
 				E('h2', { 'class': 'lc-ov-h' }, _('Updates')),
 				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/vpn/limcore/system/core') }, _('Core and logs'))
 			]),
-			updRows,
-			chanMsg
+			updRows
 		]);
 
 		/* --- polling ------------------------------------------------------------------------ */
 		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
 			const st = res?.limcore;
-			if (!st || powerBtn.disabled)
+			if (switching)
 				return;
+			if (!st) {
+				running = null;
+				paintPower(null);
+				return;
+			}
 			const was = running;
 			running = !!st.running;
 			paintPower(st);
 			if (running !== was) refreshActive();
 		});
-		poll.add(refreshSvc, 5);
+		poll.add(() => document.hidden ? Promise.resolve() : refreshSvc(), 5);
 		refreshActive();
-		poll.add(refreshActive, 10);
+		poll.add(() => document.hidden ? Promise.resolve() : refreshActive(), 10);
 		refreshStats();
-		poll.add(refreshStats, 3);
+		poll.add(() => document.hidden ? Promise.resolve() : refreshStats(), 3);
 
 		return E('div', { 'class': 'lc-ov' }, [
 			E('style', {}, css),

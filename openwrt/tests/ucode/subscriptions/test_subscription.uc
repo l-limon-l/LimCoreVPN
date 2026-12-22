@@ -79,6 +79,11 @@ function system_(options) {
 			if (index(command, 'generate_204') >= 0)
 				return s.probe;
 			let at = index(w, '-qO'), url = w[length(w) - 4], agent = null;
+			if (index(w, '--proxy') >= 0) {
+				at = index(w, '-o');
+				url = w[at - 1];
+				agent = w[index(w, '-A') + 1];
+			}
 			for (let word in w)
 				if (index(word, '--user-agent=') == 0)
 					agent = substr(word, 13);
@@ -525,8 +530,8 @@ check('snapshot: title', snapshot(S()) == snapshot([ ...slice(S(), 0, 2), sectio
 /* dead: nothing comes while the core runs */
 const BEHIND = (s) => s.running ? null : link('One', 'a');
 for (let t in [
-	[ 'restarted around the second try', {}, {}, BEHIND, [ 'stop', 'start' ], true ],
-	[ 'still nothing', {}, {}, () => null, [ 'stop', 'start' ], false ],
+	[ 'failed download never stops the VPN', {}, {}, BEHIND, [], false ],
+	[ 'still nothing', {}, {}, () => null, [], false ],
 	[ 'update_via_proxy', { update_via_proxy: '1' }, {}, BEHIND, [], false ],
 	[ 'the core does not run', {}, { running: false }, () => null, [], false ],
 	[ 'the proxy answers', {}, { probe: 0 }, BEHIND, [], false ]
@@ -534,10 +539,15 @@ for (let t in [
 	let uci = mock(base(t[1])), s = system_({ probe: 4, answers: { [URL_A]: t[3] }, ...t[2] });
 	check('core: ' + t[0], [ update(uci, s.io), s.calls, s.files ], [ t[5], t[4], {} ]);
 }
+{
+	let uci = mock(base({ update_via_proxy: '1' })), s = system_({ about: {}, answers: { [URL_A]: link('One', 'a') } });
+	check('proxy download succeeds', update(uci, s.io), true);
+	check('metadata and all bodies use SOCKS with remote DNS', length(s.requests) >= 3 && length(filter(s.requests, (r) => index(r.words, 'socks5h://127.0.0.1:9094') < 0)) == 0, true);
+}
 for (let t in [ 'set', 'commit' ]) {
 	let uci = mock(base()), s = system_({ probe: 4, answers: { [URL_A]: BEHIND } });
 	uci.failOn = t;
-	check('core: started again after an error in ' + t, [ update(uci, s.io), s.calls, s.files, uci.commits ], [ false, [ 'stop', 'start' ], {}, 0 ]);
+	check('core: unchanged after an error in ' + t, [ update(uci, s.io), s.calls, s.files, uci.commits ], [ false, [], {}, 0 ]);
 	check('the error is logged without its text', index(join('\n', s.logged), 'S3cr3t'), -1);
 	uci = mock(base());
 	s = system_({ answers: { [URL_A]: link('One', 'a') } });
@@ -547,11 +557,10 @@ for (let t in [ 'set', 'commit' ]) {
 for (let t in [ 'features', 'model', 'log', 'remove' ]) {
 	let uci = mock(base()), s = system_({ probe: 4, answers: { [URL_A]: () => null } }), old = s.io[t];
 	s.io[t] = function(...args) {
-		if (!s.running)
-			die('S3cr3t');
+		die('S3cr3t');
 		return old(...args);
 	};
-	check('core: started again when ' + t + ' throws', [ update(uci, s.io), s.calls ], [ false, [ 'stop', 'start' ] ]);
+	check('core: unchanged when ' + t + ' throws', [ update(uci, s.io), s.calls ], [ false, [] ]);
 }
 for (let t in [ { failRead: true }, { failRun: 'S3cr3t' } ]) {
 	let s = system_({ answers: { [URL_A]: link('One', 'a') }, ...t });

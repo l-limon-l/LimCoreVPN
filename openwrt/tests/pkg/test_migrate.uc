@@ -128,7 +128,7 @@ for (let c in CASES) {
 
 let bare = run({ config: { '.type': 'limcore' }, server: { '.type': 'limcore' } });
 check('absent levels and section', bare.data, {
-	config: { '.type': 'limcore', log_level: 'warn' },
+	config: { '.type': 'limcore', log_level: 'debug' },
 	server: { '.type': 'limcore', log_level: 'warn' },
 	migration: { '.type': 'limcore' }
 });
@@ -137,7 +137,7 @@ check('other sections are not invented', run({}).data, { migration: { '.type': '
 
 // One call fails: the rest is done and committed
 const OLD = { '.type': 'limcore', routing_port: 'all', byedpi_enabled: '1', main_node: 'byedpi-out', ping_url: 'https://limcore.org/ping/' };
-const NEW = { '.type': 'limcore', main_node: 'nil', ping_url: 'https://www.gstatic.com/generate_204', log_level: 'warn' };
+const NEW = { '.type': 'limcore', main_node: 'nil', ping_url: 'https://www.gstatic.com/generate_204', log_level: 'debug' };
 const flat = (s) => sort(map(keys(s), (k) => `${k}=${s[k]}`));
 
 for (let call in [ 'set migration', 'set config.log_level', 'delete config.routing_port', 'delete config.byedpi_enabled', 'set config.ping_url', 'set config.main_node' ]) {
