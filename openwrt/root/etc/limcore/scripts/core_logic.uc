@@ -555,6 +555,24 @@ function alone(io, work) {
 	return reply;
 }
 
+// Cron holds the same manager lock throughout download and installation.
+export function autoCore(io, current, target) {
+	return alone(io, () => {
+		let core = installedCore(io);
+		if (!current || !target || core.version != current)
+			return failed('installed version changed');
+		let plan = prepare(io, core.variant);
+		if (plan.version != target || plan.variant != core.variant || !plan.sha256)
+			return failed('no matching package');
+		let got = download(io, plan.dl_url, plan.tmp_path, '' + plan.dl_size, plan.sha256);
+		if (!got.result) return got;
+		let result = install(io, plan.tmp_path, plan.pkg_manager);
+		if (!result.result || result.version != target)
+			return failed('installation not confirmed');
+		return result;
+	});
+};
+
 const ACTIONS = {
 	info: (io) => info(io),
 	check_remote: (io, args) => checkRemote(io, args[0]),

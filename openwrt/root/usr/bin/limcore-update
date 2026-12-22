@@ -116,6 +116,11 @@ if [ "$1" = "--if-newer" ]; then
 		echo -e "${C}Установлено $INSTALLED, доступно $LATEST — обновляю.${N}"
 	elif core_pending; then
 		echo "Ядро $CORE_NOW → $CORE_NEXT"
+		# The app installer intentionally leaves the core alone.
+		ucode /usr/share/limcore/scripts/auto_core.uc "$CORE_NOW" "$CORE_NEXT" 9>&-
+		RC=$?
+		echo "LIMCORE_UPDATE_RC=$RC"
+		exit "$RC"
 	else
 		echo -e "${G}LuCI $INSTALLED актуальна. Обновление ядра не обнаружено.${N}"
 		echo "LIMCORE_UPDATE_RC=0"

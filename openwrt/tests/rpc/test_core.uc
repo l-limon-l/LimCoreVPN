@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Copyright (C) 2026 l_limon_l */
 'use strict';
-import { coreAction, goArch } from '/etc/limcore/scripts/core_logic.uc';
+import { autoCore, coreAction, goArch } from '/etc/limcore/scripts/core_logic.uc';
 import { HOSTILE, check, fakeIo, finish, logged, ran, touched } from '/etc/limcore/scripts/testing.uc';
 
 const FULL = 'sing-box version 1.13.2-extended-2.7.3\n\nTags: with_gvisor,with_amneziawg\n';
@@ -308,6 +308,14 @@ for (let value in [ '0', '-1', '5x', '5\x00x', SUM + '\x00x', '99999999999', ...
 	check('size ' + value, get(URL, APK, value, SUM)[0], { result: false, error: 'the size or the checksum is missing' });
 	check('sum ' + value, get(URL, APK, '5', value)[0], { result: false, error: 'the size or the checksum is missing' });
 }
+
+io = router({ core: 'full', running: true, registered: 'sing-box-extended', wget: remote,
+	file: () => ({ size: READY.dl_size, sum: SUM }) });
+const oldCore = '1.13.2-extended-2.7.2';
+io.files['/usr/bin/sing-box'].out = replace(FULL, READY.version, oldCore);
+check('cron skips changed target', autoCore(io, oldCore, 'other').result, false);
+check('cron installs new core', autoCore(io, oldCore, READY.version), { result: true, version: READY.version, variant: 'full' });
+check('cron skips changed installation', autoCore(io, oldCore, READY.version).result, false);
 
 /* ---- install_pkg ---- */
 
