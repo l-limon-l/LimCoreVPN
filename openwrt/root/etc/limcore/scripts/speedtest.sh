@@ -87,6 +87,7 @@ json_escape() {
 # append-only file would show it twice.
 flush() {
 	state="$1"
+	echo "stage=$state error=$2" >> "$RESULT.trace"
 	err="$2"
 	{
 		[ -s "$LINES" ] && cat "$LINES"
@@ -112,87 +113,53 @@ cleanup_core() {
 	rm -f "$CFG"
 }
 
-# Bring a throwaway core up on the loopback SOCKS port, wired to exactly this node, and
-# check it carries. Returns non-zero if it does not, and the sweep reports that node as a
-# failure and carries on rather than stopping on it.
-#
-# Two tries of a few seconds, not twenty of them. A dead node is the case this path is on
-# most often — a sweep of a dozen nodes usually has two or three — and waiting a minute and
-# a half for each to prove it is dead is most of why a sweep felt endless. A node that
-# needs longer than this to answer at all is not a node anyone wants their traffic on.
+# Test the destination through the node even if Google or a direct TCP probe fails.
 start_core() {
-	ucode /etc/limcore/scripts/generate_client.uc speedtest "$PORT" "$1" > "$CFG" 2>/dev/null
+	ucode /etc/limcore/scripts/generate_client.uc speedtest "$PORT" "$1" > "$CFG" 2>/dev/null || return 1
 	[ -s "$CFG" ] || return 1
-
-	# A core left over from a run that was killed mid-way holds the port, and the new one
-	# would exit on bind while the test happily measured the old one's outbound.
 	kill $(ps w | grep "[-]c $CFG" | awk '{print $1}') 2>/dev/null
-
 	"$CORE" run -c "$CFG" > "$LOG" 2>&1 &
 	CORE_PID=$!
 	sleep 1
-
-	i=0
-	while [ $i -lt 2 ]; do
-		# A core that died on its own config will never answer, and waiting out the
-		# timeout to discover that is time spent on nothing.
-		kill -0 "$CORE_PID" 2>/dev/null || return 1
-
-		curl -s -x "socks5h://127.0.0.1:$PORT" --max-time 5 -o /dev/null \
-			http://www.gstatic.com/generate_204 2>/dev/null && return 0
-		i=$((i+1))
-	done
-	return 1
-}
-
-# A node whose server does not even accept a connection cannot be measured, and finding
-# that out through a temporary core costs up to eleven seconds of the sweep; a bare TCP
-# connect settles it in three and the sweep moves on to the next node. Only the TCP
-# transports can be asked this way: the UDP ones (Hysteria, TUIC, WireGuard) have no
-# connection to open, and those go straight to the core as before.
-node_reachable() {
-	case "$(uci -q get "limcore.$1.type")" in
-		hysteria|hysteria2|tuic|wireguard|amneziawg|direct) return 0 ;;
-	esac
-	host=$(uci -q get "limcore.$1.address")
-	port=$(uci -q get "limcore.$1.port")
-	[ -n "$host" ] && [ -n "$port" ] || return 0
-	case "$host" in *:*) host="[$host]" ;; esac
-
-	# Any answer at all proves the handshake; only whether one happened is read, not
-	# what the server made of a plain HTTP request on its port.
-	t=$(curl -s -o /dev/null --connect-timeout 3 --max-time 4 -w '%{time_connect}' \
-		"http://$host:$port/" 2>/dev/null)
-	[ -n "$t" ] && [ "$t" != "0.000000" ]
+	kill -0 "$CORE_PID" 2>/dev/null
 }
 
 pick_server() {
-	# One object per line first, because the API answers with a single line and busybox
-	# sed has no lazy quantifiers to pick fields out of it.
-	LIST=$(curl -s $PROXY --max-time 15 "$API" 2>/dev/null | sed 's/},{/}\n{/g')
-	[ -n "$LIST" ] || return 1
+	status=$(curl -sf $PROXY --retry 2 --retry-connrefused --max-time 15 \
+		-o "$TMPD/list.json" -w '%{http_code}' "$API")
+	rc=$?
+	echo "list curl=$rc http=$status" >> "$RESULT.trace"
+	[ "$rc" = 0 ] || return 1
 
-	ENTRY=$(echo "$LIST" | head -n 1)
-	HOST=$(echo "$ENTRY" | sed -n 's/.*"host":"\([^"]*\)".*/\1/p')
-	URL=$(echo "$ENTRY" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
-	SPONSOR=$(echo "$ENTRY" | sed -n 's/.*"sponsor":"\([^"]*\)".*/\1/p')
-	CITY=$(echo "$ENTRY" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
-	CC=$(echo "$ENTRY" | sed -n 's/.*"cc":"\([^"]*\)".*/\1/p')
-	[ -n "$HOST" ] || return 1
+	# Parse escaped URLs and whitespace without relying on compact JSON.
+	ucode -e '
+		import { readfile } from "fs";
+		let servers = json(readfile(ARGV[0]));
+		if (type(servers) != "array") exit(1);
+		for (let item in servers) {
+			if (type(item) != "object" || !match(item.host || "", /^[a-zA-Z0-9.-]+(:[0-9]+)?$/)) continue;
+			let base = replace(item.url || "", /\/upload\.php$/, "");
+			if (!match(base, /^https?:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?(\/[a-zA-Z0-9_.-]+)*$/))
+				base = "http://" + item.host + "/speedtest";
+			let label = sprintf("%s, %s (%s)", item.sponsor || item.host, item.name || "", item.cc || "");
+			print(item.host, " ", base, " ", replace(label, /[[:cntrl:]]/g, " "), "\n");
+		}
+	' "$TMPD/list.json" > "$TMPD/servers" || return 1
 
-	SERVER="$SPONSOR, $CITY ($CC)"
-	BASE=$(echo "$URL" | sed 's#/upload\.php$##')
-	[ -n "$BASE" ] || BASE="http://$HOST/speedtest"
-
-	# Two shapes of server: the PHP ones have latency.txt under the base path, the newer
-	# OoklaServer answers /hello and has no such file — asking only the first left the
-	# figure blank against every modern server in the list.
-	for U in "$BASE/latency.txt" "http://$HOST/hello"; do
-		if curl -s $PROXY --max-time 6 -o /dev/null -f "$U?x=$NONCE" 2>/dev/null; then
-			PING_URL="$U"
-			break
-		fi
-	done
+	# Some servers only support transfers. Keep the first as a fallback if
+	# none responds to a latency probe.
+	read -r HOST BASE SERVER < "$TMPD/servers" || return 1
+	while read -r candidate base label; do
+		for endpoint in "$base/latency.txt" "http://$candidate/hello"; do
+			if curl -sf $PROXY --max-time 6 -o /dev/null "$endpoint?x=$NONCE"; then
+				HOST="$candidate"
+				BASE="$base"
+				SERVER="$label"
+				PING_URL="$endpoint"
+				return 0
+			fi
+		done
+	done < "$TMPD/servers"
 	return 0
 }
 
@@ -253,9 +220,7 @@ running_speed() {
 		else
 			# Still running: the last line that is actually a progress line. Anything else
 			# in this file is curl telling us why it stopped.
-			tr '
-' '
-' < "$f" | grep -E '^ *[0-9]' | tail -1 | awk -v c="$col" '{ print $c }'
+			tr '\r' '\n' < "$f" | grep -E '^ *[0-9]' | tail -1 | awk -v c="$col" '{ print $c }'
 		fi
 	done | awk -v el="$elapsed" '{
 		v = $1
@@ -402,13 +367,8 @@ run_one() {
 	[ -n "$LABEL" ] || LABEL="$SECTION"
 
 	flush core
-	if ! node_reachable "$SECTION"; then
-		flush error "the server does not accept connections"
-		commit
-		return 0
-	fi
 	if ! start_core "$SECTION"; then
-		flush error "no answer from this node"
+		flush error "could not start the speed test core"
 		commit
 		cleanup_core
 		return 0
@@ -419,7 +379,7 @@ run_one() {
 	if [ -z "$HOST" ]; then
 		flush servers
 		if ! pick_server; then
-			flush error "could not reach the Speedtest server list through this node"
+			flush error "could not select a reachable Speedtest server through this node"
 			commit
 			cleanup_core
 			return 0
@@ -444,6 +404,7 @@ run_one() {
 
 rm -rf "$TMPD"
 mkdir -p "$TMPD"
+: > "$RESULT.trace"
 rm -f "$LINES" "$RESULT"
 
 if [ -n "$TARGET" ]; then

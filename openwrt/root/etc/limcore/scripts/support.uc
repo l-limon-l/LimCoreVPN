@@ -125,6 +125,9 @@ function collect(out) {
 		appendTail(out, path + '.1', kib * 512);
 		appendTail(out, path, kib * 1024);
 	}
+	emit(out, '\n== speedtest\n');
+	appendTail(out, '/tmp/limcore-speedtest.result.trace', 4096);
+	appendTail(out, '/tmp/limcore-speedtest.log', 8192);
 	let lines = run("(logread -e limcore; logread -e sing-box) 2>/dev/null | tail -c 16384");
 	let cut = index(lines, '\n');
 	emit(out, '\n== logread\n' + (cut < 0 ? '' : scrub(substr(lines, cut + 1))));
