@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.12",
+    "date": "2026-12-22",
+    "ru": "- Автообновление проверяет ядро отдельно, даже если версия LuCI не менялась.\n- Подробные журналы с ротацией в оперативной памяти и показателями нагрузки. Отчёт отправляется по запросу небольшими частями в фоне.\n- Упрощены вкладки LuCI, выровнены переключатели. Исправлены выбор узлов, обновление подписок и применение настроек.",
+    "en": "- Automatic checks now detect core releases even when LuCI is up to date.\n- Detailed logs rotate in RAM and include resource usage. On request, reports upload in small chunks in the background.\n- Simplified LuCI tabs and aligned switches. Fixed node selection, subscription updates and settings reloads."
+  },
+  {
     "version": "2.5.11",
     "date": "2026-12-16",
     "ru": "- Обновление sing-box Lite при нехватке места использует резервную копию в RAM и восстанавливает старое ядро при ошибке.",
