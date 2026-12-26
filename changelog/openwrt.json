@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.16",
+    "date": "2026-12-26",
+    "ru": "- В настройках подписок появился редактор данных устройства: HWID, ОС, версия ОС и модель. Пустые поля используют профиль Android и стабильный HWID из 16 шестнадцатеричных символов.\n- Обновления, документация и телеметрия переехали на limcore.cc.",
+    "en": "- Subscription settings now include a device data editor for HWID, OS, OS version, and model. Blank fields use the Android profile and a stable 16-character hexadecimal HWID.\n- Updates, documentation, and telemetry moved to limcore.cc."
+  },
+  {
     "version": "2.5.15",
     "date": "2026-12-22",
     "ru": "Исправлена критическая ошибка запуска RPC на OpenWrt 24.10, из-за которой переставали работать импорт узлов, диагностика и отправка логов. При сбое проверки модулей сохраняется выбранный режим прокси. Уточнены подсказки для TProxy UDP и TUN. Исправлен пропуск первой ссылки в подписках с маркером UTF-8.",
