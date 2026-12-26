@@ -134,7 +134,7 @@ function base(settings, config, urls) {
 	return [
 		section('infra', 'limcore', { a: '1' }),
 		section('config', 'limcore', { routing_mode: 'global', main_node: 'nil', ...(config ?? {}) }),
-		section('subscription', 'limcore', { subscription_url: urls ?? [ URL_A ], ...(settings ?? {}) })
+		section('subscription', 'limcore', { subscription_url: urls ?? [ URL_A ], device_os: 'OpenWrt', ...(settings ?? {}) })
 	];
 }
 
@@ -277,7 +277,7 @@ let subs = subscriptions(mock(base({ hwid: 'H', subscription_hwid: [ B + ' own',
 check('subscriptions', map(subs, (x) => [ x.url, x.hash, x.name, x.hwid ]), [
 	[ URL_A, A, 'a.example.com', 'H' ], [ URL_B, B, 'b.example.com', 'own' ],
 	[ 'https://u:p@c.example.com/x', md5('https://u:p@c.example.com/x'), 'c.example.com', 'H' ] ]);
-check('hwid fallback', subscriptions(mock(base(null, { hwid: 'C\n"' })))[0].hwid, 'C"');
+check('automatic hwid is stable and has the mobile format', subscriptions(mock(base(null, { hwid: 'router-id' })))[0].hwid, 'e0949735991617dc');
 check('one URL as a string', length(subscriptions(mock(base(null, null, URL_A)))), 1);
 
 let forks = 0;
@@ -427,6 +427,27 @@ check('allow_insecure only with TLS', [ named(w.uci, 'T').tls_insecure, named(w.
 check('packet encoding', [ named(w.uci, 'T').packet_encoding, named(w.uci, 'Plain').packet_encoding ], [ null, 'none' ]);
 check('user agent and hwid', [ w.s.requests[1].agent, filter(w.s.requests[1].words, (word) => index(word, 'hwid') > 0) ],
 	[ "My'$(id)", [ "--header=x-hwid: h'wx: y" ] ]);
+
+w = started({ [URL_A]: link('Mobile', 'a') }, base({ device_os: '' }, { hwid: 'router-id' }));
+check('default device profile uses the Android agent and reads the response once',
+	[ labels(w.uci), map(w.s.requests, (request) => request.agent) ], [ [ 'Mobile' ], [ XRAY_AGENT ] ]);
+check('default device headers', filter(w.s.requests[0].words, (word) => index(word, '--header') == 0), [
+	'--header=x-hwid: e0949735991617dc', '--header=x-device-os: Android',
+	'--header=x-device-model: Android', '--header=x-ver-os: 15'
+]);
+
+let mobile = mock(base({ device_os: 'android', device_model: 'Pixel 8', device_os_version: '16',
+	user_agent: 'Mobile test', hwid: 'common', subscription_hwid: [ A + ' per-subscription' ], update_via_proxy: '1' }));
+let mobileIo = system_({ about: {}, answers: { [URL_A]: link('Mobile', 'a') } });
+check('mobile profile works via proxy', update(mobile, mobileIo.io), true);
+for (let request in mobileIo.requests) {
+	let headers = [];
+	for (let i = 1; i < length(request.words); i++)
+		if (request.words[i - 1] == '-H')
+			push(headers, request.words[i]);
+	check('same custom device on metadata and body requests', [ request.words[index(request.words, '-A') + 1], headers ],
+		[ 'Mobile test', [ 'x-hwid: per-subscription', 'x-device-os: Android', 'x-device-model: Pixel 8', 'x-ver-os: 16' ] ]);
+}
 
 for (let url in [ '--post-file=/etc/shadow', 'file:///etc/shadow', 'ftp://x/', "http://x/\nfoo", 'http://x/ y' ]) {
 	let uci = mock(base(null, null, [ url ])), s = system_();

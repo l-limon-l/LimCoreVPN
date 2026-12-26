@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.8.3 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.4 LANGUAGES C CXX)
 
 # On Russian MSVC, CMake can decode UTF-8 /showIncludes output as OEM 866.
 # Ninja then misses header dependencies and mixes incompatible object layouts.

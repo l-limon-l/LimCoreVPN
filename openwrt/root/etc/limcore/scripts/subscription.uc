@@ -164,8 +164,11 @@ export function deviceModel(candidates) {
 	return 'OpenWrt';
 };
 
-function requestHeaders(io, hwid) {
-	let headers = [ 'x-device-os: OpenWrt', 'x-device-model: ' + deviceModel([ io.model() ]) ];
+function requestHeaders(io, settings, hwid) {
+	let model = settings.model || (settings.android ? 'Android' : deviceModel([ io.model() ]));
+	let headers = [ 'x-device-os: ' + settings.os, 'x-device-model: ' + model ];
+	if (settings.osVersion)
+		push(headers, 'x-ver-os: ' + settings.osVersion);
 	return length(hwid) ? [ 'x-hwid: ' + hwid, ...headers ] : headers;
 }
 
@@ -178,7 +181,10 @@ export function groupUrl(url) {
 /* The configured subscriptions, each once: { url, hash, name, hwid }. The name is for the log. */
 export function subscriptions(uci) {
 	let own = pairs(uci.get(CONFIG, 'subscription', 'subscription_hwid')), seen = {}, out = [];
-	let common = scalar(uci.get(CONFIG, 'subscription', 'hwid')) || scalar(uci.get(CONFIG, 'config', 'hwid'));
+	let automatic = cleanText(scalar(uci.get(CONFIG, 'config', 'hwid')));
+	if (automatic)
+		automatic = substr(md5('android:' + automatic), 0, 16);
+	let common = cleanText(scalar(uci.get(CONFIG, 'subscription', 'hwid'))) || automatic;
 	for (let url in listOf(uci.get(CONFIG, 'subscription', 'subscription_url'))) {
 		url = groupUrl(url);
 		let hash = md5(url);
@@ -190,7 +196,7 @@ export function subscriptions(uci) {
 			hash: hash,
 			/* the rest of the URL is a secret */
 			name: substr(cleanText(readUrl(url)?.host), 0, 80) || substr(hash, 0, 8),
-			hwid: cleanText(own[hash] || common)
+			hwid: cleanText(own[hash] || '') || common
 		});
 	}
 	return out;
@@ -634,7 +640,7 @@ function fetchOne(io, settings, sub, env) {
 		env.log('not an http or https address');
 		return out;
 	}
-	let headers = requestHeaders(io, sub.hwid), proxy = settings.proxy;
+	let headers = requestHeaders(io, settings, sub.hwid), proxy = settings.proxy;
 	if (proxy && !io.exists('/usr/bin/curl')) {
 		env.log('proxy download requires curl');
 		return out;
@@ -645,11 +651,15 @@ function fetchOne(io, settings, sub, env) {
 		out.info = about?.info;
 	}
 
-	let configs = readConfigs(fetchText(io, sub.url, XRAY_AGENT, headers, proxy));
+	let xrayAgent = settings.android ? settings.agent : XRAY_AGENT;
+	let response = fetchText(io, sub.url, xrayAgent, headers, proxy);
+	let configs = readConfigs(response);
 	let found = configs ? xrayServers(configs, env) : { nodes: [], messages: [] };
 	let messages = found.messages, listed = length(found.nodes) > 0;
 	if (!listed) {
-		found = readBody(fetchText(io, sub.url, settings.agent, headers, proxy), env);
+		if (!settings.android)
+			response = fetchText(io, sub.url, settings.agent, headers, proxy);
+		found = readBody(response, env);
 		if (found.kind in [ 'empty', 'html' ])
 			found = readBody(fetchText(io, sub.url + '/raw', settings.agent, headers, proxy), env);
 		push(messages, ...found.messages);
@@ -680,8 +690,14 @@ function subscriptionPort(uci) {
 
 function readSettings(uci) {
 	let get = (option) => scalar(uci.get(CONFIG, 'subscription', option));
+	let os = cleanText(get('device_os')) || 'Android';
+	let android = lc(os) == 'android';
 	return {
-		agent: cleanText(get('user_agent')) || DEFAULT_AGENT,
+		android: android,
+		os: android ? 'Android' : os,
+		agent: cleanText(get('user_agent')) || (android ? XRAY_AGENT : DEFAULT_AGENT),
+		model: cleanText(get('device_model')),
+		osVersion: cleanText(get('device_os_version')) || (android ? '15' : ''),
 		insecure: get('allow_insecure') == '1',
 		packetEncoding: get('packet_encoding') || 'xudp',
 		proxy: get('update_via_proxy') == '1' ? subscriptionPort(uci) : null

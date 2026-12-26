@@ -1033,6 +1033,77 @@ function commitImport(map) {
 		.then(() => map.reset());
 }
 
+function showSubscriptionDevice(map, automaticHwid) {
+	const fields = [
+		[ 'hwid', _('HWID'), automaticHwid ],
+		[ 'device_os', _('OS'), 'Android' ],
+		[ 'device_os_version', _('OS version'), '15' ],
+		[ 'device_model', _('Model'), 'Android' ]
+	];
+	const inputs = fields.map(([option, label, placeholder]) => {
+		const input = E('input', {
+			id: 'limcore-sub-device-' + option, class: 'cbi-input-text', type: 'text', style: 'width:100%',
+			value: uci.get('limcore', 'subscription', option) || '', placeholder: placeholder,
+			autocomplete: 'off', spellcheck: 'false'
+		});
+		return { option, input, row: E('p', {}, [ E('label', { for: input.id }, label), E('br'), input ]) };
+	});
+	const hwid = inputs[0].input;
+	const updatePlaceholders = () => {
+		const android = (inputs[1].input.value.trim() || 'Android').toLowerCase() === 'android';
+		inputs[2].input.placeholder = android ? '15' : '';
+		inputs[3].input.placeholder = android ? 'Android' : '';
+	};
+	inputs[1].input.addEventListener('input', updatePlaceholders);
+	updatePlaceholders();
+	const copy = () => {
+		const original = hwid.value, value = original.trim() || automaticHwid;
+		if (!value)
+			return;
+		const fallback = () => {
+			hwid.value = value;
+			hwid.focus();
+			hwid.select();
+			try { document.execCommand('copy'); }
+			finally { hwid.value = original; }
+		};
+		if (navigator.clipboard && window.isSecureContext)
+			return navigator.clipboard.writeText(value).catch(fallback);
+		fallback();
+	};
+	const reset = () => {
+		for (const { input } of inputs)
+			input.value = '';
+		updatePlaceholders();
+	};
+	const save = () => {
+		for (const { option, input } of inputs) {
+			const value = input.value.trim();
+			if (value)
+				uci.set('limcore', 'subscription', option, value);
+			else
+				uci.unset('limcore', 'subscription', option);
+		}
+		return map.save(null, true).then(() => ui.hideModal());
+	};
+	ui.showModal(_('Device data'), [
+		E('p', {}, _('Subscription panels see these values. Empty fields use the defaults. Changing your HWID may register another device.')),
+		inputs[0].row,
+		E('p', {}, [
+			E('button', { class: 'btn', click: () => {
+				hwid.value = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+			} }, _('Random')),
+			' ', E('button', { class: 'btn', click: ui.createHandlerFn(this, copy) }, _('Copy'))
+		]),
+		...inputs.slice(1).map(({ row }) => row),
+		E('div', { class: 'right' }, [
+			E('button', { class: 'btn', click: reset }, _('Reset')),
+			' ', E('button', { class: 'btn', click: ui.hideModal }, _('Cancel')),
+			' ', E('button', { class: 'btn cbi-button-apply', click: ui.createHandlerFn(this, save) }, _('Save'))
+		])
+	]);
+}
+
 function showLinkImport(map, features) {
 	const textarea = new ui.Textarea('', { rows: 10, placeholder: 'vless://…' });
 	const folderEl = folderInput(ownNode);
@@ -2258,15 +2329,14 @@ return baseclass.extend({
 			return expecting(_('valid URL'));
 		};
 
-		o = s.taboption('subscription', form.Value, 'user_agent', _('User-Agent'));
-		o.placeholder = 'Wget/1.21 (LimCore, like v2rayN)';
+		o = s.taboption('subscription', form.Value, 'user_agent', _('User-Agent'),
+			_('Leave blank to use the default for the selected OS.'));
 
-		o = s.taboption('subscription', form.Value, 'hwid', _('HWID'),
-			_('Unique Hardware ID sent to the VPN provider for subscription updates. Generated from router hardware. Copy this value and send it to your VPN provider bot.'));
-		o.rmempty = false;
-		o.load = function(sid) {
-			return uci.get('limcore', sid, 'hwid') || uci.get('limcore', 'config', 'hwid') || '';
-		};
+		const routerHwid = uci.get('limcore', 'config', 'hwid') || '';
+		const automaticHwid = routerHwid ? limcore.calcStringMD5('android:' + routerHwid).slice(0, 16) : '';
+		o = s.taboption('subscription', form.Button, '_device_data', _('Device data'));
+		o.inputtitle = _('Edit');
+		o.onclick = () => showSubscriptionDevice(m, automaticHwid);
 
 		/* KEPT K5: carried over word for word */
 		/* A HWID of its own per saved subscription, as the apps have: "<hash> <hwid>" entries in
@@ -2306,7 +2376,7 @@ return baseclass.extend({
 		for (const sub of savedSubs) {
 			o = s.taboption('subscription', form.Value, '_hwid_' + sub.hash, _('HWID: %s').format(sub.title),
 				_('Sent instead of the common HWID when this subscription is updated. Empty: the common HWID.'));
-			o.placeholder = uci.get(data[0], 'subscription', 'hwid') || uci.get(data[0], 'config', 'hwid') || '';
+			o.placeholder = uci.get(data[0], 'subscription', 'hwid') || automaticHwid;
 			o.load = () => subHwids()[sub.hash] || '';
 			o.write = (_sid, value) => setSubHwid(sub.hash, String(value).trim());
 			o.remove = () => setSubHwid(sub.hash, '');

@@ -1825,8 +1825,40 @@ msgstr ""
 msgid "HWID"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore/nodes.js:2265
-msgid "Unique Hardware ID sent to the VPN provider for subscription updates. Generated from router hardware. Copy this value and send it to your VPN provider bot."
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Device data"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "OS"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "OS version"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Model"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Random"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Reset"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Edit"
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Subscription panels see these values. Empty fields use the defaults. Changing your HWID may register another device."
+msgstr ""
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Leave blank to use the default for the selected OS."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2307

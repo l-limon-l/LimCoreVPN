@@ -1825,9 +1825,41 @@ msgstr "User-Agent"
 msgid "HWID"
 msgstr "HWID"
 
-#: htdocs/luci-static/resources/limcore/nodes.js:2265
-msgid "Unique Hardware ID sent to the VPN provider for subscription updates. Generated from router hardware. Copy this value and send it to your VPN provider bot."
-msgstr "Уникальный идентификатор оборудования, который передаётся провайдеру VPN для обновления подписки. Формируется из данных роутера. Скопируйте это значение и отправьте боту вашего провайдера VPN."
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Device data"
+msgstr "Данные устройства"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "OS"
+msgstr "ОС"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "OS version"
+msgstr "Версия ОС"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Model"
+msgstr "Модель"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Random"
+msgstr "Случайный"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Reset"
+msgstr "Сбросить"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Edit"
+msgstr "Редактировать"
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Subscription panels see these values. Empty fields use the defaults. Changing your HWID may register another device."
+msgstr "Эти данные видят панели подписок. Пустое поле использует значение по умолчанию. При смене HWID панель может зарегистрировать другое устройство."
+
+#: htdocs/luci-static/resources/limcore/nodes.js
+msgid "Leave blank to use the default for the selected OS."
+msgstr "Пустое поле использует User-Agent по умолчанию для указанной ОС."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2307
 msgid "HWID: %s"
