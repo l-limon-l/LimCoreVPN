@@ -70,6 +70,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ime
@@ -459,9 +460,7 @@ private fun HomeServerList(
             }
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (framed || reduced) Modifier else Modifier.softEdges(listState)),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
             ) {
@@ -1243,7 +1242,6 @@ private fun ServerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // Keep the name and summary on separate, single lines as results arrive.
             .heightIn(min = 54.dp)
             .background(rowColor)
             .semantics { this.selected = selected }
@@ -1265,41 +1263,29 @@ private fun ServerRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            // Keep the title width independent of every ping state, including timeout.
             Text(
                 name,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 20.sp,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
             )
-            Text(
-                remember(profile) { profile.summary },
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (pingRequested) {
-            Spacer(Modifier.width(8.dp))
-            // The orb grows from a point while measuring, shrinks back, then the result pops in.
-            // The slot is as wide as the widest result from the start, so neither the orb (or the
-            // meme face) nor the label shifts when the result arrives or its digits change.
-            Box(contentAlignment = Alignment.Center) {
-                if (!LocalPingAsIcon.current) {
-                    PingText(stringResource(R.string.ping_ms, 99999), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
-                    PingText(stringResource(R.string.ping_timeout_label), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.heightIn(min = 26.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        remember(profile) { profile.summary },
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = colors.onSurfaceVariant,
+                    )
                 }
-                OrbMorph(active = ping == null, icon = null, size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = ping != null,
-                    enter = fadeIn(tween(220, delayMillis = 380)) + scaleIn(tween(260, delayMillis = 380), initialScale = 0.7f),
-                    exit = fadeOut(tween(120)),
-                ) { PingLabel(ping) }
+                if (pingRequested) ServerPing(ping)
             }
         }
         val favorites = LocalContext.current.app.settings.favorites
@@ -1405,6 +1391,26 @@ private fun RefreshMorph(
         tint = tint,
         modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
     )
+}
+
+@Composable
+private fun ServerPing(ping: Long?) {
+    val colors = MaterialTheme.colorScheme
+    // The orb grows from a point while measuring, shrinks back, then the result pops in.
+    // The slot is as wide as the widest result from the start, so neither the orb (or the
+    // meme face) nor the label shifts when the result arrives or its digits change.
+    Box(Modifier.padding(start = 6.dp), contentAlignment = Alignment.Center) {
+        if (!LocalPingAsIcon.current) {
+            PingText(stringResource(R.string.ping_ms, 99999), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+            PingText(stringResource(R.string.ping_timeout_label), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+        }
+        OrbMorph(active = ping == null, icon = null, size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = ping != null,
+            enter = fadeIn(tween(220, delayMillis = 380)) + scaleIn(tween(260, delayMillis = 380), initialScale = 0.7f),
+            exit = fadeOut(tween(120)),
+        ) { PingLabel(ping) }
+    }
 }
 
 @Composable
