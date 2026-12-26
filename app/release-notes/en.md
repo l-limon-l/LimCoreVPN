@@ -1,4 +1,4 @@
-- Bulk latency checks update visible rows. Reading and saving large subscriptions uses less temporary memory.
-- The app keeps a local recovery copy when saving profiles.
-- Tap Settings → Send diagnostics to send saved logs, error traces and statistics in one ZIP archive with a JSON summary. Give the resulting code to support.
-- Detailed core logging (debug) is now the default. You can change the level in Settings.
+- Faster Proxy GET ping tests now check up to 10 individual servers at once.
+- Tap the spinning ring in the subscription header or choose ⋮ → Cancel ping test to stop a test and keep the results received so far. A green checkmark shows when the test finishes.
+- Your server sorting choice now survives subscription updates. When sorting by ping, the list stays in place until the test finishes.
+- Long server names are shortened in the middle to keep server numbers visible at the end. Ping results no longer change row height.
