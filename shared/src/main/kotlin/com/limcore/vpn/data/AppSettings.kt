@@ -243,11 +243,6 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
         write = { putString("preset_rules", json.encodeToString(NetworkRules.serializer(), it)) },
     )
 
-    val favorites = Pref(
-        read = { prefs.getStringSet("favorite_servers", null).orEmpty().toSet() },
-        write = { putStringSet("favorite_servers", it) },
-    )
-
     val perAppPackages = Pref(
         read = { prefs.getStringSet("per_app_packages", null).orEmpty().toSet() },
         write = { putStringSet("per_app_packages", it) },

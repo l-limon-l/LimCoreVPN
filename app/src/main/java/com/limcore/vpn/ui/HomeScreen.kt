@@ -33,7 +33,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -70,12 +69,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -428,24 +425,21 @@ private fun HomeServerList(
 ) {
     val settings = LocalContext.current.app.settings
     val reduced by settings.reduceHomeEffects.state.collectAsStateWithLifecycle()
-    val favorites by settings.favorites.state.collectAsStateWithLifecycle()
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var starred by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val filtering = query.isNotBlank() || starred
-    var previousFilters by remember { mutableStateOf(query to starred) }
-    LaunchedEffect(query, starred) {
-        if (previousFilters != (query to starred)) {
-            previousFilters = query to starred
+    val filtering = query.isNotBlank()
+    var previousQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (previousQuery != query) {
+            previousQuery = query
             listState.scrollToItem(0)
         }
     }
-    val visible = remember(groups, query, starred, if (starred) favorites else null) {
+    val visible = remember(groups, query) {
         val term = query.trim()
         groups.mapNotNull { group ->
             val rows = if (!filtering) group.profiles else group.profiles.filter {
-                (!starred || it.id in favorites) &&
-                    (it.name.contains(term, true) || it.address.contains(term, true) || it.description.contains(term, true) ||
-                        matchesCountry(it.name, term))
+                it.name.contains(term, true) || it.address.contains(term, true) || it.description.contains(term, true) ||
+                    matchesCountry(it.name, term)
             }
             if (filtering && rows.isEmpty()) null else group to rows
         }
@@ -453,10 +447,7 @@ private fun HomeServerList(
     CompositionLocalProvider(LocalReducedEffects provides reduced, LocalSwipes provides (swipeRight to swipeLeft)) {
         Column(Modifier.fillMaxSize().imePadding()) {
             if (groups.isNotEmpty()) {
-                ServerSearch(query, starred, framed,
-                    onQuery = { query = it },
-                    onStarred = { starred = it },
-                )
+                ServerSearch(query, framed) { query = it }
             }
             LazyColumn(
                 state = listState,
@@ -508,48 +499,26 @@ private fun HomeServerList(
 @Composable
 private fun ServerSearch(
     query: String,
-    starred: Boolean,
     framed: Boolean,
     onQuery: (String) -> Unit,
-    onStarred: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val fill = if (framed) colors.surfaceContainerHigh else colors.surfaceContainer
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (framed) 8.dp else 12.dp).padding(bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LimTextField(
-            value = query,
-            onValueChange = onQuery,
-            modifier = Modifier.weight(1f),
-            placeholder = stringResource(R.string.server_filter),
-            minHeight = 48.dp,
-            leading = {
-                Icon(LucideIcons.Search, stringResource(R.string.search),
-                    Modifier.padding(start = 6.dp, end = 10.dp).size(20.dp), colors.onSurfaceVariant)
-            },
-            trailing = if (query.isEmpty()) null else ({
-                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
-                    Icon(LucideIcons.X, stringResource(R.string.clear), Modifier.size(18.dp))
-                }
-            }),
-        )
-        IconToggleButton(
-            checked = starred,
-            onCheckedChange = onStarred,
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
-                .background(if (starred) colors.primary else fill),
-        ) {
-            Icon(
-                LucideIcons.Star,
-                stringResource(R.string.server_favorites),
-                Modifier.size(22.dp),
-                tint = if (starred) colors.onPrimary else colors.onSurfaceVariant,
-            )
-        }
-    }
+    LimTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (framed) 8.dp else 12.dp).padding(bottom = 12.dp),
+        placeholder = stringResource(R.string.server_filter),
+        minHeight = 48.dp,
+        leading = {
+            Icon(LucideIcons.Search, stringResource(R.string.search),
+                Modifier.padding(start = 6.dp, end = 10.dp).size(20.dp), colors.onSurfaceVariant)
+        },
+        trailing = if (query.isEmpty()) null else ({
+            IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
+                Icon(LucideIcons.X, stringResource(R.string.clear), Modifier.size(18.dp))
+            }
+        }),
+    )
 }
 
 @Composable
@@ -1263,8 +1232,7 @@ private fun ServerRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            // Keep the title width independent of every ping state, including timeout.
+        Column(Modifier.weight(1f).padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 name,
                 fontSize = 15.sp,
@@ -1272,36 +1240,14 @@ private fun ServerRow(
                 lineHeight = 20.sp,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.heightIn(min = 26.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(
-                        remember(profile) { profile.summary },
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                if (pingRequested) ServerPing(ping)
-            }
-        }
-        val favorites = LocalContext.current.app.settings.favorites
-        val ids by favorites.state.collectAsStateWithLifecycle()
-        val favoriteLabel = stringResource(R.string.server_favorites)
-        val favorite = profile.id in ids
-        IconToggleButton(
-            checked = favorite,
-            onCheckedChange = { favorites.set(if (it) favorites.value + profile.id else favorites.value - profile.id) },
-            modifier = Modifier.size(36.dp).semantics { contentDescription = favoriteLabel },
-        ) {
-            Icon(
-                LucideIcons.Star, null, Modifier.size(18.dp),
-                tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            Text(
+                remember(profile) { profile.summary },
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = colors.onSurfaceVariant,
             )
         }
+        if (pingRequested) ServerPing(ping)
         if (onEdit != null) {
             // The chevron opens the server's config, as in Happ; the row itself selects it.
             IconButton(onClick = onEdit, modifier = Modifier.padding(end = 2.dp).size(40.dp)) {

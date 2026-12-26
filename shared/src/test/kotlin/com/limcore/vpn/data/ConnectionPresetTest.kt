@@ -18,11 +18,11 @@ class ConnectionPresetTest {
         assertEquals(listOf(saved), AppSettings(store).presets.value)
         settings.vpnDns.set("1.1.1.1")
         settings.autoSwitch.set(false)
-        settings.favorites.set(setOf("other"))
+        settings.collapsedGroups.set(setOf("other"))
         ConnectionPreset.parse(text).restore(settings)
         assertEquals("9.9.9.9", settings.vpnDns.value)
         assertTrue(settings.autoSwitch.value)
-        assertEquals(setOf("other"), settings.favorites.value)
+        assertEquals(setOf("other"), settings.collapsedGroups.value)
     }
 
     @Test fun exactWifiOverridesFallbackAndTracksRenames() {

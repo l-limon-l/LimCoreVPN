@@ -736,7 +736,6 @@
     <string name="auto_switch_none">No working alternative for %1$s</string>
     <string name="proxy_hotspot">Choose the phone address on your hotspot network. Scan the QR code in a compatible proxy client or enter the host and port manually. Only apps using this proxy use the tunnel. Enter credentials separately.</string>
     <string name="server_filter">Server, country or address</string>
-    <string name="server_favorites">Favorites</string>
     <string name="server_no_matches">No matching servers</string>
     <string name="preset_title">Connection profiles</string>
     <string name="preset_new">Save current settings</string>
