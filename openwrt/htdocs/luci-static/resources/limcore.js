@@ -95,7 +95,7 @@ function flagScan() {
 			if (FLAG_RE.test(o.text)) o.text = o.text.replace(FLAG_RE_ALL, '');
 }
 
-/* The sliding pill of limcore.org's menus, on the bars whose items sit in one strip (the page
+/* The sliding pill of limcore.cc's menus, on the bars whose items sit in one strip (the page
  * tabs and the device node list; separate chips keep their own hover, a pill crossing their gaps
  * covered the next chip): it rests on the
  * chosen item and glides to the one under the pointer. It lies over the items (pointer-events

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the site's release upload endpoint and tools/site-upload.py.
 
-Runs the real index.php under `php -S` with a throwaway key pair; nothing reaches limcore.org.
+Runs the real index.php under `php -S` with a throwaway key pair; nothing reaches limcore.cc.
 
   python3 tools/tests/site_upload_test.py
 """

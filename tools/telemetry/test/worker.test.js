@@ -147,20 +147,20 @@ test("dashboard pages render", async () => {
 
 test("Telegram links use PUBLIC_URL for logs, new issues and reopened issues", async () => {
   const { env, call, sent } = setup("https://limcore-telemetry.example.workers.dev");
-  env.PUBLIC_URL = "https://stats.limcore.org/";
+  env.PUBLIC_URL = "https://stats.limcore.cc/";
   const response = await call("v1/logs", { ...base, logs: "canonical URL regression test" });
   assert.equal(response.status, 200);
   const { code } = await response.json();
-  assert.equal(sent[0].body.text.split("\n").at(-1), `https://stats.limcore.org/logs/${code}`);
+  assert.equal(sent[0].body.text.split("\n").at(-1), `https://stats.limcore.cc/logs/${code}`);
 
   const event = { ...base, kind: "error", code: "connect", message: "test failure" };
   assert.equal((await call("v1/event", event)).status, 204);
   const { fingerprint: fp } = env.DB.raw.prepare("SELECT fingerprint FROM issues").get();
-  assert.equal(sent[1].body.text.split("\n").at(-1), `https://stats.limcore.org/issue/${fp}`);
+  assert.equal(sent[1].body.text.split("\n").at(-1), `https://stats.limcore.cc/issue/${fp}`);
   await env.DB.prepare("UPDATE issues SET status = 'resolved'").run();
   assert.equal((await call("v1/event", event)).status, 204);
   assert.match(sent[2].body.text, /^Reopened/);
-  assert.equal(sent[2].body.text.split("\n").at(-1), `https://stats.limcore.org/issue/${fp}`);
+  assert.equal(sent[2].body.text.split("\n").at(-1), `https://stats.limcore.cc/issue/${fp}`);
   assert.equal(sent.length, 3);
   assert.ok(sent.every(({ body }) => !body.text.includes("workers.dev")));
 });

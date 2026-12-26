@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The lite sing-box core for small routers: shtorm-7/sing-box-extended built by LimCore from its
 # own source, with only the features LimCore uses on a router, and published on
-# limcore.org/updates/core/ (core_mgmt.uc on the router reads update.json there).
+# limcore.cc/updates/core/ (core_mgmt.uc on the router reads update.json there).
 #
 #   tools/core-lite/build.sh [tag]        # build, e.g. v1.14.3-extended-2.7.3 (default: latest)
 #   tools/core-lite/build.sh [tag] --publish

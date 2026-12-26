@@ -121,7 +121,7 @@ eq(rules(made), [
 ], 'rules in order');
 eq(made.route.rule_set[0], { type: 'inline', tag: 'direct-domain', rules: [ { domain_keyword: [ 'direct' ] } ] }, 'direct list');
 eq(byTag(made.route.rule_set, 'lc-ru-ai-ip'), {
-	type: 'remote', tag: 'lc-ru-ai-ip', format: 'binary', url: 'https://limcore.org/updates/routing/ai_ip.srs',
+	type: 'remote', tag: 'lc-ru-ai-ip', format: 'binary', url: 'https://limcore.cc/updates/routing/ai_ip.srs',
 	download_detour: 'direct-out', update_interval: '24h'
 }, 'a rule-set');
 eq(made.dns, {
@@ -259,7 +259,7 @@ for (let source, files in {
 }) {
 	let got = [];
 	for (let entry in service(source).sets)
-		push(got, entry.tag, replace(replace(entry.url, 'https://limcore.org/updates/routing/', ''), '.srs', ''));
+		push(got, entry.tag, replace(replace(entry.url, 'https://limcore.cc/updates/routing/', ''), '.srs', ''));
 	eq(got, files, `source ${source}`);
 }
 for (let source in [ 'Upper', 'a/b', '../x', 'a b', 'a\nb', 'é', '', null, 'a.b', [] ])

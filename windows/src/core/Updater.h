@@ -10,11 +10,11 @@ namespace limcore {
 class CoreClient;
 
 /**
- * Updates from limcore.org/updates/desktop (GitHub's LimCore-Desktop keeps only the bridge release
+ * Updates from limcore.cc/updates/desktop (GitHub's LimCore-Desktop keeps only the bridge release
  * that moved older versions there), the way the Android app does from
  * LimCore-Android: reads update.json (version, date, notes, file, size, sha256), downloads the
  * installer, checks its SHA-256 and runs it silently (Inno Setup closes and restarts the app).
- * On Linux (limcore.org/updates/linux) the new AppImage takes the installed one's place
+ * On Linux (limcore.cc/updates/linux) the new AppImage takes the installed one's place
  * and is started once this app has quit; a LimCore installed as a .deb or .rpm downloads its
  * package (update.json's "packages") and installs it through pkexec.
  * Two channels, like the OpenWrt app's: stable (the folder above) and beta (the same name with
@@ -35,12 +35,12 @@ class Updater : public QObject {
 
 public:
 #ifdef Q_OS_WIN
-    static inline const QString Site = QStringLiteral("https://limcore.org/updates/desktop/");
-    static inline const QString BetaSite = QStringLiteral("https://limcore.org/updates/desktop-beta/");
+    static inline const QString Site = QStringLiteral("https://limcore.cc/updates/desktop/");
+    static inline const QString BetaSite = QStringLiteral("https://limcore.cc/updates/desktop-beta/");
 #else
     // The AppImage and its update.json (tools/publish-linux-release.sh).
-    static inline const QString Site = QStringLiteral("https://limcore.org/updates/linux/");
-    static inline const QString BetaSite = QStringLiteral("https://limcore.org/updates/linux-beta/");
+    static inline const QString Site = QStringLiteral("https://limcore.cc/updates/linux/");
+    static inline const QString BetaSite = QStringLiteral("https://limcore.cc/updates/linux-beta/");
 #endif
     /** Where update.json and the files come from: the site, the only place new versions go. */
     static inline const QStringList Bases{Site};

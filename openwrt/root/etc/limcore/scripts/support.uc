@@ -63,7 +63,7 @@ export function scrub(text) {
 	return text;
 };
 
-const ENDPOINT = 'https://stats.limcore.org';
+const ENDPOINT = 'https://stats.limcore.cc';
 
 // Discard partial lines at both ends of a snapshot. A token must never straddle scrub passes.
 function emit(out, text) {

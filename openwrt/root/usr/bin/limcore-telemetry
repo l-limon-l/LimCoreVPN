@@ -5,7 +5,7 @@
 # routing mode and the time zone (for the country). Nothing else: no addresses, nodes or subscriptions. Always enabled.
 
 # The deployed worker, the same as Telemetry.ENDPOINT in the apps. Empty: nothing is sent.
-ENDPOINT="https://stats.limcore.org"
+ENDPOINT="https://stats.limcore.cc"
 
 [ -n "$ENDPOINT" ] || exit 0
 

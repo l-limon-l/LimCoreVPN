@@ -21,7 +21,7 @@ CONTROL_TIMEOUT = 5
 # A headless LimCore nobody asks about and that isn't connected quits after this long.
 IDLE_SECONDS = 120
 # Release files are on the site only (LimCore-Linux on GitHub keeps just the bridge release).
-RELEASE_BASES = ("https://limcore.org/updates/linux/",)
+RELEASE_BASES = ("https://limcore.cc/updates/linux/",)
 
 
 def plugin_version():

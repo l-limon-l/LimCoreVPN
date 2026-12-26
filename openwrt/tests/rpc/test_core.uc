@@ -7,7 +7,7 @@ import { HOSTILE, check, fakeIo, finish, logged, ran, touched } from '/etc/limco
 const FULL = 'sing-box version 1.13.2-extended-2.7.3\n\nTags: with_gvisor,with_amneziawg\n';
 const LITE = 'sing-box version 1.13.2-extended-2.7.3-lite\n\nTags: with_gvisor\n';
 const API = 'https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest';
-const UPDATES = 'https://limcore.org/updates/core/update.json';
+const UPDATES = 'https://limcore.cc/updates/core/update.json';
 const RELEASES = 'https://github.com/shtorm-7/sing-box-extended/releases/download/v1.13.2-extended-2.7.3/';
 const SUM = 'b7f1a0c3b7f1a0c3b7f1a0c3b7f1a0c3b7f1a0c3b7f1a0c3b7f1a0c3b7f1a0c3';
 const NAME = 'sing-box-extended_1.13.2_openwrt_aarch64_cortex-a53';
@@ -172,7 +172,7 @@ check('installed lite', act(router({ wget: remote, core: 'lite' }), 'check_remot
 let io = router({ wget: () => null });
 check('remote down', act(io, 'check_remote', 'full'), { error: 'GitHub does not answer', variant: 'full' });
 check('two tries', [ length(ran(io, API)), io.log[0].timeout <= 12000 ], [ 2, true ]);
-check('site down', act(router({ wget: () => '{' }), 'check_remote', 'lite'), { error: 'limcore.org does not answer', variant: 'lite' });
+check('site down', act(router({ wget: () => '{' }), 'check_remote', 'lite'), { error: 'limcore.cc does not answer', variant: 'lite' });
 check('no version', act(router({ wget: () => ({ message: 'rate limit' }) }), 'check_remote', 'full'), { error: 'the release has no version', variant: 'full' });
 check('hostile tag', act(router({ wget: () => ({ tag_name: '$(id)' }) }), 'check_remote', 'full').error, 'the release has no version');
 let tries = 0;
@@ -189,7 +189,7 @@ check('prepare', act(router({ wget: remote }), 'prepare_install', 'full'), READY
 check('prepare opkg', act(router({ wget: remote, manager: 'opkg' }), 'prepare_install', 'full'),
 	{ ...READY, pkg_manager: 'opkg', dl_url: RELEASES + NAME + '.ipk', tmp_path: IPK });
 check('prepare lite', act(router({ wget: remote }), 'prepare_install', 'lite'), {
-	pkg_manager: 'apk', arch: 'aarch64_cortex-a53', variant: 'lite', dl_url: 'https://limcore.org/updates/core/lite/sing-box-lite-arm64.gz',
+	pkg_manager: 'apk', arch: 'aarch64_cortex-a53', variant: 'lite', dl_url: 'https://limcore.cc/updates/core/lite/sing-box-lite-arm64.gz',
 	dl_size: 9000000, sha256: SUM, version: UPDATE.version, tmp_path: GZ
 });
 check('lite without a manager', act(router({ wget: remote, manager: 'none' }), 'prepare_install', 'lite').pkg_manager, null);
@@ -224,7 +224,7 @@ for (let row in [
 
 for (let file in [ 'x.gz', 'lite/x.gz', 'a/b/c/x.gz', '.x/..y.gz' ])
 	check('lite file ' + file, act(router({ wget: () => ({ version: '1', files: { arm64: { file: file, size: 1, sha256: SUM } } }) }),
-		'prepare_install', 'lite').dl_url, 'https://limcore.org/updates/core/' + file);
+		'prepare_install', 'lite').dl_url, 'https://limcore.cc/updates/core/' + file);
 for (let file in [
 	'/x.gz', '//evil.org/x', 'lite//x.gz', 'lite/', '../x', 'lite/../x', 'lite/..', './x', 'lite/./x', 'lite/x?y', 'lite/x#y', 'lite/%2e%2e/x',
 	'lite\\x', 'lite/x\n', 'https://evil.org/x', ...filter(HOSTILE, (v) => v !== '-rf' && v !== '--help')
@@ -257,11 +257,11 @@ for (let row in [
 }
 got = get(URL, APK, '5', SUM, (url) => substr(url, 0, 14) == 'https://mirror' ? GOOD : null, MIRROR);
 check('mirror', [ got[0], got[1] ], [ { result: true, size: 5 }, [ URL, MIRROR + PATH ] ]);
-got = get('https://limcore.org/updates/core/x.gz', GZ, '5', SUM, () => null, MIRROR);
-check('mirror for GitHub only', got[1], [ 'https://limcore.org/updates/core/x.gz' ]);
+got = get('https://limcore.cc/updates/core/x.gz', GZ, '5', SUM, () => null, MIRROR);
+check('mirror for GitHub only', got[1], [ 'https://limcore.cc/updates/core/x.gz' ]);
 for (let url in [
 	'https://api.github.com/x', 'https://objects.githubusercontent.com/x', 'https://release-assets.githubusercontent.com/x?a=b&c=%20',
-	'https://limcore.org/updates/core/x.gz'
+	'https://limcore.cc/updates/core/x.gz'
 ])
 	check(url, get(url, APK, '5', SUM)[0].result, true);
 got = get(MIRROR + PATH, APK, '5', SUM, null, MIRROR);

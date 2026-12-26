@@ -128,8 +128,8 @@
   {
     "version": "2.6.29",
     "date": "2026-10-29",
-    "ru": "- «Настройки → Часто задаваемые вопросы» теперь открывает документацию на сайте limcore.org.\n- В «О программе» больше нет ссылки на GitHub: всё о LimCore — на limcore.org.",
-    "en": "- \"Settings → FAQ\" now opens the documentation on limcore.org.\n- About no longer links to GitHub: everything about LimCore is on limcore.org."
+    "ru": "- «Настройки → Часто задаваемые вопросы» теперь открывает документацию на сайте limcore.cc.\n- В «О программе» больше нет ссылки на GitHub: всё о LimCore — на limcore.cc.",
+    "en": "- \"Settings → FAQ\" now opens the documentation on limcore.cc.\n- About no longer links to GitHub: everything about LimCore is on limcore.cc."
   },
   {
     "version": "2.6.28",
@@ -140,8 +140,8 @@
   {
     "version": "2.6.27",
     "date": "2026-10-29",
-    "ru": "- Обновления приложения и плагина Decky теперь загружаются с сайта limcore.org. Если сайт недоступен, они, как раньше, берутся с GitHub.\n- Основной адрес прокси-пинга теперь https://limcore.org/ping/ — быстрый ответ HTTP 204 без тела и кэширования. Возможность задать свой адрес и независимый резерв Cloudflare сохранены.\n- Исправлено наведение на контакты: подсветка и курсор ссылки работают по всей ширине строки, включая область справа от текста.",
-    "en": "- App and Decky plugin updates now come from limcore.org. If the site is unreachable, they fall back to GitHub as before.\n- Proxy latency checks now use https://limcore.org/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.\n- Contact rows now keep their hover feedback and link cursor across the entire row, including the space after the text."
+    "ru": "- Обновления приложения и плагина Decky теперь загружаются с сайта limcore.cc. Если сайт недоступен, они, как раньше, берутся с GitHub.\n- Основной адрес прокси-пинга теперь https://limcore.cc/ping/ — быстрый ответ HTTP 204 без тела и кэширования. Возможность задать свой адрес и независимый резерв Cloudflare сохранены.\n- Исправлено наведение на контакты: подсветка и курсор ссылки работают по всей ширине строки, включая область справа от текста.",
+    "en": "- App and Decky plugin updates now come from limcore.cc. If the site is unreachable, they fall back to GitHub as before.\n- Proxy latency checks now use https://limcore.cc/ping/ by default: an uncached HTTP 204 response with no body. Custom test URLs and the independent Cloudflare fallback remain available.\n- Contact rows now keep their hover feedback and link cursor across the entire row, including the space after the text."
   },
   {
     "version": "2.6.24",
@@ -164,8 +164,8 @@
   {
     "version": "2.6.21",
     "date": "2026-10-27",
-    "ru": "- Если у подписки достигнут лимит устройств, вместо «HTTP 404» теперь написано, что лимит достигнут и лишнее устройство нужно отвязать у провайдера; если провайдер требует HWID — что его передачу нужно включить в настройках подписки.\n- Провайдерам: все заголовки подписки с примерами — на limcore.org/docs/headers/. Новое: параметры можно передавать строками «#имя: значение» в самой подписке, без панели; теперь работают hide-settings (скрыть конфигурации серверов), hide-url (скрыть адрес подписки), subscriptions-collapse: 0 (подписку нельзя свернуть), subscriptions-expand-now: 1 (раскрыть после обновления) и proxy-ping-timeout (тайм-аут пинга, 5–15 с).",
-    "en": "- When a subscription's device limit is reached, the app now says so and asks to unlink a device with the provider instead of showing \"HTTP 404\"; when the provider needs the HWID, it says to turn its sending on in the subscription's settings.\n- For providers: every subscription header with examples is at limcore.org/docs/headers/. New: parameters can come as \"#name: value\" lines in the subscription itself, without a panel; hide-settings (hide server configs), hide-url (hide the subscription URL), subscriptions-collapse: 0 (the subscription can't be collapsed), subscriptions-expand-now: 1 (open it after the update) and proxy-ping-timeout (ping timeout, 5–15 s) now work."
+    "ru": "- Если у подписки достигнут лимит устройств, вместо «HTTP 404» теперь написано, что лимит достигнут и лишнее устройство нужно отвязать у провайдера; если провайдер требует HWID — что его передачу нужно включить в настройках подписки.\n- Провайдерам: все заголовки подписки с примерами — на limcore.cc/docs/headers/. Новое: параметры можно передавать строками «#имя: значение» в самой подписке, без панели; теперь работают hide-settings (скрыть конфигурации серверов), hide-url (скрыть адрес подписки), subscriptions-collapse: 0 (подписку нельзя свернуть), subscriptions-expand-now: 1 (раскрыть после обновления) и proxy-ping-timeout (тайм-аут пинга, 5–15 с).",
+    "en": "- When a subscription's device limit is reached, the app now says so and asks to unlink a device with the provider instead of showing \"HTTP 404\"; when the provider needs the HWID, it says to turn its sending on in the subscription's settings.\n- For providers: every subscription header with examples is at limcore.cc/docs/headers/. New: parameters can come as \"#name: value\" lines in the subscription itself, without a panel; hide-settings (hide server configs), hide-url (hide the subscription URL), subscriptions-collapse: 0 (the subscription can't be collapsed), subscriptions-expand-now: 1 (open it after the update) and proxy-ping-timeout (ping timeout, 5–15 s) now work."
   },
   {
     "version": "2.6.20",

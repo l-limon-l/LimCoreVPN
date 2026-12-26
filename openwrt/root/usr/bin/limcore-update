@@ -1,6 +1,6 @@
 #!/bin/sh
 # LimCore Auto-Updater for OpenWrt
-# https://limcore.org/updates/openwrt/
+# https://limcore.cc/updates/openwrt/
 #
 # Runs install.sh in --auto mode. Launched either by hand or by the LuCI page through
 # rpcd; in the rpcd case app_update starts it with setsid, because install.sh restarts
@@ -44,8 +44,8 @@ export GH_MIRROR
 # Set in LuCI («Система → Ядро и обновления») or with uci limcore.config.update_channel.
 CHANNEL=release
 [ "$(uci -q get limcore.config.update_channel)" = dev ] && CHANNEL=dev
-SITE_BASE="https://limcore.org/updates/openwrt"
-[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.org/updates/openwrt-dev"
+SITE_BASE="https://limcore.cc/updates/openwrt"
+[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.cc/updates/openwrt-dev"
 TMP="/tmp/limcore-install.sh"
 
 # A release file, from the site only: GitHub holds just the bridge release for old routers, and
@@ -93,7 +93,7 @@ core_pending() {
 		*-extended-*) field='@.full.tag' ;;
 		*) return 1 ;;
 	esac
-	wget -qO /tmp/limcore-core-check.json --timeout=20 https://limcore.org/updates/core/update.json 2>/dev/null || return 1
+	wget -qO /tmp/limcore-core-check.json --timeout=20 https://limcore.cc/updates/core/update.json 2>/dev/null || return 1
 	CORE_NEXT=$(jsonfilter -i /tmp/limcore-core-check.json -e "$field" 2>/dev/null)
 	CORE_NEXT=${CORE_NEXT#v}
 	core_newer "$CORE_NOW" "$CORE_NEXT"
@@ -132,7 +132,7 @@ fi
 echo -e "${C}Скачиваю установщик...${N}"
 rm -f "$TMP"
 if ! repo_fetch install.sh "$TMP"; then
-	echo -e "${R}Не удалось скачать install.sh (limcore.org недоступен?).${N}"
+	echo -e "${R}Не удалось скачать install.sh (limcore.cc недоступен?).${N}"
 	rm -f "$TMP"
 	echo "LIMCORE_UPDATE_RC=1"
 	exit 1

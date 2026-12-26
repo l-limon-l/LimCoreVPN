@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mirrors the full sing-box-extended core (shtorm-7's OpenWrt packages, .apk and .ipk of every
-# architecture) onto limcore.org/updates/core/full/, so routers don't need GitHub's blocked
+# architecture) onto limcore.cc/updates/core/full/, so routers don't need GitHub's blocked
 # download host. The routers read update.json `full` ({tag, files: {"<openwrt arch>.<apk|ipk>":
 # {file, size, sha256}}}); the lite core's update.json keeps the same file (core-lite/build.sh).
 # Run every 15 minutes by the owner's PC task "LimCore core mirror": does nothing unless
@@ -12,7 +12,7 @@ export PYTHONUTF8=1
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 REPO="${LIMCORE_CORE_LITE_REPO:-$ROOT/../LimCore-Core}"
-SITE=https://limcore.org/updates/core
+SITE=https://limcore.cc/updates/core
 API=https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest
 FORCE=0; [ "${1:-}" = --force ] && FORCE=1
 PY="$(command -v python3 >/dev/null && python3 -c "" 2>/dev/null && echo python3 || echo python)"
@@ -36,7 +36,7 @@ if force or (site.get("full") or {}).get("tag") != tag:
     print(tag)
 PY
 )
-[ -n "$TAG" ] || { echo "limcore.org already has the latest full core"; exit 0; }
+[ -n "$TAG" ] || { echo "limcore.cc already has the latest full core"; exit 0; }
 echo "Mirroring $TAG"
 
 # The snapshot is a local git folder without a remote. A fresh one starts from the site's files,

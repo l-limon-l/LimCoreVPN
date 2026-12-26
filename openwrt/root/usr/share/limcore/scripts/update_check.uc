@@ -24,7 +24,7 @@ const RUNNING = '/tmp/limcore-update-check.running';
 const uci = cursor();
 uci.load('limcore');
 const WRT_SITE = (uci.get('limcore', 'config', 'update_channel') === 'dev')
-	? 'https://limcore.org/updates/openwrt-dev' : 'https://limcore.org/updates/openwrt';
+	? 'https://limcore.cc/updates/openwrt-dev' : 'https://limcore.cc/updates/openwrt';
 const CORE_VERSION_CACHE = '/tmp/limcore-core-version.json';
 
 function shellquote(s) {
@@ -114,10 +114,10 @@ let components = [ {
 
 if (access('/usr/bin/sing-box')) {
 	const installed = core_version('/usr/bin/sing-box');
-	/* The lite core (version "...-lite") is LimCore's own build on limcore.org. */
+	/* The lite core (version "...-lite") is LimCore's own build on limcore.cc. */
 	const lite = !!match(installed || '', /-lite$/);
 	/* The full core is mirrored there too (`full`); GitHub only while the mirror has none. */
-	const site = fetch_json_retry('https://limcore.org/updates/core/update.json');
+	const site = fetch_json_retry('https://limcore.cc/updates/core/update.json');
 	push(components, {
 		name: lite ? 'sing-box-extended (lite)' : 'sing-box-extended',
 		installed,

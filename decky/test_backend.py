@@ -31,7 +31,7 @@ class ManifestTests(unittest.TestCase):
     def test_checked_update_uses_fixed_repository_and_hash(self):
         result = backend.plugin_release(self.manifest(), "1.1.0")
         self.assertEqual(result["state"], "available")
-        self.assertTrue(result["url"].startswith("https://limcore.org/updates/linux/decky/LimCore-decky.zip?sha256="))
+        self.assertTrue(result["url"].startswith("https://limcore.cc/updates/linux/decky/LimCore-decky.zip?sha256="))
         self.assertEqual(result["sha256"], "ab" * 32)
 
     def test_no_downgrades_or_same_version_updates(self):
@@ -64,7 +64,7 @@ class PluginTLSTests(unittest.TestCase):
             with self.assertRaises(urllib.error.URLError):
                 backend.check_plugin_release()
         self.assertEqual(len(asked), 1)
-        self.assertTrue(asked[0].startswith("https://limcore.org/updates/linux/update.json"))
+        self.assertTrue(asked[0].startswith("https://limcore.cc/updates/linux/update.json"))
 
     def test_embedded_python_uses_system_ca_and_still_rejects_invalid_tls(self):
         with tempfile.TemporaryDirectory() as directory:

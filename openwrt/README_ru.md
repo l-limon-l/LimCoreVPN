@@ -22,7 +22,7 @@
 Run this command over SSH on your OpenWrt router (supports APK, OPKG, and 23.05 legacy):
 
 ```bash
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
+wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh
 ```
 
 ### 💬 Contact
@@ -48,7 +48,7 @@ wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
 Выполните команду по SSH на вашем роутере OpenWrt (поддерживает APK, OPKG и 23.05 legacy):
 
 ```bash
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
+wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh
 ```
 
 ### 💬 Связь

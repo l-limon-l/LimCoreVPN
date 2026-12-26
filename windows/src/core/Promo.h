@@ -8,7 +8,7 @@ namespace limcore {
 
 /**
  * Promo cards above the server list, shared with the Android app: promo.json on
- * limcore.org/updates/promo (format in docs/promo-repo):
+ * limcore.cc/updates/promo (format in docs/promo-repo):
  *
  *     {"show": true, "cards": [{"url": "https://t.me/channel", "title": {"ru": "…", "en": "…"},
  *       "subtitle": "…", "icon": "icons/x.png" | "https://…" | "telegram", "color": "#229ED9",
@@ -28,7 +28,7 @@ class Promo : public QObject {
 
 public:
     static inline const QString Platform = QStringLiteral("windows");
-    static inline const QStringList Bases{QStringLiteral("https://limcore.org/updates/promo/")};
+    static inline const QStringList Bases{QStringLiteral("https://limcore.cc/updates/promo/")};
 
     /** [dir] keeps promo.json and the pictures. */
     explicit Promo(const QString &dir, QObject *parent = nullptr);

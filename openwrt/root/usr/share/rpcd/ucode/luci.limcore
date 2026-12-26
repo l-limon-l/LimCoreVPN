@@ -28,15 +28,15 @@ const UPDATE_CHECK_RUNNING = '/tmp/limcore-update-check.running';
 /* The check itself runs there, in the background: see that script for why. */
 const UPDATE_CHECK_SCRIPT = '/usr/share/limcore/scripts/update_check.uc';
 
-/* LimCore's own release files (update.json and packages/) come from limcore.org/updates/openwrt
+/* LimCore's own release files (update.json and packages/) come from limcore.cc/updates/openwrt
  * only: GitHub holds just the bridge release for old routers, and an older update.json there
  * would look like an update (the check is "differs", not "newer").
  * Two channels: release (updates/openwrt) and dev (updates/openwrt-dev, the builds being
  * tested). uci limcore.config.update_channel picks one; limcore-update and update_check.uc
  * read the same option. */
 const WRT_SITES = {
-	release: 'https://limcore.org/updates/openwrt',
-	dev: 'https://limcore.org/updates/openwrt-dev'
+	release: 'https://limcore.cc/updates/openwrt',
+	dev: 'https://limcore.cc/updates/openwrt-dev'
 };
 
 function wrt_channel() {
@@ -1159,7 +1159,7 @@ ${workers}
 			const channel = wrt_channel();
 			const latest = wrt_latest_version();
 			if (latest === null)
-				return { installed, channel, error: 'could not read update.json from limcore.org — blocked, or unreachable' };
+				return { installed, channel, error: 'could not read update.json from limcore.cc — blocked, or unreachable' };
 
 			return {
 				installed,

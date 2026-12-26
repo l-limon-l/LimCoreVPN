@@ -42,7 +42,7 @@ Dialog {
     buttons: [
         TextAction {
             text: Theme.tr("Справка", "Help")
-            onClicked: Qt.openUrlExternally("https://limcore.org/docs/")
+            onClicked: Qt.openUrlExternally("https://limcore.cc/docs/")
         },
         TextAction {
             visible: dialog.pasted.length > 0

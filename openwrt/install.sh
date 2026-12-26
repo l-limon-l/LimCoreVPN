@@ -1,6 +1,6 @@
 #!/bin/sh
 # Установщик LimCore для OpenWrt (в одном скрипте: APK / opkg / 23.05 legacy)
-# https://limcore.org/updates/openwrt/
+# https://limcore.cc/updates/openwrt/
 #
 # Вручную ставится только LuCI-приложение, а ядро
 # устанавливается через собственный бэкенд приложения (core_mgmt.uc + rpcd-объект
@@ -8,12 +8,12 @@
 # и выбор сборки ядра работают той же проверенной логикой, что и графический интерфейс.
 #
 # Установка (одной строкой — ввод читается из /dev/tty, пайп остаётся интерактивным):
-#   wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
+#   wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh
 # Либо в два шага:
-#   wget -O /tmp/install.sh https://limcore.org/updates/openwrt/install.sh
+#   wget -O /tmp/install.sh https://limcore.cc/updates/openwrt/install.sh
 #   sh /tmp/install.sh
 #
-# Ядро без вопросов: --core=full (полное, с GitHub), --core=lite (лёгкое, с limcore.org),
+# Ядро без вопросов: --core=full (полное, с GitHub), --core=lite (лёгкое, с limcore.cc),
 # --core=none (не ставить); то же переменной CORE=full|lite|none.
 # Тема LimCore для веб-интерфейса без вопроса: --theme=yes|no (или THEME=yes|no). Где тема уже
 # стоит, установщик и обновления её обновляют; обновление (--auto) не ставит её туда, где её нет.
@@ -154,8 +154,8 @@ mb()    { echo $(( ($1 + 1023) / 1024 )); }
 
 # --- Файлы релиза: update.json (версия, пути, размеры, SHA-256) и пакеты в packages/,
 #     только с сайта (на GitHub новых версий нет); при сбое — ещё одна попытка. repo_dl <путь> <файл>
-SITE_BASE="https://limcore.org/updates/openwrt"
-[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.org/updates/openwrt-dev"
+SITE_BASE="https://limcore.cc/updates/openwrt"
+[ "$CHANNEL" = dev ] && SITE_BASE="https://limcore.cc/updates/openwrt-dev"
 repo_dl() {
 	wget -qO "$2" --timeout=20 "$SITE_BASE/$1" 2>/dev/null && [ -s "$2" ] && return 0
 	sleep 3
@@ -212,8 +212,8 @@ printf "  ${D}Память ${N}   %s МБ RAM ${D}·${N} %s МБ свободн�
 step 1 "Приложение LimCore"
 # Версия и пакеты — из update.json в репозитории, как у Android, Windows и Linux.
 KIND=$EXT; [ "$LEGACY" = 1 ] && KIND=ipk_legacy
-spin "читаю список версий с limcore.org" repo_dl update.json /tmp/limcore-update.json ||
-	die "Не удалось скачать update.json (limcore.org недоступен?)."
+spin "читаю список версий с limcore.cc" repo_dl update.json /tmp/limcore-update.json ||
+	die "Не удалось скачать update.json (limcore.cc недоступен?)."
 APPVER=$(mf @.version)
 [ -n "$APPVER" ] || die "update.json не читается, прерываю."
 APP_UPGRADE_ONLY=0
@@ -224,7 +224,7 @@ if [ "$AUTO" = 1 ] && [ -f /usr/bin/limcore-update ]; then
 	/etc/init.d/limcore running >/dev/null 2>&1 && APP_WAS_RUNNING=1
 fi
 spin "скачиваю LimCore $APPVER" pkg_dl "packages.$KIND" /tmp/app.$EXT ||
-	die "Не удалось скачать приложение с limcore.org."
+	die "Не удалось скачать приложение с limcore.cc."
 if [ "$PM" = apk ]; then
 	# Без проверки подписи сознательно. Раньше установщик сам клал публичный ключ в
 	# /etc/apk/keys/ и сначала пробовал с проверкой — но ключ есть только на apk-пути, на opkg его
@@ -392,7 +392,7 @@ CORE_PRESENT=0
 core_line() { /usr/bin/sing-box version 2>/dev/null | head -1 | sed 's/^sing-box version //'; }
 
 # Два ядра из одних исходников shtorm-7: полное (пакет с GitHub, все протоколы) и лёгкое
-# (сборка LimCore с limcore.org: без NaïveProxy, ACME и того, чем LimCore не пользуется —
+# (сборка LimCore с limcore.cc: без NaïveProxy, ACME и того, чем LimCore не пользуется —
 # вдвое меньше места). Лёгкое предлагается, если для архитектуры роутера есть сборка, и
 # советуется, когда полное не помещается на флеш.
 CI=$(ucode "$CM" info 2>/dev/null)
@@ -426,7 +426,7 @@ else
 	qp "${B}  ? Какое ядро поставить?${N}\n"
 	qp "    ${B}1${N}  Полное   ${D}все протоколы · ~%s МБ на флеше · с GitHub${N}%b%b\n" "$(mb "$FULL_NEED")" "$REC_FULL" "$FIT_FULL"
 	if [ -n "$LITE_ARCH" ]; then
-		qp "    ${B}2${N}  Лёгкое   ${D}без NaïveProxy и ACME · ~%s МБ · с limcore.org${N}%b%b\n" "$(mb "$LITE_NEED")" "$REC_LITE" "$FIT_LITE"
+		qp "    ${B}2${N}  Лёгкое   ${D}без NaïveProxy и ACME · ~%s МБ · с limcore.cc${N}%b%b\n" "$(mb "$LITE_NEED")" "$REC_LITE" "$FIT_LITE"
 	else
 		qp "    ${D}2  Лёгкое   нет сборки для %s${N}\n" "$ARCH"
 	fi

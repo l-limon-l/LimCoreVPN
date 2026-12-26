@@ -28,7 +28,7 @@ npx wrangler secret put ADMIN_TOKEN                  # the dashboard password, a
 npx wrangler deploy                                  # prints https://limcore-telemetry.<account>.workers.dev
 ```
 
-The production dashboard is at `https://stats.limcore.org`. `PUBLIC_URL` in
+The production dashboard is at `https://stats.limcore.cc`. `PUBLIC_URL` in
 `wrangler.toml` sets the address used in Telegram notifications for logs and issues,
 even when older apps submit through `workers.dev`. Keep `workers_dev = true` so
 those released apps continue working. Without `PUBLIC_URL`, local deployments use

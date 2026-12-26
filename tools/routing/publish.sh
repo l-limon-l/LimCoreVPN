@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the routing rule-sets and puts them on limcore.org/updates/routing/ (what the snapshot no
+# Builds the routing rule-sets and puts them on limcore.cc/updates/routing/ (what the snapshot no
 # longer has is removed). Needs LIMCORE_SITE_UPLOAD_KEY (see site/README.md). On Windows (Git Bash)
 # the build runs in WSL ($LIMCORE_WSL, LimCoreUbuntu by default) and the upload here.
 set -euo pipefail
@@ -17,4 +17,4 @@ PY=python3
 cd "$HERE/dist"
 mapfile -t FILES < <(find . -type f \( -name '*.srs' -o -name '*.txt' \) | sed 's#^\./##' | sort)
 "$PY" "$HERE/../site-upload.py" sync "$(pwd)" routing "${FILES[@]}"
-echo "Site: https://limcore.org/updates/routing/ updated"
+echo "Site: https://limcore.cc/updates/routing/ updated"

@@ -1249,4 +1249,4 @@ fun GeoErrorDialog(failure: GeoFailure, onUpdate: () -> Unit, onStartWithout: ()
     )
 }
 
-private const val FAQ_URL = "https://limcore.org/docs/routing/"
+private const val FAQ_URL = "https://limcore.cc/docs/routing/"

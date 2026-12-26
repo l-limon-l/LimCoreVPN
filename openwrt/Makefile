@@ -10,7 +10,7 @@ PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=l_limon_l
 
 LUCI_TITLE:=LimCore, a VPN client for the router
-LUCI_URL:=https://limcore.org
+LUCI_URL:=https://limcore.cc
 LUCI_PKGARCH:=all
 LUCI_DEPENDS:=+firewall4 +curl +kmod-nft-tproxy +ucode-mod-digest +ucode-mod-socket
 

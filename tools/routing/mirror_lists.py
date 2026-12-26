@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copies the third-party rule-sets the OpenWrt app uses into dist/ for limcore.org/updates/routing/:
+"""Copies the third-party rule-sets the OpenWrt app uses into dist/ for limcore.cc/updates/routing/:
 itdoginfo's allow-domains (dist/itdoginfo/<name>.srs) and 1andrevich's Re:filter
 (dist/refilter/<name>.srs) from their latest releases. Run by build.sh with the sing-box binary.
 

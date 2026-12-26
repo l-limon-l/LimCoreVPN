@@ -1,5 +1,5 @@
 #!/bin/sh
-# install.sh and limcore-update fetch release files from limcore.org only (GitHub keeps just the
+# install.sh and limcore-update fetch release files from limcore.cc only (GitHub keeps just the
 # bridge release, and a mirror of it would downgrade); a fake wget records the requests.
 set -eu
 base=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -30,13 +30,13 @@ check() { # check <script> <function> <hosts up> <expected urls…>   (CHANNEL f
 	fi
 }
 
-site=https://limcore.org/updates/openwrt/update.json
-check "$base/install.sh" repo_dl limcore.org "$site"
+site=https://limcore.cc/updates/openwrt/update.json
+check "$base/install.sh" repo_dl limcore.cc "$site"
 check "$base/install.sh" repo_dl "raw.githubusercontent.com mirror.example" "$site" "$site"
-check "$base/root/usr/bin/limcore-update" repo_fetch limcore.org "$site"
+check "$base/root/usr/bin/limcore-update" repo_fetch limcore.cc "$site"
 check "$base/root/usr/bin/limcore-update" repo_fetch "raw.githubusercontent.com mirror.example" "$site"
-dev=https://limcore.org/updates/openwrt-dev/update.json
-CHANNEL=dev check "$base/install.sh" repo_dl limcore.org "$dev"
-CHANNEL=dev check "$base/root/usr/bin/limcore-update" repo_fetch limcore.org "$dev"
+dev=https://limcore.cc/updates/openwrt-dev/update.json
+CHANNEL=dev check "$base/install.sh" repo_dl limcore.cc "$dev"
+CHANNEL=dev check "$base/root/usr/bin/limcore-update" repo_fetch limcore.cc "$dev"
 printf '%s
-' 'PASS: release files come from limcore.org only (updates/openwrt, or updates/openwrt-dev on the dev channel), never GitHub or the mirror'
+' 'PASS: release files come from limcore.cc only (updates/openwrt, or updates/openwrt-dev on the dev channel), never GitHub or the mirror'

@@ -1,8 +1,8 @@
 # LimCore-Promo
 
 Карточки рекламы над списком серверов в LimCore: на Android, Windows и Linux. Приложения
-читают `promo.json` с https://limcore.org/updates/promo/ при каждом запуске. Карточки создаются и
-правятся в панели https://stats.limcore.org/promo: форма с предпросмотром, загрузка картинок, порядок,
+читают `promo.json` с https://limcore.cc/updates/promo/ при каждом запуске. Карточки создаются и
+правятся в панели https://stats.limcore.cc/promo: форма с предпросмотром, загрузка картинок, порядок,
 видимость, прошлые версии (30 последних, в telemetry-data/promo-history). Сохранение сразу пишет
 `promo.json` на сайт. Руками и скриптами этот файл больше не выкладывается: `publish-to-site.sh … promo`
 затёр бы правки из панели.

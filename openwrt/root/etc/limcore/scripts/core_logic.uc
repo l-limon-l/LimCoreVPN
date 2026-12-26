@@ -11,9 +11,9 @@ import {
 } from '/etc/limcore/scripts/core_info.uc';
 
 const RELEASE_API = 'https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest';
-const LITE_BASE = 'https://limcore.org/updates/core/';
+const LITE_BASE = 'https://limcore.cc/updates/core/';
 const DOWNLOAD_HOSTS = [
-	'github.com', 'api.github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'limcore.org'
+	'github.com', 'api.github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'limcore.cc'
 ];
 
 const PACKAGES = { apk: '/tmp/sing-box-extended.apk', opkg: '/tmp/sing-box-extended.ipk' };
@@ -197,7 +197,7 @@ function cleanVersion(v) {
 	return whole(v, /^[A-Za-z0-9._+-]{1,80}$/) ? v : null;
 }
 
-/* { tag, version, release } or { error }. The full core's packages are mirrored on limcore.org
+/* { tag, version, release } or { error }. The full core's packages are mirrored on limcore.cc
  * (update.json `full`); GitHub's own release stays the way out for a site that has no mirror yet. */
 function latest(io, variant) {
 	let data = fetchJson(io, LITE_BASE + 'update.json');
@@ -208,7 +208,7 @@ function latest(io, variant) {
 	if (variant == 'full')
 		data = fetchJson(io, RELEASE_API);
 	if (!data)
-		return { error: (variant == 'lite' ? 'limcore.org' : 'GitHub') + ' does not answer' };
+		return { error: (variant == 'lite' ? 'limcore.cc' : 'GitHub') + ' does not answer' };
 	let tag = cleanVersion(variant == 'lite' ? data.version : data.tag_name);
 	if (!tag)
 		return { error: 'the release has no version' };
@@ -289,7 +289,7 @@ function prepare(io, wanted) {
 		return { error: found.error };
 	let file = lite ? liteFile(found.release, arch) : fullFile(found.release, arch, router.pkg_manager == 'apk' ? 'apk' : 'ipk');
 	if (file.error && !lite && type(found.release.files) == 'object') {
-		/* an architecture the mirror on limcore.org does not carry: GitHub's own release */
+		/* an architecture the mirror on limcore.cc does not carry: GitHub's own release */
 		let github = fetchJson(io, RELEASE_API);
 		if (github)
 			file = fullFile(github, arch, router.pkg_manager == 'apk' ? 'apk' : 'ipk');

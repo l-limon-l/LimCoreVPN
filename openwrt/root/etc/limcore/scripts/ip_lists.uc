@@ -4,7 +4,7 @@
  * Copyright (C) 2026 l_limon_l
  *
  * Keeps the address lists of the enabled rules for interception by rules (service.md, section 2a): each one beside
- * its rule-set on limcore.org, cached in /etc/limcore/iplists. Prints "changed" when a file was written or removed.
+ * its rule-set on limcore.cc, cached in /etc/limcore/iplists. Prints "changed" when a file was written or removed.
  * With --missing only the lists not cached yet are asked (after a reload: a rule or the wide lists just turned on).
  */
 'use strict';

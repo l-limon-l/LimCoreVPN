@@ -1,4 +1,4 @@
-// Where the updater and the promo cards fetch from: limcore.org only.
+// Where the updater and the promo cards fetch from: limcore.cc only.
 #include "core/Promo.h"
 #include "core/Updater.h"
 
@@ -13,13 +13,13 @@ private slots:
     void siteOnly()
     {
 #ifdef Q_OS_WIN
-        QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.org/updates/desktop/")});
-        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.org/updates/desktop-beta/"));
+        QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.cc/updates/desktop/")});
+        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.cc/updates/desktop-beta/"));
 #else
-        QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.org/updates/linux/")});
-        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.org/updates/linux-beta/"));
+        QCOMPARE(Updater::Bases, QStringList{QStringLiteral("https://limcore.cc/updates/linux/")});
+        QCOMPARE(Updater::BetaSite, QStringLiteral("https://limcore.cc/updates/linux-beta/"));
 #endif
-        QCOMPARE(Promo::Bases, QStringList{QStringLiteral("https://limcore.org/updates/promo/")});
+        QCOMPARE(Promo::Bases, QStringList{QStringLiteral("https://limcore.cc/updates/promo/")});
     }
 
     // C10: update.json's min_version and blocked list.

@@ -161,7 +161,7 @@ check 'apk info' "$(apk adbdump "$apk" | sed -n '/^info:/,/^paths:/p' | grep -v 
   description: LimCore, a VPN client for the router
   arch: noarch
   maintainer: l_limon_l
-  url: https://limcore.org
+  url: https://limcore.cc
   depends: # 4 items
     - curl
     - firewall4
@@ -192,7 +192,7 @@ Depends: libc, curl, firewall4, kmod-nft-tproxy$extra
 Section: luci
 Architecture: all
 Installed-Size: N
-Source: https://limcore.org
+Source: https://limcore.cc
 Maintainer: l_limon_l
 Description: LimCore, a VPN client for the router"
 done

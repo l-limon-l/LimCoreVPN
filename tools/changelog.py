@@ -3,7 +3,7 @@
 
 The publish scripts call `add`; it replaces an entry of the same version instead of adding
 another one (a publication run twice used to leave duplicates in CHANGELOG.md), then writes
-the release snapshot's changelog.json (read by limcore.org/changelog/) and CHANGELOG.md.
+the release snapshot's changelog.json (read by limcore.cc/changelog/) and CHANGELOG.md.
 
   tools/changelog.py add <android|windows|linux|openwrt> <version> <notes-ru.md> <notes-en.md> <snapshot dir>
   tools/changelog.py render <platform> <snapshot dir>     # snapshot files from the JSON as it is

@@ -6,8 +6,8 @@
 
 <p align="center">
   Клиент Xray-core для Android, Windows, Linux, Steam Deck и роутеров OpenWrt.<br>
-  <a href="https://limcore.org/vpn/">Скачать</a> ·
-  <a href="https://limcore.org/changelog/">Что нового</a> ·
+  <a href="https://limcore.cc/vpn/">Скачать</a> ·
+  <a href="https://limcore.cc/changelog/">Что нового</a> ·
   <a href="https://t.me/l_limon_l">Связь с автором</a>
 </p>
 
@@ -45,12 +45,12 @@ LimCore — VPN-клиент для подписок на Xray. Он поним�
 
 ## Установка
 
-Готовые сборки — на [limcore.org/vpn](https://limcore.org/vpn/). Приложения обновляются сами.
+Готовые сборки — на [limcore.cc/vpn](https://limcore.cc/vpn/). Приложения обновляются сами.
 
 Роутер с OpenWrt:
 
 ```sh
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh
+wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh
 ```
 
 ## Сборка

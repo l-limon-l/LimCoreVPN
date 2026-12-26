@@ -54,7 +54,7 @@ Dialog {
         TextAction {
             visible: dialog.blocked
             text: Theme.tr("Поддержка", "Support")
-            onClicked: App.openUrl("mailto:support@limcore.org")
+            onClicked: App.openUrl("mailto:support@limcore.cc")
         },
         PrimaryButton {
             text: Theme.tr("Скачать", "Download")

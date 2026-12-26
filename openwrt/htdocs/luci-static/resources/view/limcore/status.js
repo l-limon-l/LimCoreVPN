@@ -463,7 +463,7 @@ function renderCoreCard(info) {
 
 	if (info.lite_arch)
 		rows.push(row(_('Build'),
-			_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.org.'),
+			_('Full: every protocol, about 100 MB (45 MB on a compressing flash). Lite: the same core without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like), half the size, downloaded from limcore.cc.'),
 			[ variantSelect = select({ full: _('Full'), lite: _('Lite') }, state.selected, (ev) => {
 				state.selected = ev.target.value;
 				setPositive(installButton, false);

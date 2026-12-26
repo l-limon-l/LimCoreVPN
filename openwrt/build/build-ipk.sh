@@ -13,7 +13,7 @@ umask 022
 export LC_ALL=C TZ=UTC
 
 APP=luci-app-limcore
-URL=https://limcore.org
+URL=https://limcore.cc
 MAINTAINER=l_limon_l
 
 die() { echo "build-ipk.sh: $*" >&2; exit 1; }

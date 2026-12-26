@@ -40,7 +40,7 @@ fun Map<String, String>.forLanguage(language: String): String? =
 
 /**
  * Cards above the servers on the home screen, a row users can't hide, set remotely by
- * `promo.json` on limcore.org/updates/promo/, which the Windows app reads too:
+ * `promo.json` on limcore.cc/updates/promo/, which the Windows app reads too:
  *
  *     {"show": true, "cards": [{
  *         "url": "https://t.me/channel",
@@ -163,7 +163,7 @@ class Promo(private val context: Context, private val updater: AppUpdater) {
         private const val PLATFORM = "android"
         private const val REMOTE_PATH = "promo.json"
         private const val TIMEOUT_MS = 20_000
-        internal val BASES = listOf("https://limcore.org/updates/promo/")
+        internal val BASES = listOf("https://limcore.cc/updates/promo/")
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
         private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull

@@ -67,7 +67,7 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates the app from limcore.org/updates/android/: reads its update.json,
+ * Updates the app from limcore.cc/updates/android/: reads its update.json,
  * downloads the APK for this device, checks its SHA-256 and hands it to the system
  * installer (which also checks that it's signed with the same key).
  *
@@ -418,11 +418,11 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
 
     companion object {
         /** Release files on the site, the only place new versions go. */
-        const val SITE = "https://limcore.org/updates/android/"
+        const val SITE = "https://limcore.cc/updates/android/"
         private const val MANIFEST = "update.json"
         internal val BASES = listOf(SITE)
         /** The beta channel's folder (tools/publish-release.sh --beta). */
-        const val BETA_SITE = "https://limcore.org/updates/android-beta/"
+        const val BETA_SITE = "https://limcore.cc/updates/android-beta/"
         internal val BETA_BASES = listOf(BETA_SITE)
         private const val MANIFEST_TIMEOUT_MS = 20_000
         private const val APK_TIMEOUT_MS = 5 * 60_000

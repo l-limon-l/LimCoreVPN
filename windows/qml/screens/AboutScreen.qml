@@ -95,8 +95,8 @@ Page {
             width: parent.width
             AboutRow { label: Theme.tr("Написать разработчику", "Message the developer"); value: "@l_limon_l"; link: true; clickable: true; onClicked: App.openUrl("https://t.me/l_limon_l") }
             AboutRow { label: Theme.tr("Telegram-канал", "Telegram channel"); value: "@LimCoreVPN"; link: true; clickable: true; onClicked: App.openUrl("https://t.me/LimCoreVPN") }
-            AboutRow { label: Theme.tr("Почта поддержки", "Support email"); value: "support@limcore.org"; link: true; clickable: true; onClicked: App.openUrl("mailto:support@limcore.org") }
-            AboutRow { label: Theme.tr("Сайт", "Website"); value: "limcore.org"; link: true; clickable: true; last: true; onClicked: App.openUrl("https://limcore.org") }
+            AboutRow { label: Theme.tr("Почта поддержки", "Support email"); value: "support@limcore.cc"; link: true; clickable: true; onClicked: App.openUrl("mailto:support@limcore.cc") }
+            AboutRow { label: Theme.tr("Сайт", "Website"); value: "limcore.cc"; link: true; clickable: true; last: true; onClicked: App.openUrl("https://limcore.cc") }
         }
     }
     // Shown once opened: the device rows above become editable; off hides it again, values stay.

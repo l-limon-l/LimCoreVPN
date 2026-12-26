@@ -211,7 +211,7 @@ Page {
 
     SectionLabel { text: Theme.tr("О программе", "About") }
     Group {
-        NavRow { title: Theme.tr("Часто задаваемые вопросы", "FAQ"); onClicked: App.openUrl(Theme.tr("https://limcore.org/docs/", "https://limcore.org/docs/en/")) }
+        NavRow { title: Theme.tr("Часто задаваемые вопросы", "FAQ"); onClicked: App.openUrl(Theme.tr("https://limcore.cc/docs/", "https://limcore.cc/docs/en/")) }
         RowDivider {}
         NavRow { title: Theme.tr("URL-схемы", "URL schemes"); onClicked: page.navigate("urlSchemes") }
         RowDivider {}

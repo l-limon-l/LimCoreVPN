@@ -4,7 +4,7 @@
 
 import { whole } from 'option_values';
 
-const BASE = 'https://limcore.org/updates/routing/';
+const BASE = 'https://limcore.cc/updates/routing/';
 const SOURCE = /^[a-z0-9_-]+$/;
 
 const WITH_ADDRESSES = [ 'spotify', 'ai', 'github', 'aws', 'steam' ];

@@ -177,7 +177,7 @@ FakeDNS (Xray `fakedns` + `destOverride: ["fakedns"]`) отвечает на A/A
 
 ## Отдельный запрос о краше 2026-10-22
 
-Отчёт `https://stats.limcore.org/issue/6287b4d17deccd04` получен после авторизации.
+Отчёт `https://stats.limcore.cc/issue/6287b4d17deccd04` получен после авторизации.
 Одно событие: LimCore 2.2.9 (37), эмулятор Google x86_64, Android 12 / API 31.
 При отпускании `KEYCODE_CALL` системный `PhoneFallbackEventHandler.startCallActivity`
 вызывает `CLOSE_SYSTEM_DIALOGS` и получает `SecurityException` из-за отсутствия

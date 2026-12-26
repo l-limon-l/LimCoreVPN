@@ -44,8 +44,8 @@
   {
     "version": "2.5.7",
     "date": "2026-12-03",
-    "ru": "- Исправлено: полное ядро не скачивалось на роутерах, где GitHub не отдаёт файлы. Теперь оно загружается с limcore.org, как и облегчённое («Статус → LimCore → Ядро»).",
-    "en": "- Fixed: the full core could not be downloaded on routers where GitHub does not serve files. It now comes from limcore.org, like the lite one (\"Status → LimCore → Core\")."
+    "ru": "- Исправлено: полное ядро не скачивалось на роутерах, где GitHub не отдаёт файлы. Теперь оно загружается с limcore.cc, как и облегчённое («Статус → LimCore → Ядро»).",
+    "en": "- Fixed: the full core could not be downloaded on routers where GitHub does not serve files. It now comes from limcore.cc, like the lite one (\"Status → LimCore → Core\")."
   },
   {
     "version": "2.5.6",
@@ -146,8 +146,8 @@
   {
     "version": "2.3.27",
     "date": "2026-11-08",
-    "ru": "Лёгкое ядро для роутеров с небольшой флеш-памятью. В «LimCore → Система → Ядро и обновления» у ядра появился выбор «Полное / Лёгкое». Лёгкое — то же ядро той же версии, но без NaïveProxy, ACME и функций, которыми LimCore не пользуется (Tailscale, OpenVPN и т. п.): занимает вдвое меньше места и скачивается с limcore.org, а не с GitHub. Чтобы перейти, выберите «Лёгкое» и нажмите «Сменить»; вернуться на полное — так же. Пункт есть, если для процессора роутера собрано лёгкое ядро (ARM, MIPS, x86, RISC-V).\n\nНовый вид установщика: шаги с полоской хода установки, индикатор с секундами на долгих операциях и итог в конце. Установщик сам спрашивает, какое ядро ставить, и советует лёгкое, если полное не помещается на флеш. Без вопросов: `--core=lite` или `--core=full`.\n\nИсправлено: узел NaïveProxy в настройках не давал LimCore запуститься — ядро собрано без этого протокола. Теперь такой узел просто не работает, остальные работают.",
-    "en": "A lite core for routers with little flash. «LimCore → System tools → Core and updates» now offers «Full / Lite» for the core. Lite is the same core and version without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like): half the space, downloaded from limcore.org rather than GitHub. To switch, choose «Lite» and press «Switch»; going back to the full one works the same way. The choice is there when a lite build exists for the router's processor (ARM, MIPS, x86, RISC-V).\n\nA new look for the installer: steps with a progress bar, a spinner with seconds on long operations and a summary at the end. The installer asks which core to install and suggests the lite one when the full one does not fit in flash. Without questions: `--core=lite` or `--core=full`.\n\nFixed: a NaïveProxy node in the settings kept LimCore from starting, as the core is built without that protocol. Such a node now just does not work, the others do."
+    "ru": "Лёгкое ядро для роутеров с небольшой флеш-памятью. В «LimCore → Система → Ядро и обновления» у ядра появился выбор «Полное / Лёгкое». Лёгкое — то же ядро той же версии, но без NaïveProxy, ACME и функций, которыми LimCore не пользуется (Tailscale, OpenVPN и т. п.): занимает вдвое меньше места и скачивается с limcore.cc, а не с GitHub. Чтобы перейти, выберите «Лёгкое» и нажмите «Сменить»; вернуться на полное — так же. Пункт есть, если для процессора роутера собрано лёгкое ядро (ARM, MIPS, x86, RISC-V).\n\nНовый вид установщика: шаги с полоской хода установки, индикатор с секундами на долгих операциях и итог в конце. Установщик сам спрашивает, какое ядро ставить, и советует лёгкое, если полное не помещается на флеш. Без вопросов: `--core=lite` или `--core=full`.\n\nИсправлено: узел NaïveProxy в настройках не давал LimCore запуститься — ядро собрано без этого протокола. Теперь такой узел просто не работает, остальные работают.",
+    "en": "A lite core for routers with little flash. «LimCore → System tools → Core and updates» now offers «Full / Lite» for the core. Lite is the same core and version without NaïveProxy, ACME and features LimCore does not use (Tailscale, OpenVPN and the like): half the space, downloaded from limcore.cc rather than GitHub. To switch, choose «Lite» and press «Switch»; going back to the full one works the same way. The choice is there when a lite build exists for the router's processor (ARM, MIPS, x86, RISC-V).\n\nA new look for the installer: steps with a progress bar, a spinner with seconds on long operations and a summary at the end. The installer asks which core to install and suggests the lite one when the full one does not fit in flash. Without questions: `--core=lite` or `--core=full`.\n\nFixed: a NaïveProxy node in the settings kept LimCore from starting, as the core is built without that protocol. Such a node now just does not work, the others do."
   },
   {
     "version": "2.3.26",
@@ -200,8 +200,8 @@
   {
     "version": "2.3.18",
     "date": "2026-10-29",
-    "ru": "- Списки маршрутизации itdoginfo (YouTube, Telegram, Meta, Discord и другие) и Re:filter теперь загружаются с сайта limcore.org, а не с GitHub.",
-    "en": "- The itdoginfo routing lists (YouTube, Telegram, Meta, Discord and others) and Re:filter now come from limcore.org instead of GitHub."
+    "ru": "- Списки маршрутизации itdoginfo (YouTube, Telegram, Meta, Discord и другие) и Re:filter теперь загружаются с сайта limcore.cc, а не с GitHub.",
+    "en": "- The itdoginfo routing lists (YouTube, Telegram, Meta, Discord and others) and Re:filter now come from limcore.cc instead of GitHub."
   },
   {
     "version": "2.3.17",
@@ -212,14 +212,14 @@
   {
     "version": "2.3.16",
     "date": "2026-10-29",
-    "ru": "- Наборы правил маршрутизации (Spotify, ИИ-сервисы, Google AI, GitHub, AWS, Epic Games, AnyDesk) и дополнения ByeDPI и Zapret2 теперь загружаются с сайта limcore.org.",
-    "en": "- Routing rule-sets (Spotify, AI services, Google AI, GitHub, AWS, Epic Games, AnyDesk) and the ByeDPI and Zapret2 add-ons now come from limcore.org."
+    "ru": "- Наборы правил маршрутизации (Spotify, ИИ-сервисы, Google AI, GitHub, AWS, Epic Games, AnyDesk) и дополнения ByeDPI и Zapret2 теперь загружаются с сайта limcore.cc.",
+    "en": "- Routing rule-sets (Spotify, AI services, Google AI, GitHub, AWS, Epic Games, AnyDesk) and the ByeDPI and Zapret2 add-ons now come from limcore.cc."
   },
   {
     "version": "2.3.15",
     "date": "2026-10-29",
-    "ru": "- Установка и обновления теперь идут с сайта limcore.org. Новая команда установки: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. Если сайт недоступен, роутер, как раньше, берёт файлы с GitHub или с зеркала из настроек.",
-    "en": "- Installation and updates now come from limcore.org. New install command: `wget -qO- https://limcore.org/updates/openwrt/install.sh | sh`. If the site is unreachable, the router falls back to GitHub or the mirror from its settings as before."
+    "ru": "- Установка и обновления теперь идут с сайта limcore.cc. Новая команда установки: `wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh`. Если сайт недоступен, роутер, как раньше, берёт файлы с GitHub или с зеркала из настроек.",
+    "en": "- Installation and updates now come from limcore.cc. New install command: `wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh`. If the site is unreachable, the router falls back to GitHub or the mirror from its settings as before."
   },
   {
     "version": "2.3.14",

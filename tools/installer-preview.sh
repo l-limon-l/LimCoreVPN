@@ -3,7 +3,7 @@
 # steps, spinners and the final screen, exactly as on a router, while nothing is installed.
 # Every absolute path of the script is moved into a temporary folder and the router's own
 # commands (uci, apk/opkg, ucode, jsonfilter, the init scripts) are stand-ins that answer like
-# a router. update.json and the app package do come from limcore.org (the real download and
+# a router. update.json and the app package do come from limcore.cc (the real download and
 # size/SHA-256 check), so the version shown is the current one.
 #
 #   bash tools/installer-preview.sh [install.sh arguments, e.g. --channel=dev --core=lite]
@@ -80,7 +80,7 @@ stub ucode "cmd=\$2; sb='$SB'
 case \"\$cmd\" in
 	info) echo '{\"lite_arch\":\"arm64\",\"overlay_free_kb\":$FREE_KB,\"core_kb\":0,\"full_need_kb\":51200,\"lite_need_kb\":24576}' ;;
 	prepare_install) sleep 2; echo \"\$3\" > \"\$sb/tmp/choice\"
-		if [ \"\$3\" = lite ]; then echo '{\"dl_url\":\"https://limcore.org/updates/core/x\",\"tmp_path\":\"/tmp/c\",\"pkg_manager\":\"$PM\",\"dl_size\":13107200,\"version\":\"1.14.3-extended-2.7.3-lite\",\"sha256\":\"0\"}'
+		if [ \"\$3\" = lite ]; then echo '{\"dl_url\":\"https://limcore.cc/updates/core/x\",\"tmp_path\":\"/tmp/c\",\"pkg_manager\":\"$PM\",\"dl_size\":13107200,\"version\":\"1.14.3-extended-2.7.3-lite\",\"sha256\":\"0\"}'
 		else echo '{\"dl_url\":\"https://github.com/x\",\"tmp_path\":\"/tmp/c\",\"pkg_manager\":\"$PM\",\"dl_size\":27262976,\"version\":\"1.14.3-extended-2.7.3\",\"sha256\":\"0\"}'; fi ;;
 	download_pkg) sleep 4; echo '{\"result\":true}' ;;
 	install_pkg) sleep 2; v=1.14.3-extended-2.7.3; [ \"\$(cat \"\$sb/tmp/choice\")\" = lite ] && v=\$v-lite

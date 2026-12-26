@@ -135,7 +135,7 @@ function Content() {
     return (
       <PanelSection>
         <PanelSectionRow>
-          <Field label="LimCore" description="Install LimCore in Desktop Mode first (the AppImage from limcore.org), then come back. / Сначала установите LimCore в режиме рабочего стола." />
+          <Field label="LimCore" description="Install LimCore in Desktop Mode first (the AppImage from limcore.cc), then come back. / Сначала установите LimCore в режиме рабочего стола." />
         </PanelSectionRow>
       </PanelSection>
     );

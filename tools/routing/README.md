@@ -2,7 +2,7 @@
 
 Наборы правил (`.srs`) для приложения LimCore на OpenWrt. Раньше жили в отдельном
 репозитории `routing` на GitHub, теперь здесь, а готовые файлы лежат на сайте:
-`https://limcore.org/updates/routing/<имя>.srs`. Роутер сам забирает их и обновляет раз в сутки.
+`https://limcore.cc/updates/routing/<имя>.srs`. Роутер сам забирает их и обновляет раз в сутки.
 
 Здесь лежат списки, которых нет в [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains).
 Исходники — обычный JSON в формате source rule-set для sing-box.

@@ -566,11 +566,11 @@ fun AboutScreen(
             NavigationRow(stringResource(R.string.about_channel), "@LimCoreVPN") {
                 openContact("https://t.me/LimCoreVPN")
             }
-            NavigationRow(stringResource(R.string.about_email), "support@limcore.org") {
-                openContact("mailto:support@limcore.org")
+            NavigationRow(stringResource(R.string.about_email), "support@limcore.cc") {
+                openContact("mailto:support@limcore.cc")
             }
-            NavigationRow(stringResource(R.string.about_site), "limcore.org") {
-                openContact("https://limcore.org")
+            NavigationRow(stringResource(R.string.about_site), "limcore.cc") {
+                openContact("https://limcore.cc")
             }
             NavigationRow(stringResource(R.string.about_source), "GitHub") {
                 openContact("https://github.com/l-limon-l/LimCoreVPN")

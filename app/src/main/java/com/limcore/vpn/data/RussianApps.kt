@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** presets/ru-apps.json beside the app's releases on limcore.org: extends the built-in list without a release. */
+/** presets/ru-apps.json beside the app's releases on limcore.cc: extends the built-in list without a release. */
 @Serializable
 data class RussianAppList(val prefixes: List<String> = emptyList(), val packages: List<String> = emptyList())
 
@@ -21,7 +21,7 @@ data class RussianAppList(val prefixes: List<String> = emptyList(), val packages
  * check for VPNs and may report what they see. Bypassed, they see the home IP instead of the
  * server's exit IP, so they have no server address to report.
  *
- * The list is built in and extended by presets/ru-apps.json on limcore.org; nothing leaves the
+ * The list is built in and extended by presets/ru-apps.json on limcore.cc; nothing leaves the
  * device (the suggestions once sent to a Google Form were removed in 2.3.44).
  */
 class RussianApps(private val context: Context, private val settings: AppSettings, private val updater: AppUpdater) {

@@ -35,7 +35,7 @@ public:
      * send anything: a fork built from this source reports nothing to LimCore.
      */
 #ifdef LIMCORE_OFFICIAL_BUILD
-    static inline const QString Endpoint = QStringLiteral("https://stats.limcore.org");
+    static inline const QString Endpoint = QStringLiteral("https://stats.limcore.cc");
 #else
     static inline const QString Endpoint;
 #endif

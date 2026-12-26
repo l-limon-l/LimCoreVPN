@@ -79,7 +79,7 @@ def main(sing_box, dist):
             if not lines:
                 continue
             with open(path[:-4] + '.txt', 'w', encoding='utf-8', newline='\n') as f:
-                f.write(f'# {rel}: addresses for interception by rules, from limcore.org/updates/routing/\n')
+                f.write(f'# {rel}: addresses for interception by rules, from limcore.cc/updates/routing/\n')
                 f.write('\n'.join(lines) + '\n')
             written += 1
             print(f'  {rel[:-4]}.txt: {len(lines)} lines')

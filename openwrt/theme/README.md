@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/d3701be2-686f-48ec-b569-c7113755dba5
 The theme ships with LimCore for OpenWrt. Its installer offers the theme (yes by default) and updates keep it current:
 
 ```sh
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh -s -- --theme=yes
+wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh -s -- --theme=yes
 ```
 
 `--theme=no` skips it. Updates refresh the theme only where it is installed.
@@ -76,7 +76,7 @@ Apache License 2.0. Credit where it is due: this theme builds on [luci-theme-aur
 Тема входит в LimCore для OpenWrt. Установщик предлагает поставить её (по умолчанию да), обновления держат её свежей:
 
 ```sh
-wget -qO- https://limcore.org/updates/openwrt/install.sh | sh -s -- --theme=yes
+wget -qO- https://limcore.cc/updates/openwrt/install.sh | sh -s -- --theme=yes
 ```
 
 `--theme=no` — без темы. Обновления обновляют тему только там, где она уже стоит.
