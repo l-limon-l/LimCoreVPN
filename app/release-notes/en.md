@@ -1,4 +1,1 @@
-- Faster Proxy GET ping tests now check up to 10 individual servers at once.
-- Tap the spinning ring in the subscription header or choose ⋮ → Cancel ping test to stop a test and keep the results received so far. A green checkmark shows when the test finishes.
-- Your server sorting choice now survives subscription updates. When sorting by ping, the list stays in place until the test finishes.
-- Long server names are shortened in the middle to keep server numbers visible at the end. Ping results no longer change row height.
+- When sorting by ping, servers now move into place as results arrive, without waiting for the entire test to finish.

@@ -659,9 +659,8 @@ class MainActivity : ComponentActivity() {
             }
             if (!sortByPing) return@LaunchedEffect
             snapshotFlow { pings.value }.collectLatest { measurements ->
-                val previous = groups
                 groups = withContext(Dispatchers.Default) {
-                    baseGroups.sortedByLatency(subscriptionSort, measurements, previous)
+                    baseGroups.sortedByLatency(subscriptionSort, measurements)
                 }
             }
         }
