@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.5",
+    "date": "2026-12-27",
+    "ru": "- Исправлено отображение названий серверов в списке. Длинные названия и оставшиеся дни подписки видны полностью до и после проверки пинга. Результат пинга перенесён на строку протокола.",
+    "en": "- Fixed server names in the server list. Long names and remaining subscription days stay fully visible before and after a ping test. Ping results now appear on the protocol line."
+  },
+  {
     "version": "2.8.4",
     "date": "2026-12-26",
     "ru": "- При сортировке «По пингу» серверы перемещаются в списке по мере получения результатов. Больше не нужно ждать окончания всей проверки.",
