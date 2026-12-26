@@ -42,8 +42,9 @@ object Pinger {
 
     /** A test holds one while it actually runs on the pool; the rest wait their turn. */
     private val permits = Semaphore(PARALLELISM)
-    // Each background GET starts its own Xray instance.
-    private val proxyGetPermits = Semaphore(3)
+    // Balancers can fan out to 16 HTTP requests each. Ordinary GETs use the
+    // same bounded pool as HEAD, with a separate thread for interactive tests.
+    private val balancerPermits = Semaphore(3)
     // A swipe must not sit behind an automatic subscription sweep.
     private val interactivePermits = Semaphore(1)
 
@@ -85,12 +86,12 @@ object Pinger {
         val deadline = context.app.settings.pingTimeoutSeconds.value * 1_000L + 5_000L
         val slots = if (interactive) interactivePermits else permits
         val queuedAt = SystemClock.elapsedRealtime()
-        val getSlots = if (!interactive && type == PingType.PROXY_GET) proxyGetPermits else null
-        getSlots?.acquire()
+        val groupSlots = if (!interactive && members.isNotEmpty()) balancerPermits else null
+        groupSlots?.acquire()
         try {
             slots.acquire()
         } catch (e: Throwable) {
-            getSlots?.release()
+            groupSlots?.release()
             throw e
         }
         // Released when the native call returns, not when the caller stops waiting, so a
@@ -103,7 +104,7 @@ object Pinger {
                 measure(context, profile, member, label, members, type)
             } finally {
                 slots.release()
-                getSlots?.release()
+                groupSlots?.release()
                 AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
             }
         }

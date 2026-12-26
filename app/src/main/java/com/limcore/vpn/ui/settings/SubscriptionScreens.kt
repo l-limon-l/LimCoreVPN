@@ -54,7 +54,7 @@ fun SubscriptionPropertiesScreen(
                         ServerSort.NAME -> stringResource(R.string.sort_name)
                     }
                 },
-                onSelect = { sort -> onChange { it.copy(sort = sort) } },
+                onSelect = { sort -> onChange { it.copy(sort = sort, sortByUser = true) } },
             )
             ChoiceRow(
                 title = stringResource(R.string.sub_timeout),

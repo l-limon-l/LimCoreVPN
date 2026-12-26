@@ -6,6 +6,7 @@ import com.limcore.vpn.data.Profile
 internal class PingQueue {
     private val waiting = linkedMapOf<String, Profile>()
     private val results = mutableMapOf<String, Long>()
+    private val previous = mutableMapOf<String, Long>()
     val isEmpty get() = waiting.isEmpty()
 
     fun add(profiles: List<Profile>, running: Set<String>): List<String> = buildList {
@@ -27,6 +28,26 @@ internal class PingQueue {
         results.remove(id)
     }
 
+    fun markPending(ids: List<String>, current: Map<String, Long?>): Map<String, Long?> =
+        current.toMutableMap().apply {
+            for (id in ids) {
+                current[id]?.let { previous[id] = it }
+                put(id, null)
+            }
+        }
+
+    fun cancel(ids: List<String>, current: Map<String, Long?>): Map<String, Long?> {
+        // Publish completed probes first, including those waiting for the UI batch.
+        val next = mergeInto(current).toMutableMap()
+        for (id in ids) {
+            waiting.remove(id)
+            if (next[id] != null) continue
+            val old = previous.remove(id)
+            if (old == null) next.remove(id) else next[id] = old
+        }
+        return next
+    }
+
     fun complete(id: String, ms: Long) {
         results[id] = ms
     }
@@ -34,6 +55,7 @@ internal class PingQueue {
     fun mergeInto(current: Map<String, Long?>): Map<String, Long?> {
         if (results.isEmpty()) return current
         val updated = current + results
+        results.keys.forEach { previous.remove(it) }
         results.clear()
         return updated
     }

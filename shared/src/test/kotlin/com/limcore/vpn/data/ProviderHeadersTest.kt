@@ -10,6 +10,20 @@ import org.junit.Test
 class ProviderHeadersTest {
     private val sub = Subscription(id = "s", url = "https://old.example.com/sub/token?x=1", name = "old.example.com")
 
+    @Test fun explicitSortSurvivesRefreshAndReload() {
+        val without = SubscriptionParser.parseMeta(mapOf("subscriptions-sort-type" to "without"))
+        val ping = SubscriptionParser.parseMeta(mapOf("subscriptions-sort-type" to "ping"))
+        val initial = ProviderHeaders.apply(sub, ping)
+        assertEquals(ServerSort.NONE, ProviderHeaders.apply(initial, without).sort)
+        for (choice in listOf(null) + ServerSort.entries) {
+            val mine = initial.copy(sort = choice, sortByUser = true)
+            val json = kotlinx.serialization.json.Json
+            val stored = json.encodeToString(Subscription.serializer(), mine)
+            val loaded = json.decodeFromString(Subscription.serializer(), stored)
+            assertEquals(choice, ProviderHeaders.apply(ProviderHeaders.apply(loaded, without), ping).sort)
+        }
+    }
+
     // The set a Remnawave panel sends with Happ's app-management options turned on.
     private val headers = mapOf(
         "Profile-Title" to "base64:4p2MVlBO",

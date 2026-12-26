@@ -45,6 +45,7 @@
     <string name="expand">Развернуть</string>
     <string name="auto_update_every">Автообновление - %1$d ч.</string>
     <string name="refresh_subscription">Обновить подписку</string>
+    <string name="cancel_ping">Отменить проверку пинга</string>
     <string name="test_ping">Проверить пинг</string>
     <string name="description">Описание</string>
     <string name="support">Поддержка</string>

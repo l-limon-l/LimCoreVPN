@@ -126,6 +126,8 @@ data class Subscription(
     val updateOnOpen: Boolean = false,
     /** Null = as in Settings → Subscriptions. */
     val sort: ServerSort? = null,
+    /** Explicit choices include null (follow the global setting). */
+    val sortByUser: Boolean = false,
     /** Seconds; null = as in Settings → Subscriptions. */
     val requestTimeoutSeconds: Int? = null,
     /** Off: only the server config's own routing applies. */

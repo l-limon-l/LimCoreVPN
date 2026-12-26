@@ -659,8 +659,9 @@ class MainActivity : ComponentActivity() {
             }
             if (!sortByPing) return@LaunchedEffect
             snapshotFlow { pings.value }.collectLatest { measurements ->
+                val previous = groups
                 groups = withContext(Dispatchers.Default) {
-                    baseGroups.sortedByLatency(subscriptionSort, measurements)
+                    baseGroups.sortedByLatency(subscriptionSort, measurements, previous)
                 }
             }
         }
@@ -692,6 +693,8 @@ class MainActivity : ComponentActivity() {
                 onSetAllCollapsed = viewModel::setAllCollapsed,
                 onRefresh = viewModel::refresh,
                 onPing = viewModel::pingGroup,
+                onCancelPing = viewModel::cancelPing,
+                pingCancellationCount = viewModel::pingCancellationCount,
                 onGroupMenu = { menuGroupId = it.id },
                 onEditProfile = { onOpenPage(Page(Page.SERVER, it.id)) },
                 onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
@@ -745,6 +748,7 @@ class MainActivity : ComponentActivity() {
         groups.firstOrNull { it.id == menuGroupId }?.let { group ->
             GroupActionsSheet(
                 group = group,
+                pinging = group.profiles.any { it.id in pings.value && pings.value[it.id] == null },
                 advanced = advanced,
                 onAction = { action ->
                     menuGroupId = null
@@ -752,6 +756,7 @@ class MainActivity : ComponentActivity() {
                         GroupAction.ROUTING -> onOpenPage(Page(Page.SUB_ROUTING, group.subscription?.id ?: RoutingStore.SERVER_LIST))
                         GroupAction.UPDATE -> viewModel.refresh(group.id)
                         GroupAction.PING -> viewModel.pingGroup(group.id)
+                        GroupAction.CANCEL_PING -> viewModel.cancelPing(group.id)
                         GroupAction.SETTINGS -> onOpenPage(Page(Page.SUB_SETTINGS, group.id))
                         GroupAction.DEVICE -> onOpenPage(Page(Page.SUB_DEVICE, group.id))
                         GroupAction.EDIT -> if (group.configGroup != null) groupNameFor = group.id else editSubscriptionId = group.id

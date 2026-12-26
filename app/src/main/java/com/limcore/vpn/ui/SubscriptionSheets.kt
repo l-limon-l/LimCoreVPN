@@ -50,13 +50,14 @@ import com.limcore.vpn.R
 import com.limcore.vpn.data.Subscription
 
 /** What the ⋮ sheet of a server group can do. */
-enum class GroupAction { ROUTING, UPDATE, PING, SETTINGS, DEVICE, EDIT, PIN, DELETE }
+enum class GroupAction { ROUTING, UPDATE, PING, CANCEL_PING, SETTINGS, DEVICE, EDIT, PIN, DELETE }
 
 /** Happ-style action sheet of a subscription (or of the hand-added servers). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupActionsSheet(
     group: ServerGroup,
+    pinging: Boolean,
     /** Advanced settings are on: the subscription's own device data can be set. */
     advanced: Boolean,
     onAction: (GroupAction) -> Unit,
@@ -81,7 +82,8 @@ fun GroupActionsSheet(
                 // Hand-added servers share the server list's routing («Список серверов»).
                 add(Triple(GroupAction.ROUTING, LucideIcons.Route, R.string.routing))
                 if (subscription != null) add(Triple(GroupAction.UPDATE, LucideIcons.Refresh, R.string.update_subscription))
-                add(Triple(GroupAction.PING, LucideIcons.Gauge, R.string.test_ping))
+                if (pinging) add(Triple(GroupAction.CANCEL_PING, LucideIcons.X, R.string.cancel_ping))
+                else add(Triple(GroupAction.PING, LucideIcons.Gauge, R.string.test_ping))
                 if (group.configGroup != null) add(Triple(GroupAction.EDIT, LucideIcons.Pencil, R.string.rename))
                 if (subscription != null) {
                     add(Triple(GroupAction.SETTINGS, LucideIcons.Sliders, R.string.settings))

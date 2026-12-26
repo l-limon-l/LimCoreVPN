@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PingQueueTest {
+    @Test fun cancelKeepsFinishedResultsRestoresOldValuesAndLeavesOtherGroupsRunning() {
+        val queue = PingQueue()
+        val profiles = listOf("done", "running", "queued", "other").map { Profile(it, it) }
+        val ids = queue.add(profiles, emptySet())
+        val pending = queue.markPending(ids, mapOf("done" to 100L, "running" to 75L))
+        queue.complete(queue.next()!!.id, 12L)
+        assertEquals("running", queue.next()!!.id)
+        val after = queue.cancel(ids.take(3), pending)
+        assertEquals(mapOf("done" to 12L, "running" to 75L, "other" to null), after)
+        assertEquals("other", queue.next()!!.id)
+        assertEquals(ids.take(3), queue.add(profiles.take(3), emptySet()))
+    }
+
     @Test fun bulkChecksKeepOrderAndPublishOneImmutableBatch() {
         val queue = PingQueue()
         val profiles = List(10000) { Profile(it.toString(), "Test") }

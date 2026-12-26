@@ -31,7 +31,7 @@ object ProviderHeaders {
             hideSettings = subscription.hideSettingsByUser ?: meta.hideSettings ?: subscription.hideSettings,
             encrypted = subscription.encryptedByUser ?: (subscription.encrypted || meta.hideUrl == true),
             pinned = meta.pinned ?: subscription.pinned,
-            sort = meta.sort ?: subscription.sort,
+            sort = if (subscription.sortByUser) subscription.sort else meta.sort ?: subscription.sort,
             updateOnOpen = meta.updateOnOpen ?: subscription.updateOnOpen,
             autoUpdate = meta.autoUpdate ?: subscription.autoUpdate,
             requestTimeoutSeconds = meta.requestTimeoutSeconds ?: subscription.requestTimeoutSeconds,

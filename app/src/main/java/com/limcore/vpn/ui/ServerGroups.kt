@@ -23,9 +23,13 @@ internal fun StoredData.serverGroups(subscriptionSort: ServerSort): List<ServerG
 
 internal fun List<ServerGroup>.sortedByLatency(
     subscriptionSort: ServerSort, pings: Map<String, Long?>,
-): List<ServerGroup> = map { group ->
+    previous: List<ServerGroup> = this,
+): List<ServerGroup> = mapIndexed { index, group ->
     val sub = group.subscription
     if (sub != null && (sub.sort ?: subscriptionSort) == ServerSort.PING) {
-        group.copy(profiles = group.profiles.sortedFor(ServerSort.PING, pings))
+        // Keep the last order while any row in this group is still measuring.
+        // Missing keys are untested servers, not pending requests.
+        if (group.profiles.any { it.id in pings && pings[it.id] == null }) previous[index]
+        else group.copy(profiles = group.profiles.sortedFor(ServerSort.PING, pings))
     } else group
 }

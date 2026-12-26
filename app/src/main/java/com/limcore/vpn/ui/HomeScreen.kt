@@ -17,7 +17,6 @@ import kotlin.math.abs
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
@@ -174,6 +173,8 @@ class HomeActions(
     val onSetAllCollapsed: (Boolean) -> Unit,
     val onRefresh: (String) -> Unit,
     val onPing: (String) -> Unit,
+    val onCancelPing: (String) -> Unit,
+    val pingCancellationCount: (String) -> Int,
     /** Opens the ⋮ sheet of a group. */
     val onGroupMenu: (ServerGroup) -> Unit,
     /** Opens the config editor of a server. */
@@ -944,17 +945,7 @@ private fun GroupHeader(
                     group.profiles.any { results.containsKey(it.id) && results[it.id] == null }
                 }
             }
-            val pingLabel = stringResource(R.string.test_ping)
-            IconButton(onClick = { actions.onPing(group.id) }, enabled = !groupPinging, modifier = Modifier.size(44.dp)) {
-                // While the group is measured the gauge breaks into the orb's dots and back.
-                OrbMorph(
-                    active = groupPinging,
-                    icon = LucideIcons.Gauge,
-                    size = 28.dp,
-                    color = colors.onSurface,
-                    modifier = Modifier.semantics { contentDescription = pingLabel },
-                )
-            }
+            PingButton(group.id, groupPinging, actions)
             SmallIconButton(LucideIcons.MoreVertical, R.string.more) { actions.onGroupMenu(group) }
         }
 
@@ -1252,7 +1243,7 @@ private fun ServerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // Long names wrap to a second line instead of hiding behind the ping (as in Happ).
+            // Keep the name and summary on separate, single lines as results arrive.
             .heightIn(min = 54.dp)
             .background(rowColor)
             .semantics { this.selected = selected }
@@ -1279,9 +1270,10 @@ private fun ServerRow(
                 name,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                lineHeight = 20.sp,
+                style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
             )
             Text(
                 remember(profile) { profile.summary },
@@ -1299,7 +1291,7 @@ private fun ServerRow(
             // meme face) nor the label shifts when the result arrives or its digits change.
             Box(contentAlignment = Alignment.Center) {
                 if (!LocalPingAsIcon.current) {
-                    PingText(stringResource(R.string.ping_ms, 9999), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
+                    PingText(stringResource(R.string.ping_ms, 99999), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
                     PingText(stringResource(R.string.ping_timeout_label), Color.Transparent, Color.Transparent, Modifier.clearAndSetSemantics {})
                 }
                 OrbMorph(active = ping == null, icon = null, size = 26.dp, dots = 60, dotScale = 2.4f, color = colors.onSurface)
@@ -1347,7 +1339,45 @@ private fun ServerRow(
 private val LocalReducedEffects = staticCompositionLocalOf { false }
 
 @Composable
-private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
+private fun PingButton(groupId: String, running: Boolean, actions: HomeActions) {
+    var started by remember(groupId) { mutableStateOf<Int?>(null) }
+    var finished by remember(groupId) { mutableStateOf(false) }
+    LaunchedEffect(groupId, running) {
+        val cancellations = actions.pingCancellationCount(groupId)
+        if (running) {
+            started = cancellations
+            finished = false
+        } else {
+            finished = started == cancellations
+            started = null
+            if (finished) {
+                kotlinx.coroutines.delay(1600)
+                finished = false
+            }
+        }
+    }
+    IconButton(
+        onClick = { if (running) actions.onCancelPing(groupId) else actions.onPing(groupId) },
+        modifier = Modifier.size(44.dp),
+    ) {
+        RefreshMorph(
+            refreshing = running,
+            updated = finished,
+            color = MaterialTheme.colorScheme.onSurface,
+            idleIcon = LucideIcons.Gauge,
+            label = stringResource(if (running) R.string.cancel_ping else R.string.test_ping),
+        )
+    }
+}
+
+@Composable
+private fun RefreshMorph(
+    refreshing: Boolean,
+    updated: Boolean,
+    color: Color,
+    idleIcon: ImageVector = LucideIcons.Refresh,
+    label: String = stringResource(R.string.refresh_subscription),
+) {
     val rotation = remember { Animatable(0f) }
     val reduced = LocalReducedEffects.current
     LaunchedEffect(refreshing, reduced) {
@@ -1361,16 +1391,18 @@ private fun RefreshMorph(refreshing: Boolean, updated: Boolean, color: Color) {
             rotation.snapTo(0f)
         }
     }
+    val tint by animateColorAsState(
+        if (updated && !refreshing) LocalPingColors.current.good else color, label = "refreshTint",
+    )
     MorphIcon(
         when {
             refreshing -> LucideIcons.LoaderCircle
             updated -> LucideIcons.Check
-            else -> LucideIcons.Refresh
+            else -> idleIcon
         },
-        stringResource(R.string.refresh_subscription),
+        label,
         size = 21.dp,
-        // Updated: the tick is green, success in the traffic-light colours.
-        tint = animateColorAsState(if (updated && !refreshing) LocalPingColors.current.good else color, label = "refreshTint").value,
+        tint = tint,
         modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
     )
 }
@@ -1405,6 +1437,7 @@ private fun PingText(text: String, color: Color, background: Color, modifier: Mo
         // "876 ms" stays in this order in right-to-left languages too.
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         fontFamily = MonoFamily,
+        maxLines = 1,
         lineHeight = 18.sp,
         fontSize = 12.sp,
         color = color,

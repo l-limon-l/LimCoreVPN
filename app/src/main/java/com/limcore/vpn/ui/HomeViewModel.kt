@@ -325,19 +325,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         pump()
     }
 
-    fun pingGroup(groupId: String) {
+    private fun groupProfiles(groupId: String): List<Profile> {
         val groupIds = data.value.groups.map { it.id }.toSet()
-        enqueue(data.value.profiles.filter {
+        return data.value.profiles.filter {
             (it.subscriptionId ?: it.groupId?.takeIf { id -> id in groupIds } ?: MANUAL_GROUP) == groupId
-        })
+        }
+    }
+
+    fun pingGroup(groupId: String) = enqueue(groupProfiles(groupId))
+
+    // A group can also be cancelled from its menu while the header is visible.
+    private val pingCancellations = mutableMapOf<String, Int>()
+    fun pingCancellationCount(groupId: String) = pingCancellations[groupId] ?: 0
+
+    fun cancelPing(groupId: String) {
+        pingCancellations[groupId] = pingCancellationCount(groupId) + 1
+        val ids = groupProfiles(groupId).map { it.id }
+        for (id in ids) {
+            interactivePings.remove(id)
+            // Detach before cancellation so late native replies cannot overwrite a retry.
+            pingJobs.remove(id)?.cancel()
+        }
+        _pings.value = queue.cancel(ids, _pings.value)
+        pump()
     }
 
     private fun enqueue(profiles: List<Profile>) {
         val pending = queue.add(profiles, pingJobs.keys)
         if (pending.isEmpty()) return
-        _pings.update { current ->
-            current.toMutableMap().apply { pending.forEach { put(it, null) } }
-        }
+        _pings.value = queue.markPending(pending, _pings.value)
         pump()
     }
 
@@ -355,7 +371,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startPing(profile: Profile, interactive: Boolean) {
         if (interactive) {
-            _pings.update { it + (profile.id to null) }
+            _pings.value = queue.markPending(listOf(profile.id), _pings.value)
             interactivePings.add(profile.id)
         }
         lateinit var task: Job

@@ -10,6 +10,19 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ServerGroupsTest {
+    @Test fun retestKeepsLastOrderUntilGroupFinishes() {
+        val data = StoredData(
+            listOf(Subscription("s", "", "S", sort = ServerSort.PING)),
+            listOf(Profile("1", "A", "s"), Profile("2", "B", "s"), Profile("3", "C", "s")),
+        )
+        val base = data.serverGroups(ServerSort.NONE)
+        val old = base.sortedByLatency(ServerSort.NONE, mapOf("2" to 10L, "1" to 20L))
+        val partial = base.sortedByLatency(ServerSort.NONE, mapOf("1" to 1L, "2" to null), old)
+        assertSame(old.single(), partial.single())
+        val done = base.sortedByLatency(ServerSort.NONE, mapOf("1" to 1L, "2" to -1L), partial)
+        assertEquals(listOf("1", "2", "3"), done.single().profiles.map { it.id })
+    }
+
     @Test fun mixedGroupsKeepTheirOwnOrderDuringPing() {
         val data = StoredData(
             subscriptions = listOf(

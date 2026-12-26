@@ -139,14 +139,17 @@ class ProfileRepository(
         // "#name: value" lines of the body count as headers; real headers of the same name win.
         val headers = SubscriptionParser.bodyParams(fetched.body) + fetched.headers.mapKeys { it.key.lowercase() }
         val meta = SubscriptionParser.parseMeta(headers).copy(routingLinks = SubscriptionParser.routingLinks(fetched.body))
-        val updated = ProviderHeaders.apply(subscription, meta).copy(
-            autoSwitch = when (headers["auto-switch"]?.trim()) {
-                "1" -> true
-                "0" -> false
-                else -> null
-            },
-        )
+        lateinit var updated: Subscription
         mutate { d ->
+            // The user may change subscription settings while the download is in flight.
+            val current = d.subscriptions.first { it.id == subscriptionId }
+            updated = ProviderHeaders.apply(current, meta).copy(
+                autoSwitch = when (headers["auto-switch"]?.trim()) {
+                    "1" -> true
+                    "0" -> false
+                    else -> null
+                },
+            )
             val oldProfiles = d.profiles.filter { it.subscriptionId == subscriptionId }
             val oldIds = oldProfiles.groupBy({ it.name }, { it.id }).mapValues { ArrayDeque(it.value) }
             val newProfiles = servers.map { server ->
