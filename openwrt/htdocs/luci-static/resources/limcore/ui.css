@@ -375,23 +375,22 @@ body.lc-ui #tabmenu ul.tabs + ul.tabs.lc-has-slide > .lc-slide-pill.cur { box-sh
 .lc-dev-list.lc-has-slide > .lc-slide-pill.cur { background: rgba(46,158,91,.18); }
 @media (prefers-reduced-motion: reduce) { .lc-slide-pill { transition: opacity 120ms ease; } }
 
-/* Application layout. Keep the system indicators, pending changes and LuCI dialogs live. */
-body.lc-ui:has(.lc-desktop) #tabmenu,
-body.lc-ui:has(.lc-desktop) :is(.docs-sidebar, .docs-toc, .header-row-2),
-body.lc-ui:has(.lc-desktop) > footer:has(#modemenu) { display:none !important }
-body.lc-ui:has(.lc-desktop) #maincontent:has(.docs-content),
-body.lc-ui:has(.lc-desktop) #maincontent > .docs-content {
-	display:block; width:100%; max-width:none; margin:0; padding:0; min-width:0;
+/* Only replace the duplicate app tabs and generated page outline. */
+body.lc-ui:has(.lc-panel) #tabmenu,
+body.lc-ui:has(.lc-panel) #maincontent > .docs-toc { display:none !important }
+.lc-panel {
+	container:limcore / inline-size;
+	box-sizing:border-box; width:100%; max-width:1120px; margin:0 auto 16px;
+	border:1px solid var(--lc-rule); border-radius:24px;
+	background:var(--lc-window); color:var(--lc-ink); box-shadow:0 6px 24px #0000000d;
 }
-body.lc-ui:has(.lc-desktop) > header:has(.header-content) {
-	position:relative; height:34px; inset:auto; padding:0; margin:0; background:var(--lc-window);
+.lc-panel .lc-panel-bar {
+	display:flex; align-items:center; gap:8px; height:38px; padding:0 16px;
+	font:13px "Segoe UI",system-ui,sans-serif;
 }
-body.lc-ui:has(.lc-desktop) .header-content {
-	position:relative; max-width:none; height:34px; padding:0 12px; margin:0; background:var(--lc-window);
-}
-body.lc-ui:has(.lc-desktop) .header-content .brand { display:flex; align-items:center; padding:0; margin:0; gap:9px; font:600 13px "Segoe UI",system-ui,sans-serif }
-body.lc-ui:has(.lc-desktop) .header-content .brand-text { font:inherit; display:block }
-body.lc-ui:has(.lc-desktop) .header-content .brand-logo, body.lc-ui .header-content .brand-logo svg { width:20px; height:20px; display:block }
+.lc-panel-bar svg { display:block; width:20px; height:20px }
+.lc-panel .lc-panel-bar a { margin-left:auto; color:var(--lc-sub); text-decoration:none; padding:6px 0 }
+.lc-panel .lc-panel-bar a:hover { color:var(--lc-ink); text-decoration:underline }
 body.lc-ui {
 	--lc-window:#f0f0f0; --lc-panel:#fafafa; --lc-card:#fff; --lc-ink:#191919; --lc-sub:#606060;
 	--lc-selected:#dedede; --lc-rule:#e5e5e5; --lc-control:#e9e9e9; --lc-input:#fff;
@@ -401,9 +400,9 @@ body.lc-ui {
 	--lc-selected:#3b3b3b; --lc-rule:#343434; --lc-control:#343434; --lc-input:#0e0e0e;
 }
 .lc-desktop {
-	--rail:64px; --screen:calc(100dvh - 44px); --pad:28px; --round:22px;
+	--rail:64px; --screen:clamp(460px,calc(100dvh - 172px),720px); --pad:28px; --round:22px;
 	display:grid; grid-template-columns:var(--rail) minmax(0,1fr); gap:10px; padding:0 10px 10px;
-	background:var(--lc-window); color:var(--lc-ink); font:14px/1.4 "Segoe UI",system-ui,sans-serif;
+	border-radius:inherit; color:var(--lc-ink); font:14px/1.4 "Segoe UI",system-ui,sans-serif;
 }
 .lc-desktop.expanded { --rail:190px }
 body.lc-ui .lc-desktop > #view, body.lc-ui #maincontent .lc-desktop > #view {
@@ -562,7 +561,7 @@ body.lc-ui .lc-desktop #view ul.cbi-tabmenu > li > a { border-radius:10px }
 	background:var(--lc-ink); color:var(--lc-panel); font-size:14px; cursor:pointer; padding:0;
 }
 #view .lc-ping:hover:not(:disabled) { opacity:.88 }
-@media (max-width:980px) {
+@container limcore (max-width:980px) {
 	.lc-desktop { --pad:16px }
 	.lc-desktop.expanded { --rail:64px }
 	.lc-desktop.expanded .lc-rail { width:190px; z-index:20; box-shadow:0 0 20px #0003 }
@@ -572,7 +571,7 @@ body.lc-ui .lc-desktop #view ul.cbi-tabmenu > li > a { border-radius:10px }
 	.lc-group-head { gap:0; padding-inline:4px }
 }
 @media (max-height:610px) and (orientation:landscape) {
-	.lc-desktop { --pad:12px; --round:16px; gap:7px; padding-inline:6px; --rail:52px }
+	.lc-desktop { --screen:clamp(280px,calc(100dvh - 158px),450px); --pad:12px; --round:16px; gap:7px; padding-inline:6px; --rail:52px }
 	.lc-rail { padding:6px 2px; gap:1px }
 	.lc-desktop .lc-rail > * { height:34px }
 	#view .lc-home { gap:7px }
@@ -587,7 +586,17 @@ body.lc-ui .lc-desktop #view ul.cbi-tabmenu > li > a { border-radius:10px }
 	#view .lc-ping { height:30px; margin:0 10%; flex-basis:80% }
 	#view .lc-home .lc-ov-state .muted { font-size:11px !important }
 }
-@media (max-width:620px) and (orientation:portrait), (max-width:530px) {
+@media (max-height:480px) and (orientation:landscape) {
+	.lc-panel .lc-panel-bar { height:28px }
+	.lc-desktop { --screen:clamp(210px,calc(100dvh - 176px),304px); padding-bottom:6px }
+	#view .lc-home .lc-ov-state { display:grid; grid-template-columns:34% minmax(0,1fr); grid-template-rows:1fr auto 1fr; align-content:center; gap:0 }
+	#view .lc-home .lc-ov-power { grid-row:1/4; justify-self:center; --size:44px; margin:14px 0 }
+	#view .lc-home .lc-ov-title { font-size:14px; align-self:end }
+	#view .lc-selected { padding:5px; gap:4px }
+	#view .lc-badge { height:22px }
+	#view .lc-ping { height:28px }
+}
+@container limcore (max-width:620px) {
 	.lc-desktop, .lc-desktop.expanded { display:flex; flex-direction:column; --pad:12px; padding-inline:6px }
 	.lc-desktop .lc-rail, .lc-desktop.expanded .lc-rail {
 		position:static; flex-direction:row; width:100%; height:auto; padding:6px; gap:2px; box-shadow:none;
@@ -747,7 +756,7 @@ body.lc-ui .lc-desktop #view .cbi-page-actions { background:var(--lc-panel); mar
 #view .lc-stats .lc-ov-row, #view .lc-stats .lc-ov-meter { min-height:var(--lc-row); font:14px "Segoe UI",system-ui,sans-serif }
 #view .lc-stats .lc-ov-row .mono { font:13px "Segoe UI",system-ui,sans-serif }
 #view .lc-stats .lc-ov-meter .v { font-size:20px }
-@media (max-width:760px) {
+@container limcore (max-width:760px) {
 	body.lc-ui .lc-desktop #view h2.lc-page-heading { gap:0 8px; font-size:21px; line-height:30px }
 	body.lc-ui .lc-desktop #view h2.lc-page-heading a { font-size:16px }
 	body.lc-ui .lc-desktop #view .cbi-value:has(> .cbi-value-title):has(> .cbi-value-field) { grid-template-columns:minmax(0,1fr) minmax(100px,45%); gap:5px 10px }
@@ -757,7 +766,7 @@ body.lc-ui .lc-desktop #view .cbi-page-actions { background:var(--lc-panel); mar
 	body.lc-ui .lc-desktop #view .cbi-value-field select.cbi-input-select { max-width:100% }
 	body.lc-ui .lc-desktop #view .cbi-value:has(> .cbi-value-field .cbi-dynlist) { display:block; text-align:left }
 }
-@media (max-width:620px) and (orientation:portrait), (max-width:530px) {
+@container limcore (max-width:620px) {
 	body.lc-ui .lc-desktop #view:not(:has(.lc-home)) { height:auto; overflow:visible; min-height:calc(var(--screen) - 62px) }
 }
 @media (prefers-reduced-motion:no-preference) {

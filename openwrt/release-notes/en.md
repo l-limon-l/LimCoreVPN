@@ -1,3 +1,3 @@
-- Desktop-style settings with a dedicated Router group for devices, access policies and the server. Jump straight to proxy mode and IPv6 from Tunnel.
-- Expandable groups for routing, DNS and subscriptions, a list of ping methods, and updated server import, statistics, diagnostics and About screens.
-- Accent color, row spacing and hints are local to the browser. Network changes still use LuCI save and apply.
+- LimCore now opens in a panel inside LuCI. The router header and navigation remain available. The “← LuCI” link opens the system overview.
+- The panel stays compact on large monitors and adapts to the available space beside the sidebar and on short landscape screens.
+- Opening LimCore from the VPN menu now highlights Servers correctly.

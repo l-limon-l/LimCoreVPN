@@ -153,8 +153,8 @@ function mountDesktop(view) {
 	const url = (path) => L.url('admin/vpn/limcore/' + path);
 	for (const key of Object.keys(localOptions)) desktopOption(key);
 	const query = new URLSearchParams(location.search);
-	const current = location.pathname.split('/').pop();
-	const section = current === 'overview' ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
+	const current = location.pathname.split('/').filter(Boolean).pop();
+	const section = ['limcore', 'overview'].includes(current) ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
 		: current === 'core' && query.get('panel') === 'logs' ? 'logs'
 		: current === 'support' ? 'support' : current === 'node' && !['subscription', 'ping'].includes(query.get('tab')) ? 'node' : 'settings';
 	const icons = {
@@ -192,36 +192,32 @@ function mountDesktop(view) {
 		const rgb = getComputedStyle(view).color.match(/\d+/g);
 		if (rgb) document.body.classList.toggle('lc-dark', +rgb[1] > 145);
 	}
-	const header = document.querySelector('header .header-content');
-	if (header) {
-		const brand = header.querySelector('.brand');
-		if (brand) {
-			brand.href = L.url('admin/status/overview');
-			brand.title = 'LuCI · ' + brand.textContent.trim();
-			const logo = brand.querySelector('.brand-logo');
-			if (logo) {
-				const icon = E('span', { 'class': 'brand-logo' });
-				icon.innerHTML = LOGO.replaceAll('lc-ov-lg', 'lc-header-lg');
-				logo.replaceWith(icon);
-			}
-			const text = brand.querySelector('.brand-text');
-			if (text) text.textContent = 'LimCore';
-		}
-	}
-	view.before(shell);
+	// Keep LuCI's brand, navigation, indicators and mobile menu intact.
+	const logo = E('span', { 'aria-hidden': 'true' });
+	logo.innerHTML = LOGO.replaceAll('lc-ov-lg', 'lc-panel-lg');
+	const bar = E('div', { 'class': 'lc-panel-bar' }, [
+		logo, E('strong', {}, 'LimCore'),
+		E('a', { href: L.url('admin/status/overview') }, '← LuCI')
+	]);
+	const panel = E('div', { 'class': 'lc-panel' }, [bar, shell]);
+	view.before(panel);
 	shell.appendChild(view);
 	const expand = (value) => {
 		shell.classList.toggle('expanded', value);
 		toggle.setAttribute('aria-expanded', String(value));
 	};
-	const compact = matchMedia('(max-width:980px)');
+	let compact = panel.clientWidth <= 980;
 	let expanded = false;
 	try { expanded = localStorage.getItem('lc-rail') === '1'; } catch (e) {}
-	expand(expanded && !compact.matches);
-	compact.addEventListener('change', () => expand(!compact.matches && expanded));
+	expand(expanded && !compact);
+	new ResizeObserver(([entry]) => {
+		const next = entry.contentRect.width <= 980;
+		if (next !== compact) expand(!next && expanded);
+		compact = next;
+	}).observe(panel);
 	toggle.addEventListener('click', () => {
 		expand(!shell.classList.contains('expanded'));
-		if (compact.matches) return;
+		if (compact) return;
 		expanded = shell.classList.contains('expanded');
 		try { localStorage.setItem('lc-rail', expanded ? '1' : '0'); } catch (e) {}
 	});
