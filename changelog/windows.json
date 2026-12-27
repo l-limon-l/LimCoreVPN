@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.5",
+    "date": "2026-12-28",
+    "ru": "- Ускорили поиск и сортировку больших списков. При проверке пинга порядок серверов обновляется по мере получения результатов.\n- Неполная загрузка подписки больше не заменяет сохранённый список. Улучшили выбор среди одноимённых серверов после обновления.\n- Исправили автопереключение для обычных серверов, у которых провайдер передаёт пустой список балансировщиков.\n- Исправили подсчёт трафика через HTTP и SOCKS, включая UDP, и восстановление системного прокси после отключения.\n- Улучшили навигацию с клавиатуры, подписи полей и отображение ошибок в небольших окнах. Повторная отправка после потери подтверждения сервера больше не создаёт второй отчёт.",
+    "en": "- Improved search and sorting in large lists. Server order now updates as latency results arrive.\n- Incomplete subscription downloads no longer replace the saved list. Refreshing a subscription preserves your selection when several servers share a name.\n- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.\n- Fixed traffic accounting for HTTP and SOCKS, including UDP, and improved system proxy restoration on disconnect.\n- Improved keyboard navigation, field labels and validation messages in small windows. Retrying after a lost server acknowledgement no longer creates a second report."
+  },
+  {
     "version": "2.8.4",
     "date": "2026-12-26",
     "ru": "- Обновления, документация и телеметрия LimCore переехали на limcore.cc.",
