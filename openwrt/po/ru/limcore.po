@@ -5374,3 +5374,12 @@ msgstr "Мои серверы"
 
 msgid "Traffic goes direct"
 msgstr "Трафик идёт напрямую"
+
+msgid "Enter text to search"
+msgstr "Введите текст для поиска"
+
+msgid "hours"
+msgstr "ч."
+
+msgid "Expires in %d days"
+msgstr "Истекает через %d дн."

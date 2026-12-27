@@ -1,2 +1,2 @@
-- New OpenWrt interface with server search across subscriptions, connection controls and a ping test for the selected server. Both panes stay side by side on landscape phones.
-- Settings brings routing, DNS, devices, subscriptions, ping and updates together. Open statistics and logs from the sidebar, or use LuCI to return to the router dashboard.
+- The server screen follows the desktop layout with collapsible subscriptions, usage and expiry, a connection button and a separate selected server panel.
+- Use the arrow on a server row for its actions or the menu beside search for the shared pool and speed test. Search includes collapsed subscriptions.

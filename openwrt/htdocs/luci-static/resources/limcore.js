@@ -29,6 +29,8 @@ if (!document.getElementById('lc-ui-css')) {
 	document.body.classList.add('lc-ui');
 }
 
+const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lc-ov-lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#363636"/><stop offset="1" stop-color="#171717"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lc-ov-lg)"/><path d="M16 6.5l7.5 3v6.2c0 4.6-3.2 8.2-7.5 9.8-4.3-1.6-7.5-5.2-7.5-9.8V9.5z" fill="#e6e6e6"/><path d="M12.3 16.1l2.6 2.6 5-5.2" fill="none" stroke="#171717" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 // Keep LuCI's view and its form footer together. Notifications and modals stay in LuCI.
 function mountDesktop(view) {
 	const url = (path) => L.url('admin/vpn/limcore/' + path);
@@ -38,7 +40,7 @@ function mountDesktop(view) {
 		: current === 'core' && query.get('panel') === 'logs' ? 'logs'
 		: current === 'support' ? 'support' : current === 'node' && !['subscription', 'ping'].includes(query.get('tab')) ? 'node' : 'settings';
 	const icons = {
-		menu: 'M4 6h16M4 12h16M4 18h16',
+		menu: 'M4 12h16m-7-7 7 7-7 7',
 		node: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 12h10M12 7v10',
 		overview: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q3 12 12 22Q21 12 12 2',
 		settings: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -67,6 +69,27 @@ function mountDesktop(view) {
 		item('router', 'LuCI', L.url('admin/status/overview'))
 	]);
 	const shell = E('div', { 'class': 'lc-desktop' }, [ rail ]);
+	// Other LuCI themes may not expose LimCore's data-darkmode attribute.
+	if (!document.documentElement.hasAttribute('data-darkmode')) {
+		const rgb = getComputedStyle(view).color.match(/\d+/g);
+		if (rgb) document.body.classList.toggle('lc-dark', +rgb[1] > 145);
+	}
+	const header = document.querySelector('header .header-content');
+	if (header) {
+		const brand = header.querySelector('.brand');
+		if (brand) {
+			brand.href = L.url('admin/status/overview');
+			brand.title = 'LuCI · ' + brand.textContent.trim();
+			const logo = brand.querySelector('.brand-logo');
+			if (logo) {
+				const icon = E('span', { 'class': 'brand-logo' });
+				icon.innerHTML = LOGO.replaceAll('lc-ov-lg', 'lc-header-lg');
+				logo.replaceWith(icon);
+			}
+			const text = brand.querySelector('.brand-text');
+			if (text) text.textContent = 'LimCore';
+		}
+	}
 	view.before(shell);
 	shell.appendChild(view);
 	const expand = (value) => {
@@ -255,6 +278,7 @@ if (!window.__lcSlide) {
 }
 
 return baseclass.extend({
+	brandIcon: LOGO,
 	dns_strategy: helpers.dns_strategy,
 	shadowsocks_encrypt_methods: helpers.shadowsocks_encrypt_methods,
 	shadowsocks_encrypt_length: helpers.shadowsocks_encrypt_length,

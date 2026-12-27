@@ -5323,3 +5323,12 @@ msgstr ""
 
 msgid "Traffic goes direct"
 msgstr ""
+
+msgid "Enter text to search"
+msgstr ""
+
+msgid "hours"
+msgstr ""
+
+msgid "Expires in %d days"
+msgstr ""
