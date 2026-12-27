@@ -15,6 +15,12 @@
 		"action": { "type": "view", "path": "limcore/overview" }
 	},
 
+	"admin/vpn/limcore/settings": {
+		"title": "Settings",
+		"order": 15,
+		"action": { "type": "view", "path": "limcore/preferences" }
+	},
+
 	"admin/vpn/limcore/node": {
 		"title": "Nodes",
 		"order": 20,

@@ -5308,3 +5308,69 @@ msgstr "Неизвестный режим VPN."
 
 msgid "Could not apply the device block."
 msgstr "Не удалось заблокировать устройство."
+
+msgid "Navigation"
+msgstr "Навигация"
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Statistics"
+msgstr "Статистика"
+
+msgid "Logs"
+msgstr "Логи"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "About"
+msgstr "О программе"
+
+msgid "Interface"
+msgstr "Настройки интерфейса"
+
+msgid "Language and theme"
+msgstr "Язык и тема"
+
+msgid "Language"
+msgstr "Язык"
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "System default"
+msgstr "Системная"
+
+msgid "Dark"
+msgstr "Тёмная"
+
+msgid "Light"
+msgstr "Светлая"
+
+msgid "Tunnel"
+msgstr "Настройки туннеля"
+
+msgid "More settings"
+msgstr "Дополнительные настройки"
+
+msgid "Other"
+msgstr "Другие"
+
+msgid "Ping test"
+msgstr "Тест пинга"
+
+msgid "Search servers"
+msgstr "Поиск серверов"
+
+msgid "No servers found"
+msgstr "Серверы не найдены"
+
+msgid "Not connected"
+msgstr "Не подключено"
+
+msgid "My servers"
+msgstr "Мои серверы"
+
+msgid "Traffic goes direct"
+msgstr "Трафик идёт напрямую"

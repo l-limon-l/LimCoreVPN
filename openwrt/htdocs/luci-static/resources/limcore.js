@@ -29,6 +29,67 @@ if (!document.getElementById('lc-ui-css')) {
 	document.body.classList.add('lc-ui');
 }
 
+// Keep LuCI's view and its form footer together. Notifications and modals stay in LuCI.
+function mountDesktop(view) {
+	const url = (path) => L.url('admin/vpn/limcore/' + path);
+	const query = new URLSearchParams(location.search);
+	const current = location.pathname.split('/').pop();
+	const section = current === 'overview' ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
+		: current === 'core' && query.get('panel') === 'logs' ? 'logs'
+		: current === 'support' ? 'support' : current === 'node' && !['subscription', 'ping'].includes(query.get('tab')) ? 'node' : 'settings';
+	const icons = {
+		menu: 'M4 6h16M4 12h16M4 18h16',
+		node: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 12h10M12 7v10',
+		overview: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q3 12 12 22Q21 12 12 2',
+		settings: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+		stats: 'M2 12h5l3-9 4 18 3-9h5',
+		logs: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 8l4 4-4 4m6 0h4',
+		support: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.4',
+		router: 'M10 5H4v14h6M8 12h14m-5-5 5 5-5 5'
+	};
+	const item = (id, label, href) => {
+		const icon = E('span', { 'aria-hidden': 'true' });
+		icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[id] + '"/></svg>';
+		return E(href ? 'a' : 'button', {
+			'class': 'lc-nav-' + id, 'aria-label': label, title: label,
+			'aria-current': section === id ? 'page' : null,
+			...(href ? { href } : { type: 'button' })
+		}, [ icon, E('span', {}, label) ]);
+	};
+	const toggle = item('menu', _('Navigation'), null);
+	const rail = E('nav', { 'class': 'lc-rail', 'aria-label': 'LimCore' }, [
+		toggle, item('node', _('Add'), url('node') + '?tab=node'),
+		item('overview', _('Servers'), url('overview')),
+		item('settings', _('Settings'), url('settings')),
+		item('stats', _('Statistics'), url('overview') + '?panel=stats'),
+		item('logs', _('Logs'), url('system/core') + '?panel=logs'),
+		item('support', _('About'), url('system/support')),
+		item('router', 'LuCI', L.url('admin/status/overview'))
+	]);
+	const shell = E('div', { 'class': 'lc-desktop' }, [ rail ]);
+	view.before(shell);
+	shell.appendChild(view);
+	const expand = (value) => {
+		shell.classList.toggle('expanded', value);
+		toggle.setAttribute('aria-expanded', String(value));
+	};
+	const compact = matchMedia('(max-width:980px)');
+	let expanded = false;
+	try { expanded = localStorage.getItem('lc-rail') === '1'; } catch (e) {}
+	expand(expanded && !compact.matches);
+	compact.addEventListener('change', () => expand(!compact.matches && expanded));
+	toggle.addEventListener('click', () => {
+		expand(!shell.classList.contains('expanded'));
+		if (compact.matches) return;
+		expanded = shell.classList.contains('expanded');
+		try { localStorage.setItem('lc-rail', expanded ? '1' : '0'); } catch (e) {}
+	});
+}
+
+const desktopView = document.getElementById('view');
+if (desktopView && !desktopView.closest('.lc-desktop'))
+	mountDesktop(desktopView);
+
 function renderNodeLabel(value) {
 	const text = String(value == null ? '' : value);
 	const children = [];
@@ -282,6 +343,14 @@ return baseclass.extend({
 					if (tries < 50)
 						window.setTimeout(() => settle(tries + 1), 20);
 					return;
+				}
+				const requested = new URLSearchParams(location.search).get('tab');
+				if (requested && onPage.includes(requested)) {
+					const target = Array.from(menu.children).find((li) => li.getAttribute('data-tab') === requested);
+					if (target && target.style.display !== 'none') {
+						target.querySelector('a')?.click();
+						return;
+					}
 				}
 				const active = menu.querySelector(':scope > li.cbi-tab');
 				if (active && onPage.includes(active.getAttribute('data-tab')))

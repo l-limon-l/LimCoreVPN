@@ -273,6 +273,10 @@ a.lc-ov-row:hover { background: var(--lc-well); }\
 
 /* Lucide icons (ISC), as the LimCore apps draw them. */
 const ICONS = {
+	search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+	spark: '<path d="M13 2 4 14h7l-1 8 10-13h-8Z"/>',
+	route: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/>',
+	shield: '<path d="M12 2 3.5 5.5V12q0 6 8.5 10 8.5-4 8.5-10V5.5Z"/><path d="m8 12 3 3 5-6"/>',
 	power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 	chevron: '<path d="m9 18 6-6-6-6"/>',
 	pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
@@ -406,12 +410,12 @@ return view.extend({
 		]);
 
 		/* --- status ------------------------------------------------------------------- */
-		const powerBtn = E('button', { 'class': 'lc-ov-power', 'type': 'button' }, svgIcon('power', 34));
-		const titleEl = E('div', { 'class': 'lc-ov-title' }, '…');
+		const powerBtn = E('button', { 'class': 'lc-ov-power', 'type': 'button' }, [ svgIcon('power', 68), svgIcon('shield', 68) ]);
+		const titleEl = E('div', { 'class': 'lc-ov-title', 'role': 'status' }, '…');
 		const viaName = E('strong', {}, '');
 		const viaProto = E('span', { 'class': 'mono muted' }, '');
 		const viaPing = E('span', { 'class': 'lc-ov-ping mono' }, '');
-		const viaEl = E('div', { 'class': 'lc-ov-via', 'style': 'display:none' }, [ E('span', {}, _('via')), viaName, viaProto, viaPing ]);
+		const viaEl = E('div', { 'class': 'lc-ov-via', 'style': 'display:none' }, [ viaName, viaProto, viaPing ]);
 		const howEl = E('div', { 'class': 'muted', 'style': 'font-size:12px' }, '');
 		const offEl = E('div', { 'class': 'muted', 'style': 'font-size:14px;display:none' }, '');
 		let howText = '', uptimeText = '';
@@ -452,12 +456,12 @@ return view.extend({
 			powerBtn.setAttribute('aria-label', on ? _('Turn the VPN off') : _('Turn the VPN on'));
 			powerBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 			titleEl.textContent = !st ? '…' : on ? _('Connected')
-				: st.enabled ? _('Starting…') : _('VPN is off');
-			viaEl.style.display = on ? '' : 'none';
+				: st.enabled ? _('Starting…') : _('Not connected');
+			viaEl.style.display = nodes.length ? '' : 'none';
 			howEl.style.display = on ? '' : 'none';
 			offEl.style.display = (st && !on) ? '' : 'none';
 			offEl.textContent = (st && st.enabled) ? _('LimCore is starting or could not start: the Diagnostics page says why.')
-				: _('Traffic goes direct, without the VPN. Press the button to turn it on.');
+				: _('Traffic goes direct');
 			if (!features.core_type) {
 				offEl.style.display = '';
 				offEl.textContent = _('No core is installed: install it under System tools → Core and updates.');
@@ -487,10 +491,14 @@ return view.extend({
 				});
 		});
 
+		const meters = E('div', { 'class': 'lc-ov-meters' }, [ downM.el, upM.el ]);
+		const ping = E('button', { 'class': 'lc-ping', type: 'button', disabled: '' }, [ svgIcon('gauge', 18), _('Ping test') ]);
 		const hero = E('section', { 'class': 'lc-ov-hero', 'aria-label': _('Status') }, [
-			powerBtn,
-			E('div', { 'class': 'lc-ov-state' }, [ titleEl, viaEl, howEl, offEl ]),
-			E('div', { 'class': 'lc-ov-meters' }, [ downM.el, upM.el ])
+			E('a', { 'class': 'lc-mode', href: L.url('admin/vpn/limcore/routing') }, [
+				svgIcon('route', 17), E('span', {}, MODES[mode] || mode), svgIcon('chevron', 15)
+			]),
+			E('div', { 'class': 'lc-ov-state' }, [ powerBtn, titleEl, howEl, offEl ]),
+			E('div', { 'class': 'lc-selected' }, [ viaEl, ping ])
 		]);
 
 		/* Speed from the core's byte counters, two polls apart. */
@@ -576,7 +584,7 @@ return view.extend({
 			const tile = E('div', {
 				'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'role': 'button', 'tabindex': '0', 'title': label
 			}, [
-				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, limcore.renderNodeLabel(label)), more, tools, delay ]),
+				E('div', { 'class': 'top' }, [ E('span', { 'class': 'n' }, sid ? limcore.renderNodeLabel(label) : [ svgIcon('spark', 19), label ]), more, tools, delay ]),
 				E('div', { 'class': 'low' }, [ proto, speed ])
 			]);
 			const row = { sid, delay, speed, proto, tile };
@@ -694,10 +702,11 @@ return view.extend({
 		};
 
 		/* Both checks measure the group on screen. */
-		const shownRows = () => (groups[shown]?.rows || []);
+		let matches = null;
+		const shownRows = () => matches || groups[shown]?.rows || [];
 		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
 
-		const sweepMsg = E('span', { 'class': 'muted', 'style': 'font-size:12px' }, '');
+		const sweepMsg = E('span', { 'class': 'lc-progress muted', 'role': 'status', 'style': 'font-size:12px' }, '');
 		let delayBusy = false;
 		const runDelay = (rows) => {
 			if (delayBusy || !rows.length) return Promise.resolve();
@@ -742,8 +751,9 @@ return view.extend({
 		const sweepBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
-			'click': ui.createHandlerFn(this, () => runDelay(shownRows()))
-		}, [ _('Check delay') ]);
+			'click': ui.createHandlerFn(this, () => runDelay(shownRows())),
+			'title': _('Check delay'), 'aria-label': _('Check delay')
+		}, svgIcon('timer', 18));
 
 		/* One node at a time on the router, since two transfers over one line measure each
 		 * other. A press while another run is going queues these nodes behind it. */
@@ -843,8 +853,9 @@ return view.extend({
 		const speedBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
-			'click': ui.createHandlerFn(this, () => runSpeed(shownRows()))
-		}, [ _('Check speed') ]);
+			'click': ui.createHandlerFn(this, () => runSpeed(shownRows())),
+			'title': _('Check speed'), 'aria-label': _('Check speed')
+		}, svgIcon('gauge', 19));
 
 		/* Nodes grouped by subscription, named after the provider's profile-title when it
 		 * sends one and after the URL fragment or host otherwise. Own nodes come first,
@@ -944,10 +955,23 @@ return view.extend({
 			return E('div', { 'class': 'lc-ov-quota' }, left);
 		};
 
+		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Search servers'), 'aria-label': _('Search servers') });
+		const ownTitle = E('strong', { 'class': 'lc-own' });
+		const filter = () => {
+			const term = search.value.trim().toLowerCase();
+			matches = term ? nodeRows.filter((r) => (r.tile.title + ' ' + r.proto.textContent).toLowerCase().includes(term)) : null;
+			tabsEl.hidden = subEl.hidden = !!matches;
+			dom.content(ownTitle, [ matches ? _('Servers') : groups[0]?.folder || _('My servers'), E('small', {}, String(shownRows().length)) ]);
+			const tiles = shownRows().map((r) => r.tile);
+			if (!matches && nodes.length) tiles.unshift(autoTile.tile);
+			sweepBtn.disabled = speedBtn.disabled = !shownRows().length;
+			dom.content(gridEl, tiles.length ? tiles : E('em', {}, _('No servers found')));
+		};
+		search.addEventListener('input', filter);
 		const showGroup = (i) => {
 			shown = i;
 			const g = groups[i];
-			dom.content(gridEl, [ nodes.length ? autoTile.tile : '' ].concat((g ? g.rows : []).map((r) => r.tile)));
+			filter();
 			Array.prototype.forEach.call(tabsEl.children, (b, j) => {
 				b.classList.toggle('on', j === i);
 				b.setAttribute('aria-selected', j === i ? 'true' : 'false');
@@ -1020,9 +1044,32 @@ return view.extend({
 
 		/* Asked of the core after the page is up: the name, protocol and delay of the node
 		 * the traffic is on. */
-		let activeTag = null;
+		let activeTag = null, selected = null;
+		const selectForPing = (sid) => {
+			selected = rowOf(sid);
+			ping.disabled = !selected;
+		};
+		ping.addEventListener('click', async () => {
+			if (!selected || delayBusy) return;
+			const row = selected;
+			ping.disabled = true;
+			viaPing.textContent = '…';
+			try { await runDelay([ row ]); }
+			finally {
+				ping.disabled = !selected;
+				if (selected === row) {
+					viaPing.className = row.delay.className;
+					viaPing.textContent = row.delay.textContent;
+				}
+			}
+		});
 		const refreshActive = () => {
 			if (!running) {
+				selectForPing(mainNode);
+				dom.content(viaName, selected ? limcore.renderNodeLabel(nodeLabel(mainNode)) : isPool ? _('Best node') : _('No active node'));
+				viaProto.textContent = selected ? protoLabel(mainNode) : '';
+				viaPing.textContent = selected?.delay.textContent || '';
+				viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
 				for (const row of nodeRows) row.tile.classList.toggle('active', row.sid === mainNode);
 				autoTile.tile.classList.toggle('active', isPool);
 				markLive();
@@ -1034,6 +1081,7 @@ return view.extend({
 					viaProto.textContent = '';
 					viaPing.textContent = '';
 					activeTag = null;
+					selectForPing(null);
 				} else {
 					/* With a single node as the main one there is no group to ask: the answer
 					 * is main-out itself, and the node behind it is the one configured. */
@@ -1042,6 +1090,7 @@ return view.extend({
 					/* A provider's group is named the way its app names it; the member it is on
 					 * carries the provider's internal tag, which means nothing to anyone. */
 					const sid = groupMain ? mainNode : (activeTag.match(/^cfg-(.+)-out$/) || [])[1];
+					selectForPing(sid);
 					dom.content(viaName, limcore.renderNodeLabel(groupMain ? nodeLabel(mainNode) : tagLabel(activeTag)));
 					viaProto.textContent = sid ? protoLabel(sid) : '';
 					if (limcore.delayBand(ret.delay) === 'none') { viaPing.textContent = ''; viaPing.className = 'lc-ov-ping mono'; }
@@ -1077,17 +1126,43 @@ return view.extend({
 		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
 				E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
-				sweepMsg, sweepBtn, speedBtn, stopBtn
+				sweepBtn, speedBtn, stopBtn
 			]),
+			sweepMsg,
+			nodes.length ? E('label', { 'class': 'lc-find' }, [ svgIcon('search', 17), search ]) : '',
 			E('div', { 'class': 'lc-ov-card' }, [
-				withTabs ? tabsEl : '',
+				withTabs ? tabsEl : nodes.length ? ownTitle : '',
 				subEl,
-				nodes.length ? gridEl : E('em', {}, [ _('No nodes configured.') + ' ', E('a', { 'href': L.url('admin/vpn/limcore/node'), 'style': 'text-decoration:underline' }, _('Add a subscription')) ]),
-				E('div', { 'class': 'lc-ov-hint' }, isPool
+				nodes.length ? gridEl : E('em', {}, [ _('No nodes configured.') + ' ', E('a', { 'href': L.url('admin/vpn/limcore/node') + '?tab=subscription', 'style': 'text-decoration:underline' }, _('Add a subscription')) ]),
+				nodes.length ? E('div', { 'class': 'lc-ov-hint' }, isPool
 					? _('Click a node to hold traffic on it; the change is immediate. Best node hands the choice back to the pool.')
-					: _('Click a node to make it the main node. LimCore restarts to apply it.'))
+					: _('Click a node to make it the main node. LimCore restarts to apply it.')) : ''
 			])
 		]);
+
+		/* --- polling ------------------------------------------------------------------------ */
+		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
+			const st = res?.limcore;
+			if (switching)
+				return;
+			if (!st) {
+				running = null;
+				paintPower(null);
+				return;
+			}
+			const was = running;
+			running = !!st.running;
+			paintPower(st);
+			if (running !== was) refreshActive();
+		});
+		poll.add(() => document.hidden ? Promise.resolve() : refreshSvc(), 5);
+		refreshActive();
+		poll.add(() => document.hidden ? Promise.resolve() : refreshActive(), 10);
+		if (new URLSearchParams(location.search).get('panel') !== 'stats')
+			return E('div', { 'class': 'lc-ov lc-home' }, [ E('style', {}, css), nodesBlock, hero ]);
+
+		refreshStats();
+		poll.add(() => document.hidden ? Promise.resolve() : refreshStats(), 3);
 
 		/* --- routing, devices --------------------------------------------------------------- */
 		const rowLink = (path, k, v, sub) => E('a', { 'class': 'lc-ov-row', 'href': L.url('admin/vpn/limcore/' + path) }, [
@@ -1154,35 +1229,9 @@ return view.extend({
 			updRows
 		]);
 
-		/* --- polling ------------------------------------------------------------------------ */
-		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
-			const st = res?.limcore;
-			if (switching)
-				return;
-			if (!st) {
-				running = null;
-				paintPower(null);
-				return;
-			}
-			const was = running;
-			running = !!st.running;
-			paintPower(st);
-			if (running !== was) refreshActive();
-		});
-		poll.add(() => document.hidden ? Promise.resolve() : refreshSvc(), 5);
-		refreshActive();
-		poll.add(() => document.hidden ? Promise.resolve() : refreshActive(), 10);
-		refreshStats();
-		poll.add(() => document.hidden ? Promise.resolve() : refreshStats(), 3);
-
-		return E('div', { 'class': 'lc-ov' }, [
-			E('style', {}, css),
-			header,
-			hero,
-			E('div', { 'class': 'lc-ov-cols' }, [
-				nodesBlock,
-				E('aside', { 'class': 'lc-ov-side', 'aria-label': _('Summary') }, [ routingBlock, updatesBlock ])
-			])
+		return E('div', { 'class': 'lc-ov lc-stats' }, [
+			E('style', {}, css), header, E('h2', {}, _('Statistics')), meters,
+			E('div', { 'class': 'lc-summary' }, [ routingBlock, updatesBlock ])
 		]);
 	},
 

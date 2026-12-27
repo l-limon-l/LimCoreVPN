@@ -1,1 +1,2 @@
-- Fixed: in the Russia mode with the wide IP lists on ("LimCore → Routing → Routing Settings → Wide IP lists"), torrent peers on hosting networks such as Hetzner, OVH or AWS went through the VPN, and the subscription provider sent a torrent warning. Addresses from these lists now go through the VPN only on the web ports 80 and 443; other traffic to them, torrents included, goes direct. Sites by name work as before.
+- New OpenWrt interface with server search across subscriptions, connection controls and a ping test for the selected server. Both panes stay side by side on landscape phones.
+- Settings brings routing, DNS, devices, subscriptions, ping and updates together. Open statistics and logs from the sidebar, or use LuCI to return to the router dashboard.

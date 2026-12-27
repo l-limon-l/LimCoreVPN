@@ -76,7 +76,8 @@ return view.extend({
 	},
 
 	render: function() {
-		const m = new form.Map('limcore', _('Support'));
+		const m = new form.Map('limcore', _('About'));
+		m.description = 'LimCore · OpenWrt';
 
 		let s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
 		s.anonymous = true;

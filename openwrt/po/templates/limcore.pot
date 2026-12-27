@@ -5257,3 +5257,69 @@ msgstr ""
 #: theme/.dev/node_modules/prettier/plugins/acorn.js:3
 msgid "delete"
 msgstr ""
+
+msgid "Navigation"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Logs"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "About"
+msgstr ""
+
+msgid "Interface"
+msgstr ""
+
+msgid "Language and theme"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "System default"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Tunnel"
+msgstr ""
+
+msgid "More settings"
+msgstr ""
+
+msgid "Other"
+msgstr ""
+
+msgid "Ping test"
+msgstr ""
+
+msgid "Search servers"
+msgstr ""
+
+msgid "No servers found"
+msgstr ""
+
+msgid "Not connected"
+msgstr ""
+
+msgid "My servers"
+msgstr ""
+
+msgid "Traffic goes direct"
+msgstr ""

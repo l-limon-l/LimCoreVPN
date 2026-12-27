@@ -636,21 +636,24 @@ return view.extend({
 	render(data) {
 		const features = asObject(data[0]);
 		const info = asObject(data[1]);
-		const m = new form.Map(CONFIG, _('Core and updates'));
+		const logs = new URLSearchParams(location.search).get('panel') === 'logs';
+		const m = new form.Map(CONFIG, logs ? _('Logs') : _('Core and updates'));
 		let s, o;
 
-		s = m.section(form.NamedSection, 'config', 'limcore');
-		s.anonymous = true;
-		o = s.option(form.DummyValue, '_cards');
-		o.render = () => E('div', { 'class': 'lc-sys' }, [
-			heading('LimCore'),
-			renderLimcoreCard(),
-			heading(_('Core')),
-			features.core_type ? '' : renderNoCore(),
-			renderCoreCard(info),
-			heading(_('Service')),
-			renderService()
-		]);
+		if (!logs) {
+			s = m.section(form.NamedSection, 'config', 'limcore');
+			s.anonymous = true;
+			o = s.option(form.DummyValue, '_cards');
+			o.render = () => E('div', { 'class': 'lc-sys' }, [
+				heading('LimCore'),
+				renderLimcoreCard(),
+				heading(_('Core')),
+				features.core_type ? '' : renderNoCore(),
+				renderCoreCard(info),
+				heading(_('Service')),
+				renderService()
+			]);
+		}
 
 		s = m.section(form.NamedSection, 'config', 'limcore');
 		s.anonymous = true;
@@ -661,7 +664,13 @@ return view.extend({
 			renderLog(m, _('core client'), 'core')
 		]);
 
-		return m.render();
+		return m.render().then((node) => {
+			if (logs) {
+				const first = node.querySelector('.lc-ui-log');
+				if (first) first.open = true;
+			}
+			return node;
+		});
 	},
 
 	handleSave: null,
