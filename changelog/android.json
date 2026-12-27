@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.7",
+    "date": "2026-12-28",
+    "ru": "- Ускорили проверку пинга и поиск по большим подпискам. Серверы с одинаковым пингом сохраняют порядок.\n- Если загрузка подписки оборвалась, LimCore сохраняет прежний список. При обновлении точнее восстанавливается выбор среди одноимённых серверов.\n- Исправили автопереключение для обычных серверов, у которых провайдер передаёт пустой список балансировщиков.\n- Исправили повторное подключение после быстрой остановки VPN и подсчёт трафика при отключении.\n- Улучшили отображение списка и форм на узких экранах и при крупном шрифте. При повороте экрана отчёт об ошибке больше не отправляется повторно.",
+    "en": "- Speeded up latency checks and search in large subscriptions. Servers with the same latency keep their order.\n- Incomplete downloads no longer replace the saved server list. Refreshing a subscription preserves your selection when several servers share a name.\n- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.\n- Fixed reconnecting after a quick VPN stop and improved traffic accounting on disconnect.\n- Improved the server list and forms on small screens and at larger font sizes. Rotating the screen no longer sends a crash report twice."
+  },
+  {
     "version": "2.8.6",
     "date": "2026-12-27",
     "ru": "- Убрали избранное. Поиск теперь занимает всю ширину списка.\n- Пинг снова отображается сбоку рядом со стрелкой. Длинные названия серверов переносятся на следующую строку без обрезания.",
