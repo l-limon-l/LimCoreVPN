@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.8.5 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.6 LANGUAGES C CXX)
 
 # On Russian MSVC, CMake can decode UTF-8 /showIncludes output as OEM 866.
 # Ninja then misses header dependencies and mixes incompatible object layouts.
@@ -61,6 +61,7 @@ add_library(limcore_logic STATIC
     src/core/Promo.h src/core/Promo.cpp
     src/core/Scrubber.h src/core/Scrubber.cpp
     src/core/Telemetry.h src/core/Telemetry.cpp
+    src/core/DiagnosticReport.h src/core/DiagnosticReport.cpp
     src/core/CrashGuard.h src/core/CrashGuard.cpp
     src/core/CpuWatch.h src/core/CpuWatch.cpp
     src/core/QrReader.h src/core/QrReader.cpp

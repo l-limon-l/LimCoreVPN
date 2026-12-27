@@ -350,6 +350,111 @@ private slots:
         QCOMPARE(QString::fromUtf8(zip.fileData(QStringLiteral("app.log"))), QStringLiteral("summary <host>\n<redacted>\n") + body.repeated(1200) + QStringLiteral("last trace"));
     }
 
+    void largeDiagnosticSendsTheWholeSnapshot()
+    {
+        QTemporaryDir directory;
+        QFile source(directory.filePath(QStringLiteral("test.log")));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        // The credential crosses a read boundary. Incompressible text also
+        // exceeds the old 768-part ZIP limit even after scrubbing.
+        const QByteArray first = QByteArray("trace \n").repeated(37448);
+        const QByteArray secret = "Authorization: do-not-send\nMyDeviceId\n";
+        QByteArray payload(9 * 1024 * 1024, Qt::Uninitialized);
+        QRandomGenerator random(7);
+        for (int i = 0; i < payload.size(); ++i)
+            payload[i] = i % 128 == 127 ? '\n' : i % 16 == 15 ? ' ' : char('a' + random.bounded(26));
+        payload += QByteArray("trace message\r\n").repeated(560000) + QStringLiteral("конец").toUtf8();
+        const auto raw = first + secret + payload;
+        QVERIFY(raw.size() > 16 * 1024 * 1024);
+        QCOMPARE(source.write(raw), raw.size());
+        source.close();
+        int next = 0, progress = 0, count = 0, retries = 0;
+        qint64 compressed = 0;
+        QByteArray retry;
+        QMap<QString, QByteArray> files;
+        auto task = std::make_shared<Telemetry::ReportTask>();
+        task->progress = [&](int sent, int total) {
+            if (sent == 0) {
+                QVERIFY(source.open(QIODevice::Append));
+                source.write("too late");
+                source.close();
+            }
+            progress = sent;
+            count = total;
+        };
+        m_telemetry->setTransport([&](const QString &url, const QByteArray &json, auto done) {
+            QVERIFY(url.endsWith(QLatin1String("/v1/logs/desktop")));
+            const auto body = QJsonDocument::fromJson(json).object();
+            QCOMPARE(body.value(QStringLiteral("n")).toInt(-1), next);
+            const bool last = body.value(QStringLiteral("last")).toBool();
+            if (retry.isEmpty() && (next == 1 || last)) {
+                retry = json;
+                if (!last) return done(503, {});
+                return done(200, R"({"received":-1})");
+            }
+            if (!retry.isEmpty()) {
+                QCOMPARE(json, retry);
+                retry.clear();
+                ++retries;
+            }
+            const auto name = body.value(QStringLiteral("name")).toString();
+            QCOMPARE(name == QLatin1String("summary.json"), last);
+            const auto bytes = QByteArray::fromBase64(body.value(QStringLiteral("data")).toString().toLatin1());
+            compressed += bytes.size();
+            files[name] += bytes.isEmpty() ? QByteArray() : qUncompress(QByteArray("\x00\x04\x00\x00", 4) + bytes);
+            ++next;
+            if (last) {
+                QCOMPARE(body.value(QStringLiteral("note")).toString(), QStringLiteral("<redacted>"));
+                return done(200, R"({"code":"K7M2-Q9XA"})");
+            }
+            done(200, QByteArray("{\"received\":") + QByteArray::number(next) + "}");
+        });
+        QString code, error;
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("servers=3")}, {QStringLiteral("app.log"), QStringLiteral("fallback")},
+                                     {QStringLiteral("crash.log"), QString()}}, QStringLiteral("token=secret"),
+                                    [&](const QString &c, const QString &e) { code = c; error = e; }, task,
+                                    {{QStringLiteral("app.log"), source.fileName()}, {QStringLiteral("settings.json"), source.fileName()}},
+                                    {QStringLiteral("mydeviceid")});
+        QTRY_VERIFY_WITH_TIMEOUT(!code.isEmpty() || !error.isEmpty(), 60000);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
+        QCOMPARE(progress, count);
+        QCOMPARE(next, count);
+        QCOMPARE(retries, 2);
+        QVERIFY(compressed > 768 * Telemetry::PartBytes);
+        QVERIFY(!files.contains(QStringLiteral("settings.json")));
+        QVERIFY(files.contains(QStringLiteral("crash.log")) && files.value(QStringLiteral("crash.log")).isEmpty());
+        QVERIFY(files.value(QStringLiteral("app.log")) == first + "<redacted>\n<hwid>\n" + payload);
+        QVERIFY(files.value(QStringLiteral("summary.json")).contains("\"servers\":3"));
+    }
+
+    void oversizedEntryIsNotSilentlyTruncated()
+    {
+        QString error;
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")},
+                                     {QStringLiteral("app.log"), QString(1024 * 1024 + 1, QLatin1Char('a'))}},
+                                    {}, [&](const QString &, const QString &e) { error = e; });
+        QTRY_COMPARE_WITH_TIMEOUT(error, QStringLiteral("diagnostic entry too large"), 10000);
+        QVERIFY(m_requests.isEmpty());
+    }
+
+    void largeDiagnosticStopsAfterCancellation()
+    {
+        int requests = 0;
+        auto task = std::make_shared<Telemetry::ReportTask>();
+        m_telemetry->setTransport([&](const QString &, const QByteArray &, auto done) {
+            ++requests;
+            done(200, R"({"received":1})");
+        });
+        task->progress = [&](int sent, int) { if (sent == 1) task->cancel(); };
+        QString error;
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")},
+                                     {QStringLiteral("app.log"), QStringLiteral("test line\n").repeated(450000)}},
+                                    {}, [&](const QString &, const QString &e) { error = e; }, task);
+        QTRY_COMPARE_WITH_TIMEOUT(error, QStringLiteral("cancelled"), 10000);
+        QCOMPARE(requests, 1);
+    }
+
     void logsComeBackWithACode()
     {
         QString code, error;

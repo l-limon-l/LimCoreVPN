@@ -32,8 +32,14 @@ Dialog {
         if (reason === "too many logs sent today")
             return Theme.tr("Достигнут дневной лимит отчётов. Попробуйте завтра.", "Daily report limit reached. Try again tomorrow.")
         if (reason === "diagnostic report too large")
-            return Theme.tr("Отчёт слишком большой. Сохраните нужные журналы, затем очистите их и повторите проблему.",
-                            "The report is too large. Save any logs you need, clear them and reproduce the issue.")
+            return Theme.tr("Размер отчёта превышает 512 МиБ. Сохраните журналы и свяжитесь с поддержкой.",
+                            "The report exceeds 512 MiB. Keep your logs and contact support.")
+        if (reason === "diagnostic entry too large")
+            return Theme.tr("Одна из записей слишком длинная. Сохраните журналы и свяжитесь с поддержкой.",
+                            "A log entry is too long. Keep your logs and contact support.")
+        if (reason === "diagnostic storage error")
+            return Theme.tr("Не удалось подготовить отчёт. Проверьте свободное место на диске.",
+                            "Couldn’t prepare the report. Check the available disk space.")
         if (reason === "bad answer from the server")
             return Theme.tr("Сервер не подтвердил получение отчёта.", "The server didn’t confirm receipt.")
         if (reason === "could not read complete log" || reason === "incomplete diagnostic report")

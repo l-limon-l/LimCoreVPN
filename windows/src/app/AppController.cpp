@@ -2151,6 +2151,9 @@ QString AppController::reportSummary(bool includeNames) const
         int pending = 0;
         for (const auto n : m_pendingByGroup) pending += n;
         lines << QStringLiteral("subscriptions=%1 servers=%2 pingPending=%3").arg(data.subscriptions.size()).arg(data.profiles.size()).arg(pending);
+        lines << QStringLiteral("Per-app mode=%1 driver=%2 selectedApps=%3")
+                     .arg(s.text(QStringLiteral("per_app_mode"))).arg(s.flag(QStringLiteral("per_app_driver")))
+                     .arg(s.list(QStringLiteral("per_app_packages")).size());
         return lines.join(QLatin1Char('\n'));
     }
     QHash<QString, int> counts;
@@ -2325,45 +2328,15 @@ bool AppController::sendLogs(const QString &note, const QString &extra)
     if (!extra.isEmpty()) logs.insert(QStringLiteral("plugin.log"), extra);
     const auto appDir = AppPaths::logsDir();
     const auto coreDir = m_core->logsDir();
-    const QList<QPair<QString, QString>> files{
+    const QMap<QString, QString> files{
         {QStringLiteral("app.log"), appDir + QStringLiteral("/app.log")},
         {QStringLiteral("xray-error.log"), coreDir + QStringLiteral("/xray-error.log")},
         {QStringLiteral("service.log"), AppPaths::serviceLogsDir() + QStringLiteral("/service.log")},
         {QStringLiteral("core-console.log"), appDir + QStringLiteral("/core-console.log")},
         {QStringLiteral("xray-access.log"), coreDir + QStringLiteral("/xray-access.log")},
     };
-    using Snapshot = QPair<QMap<QString, QString>, QString>;
-    auto *watcher = new QFutureWatcher<Snapshot>(this);
-    connect(watcher, &QFutureWatcher<Snapshot>::finished, this, [this, watcher, task, note, done] {
-        watcher->deleteLater();
-        if (m_logTask != task) return;
-        const auto snapshot = watcher->result();
-        if (!snapshot.second.isEmpty()) return done({}, snapshot.second);
-        m_telemetry->sendDiagnostic(snapshot.first, note, done, task);
-    });
-    watcher->setFuture(QtConcurrent::run([task, logs, files, ids = deviceIds(), fallback = readLog(QStringLiteral("app"))]() mutable -> Snapshot {
-        qint64 remaining = 16 * 1024 * 1024;
-        for (const auto &[name, path] : files) {
-            if (task->cancelled) return {};
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly)) {
-                logs.insert(name, name == QLatin1String("app.log") ? fallback : QStringLiteral("[unavailable]"));
-                continue;
-            }
-            const auto count = file.size();
-            if (count < 0) return {{}, QStringLiteral("could not read complete log")};
-            if (count > remaining) return {{}, QStringLiteral("diagnostic report too large")};
-            const auto bytes = file.read(count);
-            if (bytes.size() != count || file.error() != QFileDevice::NoError) return {{}, QStringLiteral("could not read complete log")};
-            remaining -= bytes.size();
-            logs.insert(name, QString::fromUtf8(bytes));
-        }
-        for (auto &value : logs) {
-            if (task->cancelled) return {};
-            value = removeDeviceIds(std::move(value), ids);
-        }
-        return {std::move(logs), {}};
-    }));
+    logs.insert(QStringLiteral("app.log"), readLog(QStringLiteral("app")));
+    m_telemetry->sendDiagnostic(logs, note, done, task, files, deviceIds());
     return true;
 }
 

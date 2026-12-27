@@ -9,6 +9,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
+#include <QSet>
 #include <atomic>
 #include <QObject>
 #include <QString>
@@ -92,7 +93,10 @@ public:
         void cancel();
     };
     using Task = std::shared_ptr<ReportTask>;
-    void sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done, Task task = {});
+    // The worker reads each file up to its initial size. A same-named string
+    // supplies a fallback when a file is missing (notably the in-memory app log).
+    void sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done, Task task = {},
+                        const QMap<QString, QString> &files = {}, const QSet<QString> &deviceIds = {});
     /** Send queued reports still allowed by the user. Keep transient failures for later. */
     void flush();
 
@@ -104,7 +108,12 @@ private:
     void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log, bool manual = false);
     void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done, Task task = {});
     void sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done, Task task = {});
-    void sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt, ReportDone done, Task task);
+    struct Upload {
+        QString path;
+        int total;
+        std::function<QByteArray(int)> part;
+    };
+    void sendPart(std::shared_ptr<const Upload> upload, int n, int attempt, ReportDone done, Task task);
     QJsonObject errorCounts() const;
     QList<QJsonObject> readQueue() const;
     void writeQueue(const QList<QJsonObject> &items) const;

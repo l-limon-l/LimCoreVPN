@@ -1,5 +1,3 @@
-- Improved search and sorting in large lists. Server order now updates as latency results arrive.
-- Incomplete subscription downloads no longer replace the saved list. Refreshing a subscription preserves your selection when several servers share a name.
-- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.
-- Fixed traffic accounting for HTTP and SOCKS, including UDP, and improved system proxy restoration on disconnect.
-- Improved keyboard navigation, field labels and validation messages in small windows. Retrying after a lost server acknowledgement no longer creates a second report.
+- Fixed large uploads in Settings → Send diagnostics. You can now send a complete report of up to 512 MiB without clearing your logs.
+- After a brief connection loss, the app retries the unconfirmed part. Support gets one code for the complete report.
+- The diagnostic summary now includes the per-app proxy mode, driver setting and number of selected apps. It omits their names.

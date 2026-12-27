@@ -1,12 +1,10 @@
 #include "core/Telemetry.h"
-#include "core/LogArchive.h"
+#include "core/DiagnosticReport.h"
 
 #include "core/Scrubber.h"
 
 #include <QFile>
 #include <QFutureWatcher>
-#include <QBuffer>
-#include <QtCore/private/qzipwriter_p.h>
 #include <QRegularExpression>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QJsonArray>
@@ -15,6 +13,7 @@
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
+#include <QTimer>
 #include <QTimeZone>
 #include <QUuid>
 #include <memory>
@@ -186,129 +185,93 @@ void Telemetry::sendLogs(const QString &logs, const QString &note, std::function
     sendPacked(packed, note, false, std::move(done));
 }
 
-void Telemetry::sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done, Task task)
+void Telemetry::sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done, Task task,
+                               const QMap<QString, QString> &files, const QSet<QString> &deviceIds)
 {
     if (!enabled()) return done({}, QStringLiteral("telemetry is not configured in this build"));
     if (task && task->cancelled) return done({}, QStringLiteral("cancelled"));
-    if (!logs.contains(QStringLiteral("app.log")) || !logs.contains(QStringLiteral("summary")))
+    if ((!logs.contains(QStringLiteral("app.log")) && !files.contains(QStringLiteral("app.log"))) || !logs.contains(QStringLiteral("summary")))
         return done({}, QStringLiteral("incomplete diagnostic report"));
-    auto *watcher = new QFutureWatcher<QByteArray>(this);
-    connect(watcher, &QFutureWatcher<QByteArray>::finished, this, [this, watcher, note, done, task] {
+    auto *watcher = new QFutureWatcher<DiagnosticReport>(this);
+    connect(watcher, &QFutureWatcher<DiagnosticReport>::finished, this, [this, watcher, note, done, task] {
         watcher->deleteLater();
         if (task && task->cancelled) return done({}, QStringLiteral("cancelled"));
-        const auto packed = watcher->result();
-        if (packed.isEmpty() || packed.size() > 768 * PartBytes)
-            return done({}, QStringLiteral("diagnostic report too large"));
-        sendPacked(packed, note, true, done, task);
-    });
-    watcher->setFuture(QtConcurrent::run([logs, client = m_info(), task] {
-        if (task && task->cancelled) return QByteArray();
-        QByteArray archive;
-        QBuffer buffer(&archive);
-        buffer.open(QIODevice::WriteOnly);
-        QZipWriter zip(&buffer);
-        qint64 bytes = 0;
-#ifdef Q_OS_WIN
-        const auto wer = recentWerCrashes();
-        if (!wer.isEmpty()) {
-            const auto clean = scrub(wer).toUtf8();
-            bytes += clean.size();
-            zip.addFile(QStringLiteral("windows-wer.log"), clean);
-        }
-#endif
-        static const QSet<QString> sources{
-            QStringLiteral("summary"), QStringLiteral("app.log"), QStringLiteral("xray-error.log"), QStringLiteral("xray-access.log"),
-            QStringLiteral("service.log"), QStringLiteral("core-console.log"), QStringLiteral("runtime.log"), QStringLiteral("plugin.log"),
-            QStringLiteral("cpu.log"), QStringLiteral("crash.log")
+        const auto report = watcher->result();
+        if (!report.error.isEmpty()) return done({}, report.error);
+        if (!report.zip.isEmpty()) return sendPacked(report.zip, note, true, done, task);
+
+        auto metadata = common(true);
+        metadata.insert(QStringLiteral("upload"), QUuid::createUuid().toString(QUuid::Id128));
+        auto upload = std::make_shared<Upload>();
+        upload->path = QStringLiteral("/v1/logs/desktop");
+        upload->total = int(report.blocks.size());
+        upload->part = [report, metadata, note = scrub(note.trimmed().left(2'000))](int n) {
+            auto body = metadata;
+            if (n + 1 == report.blocks.size() && !note.isEmpty()) body.insert(QStringLiteral("note"), note);
+            return report.part(n, body);
         };
-        for (auto it = logs.cbegin(); it != logs.cend(); ++it) {
-            if (!sources.contains(it.key())) continue;
-            const QString &source = it.value();
-            QByteArray clean;
-            for (qsizetype start = 0; start < source.size();) {
-                qsizetype end = source.indexOf(QLatin1Char('\n'), qMin(source.size(), start + 32768));
-                if (end < 0) end = source.size();
-                else ++end;
-                if (task && task->cancelled) return QByteArray();
-                QString block = source.mid(start, end - start);
-                block.replace(QChar::Null, QChar::ReplacementCharacter);
-                clean += scrub(block).toUtf8();
-                if (bytes + clean.size() > 16 * 1024 * 1024) return QByteArray();
-                start = end;
-            }
-            QString name = it.key();
-            if (name == QLatin1String("summary")) {
-                name = QStringLiteral("summary.json");
-                const QString details = QString::fromUtf8(clean);
-                static const QRegularExpression metric(QStringLiteral(R"(\b([A-Za-z][A-Za-z0-9]*)=(\d+))"));
-                QJsonObject metrics;
-                auto matches = metric.globalMatch(details);
-                while (matches.hasNext()) {
-                    auto match = matches.next();
-                    bool ok = false;
-                    const auto value = match.captured(2).toLongLong(&ok);
-                    if (ok) metrics.insert(match.captured(1), value);
-                }
-                const QJsonObject summary{
-                    {QStringLiteral("schema"), 1}, {QStringLiteral("metrics"), metrics}, {QStringLiteral("platform"), client.platform},
-                    {QStringLiteral("version"), client.version}, {QStringLiteral("os"), scrub(client.os)},
-                    {QStringLiteral("arch"), client.arch},
-                    {QStringLiteral("details"), QJsonArray::fromStringList(details.split(QLatin1Char('\n')))}
-                };
-                clean = QJsonDocument(summary).toJson(QJsonDocument::Compact);
-                if (clean.size() > 256 * 1024) return QByteArray();
-            }
-            bytes += clean.size();
-            if (bytes > 16 * 1024 * 1024) return QByteArray();
-            zip.addFile(name, clean);
-        }
-        zip.close();
-        return zip.status() == QZipWriter::NoError ? archive : QByteArray();
-    }));
+        if (task && task->progress) task->progress(0, upload->total);
+        sendPart(upload, 0, 0, done, task);
+    });
+    watcher->setFuture(QtConcurrent::run(prepareDiagnostic, logs, files, deviceIds, m_info(), task));
 }
 
 void Telemetry::sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done, Task task)
 {
-    const QString upload = QUuid::createUuid().toString(QUuid::Id128);
-    const int total = int((packed.size() + PartBytes - 1) / PartBytes);
-    auto parts = std::make_shared<QList<QByteArray>>();
-    const QJsonObject metadata = common(true);
-    for (int n = 0; n < total; ++n) {
+    auto upload = std::make_shared<Upload>();
+    upload->path = QStringLiteral("/v1/logs/part");
+    upload->total = int((packed.size() + PartBytes - 1) / PartBytes);
+    auto metadata = common(true);
+    metadata.insert(QStringLiteral("upload"), QUuid::createUuid().toString(QUuid::Id128));
+    metadata.insert(QStringLiteral("total"), upload->total);
+    if (diagnostic) {
+        metadata.insert(QStringLiteral("diagnostic"), true);
+        metadata.insert(QStringLiteral("format"), QStringLiteral("zip"));
+    }
+    upload->part = [metadata, packed, note](int n) {
         QJsonObject body = metadata;
-        if (diagnostic) {
-            body.insert(QStringLiteral("diagnostic"), true);
-            body.insert(QStringLiteral("format"), QStringLiteral("zip"));
-        }
-        body.insert(QStringLiteral("upload"), upload);
         body.insert(QStringLiteral("n"), n);
-        body.insert(QStringLiteral("total"), total);
         body.insert(QStringLiteral("data"), QString::fromLatin1(packed.mid(qsizetype(n) * PartBytes, PartBytes).toBase64()));
         if (n == 0 && !note.trimmed().isEmpty()) body.insert(QStringLiteral("note"), scrub(note.trimmed().left(2'000)));
-        parts->append(QJsonDocument(body).toJson(QJsonDocument::Compact));
-    }
-    if (task && task->progress) task->progress(0, total);
-    sendPart(parts, 0, 0, std::move(done), task);
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    };
+    if (task && task->progress) task->progress(0, upload->total);
+    sendPart(upload, 0, 0, std::move(done), task);
 }
 
 // Retries always use the identical upload id and bytes, including after a
 // successful HTTP status with a missing or incomplete final acknowledgement.
-void Telemetry::sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt, ReportDone done, Task task)
+void Telemetry::sendPart(std::shared_ptr<const Upload> upload, int n, int attempt, ReportDone done, Task task)
 {
     if (task && task->cancelled) return done({}, QStringLiteral("cancelled"));
-    post(QStringLiteral("/v1/logs/part"), parts->at(n), [this, parts, n, attempt, done, task](int status, const QByteArray &answer) {
+    const auto json = upload->part(n);
+    if (json.isEmpty()) return done({}, QStringLiteral("diagnostic storage error"));
+    post(upload->path, json, [this, upload, n, attempt, done, task](int status, const QByteArray &answer) {
         if (task && task->cancelled) return done({}, QStringLiteral("cancelled"));
         if (status == 429) return done({}, QStringLiteral("too many logs sent today"));
-        const bool last = n + 1 == parts->size();
-        const QString code = last && ok(status) ? QJsonDocument::fromJson(answer).object().value(QStringLiteral("code")).toString() : QString();
+        if (status == 413) return done({}, QStringLiteral("diagnostic report too large"));
+        const bool last = n + 1 == upload->total;
+        const bool chunked = upload->path == QLatin1String("/v1/logs/desktop");
+        const auto response = QJsonDocument::fromJson(answer).object();
+        const auto code = response.value(QStringLiteral("code")).toString();
         static const QRegularExpression receipt(QStringLiteral(R"(\A[A-Z0-9]{4}-[A-Z0-9]{4}\z)"));
-        if (!ok(status) || (last && !receipt.match(code).hasMatch())) {
-            if (attempt + 1 < PartTries && (!settled(status) || ok(status))) return sendPart(parts, n, attempt + 1, done, task);
+        const bool confirmed = last ? receipt.match(code).hasMatch() : !chunked || response.value(QStringLiteral("received")).toInt() == n + 1;
+        if (!ok(status) || !confirmed) {
+            if (attempt + 1 < PartTries && (!settled(status) || ok(status))) {
+                if (!chunked || ok(status)) return sendPart(upload, n, attempt + 1, done, task);
+                // Give a transient connection failure time to clear before retrying.
+                QTimer::singleShot(attempt == 0 ? 500 : 1500, this, [this, upload, n, attempt, done, task] {
+                    sendPart(upload, n, attempt + 1, done, task);
+                });
+                return;
+            }
             if (ok(status)) return done({}, QStringLiteral("bad answer from the server"));
             return done({}, status == 0 ? QStringLiteral("no connection to the server") : QStringLiteral("server answered %1").arg(status));
         }
-        if (task && task->progress) task->progress(n + 1, int(parts->size()));
-        if (!last) return sendPart(parts, n + 1, 0, done, task);
-        done(code, {});
+        if (task && task->progress) task->progress(n + 1, upload->total);
+        if (last) return done(code, {});
+        if (!chunked && !task) return sendPart(upload, n + 1, 0, done, task);
+        QMetaObject::invokeMethod(this, [this, upload, n, done, task] { sendPart(upload, n + 1, 0, done, task); }, Qt::QueuedConnection);
     }, task);
 }
 
