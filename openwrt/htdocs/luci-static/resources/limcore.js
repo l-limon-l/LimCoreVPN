@@ -18,6 +18,12 @@ const callOverviewInfo = rpc.declare({
 	expect: { '': {} }
 });
 
+// Applying one option in LuCI applies all staged packages. Fail closed if
+// the list cannot be read, even when LuCI's own indicator hides the error.
+const callPendingChanges = rpc.declare({
+	object: 'uci', method: 'changes', reject: true, expect: { changes: {} }
+});
+
 /* LuCI's own scripts carry ?v=<time the package database last changed>, so an update fetches
  * them anew. Files LimCore links itself carry the same, or the browser kept the previous
  * ui.css beside the new scripts after an update. */
@@ -37,7 +43,7 @@ const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"
 const localOptions = {
 	accent: [ 'neutral', 'blue', 'green', 'orange', 'violet', 'rose' ],
 	density: [ 'standard', 'compact' ],
-	hints: [ 'show', 'hide' ]
+	hints: [ 'auto', 'show', 'hide' ]
 };
 
 function desktopOption(key, value) {
@@ -120,7 +126,10 @@ function prepareForm(node, menu, onPage) {
 		const label = radio.querySelector('label');
 		const text = radio.querySelector('span');
 		if (label && text) {
-			label.appendChild(text);
+			// LuCI's original span forwards a click through two previous siblings.
+			// Let the native label handle pointer and keyboard activation instead.
+			label.textContent = text.textContent;
+			text.remove();
 			radio.querySelector('input')?.setAttribute('aria-label', text.textContent);
 		}
 	}
@@ -140,24 +149,18 @@ function prepareForm(node, menu, onPage) {
 		if (!active || !heading) return;
 		const key = active.getAttribute('data-tab');
 		if (!onPage.includes(key)) return;
-		const isNode = key === 'node';
-		const title = onPage.includes('routing') ? _('Routing') :
-			key === 'dns_main' || key === 'access' ? home : active.textContent.trim();
 		for (const tab of menu.querySelectorAll(':scope > li > a')) {
 			if (tab.parentElement === active) tab.setAttribute('aria-current', 'page');
 			else tab.removeAttribute('aria-current');
 		}
 		heading.classList.add('lc-page-heading');
-		const parent = isNode ? _('Servers') : _('Settings');
 		if (heading.dataset.lcTab === key) return;
 		heading.dataset.lcTab = key;
-		const label = isNode ? _('Add') : title;
-		heading.replaceChildren(...pageHeading(label, parent, isNode ? 'overview' : 'settings').childNodes);
-		const rail = document.querySelector('.lc-rail');
-		if (rail) {
-			rail.querySelector('[aria-current]')?.removeAttribute('aria-current');
-			rail.querySelector(isNode ? '.lc-nav-node' : '.lc-nav-settings')?.setAttribute('aria-current', 'page');
-		}
+		const title = key === 'ping' ? pageHeading(_('Ping settings'), _('Settings')) :
+			key === 'access' ? pageHeading(home, _('Devices'), 'devices/control') :
+			onPage.includes('node') ? pageHeading(key === 'subscription' ? _('Subscriptions') :
+				_('Own nodes and folders'), _('Servers'), 'overview') : pageHeading(home);
+		heading.replaceChildren(...title.childNodes);
 	};
 	refresh();
 	new MutationObserver(refresh).observe(menu, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
@@ -175,12 +178,19 @@ function mountDesktop(view) {
 	const url = (path) => L.url('admin/vpn/limcore/' + path);
 	for (const key of Object.keys(localOptions)) desktopOption(key);
 	const query = new URLSearchParams(location.search);
-	const current = location.pathname.split('/').filter(Boolean).pop();
-	const section = ['limcore', 'overview'].includes(current) ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
-		: current === 'support' ? 'support' : current === 'node' && !['subscription', 'ping'].includes(query.get('tab')) ? 'node' : 'settings';
+	const path = location.pathname.split('/').filter(Boolean).pop();
+	const current = ({ limcore: 'overview', system: 'core' })[path] || path;
+	const section = ({
+		overview: query.get('panel') === 'stats' ? 'stats' : 'overview',
+		node: query.get('tab') === 'ping' ? 'settings' : 'overview',
+		routing: 'routing', dns: 'dns', devices: 'devices', control: 'devices', access: 'devices',
+		support: 'support', core: query.get('panel') === 'logs' ? 'settings' : 'support'
+	})[current] || 'settings';
 	const icons = {
 		menu: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16m5-11 3 3-3 3',
-		node: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 12h10M12 7v10',
+		routing: 'M6 20v-3a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V3m-4 4 4-4 4 4M6 12V3M2 7l4-4 4 4',
+		dns: 'M5 3h14a2 2 0 0 1 2 2v5H3V5a2 2 0 0 1 2-2ZM3 14h18v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM7 6.5h1M7 17.5h1',
+		devices: 'M10 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1M8 17v4M5 21h5M15 9h5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM17 18h1',
 		overview: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q3 12 12 22Q21 12 12 2',
 		settings: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
 		stats: 'M2 12h5l3-9 4 18 3-9h5',
@@ -197,10 +207,13 @@ function mountDesktop(view) {
 	};
 	const toggle = item('menu', _('Navigation'), null);
 	const rail = E('nav', { 'class': 'lc-rail', 'aria-label': 'LimCore' }, [
-		toggle, item('node', _('Add'), url('node') + '?tab=node'),
+		toggle,
 		item('overview', _('Servers'), url('overview')),
-		item('settings', _('Settings'), url('settings')),
+		item('routing', _('Routing'), url('routing') + '?tab=routing'),
+		item('dns', _('DNS'), url('dns') + '?tab=dns_main'),
+		item('devices', _('Devices'), url('devices/control')),
 		item('stats', _('Statistics'), url('overview') + '?panel=stats'),
+		item('settings', _('Settings'), url('settings')),
 		item('support', _('About'), url('system/support'))
 	]);
 	const shell = E('div', { 'class': 'lc-desktop' }, [ rail ]);
@@ -232,8 +245,8 @@ function mountDesktop(view) {
 		toggle.setAttribute('aria-expanded', String(value));
 	};
 	let compact = panel.clientWidth <= 980;
-	let expanded = false;
-	try { expanded = localStorage.getItem('lc-rail') === '1'; } catch (e) {}
+	let expanded = true;
+	try { expanded = localStorage.getItem('lc-rail') !== '0'; } catch (e) {}
 	expand(expanded && !compact);
 	new ResizeObserver(([entry]) => {
 		const next = entry.contentRect.width <= 980;
@@ -359,9 +372,11 @@ function configView(page) {
 	return view.extend({
 		...page,
 		async load() {
-			const error = await readConfig();
+			// These views only read feature flags, host hints or live device data
+			// in load(). Rendering and every write still await a complete map.
+			const [error, data] = await Promise.all([ readConfig(), page.load?.call(this) ]);
 			if (error) return { error };
-			return { data: await page.load?.call(this) };
+			return { data };
 		},
 		render(result) {
 			if (result.error) {
@@ -439,10 +454,64 @@ function flagScan(root) {
 			if (FLAG_RE.test(o.text)) o.text = o.text.replace(FLAG_RE_ALL, '');
 }
 
+// Keep help beside its label, outside the label's click target. LuCI and
+// menu-limcore place descriptions in different columns, sometimes after paint.
+let helpId = 0;
+const hintSelector = '.cbi-value-description, .cbi-section-descr, .cbi-map-descr, .lc-ui-hint';
+function prepareHints(root) {
+	const mode = document.body.dataset.lcHints;
+	for (const hint of root.querySelectorAll(hintSelector)) {
+		if (hint.dataset.lcHint || hint.closest('table') || hint.querySelector('input, button, select')) continue;
+		const row = hint.closest('.cbi-value');
+		const warning = hint.querySelector('strong, .warning, .alert') ||
+			['proxy_mode', 'allow_insecure', 'insecure', '_update_subscriptions'].includes(row?.dataset.name);
+		if (warning) {
+			hint.dataset.lcHint = 'warning';
+			continue;
+		}
+		const text = hint.textContent.trim();
+		if (!text) continue;
+		hint.dataset.lcHint = 'plain';
+		if (mode !== 'auto' || (text.length < 95 && !hint.querySelector('br'))) continue;
+		const title = row?.querySelector(':scope > label.cbi-value-title');
+		const heading = hint.closest('.lc-ui-row')?.querySelector('.k > .t') ||
+			(hint.closest('.lc-core-info') || hint.closest('.lc-ui-block'))?.previousElementSibling?.closest('h3') ||
+			(hint.classList.contains('lc-dev-intro') ? root.querySelector('.lc-page-heading') : null);
+		const name = title ? Array.from(title.childNodes).filter(n => n !== hint).map(n => n.textContent).join('').trim()
+			: heading?.textContent.trim();
+		const label = name ? _('Help for %s').format(name) : _('More information');
+		hint.id ||= 'lc-hint-' + (++helpId);
+		hint.dataset.lcHint = 'collapsed';
+		const control = E('button', {
+			type: 'button', 'class': 'lc-info', 'aria-label': label, title: label,
+			'aria-expanded': 'false', 'aria-controls': hint.id,
+			click: () => {
+				const open = hint.dataset.lcHint === 'collapsed';
+				hint.dataset.lcHint = open ? 'open' : 'collapsed';
+				control.setAttribute('aria-expanded', String(open));
+			}
+		}, [ E('span', { 'aria-hidden': 'true' }, 'i') ]);
+		if (title) {
+			// LuCI normally forwards the click through the adjacent field. Once
+			// the help button sits beside the label, bind it to the real input.
+			const input = row.querySelector('.cbi-value-field input[data-widget-id]');
+			if (input?.id && input.dataset.widgetId === title.htmlFor) title.htmlFor = input.id;
+			const group = E('div', { 'class': 'cbi-value-title lc-help' });
+			title.before(group);
+			group.append(title, control, hint);
+		} else if (heading) heading.append(control);
+		else {
+			control.classList.add('lc-info-link');
+			control.append(label);
+			hint.before(control);
+		}
+	}
+}
+
 // LuCI forwards title clicks from a widget ID to a generated input ID.
 // Give the input an accessible name without triggering a second native click.
 function bindControls(root) {
-	const titleOf = (control) => control.closest('.cbi-value')?.querySelector(':scope > label.cbi-value-title');
+	const titleOf = (control) => control.closest('.cbi-value')?.querySelector(':scope > label.cbi-value-title, :scope > .lc-help > label');
 	const labelOf = (title) => Array.from(title?.childNodes || [])
 		.filter((n) => !n.matches?.('.cbi-value-description')).map((n) => n.textContent).join('').trim();
 	for (const input of root.querySelectorAll('.cbi-checkbox > input[id][data-widget-id]:not([aria-label])')) {
@@ -567,6 +636,7 @@ if (!window.__lcSlide) {
 		for (const root of pending) {
 			flagScan(root);
 			bindControls(root);
+			prepareHints(root);
 		}
 		pending.clear();
 	};
@@ -587,7 +657,11 @@ if (!window.__lcSlide) {
 
 return baseclass.extend({
 	configView,
+	loadError,
 	callOverviewInfo,
+	async hasPendingChanges() {
+		return Object.values(await callPendingChanges()).some(list => list.length);
+	},
 	desktopOption,
 	pageHeading,
 	revealField,
@@ -626,7 +700,7 @@ return baseclass.extend({
 	 * called the same figure orange, and one number wearing two colours reads as one of
 	 * the pages being wrong. The bands are the node grid's, because that is the table
 	 * people pick a node from: green is a latency nobody notices, orange shows on
-	 * interactive traffic, red is one to move off. 65535 ms is URLTest's timeout
+	 * interactive traffic, red means no response. 65535 ms is URLTest's timeout
 	 * sentinel rather than a measurement, and 0/absent means nothing has measured it.
 	 *
 	 * The limits were 150/350 while the node sweep reported a cold dial with the handshake
@@ -648,10 +722,10 @@ return baseclass.extend({
 	   with a class. */
 	delayColor(delay) {
 		switch (this.delayBand(delay)) {
-			case 'good': return 'color-mix(in srgb, #4fae5f 72%, currentColor)';
-			case 'fair': return 'color-mix(in srgb, #f0a830 72%, currentColor)';
-			case 'none': return 'gray';
-			default:     return 'color-mix(in srgb, #f0645a 74%, currentColor)';
+			case 'good': return 'var(--lc-positive)';
+			case 'none': return 'var(--lc-sub)';
+			case 'dead': return 'var(--lc-negative)';
+			default:     return 'var(--lc-warning)';
 		}
 	},
 

@@ -49,9 +49,42 @@ function largeConfig(state) {
 	}
 }
 
+check('maintenance pages avoid node pages and defer manual update checks', async ({ visit, page, state, requests }) => {
+	largeConfig(state);
+	const screens = ['settings', 'system?panel=logs', 'system/core?panel=logs', 'system', 'system/core', 'system/support'];
+	for (const screen of screens) {
+		await visit(screen);
+		assert.equal(await page.locator('.lc-load-error').count(), 0);
+		if (screen === 'settings' || screen.includes('logs')) {
+			assert(await page.locator('.lc-nav-settings[aria-current]').isVisible());
+			continue;
+		}
+		assert(await page.locator('.lc-nav-support[aria-current]').isVisible());
+		assert.equal(await page.locator('.lc-installed').innerText(), '2.5.23');
+		await page.locator('.lc-core-info select option[value=lite]').waitFor({ state: 'attached' });
+		assert(await page.locator('.lc-support button').isVisible());
+		assert.equal(await page.locator('.lc-ui-log').count(), 0);
+	}
+	assert.equal(requests.flat().filter(c => c.endsWith('.maintenance_info')).length, screens.length);
+	assert(!requests.flat().includes(config));
+	assert(!state.calls.some(c => c.method === 'app_check_update'));
+	await page.locator('.lc-maintenance button').filter({ hasText: 'Проверить обновления' }).click();
+	await page.locator('.lc-maintenance').filter({ hasText: '2.5.24' }).waitFor();
+	assert.equal(state.calls.filter(c => c.method === 'app_check_update').length, 1);
+	assert(!state.calls.some(c => c.method === 'app_update' || c.method === 'telemetry_send_logs'));
+}, { bootstrap: true, rpcTimeout: 2 });
+
+check('maintenance access denial offers retry without exposing an editor', async ({ visit, page, requests, inject }) => {
+	inject(batch => batch.includes('luci.limcore.config.maintenance_info') ? [6] : null);
+	await visit('system/support');
+	await page.locator('.lc-load-error').filter({ hasText: 'права' }).waitFor();
+	assert(!requests.flat().includes(config));
+	assert.equal(await page.locator('.lc-maintenance, .cbi-button-apply').count(), 0);
+});
+
 check('1974 nodes survive initial load and the post-save reload without a single full-size UCI read', async ({ visit, page, state, requests }) => {
 	largeConfig(state);
-	await visit('settings');
+	await visit('system/diagnostics');
 	const count = () => requests.filter(calls => calls.includes(config)).length;
 	const initial = count();
 	assert(initial >= 3);
@@ -91,7 +124,7 @@ check('if a subscription changes between pages the form sees only the new versio
 	inject(batch => {
 		if (batch.includes(config) && ++read === 2) state.config.n0.label = 'Обновлено';
 	});
-	await visit('settings');
+	await visit('system/diagnostics');
 	assert.equal(state.calls.filter(c => c.method === 'page' && c.args.offset === 0).length, 2);
 	assert.equal(await page.evaluate(async () => (await L.require('uci')).get('limcore', 'n0', 'label')), 'Обновлено');
 });
@@ -120,7 +153,7 @@ check('repeated dashboard visits never execute the init script, core version che
 		if (batch.includes(config)) assert.deepEqual(batch, [config]);
 		for (const method of batch)
 			if (method.startsWith('luci.limcore.') || method.startsWith('rc.'))
-				assert([config, 'luci.limcore.overview_info'].includes(method));
+				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats'].includes(method));
 	}
 }, { bootstrap: true });
 

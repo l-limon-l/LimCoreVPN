@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 'use strict';
-import { configPage } from '/etc/limcore/scripts/config_page.uc';
+import { configPage, maintenanceInfo } from '/etc/limcore/scripts/config_page.uc';
 import { check, finish } from '/etc/limcore/scripts/testing.uc';
 
 let data = { config: { '.type': 'limcore', '.name': 'config', '.index': 0, '.anonymous': false, main_node: 'n1' } };
@@ -51,6 +51,21 @@ check('reassembled bytes', joined == sprintf('%J', data), true);
 check('all sections', length(json(joined)), 1975);
 check('last section and lists', json(joined).n1974, data.n1974);
 check('partial UTF-8 rejected', page(index(joined, '😀') + 1).error, 'changed');
+function openMain(dir, delta) {
+	push(opened, delta);
+	return { get_all: (name, section) => dir == '/etc/config' && name == 'limcore' && section == 'config' ? data?.config : null };
+}
+const summary = () => maintenanceInfo({ ubus_rpc_session: sid }, openMain);
+check('maintenance reads only config', summary(), {
+	channel: 'release', custom_core_path: '', log_level: 'debug', ping_type: 'get'
+});
+check('maintenance staging', opened[-1], '/var/run/rpcd/uci-' + sid);
+data.config = { ...data.config, update_channel: 'dev', custom_core_path: '/mnt/sb', log_level: 'warn', ping_type: 'head', password: 'example' };
+check('maintenance exposes only allowlisted options', summary(), {
+	channel: 'dev', custom_core_path: '/mnt/sb', log_level: 'warn', ping_type: 'head'
+});
+check('maintenance invalid stage', maintenanceInfo({ ubus_rpc_session: '../../bad' }, openMain).error, 'session');
 data = null;
+check('maintenance missing config', summary().error, 'missing');
 check('missing config', page(0).error, 'missing');
 finish('config_page');

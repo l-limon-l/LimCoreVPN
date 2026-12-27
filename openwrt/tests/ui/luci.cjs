@@ -14,7 +14,7 @@ const prefix = '/cgi-bin/luci/admin/vpn/limcore';
 const read = file => fs.readFileSync(path.join(openwrt, file), 'utf8');
 const entries = JSON.parse(read('root/usr/share/luci/menu.d/luci-app-limcore.json'));
 const menu = { children: {} };
-const translations = {};
+const translations = { Refreshing: 'Обновляется' };
 for (const [, id, value] of read('po/ru/limcore.po').matchAll(/^msgid (".+")\r?\nmsgstr (".+")$/gm))
 	translations[JSON.parse(id)] = JSON.parse(value);
 
@@ -40,6 +40,19 @@ function defaults() {
 	return config;
 }
 
+// Match the width and wrapping of the Russian Bootstrap header in the report.
+function friendlyWrtMenu() {
+	const tree = structuredClone(menu);
+	const items = tree.children.admin.children;
+	const labels = { dashboard: 'Информационная панель', status: 'Статус', system: 'Система',
+		services: 'Службы', network: 'Сеть', vpn: 'VPN', statistics: 'Статистика', logout: 'Выйти' };
+	for (const [order, [name, title]] of Object.entries(labels).entries()) {
+		const children = name === 'logout' ? {} : { overview: { title: 'Обзор', satisfied: true, children: {} } };
+		items[name] = { children, ...items[name], title, satisfied: true, order: order + 1 };
+	}
+	return tree;
+}
+
 function exampleConfig() {
 	const config = defaults();
 	const url = 'https://provider.invalid/example';
@@ -61,6 +74,25 @@ function exampleConfig() {
 	return config;
 }
 
+// The reported workload, using only synthetic URLs, device IDs and node data.
+function subscriptionConfig() {
+	const config = exampleConfig(), template = config.n5;
+	const titles = ['❌ VPN', 'Север', 'Запад', '🟢 VPN', 'Узлы для ТВ', 'Путешествия'];
+	const sub = config.subscription;
+	sub.subscription_url = titles.map((_, i) => 'https://provider.invalid/' + i + '/' + 'x'.repeat(96));
+	const hashes = sub.subscription_url.map(url => crypto.createHash('md5').update(url).digest('hex'));
+	sub.subscription_title = hashes.map((hash, i) => hash + ' ' + titles[i]);
+	sub.subscription_info = hashes.map(hash => hash + ' 0 12340000000 53687091200 2000000000');
+	config.config.hwid = 'example-router';
+	const index = config.n0['.index'];
+	for (let i = 0; i < 128; i++) {
+		const sid = 'n' + i;
+		config[sid] = { ...template, '.name': sid, '.index': index + i, label: '🇫🇮 Сервер №' + (i + 1),
+			...(i < 101 ? { grouphash: hashes[i % hashes.length] } : { folder: i === 101 ? 'Дом' : 'Работа' }) };
+	}
+	return config;
+}
+
 function router(config) {
 	const calls = [];
 	const service = { enabled: false, running: false };
@@ -73,6 +105,11 @@ function router(config) {
 		switch (object + '.' + method) {
 		case 'session.access': return { access: true };
 		case 'uci.get': return { values: args.config === 'limcore' ? config : {} };
+		case 'luci.limcore.config.maintenance_info':
+			return config.config ? {
+				channel: config.config.update_channel || 'release', custom_core_path: config.config.custom_core_path || '',
+				log_level: config.config.log_level || 'debug', ping_type: config.config.ping_type || 'get', installed: '2.5.23'
+			} : { error: 'missing' };
 		case 'luci.limcore.config.page': {
 			const buf = Buffer.from(JSON.stringify(config));
 			let end = Math.min(buf.length, args.offset + 384 * 1024);
@@ -86,7 +123,8 @@ function router(config) {
 		case 'rc.list': return { limcore: service };
 		case 'service.list': return service.running
 			? { limcore: { instances: { limcore: { running: true, pid: 123 } } } } : {};
-		case 'luci.limcore.overview_info': return { installed: service.installed !== false, enabled: service.enabled, last };
+		case 'luci.limcore.overview_info': return { installed: service.installed !== false, enabled: service.enabled, last,
+			lc_has_tun: true, lc_has_tproxy: true };
 		case 'rc.init':
 			if (args.action === 'enable' || args.action === 'disable') service.enabled = args.action === 'enable';
 			if (args.action === 'start' || args.action === 'stop') service.running = args.action === 'start';
@@ -107,8 +145,8 @@ function router(config) {
 			{ mac: '02:00:00:00:00:12', display: 'Телефон', ip: '192.0.2.16', online: false }
 		] };
 		case 'luci.limcore.diag_report': return { report: 'Synthetic diagnostics report' };
-		case 'luci.limcore.app_check_update': return { installed: '2.0', latest: '2.0' };
-		case 'luci.limcore.check_all_updates': return { components: [{ name: 'LimCore', installed: '2.0', latest: '2.0' }] };
+		case 'luci.limcore.app_check_update': return { installed: '2.5.23', latest: '2.5.24' };
+		case 'luci.limcore.check_all_updates': return { components: [{ name: 'LimCore App', installed: '2.5.23', latest: '2.5.23' }] };
 		default: return {};
 		}
 	}
@@ -116,7 +154,7 @@ function router(config) {
 	return { config, service, calls, rpc };
 }
 
-function html(pathname, locale, dark, { bootstrap, rpcTimeout }) {
+function html(pathname, locale, dark, { bootstrap, rpcTimeout, friendlyWrt }) {
 	const route = pathname.slice('/cgi-bin/luci/'.length);
 	const action = entries[route]?.action;
 	if (action?.type !== 'view') throw new Error('Unmapped LuCI page ' + pathname);
@@ -132,7 +170,7 @@ function html(pathname, locale, dark, { bootstrap, rpcTimeout }) {
 		<script src="/luci-static/resources/cbi.js"></script><script src="/luci-static/resources/luci.js?v=fixture"></script>
 	</head><body data-page="${route.split('/').join('-')}">
 		${bootstrap ? `
-		<header><a href="/" class="brand">TestRouter</a><ul class="nav" id="topmenu" style="display:none"></ul>
+		<header><a href="/" class="brand">${friendlyWrt ? 'FriendlyWrt' : 'TestRouter'}</a><ul class="nav" id="topmenu" style="display:none"></ul>
 			<div id="indicators" class="pull-right"></div></header>
 		<div id="maincontent" class="container">
 			<div id="tabmenu" style="display:none"></div><div id="view"></div>
@@ -170,13 +208,14 @@ function html(pathname, locale, dark, { bootstrap, rpcTimeout }) {
 async function fixture(browser, options = {}) {
 	const { locale = 'ru', dark = true, width = 1440, height = 900, reducedMotion = 'no-preference', empty = false } = options;
 	const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion, colorScheme: dark ? 'dark' : 'light' });
-	const page = await context.newPage(), state = router(empty ? defaults() : exampleConfig()), errors = [];
+	const page = await context.newPage(), state = router(empty ? defaults() : options.subscriptions ? subscriptionConfig() : exampleConfig()), errors = [];
+	const navigation = options.friendlyWrt ? friendlyWrtMenu() : menu;
 	page.setDefaultTimeout(4500);
 	page.on('pageerror', e => errors.push(e.message));
 	await context.route('**/*', route => {
 		const request = route.request(), url = new URL(request.url()), p = url.pathname;
 		if (url.origin === origin) {
-			if (p === '/cgi-bin/luci/admin/menu') return route.fulfill({ json: menu });
+			if (p === '/cgi-bin/luci/admin/menu') return route.fulfill({ json: navigation });
 			if (request.isNavigationRequest() && p === '/cgi-bin/luci/admin/status/overview')
 				return route.fulfill({ contentType: 'text/html', body: '<title>LuCI</title>' });
 			if (p === '/ubus') {
@@ -188,7 +227,7 @@ async function fixture(browser, options = {}) {
 				const command = new URLSearchParams(request.postData()).get('command');
 				if (command === '/usr/share/limcore/scripts/core_mgmt.uc info')
 					return route.fulfill({ json: {
-						pkg_manager: 'apk', arch: 'x86_64', tmp_free_kb: 131072, overlay_free_kb: 65536,
+						pkg_manager: 'apk', arch: 'x86_64', variant: 'full', lite_arch: 'amd64', tmp_free_kb: 131072, overlay_free_kb: 65536,
 						singbox: { installed: true, version: '1.0', variant: 'full' }
 					} });
 				return route.fulfill({ body: '' });
@@ -211,8 +250,8 @@ async function fixture(browser, options = {}) {
 		await page.locator(options.bootstrap ? '#topmenu a' : '#sidebar .sidebar-nav').first().waitFor({ state: 'attached' });
 		await page.evaluate(() => document.fonts.ready);
 	};
-	async function visit(route) {
-		await page.goto(origin + prefix + (route ? '/' + route : ''));
+	async function visit(route = '') {
+		await page.goto(origin + prefix + (route && !route.startsWith('?') ? '/' : '') + route);
 		await ready();
 	}
 	return { context, page, state, errors, ready, visit, close: () => context.close() };

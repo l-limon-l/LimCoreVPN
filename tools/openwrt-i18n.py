@@ -15,6 +15,12 @@ import sys
 
 ROOT = 'openwrt'
 POT = f'{ROOT}/po/templates/limcore.pot'
+# LuCI emits these controls from its own form library. Keep translations for
+# routers that have the LimCore language package but no localized luci-base.
+LUCI_CONTROLS = (
+    'Save & Apply', 'Apply unchecked', '-- add IP --', '-- add MAC --',
+    'Dismiss', 'Reveal/hide password', 'unspecified', '-- Please choose --',
+)
 LIT = r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.)*`"""
 HEADER = 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n'
 
@@ -34,11 +40,10 @@ def unquote(s):
 def scan():
     """{msgid: [file:line, …]} in source order, and the set of every string literal"""
     called, literals = {}, set()
-    for base, dirs, files in sorted(os.walk(ROOT)):
-        dirs.sort()
-        parts = base.replace('\\', '/').split('/')
-        if 'tests' in parts or 'build' in parts or 'po' in parts:
-            continue
+    for base, dirs, files in os.walk(ROOT):
+        # Build dependencies may contain host-specific symlinks and parser
+        # keywords that look like LuCI translations. Only scan our sources.
+        dirs[:] = sorted(d for d in dirs if d not in {'tests', 'build', 'po', 'node_modules'})
         for name in sorted(files):
             path = os.path.join(base, name).replace('\\', '/')
             rel = path[len(ROOT) + 1:]
@@ -54,6 +59,8 @@ def scan():
             elif name.endswith('.json') and '/menu.d/' in path:
                 for m in re.finditer(r'"title":\s*("(?:[^"\\]|\\.)*")', text):
                     called.setdefault(json.loads(m.group(1)), []).append(f'{rel}:{line_of(m.start())}')
+    for msgid in LUCI_CONTROLS:
+        called.setdefault(msgid, [])
     return called, literals
 
 

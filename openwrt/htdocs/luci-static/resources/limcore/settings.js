@@ -381,7 +381,7 @@ function liveControls(nodes) {
 				text += ' (' + reply.type + ')';
 
 			if (band == 'dead')
-				text += ' — ' + _('timeout');
+				text += ' — ' + _('No answer');
 			else if (band != 'none')
 				text += ' — ' + reply.delay + ' ms';
 
@@ -418,7 +418,7 @@ function liveControls(nodes) {
 			if (reply.result === true)
 				say(view.message, name == URLTEST_TAG ? _('The pool chooses again.') : _('Traffic is held on this node.'));
 			else
-				say(view.message, reply.error || _('Could not switch'), 'red');
+				say(view.message, reply.error || _('Could not switch'), 'var(--lc-negative)');
 		}).finally(() => {
 			view.pending = false;
 		});
@@ -426,17 +426,17 @@ function liveControls(nodes) {
 
 	function showTest(reply) {
 		if (reply.result !== true)
-			return say(view.output, reply.error || _('Test failed'), '#c00');
+			return say(view.output, reply.error || _('Test failed'), 'var(--lc-negative)');
 
 		const results = Array.isArray(reply.results) ? reply.results : [];
 
 		if (!results.length)
-			return say(view.output, _('The running configuration has no pool — save and apply the settings, then test again.'), '#c80');
+			return say(view.output, _('The running configuration has no pool — save and apply the settings, then test again.'), 'var(--lc-warning)');
 
 		say(view.output, E('table', { 'class': 'table' }, results.map((item) => {
 			const label = limcore.renderNodeLabel((item.section && stored(item.section, 'label')) || item.outbound);
-			const delay = item.delay == null
-				? E('span', { 'style': 'color:#c00' }, [ _('no answer') ])
+			const delay = item.delay == null || limcore.delayBand(item.delay) === 'dead'
+				? E('span', { 'style': 'color:var(--lc-negative)' }, [ _('No answer') ])
 				: E('span', { 'style': 'color:' + limcore.delayColor(item.delay) }, [ item.delay + ' ms' ]);
 
 			return E('tr', { 'class': 'tr' }, [
@@ -486,6 +486,37 @@ function liveControls(nodes) {
 }
 
 /* ---- Tab routing ---- */
+
+/* Native selects show only one line. Keep the actual select as LuCI's first
+ * child and hit target, but size it to its wrapping caption. Themes that
+ * supply their own .outline-select already render a caption. */
+const RuleChoice = form.ListValue.extend({
+	__name__: 'CBI.ListValue',
+	renderWidget(...args) {
+		const frame = form.ListValue.prototype.renderWidget.apply(this, args);
+		const select = frame.querySelector('select');
+		if (!select) return frame;
+		const caption = E('span', { 'class': 'lc-choice-text', 'aria-hidden': 'true' });
+		const sync = () => {
+			caption.textContent = select.selectedOptions[0]?.text || '';
+			const themed = frame.querySelector('.outline-select-value');
+			if (themed) themed.textContent = caption.textContent;
+		};
+		select.setAttribute('aria-label', this.title);
+		select.addEventListener('change', sync);
+		// LuCI also restores other rows' drafts after a modal save, without a change event.
+		const widget = dom.findClassInstance(frame);
+		const setValue = widget.setValue;
+		widget.setValue = function(value) {
+			setValue.call(this, value);
+			sync();
+		};
+		frame.classList.add('lc-rule-choice');
+		frame.appendChild(caption);
+		sync();
+		return frame;
+	}
+});
 
 function buildRoutingTab(s, features, live) {
 	const nodes = nodeChoices();
@@ -550,7 +581,7 @@ function buildRoutingTab(s, features, live) {
 	o.datatype = 'uinteger';
 	o.depends(pool);
 
-	o = s.taboption('routing', form.ListValue, 'main_udp_node', _('Main UDP node'));
+	o = s.taboption('routing', RuleChoice, 'main_udp_node', _('Main UDP node'));
 	setChoices(o, [ [ 'nil', _('Disable') ], [ 'same', _('Same as main node') ], [ 'urltest', _('URLTest') ] ].concat(nodes));
 	groupNodes(o);
 	o.default = 'nil';
@@ -584,7 +615,7 @@ function buildRoutingTab(s, features, live) {
 	o.rmempty = false;
 	dependsSelective(o);
 
-	o = s.taboption('routing', form.ListValue, 'routing_mode', _('Routing mode'),
+	o = s.taboption('routing', RuleChoice, 'routing_mode', _('Routing mode'),
 		_('Russia: everything goes Direct except the services on the Proxy Rules tab. Without a rule nothing goes through the proxy.') + '<br>' +
 		_('Only traffic to the addresses of the enabled rules goes into the VPN, on any port: their sites get addresses from 198.18.0.0/15 (FakeIP) in the DNS answers, their IP lists go into the firewall. Everything else, games and calls among it, never reaches the VPN. Devices have to ask the router for names: their DNS queries are redirected to it.'));
 	o.value('proxy_banned_ru', _('Russia (Proxy Banned)'));
@@ -637,7 +668,7 @@ function buildRoutingTab(s, features, live) {
 	o.depends({ routing_mode: 'global' });
 	o.depends({ routing_mode: 'custom' });
 
-	o = s.taboption('routing', form.ListValue, 'proxy_mode', _('Proxy mode'));
+	o = s.taboption('routing', RuleChoice, 'proxy_mode', _('Proxy mode'));
 	// LuCI otherwise selects the first option when the stored value is missing.
 	const savedProxy = stored('config', 'proxy_mode') || 'redirect_tproxy';
 	const tproxy = features.lc_has_tproxy, tun = features.lc_has_tun;
@@ -721,7 +752,7 @@ function buildCustomRouting(ss, features) {
 		_('If set, the requested domain name will be resolved to IP before routing.'));
 	addStrategies(o);
 
-	o = ss.option(form.ListValue, 'default_outbound', _('Default outbound'),
+	o = ss.option(RuleChoice, 'default_outbound', _('Default outbound'),
 		_('Default outbound for connections not matched by any routing rules.'));
 	rebuildOnLoad(o, () => [
 		[ 'nil', _('Disable (the service)') ],
@@ -731,7 +762,7 @@ function buildCustomRouting(ss, features) {
 	o.default = 'nil';
 	o.rmempty = false;
 
-	o = ss.option(form.ListValue, 'default_outbound_dns', _('Default outbound DNS'),
+	o = ss.option(RuleChoice, 'default_outbound_dns', _('Default outbound DNS'),
 		_('Default DNS server for resolving domain name in the server address.'));
 	rebuildOnLoad(o, () => resolverChoices());
 	o.default = 'default-dns';
@@ -838,6 +869,34 @@ function proxyRulesDescription() {
 	return _('Default route is Direct. Added rules are proxied, with automatic priority:<br>1. Smaller lists (YouTube, Discord etc.)<br>2. <b>Russia Inside</b> (1000+ domains, itdoginfo) — the in-Russia must-have set (YouTube, Discord, Telegram, Meta…) routed through the proxy<br>3. <b>Re-filter</b> (60000+ domains + 25000+ IPs) — community blocklist of domains and IPs banned in Russia (Roskomnadzor)');
 }
 
+function prepareRuleGrid(grid) {
+	grid.addremove = true;
+	grid.sortable = true;
+	grid.nodescriptions = true;
+	limcore.preserveModalEdits(grid);
+	grid.renderSectionPlaceholder = () => E('em', {}, _('No entries yet'));
+	grid.renderContents = function(...args) {
+		const root = form.GridSection.prototype.renderContents.apply(this, args);
+		root.classList.add('lc-rules');
+		// Keep the original handlers and disabled state, including LuCI's drag handle.
+		for (const [selector, label, path] of [
+			['.drag-handle', _('Drag to reorder'), 'M5 7h14M5 12h14M5 17h14'],
+			['.cbi-button-edit', _('Edit'), 'M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z'],
+			['.cbi-button-remove', _('Delete'), 'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7']
+		]) {
+			for (const button of root.querySelectorAll('.cbi-section-actions ' + selector)) {
+				button.title = label;
+				button.setAttribute('aria-label', label);
+				button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+					'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
+			}
+		}
+		for (const check of root.querySelectorAll('[data-name="enabled"] input[type=checkbox]'))
+			check.setAttribute('aria-label', _('Enable'));
+		return root;
+	};
+}
+
 function buildProxyRulesTab(s) {
 	const nodes = nodeChoices();
 	const nodeList = nodeChoices('grouped');
@@ -847,13 +906,9 @@ function buildProxyRulesTab(s) {
 	dependsSelective(o);
 
 	const ss = o.subsection;
+	prepareRuleGrid(ss);
 	ss.anonymous = true;
-	ss.addremove = true;
-	ss.sortable = true;
-	ss.nodescriptions = true;
-	limcore.preserveModalEdits(ss);
 	ss.description = proxyRulesDescription();
-	ss.renderSectionPlaceholder = () => E('em', {}, _('No entries yet'));
 	ss.addbtntitle = _('New rule');
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
@@ -868,7 +923,7 @@ function buildProxyRulesTab(s) {
 	o.rmempty = false;
 	o.editable = true;
 
-	o = ss.option(form.ListValue, 'source', _('Source'));
+	o = ss.option(RuleChoice, 'source', _('Source'));
 	/* The grid can appear before the new mode is saved. Include all sources
 	   even when loaded in global mode and keep new rows empty. */
 	setChoices(o, [ [ '', _('— not selected —') ] ]
@@ -895,7 +950,7 @@ function buildProxyRulesTab(s) {
 		return clash ? _('Duplicate source — only the first rule will take effect') : true;
 	};
 
-	o = ss.option(form.ListValue, 'node', _('Node'));
+	o = ss.option(RuleChoice, 'node', _('Node'));
 	setChoices(o, [ [ 'main-out', _('Same as main node') ], [ 'urltest', _('Separate URLTest') ] ].concat(nodes));
 	groupNodes(o);
 	o.rmempty = false;
@@ -926,15 +981,11 @@ function addGrid(s, tab, type, title, addTitle) {
 	const o = s.taboption(tab, form.SectionValue, '_' + tab, form.GridSection, type);
 	const ss = o.subsection;
 
-	ss.addremove = true;
+	prepareRuleGrid(ss);
 	ss.rowcolors = true;
-	ss.sortable = true;
-	ss.nodescriptions = true;
-	limcore.preserveModalEdits(ss);
 	ss.sectiontitle = (sid) => limcore.loadDefaultLabel(CONFIG, sid);
 	ss.modaltitle = (sid) => limcore.loadModalTitle(title, addTitle, CONFIG, sid);
 	ss.renderSectionAdd = (extraClass) => limcore.renderSectionAdd(ss, extraClass);
-	ss.renderSectionPlaceholder = () => E('em', {}, _('No entries yet'));
 	ss.addbtntitle = addTitle;
 
 	return o;
@@ -964,7 +1015,7 @@ function buildRoutingNodeTab(s) {
 
 	addLabelAndEnable(ss, 'routing_node');
 
-	o = ss.option(form.ListValue, 'node', _('Node'), _('Outbound node'));
+	o = ss.option(RuleChoice, 'node', _('Node'), _('Outbound node'));
 	const mode = storedMode();
 	setChoices(o, (mode == 'custom' || mode == 'custom_json' ? [] : [ [ 'main-out', _('Same as main node') ] ])
 		.concat([ [ 'urltest', _('URLTest') ] ], nodes));
@@ -990,7 +1041,7 @@ function buildRoutingNodeTab(s) {
 	o.modalonly = true;
 	o.depends({ outbound: '', node: NOT_URLTEST });
 
-	o = ss.option(form.ListValue, 'outbound', _('Outbound'),
+	o = ss.option(RuleChoice, 'outbound', _('Outbound'),
 		_('The tag of the upstream outbound.<br/>Other dial fields will be ignored when enabled.'));
 	rebuildOnLoad(o, () => [ [ '', _('Direct') ] ]
 		.concat(SELECTIVE_MODES.includes(storedMode()) ? [ [ 'main-out', _('Same as main node') ] ] : [], routingNodeChoices()));
@@ -1228,7 +1279,7 @@ function buildRoutingRuleTab(s) {
 
 	addRuleSetFields(ss, false);
 
-	o = ss.taboption('field_other', form.ListValue, 'action', _('Action'));
+	o = ss.taboption('field_other', RuleChoice, 'action', _('Action'));
 	o.value('route', _('Route'));
 	o.value('route-options', _('Route options'));
 	o.value('reject', _('Reject'));
@@ -1237,7 +1288,7 @@ function buildRoutingRuleTab(s) {
 	o.rmempty = false;
 	o.editable = true;
 
-	o = ss.taboption('field_other', form.ListValue, 'outbound', _('Outbound'), _('Tag of the target outbound.'));
+	o = ss.taboption('field_other', RuleChoice, 'outbound', _('Outbound'), _('Tag of the target outbound.'));
 	/* main-out also when main_node is stored as nil (kept). */
 	rebuildOnLoad(o, () => [ [ 'direct-out', _('Direct') ] ]
 		.concat(storedMode() != 'custom' && stored('config', 'main_node') ? [ [ 'main-out', _('Same as main node') ] ] : [],
@@ -1445,7 +1496,7 @@ function buildDnsServerTab(s) {
 	o.modalonly = true;
 	o.depends({ address_resolver: '', '!reverse': true });
 
-	o = ss.option(form.ListValue, 'outbound', _('Outbound'), _('Tag of an outbound for connecting to the dns server.'));
+	o = ss.option(RuleChoice, 'outbound', _('Outbound'), _('Tag of an outbound for connecting to the dns server.'));
 	rebuildOnLoad(o, () => [ [ 'direct-out', _('Direct') ] ].concat(routingNodeChoices()));
 	o.default = 'direct-out';
 	o.rmempty = false;
@@ -1471,7 +1522,7 @@ function buildDnsRuleTab(s) {
 
 	addRuleSetFields(ss, true);
 
-	o = ss.taboption('field_other', form.ListValue, 'action', _('Action'));
+	o = ss.taboption('field_other', RuleChoice, 'action', _('Action'));
 	o.value('route', _('Route'));
 	o.value('route-options', _('Route options'));
 	o.value('reject', _('Reject'));
@@ -1480,7 +1531,7 @@ function buildDnsRuleTab(s) {
 	o.rmempty = false;
 	o.editable = true;
 
-	o = ss.taboption('field_other', form.ListValue, 'server', _('Server'), _('Tag of the target dns server.'));
+	o = ss.taboption('field_other', RuleChoice, 'server', _('Server'), _('Tag of the target dns server.'));
 	rebuildOnLoad(o, () => resolverChoices());
 	o.rmempty = false;
 	o.editable = true;

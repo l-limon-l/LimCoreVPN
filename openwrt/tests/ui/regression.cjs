@@ -23,7 +23,7 @@ function check(name, run, opts = {}) {
 const screens = [
 	'', 'settings', 'settings?screen=interface', 'node?tab=node', 'node?tab=subscription', 'node?tab=ping',
 	'routing', 'dns', 'devices/control', 'devices/access', 'system/server', 'system/core', 'system/core?panel=logs',
-	'system/diagnostics', 'system/support', 'overview?panel=stats'
+	'system/diagnostics', 'system/support', 'overview?panel=stats', '?panel=stats'
 ];
 const sizes = [[2560, 1270], [1440, 900], [1024, 768], [844, 390], [390, 844], [320, 640]];
 
@@ -50,17 +50,21 @@ async function auditLayout(page, key) {
 	await settle(page);
 	const problems = await page.evaluate(() => {
 		const issues = [];
-		for (const box of document.querySelectorAll('html,.lc-panel,#view,.lc-ov-main,.lc-ov-grid,.lc-ov-hero,.modal,.cbi-value,.lc-pref,.lc-dev-row')) {
+		for (const box of document.querySelectorAll('html,.lc-panel,#view,.lc-rail,.lc-ov-main,.lc-ov-grid,.lc-ov-hero,.modal,.cbi-value,.lc-pref,.lc-dev-row,.lc-pages,.lc-rules,.lc-rules table,.lc-choice-text,.lc-folders,.lc-server-links,.lc-group-head')) {
 			if (!box.clientWidth) continue;
 			if (box.scrollWidth > box.clientWidth + 1)
 				issues.push((box.dataset.name || box.id || box.className || box.tagName) + ' width ' + box.clientWidth + '→' + box.scrollWidth);
 		}
 		const sidebar = document.querySelector('#sidebar');
-		if (innerWidth >= 1024 && (!sidebar.offsetWidth || getComputedStyle(sidebar).display === 'none')) issues.push('router navigation missing');
-		if (innerWidth < 1024 && !document.querySelector('#mobile-menu-btn').offsetWidth) issues.push('mobile menu missing');
-		if (!document.querySelector('header .brand-text')?.offsetWidth) issues.push('router name missing');
+		if (sidebar) {
+			if (innerWidth >= 1024 && (!sidebar.offsetWidth || getComputedStyle(sidebar).display === 'none')) issues.push('router navigation missing');
+			if (innerWidth < 1024 && !document.querySelector('#mobile-menu-btn').offsetWidth) issues.push('mobile menu missing');
+		} else if (!document.querySelector('#topmenu a')) issues.push('Bootstrap menu missing');
+		if (!document.querySelector('header .brand')?.offsetWidth) issues.push('router name missing');
 		const current = document.querySelectorAll('.lc-rail [aria-current="page"]');
 		if (current.length !== 1 || !current[0].offsetWidth) issues.push('ambiguous current page');
+		if (location.search === '?panel=stats' && !current[0]?.classList.contains('lc-nav-stats'))
+			issues.push('statistics link does not highlight Statistics');
 		if (document.querySelector('.lc-ov-node')) {
 			if (document.querySelectorAll('.lc-ov-node.active').length !== 1) issues.push('ambiguous server selection');
 			if (!document.querySelector('.lc-selected .lc-node-label')?.offsetWidth) issues.push('selected server label missing');
@@ -90,7 +94,9 @@ async function auditLayout(page, key) {
 				const rect = button.getBoundingClientRect();
 				const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
 				if (!rect.width || !rect.height || rect.bottom > innerHeight + 1 || rect.top < -1 || !button.contains(hit))
-					issues.push('Save & Apply is hidden or covered at the end of the form');
+					issues.push('Save & Apply is hidden or covered at the end of the form ' +
+						JSON.stringify({ top: rect.top, bottom: rect.bottom, hit: hit?.className,
+							scroll: [...scroll.keys()].map(box => [box.id || box.tagName, box.scrollTop, box.scrollHeight, box.clientHeight]) }));
 				for (const [box, top] of scroll) box.scrollTo({ top, behavior: 'instant' });
 			}
 		}
@@ -122,6 +128,108 @@ check('LuCI shell and all LimCore views fit the viewport', async ({ visit, page 
 		}
 	}
 	assert.equal(failures.length, 0, failures.join('\n'));
+});
+
+for (const bootstrap of [false, true]) {
+	const theme = bootstrap ? 'Bootstrap-FriendlyWrt' : 'LimCore';
+	check(theme + ' with six subscriptions, 101 provider nodes and 27 manual nodes', async ({ visit, page, state }) => {
+		state.service.running = true;
+		const rpc = state.rpc;
+		state.rpc = request => {
+			const reply = rpc(request);
+			if (request.params?.[2] === 'overview_info')
+				Object.assign(reply.result[1].last, { n0: null, n6: 65535 });
+			return reply;
+		};
+		state.config.config.show_advanced_rules = '1';
+		state.config.rule = { '.type': 'proxy_ru_rule', '.name': 'rule', '.index': 140,
+			enabled: '1', source: 'russia-inside', node: 'main-out' };
+		await visit('overview');
+		assert.deepEqual(await page.locator('.lc-rail a').evaluateAll(a => a.map(i => i.title)),
+			['Серверы', 'Маршрутизация', 'DNS', 'Устройства', 'Статистика', 'Настройки', 'О программе']);
+		await page.locator('.lc-in-use:visible').waitFor();
+		const group = page.locator('.lc-group:has(.lc-in-use:visible)');
+		assert.match(await group.locator('.lc-group-title').innerText(), /❌ VPN.*Используется/s);
+		assert.equal(await page.locator('.lc-list .lc-ov-node').count(), 128);
+		assert.equal(await group.locator('.lc-ov-ping.bad').filter({ hasText: 'Нет ответа' }).count(), 2);
+		await page.locator('.lc-ov-hero .lc-ov-meters:visible .lc-meter-total').first().filter({ hasText: /[0-9]/ }).waitFor();
+		await group.locator('.lc-group-best').click();
+		assert.equal(await page.locator('#modal_overlay .lc-ov-pick input:checked').count(), 17);
+		await page.locator('#modal_overlay .right .btn').first().click();
+		const failures = [];
+		for (const screen of ['overview', 'node?tab=node&focus=folders', 'node?tab=subscription', 'routing?tab=ru_rules']) {
+			if (screen !== 'overview') await visit(screen);
+			if (screen.includes('folders')) {
+				assert.equal(await page.locator('.lc-node-table tr[data-sid]').count(), 27);
+				await page.locator('.lc-folder:focus').waitFor();
+			} else if (screen.includes('subscription')) {
+				assert.equal(await page.locator('[data-name=subscription_url] .item').count(), 6);
+				assert.equal(await page.locator('[data-name^=_hwid_] .cbi-value-description').count(), 1);
+			} else if (screen.includes('routing')) {
+				await page.locator('.lc-rules:visible .cbi-button-edit[aria-label]').first().waitFor();
+			}
+			for (const [width, height] of [[1920,940], [1440,900], [1024,768], [844,390], [390,844], [320,640]]) {
+				await page.setViewportSize({ width, height });
+				failures.push(...await auditLayout(page, theme + '-' + width + '-' + screen));
+			}
+		}
+		assert.deepEqual(failures, []);
+		assert(!state.calls.some(c => c.method === 'set' || c.method === 'init'));
+	}, { bootstrap, friendlyWrt: bootstrap, subscriptions: true, reducedMotion: 'reduce' });
+}
+
+check('proxy shortcut offers supported modes and never applies pending changes', async ({ visit, state, page }) => {
+	const rpc = state.rpc;
+	let pending = true;
+	state.rpc = request => {
+		const reply = rpc(request);
+		if (request.params?.[2] === 'overview_info') reply.result[1].lc_has_tun = false;
+		if (pending && request.params?.[2] === 'changes')
+			reply.result[1] = { changes: { network: [['set', 'lan', 'example', '1']] } };
+		return reply;
+	};
+	await visit('');
+	const mode = page.locator('.lc-mode-select:enabled');
+	await mode.waitFor({ state: 'attached' });
+	assert.deepEqual(await mode.locator('option').evaluateAll(list => list.map(o => o.value).sort()),
+		['redirect', 'redirect_tproxy']);
+	await mode.selectOption('redirect');
+	assert.equal(await mode.inputValue(), 'redirect_tproxy');
+	page.on('dialog', d => d.accept());
+	await mode.selectOption('redirect');
+	await page.getByText(/Сначала примените или отмените/).waitFor();
+	assert(!state.calls.some(c => c.method === 'set'));
+	pending = false;
+	await page.route('**/admin/uci/**', route => route.fulfill({ status: 204 }));
+	await Promise.all([
+		page.waitForRequest('**/admin/uci/**'), mode.selectOption('redirect')
+	]);
+	assert.deepEqual(state.calls.filter(c => c.method === 'set').map(c => c.args),
+		[{ config: 'limcore', section: 'config', values: { proxy_mode: 'redirect' } }]);
+});
+
+check('context help leaves the toggle alone and respects explicit hint preferences', async ({ visit, page }) => {
+	await visit('routing?tab=routing');
+	const row = page.locator('[data-name=rules_wide_ips]');
+	const help = row.locator('button.lc-info');
+	const text = row.locator('.cbi-value-description');
+	await help.waitFor();
+	assert(await text.isHidden());
+	await help.press('Enter');
+	assert(await text.isVisible());
+	assert.equal(await help.getAttribute('aria-expanded'), 'true');
+	await help.click();
+	assert(!await row.locator('input').isChecked());
+	await row.locator('label.cbi-value-title').click();
+	assert(await row.locator('input').isChecked());
+	for (const value of ['show', 'hide']) {
+		await page.evaluate(v => localStorage.setItem('lc-ui-hints', v), value);
+		await visit('node?tab=subscription');
+		await settle(page);
+		assert.equal(await page.locator('[data-name=subscription_url] .cbi-value-description').isVisible(), value === 'show');
+		assert(await page.locator('[data-name=allow_insecure] .cbi-value-description').isVisible());
+		assert(await page.locator('[data-name=_update_subscriptions] .cbi-value-description').isVisible());
+	}
 });
 
 check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
@@ -219,24 +327,30 @@ check('settings remain reachable from the navigation and browser-local choices p
 	const links = await page.locator('.lc-pref-grid a, .lc-rail a').evaluateAll(nodes => nodes.map(node => node.href));
 	assert.equal(links.length, new Set(links).size, 'Repeated destinations in the same navigation');
 	await page.locator('button[data-lc-accent=blue]').click();
+	await settle(page);
 	await page.reload();
 	await ready();
 	assert.equal(await page.locator('body').getAttribute('data-lc-density'), 'compact');
 	assert.equal(await page.locator('body').getAttribute('data-lc-accent'), 'blue');
 	assert.equal(await page.locator('body').getAttribute('data-lc-hints'), 'hide');
+	await settle(page);
 	await visit('settings?screen=colors');
 	await page.locator('.lc-swatch[data-lc-accent=blue][aria-pressed=true]').waitFor();
 	await page.locator('.lc-page-heading a[href$="/settings"]').click();
-	await page.locator('#view a[href*="/dns"]').click();
+	await ready();
+	await settle(page);
+	await page.locator('.lc-nav-dns').click();
 	await page.locator('[data-name=dns_through_vpn]:visible').waitFor();
 	assert.equal(await page.locator('#view .cbi-value-description:visible').count(), 0);
+	await settle(page);
 	await page.locator('.lc-nav-overview').click();
 	await page.locator('.lc-ov-power').waitFor();
+	await settle(page);
 	await page.locator('.lc-panel a[href$="/admin/status/overview"]').click();
 	await page.waitForURL('**/admin/status/overview');
 }, { locale: 'en', dark: false, width: 1280, height: 720 });
 
-check('subscription depends(), folding and changing ping tabs preserve input', async ({ visit, page }) => {
+check('subscription depends(), folding and changing server tabs preserve input', async ({ visit, page }) => {
 	await visit('node?tab=subscription');
 	const auto = page.locator('[data-name=auto_update] .cbi-checkbox');
 	const interval = page.locator('[data-name=auto_update_interval]');
@@ -248,13 +362,32 @@ check('subscription depends(), folding and changing ping tabs preserve input', a
 	assert(!await auto.isVisible());
 	await fold.click();
 	await interval.waitFor();
-	await switchTab(page, 'ping');
-	await page.locator('[data-name=ping_type] .cbi-radio label').filter({ hasText: 'TCP' }).click();
-	assert(await page.locator('[data-name=ping_type] input[value=tcp]').isChecked());
-	assert(!await page.locator('[data-name=ping_url]').isVisible());
+	assert.equal(await page.locator('li[data-tab=ping]:visible').count(), 0);
+	await switchTab(page, 'node');
+	assert(await page.locator('.lc-nav-overview[aria-current]').isVisible());
 	await switchTab(page, 'subscription');
 	assert(await auto.locator('input').isChecked());
 	assert(await interval.isVisible());
+});
+
+check('ping settings keep native keyboard selection and the inactive fields', async ({ visit, page, state }) => {
+	state.config.config.ping_url = 'https://test.invalid/ping';
+	await visit('settings');
+	await page.locator('a[href*="tab=ping"]').click();
+	await page.locator('[data-name=ping_mode] select').waitFor({ state: 'attached' });
+	assert.deepEqual(await page.locator('[data-name=ping_mode] select option').evaluateAll(options =>
+		options.map(o => [o.value, o.text.trim()])), [['default', 'Новая сессия'], ['double', 'Два соединения'], ['keepalive', 'Одно соединение']]);
+	await page.locator('[data-name=ping_type] .cbi-radio label').filter({ hasText: 'TCP' }).click();
+	assert(await page.locator('[data-name=ping_type] input[value=tcp]').isChecked());
+	assert(!await page.locator('[data-name=ping_url]').isVisible());
+	await page.keyboard.press('ArrowDown');
+	assert(await page.locator('[data-name=ping_type] input[value=icmp]').isChecked());
+	assert(await page.locator('.lc-nav-settings[aria-current]').isVisible());
+	await Promise.all([
+		page.waitForResponse(r => new URL(r.url()).pathname === '/ubus' && state.config.config.ping_type === 'icmp'),
+		page.locator('.cbi-page-actions .cbi-button-save').click()
+	]);
+	assert.equal(state.config.config.ping_url, 'https://test.invalid/ping');
 });
 
 check('custom DNS rules open on the first click even with hidden nested tabs', async ({ visit, page, state }) => {
@@ -317,6 +450,7 @@ check('node creation supports Escape and the subscription shortcut focuses its U
 });
 
 check('the mode shortcut scrolls inside the panel without hiding the LuCI return link', async ({ visit, page }) => {
+	await page.addInitScript(() => localStorage.setItem('lc-ui-hints', 'show'));
 	await visit('overview');
 	await page.locator('.lc-mode').click();
 	await page.locator('[data-name=proxy_mode].lc-highlight').waitFor();

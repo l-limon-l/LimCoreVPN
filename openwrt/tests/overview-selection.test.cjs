@@ -47,8 +47,10 @@ test('legacy scalar pool and subscription entries render as one item', () => {
 	const uci = { get: (_, section) => section === 'config' ? 'a' : 'https://example.org/list#name' };
 	const nodes = [{ '.name': 'a' }];
 	const limcore = { calcStringMD5: url => url };
-	const list = name => new Function('uci', 'nodes', 'limcore',
-		src.match(new RegExp('const ' + name + ' = [^;]+;'))[0] + ' return ' + name)(uci, nodes, limcore);
-	assert.deepEqual(list('pool'), ['a']);
-	assert.deepEqual(list('liveHashes'), ['https://example.org/list']);
+	const fields = ['subscriptions', 'nodeIds', 'pool', 'liveHashes']
+		.map(name => src.match(new RegExp('const ' + name + ' = [^;]+;'))[0]).join('\n');
+	const lists = new Function('uci', 'nodes', 'limcore', 'L', 'statsOnly', fields + '\nreturn [pool, liveHashes];');
+	const L = { toArray: value => [].concat(value || []) };
+	assert.deepEqual(lists(uci, nodes, limcore, L, false), [['a'], ['https://example.org/list']]);
+	assert.deepEqual(lists(uci, nodes, limcore, L, true), [[], []]);
 });

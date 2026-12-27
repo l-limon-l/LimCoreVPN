@@ -43,7 +43,13 @@ const callActiveNode = rpc.declare({
 const callOverviewStats = rpc.declare({
 	object: 'luci.limcore',
 	method: 'overview_stats',
+	nobatch: true,
 	expect: { '': {} }
+});
+
+const callSessionAccess = rpc.declare({
+	object: 'session', method: 'access',
+	params: ['scope', 'object', 'function'], expect: { access: false }
 });
 
 const callDevices = rpc.declare({
@@ -107,6 +113,7 @@ const callCheckAll = rpc.declare({
 
 /* Lucide icons (ISC), as the LimCore apps draw them. */
 const ICONS = {
+	add: '<path d="M5 12h14M12 5v14"/>',
 	refresh: '<path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5m5 5a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/>',
 	down: '<path d="m6 9 6 6 6-6"/>',
 	search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
@@ -209,19 +216,94 @@ function fmtUptime(s) {
 /* The band names limcore.delayBand gives, as the ping pill's class. */
 function pingClass(delay) {
 	const band = limcore.delayBand(delay);
-	return (band === 'dead' || band === 'bad') ? 'bad' : (band === 'fair') ? 'mid' : '';
+	return (band === 'fair' || band === 'bad') ? 'mid' : '';
+}
+
+// Show the saved setting immediately. The overview snapshot reports the kernel
+// modules without launching sing-box to inspect its build tags.
+function modePicker(mode) {
+	const custom = mode === 'custom_json';
+	const routing = E('a', {
+		'class': 'lc-mode', title: _('Routing'),
+		href: L.url('admin/vpn/limcore/routing') + '?tab=routing' + (custom ? '' : '&field=proxy_mode')
+	}, [ E('span', {}, MODES[mode] || mode), svgIcon('chevron', 15) ]);
+	if (custom) return { el: routing, update() {} };
+
+	const names = {
+		redirect: _('Redirect TCP'), redirect_tproxy: _('Redirect TCP + TProxy UDP'),
+		redirect_tun: _('Redirect TCP + Tun UDP'), tun: _('Tun TCP/UDP')
+	};
+	let saved = uci.get('limcore', 'config', 'proxy_mode') || 'redirect_tproxy';
+	const label = (key) => names[key] || key;
+	const caption = E('span', { 'aria-hidden': 'true' }, label(saved));
+	const select = E('select', { 'class': 'lc-mode-select', 'aria-label': _('Proxy mode'), disabled: '' },
+		E('option', { value: saved }, label(saved)));
+	const note = E('small', { 'class': 'lc-mode-warning', role: 'status' });
+	const el = E('div', { 'class': 'lc-modes' }, [
+		E('div', { 'class': 'lc-quick-mode' }, [ caption, svgIcon('down', 15), select ]),
+		routing, note
+	]);
+	const available = new Set();
+	const update = async ({ lc_has_tproxy: tproxy, lc_has_tun: tun }) => {
+		if (typeof tproxy !== 'boolean' || typeof tun !== 'boolean') {
+			note.textContent = _('LimCore RPC did not report kernel modules. The saved mode is shown. Reload the page to retry.');
+			return;
+		}
+		available.add('redirect');
+		if (tproxy) available.add('redirect_tproxy');
+		if (tun) { available.add('redirect_tun'); available.add('tun'); }
+		if (!available.has(saved))
+			note.textContent = _('The saved mode is unavailable on this router.');
+		select.replaceChildren(...Array.from(new Set([saved, ...available]), key =>
+			E('option', { value: key, disabled: available.has(key) ? null : '' }, label(key))));
+		select.value = saved;
+		// Check the same package write permission as a LuCI form.Map. The
+		// connection and list remain usable while this answer is pending.
+		if (select.options.length > 1 && L.hasViewPermission())
+			select.disabled = !await L.resolveDefault(callSessionAccess('uci', 'limcore', 'write'), false);
+	};
+	select.addEventListener('change', async () => {
+		const next = select.value;
+		select.value = saved;
+		if (select.disabled || next === saved || !available.has(next)) return;
+		if (!confirm(_('Switch to %s? The VPN connection may drop for a few seconds.').format(label(next)))) return;
+		select.disabled = true;
+		try {
+			// LuCI applies all pending packages. Never include unrelated changes
+			// when using the shortcut. Leave routing, UDP and DNS settings intact.
+			if (await limcore.hasPendingChanges()) {
+				ui.addNotification(null, E('p', {}, _('Apply or revert the pending LuCI changes first.')), 'warning');
+				return;
+			}
+			await uci.callSet('limcore', 'config', { proxy_mode: next });
+			await ui.changes.apply(true);
+			saved = next;
+			caption.textContent = label(next);
+			select.value = next;
+			note.textContent = '';
+		} catch (err) {
+			ui.addNotification(null, E('p', {}, [ _('Could not save: %s').format(err.message || _('RPC error')) ]), 'error');
+		} finally {
+			select.disabled = false;
+		}
+	});
+	return { el, update };
 }
 
 return limcore.configView({
 	render() {
 		// The saved list needs only UCI. No core version check or init script on entry.
 		let running = null, info = null;
+		const statsOnly = new URLSearchParams(location.search).get('panel') === 'stats';
 		const mode = uci.get('limcore', 'config', 'routing_mode') || 'proxy_banned_ru';
-		const rules = uci.sections('limcore', 'proxy_ru_rule').filter((r) => r.enabled !== '0' && r.source);
 		/* The servers inside a provider's auto-select group are its business, not choices of
-		 * their own: they are reached through the group. */
-		const nodes = uci.sections('limcore', 'node').filter((n) => !n.member_of);
+		 * their own: they are reached through the group. The stats panel looks up the
+		 * current server by ID and needs neither a list of cards nor their actions. */
+		const nodes = statsOnly ? [] : uci.sections('limcore', 'node').filter((n) => !n.member_of);
+		const subscriptions = statsOnly ? [] : L.toArray(uci.get('limcore', 'subscription', 'subscription_url'));
 		const mainNode = uci.get('limcore', 'config', 'main_node') || 'nil';
+		const main = uci.get('limcore', mainNode);
+		const hasMain = main?.['.type'] === 'node' && !main.member_of;
 		const channel = uci.get('limcore', 'config', 'update_channel') === 'dev' ? 'dev' : 'release';
 
 		/* --- status ------------------------------------------------------------------- */
@@ -279,7 +361,7 @@ return limcore.configView({
 			const on = running === true;
 			const unknown = running == null || (!on && !info);
 			const missing = mode !== 'custom' && mode !== 'custom_json' &&
-				!nodes.some((n) => n['.name'] === mainNode) && mainNode !== 'urltest';
+				!hasMain && mainNode !== 'urltest';
 			powerBtn.disabled = unknown || (!on && (!info?.installed || missing));
 			powerBtn.classList.toggle('on', on);
 			titleEl.textContent = unknown ? (pending ? _('Checking…') : _('Connection status unavailable'))
@@ -331,49 +413,57 @@ return limcore.configView({
 
 		const meters = E('div', { 'class': 'lc-ov-meters' }, [ downM.el, upM.el ]);
 		const ping = E('button', { 'class': 'lc-ping', type: 'button', disabled: '' }, _('Ping test'));
-		const proxy = uci.get('limcore', 'config', 'proxy_mode') || 'redirect_tproxy';
-		const transports = { redirect: 'Redirect TCP', redirect_tproxy: 'Redirect + TProxy', redirect_tun: 'Redirect + TUN', tun: 'TUN' };
+		const picker = modePicker(mode);
 		const hero = E('section', { 'class': 'lc-ov-hero', 'aria-label': _('Status') }, [
-			E('a', { 'class': 'lc-mode', href: L.url('admin/vpn/limcore/routing') + '?tab=routing&field=proxy_mode' }, [
-				E('span', {}, transports[proxy] || proxy), E('span', { 'class': 'muted' }, MODES[mode] || mode), svgIcon('chevron', 15)
-			]),
+			picker.el,
 			E('div', { 'class': 'lc-ov-state' }, [ powerBtn, titleEl, howEl, offEl ]),
+			meters,
 			nodes.length ? E('div', { 'class': 'lc-selected' }, [ badge, viaEl, ping ]) : ''
 		]);
+		meters.hidden = true;
 
 		/* Speed from the core's byte counters, two polls apart. */
 		const duration = E('span', {}, '—');
-		let lastStats = null;
-		const refreshStats = () => L.resolveDefault(callOverviewStats(), null).then((st) => {
-			if (!st || !st.running || st.down == null || st.up == null) {
+		let lastStats = null, readingStats = false;
+		const refreshStats = async () => {
+			if (document.hidden || !running || readingStats || switching) return;
+			readingStats = true;
+			const st = await L.resolveDefault(callOverviewStats(), null);
+			readingStats = false;
+			if (!running || switching) return;
+			const uptime = st?.running ? st.uptime : null;
+			duration.textContent = uptime != null ? fmtUptime(uptime) : '—';
+			uptimeText = uptime != null ? _('running for %s').format(duration.textContent) : '';
+			paintHow();
+			if (!st?.running || st.down == null || st.up == null) {
 				lastStats = null;
-				downM.total.textContent = upM.total.textContent = duration.textContent = '—';
-				uptimeText = '';
+				downM.total.textContent = upM.total.textContent = '—';
 				drawMeter(downM, null); drawMeter(upM, null);
-				return paintHow();
+				return;
 			}
 			const now = Date.now();
-			if (lastStats && st.down != null && lastStats.down != null && now > lastStats.at) {
+			if (lastStats && st.down >= lastStats.down && st.up >= lastStats.up && now > lastStats.at) {
 				const dt = (now - lastStats.at) / 1000;
-				drawMeter(downM, Math.max(0, (st.down - lastStats.down) / dt));
-				drawMeter(upM, Math.max(0, (st.up - lastStats.up) / dt));
+				drawMeter(downM, (st.down - lastStats.down) / dt);
+				drawMeter(upM, (st.up - lastStats.up) / dt);
+			} else {
+				downM.hist.length = upM.hist.length = 0;
+				drawMeter(downM, null); drawMeter(upM, null);
 			}
 			downM.total.textContent = fmtBytes(st.down);
 			upM.total.textContent = fmtBytes(st.up);
-			duration.textContent = st.uptime != null ? fmtUptime(st.uptime) : '—';
 			lastStats = { at: now, down: st.down, up: st.up };
-			uptimeText = (st.uptime != null) ? _('running for %s').format(fmtUptime(st.uptime)) : '';
-			paintHow();
-		});
+		};
 
 		/* --- nodes, in the order the subscriptions give them ------------------------------ */
 		const AUTO = 'main-urltest-out';
 		const isPool = (mainNode === 'urltest');
-		const groupMain = nodes.some((n) => n['.name'] === mainNode && n.type === 'urltest');
+		const groupMain = hasMain && main.type === 'urltest';
 		/* Only members that still exist: a pool keeps the names of nodes a removed
 		 * subscription took with it. */
-		const pool = [].concat(uci.get('limcore', 'config', 'main_urltest_nodes') || [])
-			.filter((sid) => nodes.some((n) => n['.name'] === sid));
+		const nodeIds = new Set(nodes.map(n => n['.name']));
+		const pool = statsOnly ? [] : L.toArray(uci.get('limcore', 'config', 'main_urltest_nodes'))
+			.filter(sid => nodeIds.has(sid));
 
 		const choose = (tile, sid) => {
 			if (running == null || tile.classList.contains?.('busy'))
@@ -409,8 +499,7 @@ return limcore.configView({
 			'click': (ev) => { ev.stopPropagation(); return onClick ? onClick(ev) : null; }
 		}, [svgIcon(iconName, 16), caption ? E('span', {}, caption) : '']);
 
-		const liveHashes = [].concat(uci.get('limcore', 'subscription', 'subscription_url') || [])
-			.map((url) => limcore.calcStringMD5(url.replace(/#.*$/, '')));
+		const liveHashes = subscriptions.map(url => limcore.calcStringMD5(url.replace(/#.*$/, '')));
 
 		const makeTile = (sid, label, sub) => {
 			const delay = E('span', { 'class': 'lc-ov-ping mono' }, '');
@@ -451,7 +540,7 @@ return limcore.configView({
 
 		const nodeRows = nodes.map((n) => makeTile(n['.name'], nodeLabel(n['.name']), protoLabel(n)));
 
-		/* The shared pool belongs to all subscriptions, so it lives in the list menu. */
+		/* A single shared pool can mix nodes from several subscriptions. */
 		const autoTile = makeTile(null, _('Best node'), pool.length
 			? _('Picks the fastest of %d and leaves a node that stops answering').format(pool.length)
 			: _('Choose servers for automatic selection'));
@@ -463,12 +552,15 @@ return limcore.configView({
 		}
 
 		/* Which nodes the pool measures and picks from, grouped the way the tiles are. */
-		const editPool = () => {
+		const editPool = (first) => {
 			const checks = {};
 			const err = E('p', { 'class': 'lc-pool-error', role: 'alert' }, '');
-			const body = groups.filter((g) => g.rows.length).map((g) => {
+			// Start at the requested group. Preselect it only for a new pool.
+			const ordered = first ? [first, ...groups.filter(g => g !== first)] : groups;
+			const body = ordered.filter((g) => g.rows.length).map((g) => {
 				const picks = g.rows.map((r) => {
-					const cb = E('input', { 'type': 'checkbox', 'checked': pool.includes(r.sid) ? '' : null });
+					const checked = pool.length ? pool.includes(r.sid) : g === first;
+					const cb = E('input', { 'type': 'checkbox', 'checked': checked ? '' : null });
 					checks[r.sid] = cb;
 					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', limcore.renderNodeLabel(nodeLabel(r.sid)) ]);
 				});
@@ -519,7 +611,12 @@ return limcore.configView({
 
 		const paintPing = (el, delay) => {
 			el.classList.remove('mid', 'bad');
-			if (delay == null || limcore.delayBand(delay) === 'dead') { el.textContent = '—'; el.classList.add('bad'); el.title = _('no answer'); return; }
+			if (delay == null || limcore.delayBand(delay) === 'dead') {
+				el.textContent = _('No answer');
+				el.classList.add('bad');
+				el.title = '';
+				return;
+			}
 			el.textContent = _('%d ms').format(delay);
 			el.title = '';
 			const cls = pingClass(delay);
@@ -563,7 +660,7 @@ return limcore.configView({
 		const shownRows = () => matches || nodeRows;
 		const rowsById = new Map(nodeRows.map(row => [row.sid, row]));
 		const rowOf = (sid) => rowsById.get(sid);
-		const fixedMain = !isPool && !groupMain && rowOf(mainNode) && !['custom', 'custom_json'].includes(mode);
+		const fixedMain = !isPool && !groupMain && hasMain && !['custom', 'custom_json'].includes(mode);
 
 		const sweepMsg = E('span', { 'class': 'lc-progress muted', 'role': 'status', 'style': 'font-size:12px' }, '');
 		let testing = false;
@@ -753,8 +850,8 @@ return limcore.configView({
 		};
 		const titles = byHash('subscription_title');
 		const infos = byHash('subscription_info');
-		const groups = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map((url) => {
-			const hash = limcore.calcStringMD5(url.replace(/#.*$/, ''));
+		const groups = subscriptions.map((url, index) => {
+			const hash = liveHashes[index];
 			let fallback = url;
 			try {
 				const u = new URL(url);
@@ -849,13 +946,17 @@ return limcore.configView({
 			const title = g.title;
 			const detail = [ _('%d servers').format(g.rows.length) ];
 			if (hours && g.hash) detail.push(_('Auto update') + ' ' + hours + ' ' + _('hours'));
+			g.inUse = E('span', { 'class': 'lc-in-use', hidden: '' }, _('In use'));
 			const toggle = E('button', {
 				'class': 'lc-group-title', type: 'button', 'aria-expanded': 'true', title,
 				click: () => {
 					const closed = g.card.classList.toggle('closed');
 					toggle.setAttribute('aria-expanded', String(!closed));
 				}
-			}, [ svgIcon('down', 16), E('span', { 'class': 'lc-meta' }, [ limcore.renderNodeLabel(title), E('small', {}, detail.join(' · ')) ]) ]);
+			}, [ svgIcon('down', 16), E('span', { 'class': 'lc-meta' }, [
+				E('span', { 'class': 'lc-group-name' }, [ limcore.renderNodeLabel(title), g.inUse ]),
+				E('small', {}, detail.join(' · '))
+			]) ]);
 			g.toggle = toggle;
 			g.test = multiple && g.rows.length > 1 ? mini('timer', _('Check delay in this group'),
 				() => runDelay(g.rows.filter((row) => !row.tile.hidden))) : null;
@@ -876,9 +977,15 @@ return limcore.configView({
 				dragend: () => { dragFrom = null; clearDrop(); }
 			}, [
 				toggle,
-				g.hash ? mini('refresh', _('Update subscription'), (ev) => updateSub(g, ev.currentTarget)) : '',
-				g.test || '',
-				mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node'))
+				E('div', { 'class': 'lc-group-actions' }, [
+					g.rows.length > 1 ? E('button', {
+						type: 'button', 'class': 'lc-group-best', 'aria-label': _('Best node') + ' · ' + title,
+						click: () => editPool(g)
+					}, [ svgIcon('spark', 14), _('Best node') ]) : '',
+					g.hash ? mini('refresh', _('Update subscription'), (ev) => updateSub(g, ev.currentTarget)) : '',
+					g.test || '',
+					mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node&focus=folders'))
+				])
 			]);
 			g.card = E('section', { 'class': 'lc-group' }, [
 				header, quotaEl(g.info), g.rows.length
@@ -929,7 +1036,8 @@ return limcore.configView({
 		};
 		search.addEventListener('input', filter);
 		const markLive = () => {
-			for (const g of groups) g.card.classList.toggle('live', g.rows.some((r) => r.tile.classList.contains('active')));
+			for (const g of groups)
+				g.inUse.hidden = !running || !g.rows.some((r) => r.tile.classList.contains('active'));
 			for (const row of [ ...nodeRows, autoTile ]) {
 				row.select.setAttribute('aria-pressed', String(row.tile.classList.contains('active')));
 				row.select.disabled = running == null || switching;
@@ -980,7 +1088,7 @@ return limcore.configView({
 			// configuration needs the local API to identify the current member.
 			if (!running || fixedMain) {
 				selectForPing(mainNode);
-				showName(selected ? nodeLabel(mainNode) : isPool ? _('Best node') : _('No active node'));
+				showName(hasMain ? nodeLabel(mainNode) : isPool ? _('Best node') : _('No active node'));
 				viaPing.textContent = selected?.delay.textContent || '';
 				viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
 				howText = running ? _('Main node') : '';
@@ -1029,7 +1137,16 @@ return limcore.configView({
 		};
 
 		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
-			E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
+			E('div', { 'class': 'lc-server-heading' }, [
+				E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
+				E('a', { 'class': 'lc-add', href: groupUrl + '?tab=node' }, [ svgIcon('add', 17), _('Add') ])
+			]),
+			E('div', { 'class': 'lc-server-links' }, [
+				E('a', { href: groupUrl + '?tab=subscription' }, _('Subscriptions')),
+				E('a', { href: groupUrl + '?tab=node&focus=folders' }, _('Own nodes and folders')),
+				nodes.length ? E('button', { type: 'button', 'class': 'lc-best', click: () => editPool() },
+					[ svgIcon('spark', 15), _('Best node') ]) : ''
+			]),
 			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [
 				E('label', { 'class': 'lc-find' }, [ search, svgIcon('search', 16) ]),
 				nodes.length > 1 ? sweepBtn : '', mini('more', _('Actions'), actions)
@@ -1053,6 +1170,7 @@ return limcore.configView({
 			readingInfo = false;
 			if (typeof data?.installed === 'boolean' && typeof data.enabled === 'boolean') {
 				info = data;
+				picker.update(info);
 				if (!testing) for (const [sid, delay] of Object.entries(info.last || {})) {
 					const row = rowOf(sid);
 					if (row && !row.delay.textContent) paint(row, delay);
@@ -1076,11 +1194,19 @@ return limcore.configView({
 			if (running !== was) {
 				markLive();
 				refreshActive();
+				meters.hidden = !running;
+				if (running) refreshStats();
+				else {
+					lastStats = null;
+					downM.total.textContent = upM.total.textContent = duration.textContent = '—';
+					uptimeText = '';
+					paintHow();
+				}
 			}
 		};
 		const refresh = () => {
 			if (document.hidden) return Promise.resolve();
-			refreshInfo();
+			if (!statsOnly) refreshInfo();
 			return refreshSvc();
 		};
 		refreshActive();
@@ -1088,11 +1214,9 @@ return limcore.configView({
 		poll.add(refresh, 5);
 		poll.add(() => document.hidden || !running || fixedMain
 			? Promise.resolve() : refreshActive(), 10);
-		if (new URLSearchParams(location.search).get('panel') !== 'stats')
+		poll.add(refreshStats, 3);
+		if (!statsOnly)
 			return E('div', { 'class': 'lc-ov lc-home' }, [ nodesBlock, hero ]);
-
-		refreshStats();
-		poll.add(() => document.hidden ? Promise.resolve() : refreshStats(), 3);
 
 		/* --- routing, devices --------------------------------------------------------------- */
 		const rowLink = (path, k, v, sub) => {
@@ -1104,6 +1228,7 @@ return limcore.configView({
 				E('span', { 'class': 'muted', 'style': 'display:inline-flex' }, svgIcon('chevron', 16))
 			]);
 		};
+		const rules = uci.sections('limcore', 'proxy_ru_rule').filter((r) => r.enabled !== '0' && r.source);
 		const listNames = rules.map((r) => SOURCES[r.source] || r.source);
 		const listsVal = (mode === 'proxy_banned_ru' && !rules.length)
 			? E('span', { 'class': 'val warn' }, _('none: everything goes direct'))

@@ -10,7 +10,7 @@
 			},
 			"ubus": {
 				"luci.limcore": [ "*" ],
-				"luci.limcore.config": [ "page" ],
+				"luci.limcore.config": [ "page", "maintenance_info" ],
 				"rc": [ "list" ],
 				"service": [ "list" ]
 			},

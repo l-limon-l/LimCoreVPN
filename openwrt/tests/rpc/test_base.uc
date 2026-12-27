@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Copyright (C) 2026 l_limon_l */
 'use strict';
-import { base, baseMethods } from '/etc/limcore/scripts/rpc_base.uc';
+import { base, baseMethods, proxyFeatures } from '/etc/limcore/scripts/rpc_base.uc';
 import { HOSTILE, check, fakeIo, finish, logged, ran, touched } from '/etc/limcore/scripts/testing.uc';
 
 const VERSION = 'sing-box version 1.13.2-extended-2.7.3\n\nEnvironment: go1.25 linux/arm64\nTags: with_gvisor,with_quic,with_amneziawg\nRevision: abc\n';
@@ -168,6 +168,8 @@ const FEATURES = {
 	with_amneziawg: true, lc_has_ip_full: true, lc_has_tcp_brutal: true, lc_has_tproxy: true, lc_has_tun: true,
 	available_cores: [ 'singbox' ]
 };
+check('overview modes', proxyFeatures(io), { lc_has_tproxy: true, lc_has_tun: true });
+check('overview does not run the core', length(io.log), 0);
 check('features', call(io, 'singbox_get_features'), FEATURES);
 check('features again', call(io, 'singbox_get_features'), FEATURES);
 for (let kind in [ 'char', 'file' ]) {

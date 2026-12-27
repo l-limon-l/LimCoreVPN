@@ -10,11 +10,11 @@
 
 import { access, basename, error, lstat, open, popen, readfile, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
-import { baseMethods } from '/etc/limcore/scripts/rpc_base.uc';
+import { baseMethods, proxyFeatures } from '/etc/limcore/scripts/rpc_base.uc';
 import { diagMethods } from '/etc/limcore/scripts/rpc_diag.uc';
 import { systemIo } from '/etc/limcore/scripts/system_io.uc';
-import { activeCore, coreVersion } from '/etc/limcore/scripts/core_info.uc';
-import { configPage } from '/etc/limcore/scripts/config_page.uc';
+import { activeCore, coreVersion, packageManager, packageVersion } from '/etc/limcore/scripts/core_info.uc';
+import { configPage, maintenanceInfo } from '/etc/limcore/scripts/config_page.uc';
 
 const io = systemIo();
 /* One shell word: in single quotes, each quote inside closed, escaped and reopened */
@@ -44,6 +44,12 @@ function wrt_channel() {
 	const c = cursor();
 	c.load('limcore');
 	return (c.get('limcore', 'config', 'update_channel') === 'dev') ? 'dev' : 'release';
+}
+
+// Packaged builds ship the Makefile version. Third-party SDK builds can
+// still use the package manager on an explicit update check.
+function app_version() {
+	return trim(readfile('/usr/share/limcore/version') || '') || null;
 }
 
 function wrt_fetch(path, dest, timeout_ms) {
@@ -521,6 +527,7 @@ const methods = {
 				for (let r in np_results())
 					last[r.section] = r.delay;
 			return {
+				...proxyFeatures(io),
 				installed: !!get_active_core(),
 				enabled: !!length(filter(io.list('/etc/rc.d'), (n) => match(n, /^S[0-9]+limcore$/))),
 				last: last
@@ -1154,25 +1161,7 @@ ${workers}
 
 	app_check_update: {
 		call: function() {
-			let installed = null;
-
-			/* apk prints "luci-app-limcore-<version> noarch {...}", opkg prints
-			 * "luci-app-limcore - <version>". */
-			let fd = popen('apk list -I luci-app-limcore 2>/dev/null | head -1');
-			if (fd) {
-				const line = trim(fd.read('all')); fd.close();
-				const m = match(line, /^luci-app-limcore-(\S+)/);
-				if (m) installed = m[1];
-			}
-			if (!installed) {
-				fd = popen('opkg list-installed luci-app-limcore 2>/dev/null | head -1');
-				if (fd) {
-					const line = trim(fd.read('all')); fd.close();
-					const m = match(line, /^luci-app-limcore\s+-\s+(\S+)/);
-					if (m) installed = m[1];
-				}
-			}
-
+			const installed = app_version() ?? packageVersion(io, packageManager(io), 'luci-app-limcore', 5000);
 			const channel = wrt_channel();
 			const latest = wrt_latest_version();
 			if (latest === null)
@@ -1616,6 +1605,17 @@ for (let name, method in diagMethods(io, {
 return {
 	'luci.limcore': methods,
 	'luci.limcore.config': {
+		maintenance_info: {
+			call: function(req) {
+				try {
+					const info = maintenanceInfo(req.args);
+					if (!info.error)
+						info.installed = app_version();
+					return info;
+				}
+				catch (e) { return { error: 'read' }; }
+			}
+		},
 		page: {
 			args: { offset: 0 },
 			call: function(req) {

@@ -21,17 +21,37 @@ function stamp(dir) {
 	return join(':', parts);
 }
 
+// uhttpd supplies the session. Use the same staged edits as rpcd's uci
+// object, including the read LuCI performs after Save but before Apply.
+function stagingDir(args) {
+	const id = args?.ubus_rpc_session;
+	if (id != null && (type(id) != 'string' || length(id) != 32 || !match(id, /^[0-9a-f]{32}$/)))
+		return null;
+	return id == null ? '/tmp/.uci' : '/var/run/rpcd/uci-' + id;
+}
+
+// Settings, About and Logs need only the main section. Never serialize
+// subscriptions, node credentials or unrelated options on these pages.
+export function maintenanceInfo(args, openCursor) {
+	const dir = stagingDir(args);
+	if (!dir) return { error: 'session' };
+	const c = (openCursor ?? cursor)('/etc/config', dir);
+	const config = c?.get_all('limcore', 'config');
+	if (!config?.['.type']) return { error: 'missing' };
+	return {
+		channel: config.update_channel === 'dev' ? 'dev' : 'release',
+		custom_core_path: config.custom_core_path || '',
+		log_level: config.log_level || 'debug',
+		ping_type: config.ping_type || 'get'
+	};
+};
+
 export function configPage(args, openCursor) {
 	const offset = args?.offset ?? 0;
 	if (type(offset) != 'int' || offset < 0)
 		return { error: 'offset' };
-
-	// uhttpd supplies the session. Use the same staged edits as rpcd's uci
-	// object, including the read LuCI performs after Save but before Apply.
-	const id = args?.ubus_rpc_session;
-	if (id != null && (type(id) != 'string' || length(id) != 32 || !match(id, /^[0-9a-f]{32}$/)))
-		return { error: 'session' };
-	const dir = id == null ? '/tmp/.uci' : '/var/run/rpcd/uci-' + id;
+	const dir = stagingDir(args);
+	if (!dir) return { error: 'session' };
 	const before = digest?.sha256 ? null : stamp(dir);
 	const c = (openCursor ?? cursor)('/etc/config', dir);
 	const sections = c?.get_all('limcore');

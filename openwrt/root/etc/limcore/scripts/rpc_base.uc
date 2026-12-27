@@ -172,6 +172,18 @@ function generate(io, kind, params) {
 
 /* ---- the core ---- */
 
+// Checking kernel support on the overview must not run sing-box version.
+function kernelModule(io, name) {
+	return io.stat('/sys/module/' + name)?.type == 'directory';
+}
+
+export function proxyFeatures(io) {
+	return {
+		lc_has_tproxy: kernelModule(io, 'nft_tproxy') || !!io.stat('/etc/modules.d/nft-tproxy'),
+		lc_has_tun: kernelModule(io, 'tun') || io.stat('/dev/net/tun')?.type == 'char' || !!io.stat('/etc/modules.d/30-tun')
+	};
+};
+
 export function features(io, timeout) {
 	let core = activeCore(io), out = {
 		core_type: core?.type,
@@ -185,13 +197,9 @@ export function features(io, timeout) {
 			if (!exists(out, tag))
 				out[tag] = true;
 	}
-	let module = (name) => io.stat('/sys/module/' + name)?.type == 'directory';
 	out.lc_has_ip_full = !!io.stat('/usr/libexec/ip-full');
-	out.lc_has_tcp_brutal = module('brutal');
-	out.lc_has_tproxy = module('nft_tproxy') || !!io.stat('/etc/modules.d/nft-tproxy');
-	out.lc_has_tun = module('tun') || io.stat('/dev/net/tun')?.type == 'char' || !!io.stat('/etc/modules.d/30-tun');
-	out.available_cores = isProgram(io, CORE_PATH) ? [ 'singbox' ] : [];
-	return out;
+	out.lc_has_tcp_brutal = kernelModule(io, 'brutal');
+	return { ...out, ...proxyFeatures(io), available_cores: isProgram(io, CORE_PATH) ? [ 'singbox' ] : [] };
 };
 
 function detectCore(io, path) {

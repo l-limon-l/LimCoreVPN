@@ -131,6 +131,7 @@ FILES='600 etc/config/limcore
 644 usr/share/limcore/LICENSE
 644 usr/share/limcore/limcore.default
 755 usr/share/limcore/scripts/core_mgmt.uc
+644 usr/share/limcore/version
 644 usr/share/luci/menu.d/luci-app-limcore.json
 644 usr/share/rpcd/acl.d/luci-app-limcore.json
 755 usr/share/rpcd/ucode/luci.limcore
@@ -160,6 +161,7 @@ sorted() { printf '%s\n' "$@" | sort -k 2; }
 
 apk=$tree/build/luci-app-limcore_1.0.0_all.apk
 unpack_apk "$apk" "$scratch/apk"
+check 'offline version' "$(cat "$scratch/apk/usr/share/limcore/version")" '1.0.0'
 check 'apk files' "$(modes "$scratch/apk")" "$(sorted "$FILES" "$APK_META")"
 check 'apk folders' "$(folders "$scratch/apk")" '700 etc/limcore/certs'
 check 'apk owners' "$(apk adbdump "$apk" | grep -E '^ *(user|group):' | tr -d ' ' | sort -u | tr '\n' ' ')" 'group:root user:root '

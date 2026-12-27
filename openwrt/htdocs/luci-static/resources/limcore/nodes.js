@@ -410,8 +410,8 @@ function paintDelay(section_id, delay) {
 		return;
 
 	el.removeAttribute('aria-busy');
-	if (delay == null) {
-		el.textContent = _('no answer');
+	if (delay == null || limcore.delayBand(delay) === 'dead') {
+		el.textContent = _('No answer');
 		el.style.color = limcore.delayColor(65535);
 		return;
 	}
@@ -854,11 +854,7 @@ const widgetOf = (sid, option) => document.getElementById('cbid.limcore.%s.%s'.f
 const checkboxOf = (sid, option) => widgetOf(sid, option)?.querySelector('input[type="checkbox"]') || null;
 
 function descriptionOf(sid, option) {
-	for (let el = widgetOf(sid, option)?.nextElementSibling; el; el = el.nextElementSibling)
-		if (el.classList?.contains('cbi-value-description'))
-			return el;
-
-	return null;
+	return widgetOf(sid, option)?.closest('.cbi-value')?.querySelector('.cbi-value-description');
 }
 
 function setDescription(sid, option, html) {
@@ -2174,7 +2170,7 @@ return baseclass.extend({
 				const m = new form.Map('limcore', _('Nodes'));
 				const s = m.section(form.NamedSection, 'subscription', 'limcore');
 
-				s.tab('node', _('Nodes'));
+				s.tab('node', _('Add'));
 				s.tab('subscription', _('Subscriptions'));
 
 				const grid = builder.buildNodeTab(m, s, features);
@@ -2182,9 +2178,19 @@ return baseclass.extend({
 				builder.buildSubscriptionTab(m, s, features);
 				builder.buildPingTab(s);
 
-				return limcore.renderPage(m, s, s.tab_names).then((node) => {
+				// Keep one map for LuCI dependencies, but open ping from Settings only.
+				const params = new URLSearchParams(location.search);
+				const tabs = params.get('tab') === 'ping' ? [ 'ping' ] : [ 'node', 'subscription' ];
+				return limcore.renderPage(m, s, tabs).then((node) => {
 					if (editSid && /^[A-Za-z0-9_]+$/.test(editSid) && isOwnNodeSection(editSid))
 						window.setTimeout(() => grid.renderMoreOptionsModal(editSid), 0);
+					else if (params.get('focus') === 'folders')
+						requestAnimationFrame(() => {
+							const bar = document.querySelector('#view .lc-folders');
+							if (!bar?.offsetWidth) return;
+							limcore.revealField(bar);
+							bar.querySelector('[aria-pressed=true], .add')?.focus({ preventScroll: true });
+						});
 
 					return node;
 				});
@@ -2372,7 +2378,7 @@ return baseclass.extend({
 		};
 		for (const sub of savedSubs) {
 			o = s.taboption('subscription', form.Value, '_hwid_' + sub.hash, _('HWID: %s').format(sub.title),
-				_('Sent instead of the common HWID when this subscription is updated. Empty: the common HWID.'));
+				sub === savedSubs[0] ? _('Leave HWID fields blank to use the common device ID.') : null);
 			o.placeholder = uci.get('limcore', 'subscription', 'hwid') || automaticHwid;
 			o.load = () => subHwids()[sub.hash] || '';
 			o.write = (_sid, value) => setSubHwid(sub.hash, String(value).trim());
@@ -2470,10 +2476,10 @@ return baseclass.extend({
 		o.rmempty = false;
 
 		o = ss.option(form.ListValue, 'ping_mode', _('Mode (through the node)'),
-			_('Two requests are sent, the better one is shown.<br><b>default</b> — each as in a fresh session: a new connection, and the node\'s server looked up again.<br><b>double</b> — each with a connection of its own, the handshake counts in the figure.<br><b>keepalive</b> — both over one connection, the second shows the node\'s answer alone.'));
-		o.value('default', 'default');
-		o.value('double', 'double');
-		o.value('keepalive', 'keepalive');
+			_('The lower of two measurements is shown.<br><b>New session</b> opens a new connection and resolves the server address again for each request.<br><b>Two connections</b> includes a separate handshake for each request.<br><b>One connection</b> reuses the connection for the second request, excluding the handshake.'));
+		o.value('default', _('New session'));
+		o.value('double', _('Two connections'));
+		o.value('keepalive', _('One connection'));
 		o.default = 'default';
 		o.rmempty = false;
 		/* Hidden for TCP and ICMP, but kept: LuCI drops a hidden option on save otherwise. */

@@ -1,3 +1,5 @@
-- Fixed timeouts and lost LuCI sessions with large subscriptions. LimCore reads settings in smaller chunks both on entry and after saving.
-- Made the server list and manual node editor faster to open. The panel displays saved latency results without starting another test.
-- Removed the old row of LuCI tabs. Failed reads now offer a retry and permission errors explain what happened.
+- Added Routing, DNS and Devices to the main menu. Access policies are under Devices. Existing bookmarks still work.
+- Add nodes, manage subscriptions and folders, set up Best node and switch supported proxy modes on the Servers screen. The connected view shows the active group, speed, uptime and traffic totals.
+- About now includes versions, updates, the update channel, core builds and an option to send logs. About, Settings and Logs open without downloading the node list.
+- Fixed clipped tabs, buttons and routing rules. Folders and subscription URLs use the full width. Updated the ping selector and added a clear “No answer” status.
+- Long descriptions open on demand by default. Existing display preferences are preserved and important warnings stay visible.
