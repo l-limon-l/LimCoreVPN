@@ -784,6 +784,6 @@ return view.extend({
 
 		o = add(form.Flag, 'reuse_addr', _('Reuse address'), _('Reuse listener address.'));
 
-		return m.render();
+		return m.render().then((node) => limcore.settingsHeading(node));
 	}
 });

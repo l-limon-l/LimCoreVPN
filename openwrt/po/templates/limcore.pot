@@ -5332,3 +5332,69 @@ msgstr ""
 
 msgid "Expires in %d days"
 msgstr ""
+
+msgid "UDP traffic"
+msgstr ""
+
+msgid "Connection"
+msgstr ""
+
+msgid "Interface settings"
+msgstr ""
+
+msgid "Appearance"
+msgstr ""
+
+msgid "Row spacing"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "Compact"
+msgstr ""
+
+msgid "Setting descriptions"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "These preferences are saved in this browser."
+msgstr ""
+
+msgid "Colors"
+msgstr ""
+
+msgid "Blue"
+msgstr ""
+
+msgid "Green"
+msgstr ""
+
+msgid "Orange"
+msgstr ""
+
+msgid "Purple"
+msgstr ""
+
+msgid "Pink"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Accent color"
+msgstr ""
+
+msgid "Connection time"
+msgstr ""
+
+msgid "Downloaded"
+msgstr ""
+
+msgid "Uploaded"
+msgstr ""

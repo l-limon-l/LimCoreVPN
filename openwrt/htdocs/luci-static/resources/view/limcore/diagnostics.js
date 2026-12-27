@@ -403,7 +403,7 @@ return view.extend({
 		runDns();
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, [ _('LimCore Diagnostics') ]),
+			limcore.pageHeading(_('Diagnostics'), _('Settings')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'class': 'diag-tools' }, [
 					actionButton(_('Run All Tests'), runAll, 'action important')

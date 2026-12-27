@@ -2239,6 +2239,30 @@ return baseclass.extend({
 			speed: runSpeedtestSweep
 		});
 
+		// Keep the same import dialogs and the native grid's validated UCI name field.
+		const add = s.taboption('node', form.DummyValue, '_add_config');
+		add.render = () => {
+			const action = (label, fn) => E('button', {
+				type: 'button', 'class': 'lc-pref', disabled: m.readonly || null,
+				click: ui.createHandlerFn(this, fn)
+			}, [ E('span', {}, label), E('span', { 'aria-hidden': 'true' }, '›') ]);
+			return E('div', { 'class': 'lc-preferences lc-add-config' }, [
+				E('section', {}, [ E('div', {}, [
+					action(_('Import share links'), () => showLinkImport(m, features)),
+					action(_('Import .conf file'), () => showConfImport(m)),
+					action(_('Add a subscription'), () => {
+						document.querySelector('#view .lc-pages li[data-tab="subscription"] a')?.click();
+						document.querySelector('#view [data-name="subscription_url"] input:not([type="hidden"])')?.focus();
+					}),
+					action(_('Add a node'), () => {
+						const field = document.querySelector('#view [data-name="_node"] .cbi-section-create-name');
+						field?.scrollIntoView({ block: 'center' });
+						field?.focus();
+					})
+				]) ])
+			]);
+		};
+
 		addFolderBar(s, 'node', ownNode, () => selection.refresh());
 		addSweepButton(s, 'node', 'own', shownOwn);
 		addSpeedtestButton(s, 'node', 'own', shownOwn);
@@ -2255,23 +2279,7 @@ return baseclass.extend({
 		ss.sectiontitle = (sid) => limcore.loadDefaultLabel('limcore', sid);
 
 		ss.renderSectionAdd = function(extraClass) {
-			const row = limcore.renderSectionAdd(this, extraClass);
-			const disabled = m.readonly || null;
-
-			row.appendChild(E('button', {
-				'class': 'cbi-button cbi-button-add',
-				'title': _('Import share links'),
-				'disabled': disabled,
-				'click': ui.createHandlerFn(this, () => showLinkImport(m, features))
-			}, [ _('Import share links') ]));
-			row.appendChild(E('button', {
-				'class': 'cbi-button cbi-button-add',
-				'title': _('Import .conf file'),
-				'disabled': disabled,
-				'click': ui.createHandlerFn(this, () => showConfImport(m))
-			}, [ _('Import .conf') ]));
-
-			return row;
+			return limcore.renderSectionAdd(this, extraClass);
 		};
 
 		ss.renderContents = function(...args) {
@@ -2474,6 +2482,8 @@ return baseclass.extend({
 
 		o = ss.option(form.ListValue, 'ping_type', _('Ping type'),
 			_('<b>Through the node</b> — a request goes through the node to the test URL, the way a browser would feel it.<br><b>TCP</b> and <b>ICMP</b> — only the way from the router to the node\'s server, without the node\'s own handshake.<br>Nodes over UDP (Hysteria, TUIC, WireGuard) are always measured through the node.'));
+		o.widget = 'radio';
+		o.orientation = 'vertical';
 		o.value('get', _('Through the node, GET'));
 		o.value('head', _('Through the node, HEAD'));
 		o.value('tcp', 'TCP');

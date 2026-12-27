@@ -603,3 +603,164 @@ body.lc-ui .lc-desktop #view ul.cbi-tabmenu > li > a { border-radius:10px }
 	#view .lc-selected { min-height:0; gap:6px; padding:10px }
 	#view .lc-ping { margin:0 }
 }
+
+/* The desktop page header stays visible while settings scroll inside the panel. */
+[data-lc-accent=blue] { --lc-accent:#578aee }
+[data-lc-accent=green] { --lc-accent:#38b88a }
+[data-lc-accent=orange] { --lc-accent:#ed9842 }
+[data-lc-accent=violet] { --lc-accent:#9663e8 }
+[data-lc-accent=rose] { --lc-accent:#e65283 }
+body.lc-ui:not([data-lc-accent=neutral]) .lc-desktop {
+	--lc-selected:color-mix(in srgb,var(--lc-accent) 28%,var(--lc-panel));
+	--lc-rule:color-mix(in srgb,var(--lc-accent) 12%,var(--lc-card));
+}
+body.lc-ui:not([data-lc-accent=neutral]) #view .lc-ping {
+	background:color-mix(in srgb,var(--lc-accent) 68%,#000); color:white;
+}
+body.lc-ui .lc-desktop #view { --lc-row:48px; --lc-inset:16px }
+body.lc-ui[data-lc-density=compact] .lc-desktop #view { --lc-row:38px; --lc-inset:12px }
+body.lc-ui[data-lc-density=compact] #view .lc-ov-node { min-height:44px; padding-block:4px }
+body.lc-ui[data-lc-hints=hide] #view .cbi-value:not(:has(.cbi-input-invalid)) .cbi-value-description { display:none }
+body.lc-ui .lc-desktop #view:not(:has(.lc-home)) {
+	height:var(--screen); overflow:auto; scrollbar-width:thin; scrollbar-color:var(--lc-selected) transparent;
+	scroll-padding-block:82px; padding-block:22px 14px !important; color:var(--lc-ink);
+}
+#view .lc-preferences, #view .lc-stats { max-width:none }
+body.lc-ui .lc-desktop #view :is(h2.lc-page-heading,.cbi-map > h2:first-child) {
+	display:flex; flex-wrap:wrap; align-items:center; gap:0 14px; min-height:54px; margin:0; padding:0 0 14px;
+	background:var(--lc-panel); color:inherit; font:600 26px/40px "Segoe UI",system-ui,sans-serif;
+	letter-spacing:0; border:none;
+}
+body.lc-ui .lc-desktop #view h2.lc-page-heading {
+	position:sticky; top:-22px; padding-top:22px; margin-top:-22px; z-index:4;
+}
+#view .lc-page-heading a { color:inherit; text-decoration:none }
+#view .lc-page-heading a:hover { text-decoration:underline }
+#view .lc-page-heading a ~ span { color:var(--lc-sub) }
+#view .lc-page-heading .lc-separator { font-weight:400 }
+body.lc-ui .lc-desktop #view .lc-preferences section { padding:0; margin:0 0 22px }
+body.lc-ui .lc-desktop #view .lc-preferences h3 { margin:22px 4px 8px; color:inherit; font:600 14px/20px "Segoe UI",system-ui,sans-serif }
+body.lc-ui .lc-desktop #view .lc-preferences section > div { background:var(--lc-card); border-radius:20px }
+#view .lc-preferences .lc-pref {
+	position:relative; min-height:var(--lc-row); padding:7px var(--lc-inset); border:0;
+	font:400 14px/20px "Segoe UI",system-ui,sans-serif; text-align:left;
+}
+#view .lc-pref + .lc-pref:before { content:""; height:1px; position:absolute; top:0; inset-inline:var(--lc-inset); background:var(--lc-rule) }
+#view .lc-pref > small { text-align:right; max-width:48%; overflow-wrap:anywhere; color:var(--lc-sub) }
+#view .lc-pref > span:last-child { font:18px/1 "Segoe UI",sans-serif }
+body.lc-ui .lc-desktop #view .lc-pref select, body.lc-ui .lc-desktop #view .cbi-value-field select.cbi-input-select {
+	background-color:var(--lc-control); color:var(--lc-ink); padding:0 30px 0 12px; min-height:32px;
+	width:210px; height:32px; border:none; font:13px "Segoe UI",system-ui,sans-serif; border-radius:10px;
+}
+#view .lc-caption { color:var(--lc-sub); font:13px/1.6 "Segoe UI",system-ui,sans-serif }
+#view .lc-swatches, #view .lc-palette-preview { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:18px }
+#view .lc-palette-preview strong { width:100%; font-size:17px }
+#view .lc-palette-preview span { padding:7px 20px; border-radius:16px }
+#view .lc-palette-preview span:first-of-type { background:var(--lc-selected) }
+#view .lc-swatch { width:36px; height:36px; border:0; border-radius:50%; cursor:pointer; padding:0; background:var(--lc-accent,var(--lc-ink)) }
+#view .lc-swatch[data-lc-accent=neutral] { background:var(--lc-ink) }
+#view .lc-swatch[aria-pressed=true] { outline:2px solid var(--lc-ink); outline-offset:3px }
+body.lc-ui .lc-desktop #view ul.lc-pages { margin:0 0 14px; padding:0; gap:4px }
+body.lc-ui .lc-desktop #view ul.lc-pages > li > a { background:none; color:var(--lc-sub); border:none; font:500 13px "Segoe UI",system-ui,sans-serif; padding:0 14px; height:32px }
+body.lc-ui .lc-desktop #view ul.lc-pages > li.cbi-tab > a { color:var(--lc-ink); background:var(--lc-selected) }
+body.lc-ui .lc-desktop #view ul.lc-pages > li > a:hover { color:var(--lc-ink); background:var(--lc-control) }
+body.lc-ui .lc-desktop #view ul.lc-pages[hidden] { display:none !important }
+body.lc-ui .lc-desktop #view .cbi-value.lc-first { border-start-start-radius:16px; border-start-end-radius:16px; border-top:none }
+body.lc-ui .lc-desktop #view .cbi-value.lc-last { border-end-start-radius:16px; border-end-end-radius:16px }
+body.lc-ui .lc-desktop #view .cbi-value-field .cbi-dynlist,
+body.lc-ui .lc-desktop #view .cbi-dynlist .add-item { min-width:0; max-width:100%; width:100% }
+body.lc-ui .lc-desktop #view .cbi-dynlist .add-item { display:flex }
+body.lc-ui .lc-desktop #view .cbi-dynlist .add-item input { min-width:0; width:0; flex:1 }
+body.lc-ui .lc-desktop #view .cbi-value[data-name=subscription_url] > .cbi-value-field { width:100% }
+body.lc-ui .lc-desktop #view .lc-fold {
+	display:flex; align-items:center; text-align:left; justify-content:space-between; width:100%; height:46px;
+	color:inherit; padding:12px 4px 8px; border:none; border-radius:0; background:var(--lc-panel);
+	font:600 14px "Segoe UI",system-ui,sans-serif; cursor:pointer; box-shadow:none;
+}
+body.lc-ui .lc-desktop #view .lc-fold:after { content:""; width:7px; height:7px; margin-right:12px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg) }
+body.lc-ui .lc-desktop #view .lc-fold[aria-expanded=false]:after { transform:rotate(-45deg) }
+body.lc-ui #view :is(.lc-fold[hidden],.cbi-value.lc-folded) { display:none !important }
+body.lc-ui .lc-desktop #view :is(.cbi-section-node:not(.cbi-section-node-tabbed):has(> .cbi-value),.cbi-section-node-tabbed > div[data-tab-active=true]:has(> .cbi-value),.diag-section,.lc-ui-rows,.lc-dev-table,.lc-ov-rows,.lc-ov-meter,.lc-ui-log) {
+	background:var(--lc-card); border:none !important; border-radius:18px !important;
+}
+body.lc-ui .lc-desktop #view .cbi-section-node-tabbed > div[data-tab-active=true]:has(> .lc-fold) { border-radius:0 !important; padding:0; background:none }
+body.lc-ui .lc-desktop #view .cbi-value {
+	background:var(--lc-card); padding:8px var(--lc-inset); column-gap:18px; border-color:var(--lc-rule); margin:0;
+}
+body.lc-ui .lc-desktop #view .cbi-value[data-widget="CBI.ContainerValue"] { padding:0; display:block; min-width:0; background:transparent }
+body.lc-ui .lc-desktop #view .cbi-value.hidden { display:none !important }
+body.lc-ui .lc-desktop #view .cbi-value-title { color:var(--lc-ink); font:400 14px/20px "Segoe UI",system-ui,sans-serif; padding:0; text-align:left }
+body.lc-ui .lc-desktop #view .cbi-value-description {
+	font:400 12px/17px "Segoe UI",system-ui,sans-serif; color:var(--lc-sub); text-align:left; max-width:none; margin:3px 0 0;
+}
+body.lc-ui .lc-desktop #view .cbi-value:has(> .cbi-value-title):has(> .cbi-value-field) {
+	display:grid; grid-template-columns:minmax(0,1fr) minmax(210px,35%); align-items:center; min-height:var(--lc-row);
+}
+body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field {
+	min-width:0; max-width:100%; justify-self:end; margin:0; padding:0; text-align:right;
+}
+body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field > :is(div,select,input) { max-width:100% }
+body.lc-ui .lc-desktop #view .cbi-value:is([data-widget="CBI.FlagValue"],[data-widget="CBI.ListValue"],[data-widget="CBI.Value"],[data-widget="CBI.DynamicList"]):has(> .cbi-value-title) > .cbi-value-field { display:contents }
+body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field > .cbi-value-description { grid-column:1; grid-row:2 }
+body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field > div[id^="cbid."] { grid-row:1/3; grid-column:2; justify-self:end; align-self:center; min-width:0 }
+body.lc-ui .lc-desktop #view .cbi-value .cbi-checkbox { margin:0; padding:0 }
+body.lc-ui .lc-desktop #view .cbi-checkbox:has(> input + label:empty) > input[type=checkbox] {
+	position:absolute !important; width:1px !important; height:1px !important; opacity:0 !important;
+	margin:0 !important; padding:0 !important; clip-path:inset(50%); min-width:0; min-height:0;
+}
+body.lc-ui .lc-desktop #view .cbi-checkbox > input[type=checkbox] + label:empty {
+	display:block; width:32px; height:18px; border:0; border-radius:12px; background:#888; position:relative; margin:0; cursor:pointer;
+}
+body.lc-ui .lc-desktop #view .cbi-checkbox > input[type=checkbox] + label:empty:before {
+	content:""; display:block; position:absolute; top:3px; left:3px; width:12px; height:12px; border:0; border-radius:50%; background:#171717; transform:none; transition:left .16s;
+}
+body.lc-ui .lc-desktop #view .cbi-checkbox > input[type=checkbox] + label:empty:after { display:none }
+body.lc-ui .lc-desktop #view .cbi-checkbox > input:checked + label:empty { background:var(--lc-accent,var(--lc-ink)) }
+body.lc-ui .lc-desktop #view .cbi-checkbox > input:checked + label:empty:before { left:17px; background:var(--lc-panel) }
+body.lc-ui .lc-desktop #view .cbi-checkbox > input:focus-visible + label { outline:2px solid currentColor; outline-offset:3px }
+body.lc-ui .lc-desktop #view :is(.cbi-section-node,[data-tab-active=true]):has(> :is([data-name="_ping"],[data-name="ping_type"],.lc-add-config)) {
+	background:transparent !important; padding:0; border:none;
+}
+body.lc-ui .lc-desktop #view [data-name=ping_type].cbi-value:has(> .cbi-value-title):has(> .cbi-value-field) { display:block; padding:0; background:var(--lc-panel) }
+body.lc-ui #view [data-name=ping_type] .cbi-value-title { display:block; margin:0 4px 10px; font-weight:600 }
+body.lc-ui .lc-desktop #view [data-name=ping_type] .cbi-value-field > div[id] {
+	background:var(--lc-card); display:block; width:100%; text-align:left; border-radius:16px; padding:0 16px;
+}
+body.lc-ui #view [data-name=ping_type] .cbi-radio { display:flex; align-items:center; gap:10px; margin:0; min-height:var(--lc-row); width:100% }
+body.lc-ui #view [data-name=ping_type] .cbi-radio ~ .cbi-radio { border-top:1px solid var(--lc-rule) }
+body.lc-ui #view [data-name=ping_type] .cbi-radio br, body.lc-ui #view [data-name=ping_type] .cbi-radio + br { display:none }
+body.lc-ui #view [data-name=ping_type] .cbi-radio > label { cursor:pointer; display:flex; align-items:center; flex:1; min-height:var(--lc-row); width:auto; background:none; padding:0; margin:0; font:14px "Segoe UI",system-ui,sans-serif }
+body.lc-ui #view [data-name=ping_type] .cbi-radio > label:before, body.lc-ui #view [data-name=ping_type] .cbi-radio > label:after { display:none }
+body.lc-ui #view [data-name=ping_type] .cbi-radio > input { appearance:auto !important; display:block !important; width:16px; height:16px; margin:0; accent-color:var(--lc-accent,var(--lc-ink)); cursor:pointer }
+body.lc-ui #view [data-name=ping_type] .cbi-value-description { margin:12px 4px }
+body.lc-ui .lc-desktop #view .lc-add-config button.lc-pref { background:none; border:none; width:100%; border-radius:0; box-shadow:none; cursor:pointer }
+body.lc-ui .lc-desktop #view .lc-add-config button.lc-pref:hover { background:var(--lc-control) }
+body.lc-ui .lc-desktop #view .cbi-map > .lc-page-heading + .cbi-section { margin-top:4px; padding-top:0 }
+body.lc-ui .lc-desktop #view .cbi-map > .cbi-section:has(> .lc-pages) { margin-top:0; padding:0 }
+body.lc-ui .lc-desktop #view .cbi-section-node-tabbed:has(> [data-tab-active=true]) { margin-top:0; padding:0 }
+body.lc-ui .lc-desktop #view .cbi-value[data-name=ping_url] { border-radius:0 0 16px 16px }
+body.lc-ui .lc-desktop #view .cbi-value[data-name=ping_mode] { border-radius:16px 16px 0 0; border-top:none }
+body.lc-ui .lc-desktop #view .cbi-value[data-name=ping_url] input { font:13px "Segoe UI",system-ui,sans-serif; min-width:0; max-width:100% }
+body.lc-ui .lc-desktop #view .cbi-value.lc-highlight { box-shadow:inset 3px 0 var(--lc-ink); background:var(--lc-selected) }
+body.lc-ui .lc-desktop #view .cbi-page-actions { background:var(--lc-panel); margin:14px 0 0; border:0; padding:10px 0; border-radius:0 }
+#view .lc-stats { gap:16px }
+#view .lc-stats .lc-ov-row, #view .lc-stats .lc-ov-meter { min-height:var(--lc-row); font:14px "Segoe UI",system-ui,sans-serif }
+#view .lc-stats .lc-ov-row .mono { font:13px "Segoe UI",system-ui,sans-serif }
+#view .lc-stats .lc-ov-meter .v { font-size:20px }
+@media (max-width:760px) {
+	body.lc-ui .lc-desktop #view h2.lc-page-heading { gap:0 8px; font-size:21px; line-height:30px }
+	body.lc-ui .lc-desktop #view h2.lc-page-heading a { font-size:16px }
+	body.lc-ui .lc-desktop #view .cbi-value:has(> .cbi-value-title):has(> .cbi-value-field) { grid-template-columns:minmax(0,1fr) minmax(100px,45%); gap:5px 10px }
+	body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field > .cbi-value-description { grid-column:1/-1; grid-row:auto }
+	body.lc-ui .lc-desktop #view .cbi-value > .cbi-value-field > div[id^="cbid."] { grid-row:1 }
+	body.lc-ui .lc-desktop #view .lc-pref select { width:45% }
+	body.lc-ui .lc-desktop #view .cbi-value-field select.cbi-input-select { max-width:100% }
+	body.lc-ui .lc-desktop #view .cbi-value:has(> .cbi-value-field .cbi-dynlist) { display:block; text-align:left }
+}
+@media (max-width:620px) and (orientation:portrait), (max-width:530px) {
+	body.lc-ui .lc-desktop #view:not(:has(.lc-home)) { height:auto; overflow:visible; min-height:calc(var(--screen) - 62px) }
+}
+@media (prefers-reduced-motion:no-preference) {
+	@keyframes lc-enter { from { opacity:.25; transform:translateX(7px) } }
+	#view .lc-preferences > section, #view .cbi-section-node-tabbed > div[data-tab-active=true] { animation:lc-enter .18s ease-out }
+}

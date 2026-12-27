@@ -1,2 +1,3 @@
-- The server screen follows the desktop layout with collapsible subscriptions, usage and expiry, a connection button and a separate selected server panel.
-- Use the arrow on a server row for its actions or the menu beside search for the shared pool and speed test. Search includes collapsed subscriptions.
+- Desktop-style settings with a dedicated Router group for devices, access policies and the server. Jump straight to proxy mode and IPv6 from Tunnel.
+- Expandable groups for routing, DNS and subscriptions, a list of ping methods, and updated server import, statistics, diagnostics and About screens.
+- Accent color, row spacing and hints are local to the browser. Network changes still use LuCI save and apply.

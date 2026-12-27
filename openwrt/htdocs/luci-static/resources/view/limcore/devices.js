@@ -462,7 +462,7 @@ return view.extend({
 		poll.add(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', { 'name': 'content' }, _('Device Control')),
+			limcore.pageHeading(_('Device Control'), _('Settings')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all.')),
 			E('div', { 'class': 'cbi-section' }, [

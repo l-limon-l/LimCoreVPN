@@ -665,6 +665,7 @@ return view.extend({
 		]);
 
 		return m.render().then((node) => {
+			limcore.settingsHeading(node);
 			if (logs) {
 				const first = node.querySelector('.lc-ui-log');
 				if (first) first.open = true;

@@ -304,14 +304,6 @@ return view.extend({
 
 		/* --- header --------------------------------------------------------------------- */
 		const versionChip = E('span', { 'class': 'lc-ov-chip mono' }, channel === 'dev' ? _('beta') : '…');
-		const brand = E('div', { 'class': 'lc-ov-brand' });
-		brand.innerHTML = limcore.brandIcon;
-		brand.appendChild(E('h1', {}, 'LimCore'));
-		const header = E('div', { 'class': 'lc-ov-head' }, [
-			brand,
-			versionChip
-		]);
-
 		/* --- status ------------------------------------------------------------------- */
 		const powerBtn = E('button', { 'class': 'lc-ov-power', 'type': 'button' }, [ svgIcon('power', 68), svgIcon('shield', 68) ]);
 		const titleEl = E('div', { 'class': 'lc-ov-title', 'role': 'status' }, '…');
@@ -413,10 +405,12 @@ return view.extend({
 		]);
 
 		/* Speed from the core's byte counters, two polls apart. */
+		const received = E('span'), sent = E('span'), duration = E('span');
 		let lastStats = null;
 		const refreshStats = () => L.resolveDefault(callOverviewStats(), null).then((st) => {
 			if (!st || !st.running || st.down == null || st.up == null) {
 				lastStats = null;
+				received.textContent = sent.textContent = duration.textContent = '—';
 				uptimeText = '';
 				drawMeter(downM, null); drawMeter(upM, null);
 				return paintHow();
@@ -427,6 +421,9 @@ return view.extend({
 				drawMeter(downM, Math.max(0, (st.down - lastStats.down) / dt));
 				drawMeter(upM, Math.max(0, (st.up - lastStats.up) / dt));
 			}
+			received.textContent = fmtBytes(st.down);
+			sent.textContent = fmtBytes(st.up);
+			duration.textContent = st.uptime != null ? fmtUptime(st.uptime) : '—';
 			lastStats = { at: now, down: st.down, up: st.up };
 			uptimeText = (st.uptime != null) ? _('running for %s').format(fmtUptime(st.uptime)) : '';
 			paintHow();
@@ -1114,14 +1111,23 @@ return view.extend({
 
 		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
-				E('h2', { 'class': 'lc-ov-h' }, _('Updates')),
+				E('h2', { 'class': 'lc-ov-h' }, _('Updates')), versionChip,
 				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/vpn/limcore/system/core') }, _('Core and logs'))
 			]),
 			updRows
 		]);
 
 		return E('div', { 'class': 'lc-ov lc-stats' }, [
-			E('style', {}, css), header, E('h2', {}, _('Statistics')), meters,
+			E('style', {}, css), limcore.pageHeading(_('Statistics')),
+			E('div', { 'class': 'lc-ov-rows' }, [
+				rowLink('overview', _('Active Node'), viaName),
+				rowLink('overview', _('Connection time'), duration)
+			]),
+			meters,
+			E('div', { 'class': 'lc-ov-rows' }, [
+				E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, _('Downloaded')), received ]),
+				E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, _('Uploaded')), sent ])
+			]),
 			E('div', { 'class': 'lc-summary' }, [ routingBlock, updatesBlock ])
 		]);
 	},

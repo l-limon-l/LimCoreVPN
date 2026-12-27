@@ -77,7 +77,17 @@ return view.extend({
 
 	render: function() {
 		const m = new form.Map('limcore', _('About'));
-		m.description = 'LimCore · OpenWrt';
+		const beta = uci.get('limcore', 'config', 'update_channel') === 'dev';
+		const link = (label, route, detail) => E('a', { 'class': 'lc-pref', href: L.url('admin/vpn/limcore/' + route) }, [
+			E('span', {}, label), E('small', {}, detail || ''), E('span', {}, '›')
+		]);
+		const info = E('div', { 'class': 'lc-preferences' }, [
+			E('section', {}, [ E('h3', {}, 'LimCore · OpenWrt'), E('div', {}, [
+				link(_('Core and updates'), 'system/core', beta ? _('beta') : _('Stable')),
+				link(_('Diagnostics'), 'system/diagnostics'),
+				link(_('Logs'), 'system/core?panel=logs')
+			]) ])
+		]);
 
 		let s = m.section(form.NamedSection, 'config', 'limcore', _('Logs to the developer'));
 		s.anonymous = true;
@@ -86,7 +96,10 @@ return view.extend({
 			return E('div', { 'class': 'cbi-value' }, [ sendLogsCard() ]);
 		};
 
-		return m.render();
+		return m.render().then((node) => {
+			node.querySelector('h2')?.after(info);
+			return node;
+		});
 	},
 
 	handleSaveApply: null,

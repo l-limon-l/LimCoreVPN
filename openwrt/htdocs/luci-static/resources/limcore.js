@@ -31,9 +31,127 @@ if (!document.getElementById('lc-ui-css')) {
 
 const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lc-ov-lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#363636"/><stop offset="1" stop-color="#171717"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lc-ov-lg)"/><path d="M16 6.5l7.5 3v6.2c0 4.6-3.2 8.2-7.5 9.8-4.3-1.6-7.5-5.2-7.5-9.8V9.5z" fill="#e6e6e6"/><path d="M12.3 16.1l2.6 2.6 5-5.2" fill="none" stroke="#171717" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-// Keep LuCI's view and its form footer together. Notifications and modals stay in LuCI.
+const localOptions = {
+	accent: [ 'neutral', 'blue', 'green', 'orange', 'violet', 'rose' ],
+	density: [ 'standard', 'compact' ],
+	hints: [ 'show', 'hide' ]
+};
+
+function desktopOption(key, value) {
+	const choices = localOptions[key];
+	let stored;
+	try {
+		if (choices.includes(value)) localStorage.setItem('lc-ui-' + key, value);
+		stored = localStorage.getItem('lc-ui-' + key);
+	} catch (e) {}
+	const current = choices.includes(value) ? value : choices.includes(stored) ? stored : choices[0];
+	document.body.setAttribute('data-lc-' + key, current);
+	return current;
+}
+
+function pageHeading(title, parent, path) {
+	const children = parent ? [
+		E('a', { href: L.url('admin/vpn/limcore/' + (path || 'settings')) }, parent),
+		E('span', { 'class': 'lc-separator', 'aria-hidden': 'true' }, '›')
+	] : [];
+	children.push(E('span', { 'class': 'lc-page-name' }, title));
+	return E('h2', { 'class': 'lc-page-heading' }, children);
+}
+
+/* Fold rows in place. LuCI still owns their nodes, validation and dependencies. */
+function foldRows(pane, groups) {
+	if (pane.querySelector(':scope > .lc-fold')) return;
+	const rows = Array.from(pane.children).filter((row) => row.classList.contains('cbi-value'));
+	const blocks = [];
+	for (const row of rows) {
+		const key = row.getAttribute('data-name');
+		if (groups[key]) blocks.push({ title: groups[key], fields: [] });
+		if (blocks.length) blocks[blocks.length - 1].fields.push(row);
+	}
+	for (const { title, fields } of blocks) {
+		const button = E('button', { type: 'button', 'class': 'lc-fold', 'aria-expanded': 'true' }, title);
+		fields[0].before(button);
+		const expand = (open) => {
+			button.setAttribute('aria-expanded', String(open));
+			for (const field of fields) field.classList.toggle('lc-folded', !open);
+		};
+		button.addEventListener('click', () => expand(button.getAttribute('aria-expanded') !== 'true'));
+		const update = () => {
+			const visible = fields.filter((field) => !field.classList.contains('hidden') && field.style.display !== 'none');
+			button.hidden = !visible.length;
+			for (const field of fields) {
+				field.classList.toggle('lc-first', visible[0] === field);
+				field.classList.toggle('lc-last', visible[visible.length - 1] === field);
+			}
+			if (fields.some((field) => field.querySelector('.cbi-input-invalid'))) expand(true);
+		};
+		const observer = new MutationObserver(update);
+		for (const field of fields)
+			observer.observe(field, { attributes: true, subtree: true, attributeFilter: [ 'class', 'style' ] });
+		update();
+	}
+}
+
+function prepareForm(node, menu, onPage) {
+	if (menu.classList.contains('lc-pages')) return;
+	menu.classList.add('lc-pages');
+	const heading = node.querySelector('h2');
+	const home = heading?.textContent;
+	const group = menu.nextElementSibling;
+	for (const radio of group.querySelectorAll('[data-name="ping_type"] .cbi-radio')) {
+		const label = radio.querySelector('label');
+		const text = radio.querySelector('span');
+		if (label && text) {
+			label.appendChild(text);
+			radio.querySelector('input')?.setAttribute('aria-label', text.textContent);
+		}
+	}
+	const sections = {
+		routing: { main_node: _('Best node'), main_udp_node: _('UDP traffic'), no_proxy_torrents: _('Routing Rules'), proxy_mode: _('Tunnel') },
+		subscription: { auto_update: _('Update'), subscription_url: _('Subscriptions'), allow_insecure: _('Connection'), _save_subscriptions: _('Actions') },
+		dns_main: { dns_through_vpn: _('Resolvers'), secure_dns_server: _('Secure DNS') }
+	};
+	for (const pane of group.children) {
+		const key = pane.getAttribute('data-tab');
+		if (onPage.includes(key) && sections[key]) foldRows(pane, sections[key]);
+	}
+	const refresh = () => {
+		const count = Array.from(menu.children).filter((li) => onPage.includes(li.dataset.tab) && li.style.display !== 'none').length;
+		menu.hidden = count === 1;
+		const active = menu.querySelector(':scope > li.cbi-tab');
+		if (!active || !heading) return;
+		const key = active.getAttribute('data-tab');
+		if (!onPage.includes(key)) return;
+		const isNode = key === 'node';
+		const title = key === 'routing' ? _('Routing Rules') :
+			key === 'dns_main' || key === 'access' ? home : active.textContent.trim();
+		heading.classList.add('lc-page-heading');
+		const parent = isNode ? _('Servers') : _('Settings');
+		if (heading.dataset.lcTab === key) return;
+		heading.dataset.lcTab = key;
+		const label = isNode ? _('Add') : title;
+		heading.replaceChildren(...pageHeading(label, parent, isNode ? 'overview' : 'settings').childNodes);
+		const rail = document.querySelector('.lc-rail');
+		if (rail) {
+			rail.querySelector('[aria-current]')?.removeAttribute('aria-current');
+			rail.querySelector(isNode ? '.lc-nav-node' : '.lc-nav-settings')?.setAttribute('aria-current', 'page');
+		}
+	};
+	refresh();
+	new MutationObserver(refresh).observe(menu, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+}
+
+function settingsHeading(node) {
+	const heading = node.querySelector('h2');
+	if (heading && !heading.classList.contains('lc-page-heading'))
+		heading.replaceWith(pageHeading(heading.textContent, _('Settings')));
+	return node;
+}
+
+// Keep LuCI's view and form footer together, leaving dialogs and notices outside.
 function mountDesktop(view) {
 	const url = (path) => L.url('admin/vpn/limcore/' + path);
+	for (const key of Object.keys(localOptions)) desktopOption(key);
 	const query = new URLSearchParams(location.search);
 	const current = location.pathname.split('/').pop();
 	const section = current === 'overview' ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
@@ -278,7 +396,9 @@ if (!window.__lcSlide) {
 }
 
 return baseclass.extend({
-	brandIcon: LOGO,
+	desktopOption,
+	pageHeading,
+	settingsHeading,
 	dns_strategy: helpers.dns_strategy,
 	shadowsocks_encrypt_methods: helpers.shadowsocks_encrypt_methods,
 	shadowsocks_encrypt_length: helpers.shadowsocks_encrypt_length,
@@ -368,7 +488,19 @@ return baseclass.extend({
 						window.setTimeout(() => settle(tries + 1), 20);
 					return;
 				}
-				const requested = new URLSearchParams(location.search).get('tab');
+				prepareForm(node, menu, onPage);
+				const params = new URLSearchParams(location.search);
+				const requested = params.get('tab');
+				const field = params.get('field');
+				if (requested === 'routing' && onPage.includes(requested) && ['proxy_mode', 'ipv6_support'].includes(field)) {
+					requestAnimationFrame(() => {
+						const target = document.querySelector('#view [data-tab="routing"] [data-name="' + field + '"]');
+						if (!target) return;
+						target.scrollIntoView({ block: 'center' });
+						target.classList.add('lc-highlight');
+						setTimeout(() => target.classList.remove('lc-highlight'), 2200);
+					});
+				}
 				if (requested && onPage.includes(requested)) {
 					const target = Array.from(menu.children).find((li) => li.getAttribute('data-tab') === requested);
 					if (target && target.style.display !== 'none') {
@@ -384,6 +516,11 @@ return baseclass.extend({
 				first?.querySelector('a')?.click();
 			};
 			settle(0);
+			// A save can replace the whole section, including the tab bar.
+			new MutationObserver(() => {
+				const menu = node.querySelector('ul.cbi-tabmenu');
+				if (menu && !menu.classList.contains('lc-pages')) prepareForm(node, menu, onPage);
+			}).observe(node, { childList: true });
 
 			return E([ E('style', {}, offPage.length ? css : ''), node ]);
 		});

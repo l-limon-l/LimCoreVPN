@@ -5383,3 +5383,69 @@ msgstr "ч."
 
 msgid "Expires in %d days"
 msgstr "Истекает через %d дн."
+
+msgid "UDP traffic"
+msgstr "Трафик UDP"
+
+msgid "Connection"
+msgstr "Подключение"
+
+msgid "Interface settings"
+msgstr "Настройки интерфейса"
+
+msgid "Appearance"
+msgstr "Внешний вид"
+
+msgid "Row spacing"
+msgstr "Плотность строк"
+
+msgid "Standard"
+msgstr "Стандартная"
+
+msgid "Compact"
+msgstr "Компактная"
+
+msgid "Setting descriptions"
+msgstr "Подсказки к настройкам"
+
+msgid "Show"
+msgstr "Показывать"
+
+msgid "Hide"
+msgstr "Скрывать"
+
+msgid "These preferences are saved in this browser."
+msgstr "Эти настройки сохраняются в текущем браузере."
+
+msgid "Colors"
+msgstr "Цвета"
+
+msgid "Blue"
+msgstr "Синий"
+
+msgid "Green"
+msgstr "Зелёный"
+
+msgid "Orange"
+msgstr "Оранжевый"
+
+msgid "Purple"
+msgstr "Фиолетовый"
+
+msgid "Pink"
+msgstr "Розовый"
+
+msgid "Preview"
+msgstr "Предпросмотр"
+
+msgid "Accent color"
+msgstr "Цвет акцента"
+
+msgid "Connection time"
+msgstr "Время подключения"
+
+msgid "Downloaded"
+msgstr "Загружено"
+
+msgid "Uploaded"
+msgstr "Отправлено"
