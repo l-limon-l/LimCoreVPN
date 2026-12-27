@@ -350,7 +350,7 @@ msgstr "Запускаю…"
 #: htdocs/luci-static/resources/limcore/nodes.js:637
 #: htdocs/luci-static/resources/view/limcore/overview.js:770
 msgid "A test was already running — showing it."
-msgstr "Проверка уже шла — показываю её."
+msgstr "Показан ход текущей проверки."
 
 #: htdocs/luci-static/resources/limcore/nodes.js:639
 #: htdocs/luci-static/resources/view/limcore/overview.js:773
@@ -3823,11 +3823,11 @@ msgstr "Размер"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:183
 msgid "Inbounds"
-msgstr "Inbound"
+msgstr "Входящие подключения"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:184
 msgid "Outbounds"
-msgstr "Outbound"
+msgstr "Исходящие подключения"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:185
 msgid "Rules"
@@ -3847,7 +3847,7 @@ msgstr "DNS (напрямую)"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:212
 msgid "Resolved"
-msgstr "Разрешено"
+msgstr "Адрес получен"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:212
 msgid "No answer — check server address"
@@ -3863,7 +3863,7 @@ msgstr "Bootstrap"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:218
 msgid "Resolved via proxy"
-msgstr "Разрешено через прокси"
+msgstr "Адрес получен через прокси"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:218
 msgid "No answer — check proxy and proxy list"
@@ -3971,7 +3971,7 @@ msgstr "Перехват трафика"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:406
 msgid "Connectivity"
-msgstr "Связность"
+msgstr "Доступность сайтов"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:407
 msgid "Diagnostics Report"
@@ -3988,7 +3988,7 @@ msgstr "Скопировать"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:410
 msgid "Download"
-msgstr "Скачивание"
+msgstr "Скачать"
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:411
 msgid "Sensitive values (passwords, keys, UUIDs) are redacted."
@@ -4070,7 +4070,7 @@ msgstr "Скорость скачивания"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:450
 msgid "Upload speed"
-msgstr "Отдача"
+msgstr "Скорость отдачи"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:464
 msgid "Turn the VPN off"
@@ -4148,12 +4148,8 @@ msgid "Pick the nodes"
 msgstr "Из каких выбирать"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:624
-msgid "check all"
-msgstr "отметить все"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:625
-msgid "uncheck all"
-msgstr "снять все"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:634
 msgid "Pick at least one node."
@@ -4161,7 +4157,7 @@ msgstr "Выберите хотя бы один узел."
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:644
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
-msgstr "«Лучший узел» меряет эти узлы и держит трафик на самом быстром, уходя с узла, который перестал отвечать.<br>Можно смешивать узлы из разных подписок.<br>Сохранение перезапустит LimCore."
+msgstr "LimCore выберет самый быстрый из отмеченных серверов и переключится на другой, если тот перестанет отвечать.<br>Можно выбрать серверы из разных подписок.<br>При сохранении LimCore перезапустится."
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:651
 msgid "Save and turn on"
@@ -4215,11 +4211,11 @@ msgstr "Закреплён вручную"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:1035
 msgid "Best node picked it"
-msgstr "Лучший узел выбрал сам"
+msgstr "Выбран автоматически"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:1036
 msgid "The provider's group picks the server"
-msgstr "Сервер выбирает группа провайдера"
+msgstr "Выбор сервера провайдером"
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:1060
 #: htdocs/luci-static/resources/view/limcore/overview.js:1062
@@ -5449,3 +5445,168 @@ msgstr "Загружено"
 
 msgid "Uploaded"
 msgstr "Отправлено"
+
+msgid "Maintenance"
+msgstr "Обслуживание"
+
+msgid "General settings"
+msgstr "Основные параметры"
+
+msgid "Sources"
+msgstr "Источники"
+
+msgid "Update schedule"
+msgstr "Расписание"
+
+msgid "Back to LuCI"
+msgstr "Вернуться в LuCI"
+
+msgid "Node ID"
+msgstr "Идентификатор узла"
+
+msgid "Use Latin letters, numbers and underscores."
+msgstr "Используйте латинские буквы, цифры и знак подчёркивания."
+
+msgid "Next"
+msgstr "Далее"
+
+msgid "Check delay and speed"
+msgstr "Проверить задержку и скорость"
+
+msgid "Choose a folder for new nodes and imports."
+msgstr "Новые узлы и импорт попадут в выбранную папку."
+
+msgid "Blocked"
+msgstr "Заблокирован"
+
+msgid "Log level"
+msgstr "Уровень журнала"
+
+msgid "Report copied."
+msgstr "Отчёт скопирован."
+
+msgid "Could not copy. Select and copy the report manually."
+msgstr "Скопировать не удалось. Выделите текст отчёта и скопируйте вручную."
+
+msgid "Server ID"
+msgstr "ID сервера"
+
+msgid "App"
+msgstr "Приложение"
+
+msgid "Check core version"
+msgstr "Проверить версию ядра"
+
+msgid "Reinstall"
+msgstr "Переустановить"
+
+msgid "UCI identifier"
+msgstr "Идентификатор UCI"
+
+msgid "No entries yet"
+msgstr "Пока нет записей"
+
+msgid "This folder has no manually added or imported nodes."
+msgstr "Здесь появятся узлы, добавленные вручную или импортированные из ссылок и файлов."
+
+msgid "Use an address that responds quickly without a response body."
+msgstr "Выберите адрес, который быстро отвечает без содержимого."
+
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Could not copy"
+msgstr "Не удалось скопировать"
+
+msgid "Clear search"
+msgstr "Очистить поиск"
+
+msgid "Speed"
+msgstr "Скорость"
+
+msgid "Export"
+msgstr "Экспорт"
+
+msgid "Choose servers for automatic selection"
+msgstr "Выберите серверы для автовыбора"
+
+msgid "Check delay in this group"
+msgstr "Проверить пинг в группе"
+
+msgid "Check delay for all visible servers"
+msgstr "Проверить пинг всех найденных серверов"
+
+msgid "Edit subscription settings"
+msgstr "Настроить подписки"
+
+msgid "View local nodes"
+msgstr "Перейти к своим узлам"
+
+msgid "Update subscription"
+msgstr "Обновить подписку"
+
+msgid "No servers in this subscription yet."
+msgstr "В подписке пока нет серверов."
+
+msgid "Add a server to connect."
+msgstr "Добавьте сервер для подключения."
+
+msgid "Choose a server to connect."
+msgstr "Выберите сервер для подключения."
+
+msgid "Core not installed"
+msgstr "Ядро не установлено"
+
+msgid "No matching servers"
+msgstr "Ничего не найдено"
+
+msgid "Show server actions"
+msgstr "Действия для сервера"
+
+msgid "%s kB"
+msgstr "%s КБ"
+
+msgid "%d B"
+msgstr "%d Б"
+
+msgid "How rules are matched"
+msgstr "Как проверяются условия правила"
+
+msgid "Enable server"
+msgstr "Включить сервер"
+
+msgid "Uncheck all"
+msgstr "Снять выделение"
+
+msgid "Check all"
+msgstr "Выбрать все"
+
+msgid "Save & Apply"
+msgstr "Сохранить и применить"
+
+msgid "Apply unchecked"
+msgstr "Применить без проверки"
+
+msgid "-- add IP --"
+msgstr "Добавить IP-адрес"
+
+msgid "-- add MAC --"
+msgstr "Добавить MAC-адрес"
+
+msgid "No data from the router."
+msgstr "Роутер не вернул данные."
+
+msgid "Dismiss"
+msgstr "Отмена"
+
+msgid "Reveal/hide password"
+msgstr "Показать или скрыть пароль"
+
+msgid "unspecified"
+msgstr "Не указано"
+
+msgid "-- Please choose --"
+msgstr "Выберите из списка"
+
+msgid "Could not stop the test."
+msgstr "Не удалось остановить проверку."

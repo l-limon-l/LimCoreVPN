@@ -5,11 +5,31 @@
 'require ui';
 'require limcore';
 
+// Preserve LuCI's handlers, disabled states and drag target. Only replace
+// their contents with icons when the full, labelled node grid is present.
+function compactActions(row) {
+	for (const [selector, label, path] of [
+		['[data-name="_check"] button', _('Check delay and speed'), 'M3 19a10 10 0 1 1 18 0M12 14l5-6M5 8l2 2M12 4v2'],
+		['[data-name="_share_node"] button', _('Link / QR'), 'M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2'],
+		['.cbi-button-edit', _('Edit'), 'M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z'],
+		['.cbi-button-remove', _('Delete'), 'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7']
+	]) {
+		const button = row.querySelector(selector);
+		if (!button) continue;
+		button.title = label;
+		button.setAttribute('aria-label', label);
+		button.classList.add('lc-node-icon');
+		button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+			'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
+	}
+}
+
 return baseclass.extend({
 	create(options) {
 		const selected = new Set();
 		const busy = new Set();
-		let root, all, count, actions = [];
+		let root, all, count, clear, empty, checking = false, actions = [], checks = [];
+		const message = E('span', { 'class': 'lc-node-progress', 'aria-live': 'polite' });
 		const rows = () => root ? [...root.querySelectorAll('tr.cbi-section-table-row[data-sid]')] : [];
 		const visible = () => rows().filter((row) => options.visible(row.getAttribute('data-sid')));
 		const sections = () => uci.sections('limcore', 'node').filter((sec) =>
@@ -21,14 +41,24 @@ return baseclass.extend({
 				const on = selected.has(row.getAttribute('data-sid'));
 				row.querySelector('.lc-node-check').checked = on;
 				row.classList.toggle('lc-node-selected', on);
+				const check = row.querySelector('[data-name="_check"] button');
+				if (check) check.disabled = checking || options.map.readonly;
 			}
 			if (all) {
+				const folderChecks = !!options.stopButton && !options.map.readonly;
 				all.checked = shown.length > 0 && shown.every((row) => selected.has(row.getAttribute('data-sid')));
 				all.indeterminate = chosen.length > 0 && !all.checked;
 				all.disabled = options.map.readonly || !shown.length;
-				count.parentElement.style.display = chosen.length || busy.size ? 'flex' : 'none';
-				count.textContent = _('Selected: %d').format(chosen.length);
-				for (const button of actions) button.disabled = busy.has(button) || options.map.readonly || !chosen.length;
+				empty.hidden = shown.length > 0;
+				count.parentElement.style.display = chosen.length || checking || busy.size || (folderChecks && shown.length) ? 'flex' : 'none';
+				count.textContent = chosen.length ? _('Selected: %d').format(chosen.length) : _('Own nodes');
+				clear.hidden = !chosen.length;
+				for (const button of actions) {
+					button.hidden = !chosen.length;
+					button.disabled = busy.has(button) || options.map.readonly || !chosen.length;
+				}
+				for (const button of checks)
+					button.disabled = checking || busy.has(button) || options.map.readonly || (!chosen.length && !(folderChecks && shown.length));
 			}
 		};
 		const handle = (callback) => async (ev) => {
@@ -40,8 +70,31 @@ return baseclass.extend({
 			catch (err) { ui.addNotification(null, E('p', {}, [ err.message || String(err) ]), 'error'); }
 			finally { busy.delete(button); button.classList.remove('spinning'); button.disabled = false; refresh(); }
 		};
-		const run = (callback) => () => { const nodes = sections(); if (nodes.length) return callback(nodes); };
-		const save = () => options.map.save(null, true).then(() => { selected.clear(); refresh(); });
+		// The router has one probe job and the grid has one progress line. A
+		// second press would interrupt the first job and overwrite its results.
+		const measure = async (nodes, ...callbacks) => {
+			if (checking || options.map.readonly || !nodes.length) return;
+			checking = true;
+			refresh();
+			try {
+				for (const callback of callbacks) await callback(message, nodes);
+			}
+			finally { checking = false; refresh(); }
+		};
+		// In the full node view the same two checks target the selection, or the
+		// visible folder while nothing is selected. Never include a hidden folder.
+		const run = (callback) => () => {
+			let nodes = sections();
+			if (!nodes.length && options.stopButton)
+				nodes = uci.sections('limcore', 'node').filter((sec) => options.visible(sec['.name']));
+			return measure(nodes, callback);
+		};
+		const save = async () => {
+			if (options.save) await options.save();
+			else await options.map.save(null, true);
+			selected.clear();
+			refresh();
+		};
 		const move = () => {
 			const chosen = sections();
 			if (!chosen.length) return;
@@ -85,6 +138,9 @@ return baseclass.extend({
 		};
 		return {
 			sections, refresh,
+			checkNode(sid) {
+				return measure([ { '.name': sid } ], options.delay, options.speed);
+			},
 			attach(node) {
 				root = node;
 				const table = root.querySelector('table.cbi-section-table');
@@ -98,19 +154,30 @@ return baseclass.extend({
 						}
 						refresh();
 					} });
+				// Newer LuCI emits real title cells. Older releases use CSS ::before
+				// and a data-title attribute, so only those releases need a new cell.
+				const nativeNames = table.querySelector('tr[data-sid] > td.cbi-section-table-titles');
 				for (const header of table.querySelectorAll('tr.cbi-section-table-titles, tr.cbi-section-table-descr')) {
 					const title = header.classList.contains('cbi-section-table-titles');
 					header.classList.remove('named');
 					header.removeAttribute('data-title');
-					header.prepend(E('th', { 'class': 'th cbi-section-table-cell' }, title ? _('Name') : '' ));
+					if (!nativeNames)
+						header.prepend(E('th', { 'class': 'th cbi-section-table-cell' }, title ? _('Name') : '' ));
 					header.prepend(E('th', { 'class': 'th lc-node-select-cell' }, title ? all : '' ));
 				}
 				for (const row of rows()) {
 					const sid = row.getAttribute('data-sid');
 					const label = uci.get('limcore', sid, 'label') || sid;
 					row.removeAttribute('data-title');
-					row.prepend(E('td', { 'class': 'td cbi-value-field', 'data-name': 'label', 'data-title': _('Name') },
-						limcore.renderNodeLabel(label)));
+					const name = row.querySelector('td.cbi-section-table-titles') || E('td', { 'class': 'td cbi-value-field' });
+					name.dataset.name = 'label';
+					name.dataset.title = _('Name');
+					name.replaceChildren(limcore.renderNodeLabel(label));
+					if (options.describe) {
+						name.appendChild(options.describe(sid));
+						compactActions(row);
+					}
+					if (!name.parentNode) row.prepend(name);
 					const cb = E('input', { 'type': 'checkbox', 'class': 'lc-node-check',
 						'disabled': options.map.readonly || null,
 						'aria-label': _('Select node: %s').format(label),
@@ -118,24 +185,24 @@ return baseclass.extend({
 					row.prepend(E('td', { 'class': 'td lc-node-select-cell', 'data-title': _('Select') }, cb));
 				}
 				count = E('span', { 'aria-live': 'polite' });
-				const message = E('span', { 'aria-live': 'polite' });
 				const button = (label, callback, style) => E('button', {
 					'type': 'button', 'class': 'btn cbi-button ' + (style || 'cbi-button-action'),
 					'click': handle(callback)
 				}, label);
+				checks = [
+					button(_('Check delay'), run(options.delay)),
+					button(_('Check speed'), run(options.speed))
+				];
 				actions = [
-					button(_('Check delay'), run((nodes) => options.delay(message, nodes))),
-					button(_('Check speed'), run((nodes) => options.speed(message, nodes))),
 					button(_('Move to folder'), move),
 					button(_('Delete selected'), remove, 'cbi-button-negative')
 				];
-				const clear = button(_('Clear selection'), () => { selected.clear(); refresh(); }, 'cbi-button-neutral');
-				root.insertBefore(E('div', { 'class': 'lc-node-selection', 'style': 'display:flex;flex-wrap:wrap;align-items:center;gap:.5em;margin:.6em 0' },
-					[ count, clear, ...actions, message ]), table);
-				root.appendChild(E('style', {},
-					'.lc-node-table .lc-node-select-cell{width:2.5em;text-align:center;vertical-align:middle}' +
-					'.lc-node-table .lc-node-select-cell input{display:inline-block!important;appearance:auto!important;width:1.1em;height:1.1em;cursor:pointer}' +
-					'.lc-node-table .lc-node-selected>td{background-color:rgba(46,158,91,.12)}'));
+				clear = button(_('Clear selection'), () => { selected.clear(); refresh(); }, 'cbi-button-neutral');
+				count.className = 'lc-node-count';
+				root.insertBefore(E('div', { 'class': 'lc-node-selection' },
+					[ count, clear, ...checks, options.stopButton || '', ...actions, message ]), table);
+				empty = E('p', { 'class': 'lc-node-empty' }, _('This folder has no manually added or imported nodes.'));
+				table.after(empty);
 				refresh();
 			}
 		};

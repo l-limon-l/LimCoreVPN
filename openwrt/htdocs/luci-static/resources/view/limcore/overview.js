@@ -104,74 +104,6 @@ const callCheckAll = rpc.declare({
 	expect: { '': {} }
 });
 
-const css = '\
-.lc-ov {\
- --lc-tile: color-mix(in srgb, currentColor 5.5%, transparent);\
- --lc-well: color-mix(in srgb, currentColor 3.5%, transparent);\
- --lc-chip: color-mix(in srgb, currentColor 9%, transparent);\
- --lc-sel: color-mix(in srgb, currentColor 12%, transparent);\
- --lc-edge: color-mix(in srgb, currentColor 7%, transparent);\
- --lc-line: color-mix(in srgb, currentColor 14%, transparent);\
- --lc-selline: color-mix(in srgb, currentColor 50%, transparent);\
- --lc-muted: color-mix(in srgb, currentColor 66%, transparent);\
- --lc-good: color-mix(in srgb, #4fae5f 15%, transparent); --lc-ok: color-mix(in srgb, #4fae5f 72%, currentColor);\
- --lc-mid: color-mix(in srgb, #f0a830 16%, transparent); --lc-bad: color-mix(in srgb, #f0645a 16%, transparent);\
- --lc-warn: color-mix(in srgb, #f0a830 72%, currentColor); --lc-err: color-mix(in srgb, #f0645a 74%, currentColor);\
- --lc-on: #2e7d32; --lc-halo: rgba(46, 125, 50, .18);\
- --lc-mono: "Cascadia Mono", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;\
- --lc-ease: cubic-bezier(0.16, 1, 0.3, 1);\
- display: flex; flex-direction: column; gap: 28px; max-width: 1240px; margin: 4px 0 40px;\
- font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }\
-.lc-ov * { box-sizing: border-box; }\
-.lc-ov button { font: inherit; color: inherit; min-height: 0; box-shadow: none; text-shadow: none; }\
-.lc-ov a { color: inherit; text-decoration: none; }\
-.lc-ov .muted { color: var(--lc-muted); }\
-.lc-ov .mono { font-family: var(--lc-mono); font-size: 11px; letter-spacing: 0; }\
-.lc-ov h2.lc-ov-h { margin: 0; padding: 0; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em; border: 0; background: none; }\
-.lc-ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 0 4px; }\
-.lc-ov-brand { display: flex; align-items: center; gap: 12px; }\
-.lc-ov-brand svg { width: 36px; height: 36px; }\
-.lc-ov-brand h1 { margin: 0; padding: 0; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; border: 0; background: none; }\
-.lc-ov-chip { padding: 4px 10px; border-radius: 999px; background: var(--lc-chip); color: var(--lc-muted); }\
-.lc-ov-ping { color: var(--lc-ok); display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--lc-good); white-space: nowrap; line-height: 16px; }\
-.lc-ov-ping:empty { display: none; }\
-.lc-ov-ping.mid { background: var(--lc-mid); color: var(--lc-warn); } .lc-ov-ping.bad { background: var(--lc-bad); color: var(--lc-err); }\
-.lc-ov-node .s.good { color: var(--lc-ok); } .lc-ov-node .s.mid { color: var(--lc-warn); } .lc-ov-node .s.bad { color: var(--lc-err); }\
-.lc-ov-meters { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\
-.lc-ov-meter { padding: 16px 18px 14px; border-radius: 18px; background: var(--lc-well); border: 1px solid var(--lc-edge); }\
-.lc-ov-meter .v { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; margin-top: 4px; white-space: nowrap; }\
-.lc-ov-meter svg { display: block; width: 100%; height: 28px; margin-top: 10px; }\
-.lc-ov-cols { display: flex; flex-wrap: wrap; gap: 28px 24px; align-items: flex-start; }\
-.lc-ov-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 6px; min-height: 34px; }\
-.lc-ov-bar .lc-ov-h { margin-right: auto !important; }\
-.lc-ov-mini { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer;\
- display: inline-flex; align-items: center; justify-content: center; color: var(--lc-muted); transition: background-color 120ms; }\
-.lc-ov-mini:hover { background: var(--lc-chip); color: inherit; }\
-.lc-ov-hint { font-size: 12px; line-height: 1.5; color: var(--lc-muted); padding: 0 6px; }\
-.lc-ov-card .lc-ov-hint { padding: 2px 4px 0; }\
-.lc-ov-rows { border-radius: 22px; background: var(--lc-tile); border: 1px solid var(--lc-edge); overflow: hidden; }\
-.lc-ov-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 18px; transition: background-color 120ms; }\
-.lc-ov-row + .lc-ov-row { border-top: 1px solid var(--lc-line); }\
-a.lc-ov-row:hover { background: var(--lc-well); }\
-.lc-ov-row .k { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }\
-.lc-ov-row .k small { display: block; font-size: 12px; line-height: 16px; color: var(--lc-muted); margin-top: 2px; }\
-.lc-ov-row .val { font-size: 12px; color: var(--lc-muted); text-align: right; }\
-.lc-ov-row .val.warn { color: var(--lc-warn); font-weight: 600; }\
-.lc-ov-row .val.ok { color: var(--lc-ok); }\
-.lc-ov-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2em .8em; }\
-.lc-ov-pick { display: flex; align-items: center; gap: .3em; cursor: pointer; }\
-.lc-ov-poolgrp { margin-bottom: .8em; }\
-.lc-ov-poolhead { margin-bottom: .3em; }\
-@media (max-width: 600px) {\
- .lc-ov { gap: 22px; }\
- .lc-ov-meters { grid-column: 1 / -1; gap: 8px; }\
- .lc-ov-meter { min-width: 0; padding: 12px; border-radius: 14px; }\
- .lc-ov-meter .muted { min-height: 32px; line-height: 16px; }\
- .lc-ov-meter .v { font-size: clamp(15px,4.6vw,20px); line-height: 24px; font-variant-numeric: tabular-nums; }\
- .lc-ov-meter svg { margin-top: 8px; height: 24px; }\
-}\
-.lc-ov :focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }';
-
 /* Lucide icons (ISC), as the LimCore apps draw them. */
 const ICONS = {
 	refresh: '<path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5m5 5a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/>',
@@ -253,6 +185,8 @@ function tagLabel(tag) {
 }
 
 function fmtBytes(b) {
+	if (b < 1024) return _('%d B').format(b);
+	if (b < 1048576) return _('%s kB').format(Math.round(b / 1024));
 	const gb = b / 1073741824;
 	if (gb >= 100) return _('%d GB').format(Math.round(gb));
 	if (gb >= 1) return _('%s GB').format(gb.toFixed(1));
@@ -302,8 +236,6 @@ return view.extend({
 		const mainNode = uci.get('limcore', 'config', 'main_node') || 'nil';
 		const channel = uci.get('limcore', 'config', 'update_channel') === 'dev' ? 'dev' : 'release';
 
-		/* --- header --------------------------------------------------------------------- */
-		const versionChip = E('span', { 'class': 'lc-ov-chip mono' }, channel === 'dev' ? _('beta') : '…');
 		/* --- status ------------------------------------------------------------------- */
 		const powerBtn = E('button', { 'class': 'lc-ov-power', 'type': 'button' }, [ svgIcon('power', 68), svgIcon('shield', 68) ]);
 		const titleEl = E('div', { 'class': 'lc-ov-title', 'role': 'status' }, '…');
@@ -316,14 +248,15 @@ return view.extend({
 			dom.content(viaName, name);
 		};
 		const viaPing = E('span', { 'class': 'lc-ov-ping mono' }, '');
-		const viaEl = E('div', { 'class': 'lc-ov-via', 'style': 'display:none' }, [ viaName, viaPing ]);
+		const viaEl = E('div', { 'class': 'lc-ov-via' }, [ viaName, viaPing ]);
 		const howEl = E('div', { 'class': 'muted', 'style': 'font-size:12px' }, '');
-		const offEl = E('div', { 'class': 'muted', 'style': 'font-size:14px;display:none' }, '');
+		const offEl = E('div', { 'class': 'muted lc-state-detail', 'style': 'display:none' }, '');
 		let howText = '', uptimeText = '';
 		const paintHow = () => { howEl.textContent = [ howText, uptimeText ].filter((x) => x).join(' · '); };
 
-		const meter = (label) => {
+		const meter = (label, totalLabel) => {
 			const v = E('div', { 'class': 'v' }, '—');
+			const total = E('span', {}, '—');
 			const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
 			line.setAttribute('fill', 'none');
 			line.setAttribute('stroke', 'currentColor');
@@ -336,9 +269,12 @@ return view.extend({
 			svg.setAttribute('preserveAspectRatio', 'none');
 			svg.setAttribute('aria-hidden', 'true');
 			svg.appendChild(line);
-			return { v, line, hist: [], el: E('div', { 'class': 'lc-ov-meter' }, [ E('div', { 'class': 'muted', 'style': 'font-size:12px' }, label), v, svg ]) };
+			return { v, total, line, hist: [], el: E('div', { 'class': 'lc-ov-meter' }, [
+				E('div', { 'class': 'muted' }, label), v, svg,
+				E('div', { 'class': 'lc-meter-total' }, [ E('span', { 'class': 'muted' }, totalLabel), total ])
+			]) };
 		};
-		const downM = meter(_('Download speed')), upM = meter(_('Upload speed'));
+		const downM = meter(_('Download speed'), _('Downloaded')), upM = meter(_('Upload speed'), _('Uploaded'));
 		const drawMeter = (m, rate) => {
 			m.hist.push(rate);
 			if (m.hist.length > 30) m.hist.shift();
@@ -351,21 +287,29 @@ return view.extend({
 
 		let switching = false;
 		const paintPower = (st) => {
-			powerBtn.disabled = !st || switching;
 			const on = !!(st && st.running);
+			const missing = mode !== 'custom' && mode !== 'custom_json' &&
+				!nodes.some((n) => n['.name'] === mainNode) && mainNode !== 'urltest';
+			powerBtn.disabled = !st || switching || (!on && (!features.core_type || missing));
 			powerBtn.classList.toggle('on', on);
 			powerBtn.setAttribute('aria-label', on ? _('Turn the VPN off') : _('Turn the VPN on'));
 			powerBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 			titleEl.textContent = !st ? '…' : on ? _('Connected')
 				: st.enabled ? _('Starting…') : _('Not connected');
-			viaEl.style.display = nodes.length ? '' : 'none';
+			viaEl.hidden = !nodes.length;
 			howEl.style.display = on ? '' : 'none';
-			offEl.style.display = (st?.enabled && !on) ? '' : 'none';
-			offEl.textContent = (st && st.enabled) ? _('LimCore is starting or could not start: the Diagnostics page says why.')
-				: _('Traffic goes direct');
-			if (!features.core_type) {
+			offEl.style.display = 'none';
+			if (st && !on) {
+				if (!features.core_type) {
+					titleEl.textContent = _('Core not installed');
+					dom.content(offEl, E('a', { href: L.url('admin/vpn/limcore/system/core') }, _('Core and updates')));
+				} else if (missing) {
+					titleEl.textContent = _('Not connected');
+					offEl.textContent = nodes.length ? _('Choose a server to connect.') : _('Add a server to connect.');
+				} else if (st.enabled) {
+					dom.content(offEl, E('a', { href: L.url('admin/vpn/limcore/system/diagnostics') }, _('Diagnostics')));
+				} else return;
 				offEl.style.display = '';
-				offEl.textContent = _('No core is installed: install it under System tools → Core and updates.');
 			}
 		};
 		paintPower(svc);
@@ -397,20 +341,20 @@ return view.extend({
 		const proxy = uci.get('limcore', 'config', 'proxy_mode') || 'redirect_tproxy';
 		const transports = { redirect: 'Redirect TCP', redirect_tproxy: 'Redirect + TProxy', redirect_tun: 'Redirect + TUN', tun: 'TUN' };
 		const hero = E('section', { 'class': 'lc-ov-hero', 'aria-label': _('Status') }, [
-			E('a', { 'class': 'lc-mode', href: L.url('admin/vpn/limcore/routing') + '?tab=routing' }, [
-				E('span', {}, transports[proxy] || proxy), E('span', { 'class': 'muted' }, ' - ' + (MODES[mode] || mode)), svgIcon('down', 14)
+			E('a', { 'class': 'lc-mode', href: L.url('admin/vpn/limcore/routing') + '?tab=routing&field=proxy_mode' }, [
+				E('span', {}, transports[proxy] || proxy), E('span', { 'class': 'muted' }, MODES[mode] || mode), svgIcon('chevron', 15)
 			]),
 			E('div', { 'class': 'lc-ov-state' }, [ powerBtn, titleEl, howEl, offEl ]),
-			E('div', { 'class': 'lc-selected' }, [ badge, viaEl, ping ])
+			nodes.length ? E('div', { 'class': 'lc-selected' }, [ badge, viaEl, ping ]) : ''
 		]);
 
 		/* Speed from the core's byte counters, two polls apart. */
-		const received = E('span'), sent = E('span'), duration = E('span');
+		const duration = E('span', {}, '—');
 		let lastStats = null;
 		const refreshStats = () => L.resolveDefault(callOverviewStats(), null).then((st) => {
 			if (!st || !st.running || st.down == null || st.up == null) {
 				lastStats = null;
-				received.textContent = sent.textContent = duration.textContent = '—';
+				downM.total.textContent = upM.total.textContent = duration.textContent = '—';
 				uptimeText = '';
 				drawMeter(downM, null); drawMeter(upM, null);
 				return paintHow();
@@ -421,8 +365,8 @@ return view.extend({
 				drawMeter(downM, Math.max(0, (st.down - lastStats.down) / dt));
 				drawMeter(upM, Math.max(0, (st.up - lastStats.up) / dt));
 			}
-			received.textContent = fmtBytes(st.down);
-			sent.textContent = fmtBytes(st.up);
+			downM.total.textContent = fmtBytes(st.down);
+			upM.total.textContent = fmtBytes(st.up);
 			duration.textContent = st.uptime != null ? fmtUptime(st.uptime) : '—';
 			lastStats = { at: now, down: st.down, up: st.up };
 			uptimeText = (st.uptime != null) ? _('running for %s').format(fmtUptime(st.uptime)) : '';
@@ -455,7 +399,7 @@ return view.extend({
 				});
 			}
 			// Without a core, persist the main node and keep the pool list for later.
-			if (!running && mainNode === (sid || 'urltest'))
+			if (mainNode === (sid || 'urltest') && !(running && isPool))
 				return;
 			const target = sid ? nodeLabel(sid) : _('Best node');
 			if (running && !confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target)))
@@ -466,11 +410,11 @@ return view.extend({
 				.finally(() => tile.classList.remove('busy'));
 		};
 
-		const mini = (iconName, title, onClick, href) => E(href ? 'a' : 'button', {
+		const mini = (iconName, title, onClick, href, caption) => E(href ? 'a' : 'button', {
 			'class': 'lc-ov-mini', 'type': href ? null : 'button', 'href': href || null,
 			'title': title, 'aria-label': title,
 			'click': (ev) => { ev.stopPropagation(); return onClick ? onClick(ev) : null; }
-		}, svgIcon(iconName, 14));
+		}, [svgIcon(iconName, 16), caption ? E('span', {}, caption) : '']);
 
 		const liveHashes = [].concat(uci.get('limcore', 'subscription', 'subscription_url') || [])
 			.map((url) => limcore.calcStringMD5(url.replace(/#.*$/, '')));
@@ -479,9 +423,10 @@ return view.extend({
 			const delay = E('span', { 'class': 'lc-ov-ping mono' }, '');
 			const speed = E('span', { 'class': 's mono' }, '');
 			const proto = E('span', { 'class': 'p mono' }, sub);
-			const tools = E('span', { 'class': 'lc-ov-tools' });
+			const tools = E('span', { 'class': 'lc-ov-tools', id: 'lc-tools-' + (sid || 'pool') });
 			const more = sid ? E('button', {
-				'class': 'lc-ov-mini lc-ov-more', type: 'button', title: _('Actions'), 'aria-label': _('Actions'), 'aria-expanded': 'false',
+				'class': 'lc-ov-mini lc-ov-more', type: 'button', title: _('Show server actions'), 'aria-label': _('Show server actions') + ' · ' + label,
+				'aria-expanded': 'false', 'aria-controls': tools.id,
 				click: (ev) => {
 					ev.stopPropagation();
 					more.setAttribute('aria-expanded', String(tile.classList.toggle('open')));
@@ -489,26 +434,24 @@ return view.extend({
 			}, svgIcon('chevron', 15)) : '';
 			const name = limcore.renderNodeLabel(label);
 			const flag = name.querySelector('.lc-node-flag');
-			const tile = E('div', {
-				'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'role': 'button', 'tabindex': '0', 'title': label
-			}, [
+			const select = E('button', { type: 'button', 'class': 'lc-ov-select', 'aria-pressed': 'false' }, [
 				flag || svgIcon(sid ? 'route' : 'spark', 20),
-				E('div', { 'class': 'lc-meta' }, [ name, proto ]),
-				speed, delay, more, tools
+				E('span', { 'class': 'lc-meta' }, [ name, proto, speed ]),
+				delay
 			]);
-			const row = { sid, delay, speed, proto, tile };
-			tile.addEventListener('click', () => choose(tile, sid));
-			tile.addEventListener('keydown', (ev) => {
-				if (ev.target === tile && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); choose(tile, sid); }
-			});
+			const tile = E('div', { 'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'title': label }, [ select, more, tools ]);
+			const row = { sid, delay, speed, proto, tile, select };
+			select.addEventListener('click', () => choose(tile, sid));
 			/* One node's delay or speed on its own, without choosing it: the click stops here. */
 			if (sid) {
 				if (!liveHashes.includes(uci.get('limcore', sid, 'grouphash')))
 					tools.appendChild(mini('pencil', _('Edit node'), null,
-						L.url('admin/vpn/limcore/node') + '?edit=' + encodeURIComponent(sid)));
-				tools.appendChild(mini('share', _('Export node'), () => nodeShare.show(sid)));
-				tools.appendChild(mini('timer', _('Check the delay of this node'), () => runDelay([ row ])));
-				tools.appendChild(mini('gauge', _('Check the speed of this node'), () => runSpeed([ row ])));
+						L.url('admin/vpn/limcore/node') + '?edit=' + encodeURIComponent(sid), _('Edit')));
+				tools.appendChild(mini('share', _('Export node'), () => nodeShare.show(sid), null, _('Export')));
+				row.delayButton = mini('timer', _('Check the delay of this node'), () => runDelay([ row ]), null, _('Ping'));
+				tools.appendChild(row.delayButton);
+				row.speedButton = mini('gauge', _('Check the speed of this node'), () => runSpeed([ row ]), null, _('Speed'));
+				tools.appendChild(row.speedButton);
 			}
 			return row;
 		};
@@ -518,34 +461,44 @@ return view.extend({
 		/* The shared pool belongs to all subscriptions, so it lives in the list menu. */
 		const autoTile = makeTile(null, _('Best node'), pool.length
 			? _('Picks the fastest of %d and leaves a node that stops answering').format(pool.length)
-			: _('Not set up yet: press the gear to pick its nodes'));
+			: _('Choose servers for automatic selection'));
 		autoTile.proto.classList.remove('mono');
-		autoTile.tile.querySelector('.lc-ov-tools').appendChild(mini('gear', _('Pick the nodes'), () => editPool()));
-		autoTile.tile.querySelector('.lc-ov-tools').style.display = 'inline-flex';
+		if (pool.length) {
+			const edit = mini('gear', _('Pick the nodes'), () => editPool());
+			edit.classList.add('lc-pool-edit');
+			autoTile.tile.appendChild(edit);
+		}
 
 		/* Which nodes the pool measures and picks from, grouped the way the tiles are. */
 		const editPool = () => {
 			const checks = {};
-			const body = groups.map((g) => {
+			const err = E('p', { 'class': 'lc-pool-error', role: 'alert' }, '');
+			const body = groups.filter((g) => g.rows.length).map((g) => {
 				const picks = g.rows.map((r) => {
 					const cb = E('input', { 'type': 'checkbox', 'checked': pool.includes(r.sid) ? '' : null });
 					checks[r.sid] = cb;
 					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', limcore.renderNodeLabel(nodeLabel(r.sid)) ]);
 				});
-				const setAll = (on) => (ev) => {
-					ev.preventDefault();
-					for (const r of g.rows) checks[r.sid].checked = on;
+				const allChecked = () => g.rows.every((r) => checks[r.sid].checked);
+				const toggle = E('button', { type: 'button', 'class': 'lc-pool-toggle' });
+				const update = () => {
+					err.textContent = '';
+					toggle.textContent = allChecked() ? _('Uncheck all') : _('Check all');
 				};
+				toggle.addEventListener('click', () => {
+					const on = !allChecked();
+					for (const r of g.rows) checks[r.sid].checked = on;
+					update();
+				});
+				update();
 				return E('div', { 'class': 'lc-ov-poolgrp' }, [
 					E('div', { 'class': 'lc-ov-poolhead' }, [
-						E('strong', {}, limcore.renderNodeLabel(g.title)), ' ',
-						E('a', { 'href': '#', 'click': setAll(true) }, _('check all')), ' · ',
-						E('a', { 'href': '#', 'click': setAll(false) }, _('uncheck all'))
+						E('strong', {}, limcore.renderNodeLabel(g.title)),
+						picks.length > 1 ? toggle : ''
 					]),
-					E('div', { 'class': 'lc-ov-picks' }, picks)
+					E('div', { 'class': 'lc-ov-picks', change: update }, picks)
 				]);
 			});
-			const err = E('p', { 'style': 'color:#c00' }, '');
 			const save = (turnOn) => {
 				const chosen = nodeRows.filter((r) => checks[r.sid]?.checked).map((r) => r.sid);
 				if (!chosen.length) {
@@ -560,7 +513,7 @@ return view.extend({
 			};
 			ui.showModal(_('Best node'), [
 				E('p', {}, _('Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore.')),
-				E('div', {}, body),
+				E('div', { 'class': 'lc-pool-list' }, body),
 				err,
 				E('div', { 'class': 'right' }, [
 					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ',
@@ -589,6 +542,7 @@ return view.extend({
 		const paintSpeed = (row, r) => {
 			const el = row.speed;
 			el.title = '';
+			el.style.opacity = '';
 			el.classList.remove('good', 'mid', 'bad');
 			if (r.state === 'error') {
 				el.textContent = '↓ – ↑ –';
@@ -605,7 +559,7 @@ return view.extend({
 				return;
 			}
 			el.style.opacity = (r.state !== 'done') ? '.6' : '';
-			el.textContent = '↓ %s ↑ %s'.format(fmt(dl), fmt(up));
+			el.textContent = _('%s Mbit/s').format('↓ %s ↑ %s'.format(fmt(dl), fmt(up)));
 			/* The bands the Nodes page uses: under 10 Mbit/s is why video buffers. */
 			if (r.state === 'done')
 				el.classList.add((dl == null || dl < 10) ? 'bad' : (dl < 50) ? 'mid' : 'good');
@@ -617,11 +571,19 @@ return view.extend({
 		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
 
 		const sweepMsg = E('span', { 'class': 'lc-progress muted', 'role': 'status', 'style': 'font-size:12px' }, '');
-		let delayBusy = false;
+		let testing = false;
+		const setTesting = (busy) => {
+			testing = busy;
+			ping.disabled = busy || !selected;
+			sweepBtn.disabled = speedBtn.disabled = busy || !shownRows().length;
+			for (const g of groups) if (g.test) g.test.disabled = busy;
+			for (const row of nodeRows) row.delayButton.disabled = row.speedButton.disabled = busy;
+		};
 		const runDelay = (rows) => {
-			if (delayBusy || !rows.length) return Promise.resolve();
-			delayBusy = true;
-			for (const r of rows) { r.delay.textContent = '…'; r.delay.classList.remove('mid', 'bad'); }
+			if (testing || !rows.length) return Promise.resolve();
+			setTesting(true);
+			const previous = rows.map(({ delay }) => [delay, delay.textContent, delay.className, delay.title]);
+			for (const r of rows) { r.delay.textContent = '…'; r.delay.title = ''; r.delay.classList.remove('mid', 'bad'); }
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Testing…');
 			return callNodesProbeStart(rows.map((r) => r.sid).join(' ')).then((res) => {
@@ -651,22 +613,26 @@ return view.extend({
 						return step();
 					});
 				return step();
-			}).catch((e) => { sweepMsg.textContent = e.message || _('Test failed'); })
+			}).catch((e) => { sweepMsg.style.color = 'var(--lc-err)'; sweepMsg.textContent = e.message || _('Test failed'); })
 				.finally(() => {
-					delayBusy = false;
-					for (const r of rows)
-						if (r.delay.textContent === '…') r.delay.textContent = '—';
+					setTesting(false);
+					for (const [delay, text, cls, title] of previous)
+						if (delay.textContent === '…') {
+							delay.textContent = text;
+							delay.className = cls;
+							delay.title = title;
+						}
 				});
 		};
 		const sweepBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
-			'click': ui.createHandlerFn(this, () => runDelay(shownRows())),
-			'title': _('Check delay'), 'aria-label': _('Check delay')
-		}, svgIcon('gauge', 19));
+			'click': () => runDelay(shownRows()),
+			'title': _('Check delay for all visible servers'), 'aria-label': _('Check delay for all visible servers')
+		}, svgIcon('timer', 19));
 
-		/* One node at a time on the router, since two transfers over one line measure each
-		 * other. A press while another run is going queues these nodes behind it. */
+		/* One local job owns the progress and stop controls. The router may
+		 * queue our request behind an existing job from another client. */
 		let speedStopped = false;
 		const stopBtn = E('button', {
 			'class': 'lc-ov-btn stop', 'type': 'button',
@@ -675,7 +641,13 @@ return view.extend({
 				speedStopped = true;
 				stopBtn.disabled = true;
 				stopBtn.textContent = _('Stopping…');
-				return L.resolveDefault(callSpeedtestStop(), {});
+				return L.resolveDefault(callSpeedtestStop(), {}).then((result) => {
+					if (result?.result === true || !stopBtn.disabled) return;
+					speedStopped = false;
+					stopBtn.disabled = false;
+					stopBtn.textContent = _('Stop');
+					ui.addNotification(null, E('p', {}, _('Could not stop the test.')), 'error');
+				});
 			}
 		}, [ _('Stop') ]);
 		const showStop = (on) => {
@@ -684,12 +656,13 @@ return view.extend({
 		};
 
 		const runSpeed = (rows) => {
-			if (!rows.length) return Promise.resolve();
+			if (testing || !rows.length) return Promise.resolve();
+			setTesting(true);
 			const mine = {};
+			const unfinished = new Set();
 			for (const r of rows) mine[r.sid] = true;
 
 			speedStopped = false;
-			showStop(true);
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Starting…');
 
@@ -699,12 +672,18 @@ return view.extend({
 				if (!res || (res.result !== true && !attached))
 					throw new Error(res?.error || _('could not start the test'));
 
+				showStop(true);
 				if (attached)
 					sweepMsg.textContent = _('A test was already running — showing it.');
 				else {
 					if (queued)
 						sweepMsg.textContent = _('Queued — these nodes are measured once the running test finishes.');
-					for (const r of rows) { r.speed.textContent = '…'; r.speed.style.color = ''; r.speed.title = ''; }
+					for (const r of rows) {
+						unfinished.add(r);
+						r.speed.textContent = '…';
+						r.speed.classList.remove('good', 'mid', 'bad');
+						r.speed.title = '';
+					}
 				}
 
 				const total = rows.length;
@@ -717,18 +696,15 @@ return view.extend({
 						const results = st.results || [];
 						for (const r of results) {
 							const row = rowOf(r.section);
-							if (row) paintSpeed(row, r);
+							if (row) {
+								paintSpeed(row, r);
+								if (r.state === 'done' || r.state === 'error') unfinished.delete(row);
+								else unfinished.add(row);
+							}
 						}
 						const ours = results.filter((r) => mine[r.section]);
 
 						if (!st || st.running !== true) {
-							showStop(false);
-							/* A node the run never finished keeps no half figure that reads as live. */
-							const final = {};
-							for (const r of ours)
-								if (r.state === 'done' || r.state === 'error') final[r.section] = true;
-							for (const r of rows)
-								if (!final[r.sid]) { r.speed.textContent = ''; r.speed.style.color = ''; }
 							const done = ours.filter((r) => r.state === 'done').length;
 							sweepMsg.textContent = speedStopped
 								? _('Stopped — %d of %d nodes measured.').format(done, total)
@@ -742,8 +718,7 @@ return view.extend({
 							: _('Testing… %d of %d').format(ours.length, total);
 
 						if (Date.now() > deadline) {
-							showStop(false);
-							sweepMsg.style.color = '#c33';
+							sweepMsg.style.color = 'var(--lc-err)';
 							sweepMsg.textContent = _('Test timed out.');
 							return;
 						}
@@ -751,19 +726,22 @@ return view.extend({
 					});
 				return step();
 			}).catch((e) => {
-				showStop(false);
-				sweepMsg.style.color = '#c33';
+				sweepMsg.style.color = 'var(--lc-err)';
 				sweepMsg.textContent = e.message || _('Test failed');
 			}).finally(() => {
-				for (const r of rows)
-					if (r.speed.textContent === '…') r.speed.textContent = '';
+				showStop(false);
+				setTesting(false);
+				for (const row of unfinished) {
+					row.speed.textContent = '';
+					row.speed.style.opacity = '';
+				}
 			});
 		};
 
 		const speedBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
-			'click': ui.createHandlerFn(this, () => runSpeed(shownRows())),
+			'click': () => runSpeed(shownRows()),
 			'title': _('Check speed'), 'aria-label': _('Check speed')
 		}, _('Check speed'));
 
@@ -797,7 +775,7 @@ return view.extend({
 		for (const f of folders.reverse())
 			groups.unshift({ hash: null, folder: f, title: f });
 		if (nodes.some((n) => isOwn(n['.name']) && !folderOf(n['.name'])))
-			groups.unshift({ hash: null, folder: '', title: _('Own nodes') });
+			groups.unshift({ hash: null, folder: '', title: _('My servers') });
 		for (const g of groups)
 			g.rows = nodeRows.filter((r) => g.hash ? uci.get('limcore', r.sid, 'grouphash') === g.hash
 			                                       : isOwn(r.sid) && folderOf(r.sid) === g.folder);
@@ -854,7 +832,7 @@ return view.extend({
 			]);
 		};
 
-		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Enter text to search'), 'aria-label': _('Search servers') });
+		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Search servers'), 'aria-label': _('Search servers') });
 		const groupUrl = L.url('admin/vpn/limcore/node');
 		const hours = uci.get('limcore', 'subscription', 'auto_update') === '1' && uci.get('limcore', 'subscription', 'auto_update_interval');
 		let dragFrom = null;
@@ -871,19 +849,23 @@ return view.extend({
 					ui.addNotification(null, E('p', _('Could not save the order of the groups.')));
 			});
 		};
+		const multiple = groups.filter((g) => g.rows.length).length > 1;
 		for (const g of groups) {
-			const title = g.hash ? g.title : g.folder || _('My servers');
+			const title = g.title;
 			const detail = [ _('%d servers').format(g.rows.length) ];
-			if (hours && g.hash) detail.push(_('Auto update') + ' - ' + hours + ' ' + _('hours'));
+			if (hours && g.hash) detail.push(_('Auto update') + ' ' + hours + ' ' + _('hours'));
 			const toggle = E('button', {
-				'class': 'lc-group-title', type: 'button', 'aria-expanded': 'true',
+				'class': 'lc-group-title', type: 'button', 'aria-expanded': 'true', title,
 				click: () => {
 					const closed = g.card.classList.toggle('closed');
 					toggle.setAttribute('aria-expanded', String(!closed));
 				}
-			}, [ svgIcon('down', 15), E('span', { 'class': 'lc-meta' }, [ limcore.renderNodeLabel(title), E('small', {}, detail.join(' | ')) ]) ]);
+			}, [ svgIcon('down', 16), E('span', { 'class': 'lc-meta' }, [ limcore.renderNodeLabel(title), E('small', {}, detail.join(' · ')) ]) ]);
+			g.toggle = toggle;
+			g.test = multiple && g.rows.length > 1 ? mini('timer', _('Check delay in this group'),
+				() => runDelay(g.rows.filter((row) => !row.tile.hidden))) : null;
 			const header = E('div', {
-				'class': 'lc-group-head', draggable: 'true', title: _('Drag to change the order'),
+				'class': 'lc-group-head', draggable: String(groups.length > 1), title: groups.length > 1 ? _('Drag to change the order') : null,
 				dragstart: (ev) => {
 					dragFrom = g;
 					ev.dataTransfer.setData('text/plain', groupKey(g));
@@ -899,40 +881,69 @@ return view.extend({
 				dragend: () => { dragFrom = null; clearDrop(); }
 			}, [
 				toggle,
-				g.hash ? mini('refresh', _('Update'), (ev) => updateSub(g, ev.currentTarget)) : '',
-				mini('gauge', _('Check delay'), () => runDelay(g.rows.filter((row) => !row.tile.hidden))),
-				mini('more', _('Settings'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node'))
+				g.hash ? mini('refresh', _('Update subscription'), (ev) => updateSub(g, ev.currentTarget)) : '',
+				g.test || '',
+				mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node'))
 			]);
 			g.card = E('section', { 'class': 'lc-group' }, [
-				header, quotaEl(g.info), E('div', { 'class': 'lc-list' }, g.rows.map((row) => row.tile))
+				header, quotaEl(g.info), g.rows.length
+					? E('div', { 'class': 'lc-list' }, g.rows.map((row) => row.tile))
+					: E('p', { 'class': 'lc-group-empty' }, _('No servers in this subscription yet.'))
 			]);
 			gridEl.appendChild(g.card);
 			if (restoreGroup && restoreGroup === g.hash)
 				requestAnimationFrame(() => { gridEl.scrollTop = g.card.offsetTop; });
 		}
-		const nothing = E('em', { hidden: '' }, _('No servers found'));
+		const nothing = E('div', { 'class': 'lc-empty', hidden: '' }, [
+			E('span', { role: 'status' }, _('No matching servers')),
+			E('button', { type: 'button', 'class': 'btn', click: () => { search.value = ''; filter(); search.focus(); } }, _('Clear search'))
+		]);
 		const filter = () => {
 			const term = search.value.trim().toLowerCase();
-			matches = term ? nodeRows.filter((row) => (row.tile.title + ' ' + row.proto.textContent).toLowerCase().includes(term)) : null;
+			matches = term ? [] : null;
+			for (const g of groups) {
+				if (term) {
+					const inGroup = g.title.toLowerCase().includes(term);
+					matches.push(...g.rows.filter((row) => inGroup || (row.tile.title + ' ' + row.proto.textContent).toLowerCase().includes(term)));
+				}
+			}
 			const visible = new Set(shownRows());
 			for (const g of groups) {
-				for (const row of g.rows) row.tile.hidden = !visible.has(row);
-				g.card.hidden = !!term && !g.rows.some((row) => visible.has(row));
+				let count = 0;
+				for (const row of g.rows) {
+					row.tile.hidden = !visible.has(row);
+					if (!row.tile.hidden) count++;
+				}
+				g.card.hidden = !!term && !count;
+				// Don't offer a batch operation for one node, or the same batch twice.
+				if (g.test) g.test.hidden = count < 2 || count === visible.size;
+				if (term && g.wasClosed == null) g.wasClosed = g.card.classList.contains('closed');
+				if (term || g.wasClosed != null) {
+					const closed = !term && g.wasClosed;
+					g.card.classList.toggle('closed', !!closed);
+					g.toggle.setAttribute('aria-expanded', String(!closed));
+					if (!term) g.wasClosed = null;
+				}
 			}
-			gridEl.classList.toggle('searching', !!term);
-			sweepBtn.disabled = speedBtn.disabled = !visible.size;
+			sweepBtn.hidden = visible.size < 2;
+			sweepBtn.disabled = speedBtn.disabled = testing || !visible.size;
+			if (!testing) sweepMsg.textContent = '';
 			nothing.hidden = !term || !!visible.size;
+			gridEl.hidden = !nothing.hidden;
 			gridEl.scrollTop = 0;
 		};
 		search.addEventListener('input', filter);
-		const markLive = () => groups.forEach((g) => g.card.classList.toggle('live',
-			g.rows.some((r) => r.tile.classList.contains('active'))));
-		autoTile.tile.addEventListener('click', (ev) => {
-			if (pool.length && !ev.target.closest('button')) ui.hideModal();
-		});
+		const markLive = () => {
+			for (const g of groups) g.card.classList.toggle('live', g.rows.some((r) => r.tile.classList.contains('active')));
+			for (const row of [ ...nodeRows, autoTile ]) {
+				row.select.setAttribute('aria-pressed', String(row.tile.classList.contains('active')));
+				row.select.disabled = running == null || switching;
+			}
+		};
+		autoTile.select.addEventListener('click', () => { if (pool.length) ui.hideModal(); });
 		const actions = () => {
 			const close = E('button', { type: 'button', 'class': 'btn', click: ui.hideModal }, _('Close'));
-			const content = [ speedBtn, close ];
+			const content = shownRows().length > 1 ? [ speedBtn, close ] : [ close ];
 			if (nodes.length) content.unshift(autoTile.tile);
 			ui.showModal(_('Actions'), [ E('div', { 'class': 'lc-server-actions' }, content) ]);
 		};
@@ -942,11 +953,19 @@ return view.extend({
 		 * the traffic is on. */
 		let activeTag = null, selected = null;
 		const selectForPing = (sid) => {
-			selected = rowOf(sid);
-			ping.disabled = !selected;
+			const next = rowOf(sid);
+			if (selected !== next) {
+				// The connection card already tests this server. Keep the inline
+				// action available for every other server, even after a live switch.
+				if (selected) selected.delayButton.hidden = false;
+				selected = next;
+				if (selected) selected.delayButton.hidden = true;
+			}
+			ping.hidden = !selected;
+			ping.disabled = testing || !selected;
 		};
 		ping.addEventListener('click', async () => {
-			if (!selected || delayBusy) return;
+			if (!selected || testing) return;
 			const row = selected;
 			ping.disabled = true;
 			viaPing.textContent = '…';
@@ -956,6 +975,7 @@ return view.extend({
 				if (selected === row) {
 					viaPing.className = row.delay.className;
 					viaPing.textContent = row.delay.textContent;
+					viaPing.title = row.delay.title;
 				}
 			}
 		});
@@ -972,7 +992,7 @@ return view.extend({
 			}
 			return L.resolveDefault(callActiveNode('main-out'), {}).then((ret) => {
 				if (!ret || ret.error || !ret.node) {
-					showName(_('no active node'));
+					showName(_('No active node'));
 					viaPing.textContent = '';
 					activeTag = null;
 					selectForPing(null);
@@ -1018,12 +1038,13 @@ return view.extend({
 
 		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
 			E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
-			E('div', { 'class': 'lc-toolbar' }, [
+			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [
 				E('label', { 'class': 'lc-find' }, [ search, svgIcon('search', 16) ]),
-				sweepBtn, mini('more', _('Actions'), actions)
-			]),
-			sweepMsg, stopBtn, nothing,
-			nodes.length ? gridEl : E('div', { 'class': 'lc-empty' }, [
+				nodes.length > 1 ? sweepBtn : '', mini('more', _('Actions'), actions)
+			]) : '',
+			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
+			groups.length ? gridEl : '',
+			nodes.length ? '' : E('div', { 'class': 'lc-empty' }, [
 				_('No nodes configured.'), E('a', { href: groupUrl + '?tab=subscription' }, _('Add a subscription'))
 			])
 		]);
@@ -1047,17 +1068,21 @@ return view.extend({
 		refreshActive();
 		poll.add(() => document.hidden ? Promise.resolve() : refreshActive(), 10);
 		if (new URLSearchParams(location.search).get('panel') !== 'stats')
-			return E('div', { 'class': 'lc-ov lc-home' }, [ E('style', {}, css), nodesBlock, hero ]);
+			return E('div', { 'class': 'lc-ov lc-home' }, [ nodesBlock, hero ]);
 
 		refreshStats();
 		poll.add(() => document.hidden ? Promise.resolve() : refreshStats(), 3);
 
 		/* --- routing, devices --------------------------------------------------------------- */
-		const rowLink = (path, k, v, sub) => E('a', { 'class': 'lc-ov-row', 'href': L.url('admin/vpn/limcore/' + path) }, [
-			E('span', { 'class': 'k' }, sub ? [ k, E('small', {}, sub) ] : k),
-			v,
-			E('span', { 'class': 'muted', 'style': 'display:inline-flex' }, svgIcon('chevron', 16))
-		]);
+		const rowLink = (path, k, v, sub) => {
+			const [ route, query ] = path.split('?');
+			const href = L.url('admin/vpn/limcore/' + route) + (query ? '?' + query : '');
+			return E('a', { 'class': 'lc-ov-row', href }, [
+				E('span', { 'class': 'k' }, sub ? [ k, E('small', {}, sub) ] : k),
+				v,
+				E('span', { 'class': 'muted', 'style': 'display:inline-flex' }, svgIcon('chevron', 16))
+			]);
+		};
 		const listNames = rules.map((r) => SOURCES[r.source] || r.source);
 		const listsVal = (mode === 'proxy_banned_ru' && !rules.length)
 			? E('span', { 'class': 'val warn' }, _('none: everything goes direct'))
@@ -1074,8 +1099,8 @@ return view.extend({
 		const routingBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, E('h2', { 'class': 'lc-ov-h' }, _('Routing'))),
 			E('div', { 'class': 'lc-ov-rows' }, [
-				rowLink('routing', MODES[mode] || mode, '', MODE_HINTS[mode]),
-				mode == 'proxy_banned_ru' ? rowLink('routing', _('Lists'), listsVal) : '',
+				rowLink('routing?tab=routing', MODES[mode] || mode, '', MODE_HINTS[mode]),
+				mode == 'proxy_banned_ru' ? rowLink('routing?tab=ru_rules', _('Lists'), listsVal) : '',
 				rowLink('devices/control', _('Devices'), devicesVal)
 			].filter((x) => x))
 		]);
@@ -1100,34 +1125,28 @@ return view.extend({
 					else text = short(c.installed) + ' · ' + _('latest');
 					const name = (c.name === 'LimCore App') ? 'LimCore'
 						: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
+					if (c.name === 'LimCore App' && channel === 'dev') text += ' · ' + _('beta');
 					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
 				});
-			const app = ret?.components?.find((c) => c.name === 'LimCore App');
-			if (app && app.installed)
-				versionChip.textContent = app.installed + (channel === 'dev' ? ' · ' + _('beta') : '');
 			dom.content(updRows, rows);
 		};
 		L.resolveDefault(callCheckAll(''), null).then((ret) => showUpdates(ret, 0));
 
 		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
-				E('h2', { 'class': 'lc-ov-h' }, _('Updates')), versionChip,
-				E('a', { 'class': 'muted', 'style': 'font-size:12px', 'href': L.url('admin/vpn/limcore/system/core') }, _('Core and logs'))
+				E('h2', { 'class': 'lc-ov-h' }, E('a', { 'href': L.url('admin/vpn/limcore/system/core') },
+					[ _('Core and updates'), svgIcon('chevron', 16) ]))
 			]),
 			updRows
 		]);
 
 		return E('div', { 'class': 'lc-ov lc-stats' }, [
-			E('style', {}, css), limcore.pageHeading(_('Statistics')),
+			limcore.pageHeading(_('Statistics')),
 			E('div', { 'class': 'lc-ov-rows' }, [
 				rowLink('overview', _('Active Node'), viaName),
-				rowLink('overview', _('Connection time'), duration)
+				E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, _('Connection time')), duration ])
 			]),
 			meters,
-			E('div', { 'class': 'lc-ov-rows' }, [
-				E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, _('Downloaded')), received ]),
-				E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, _('Uploaded')), sent ])
-			]),
 			E('div', { 'class': 'lc-summary' }, [ routingBlock, updatesBlock ])
 		]);
 	},

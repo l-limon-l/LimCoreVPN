@@ -31,6 +31,8 @@ function el(classes, attrs = {}, children = []) {
 	const node = {
 		classes: classes.split(' '), attrs, children, parent: null, value: '', disabled: false,
 		style: { setProperty(key, value) { this[key] = value; } },
+		dataset: {}, listeners: {},
+		addEventListener(type, fn) { this.listeners[type] = fn; },
 		remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
 		matches(selector) {
 			const [own, parent] = selector.split(' > ').reverse();
@@ -103,7 +105,11 @@ function load(options = {}) {
 				return options.upload();
 			},
 			addNotification: (title, node, ...classes) => log.notifications.push({ title, node, classes }),
-			addValidator: (...args) => log.validators.push(args)
+			addValidator(...args) {
+				log.validators.push(args);
+				const [name, , , validate] = args;
+				return () => /^\w*$/.test(name.value) && validate(name.value) === true;
+			}
 		},
 		form: {
 			DynamicList: classOf({ renderWidget(...args) { this.args = args; return options.widget; } }),
@@ -218,6 +224,83 @@ test('renderSectionAdd refuses existing names', () => {
 		assert.equal(validate(value), result, value);
 		assert.equal(f.button.disabled, disabled, value);
 	}
+});
+
+test('renderSectionAdd validates a paste immediately and Enter only submits a valid identifier', () => {
+	const f = addRow({ taken: {} }, { idPlaceholder: 'Server ID' });
+	let clicks = 0;
+	f.button.click = () => clicks++;
+	f.helpers.renderSectionAdd(f.section);
+	assert.equal(f.name.placeholder, 'Server ID');
+	f.name.value = 'bad-name';
+	f.name.listeners['validation-failure']();
+	assert.equal(f.name.dataset.tooltip, 'Use Latin letters, numbers and underscores.');
+	const enter = { key: 'Enter', preventDefault() {} };
+	for (const value of ['taken', 'bad-name', '']) {
+		f.name.value = value;
+		f.name.oninput();
+		assert.ok(f.button.disabled);
+		f.name.onkeydown(enter);
+	}
+	f.name.value = 'new_node';
+	f.name.oninput();
+	assert.equal(f.button.disabled, false);
+	f.name.onkeydown({ ...enter, isComposing: true });
+	assert.equal(clicks, 0);
+	f.name.onkeydown(enter);
+	assert.equal(clicks, 1);
+});
+
+test('preserveFormEdits runs the original save once and passes its result or failure through', async () => {
+	const map = { root: { querySelectorAll: () => [] } };
+	let calls = 0;
+	const result = await h.preserveFormEdits(map, async () => ++calls);
+	assert.equal(calls, 1);
+	assert.equal(result, 1);
+	const error = new Error('test failure');
+	await assert.rejects(h.preserveFormEdits(map, async () => { throw error; }), error);
+});
+
+test('preserveModalEdits shows inline edits in a modal without changing saved values', () => {
+	const inline = { editable: true, getUIElement: () => ({ isChanged: () => true }), formvalue: () => '0' };
+	const grid = { getOption: () => inline, addModalOptions() {}, handleModalSave() {} };
+	const option = { option: 'enabled', cfgvalue: () => '1', renderWidget: (id, index, value) => value };
+	h.preserveModalEdits(grid);
+	grid.addModalOptions({ children: [option] }, 'server1');
+	assert.equal(option.renderWidget('server1', 0, '1'), '0');
+	assert.equal(option.cfgvalue(), '1');
+});
+
+test('preserveModalEdits restores only neighbouring drafts after a successful redraw', async () => {
+	const { helpers, log } = load();
+	const events = [];
+	const widget = (sid, value) => ({
+		node: { id: 'cbid.limcore.' + sid + '.enabled', setAttribute: (key, val) => events.push([key, val]) },
+		getValue: () => value,
+		setValue: (val) => events.push([sid, val]),
+		triggerValidation: () => events.push('validate')
+	});
+	const fields = { other: widget('other', '0'), current: widget('current', '0') };
+	const option = { getUIElement: (sid) => fields[sid] };
+	const grid = {
+		map: {
+			root: { querySelectorAll: () => Object.values(fields).map((w) => w.node) },
+			lookupOption: (name) => [option, name.split('.')[1]],
+			checkDepends: () => events.push('dependencies')
+		},
+		addModalOptions() {},
+		async handleModalSave(modal, success) {
+			if (!success) return;
+			fields.other = widget('other', '1');
+			fields.current = widget('current', '1');
+		}
+	};
+	helpers.preserveModalEdits(grid);
+	await grid.handleModalSave({ section: 'current' }, false);
+	assert.deepEqual(events, [], 'validation failure leaves the existing widgets alone');
+	await grid.handleModalSave({ section: 'current' }, true);
+	assert.deepEqual(events, [['other', '0'], ['data-changed', 'true'], 'validate', 'dependencies']);
+	assert.deepEqual(log.sets, [], 'drafts never enter UCI');
 });
 
 test('renderSectionAdd looks into the config of the section itself', () => {

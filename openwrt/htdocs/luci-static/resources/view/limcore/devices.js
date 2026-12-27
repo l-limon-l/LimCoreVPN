@@ -5,8 +5,7 @@
  *
  * Ported into LimCore from Device-Control (luci-app-netpause) by Yany1944:
  * https://github.com/Yany1944/Device-Control
- * The backend now answers on luci.limcore instead of luci.netpause; the page
- * itself is otherwise the original.
+ * The backend now answers on luci.limcore instead of luci.netpause.
  */
 
 'use strict';
@@ -68,30 +67,21 @@ function nodeName(sid) {
 	return uci.get('limcore', sid, 'label') || uci.get('limcore', sid, 'address') || sid;
 }
 
-
 var callResumeAll = rpc.declare({
 	object: 'luci.limcore',
 	method: 'resume_all',
 	expect: { }
 });
 
-/* Layout is a CSS grid declared here rather than LuCI's .table/.th/.td classes.
-   Those classes only line up when the active theme implements them as a CSS
-   table, and themes built on utility CSS frequently do not — the header cells
-   then fall back to block layout and stack on top of each other while the body
-   rows still look fine. Owning the grid keeps the header and the rows on
-   identical columns under any theme. */
-var GRID_COLUMNS = 'minmax(0,2.2fr) minmax(0,1.3fr) minmax(0,0.8fr) minmax(0,0.9fr) 17rem';
-
-function gridStyle(extra) {
-	return 'display:grid;grid-template-columns:' + GRID_COLUMNS +
-	       ';gap:.75rem;align-items:center;' + (extra || '');
+function blocked(dev) {
+	return dev.vpn_mode === 'block' || (dev.vpn_mode === 'node' && !isNode(dev.vpn_node));
 }
 
 return view.extend({
 	/* Guards the poll: a refresh landing mid-click would rebuild the table under
 	   the button being pressed, and an open dialog would lose what was typed. */
 	busy: false,
+	request: 0,
 
 	load: function() {
 		/* rpcd serves one call at a time: during a service reload it may not answer in time */
@@ -99,326 +89,266 @@ return view.extend({
 	},
 
 	renderHeader: function() {
-		var titles = [ _('Device'), _('IP address'), _('Status'), _('Internet'), _('Action') ];
-
-		return E('div', {
-			'class': 'lc-dev-head',
-			'style': gridStyle('')
-		}, titles.map(function(title, i) {
-			return E('div', {
-				'style': (i === titles.length - 1) ? 'text-align:right' : ''
-			}, title);
-		}));
+		return E('div', { 'class': 'lc-dev-head', 'role': 'row' },
+			[ _('Device'), _('IP address'), _('Status'), _('Internet'), _('Actions') ].map(title =>
+				E('div', { 'role': 'columnheader' }, [ title ])));
 	},
 
 	renderRows: function(devices) {
-		var rows = [];
+		if (!devices.length)
+			return [ E('div', { 'class': 'lc-dev-empty' }, _('No devices seen yet.')) ];
 
-		for (var i = 0; i < devices.length; i++) {
-			var dev = devices[i];
+		return devices.map(dev => {
+			const action = (name, label, style) => E('button', {
+				'type': 'button', 'class': 'cbi-button cbi-button-' + style + ' lc-ui-sm',
+				'data-action': name, 'aria-label': label + ' · ' + dev.display,
+				'click': ui.createHandlerFn(this, name, dev)
+			}, [ label ]);
 
-			/* The name the router itself saw stays in view once a custom label
-			   hides it — otherwise a renamed device is hard to match against the
-			   DHCP list. Anything already used as the title is left out, so a
-			   device with no name at all does not print its MAC twice. */
-			var parts = [];
-			if (dev.hostname && dev.hostname != dev.display)
-				parts.push(dev.hostname);
-			if (dev.mac != dev.display)
-				parts.push(dev.mac);
-			if (dev.randomised && !dev.hostname)
-				parts.push(_('randomised MAC'));
+			const parts = [];
+			if (dev.hostname && dev.hostname !== dev.display) parts.push(dev.hostname);
+			if (dev.mac !== dev.display) parts.push(dev.mac);
+			if (dev.randomised && !dev.hostname) parts.push(_('randomised MAC'));
 
-			var secondary = parts.join(' · ');
+			const denied = blocked(dev);
+			const access = dev.paused ? _('Paused') : denied ? _('Blocked') : _('Allowed');
+			const actions = [
+				action('handleVpnNode', _('VPN'), 'neutral'),
+				action('handleEdit', _('Rename'), 'neutral')
+			];
+			// Pausing an already blocked client changes nothing. A separate pause can still be lifted.
+			if (dev.paused || !denied)
+				actions.push(action('handleToggle', dev.paused ? _('Resume') : _('Pause'), dev.paused ? 'positive' : 'negative'));
 
-			var title = [ E('strong', {}, dev.display) ];
-			if (dev.note)
-				title.push(E('span', { 'style': 'opacity:.7' }, ' (' + dev.note + ')'));
-
-			var presence = dev.online
-				? E('span', { 'class': 'label' }, _('Online'))
-				: E('span', { 'style': 'opacity:.6' }, _('Offline'));
-
-			var access = dev.paused
-				? E('span', { 'style': 'color:#c00;font-weight:bold' }, _('Paused'))
-				: (dev.vpn_mode === 'block')
-					? E('span', { 'style': 'color:#c00;font-weight:bold' }, _('Black hole'))
-					: E('span', { 'style': 'color:#0a0' }, _('Allowed'));
-
-			rows.push(E('div', {
-				'class': 'lc-dev-row',
-				'style': gridStyle('')
-			}, [
-				E('div', { 'style': 'min-width:0' }, [
-					E('div', { 'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, title),
-					E('small', { 'style': 'opacity:.6' }, secondary)
+			return E('div', { 'class': 'lc-dev-row', 'role': 'row', 'data-mac': dev.mac }, [
+				E('div', { 'role': 'rowheader' }, [
+					E('strong', {}, [ dev.display ]),
+					dev.note ? E('span', { 'class': 'lc-dev-note' }, [ ' (' + dev.note + ')' ]) : '',
+					parts.length ? E('small', {}, [ parts.join(' · ') ]) : ''
 				]),
-				E('div', {}, [ E('div', {}, dev.ip || '-'), this.renderMode(dev) ]),
-				E('div', {}, presence),
-				E('div', {}, access),
-				E('div', { 'style': 'text-align:right;white-space:nowrap' }, [
-					E('button', { 'class': 'cbi-button cbi-button-neutral lc-ui-sm',
-						'click': ui.createHandlerFn(this, 'handleVpnNode', dev) }, _('VPN')), ' ',
-					E('button', {
-						'class': 'cbi-button cbi-button-neutral lc-ui-sm',
-						'click': ui.createHandlerFn(this, 'handleEdit', dev)
-					}, _('Rename')),
-					' ',
-					E('button', {
-						'class': dev.paused ? 'cbi-button cbi-button-positive lc-ui-sm' : 'cbi-button cbi-button-negative lc-ui-sm',
-						'click': ui.createHandlerFn(this, 'handleToggle', dev)
-					}, dev.paused ? _('Resume') : _('Pause'))
-				])
-			]));
-		}
-
-		if (!rows.length)
-			rows.push(E('div', { 'style': 'padding:1rem .25rem;text-align:center;opacity:.6' },
-				E('em', {}, _('No devices seen yet.'))));
-
-		return rows;
+				E('div', { 'role': 'cell' }, [ E('div', {}, [ dev.ip || '—' ]), this.renderMode(dev) ]),
+				E('div', { 'role': 'cell', 'class': dev.online ? 'lc-dev-online' : 'lc-dev-offline' },
+					dev.online ? _('Online') : _('Offline')),
+				E('div', { 'role': 'cell', 'class': denied || dev.paused ? 'lc-dev-denied' : 'lc-dev-allowed' }, access),
+				E('div', { 'role': 'cell', 'class': 'lc-dev-actions' }, actions)
+			]);
+		});
 	},
 
 	renderMode: function(dev) {
-		var mode = dev.vpn_mode || '', text;
-		if (mode === 'node')
-			text = isNode(dev.vpn_node)
-				? limcore.renderNodeLabel(nodeName(dev.vpn_node))
-				: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)'));
-		else
-			text = modeInfo(mode).title;
-		return E('small', { 'style': 'display:block;opacity:.85' }, [ 'VPN: ', text ]);
+		const text = dev.vpn_mode !== 'node' ? modeInfo(dev.vpn_mode).title
+			: isNode(dev.vpn_node) ? limcore.renderNodeLabel(nodeName(dev.vpn_node))
+			: E('span', { 'class': 'lc-dev-denied' }, _('Missing node (traffic blocked)'));
+		return E('small', {}, [ 'VPN: ', text ]);
 	},
 
-	/* Header and body are rebuilt together: both are grid rows sharing one column
-	   template, so they can never drift apart. */
 	redraw: function(devices) {
-		var table = document.getElementById('limcore-devices-table');
-		if (table)
-			dom.content(table, [ this.renderHeader() ].concat(this.renderRows(devices)));
+		const table = document.getElementById('limcore-devices-table');
+		const snapshot = JSON.stringify(devices);
+		if (!table || snapshot === this.snapshot) return;
+		this.snapshot = snapshot;
+		const active = table.contains(document.activeElement) ? document.activeElement : null;
+		const mac = active?.closest('[data-mac]')?.dataset.mac;
+		dom.content(table, [ this.renderHeader(), ...this.renderRows(devices) ]);
 
-		var resumeAll = document.getElementById('limcore-devices-resume-all');
-		if (resumeAll)
-			resumeAll.style.display = devices.some(function(d) { return d.paused; }) ? '' : 'none';
+		const resumeAll = document.getElementById('limcore-devices-resume-all');
+		if (resumeAll) resumeAll.hidden = !devices.some(d => d.paused);
+
+		// If a poll changed a row, keep keyboard focus on the same client and action.
+		if (mac) {
+			const row = Array.from(table.children).find(el => el.dataset.mac === mac);
+			(row?.querySelector('[data-action="' + active.dataset.action + '"]') || row?.querySelector('button'))?.focus({ preventScroll: true });
+		}
 	},
 
 	refresh: function() {
 		if (this.busy)
 			return Promise.resolve();
-
-		var self = this;
-		/* A missed answer keeps the table as it is: no XHR error every 10 s while rpcd is busy */
-		return callDevices().then(function(devices) { if (!self.busy) self.redraw(devices); }, function() {});
+		const request = ++this.request;
+		// A slow poll started before a change must not undo the newer response.
+		return callDevices().then(devices => {
+			if (!this.busy && request === this.request) this.redraw(devices);
+		}, () => {});
 	},
 
-	handleVpnNode: function(dev) {
-		var self = this;
-		/* Held while the dialog is up: the poll must not redraw the table under it. */
-		this.busy = true;
-		var close = function() { self.busy = false; ui.hideModal(); };
-		return Promise.all([ uci.load('limcore'), limcore.loadNodeDelays() ]).then(function(data) {
-			var delays = data[1] || {};
-			var mode = dev.vpn_mode || '', node = dev.vpn_node || '';
-			var groups = limcore.nodeGroups();
-			var radios = [], picker, search, list, chosen, save;
+	/* Device changes are applied immediately. Block duplicate submissions, keep
+	   errors in the dialog and leave its current inputs intact for correction. */
+	showDeviceDialog: function(title, content, trigger, changed, submit) {
+		const close = () => {
+			this.busy = false;
+			ui.hideModal();
+			trigger?.focus({ preventScroll: true });
+		};
+		const error = E('div', { 'class': 'lc-dev-error', 'role': 'alert' });
+		const cancel = E('button', { 'type': 'button', 'class': 'btn cbi-button-neutral', 'click': close }, _('Cancel'));
+		const save = E('button', { 'type': 'button', 'class': 'btn cbi-button-action' }, _('Save'));
+		const fields = E('fieldset', { 'class': 'lc-dev-fields' }, content);
+		const sync = () => { save.disabled = fields.disabled || !changed(); };
 
-			var refreshChosen = function() {
+		save.addEventListener('click', async () => {
+			cancel.disabled = fields.disabled = true;
+			sync();
+			save.classList.add('spinning');
+			error.textContent = '';
+			try {
+				await submit();
+			} catch (err) {
+				error.textContent = err.message || _('RPC error');
+				return;
+			} finally {
+				cancel.disabled = fields.disabled = false;
+				save.classList.remove('spinning');
+				sync();
+			}
+			close();
+			this.refresh();
+		});
+		fields.addEventListener('input', sync);
+		fields.addEventListener('change', sync);
+		fields.addEventListener('click', sync);
+
+		const dialog = ui.showModal(title, [
+			fields, error,
+			E('div', { 'class': 'right' }, [ cancel, ' ', save ])
+		], 'lc-dev-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', title);
+		sync();
+	},
+
+	handleVpnNode: async function(dev, event) {
+		if (this.busy) return;
+		this.busy = true;
+		const trigger = event.currentTarget;
+		try {
+			const [, delays] = await Promise.all([ uci.load('limcore'), limcore.loadNodeDelays() ]);
+			const groups = limcore.nodeGroups();
+			const initial = dev.vpn_mode || '';
+			let mode = initial, node = dev.vpn_node || '';
+
+			const chosen = E('div', { 'class': 'lc-dev-chosen', 'role': 'status' });
+			const search = E('input', { 'type': 'search', 'class': 'cbi-input-text',
+				'aria-label': _('Search by name or address'), 'placeholder': _('Search by name or address') });
+			const list = E('div', { 'class': 'lc-dev-list' });
+			const picker = E('div', { 'class': 'lc-dev-picker' }, [ chosen, search, list ]);
+
+			function refreshChosen() {
 				dom.content(chosen, node
 					? [ _('Node:') + ' ', isNode(node)
 						? limcore.renderNodeLabel(nodeName(node))
-						: E('span', { 'style': 'color:#c00' }, _('Missing node (traffic blocked)')) ]
+						: E('span', { 'class': 'lc-dev-denied' }, _('Missing node (traffic blocked)')) ]
 					: E('em', {}, _('Pick a node in the list.')));
-				save.disabled = (mode === 'node' && !isNode(node));
-			};
-			var drawList = function() {
-				var q = search.value.trim().toLowerCase(), items = [];
-				groups.forEach(function(g) {
-					var rows = g.nodes.filter(function(sid) {
-						return !q || nodeName(sid).toLowerCase().indexOf(q) >= 0 ||
-							String(uci.get('limcore', sid, 'address') || '').toLowerCase().indexOf(q) >= 0;
-					});
+			}
+
+			function drawList() {
+				const q = search.value.trim().toLowerCase(), items = [];
+				groups.forEach(group => {
+					const rows = group.nodes.filter(sid => !q || nodeName(sid).toLowerCase().includes(q) ||
+						String(uci.get('limcore', sid, 'address') || '').toLowerCase().includes(q));
 					if (!rows.length) return;
-					items.push(E('div', { 'class': 'lc-dev-group' }, limcore.renderNodeLabel(g.title)));
-					rows.forEach(function(sid) {
+					items.push(E('div', { 'class': 'lc-dev-group' }, limcore.renderNodeLabel(group.title)));
+					rows.forEach(sid => {
 						items.push(E('button', {
 							'type': 'button', 'class': 'lc-dev-node' + (sid === node ? ' on' : ''),
-							'click': function() { node = sid; drawList(); refreshChosen(); }
+							'aria-pressed': String(sid === node),
+							'click': ev => {
+								// Updating in place preserves focus and the user's position in a long list.
+								node = sid;
+								for (const item of list.querySelectorAll('.lc-dev-node')) {
+									item.classList.toggle('on', item === ev.currentTarget);
+									item.setAttribute('aria-pressed', String(item === ev.currentTarget));
+								}
+								refreshChosen();
+							}
 						}, [ limcore.renderNodeLabel(nodeName(sid)),
-							(uci.get('limcore', sid, 'type') === 'urltest')
-								? E('small', {}, ' · ' + _('auto-select'))
-								: '',
-							(sid in delays)
-								? E('small', { 'style': 'color:' + limcore.delayColor(delays[sid] == null ? 65535 : delays[sid]) },
-									limcore.delaySuffix(delays, sid))
-								: '' ]));
+							uci.get('limcore', sid, 'type') === 'urltest' ? E('small', {}, _('auto-select')) : '',
+							delays && sid in delays ? E('small', {}, limcore.delaySuffix(delays, sid)) : ''
+						]));
 					});
 				});
-				dom.content(list, items.length ? items
-					: E('div', { 'style': 'padding:.6em;opacity:.7' }, _('No nodes found.')));
-			};
-			var setMode = function(id) {
-				mode = id;
-				radios.forEach(function(r) {
-					r.input.checked = (r.id === id);
-					r.box.classList.toggle('on', r.id === id);
-				});
-				picker.style.display = (id === 'node') ? '' : 'none';
-				refreshChosen();
-			};
-
-			VPN_MODES.forEach(function(m) {
-				var input = E('input', { 'type': 'radio', 'name': 'lc-dev-mode', 'value': m.id });
-				var box = E('label', { 'class': 'lc-dev-mode' }, [
-					input, E('div', {}, [ E('strong', {}, m.title), E('div', { 'class': 'd' }, m.descr) ])
-				]);
-				input.addEventListener('change', function() { setMode(m.id); });
-				radios.push({ id: m.id, input: input, box: box });
-			});
-
-			search = E('input', { 'type': 'search', 'class': 'cbi-input-text', 'style': 'width:100%',
-				'placeholder': _('Search by name or address') });
+				dom.content(list, items.length ? items : E('div', { 'class': 'lc-dev-empty' }, _('No nodes found.')));
+			}
 			search.addEventListener('input', drawList);
-			list = E('div', { 'class': 'lc-dev-list' });
-			chosen = E('div', { 'style': 'margin:.4em 0' });
-			picker = E('div', {}, [ chosen, search, list ]);
-			save = E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(self, function() {
-				return callSetDeviceNode(dev.mac, (mode === 'node') ? node : '', mode).then(function(result) {
-					if (!result || !result.success)
-						return ui.addNotification(null, E('p', {}, _((result && result.error) || 'Could not save the device route.')), 'error');
-					close();
-					if (!result.applied && mode)
-						ui.addNotification(null, E('p', {}, _('Device route saved. It will apply when LimCore starts.')), 'info');
-					return self.refresh();
-				}).catch(function(err) {
-					ui.addNotification(null, E('p', {}, _('Could not save the device route.') + ' ' + (err.message || '')), 'error');
+			const radios = VPN_MODES.map(m => {
+				const input = E('input', { 'type': 'radio', 'name': 'lc-dev-mode', 'value': m.id });
+				input.checked = mode === m.id;
+				input.addEventListener('change', () => {
+					mode = m.id;
+					picker.hidden = mode !== 'node';
 				});
-			}) }, _('Save'));
-
-			ui.showModal(_('VPN for device'), [
-				E('style', {}, '.lc-dev-mode{display:flex;gap:.6em;align-items:flex-start;padding:.55em .7em;margin:.35em 0;border:1px solid rgba(128,128,128,.35);border-radius:8px;cursor:pointer}' +
-					'.lc-dev-mode.on{border-color:#2e9e5b;background:rgba(46,158,91,.12)}' +
-					'.lc-dev-mode input{margin-top:.25em;flex:none;appearance:auto!important;display:inline-block!important}' +
-					'.lc-dev-mode .d{font-size:.9em;opacity:.8;margin-top:.15em}' +
-					'.lc-dev-list{max-height:16em;overflow-y:auto;margin-top:.4em;border:1px solid rgba(128,128,128,.25);border-radius:6px}' +
-					'.lc-dev-group{font-weight:600;font-size:.85em;opacity:.75;padding:.45em .7em .2em}' +
-					'.lc-dev-node{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:.4em .9em;height:auto;min-height:0;line-height:1.4;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-					'.lc-dev-node:hover{background:rgba(128,128,128,.15)}' +
-					'.lc-dev-node.on{background:rgba(46,158,91,.18);font-weight:600}'),
-				E('p', {}, [ E('strong', {}, dev.display), ' · ', E('code', {}, dev.mac) ]),
-				E('div', {}, radios.map(function(r) { return r.box; })),
-				picker,
-				E('p', { 'style': 'font-size:.9em;opacity:.75' },
-					_('The choice follows the device\'s MAC address when its IP changes.')),
-				E('div', { 'class': 'right', 'style': 'margin-top:1em' }, [
-					E('button', { 'class': 'btn', 'click': close }, _('Cancel')), ' ', save
-				])
-			]);
+				return E('label', { 'class': 'lc-dev-mode' }, [
+					input, E('span', {}, [ E('strong', {}, m.title), E('span', { 'class': 'lc-dev-help' }, m.descr) ])
+				]);
+			});
+			picker.hidden = mode !== 'node';
 			drawList();
-			setMode(mode);
-		}).catch(function(err) {
-			close();
-			ui.addNotification(null, E('p', {}, _('Could not load VPN nodes.') + ' ' + (err.message || '')), 'error');
-		});
+			refreshChosen();
+			this.showDeviceDialog(_('VPN for device'), [
+				E('p', {}, [ E('strong', {}, [ dev.display ]), ' · ', E('code', {}, [ dev.mac ]) ]),
+				...radios,
+				picker,
+				E('div', { 'class': 'lc-dev-help' }, _('The choice follows the device\'s MAC address when its IP changes.'))
+			], trigger, () => mode === 'node' ? isNode(node) && (mode !== initial || node !== dev.vpn_node) : mode !== initial,
+			async () => {
+				const result = await callSetDeviceNode(dev.mac, mode === 'node' ? node : '', mode);
+				if (!result?.success)
+					throw new Error(result?.error ? _(result.error) : _('Could not save the device route.'));
+				if (!result.applied && mode)
+					ui.addNotification(null, E('p', {}, _('Device route saved. It will apply when LimCore starts.')), 'info');
+			});
+			document.querySelector('.lc-dev-mode input:checked')?.focus({ preventScroll: true });
+		} catch (err) {
+			this.busy = false;
+			ui.addNotification(null, E('p', {}, [ _('Could not load VPN nodes.') + ' ' + (err.message || '') ]), 'error');
+		}
 	},
 
-	handleEdit: function(dev) {
-		var labelInput = E('input', {
-			'type': 'text',
-			'class': 'cbi-input-text',
-			'style': 'width:100%',
-			'maxlength': '48',
-			'value': dev.label || '',
-			'placeholder': dev.hostname || dev.mac
-		});
-
-		var noteInput = E('input', {
-			'type': 'text',
-			'class': 'cbi-input-text',
-			'style': 'width:100%',
-			'maxlength': '64',
-			'value': dev.note || '',
-			'placeholder': _('account, owner, specs…')
-		});
-
-		/* Held while the dialog is up, so the ten-second poll cannot redraw the
-		   table and discard what is being typed. */
+	handleEdit: function(dev, event) {
+		if (this.busy) return;
 		this.busy = true;
 
-		ui.showModal(_('Rename device'), [
-			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, _('Display name')),
-				E('div', { 'class': 'cbi-value-field' }, [
-					labelInput,
-					E('div', { 'class': 'cbi-value-description' },
-						_('Leave empty to fall back to the name the router sees.'))
-				])
-			]),
-			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, _('Note')),
-				E('div', { 'class': 'cbi-value-field' }, [
-					noteInput,
-					E('div', { 'class': 'cbi-value-description' },
-						_('Shown in brackets after the name — an account, an owner, a spec.'))
-				])
-			]),
-			E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, _('MAC address')),
-				E('div', { 'class': 'cbi-value-field' }, E('code', {}, dev.mac))
-			]),
-			E('div', { 'class': 'right' }, [
-				E('button', {
-					'class': 'btn cbi-button-neutral',
-					'click': ui.createHandlerFn(this, 'handleEditCancel')
-				}, _('Cancel')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-action',
-					'click': ui.createHandlerFn(this, 'handleEditSave', dev, labelInput, noteInput)
-				}, _('Save'))
-			])
-		]);
-
-		labelInput.focus();
-		return Promise.resolve();
-	},
-
-	handleEditCancel: function() {
-		this.busy = false;
-		ui.hideModal();
-		return Promise.resolve();
-	},
-
-	handleEditSave: function(dev, labelInput, noteInput) {
-		var self = this;
-
-		return callSetInfo(dev.mac, labelInput.value || '', noteInput.value || '').then(function(res) {
-			if (res?.success !== true)
-				return ui.addNotification(null, E('p', {}, _('Could not save: %s').format(res?.error || _('unknown error'))), 'error');
-			self.busy = false;
-			ui.hideModal();
-			return self.refresh();
-		}).catch(function(err) {
-			ui.addNotification(null, E('p', {}, _('Request failed: %s').format(err.message)), 'error');
+		const labelInput = E('input', {
+			'type': 'text', 'class': 'cbi-input-text', 'maxlength': '48',
+			'value': dev.label || '', 'placeholder': dev.hostname || dev.mac
 		});
+		const noteInput = E('input', {
+			'type': 'text', 'class': 'cbi-input-text', 'maxlength': '64',
+			'value': dev.note || '', 'placeholder': _('account, owner, specs…')
+		});
+		const field = (title, input, hint) => E('label', { 'class': 'lc-dev-field' }, [
+			E('strong', {}, title), input, E('span', { 'class': 'lc-dev-help' }, hint)
+		]);
+		this.showDeviceDialog(_('Rename device'), [
+			field(_('Display name'), labelInput, _('Leave empty to fall back to the name the router sees.')),
+			field(_('Note'), noteInput, _('Shown in brackets after the name — an account, an owner, a spec.')),
+			E('p', {}, [ _('MAC address') + ' · ', E('code', {}, [ dev.mac ]) ])
+		], event.currentTarget, () => labelInput.value !== (dev.label || '') || noteInput.value !== (dev.note || ''),
+		async () => {
+			const res = await callSetInfo(dev.mac, labelInput.value, noteInput.value);
+			if (!res?.success) throw new Error(_('Could not save: %s').format(res?.error || _('unknown error')));
+		});
+		labelInput.focus();
 	},
 
 	handleToggle: function(dev) {
+		if (this.busy) return Promise.resolve();
 		var self = this;
 		this.busy = true;
 
 		return callSetPaused(dev.mac, !dev.paused).then(function(res) {
 			if (res?.success !== true)
 				ui.addNotification(null,
-					E('p', {}, _('Could not change %s: %s').format(dev.display, res?.error || _('unknown error'))),
+					E('p', {}, [ _('Could not change %s: %s').format(dev.display, res?.error || _('unknown error')) ]),
 					'error');
-			else
+			else if (!dev.paused || !blocked(dev))
 				ui.addNotification(null,
-					E('p', {}, dev.paused
+					E('p', {}, [ dev.paused
 						? _('Internet restored for %s.').format(dev.display)
-						: _('Internet paused for %s.').format(dev.display)),
+						: _('Internet paused for %s.').format(dev.display) ]),
 					'info');
 		}).catch(function(err) {
-			ui.addNotification(null, E('p', {}, _('Request failed: %s').format(err.message)), 'error');
+			ui.addNotification(null, E('p', {}, [ _('Request failed: %s').format(err.message) ]), 'error');
 		}).finally(function() {
 			self.busy = false;
 			return self.refresh();
@@ -426,16 +356,17 @@ return view.extend({
 	},
 
 	handleResumeAll: function() {
+		if (this.busy) return Promise.resolve();
 		var self = this;
 		this.busy = true;
 
 		return callResumeAll().then(function(res) {
 			if (res?.success !== true)
-				return ui.addNotification(null, E('p', {}, res?.error || _('RPC error')), 'error');
+				return ui.addNotification(null, E('p', {}, [ res?.error || _('RPC error') ]), 'error');
 			ui.addNotification(null,
 				E('p', {}, _('Resumed %d device(s).').format((res && res.resumed) || 0)), 'info');
 		}).catch(function(err) {
-			ui.addNotification(null, E('p', {}, _('Request failed: %s').format(err.message)), 'error');
+			ui.addNotification(null, E('p', {}, [ _('Request failed: %s').format(err.message) ]), 'error');
 		}).finally(function() {
 			self.busy = false;
 			return self.refresh();
@@ -445,17 +376,15 @@ return view.extend({
 	render: function(devices) {
 		var self = this;
 
-		/* The grid needs room for five columns; below that the wrapper scrolls
-		   rather than letting the columns crush into each other. */
+		this.snapshot = JSON.stringify(devices);
 		var table = E('div', {
-			'id': 'limcore-devices-table',
-			'style': 'min-width:44rem'
-		}, [ this.renderHeader() ].concat(this.renderRows(devices)));
+			'id': 'limcore-devices-table', 'role': 'table', 'aria-label': _('Devices')
+		}, [ this.renderHeader(), ...this.renderRows(devices) ]);
 
 		var resumeAll = E('button', {
 			'id': 'limcore-devices-resume-all',
 			'class': 'cbi-button cbi-button-positive',
-			'style': devices.some(function(d) { return d.paused; }) ? '' : 'display:none',
+			'type': 'button', 'hidden': devices.some(d => d.paused) ? null : '',
 			'click': ui.createHandlerFn(this, 'handleResumeAll')
 		}, _('Resume all'));
 
@@ -463,12 +392,12 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			limcore.pageHeading(_('Device Control'), _('Settings')),
-			E('div', { 'class': 'cbi-map-descr' },
+			E('div', { 'class': 'cbi-map-descr lc-dev-intro' },
 				_('Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'class': 'lc-dev-table' }, table)
 			]),
-			E('div', { 'class': 'cbi-page-actions' }, resumeAll)
+			E('div', { 'class': 'lc-dev-footer' }, resumeAll)
 		]);
 	},
 

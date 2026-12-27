@@ -58,6 +58,21 @@ function pageHeading(title, parent, path) {
 	return E('h2', { 'class': 'lc-page-heading' }, children);
 }
 
+// A deep link should scroll the app, leaving the router header and the
+// "Back to LuCI" link in place. Narrow layouts use the document scroller.
+function revealField(field) {
+	const view = field.closest('.lc-desktop > #view');
+	if (!view || getComputedStyle(view).overflowY === 'visible') {
+		field.scrollIntoView({ block: 'center' });
+		return;
+	}
+	const box = field.getBoundingClientRect();
+	view.scrollTop += box.top - view.getBoundingClientRect().top + (box.height - view.clientHeight) / 2;
+	const visible = field.getBoundingClientRect();
+	if (visible.bottom > window.innerHeight || visible.top < 0)
+		field.scrollIntoView({ block: 'nearest' });
+}
+
 /* Fold rows in place. LuCI still owns their nodes, validation and dependencies. */
 function foldRows(pane, groups) {
 	if (pane.querySelector(':scope > .lc-fold')) return;
@@ -107,8 +122,8 @@ function prepareForm(node, menu, onPage) {
 		}
 	}
 	const sections = {
-		routing: { main_node: _('Best node'), main_udp_node: _('UDP traffic'), no_proxy_torrents: _('Routing Rules'), proxy_mode: _('Tunnel') },
-		subscription: { auto_update: _('Update'), subscription_url: _('Subscriptions'), allow_insecure: _('Connection'), _save_subscriptions: _('Actions') },
+		routing: { main_node: _('Best node'), main_udp_node: _('UDP traffic'), no_proxy_torrents: _('General settings'), proxy_mode: _('Tunnel') },
+		subscription: { auto_update: _('Update schedule'), subscription_url: _('Sources'), allow_insecure: _('Connection'), _update_subscriptions: _('Actions') },
 		dns_main: { dns_through_vpn: _('Resolvers'), secure_dns_server: _('Secure DNS') }
 	};
 	for (const pane of group.children) {
@@ -117,14 +132,18 @@ function prepareForm(node, menu, onPage) {
 	}
 	const refresh = () => {
 		const count = Array.from(menu.children).filter((li) => onPage.includes(li.dataset.tab) && li.style.display !== 'none').length;
-		menu.hidden = count === 1;
+		menu.hidden = count < 2;
 		const active = menu.querySelector(':scope > li.cbi-tab');
 		if (!active || !heading) return;
 		const key = active.getAttribute('data-tab');
 		if (!onPage.includes(key)) return;
 		const isNode = key === 'node';
-		const title = key === 'routing' ? _('Routing Rules') :
+		const title = onPage.includes('routing') ? _('Routing') :
 			key === 'dns_main' || key === 'access' ? home : active.textContent.trim();
+		for (const tab of menu.querySelectorAll(':scope > li > a')) {
+			if (tab.parentElement === active) tab.setAttribute('aria-current', 'page');
+			else tab.removeAttribute('aria-current');
+		}
 		heading.classList.add('lc-page-heading');
 		const parent = isNode ? _('Servers') : _('Settings');
 		if (heading.dataset.lcTab === key) return;
@@ -155,17 +174,14 @@ function mountDesktop(view) {
 	const query = new URLSearchParams(location.search);
 	const current = location.pathname.split('/').filter(Boolean).pop();
 	const section = ['limcore', 'overview'].includes(current) ? (query.get('panel') === 'stats' ? 'stats' : 'overview')
-		: current === 'core' && query.get('panel') === 'logs' ? 'logs'
 		: current === 'support' ? 'support' : current === 'node' && !['subscription', 'ping'].includes(query.get('tab')) ? 'node' : 'settings';
 	const icons = {
-		menu: 'M4 12h16m-7-7 7 7-7 7',
+		menu: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16m5-11 3 3-3 3',
 		node: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 12h10M12 7v10',
 		overview: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q3 12 12 22Q21 12 12 2',
 		settings: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
 		stats: 'M2 12h5l3-9 4 18 3-9h5',
-		logs: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 8l4 4-4 4m6 0h4',
-		support: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.4',
-		router: 'M10 5H4v14h6M8 12h14m-5-5 5 5-5 5'
+		support: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.4'
 	};
 	const item = (id, label, href) => {
 		const icon = E('span', { 'aria-hidden': 'true' });
@@ -182,9 +198,7 @@ function mountDesktop(view) {
 		item('overview', _('Servers'), url('overview')),
 		item('settings', _('Settings'), url('settings')),
 		item('stats', _('Statistics'), url('overview') + '?panel=stats'),
-		item('logs', _('Logs'), url('system/core') + '?panel=logs'),
-		item('support', _('About'), url('system/support')),
-		item('router', 'LuCI', L.url('admin/status/overview'))
+		item('support', _('About'), url('system/support'))
 	]);
 	const shell = E('div', { 'class': 'lc-desktop' }, [ rail ]);
 	// Other LuCI themes may not expose LimCore's data-darkmode attribute.
@@ -197,11 +211,19 @@ function mountDesktop(view) {
 	logo.innerHTML = LOGO.replaceAll('lc-ov-lg', 'lc-panel-lg');
 	const bar = E('div', { 'class': 'lc-panel-bar' }, [
 		logo, E('strong', {}, 'LimCore'),
-		E('a', { href: L.url('admin/status/overview') }, '← LuCI')
+		E('a', { href: L.url('admin/status/overview'), 'class': 'lc-back-router' }, [
+			E('span', { 'aria-hidden': 'true' }, '←'), _('Back to LuCI')
+		])
 	]);
 	const panel = E('div', { 'class': 'lc-panel' }, [bar, shell]);
 	view.before(panel);
 	shell.appendChild(view);
+	// Older menu-limcore themes defer a tab click until animationend on the
+	// first active pane in the whole map. That can be a hidden, nested tab
+	// which will never animate. Use the theme's own opt-out for our forms.
+	document.addEventListener('click', (event) => {
+		if (event.target.closest?.('#view .cbi-tabmenu li a')) event._tabAnimBypass = true;
+	}, true);
 	const expand = (value) => {
 		shell.classList.toggle('expanded', value);
 		toggle.setAttribute('aria-expanded', String(value));
@@ -220,6 +242,18 @@ function mountDesktop(view) {
 		if (compact) return;
 		expanded = shell.classList.contains('expanded');
 		try { localStorage.setItem('lc-rail', expanded ? '1' : '0'); } catch (e) {}
+	});
+	// On narrow panels the open rail covers part of the view.
+	const collapseOutside = (event) => {
+		if (compact && !rail.contains(event.target)) expand(false);
+	};
+	document.addEventListener('pointerdown', collapseOutside);
+	document.addEventListener('focusin', collapseOutside);
+	rail.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && compact && shell.classList.contains('expanded')) {
+			expand(false);
+			toggle.focus();
+		}
 	});
 }
 
@@ -279,8 +313,8 @@ const flagEmoji = (() => {
 	} catch (e) { return true; }
 })();
 
-function flagScan() {
-	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+function flagScan(root) {
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 		acceptNode: (n) => (FLAG_RE.test(n.data) &&
 			!n.parentElement?.closest('option, select, textarea, script, style, svg, .lc-node-label, [contenteditable]'))
 			? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
@@ -289,18 +323,54 @@ function flagScan() {
 	while (walker.nextNode()) found.push(walker.currentNode);
 	for (const n of found) n.replaceWith(renderNodeLabel(n.data));
 	if (!flagEmoji)
-		for (const o of document.querySelectorAll('option'))
+		for (const o of root.querySelectorAll('option'))
 			if (FLAG_RE.test(o.text)) o.text = o.text.replace(FLAG_RE_ALL, '');
 }
 
-/* The sliding pill of limcore.cc's menus, on the bars whose items sit in one strip (the page
- * tabs and the device node list; separate chips keep their own hover, a pill crossing their gaps
- * covered the next chip): it rests on the
- * chosen item and glides to the one under the pointer. It lies over the items (pointer-events
- * none) and is a translucent tint, so the items keep their own look underneath. Bars are found
- * as the pages draw them; a bar that redraws its items is followed by a MutationObserver. */
+// LuCI forwards title clicks from a widget ID to a generated input ID.
+// Give the input an accessible name without triggering a second native click.
+function bindControls(root) {
+	const titleOf = (control) => control.closest('.cbi-value')?.querySelector(':scope > label.cbi-value-title');
+	const labelOf = (title) => Array.from(title?.childNodes || [])
+		.filter((n) => !n.matches?.('.cbi-value-description')).map((n) => n.textContent).join('').trim();
+	for (const input of root.querySelectorAll('.cbi-checkbox > input[id][data-widget-id]:not([aria-label])')) {
+		const title = titleOf(input);
+		if (!title || title.htmlFor !== input.dataset.widgetId) continue;
+		const label = labelOf(title);
+		if (label) input.setAttribute('aria-label', label);
+	}
+	// The LimCore theme replaces native selects with a keyboard-operated popup.
+	// Expose the same name, selection and expanded state on the visible control.
+	for (const box of root.querySelectorAll('select + .outline-select:not([role])')) {
+		const select = box.previousElementSibling;
+		const panel = box.querySelector('.outline-select-panel');
+		if (!panel) continue;
+		const name = select.getAttribute('aria-label') || labelOf(titleOf(select));
+		if (!name) continue;
+		box.setAttribute('role', 'combobox');
+		box.setAttribute('aria-label', name);
+		panel.setAttribute('role', 'listbox');
+		panel.id ||= 'lc-options-' + (++listId);
+		box.setAttribute('aria-controls', panel.id);
+		const sync = () => {
+			box.setAttribute('aria-expanded', String(box.classList.contains('open')));
+			box.setAttribute('aria-disabled', String(select.disabled));
+			box.tabIndex = select.disabled ? -1 : 0;
+			for (const item of panel.querySelectorAll('.outline-select-option')) {
+				item.setAttribute('role', 'option');
+				item.setAttribute('aria-selected', String(item.classList.contains('selected')));
+			}
+		};
+		const observer = new MutationObserver(sync);
+		observer.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+		observer.observe(select, { attributes: true, attributeFilter: ['disabled'] });
+		sync();
+	}
+}
+let listId = 0;
+
+/* The device list has a sliding highlight that follows pointer and keyboard focus. */
 const SLIDE_BARS = [
-	{ bar: '#tabmenu ul.tabs', item: ':scope > li > a', current: ':scope > li.active > a' },
 	{ bar: '.lc-dev-list', item: ':scope > .lc-dev-node', current: ':scope > .lc-dev-node.on' }
 ];
 const slideReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -328,9 +398,7 @@ function slideAttach(bar, spec) {
 		if (jump) { void pill.offsetWidth; pill.style.transition = ''; }
 		shown = true;
 	};
-	/* A bar wider than a phone scrolls sideways: the chosen item is brought into view once
-	 * each time it changes (the Система tab sat past the edge), not on every measure, so a
-	 * bar the user scrolled stays where it is. */
+	/* Reveal a new choice once and leave manual scrolling alone. */
 	let shownCur = null;
 	const reveal = (cur) => {
 		if (!cur || cur === shownCur || !cur.offsetWidth || bar.scrollWidth <= bar.clientWidth + 1) return;
@@ -381,19 +449,34 @@ function slideScan() {
 
 if (!window.__lcSlide) {
 	window.__lcSlide = true;
-	let pending = false;
-	new MutationObserver(() => {
-		if (pending) return;
-		pending = true;
-		requestAnimationFrame(() => { pending = false; slideScan(); flagScan(); });
+	const pending = new Set();
+	const refresh = () => {
+		slideScan();
+		for (const root of pending) {
+			flagScan(root);
+			bindControls(root);
+		}
+		pending.clear();
+	};
+	// Ignore LuCI menus, status indicators and other changes outside the app.
+	new MutationObserver((mutations) => {
+		for (const { target, addedNodes } of mutations) {
+			if (!addedNodes.length) continue;
+			const root = target.closest?.('#view, #modal_overlay') ||
+				Array.from(addedNodes).find((n) => n.id === 'modal_overlay');
+			if (!root) continue;
+			if (!pending.size) requestAnimationFrame(refresh);
+			pending.add(root);
+		}
 	}).observe(document.body, { childList: true, subtree: true });
-	slideScan();
-	flagScan();
+	if (desktopView) pending.add(desktopView);
+	refresh();
 }
 
 return baseclass.extend({
 	desktopOption,
 	pageHeading,
+	revealField,
 	settingsHeading,
 	dns_strategy: helpers.dns_strategy,
 	shadowsocks_encrypt_methods: helpers.shadowsocks_encrypt_methods,
@@ -408,6 +491,8 @@ return baseclass.extend({
 	loadDefaultLabel: helpers.loadDefaultLabel,
 	loadModalTitle: helpers.loadModalTitle,
 	renderSectionAdd: helpers.renderSectionAdd,
+	preserveModalEdits: helpers.preserveModalEdits,
+	preserveFormEdits: helpers.preserveFormEdits,
 	validateBase64Key: helpers.validateBase64Key,
 	validateCertificatePath: helpers.validateCertificatePath,
 	validatePortRange: helpers.validatePortRange,
@@ -477,22 +562,22 @@ return baseclass.extend({
 			 * tab menu already exists when render() resolves (the map builds it before
 			 * handing the node back), so this normally settles at once; the retry is only
 			 * for a LuCI that builds it later. */
-			const settle = (tries) => {
+			const settle = (tries, previous) => {
 				const menu = node.querySelector('ul.cbi-tabmenu');
 				if (!menu) {
 					if (tries < 50)
-						window.setTimeout(() => settle(tries + 1), 20);
+						window.setTimeout(() => settle(tries + 1, previous), 20);
 					return;
 				}
 				prepareForm(node, menu, onPage);
 				const params = new URLSearchParams(location.search);
-				const requested = params.get('tab');
+				const requested = previous || params.get('tab');
 				const field = params.get('field');
-				if (requested === 'routing' && onPage.includes(requested) && ['proxy_mode', 'ipv6_support'].includes(field)) {
+				if (!previous && requested === 'routing' && onPage.includes(requested) && ['proxy_mode', 'ipv6_support'].includes(field)) {
 					requestAnimationFrame(() => {
 						const target = document.querySelector('#view [data-tab="routing"] [data-name="' + field + '"]');
 						if (!target) return;
-						target.scrollIntoView({ block: 'center' });
+						revealField(target);
 						target.classList.add('lc-highlight');
 						setTimeout(() => target.classList.remove('lc-highlight'), 2200);
 					});
@@ -513,9 +598,13 @@ return baseclass.extend({
 			};
 			settle(0);
 			// A save can replace the whole section, including the tab bar.
-			new MutationObserver(() => {
+			new MutationObserver((changes) => {
 				const menu = node.querySelector('ul.cbi-tabmenu');
-				if (menu && !menu.classList.contains('lc-pages')) prepareForm(node, menu, onPage);
+				if (!menu || menu.classList.contains('lc-pages')) return;
+				const prior = changes.flatMap((m) => Array.from(m.removedNodes))
+					.map((removed) => removed.querySelector?.('.lc-pages > li.cbi-tab')?.dataset.tab)
+					.find((key) => onPage.includes(key));
+				settle(0, prior);
 			}).observe(node, { childList: true });
 
 			return E([ E('style', {}, offPage.length ? css : ''), node ]);
@@ -579,7 +668,8 @@ return baseclass.extend({
 	delaySuffix(delays, sid) {
 		if (!delays || !(sid in delays)) return '';
 		const d = delays[sid];
-		return (d == null || this.delayBand(d) === 'dead') ? ' · ' + _('no answer') : ' · ' + _('%d ms').format(d);
+		return ' · ' + ((d == null || this.delayBand(d) === 'dead')
+			? _('no answer') : _('%d ms').format(d).replace(/\s+/g, '\u00a0'));
 	},
 
 	/* Puts the node options of a rendered <select> widget into <optgroup>s, one per group of

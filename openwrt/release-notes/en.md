@@ -1,3 +1,5 @@
-- LimCore now opens in a panel inside LuCI. The router header and navigation remain available. The “← LuCI” link opens the system overview.
-- The panel stays compact on large monitors and adapts to the available space beside the sidebar and on short landscape screens.
-- Opening LimCore from the VPN menu now highlights Servers correctly.
+- Refined the LimCore panel in LuCI for desktop and mobile. Connection, router, maintenance and appearance settings now share one page.
+- Removed duplicate actions and separated selecting a server from opening its tools. Search now matches groups and restores their previous state when cleared.
+- Fixed tab navigation, clipped fields and overlapping controls while scrolling. Save and Cancel stay visible in long node and server forms.
+- Edits on adjacent tabs stay in the form while you work on nodes and rules, ready to apply later.
+- Simplified device controls, diagnostics and logs. Empty logs no longer offer a Clear action.

@@ -36,7 +36,7 @@ test('TProxy UDP is independent of TUN and a missing module never drops the save
 });
 const build = new Function('storedMode', 'uci', `
 	const CONFIG = 'limcore', SELECTIVE_MODES = ['proxy_banned_ru'];
-	const _ = x => x, form = {}, limcore = {}, groupNodes = () => {}, nodeChoices = () => [];
+	const _ = x => x, form = {}, limcore = { preserveModalEdits() {} }, groupNodes = () => {}, nodeChoices = () => [];
 	${part('function setChoices(', '\n}')} }
 	${part('function dependsSelective(', '\n}')} }
 	${part('const RUSSIA_SOURCES', '/* ---- Grids')}

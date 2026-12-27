@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: GPL-2.0-only
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { fixture, launch, lab } = require('./luci.cjs');
+
+let browser;
+before(async () => { browser = await launch(); });
+after(async () => browser?.close());
+
+function check(name, run, opts = {}) {
+	test(name, { timeout: 120000 }, async t => {
+		const f = await fixture(browser, opts);
+		t.after(f.close);
+		await run(f);
+		assert.deepEqual(f.errors, [], 'Browser errors or unexpected network requests');
+	});
+}
+
+const screens = [
+	'', 'settings', 'settings?screen=interface', 'node?tab=node', 'node?tab=subscription', 'node?tab=ping',
+	'routing', 'dns', 'devices/control', 'devices/access', 'system/server', 'system/core', 'system/core?panel=logs',
+	'system/diagnostics', 'system/support', 'overview?panel=stats'
+];
+const sizes = [[2560, 1270], [1440, 900], [1024, 768], [844, 390], [390, 844], [320, 640]];
+
+// The bundled theme waits for animationend before redispatching a tab click. A
+// conflicting stylesheet can swallow the first click and make the second one work.
+async function switchTab(page, tab) {
+	const target = page.locator('li[data-tab="' + tab + '"] a');
+	await settle(page);
+	await target.click();
+	await settle(page);
+	assert(await page.locator('div[data-tab="' + tab + '"][data-tab-active=true]').isVisible(), 'First click did not open ' + tab);
+	assert.equal(await page.locator('.tab-content-exit').count(), 0, 'Stuck theme exit animation');
+}
+
+async function settle(page) {
+	await page.evaluate(async () => {
+		await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const animations = document.getAnimations().filter(a => a.effect.getTiming().iterations === 1 && a.effect.getTiming().duration < 500);
+		await Promise.allSettled(animations.map(a => a.finished));
+	});
+}
+
+async function auditLayout(page, key) {
+	await settle(page);
+	const problems = await page.evaluate(() => {
+		const issues = [];
+		for (const box of document.querySelectorAll('html,.lc-panel,#view,.lc-ov-main,.lc-ov-grid,.lc-ov-hero,.modal,.cbi-value,.lc-pref,.lc-dev-row')) {
+			if (!box.clientWidth) continue;
+			if (box.scrollWidth > box.clientWidth + 1)
+				issues.push((box.dataset.name || box.id || box.className || box.tagName) + ' width ' + box.clientWidth + '→' + box.scrollWidth);
+		}
+		const sidebar = document.querySelector('#sidebar');
+		if (innerWidth >= 1024 && (!sidebar.offsetWidth || getComputedStyle(sidebar).display === 'none')) issues.push('router navigation missing');
+		if (innerWidth < 1024 && !document.querySelector('#mobile-menu-btn').offsetWidth) issues.push('mobile menu missing');
+		if (!document.querySelector('header .brand-text')?.offsetWidth) issues.push('router name missing');
+		const current = document.querySelectorAll('.lc-rail [aria-current="page"]');
+		if (current.length !== 1 || !current[0].offsetWidth) issues.push('ambiguous current page');
+		if (document.querySelector('.lc-ov-node')) {
+			if (document.querySelectorAll('.lc-ov-node.active').length !== 1) issues.push('ambiguous server selection');
+			if (!document.querySelector('.lc-selected .lc-node-label')?.offsetWidth) issues.push('selected server label missing');
+			if (!document.querySelector('.lc-selected .lc-ov-ping')?.offsetWidth) issues.push('selected server delay missing');
+		}
+		const seen = new Set();
+		for (const item of document.querySelectorAll('#view :is(h1,h2,h3,h4,legend,.lc-fold)')) {
+			if (!item.offsetWidth) continue;
+			const title = (item.querySelector('.lc-page-name') || item).innerText.trim().replace(/\s+/g, ' ');
+			if (seen.has(title)) issues.push('repeated heading ' + title);
+			seen.add(title);
+		}
+		if (!seen.size) issues.push('missing page heading');
+
+		// Scroll only containers a user can actually scroll. scrollIntoView() can
+		// also reveal buttons clipped by overflow:hidden and hide that regression.
+		if (/\/(?:node|routing|dns|devices\/access|system\/server)$/.test(location.pathname)) {
+			const apply = document.querySelectorAll('.cbi-page-actions .cbi-button-apply');
+			if (apply.length !== 1) issues.push('expected one Save & Apply');
+			else {
+				const button = apply[0], scroll = new Map();
+				for (let box = button.parentElement; box; box = box.parentElement) {
+					if (box !== document.scrollingElement && !/^(auto|scroll)$/.test(getComputedStyle(box).overflowY)) continue;
+					scroll.set(box, box.scrollTop);
+					box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+				}
+				const rect = button.getBoundingClientRect();
+				const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+				if (!rect.width || !rect.height || rect.bottom > innerHeight + 1 || rect.top < -1 || !button.contains(hit))
+					issues.push('Save & Apply is hidden or covered at the end of the form');
+				for (const [box, top] of scroll) box.scrollTo({ top, behavior: 'instant' });
+			}
+		}
+
+		const text = document.querySelector('#view').innerText;
+		if (!text.trim()) issues.push('empty page');
+		for (const el of document.querySelectorAll('#view button[hidden],#view a[hidden]'))
+			if (el.offsetWidth) issues.push('hidden action still displayed ' + el.className);
+		if (/\[object (?:HTML\w+|Object)\]/.test(text)) issues.push('LuCI rendered an object instead of its contents');
+		return issues;
+	});
+	if (process.env.LIMCORE_UI_SHOTS === '1') {
+		const directory = path.join(lab, 'regression');
+		fs.mkdirSync(directory, { recursive: true });
+		await page.screenshot({ path: path.join(directory, key.replace(/[^\w-]/g, '-') + '.png') });
+	}
+	return problems.length ? [key + ' — ' + problems.join(', ')] : [];
+}
+
+check('LuCI shell and all LimCore views fit the viewport', async ({ visit, page }) => {
+	const failures = [];
+	for (const [index, screen] of screens.entries()) {
+		await visit(screen);
+		// Avoid resetting the responsive sidebar to desktop at every navigation.
+		const steps = index % 2 ? [...sizes].reverse() : sizes;
+		for (const [width, height] of steps) {
+			await page.setViewportSize({ width, height });
+			failures.push(...await auditLayout(page, width + '-' + (screen || 'home')));
+		}
+	}
+	assert.equal(failures.length, 0, failures.join('\n'));
+});
+
+check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
+	await visit('');
+	await page.locator('.lc-nav-overview[aria-current=page]').waitFor();
+	const menu = page.locator('.lc-nav-menu');
+	await menu.click();
+	assert.equal(await page.locator('.lc-panel a[href$="/admin/status/overview"]:visible').count(), 1);
+	await menu.click();
+	const search = page.locator('.lc-search');
+	const rows = page.locator('.lc-list .lc-ov-node:visible');
+	const group = page.locator('.lc-group').filter({ hasText: 'Финляндия' });
+	const disclosure = group.locator('.lc-group-title');
+	const groupTests = page.locator('.lc-group-head').getByRole('button', { name: /пинг в группе/i });
+	assert.equal(await groupTests.count(), 1, 'A group with one server already offers a ping on the server row');
+	assert.equal(await rows.count(), 6);
+	const own = page.locator('.lc-group').filter({ hasText: 'Швеция' });
+	await search.fill(await own.locator('.lc-group-title .lc-node-label').innerText());
+	assert.equal(await rows.count(), 1, 'Search must match the group name shown to users');
+	assert(await page.locator('.lc-toolbar .lc-ov-btn').isHidden(), 'No batch test for a single result');
+	await search.clear();
+	assert(await page.locator('.lc-toolbar .lc-ov-btn').isVisible());
+	await disclosure.click();
+	assert.equal(await rows.count(), 1);
+	await search.fill('геРМАНИЯ');
+	assert.equal(await rows.count(), 2);
+	assert.equal(await groupTests.count(), 0, 'Only the global latency action is needed with one matching group');
+	await search.fill('does-not-exist');
+	assert.equal(await rows.count(), 0);
+	await page.locator('.lc-empty button').click();
+	assert(await search.evaluate(el => el.value === '' && document.activeElement === el));
+	assert.equal(await rows.count(), 1, 'Clearing search must preserve collapsed groups');
+	await disclosure.click();
+	const tools = group.locator('.lc-ov-node').filter({ hasText: 'Германия №1' }).locator('.lc-ov-more');
+	await tools.press('Enter');
+	await group.locator('.lc-ov-tools:visible').waitFor();
+	assert.equal(await tools.getAttribute('aria-expanded'), 'true');
+	assert.equal(await page.locator('#view button button, #view [role=button] button').count(), 0, 'Nested buttons break keyboard activation');
+	await tools.click();
+	assert.equal(await tools.getAttribute('aria-expanded'), 'false');
+	assert(!state.calls.some(c => c.object === 'uci' && c.method === 'set'));
+	await page.locator('.lc-ping').click();
+	await page.locator('.lc-ov-node.active .lc-ov-ping').filter({ hasText: '36' }).waitFor();
+	await page.locator('.lc-selected .lc-ov-ping').filter({ hasText: '36' }).waitFor();
+	assert.equal(state.calls.find(c => c.method === 'nodes_probe_start').args.targets, 'n0');
+	await group.locator('.lc-group-head a[href*="tab=subscription"]').click();
+	await page.locator('[data-name=subscription_url]:visible').waitFor();
+});
+
+check('choosing a server in the active pool does not restart LimCore', async ({ visit, page, state }) => {
+	state.service.running = true;
+	Object.assign(state.config.config, { main_node: 'urltest', main_urltest_nodes: ['n0', 'n1'] });
+	await visit('overview');
+	await page.locator('.lc-ov-node.active').filter({ hasText: 'Финляндия' }).waitFor();
+	const target = page.locator('.lc-ov-node').filter({ hasText: 'Германия №1' });
+	const original = page.locator('.lc-ov-node').filter({ hasText: 'Финляндия' });
+	const inlinePing = row => row.locator('.lc-ov-tools button').filter({ hasText: 'Пинг' });
+	await original.locator('.lc-ov-more').click();
+	await target.locator('.lc-ov-more').click();
+	assert(await inlinePing(original).isHidden());
+	assert(await inlinePing(target).isVisible());
+	await target.locator('.lc-ov-select').press('Enter');
+	await page.locator('.lc-ov-node.active').filter({ hasText: 'Германия №1' }).waitFor();
+	assert.equal(await target.locator('.lc-ov-select').getAttribute('aria-pressed'), 'true');
+	assert(await inlinePing(original).isVisible());
+	assert(await inlinePing(target).isHidden());
+	assert(await page.locator('.lc-ping').isEnabled());
+	await page.locator('.lc-selected .lc-node-label').filter({ hasText: 'Германия №1' }).waitFor();
+	assert.deepEqual(state.calls.filter(c => c.method === 'clash_select_node').map(c => c.args.name), ['cfg-n1-out']);
+	assert(!state.calls.some(c => c.method === 'init' || c.method === 'set'));
+});
+
+check('router service actions in the isolated mock', async ({ visit, page, state }) => {
+	await visit('overview');
+	await page.locator('.lc-ov-power[aria-pressed=false]').click();
+	await page.locator('.lc-ov-power[aria-pressed=true]:enabled').waitFor();
+	assert.equal(state.service.running, true);
+	assert.deepEqual(state.calls.filter(c => c.method === 'init').map(c => c.args.action), ['enable', 'start']);
+	await page.locator('.lc-selected .lc-node-label').filter({ hasText: 'Финляндия' }).waitFor();
+});
+
+check('settings remain reachable from the navigation and browser-local choices persist', async ({ page, visit, ready }) => {
+	await visit('');
+	await page.locator('.lc-nav-settings').click();
+	await ready();
+	for (const value of ['compact', 'hide']) {
+		const choice = page.locator('#view label').filter({ has: page.locator('option[value=' + value + ']') });
+		if (await choice.locator('select').isVisible()) await choice.locator('select').selectOption(value);
+		else {
+			await choice.locator('.outline-select-trigger').click();
+			await page.locator('.outline-select-option[data-value=' + value + ']:visible').click();
+		}
+	}
+	await page.locator('body[data-lc-density=compact][data-lc-hints=hide]').waitFor();
+	const links = await page.locator('.lc-pref-grid a, .lc-rail a').evaluateAll(nodes => nodes.map(node => node.href));
+	assert.equal(links.length, new Set(links).size, 'Repeated destinations in the same navigation');
+	await page.locator('button[data-lc-accent=blue]').click();
+	await page.reload();
+	await ready();
+	assert.equal(await page.locator('body').getAttribute('data-lc-density'), 'compact');
+	assert.equal(await page.locator('body').getAttribute('data-lc-accent'), 'blue');
+	assert.equal(await page.locator('body').getAttribute('data-lc-hints'), 'hide');
+	await visit('settings?screen=colors');
+	await page.locator('.lc-swatch[data-lc-accent=blue][aria-pressed=true]').waitFor();
+	await page.locator('.lc-page-heading a[href$="/settings"]').click();
+	await page.locator('#view a[href*="/dns"]').click();
+	await page.locator('[data-name=dns_through_vpn]:visible').waitFor();
+	assert.equal(await page.locator('#view .cbi-value-description:visible').count(), 0);
+	await page.locator('.lc-nav-overview').click();
+	await page.locator('.lc-ov-power').waitFor();
+	await page.locator('.lc-panel a[href$="/admin/status/overview"]').click();
+	await page.waitForURL('**/admin/status/overview');
+}, { locale: 'en', dark: false, width: 1280, height: 720 });
+
+check('subscription depends(), folding and changing ping tabs preserve input', async ({ visit, page }) => {
+	await visit('node?tab=subscription');
+	const auto = page.locator('[data-name=auto_update] .cbi-checkbox');
+	const interval = page.locator('[data-name=auto_update_interval]');
+	assert(!await interval.isVisible());
+	await auto.locator('label').click();
+	await interval.waitFor();
+	const fold = page.locator('div[data-tab=subscription] .lc-fold:visible').first();
+	await fold.click();
+	assert(!await auto.isVisible());
+	await fold.click();
+	await interval.waitFor();
+	await switchTab(page, 'ping');
+	await page.locator('[data-name=ping_type] .cbi-radio label').filter({ hasText: 'TCP' }).click();
+	assert(await page.locator('[data-name=ping_type] input[value=tcp]').isChecked());
+	assert(!await page.locator('[data-name=ping_url]').isVisible());
+	await switchTab(page, 'subscription');
+	assert(await auto.locator('input').isChecked());
+	assert(await interval.isVisible());
+});
+
+check('custom DNS rules open on the first click even with hidden nested tabs', async ({ visit, page, state }) => {
+	state.config.config.routing_mode = 'custom';
+	await visit('dns?tab=dns');
+	assert(await page.locator('div[data-tab=dns][data-tab-active=true]').isVisible());
+	await switchTab(page, 'dns_rule');
+	await page.locator('div[data-tab=dns_rule] .cbi-button-add').waitFor();
+	assert.deepEqual(await auditLayout(page, '390-custom-dns-rules'), []);
+	await switchTab(page, 'dns_server');
+	await switchTab(page, 'dns');
+}, { width: 390, height: 844 });
+
+check('collapsed routing rows stay in LuCI save payload', async ({ visit, page, state }) => {
+	await visit('routing?tab=routing');
+	const torrents = page.locator('[data-name=no_proxy_torrents]');
+	assert(await torrents.locator('input').isChecked());
+	await torrents.locator('label.cbi-value-title').click();
+	assert(!await torrents.locator('input').isChecked(), 'Clicking the field title must toggle the checkbox');
+	await switchTab(page, 'lists');
+	await switchTab(page, 'routing');
+	assert(!await torrents.locator('input').isChecked());
+	await page.locator('div[data-tab=routing] .lc-fold:visible').first().click();
+	assert(!await torrents.isVisible());
+	await Promise.all([
+		page.waitForResponse(r => new URL(r.url()).pathname === '/ubus' && state.config.config.no_proxy_torrents === '0'),
+		page.locator('.cbi-page-actions .cbi-button-save').click()
+	]);
+	assert(state.calls.some(c => c.method === 'set' && c.args.values?.no_proxy_torrents === '0'));
+}, { reducedMotion: 'reduce' });
+
+check('English light theme, empty router and subscription shortcut', async ({ visit, page }) => {
+	await visit('overview');
+	assert.equal(await page.locator('.lc-ov-node:visible').count(), 0);
+	await page.locator('#mobile-menu-btn').click();
+	await page.locator('.mobile-menu-open .sidebar-link[href$="/vpn/limcore"]').waitFor();
+	await page.keyboard.press('Escape');
+	assert.equal(await page.locator('#mobile-menu-btn').getAttribute('aria-expanded'), 'false');
+	await page.locator('.lc-empty a[href*="tab=subscription"]').click();
+	await page.locator('[data-name=subscription_url]:visible').waitFor();
+	assert.deepEqual(await auditLayout(page, '844-en-empty-subscription'), []);
+}, { empty: true, dark: false, locale: 'en', width: 844, height: 390 });
+
+check('node creation supports Escape and the subscription shortcut focuses its URL field', async ({ visit, page }) => {
+	await visit('node?tab=node');
+	const toggle = page.locator('[aria-controls=lc-node-create]');
+	await toggle.click();
+	const id = page.locator('#lc-node-id');
+	assert(await id.evaluate(el => document.activeElement === el));
+	await id.fill('demo_node');
+	await id.press('Escape');
+	assert(!await id.isVisible());
+	assert(await toggle.evaluate(el => document.activeElement === el));
+	const add = page.locator('.lc-add-config button').filter({ hasText: 'подписку' });
+	await add.focus();
+	const offset = await page.evaluate(() => window.scrollY);
+	await page.keyboard.press('Enter');
+	await page.locator('[data-name=subscription_url] .add-item input:focus').waitFor();
+	assert.equal(await page.evaluate(() => window.scrollY), offset);
+});
+
+check('the mode shortcut scrolls inside the panel without hiding the LuCI return link', async ({ visit, page }) => {
+	await visit('overview');
+	await page.locator('.lc-mode').click();
+	await page.locator('[data-name=proxy_mode].lc-highlight').waitFor();
+	await settle(page);
+	const hit = await page.evaluate(() => {
+		const visible = el => {
+			const box = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+		};
+		return {
+			title: visible(document.querySelector('.lc-back-router')),
+			mode: visible(document.querySelector('[data-name=proxy_mode]')),
+			scrolled: document.getElementById('view').scrollTop > 0,
+			pageOffset: window.scrollY
+		};
+	});
+	assert.deepEqual(hit, { title: true, mode: true, scrolled: true, pageOffset: 0 });
+});
+
+check('device dialog filters nodes and Cancel leaves the route unchanged', async ({ visit, page, state }) => {
+	await visit('devices/control');
+	const button = page.locator('.lc-dev-row [data-action=handleVpnNode]').first();
+	await button.click();
+	const dialog = page.locator('.lc-dev-dialog');
+	await dialog.locator('.lc-dev-mode').filter({ has: page.locator('input[value=node]') }).click();
+	await dialog.locator('input[type=search]').fill('Финляндия');
+	const result = dialog.locator('.lc-dev-node:visible');
+	assert.equal(await result.count(), 1);
+	assert(await dialog.locator('button.cbi-button-action').isDisabled());
+	await result.click();
+	assert(await dialog.locator('button.cbi-button-action').isEnabled());
+	assert.deepEqual(await auditLayout(page, '390-device-dialog'), []);
+	await dialog.locator('button.cbi-button-neutral').click();
+	await dialog.waitFor({ state: 'hidden' });
+	assert(!state.calls.some(c => c.method === 'set_device_node'));
+}, { width: 390, height: 844 });
+
+check('diagnostic report actions require a generated result', async ({ visit, page }) => {
+	await visit('system/diagnostics');
+	const area = page.locator('#diag-report-area');
+	const section = page.locator('.diag-section').filter({ has: area });
+	const actions = section.locator('.diag-preview button:visible:enabled');
+	assert.equal(await actions.count(), 0);
+	await section.locator('.cbi-button-action').click();
+	await area.waitFor();
+	assert.equal(await area.inputValue(), 'Synthetic diagnostics report');
+	assert.equal(await actions.count(), 2);
+});
+
+check('the routing heading covers the top of the scroller with an expanded rail and a URLTest pool', async ({ visit, page, state }) => {
+	Object.assign(state.config.config, {
+		main_node: 'urltest', main_urltest_nodes: ['n0', 'n1', 'n2', 'n3', 'n4']
+	});
+	await page.addInitScript(() => localStorage.setItem('lc-rail', '1'));
+	await visit('routing?tab=routing');
+	await page.locator('.lc-desktop.expanded [data-name=main_urltest_nodes] .item').first().waitFor();
+	await settle(page);
+	const positions = await page.evaluate(async () => {
+		const view = document.getElementById('view');
+		const heading = view.querySelector('h2.lc-page-heading');
+		const result = [];
+		for (const y of [0, 23, 64, 125, 230, 320, view.scrollHeight]) {
+			view.scrollTop = y;
+			await new Promise(requestAnimationFrame);
+			const box = view.getBoundingClientRect();
+			const top = box.top + view.clientTop;
+			const covered = [.09, .33, .67, .91].every(x => [1, 5, 18, 38].every(offset =>
+				heading.contains(document.elementFromPoint(box.left + box.width * x, top + offset))));
+			result.push({ y: view.scrollTop, covered, gap: heading.getBoundingClientRect().top - top });
+		}
+		return result;
+	});
+	assert(positions.at(-1).y > 230, 'The URLTest form must scroll for this check');
+	for (const pos of positions) {
+		assert(Math.abs(pos.gap) <= 0.5, 'Gap above heading at ' + pos.y + 'px');
+		assert(pos.covered, 'A row or tab covers the routing heading at ' + pos.y + 'px');
+	}
+}, { width: 1440, height: 768 });
+
+check('automatic selection offers a single group action and Cancel leaves the pool untouched', async ({ visit, page, state }) => {
+	await visit('');
+	await page.locator('.lc-toolbar .lc-ov-mini').click();
+	await page.locator('.lc-server-actions .lc-ov-select').click();
+	const panel = page.locator('#modal_overlay .modal:has(.lc-pool-list)');
+	const toggle = panel.locator('.lc-pool-toggle');
+	assert.equal(await toggle.count(), 1, 'A one-node group does not need group actions');
+	await toggle.click();
+	assert.equal(await panel.locator('input:checked').count(), 5);
+	await toggle.click();
+	assert.equal(await panel.locator('input:checked').count(), 0);
+	await panel.locator('.cbi-button-action').click();
+	await panel.locator('.lc-pool-error').waitFor();
+	await panel.locator('.lc-ov-pick').first().click();
+	assert.equal(await panel.locator('.lc-pool-error').innerText(), '');
+	await panel.locator('.right button').first().click();
+	await panel.waitFor({ state: 'hidden' });
+	assert(!state.calls.some(c => c.object === 'uci' && c.method === 'set'));
+}, { width: 390, height: 844 });
+
+check('failed and stopped measurements restore the controls and leave no unfinished results', async ({ visit, page, state }) => {
+	const rpc = state.rpc;
+	let stopped = false, finish = false;
+	state.rpc = request => {
+		const reply = rpc(request);
+		switch (request.params?.[2]) {
+		case 'nodes_probe_start':
+			reply.result[1] = { result: false, error: 'Probe unavailable' };
+			break;
+		case 'speedtest_start':
+			stopped = false;
+			reply.result[1] = { result: true };
+			break;
+		case 'speedtest_status':
+			reply.result[1] = { running: !stopped && !finish, results: [
+				{ section: 'n0', state: finish ? 'done' : 'download', download: 12500000, upload: 2500000 }
+			] };
+			break;
+		case 'speedtest_stop':
+			stopped = true;
+			reply.result[1] = { result: true };
+			break;
+		}
+		return reply;
+	};
+	await visit('');
+	const row = page.locator('.lc-ov-node.active');
+	const ping = page.locator('.lc-ping');
+	await row.locator('.lc-ov-ping').filter({ hasText: '35' }).waitFor();
+	await ping.click();
+	await page.locator('.lc-progress').filter({ hasText: 'Probe unavailable' }).waitFor();
+	assert.match(await row.locator('.lc-ov-ping').innerText(), /35/);
+	assert.match(await page.locator('.lc-selected .lc-ov-ping').innerText(), /35/);
+	await row.locator('.lc-ov-more').click();
+	const speed = row.locator('.lc-ov-tools button').last();
+	const stop = page.locator('.lc-ov-btn.stop');
+	await speed.click();
+	await stop.waitFor();
+	assert(await ping.isDisabled() && await speed.isDisabled());
+	await row.locator('.s').filter({ hasText: '100' }).waitFor();
+	await stop.click();
+	await stop.waitFor({ state: 'hidden' });
+	assert(stopped);
+	assert.equal(await row.locator('.s').innerText(), '');
+	assert(await ping.isEnabled() && await speed.isEnabled());
+	finish = true;
+	await speed.click();
+	await row.locator('.s.good').waitFor();
+	assert.match(await row.locator('.s').innerText(), /100.*20.*Мбит/);
+	assert(!await stop.isVisible());
+	assert(!state.calls.some(c => c.object === 'uci' && c.method === 'set'));
+});

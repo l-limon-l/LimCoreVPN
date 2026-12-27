@@ -410,13 +410,14 @@ function paintDelay(section_id, delay) {
 	if (!el)
 		return;
 
+	el.removeAttribute('aria-busy');
 	if (delay == null) {
 		el.textContent = _('no answer');
 		el.style.color = limcore.delayColor(65535);
 		return;
 	}
 
-	el.textContent = '%d ms'.format(delay);
+	el.textContent = _('%d ms').format(delay);
 	/* Bands rather than a number alone: the useful question is "which of these should I
 	 * switch to", and a column of bare figures makes the reader do the sorting. The bands
 	 * live in the shared helper so the pool table on the client page paints the same
@@ -436,6 +437,8 @@ function paintSpeed(section_id, row) {
 		return;
 
 	el.title = '';
+	if (row.state === 'done' || row.state === 'error') el.removeAttribute('aria-busy');
+	else el.setAttribute('aria-busy', 'true');
 
 	if (row.state === 'error') {
 		el.textContent = '–';
@@ -453,7 +456,7 @@ function paintSpeed(section_id, row) {
 	const running = (row.state !== 'done');
 	if (running && row.download == null) {
 		el.textContent = speedtestStageText(row.state);
-		el.style.color = 'gray';
+		el.style.color = 'var(--lc-muted)';
 		return;
 	}
 
@@ -463,7 +466,7 @@ function paintSpeed(section_id, row) {
 	el.textContent = '%s / %s'.format(fmtMbit(dl), fmtMbit(up));
 	el.title = _('%s down, %s up, measured against %s').format(fmtMbit(dl), fmtMbit(up), row.server || row.host || '?');
 	if (running) {
-		el.style.color = 'gray';
+		el.style.color = 'var(--lc-muted)';
 		return;
 	}
 	/* Same shape of banding as the delay column, on the figure that decides whether media
@@ -471,23 +474,38 @@ function paintSpeed(section_id, row) {
 	el.style.color = (dl == null) ? limcore.delayColor(65535) : (dl >= 50) ? limcore.delayColor(50) : (dl >= 10) ? limcore.delayColor(200) : limcore.delayColor(65535);
 }
 
-/* One sweep drives every rendered tab. Returns a promise so the button can stay disabled
- * until it is over. */
-function runNodeSweep(msgEl, sections) {
+// A test can stop before reporting all its results. Clear unfinished cells on
+// every exit path, keeping the measurements that already arrived.
+function startCells(sections, cell) {
 	for (const sec of sections) {
-		const el = delayCell(sec['.name']);
-		if (el) {
-			el.textContent = '…';
-			el.style.color = '';
-		}
+		const el = cell(sec['.name']);
+		if (!el) continue;
+		el.setAttribute('aria-busy', 'true');
+		el.textContent = '…';
+		el.style.color = '';
+		el.title = '';
 	}
+}
 
+function finishCells(column) {
+	// Joined jobs may also have painted nodes outside the current folder.
+	for (const el of document.querySelectorAll('.lc-node-table [data-name="%s"][aria-busy="true"]'.format(column))) {
+		el.removeAttribute('aria-busy');
+		el.textContent = '–';
+		el.style.color = '';
+		el.title = '';
+	}
+}
+
+function runNodeSweep(msgEl, sections) {
+	msgEl.style.color = '';
 	msgEl.textContent = _('Testing…');
 
 	return callNodesProbeStart(sections.map((sec) => sec['.name']).join(' ')).then((res) => {
 		if (!res || res.result !== true)
 			return Promise.reject(new Error(res?.error || _('could not start the test')));
 
+		startCells(sections, delayCell);
 		const total = res.total || sections.length;
 		/* The router checks 12 nodes at a time, up to ~13 s for a dead one. */
 		const deadline = Date.now() + 90000 + Math.ceil(total / 12) * 13000;
@@ -510,6 +528,7 @@ function runNodeSweep(msgEl, sections) {
 				 * that would otherwise bound this, and a probe core that never came up
 				 * would leave the button disabled for as long as the page stayed open. */
 				if (Date.now() > deadline) {
+					msgEl.style.color = 'var(--lc-err)';
 					msgEl.textContent = _('Test timed out.');
 					return;
 				}
@@ -518,8 +537,9 @@ function runNodeSweep(msgEl, sections) {
 
 		return poll();
 	}).catch((e) => {
+		msgEl.style.color = 'var(--lc-err)';
 		msgEl.textContent = e.message || _('Test failed');
-	});
+	}).finally(() => finishCells('_delay'));
 }
 
 const callSpeedtestStart = rpc.declare({
@@ -544,38 +564,32 @@ const callSpeedtestStop = rpc.declare({
 /* The sweep runs on the router and the only way out of one used to be to wait: a dozen
  * nodes is ten minutes of held uplink for someone who changed their mind after the second.
  *
- * One flag and one list of buttons for the whole page, because there is one sweep on the
- * router: whichever tab a run was started from, the Stop button in front of the reader is
- * the one they will press, and it has to stop that run rather than only the run its own
- * tab started. */
+ * The selection toolbar points at that single running check. */
 let speedtestStopped = false;
-const speedtestStopBtns = [];
+let stopButton;
 
 function makeSpeedtestStopButton() {
 	const btn = E('button', {
-		'class': 'btn cbi-button cbi-button-negative',
-		'style': 'margin-left:4px; display:none',
+		type: 'button', 'class': 'btn cbi-button cbi-button-negative',
+		'style': 'display:none',
 		'click': function() {
 			speedtestStopped = true;
-			for (const b of speedtestStopBtns) {
-				b.disabled = true;
-				b.textContent = _('Stopping…');
-			}
+			btn.disabled = true;
+			btn.textContent = _('Stopping…');
 			return L.resolveDefault(callSpeedtestStop(), {});
 		}
 	}, [ _('Stop') ]);
 
-	speedtestStopBtns.push(btn);
+	stopButton = btn;
 	return btn;
 }
 
 function showSpeedtestStop(show) {
-	for (const b of speedtestStopBtns) {
-		b.style.display = show ? '' : 'none';
-		if (show) {
-			b.disabled = false;
-			b.textContent = _('Stop');
-		}
+	if (!stopButton) return;
+	stopButton.style.display = show ? '' : 'none';
+	if (show) {
+		stopButton.disabled = false;
+		stopButton.textContent = _('Stop');
 	}
 }
 
@@ -638,18 +652,9 @@ function runSpeedtestSweep(msgEl, sections) {
 		else if (queued)
 			msgEl.textContent = _('Queued — these nodes are measured once the running test finishes.');
 
+		// A joined run may have already filled in some of these cells.
 		if (!attached)
-			/* Primed only for nodes we asked for: on a run we merely joined, the cells
-			 * the earlier page filled in are results, not leftovers, and blanking them
-			 * loses them. */
-			for (const sec of sections) {
-				const el = speedCell(sec['.name']);
-				if (el) {
-					el.textContent = '…';
-					el.style.color = '';
-					el.title = '';
-				}
-			}
+			startCells(sections, speedCell);
 
 		const total = sections.length;
 		/* A minute a node, and never less than two: a deadline tied to the node count is
@@ -678,23 +683,7 @@ function runSpeedtestSweep(msgEl, sections) {
 				const ours = results.filter((r) => mine[r.section]);
 
 				if (!st || st.running !== true) {
-					showSpeedtestStop(false);
 					const done = ours.filter((r) => r.state === 'done').length;
-					/* Anything the sweep never reached keeps the '…' it was primed with,
-					 * which would read as still running long after it stopped. */
-					const seen = {};
-					for (const r of ours)
-						seen[r.section] = true;
-					for (const sec of sections) {
-						if (seen[sec['.name']])
-							continue;
-						const el = speedCell(sec['.name']);
-						if (el) {
-							el.textContent = '–';
-							el.style.color = '';
-						}
-					}
-
 					msgEl.textContent = speedtestStopped
 						? _('Stopped — %d of %d nodes measured.').format(done, total)
 						: _('Tested %d of %d nodes.').format(done, total);
@@ -710,8 +699,7 @@ function runSpeedtestSweep(msgEl, sections) {
 					msgEl.textContent = _('Testing… %d of %d').format(ours.length, total);
 
 				if (Date.now() > deadline) {
-					showSpeedtestStop(false);
-					msgEl.style.color = '#c00';
+					msgEl.style.color = 'var(--lc-err)';
 					msgEl.textContent = _('Test timed out.');
 					return;
 				}
@@ -720,22 +708,14 @@ function runSpeedtestSweep(msgEl, sections) {
 
 		return poll();
 	}).catch((e) => {
-		showSpeedtestStop(false);
-		msgEl.style.color = '#c00';
+		msgEl.style.color = 'var(--lc-err)';
 		msgEl.textContent = e.message || _('Test failed');
+	}).finally(() => {
+		showSpeedtestStop(false);
+		finishCells('_speed');
 	});
 }
 
-/* Unlike the reachability sweep, this one measures only the tab it was pressed on. That
- * sweep tests every node in parallel and is over in seconds, so covering all the tabs at
- * once costs nothing; here each node holds the uplink to itself for half a minute, and
- * "check this subscription" turning into twelve minutes of everything is not what anyone
- * pressed the button for.
- *
- * Pressing it on a second tab while the first is still going queues those nodes behind
- * the running sweep rather than starting another one: two transfers over one uplink
- * measure each other, and the press used to attach to the running sweep instead, so the
- * nodes it was pressed for were never measured at all. */
 /* Folders of own nodes, the way PassWall groups them: a name in the node's `folder` option,
  * nothing more. Subscription nodes are grouped by their subscription already; the own ones
  * all landed in one heap, AmneziaWG next to a dozen VLESS. A folder exists while a node is
@@ -770,8 +750,8 @@ function applyOwnFolder(root, belongs) {
 function folderInput(belongs) {
 	const id = 'lc-folders-' + Math.random().toString(36).slice(2);
 	return E('div', { 'style': 'margin:.6em 0' }, [
-		E('label', { 'style': 'display:block;margin-bottom:.2em' }, _('Folder')),
-		E('input', { 'type': 'text', 'class': 'cbi-input-text', 'list': id,
+		E('label', { for: id + '-input', 'style': 'display:block;margin-bottom:.2em' }, _('Folder')),
+		E('input', { id: id + '-input', 'type': 'text', 'class': 'cbi-input-text', 'list': id,
 			'placeholder': _('No folder'), 'value': ownFolder || '' }),
 		E('datalist', { 'id': id }, [...new Set([ ...ownFolders(belongs), ...(newFolder ? [ newFolder ] : []) ])]
 			.map((f) => E('option', { 'value': f })))
@@ -791,6 +771,7 @@ function addFolderBar(s, tabname, belongs, onChange) {
 				ownFolder = null;
 			const own = uci.sections('limcore', 'node').filter((sec) => belongs(sec['.name']));
 			const count = (f) => own.filter((sec) => f == null || nodeFolder(sec['.name']) === f).length;
+			if (ownFolder === '' && !count('')) ownFolder = null;
 			const main = uci.get('limcore', 'config', 'main_node');
 			const pick = (f) => {
 				ownFolder = f;
@@ -803,116 +784,54 @@ function addFolderBar(s, tabname, belongs, onChange) {
 				if (onChange) onChange();
 			};
 			const btn = (f, title) => E('button', {
-				'class': 'lc-folder' + ((ownFolder === f) ? ' on' : '') +
+				type: 'button', 'aria-pressed': String(ownFolder === f),
+				'class': 'lc-folder' +
 					((f != null && own.some((sec) => sec['.name'] === main && nodeFolder(main) === f)) ? ' live' : ''),
-				'click': (ev) => { ev.preventDefault(); pick(f); }
+				click: () => { pick(f); bar.querySelector('[aria-pressed="true"]')?.focus(); }
 			}, [ limcore.renderNodeLabel(title), ' (%d)'.format(count(f)) ]);
-			const items = [ btn(null, _('All')) ];
-			if (folders.length && count('') > 0)
-				items.push(btn('', _('No folder')));
-			for (const f of folders)
-				items.push(btn(f, f));
-			/* Typed in place: a browser prompt() stops the page dead until it is answered. */
-			const nameEl = E('input', {
-				'type': 'text', 'class': 'cbi-input-text lc-folder-name', 'style': 'display:none',
-				'placeholder': _('Folder name'),
-				'keydown': (ev) => {
-					if (ev.key === 'Enter') {
-						ev.preventDefault();
-						const name = nameEl.value.trim();
-						if (name) newFolder = name;
-						if (name) pick(name); else draw();
-					} else if (ev.key === 'Escape') {
-						draw();
-					}
-				},
-				'blur': () => { if (!nameEl.value.trim()) draw(); }
-			});
+			const items = [];
+			if (folders.length) {
+				items.push(btn(null, _('All')));
+				if (count('') > 0) items.push(btn('', _('No folder')));
+				for (const f of folders) items.push(btn(f, f));
+			}
 			const addEl = E('button', {
-				'class': 'lc-folder add',
-				'title': _('A folder appears once a node is in it: imports and new nodes go into the folder on screen.'),
-				'click': (ev) => {
-					ev.preventDefault();
-					addEl.style.display = 'none';
-					nameEl.style.display = '';
-					nameEl.focus();
+				type: 'button', 'class': 'lc-folder add', disabled: s.map.readonly || null,
+				title: _('A folder appears once a node is in it: imports and new nodes go into the folder on screen.'),
+				click: () => {
+					const cancel = () => { editor.replaceWith(addEl); addEl.focus(); };
+					const submit = () => {
+						const name = input.value.trim();
+						if (!name) return;
+						newFolder = name;
+						pick(name);
+						bar.querySelector('[aria-pressed="true"]')?.focus();
+					};
+					const save = E('button', { type: 'button', 'class': 'lc-folder', disabled: true, click: submit }, _('Add'));
+					const input = E('input', {
+						type: 'text', 'class': 'cbi-input-text lc-folder-name', 'aria-label': _('Folder name'),
+						placeholder: _('Folder name'), input: () => { save.disabled = !input.value.trim(); },
+						keydown: (ev) => {
+							if (ev.isComposing || !['Enter', 'Escape'].includes(ev.key)) return;
+							ev.preventDefault();
+							if (ev.key === 'Enter') submit(); else cancel();
+						}
+					});
+					const editor = E('div', { 'class': 'lc-folder-editor' }, [
+						input, save, E('button', { type: 'button', 'class': 'lc-folder', click: cancel }, _('Cancel'))
+					]);
+					addEl.replaceWith(editor);
+					input.focus();
 				}
 			}, '+ ' + _('New folder'));
-			items.push(addEl, nameEl);
-			bar.replaceChildren(...items);
+			bar.replaceChildren(...items, addEl);
 		};
 		draw();
-		return E('div', {}, [
-			E('style', {}, '.lc-folders { display: flex; gap: .3em; flex-wrap: wrap; }\
-.lc-folder { font: inherit; font-size: .9em; font-weight: 600; padding: .3em .8em; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; background: rgba(128,128,128,.12); color: inherit; cursor: pointer; }\
-.lc-folder:hover { background: rgba(128,128,128,.22); }\
-.lc-folder.on { border-color: #2e9e5b; background: rgba(46,158,91,.18); box-shadow: inset 0 0 0 1px #2e9e5b; }\
-.lc-folder.live::before { content: "●"; color: #2e9e5b; margin-right: .35em; }\
-.lc-folder.add { font-weight: normal; border-style: dashed; background: transparent; }\
-.lc-folder-name { width: 12em; }'),
-			bar
-		]);
+		return bar;
 	};
-	o.description = _('Sort own nodes into folders: pick one, then import or add nodes into it. A node moves to another folder from its edit dialog. The checks below measure the folder on screen.');
+	o.description = _('Choose a folder for new nodes and imports.');
 }
 
-function addSpeedtestButton(s, tabname, key, belongs) {
-	const o = s.taboption(tabname, form.DummyValue, '_node_speed_' + key, _('Check speed'));
-	o.cfgvalue = function() {
-		const msgEl = E('span', { 'style': 'margin-left:1em' }, '');
-		const btn = E('button', {
-			'class': 'btn cbi-button cbi-button-action',
-			'click': ui.createHandlerFn(this, function() {
-				const sections = uci.sections('limcore', 'node')
-					.filter((sec) => belongs(sec['.name']));
-
-				if (!sections.length) {
-					msgEl.style.color = '';
-					msgEl.textContent = _('No nodes on this tab.');
-					return;
-				}
-
-				return runSpeedtestSweep(msgEl, sections);
-			})
-		}, [ _('Check speed') ]);
-
-		return E('div', {}, [ btn, makeSpeedtestStopButton(), msgEl ]);
-	};
-	o.description = _('Measures the nodes on this tab one by one against the same Ookla Speedtest server, each through a temporary core, so the figures compare with each other.<br>About half a minute per node: two transfers over one line would measure each other. Results fill in as each node finishes.<br>Pressing it on another tab meanwhile queues those nodes. The running connection is not touched.');
-}
-
-/* Measures the tab it sits on, like the speed button next to it.
- *
- * It used to sweep every node on the router from wherever it was pressed, on the
- * reasoning that the sweep is parallel and the extra nodes cost it nothing. What that
- * costs instead is the reading: a subscription tab answering with a column of figures for
- * nodes that are not on it, while the one node someone came to look at waits behind
- * however many others the router happens to hold. The two buttons on a tab now mean the
- * same set of nodes, which is the set in front of the reader. */
-function addSweepButton(s, tabname, key, belongs) {
-	const o = s.taboption(tabname, form.DummyValue, '_node_sweep_' + key, _('Check delay'));
-	o.cfgvalue = function() {
-		const msgEl = E('span', { 'style': 'margin-left:1em' }, '');
-		const btn = E('button', {
-			'class': 'btn cbi-button cbi-button-action',
-			'click': ui.createHandlerFn(this, function() {
-				const sections = uci.sections('limcore', 'node')
-					.filter((sec) => belongs(sec['.name']));
-
-				if (!sections.length) {
-					msgEl.style.color = '';
-					msgEl.textContent = _('No nodes on this tab.');
-					return;
-				}
-
-				return runNodeSweep(msgEl, sections);
-			})
-		}, [ _('Check delay') ]);
-
-		return E('div', {}, [ btn, msgEl ]);
-	};
-	o.description = _('Measures every node on this tab at once, through a temporary core.<br>The running connection is not touched and nothing is switched — this only shows which nodes answer and how fast.');
-}
 /* END KEPT K3 */
 
 /* ---- Router-side .conf parser ---- */
@@ -1026,11 +945,14 @@ function folderValue(folderEl) {
 	return String(folderEl.querySelector('input')?.value || '').trim();
 }
 
-/* Saves what is staged and redraws the page's map. */
-function commitImport(map) {
-	return Promise.resolve(uci.save())
-		.then(() => map.load())
-		.then(() => map.reset());
+// These dialogs explicitly stage their own changes. Calling map.save() here
+// also parses and writes unrelated edits on the subscription and ping tabs.
+function saveStagedChanges(map) {
+	return limcore.preserveFormEdits(map, async () => {
+		await uci.save();
+		await map.load();
+		await map.reset();
+	});
 }
 
 function showSubscriptionDevice(map, automaticHwid) {
@@ -1056,25 +978,37 @@ function showSubscriptionDevice(map, automaticHwid) {
 	};
 	inputs[1].input.addEventListener('input', updatePlaceholders);
 	updatePlaceholders();
-	const copy = () => {
+	const status = E('span', { role: 'status' });
+	const copy = async () => {
 		const original = hwid.value, value = original.trim() || automaticHwid;
-		if (!value)
-			return;
-		const fallback = () => {
+		if (!value) return;
+		let copied = false;
+		if (navigator.clipboard && window.isSecureContext) {
+			try { await navigator.clipboard.writeText(value); copied = true; }
+			catch (e) { /* Fall back to the selected field below. */ }
+		}
+		if (!copied) {
 			hwid.value = value;
 			hwid.focus();
 			hwid.select();
-			try { document.execCommand('copy'); }
+			try { copied = document.execCommand('copy'); }
+			catch (e) { /* Report the failure in the dialog. */ }
 			finally { hwid.value = original; }
-		};
-		if (navigator.clipboard && window.isSecureContext)
-			return navigator.clipboard.writeText(value).catch(fallback);
-		fallback();
+		}
+		status.textContent = copied ? _('Copied') : _('Could not copy');
 	};
+	const copyButton = E('button', { type: 'button', class: 'btn', click: ui.createHandlerFn(this, copy) }, _('Copy'));
+	const updateCopy = () => {
+		copyButton.disabled = !hwid.value.trim() && !automaticHwid;
+		status.textContent = '';
+	};
+	hwid.addEventListener('input', updateCopy);
+	updateCopy();
 	const reset = () => {
 		for (const { input } of inputs)
 			input.value = '';
 		updatePlaceholders();
+		updateCopy();
 	};
 	const save = () => {
 		for (const { option, input } of inputs) {
@@ -1084,7 +1018,7 @@ function showSubscriptionDevice(map, automaticHwid) {
 			else
 				uci.unset('limcore', 'subscription', option);
 		}
-		return map.save(null, true).then(() => ui.hideModal());
+		return saveStagedChanges(map).then(() => ui.hideModal());
 	};
 	ui.showModal(_('Device data'), [
 		E('p', {}, _('Subscription panels see these values. Empty fields use the defaults. Changing your HWID may register another device.')),
@@ -1092,8 +1026,9 @@ function showSubscriptionDevice(map, automaticHwid) {
 		E('p', {}, [
 			E('button', { class: 'btn', click: () => {
 				hwid.value = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+				updateCopy();
 			} }, _('Random')),
-			' ', E('button', { class: 'btn', click: ui.createHandlerFn(this, copy) }, _('Copy'))
+			' ', copyButton, ' ', status
 		]),
 		...inputs.slice(1).map(({ row }) => row),
 		E('div', { class: 'right' }, [
@@ -1104,56 +1039,66 @@ function showSubscriptionDevice(map, automaticHwid) {
 	]);
 }
 
+function showImportDialog(title, description, widget, folder, handler) {
+	const input = widget.querySelector('textarea') || widget;
+	input.setAttribute('aria-label', title);
+	input.spellcheck = false;
+	const status = E('p', { role: 'status' });
+	const report = (message) => { status.textContent = message; };
+	const submit = E('button', { type: 'button', 'class': 'btn cbi-button-action',
+		click: ui.createHandlerFn(null, () => handler(report))
+	}, _('Import'));
+	const update = () => {
+		submit.disabled = input.type === 'file' ? !input.files?.length : !input.value.trim();
+		report('');
+	};
+	input.addEventListener(input.type === 'file' ? 'change' : 'input', update);
+	update();
+	ui.showModal(title, [
+		E('p', {}, description), widget, folder, status,
+		E('div', { 'class': 'right' }, [
+			E('button', { type: 'button', 'class': 'btn', click: ui.hideModal }, _('Cancel')),
+			' ', submit
+		])
+	]);
+	input.focus();
+}
+
 function showLinkImport(map, features) {
 	const textarea = new ui.Textarea('', { rows: 10, placeholder: 'vless://…' });
 	const folderEl = folderInput(ownNode);
 
-	const doImport = () => {
+	const doImport = (report) => {
 		const folder = folderValue(folderEl);
-
 		return parseImportedLinks(String(textarea.getValue() || ''), features).then((batch) => {
-			if (!batch.configs.length && !batch.invalidLines.length) {
-				ui.hideModal();
-				return;
-			}
-
 			const result = storeImportedNodes(batch.configs, 'limcore', folder,
 				uci.get('limcore', 'subscription', 'allow_insecure'),
 				uci.get('limcore', 'subscription', 'packet_encoding'));
 
-			const report = () => {
-				notify(_('Imported: %s. Already present: %s. Invalid or unsupported: %s.').format(
-					result.added, result.duplicates + batch.duplicateLines.length, batch.invalidLines.length), 'info');
-
-				if (batch.invalidLines.length)
-					notify(_('Could not import lines: %s. Check the link format and protocol support.').format(
-						batch.invalidLines.slice().sort((a, b) => a - b).join(', ')), 'info');
-			};
+			const summary = _('Imported: %s. Already present: %s. Invalid or unsupported: %s.').format(
+				result.added, result.duplicates + batch.duplicateLines.length, batch.invalidLines.length);
+			const invalid = batch.invalidLines.length
+				? _('Could not import lines: %s. Check the link format and protocol support.').format(
+					batch.invalidLines.slice().sort((a, b) => a - b).join(', ')) : '';
 
 			if (!result.added) {
-				report();
+				report([summary, invalid].filter(Boolean).join(' '));
 				return;
 			}
 
-			return commitImport(map).then(() => {
+			return saveStagedChanges(map).then(() => {
 				ui.hideModal();
-				report();
+				notify(summary, 'info');
+				if (invalid) notify(invalid, 'info');
 			});
 		}).catch(() => {
-			notify(_('Could not save imported nodes. No successful import was confirmed.'), 'error');
+			report(_('Could not save imported nodes. No successful import was confirmed.'));
 		});
 	};
 
-	ui.showModal(_('Import share links'), [
-		E('p', {}, _('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).')),
-		textarea.render(),
-		folderEl,
-		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
-			' ',
-			E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, doImport) }, _('Import'))
-		])
-	]);
+	showImportDialog(_('Import share links'),
+		_('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).'),
+		textarea.render(), folderEl, doImport);
 }
 
 /* A label already used anywhere gets -2, -3… (link imports count within the folder instead). */
@@ -1211,13 +1156,10 @@ function showConfImport(map) {
 	const fileEl = E('input', { 'type': 'file', 'accept': '.conf' });
 	const folderEl = folderInput(ownNode);
 
-	const doImport = () => {
+	const doImport = (report) => {
 		const file = fileEl.files?.[0];
 
-		if (!file) {
-			ui.hideModal();
-			return;
-		}
+		if (!file) return;
 
 		const folder = folderValue(folderEl);
 
@@ -1226,8 +1168,7 @@ function showConfImport(map) {
 			.catch(() => null)
 			.then((reply) => {
 				if (!reply || reply.error || !reply.node || typeof reply.node !== 'object') {
-					ui.hideModal();
-					notify(_('No valid WireGuard/AmneziaWG config found.'), 'error');
+					report(_('No valid WireGuard/AmneziaWG config found.'));
 					return;
 				}
 
@@ -1240,7 +1181,7 @@ function showConfImport(map) {
 					return Promise.reject(err);
 				}
 
-				return commitImport(map).then(() => {
+				return saveStagedChanges(map).then(() => {
 					ui.hideModal();
 					notify(_('Successfully imported node: %s').format(stored.label ?? ''), 'info');
 
@@ -1251,20 +1192,12 @@ function showConfImport(map) {
 				});
 			})
 			.catch(() => {
-				notify(_('Could not save imported nodes. No successful import was confirmed.'), 'error');
+				report(_('Could not save imported nodes. No successful import was confirmed.'));
 			});
 	};
 
-	ui.showModal(_('Import .conf file'), [
-		E('p', {}, _('Select a WireGuard or AmneziaWG .conf file.')),
-		fileEl,
-		folderEl,
-		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
-			' ',
-			E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(this, doImport) }, _('Import'))
-		])
-	]);
+	showImportDialog(_('Import .conf file'), _('Select a WireGuard or AmneziaWG .conf file.'),
+		fileEl, folderEl, doImport);
 }
 
 /* ---- The own nodes grid and its dialog ---- */
@@ -1338,7 +1271,7 @@ function validateVlessEncryption(sid, value) {
 	return true;
 }
 
-function buildNodeOptions(ss, features) {
+function buildNodeOptions(ss, features, selection) {
 	let o;
 
 	/* General */
@@ -1385,39 +1318,21 @@ function buildNodeOptions(ss, features) {
 	o.inputstyle = 'action';
 	o.inputtitle = _('Check');
 	o.modalonly = false;
-	o.onclick = function(ev, sid) {
-		const btn = ev?.currentTarget || ev?.target || null;
-		const caption = btn ? btn.textContent : null;
-		const msgEl = E('span', {}, '');
-		const sections = [ { '.name': sid } ];
-
-		if (btn) {
-			btn.disabled = true;
-			btn.textContent = _('Testing…');
-		}
-
-		return Promise.resolve()
-			.then(() => runNodeSweep(msgEl, sections))
-			.then(() => runSpeedtestSweep(msgEl, sections))
-			.catch(() => {})
-			.then(() => {
-				if (btn) {
-					btn.textContent = caption;
-					btn.disabled = false;
-				}
-			});
-	};
+	o.onclick = (ev, sid) => selection.checkNode(sid);
 
 	o = ss.option(form.ListValue, 'type', _('Type'));
+	o.modalonly = true;
 	addValues(o, typeChoices(features));
 	o.rmempty = false;
 
 	o = ss.option(form.Value, 'address', _('Address'));
+	o.modalonly = true;
 	o.datatype = 'host';
 	o.rmempty = false;
 	o.depends({ type: 'direct', '!reverse': true });
 
 	o = ss.option(form.Value, 'port', _('Port'));
+	o.modalonly = true;
 	o.datatype = 'port';
 	o.rmempty = false;
 	dependsTypes(o, [ 'anytls', 'http', 'hysteria', 'hysteria2', 'naive', 'shadowsocks', 'shadowtls', 'socks',
@@ -2149,6 +2064,19 @@ function buildNodeOptions(ss, features) {
 
 /* ---- Subscriptions ---- */
 
+// Keep the anchor for the Actions group even when the first row is
+// empty. Recompute counts on every map redraw (including Save and Reset).
+function subscriptionAction(button, count, label) {
+	button.render = function(...args) {
+		const n = count();
+		this.inputtitle = label.format(n);
+		return form.Button.prototype.render.apply(this, args).then((row) => {
+			if (!n) row.style.display = 'none';
+			return row;
+		});
+	};
+}
+
 function countSubscriptionNodes() {
 	return uci.sections('limcore', 'node').filter((sec) => sec.grouphash && !sec.member_of).length;
 }
@@ -2176,6 +2104,39 @@ function removeSubscriptionNodes() {
 	}
 
 	return removed;
+}
+
+function addSubscription() {
+	const field = document.querySelector('#view [data-name="subscription_url"] .add-item input');
+	const pane = field?.closest('[data-tab="subscription"]');
+	if (!pane) return;
+	const focus = () => {
+		if (pane.getAttribute('data-tab-active') !== 'true') return;
+		observer.disconnect();
+		const row = field.closest('.cbi-value');
+		if (row?.classList.contains('lc-folded')) {
+			let fold = row.previousElementSibling;
+			while (fold && !fold.classList.contains('lc-fold')) fold = fold.previousElementSibling;
+			if (fold?.getAttribute('aria-expanded') === 'false') fold.click();
+		}
+		limcore.revealField(field);
+		field.focus({ preventScroll: true });
+	};
+	// Themes can finish switching tabs after an exit animation.
+	const observer = new MutationObserver(focus);
+	observer.observe(pane, { attributes: true, attributeFilter: [ 'data-tab-active' ] });
+	document.querySelector('#view .lc-pages li[data-tab="subscription"] a')?.click();
+	focus();
+}
+
+function describeNode(sid) {
+	const node = uci.get('limcore', sid) || {};
+	const direct = node.type === 'direct';
+	const address = (direct ? node.override_address : node.address) || '';
+	const port = direct ? node.override_port : node.port;
+	const endpoint = address && port ? (address.includes(':') ? '[' + address + ']' : address) + ':' + port : address;
+	const detail = [ String(node.type || '').toUpperCase(), endpoint ].filter(Boolean).join(' · ');
+	return E('small', { 'class': 'lc-node-endpoint' }, [ detail ]);
 }
 
 /* ---- Module ---- */
@@ -2232,11 +2193,14 @@ return baseclass.extend({
 	buildNodeTab(m, s, features) {
 		const selection = nodeSelection.create({
 			map: m,
+			save: () => saveStagedChanges(m),
 			visible: shownOwn,
 			folder: () => ownFolder,
 			folders: () => ownFolders(ownNode),
 			delay: runNodeSweep,
-			speed: runSpeedtestSweep
+			speed: runSpeedtestSweep,
+			stopButton: makeSpeedtestStopButton(),
+			describe: describeNode
 		});
 
 		// Keep the same import dialogs and the native grid's validated UCI name field.
@@ -2246,26 +2210,44 @@ return baseclass.extend({
 				type: 'button', 'class': 'lc-pref', disabled: m.readonly || null,
 				click: ui.createHandlerFn(this, fn)
 			}, [ E('span', {}, label), E('span', { 'aria-hidden': 'true' }, '›') ]);
+			// The create row belongs with the action that opens it. LuCI still
+			// validates the identifier and handles adding and editing the section.
+			const row = limcore.renderSectionAdd(ss);
+			const field = row.querySelector('.cbi-section-create-name');
+			const submit = row.querySelector('.cbi-button-add');
+			const open = (value) => {
+				toggle.setAttribute('aria-expanded', String(value));
+				editor.hidden = !value;
+				if (value) field.focus(); else toggle.focus();
+			};
+			const toggle = action(_('Add a node'), () => open(editor.hidden));
+			toggle.setAttribute('aria-controls', 'lc-node-create');
+			toggle.setAttribute('aria-expanded', 'false');
+			field.id = 'lc-node-id';
+			field.removeAttribute('aria-label');
+			field.removeAttribute('placeholder');
+			field.setAttribute('aria-describedby', 'lc-node-id-hint');
+			submit.title = submit.textContent = _('Next');
+			field.addEventListener('keydown', (ev) => {
+				if (ev.isComposing || ev.key !== 'Escape') return;
+				ev.preventDefault();
+				open(false);
+			});
+			const editor = E('div', { id: 'lc-node-create', hidden: true }, [
+				E('label', { for: field.id }, _('Node ID')), row,
+				E('small', { id: 'lc-node-id-hint' }, _('Use Latin letters, numbers and underscores.'))
+			]);
 			return E('div', { 'class': 'lc-preferences lc-add-config' }, [
 				E('section', {}, [ E('div', {}, [
 					action(_('Import share links'), () => showLinkImport(m, features)),
 					action(_('Import .conf file'), () => showConfImport(m)),
-					action(_('Add a subscription'), () => {
-						document.querySelector('#view .lc-pages li[data-tab="subscription"] a')?.click();
-						document.querySelector('#view [data-name="subscription_url"] input:not([type="hidden"])')?.focus();
-					}),
-					action(_('Add a node'), () => {
-						const field = document.querySelector('#view [data-name="_node"] .cbi-section-create-name');
-						field?.scrollIntoView({ block: 'center' });
-						field?.focus();
-					})
+					action(_('Add a subscription'), addSubscription),
+					toggle, editor
 				]) ])
 			]);
 		};
 
 		addFolderBar(s, 'node', ownNode, () => selection.refresh());
-		addSweepButton(s, 'node', 'own', shownOwn);
-		addSpeedtestButton(s, 'node', 'own', shownOwn);
 
 		const sv = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
 		const ss = sv.subsection;
@@ -2274,13 +2256,12 @@ return baseclass.extend({
 		ss.rowcolors = true;
 		ss.sortable = true;
 		ss.nodescriptions = true;
+		limcore.preserveModalEdits(ss);
 		ss.filter = ownNode;
 		ss.modaltitle = (sid) => limcore.loadModalTitle(_('Node'), _('Add a node'), 'limcore', sid);
 		ss.sectiontitle = (sid) => limcore.loadDefaultLabel('limcore', sid);
 
-		ss.renderSectionAdd = function(extraClass) {
-			return limcore.renderSectionAdd(this, extraClass);
-		};
+		ss.renderSectionAdd = () => E([]);
 
 		ss.renderContents = function(...args) {
 			return Promise.resolve(form.GridSection.prototype.renderContents.apply(this, args)).then((node) => {
@@ -2290,7 +2271,7 @@ return baseclass.extend({
 			});
 		};
 
-		buildNodeOptions(ss, features);
+		buildNodeOptions(ss, features, selection);
 
 		return ss;
 	},
@@ -2309,6 +2290,7 @@ return baseclass.extend({
 			o.value(String(hours), _('Every %d hours').format(hours));
 		o.value('24', _('Once a day'));
 		o.default = '1';
+		o.retain = true;
 		o.depends('auto_update', '1');
 
 		o = s.taboption('subscription', form.ListValue, 'auto_update_time', _('Update time'));
@@ -2402,25 +2384,12 @@ return baseclass.extend({
 		o = s.taboption('subscription', form.ListValue, 'packet_encoding', _('Default packet encoding'));
 		addValues(o, [ [ '', _('none') ], [ 'packetaddr', _('packet addr (v2ray-core v5+)') ], [ 'xudp', _('Xudp (Xray-core)') ] ]);
 
-		o = s.taboption('subscription', form.Button, '_save_subscriptions', _('Save subscriptions settings'),
+		// Save and apply lives in the standard LuCI form footer.
+		o = s.taboption('subscription', form.Button, '_update_subscriptions', _('Update nodes from subscriptions'),
 			_('NOTE: Save current settings before updating subscriptions.'));
 		o.inputstyle = 'apply';
-		o.inputtitle = _('Save current settings');
-		o.onclick = function() {
-			return m.save(null, true).then(() => ui.changes.apply(true));
-		};
-
-		const urlCount = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).length;
-
-		o = s.taboption('subscription', form.Button, '_update_subscriptions', _('Update nodes from subscriptions'));
-		o.inputstyle = 'apply';
-		if (urlCount) {
-			o.inputtitle = _('Update %s subscriptions').format(urlCount);
-		}
-		else {
-			o.inputtitle = _('No subscription available');
-			o.readonly = true;
-		}
+		subscriptionAction(o, () => L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).length,
+			_('Update %s subscriptions'));
 		o.onclick = function() {
 			ui.showModal(_('Updating subscriptions'), [
 				E('p', { 'class': 'spinning' }, _('Fetching nodes, please wait...'))
@@ -2443,25 +2412,27 @@ return baseclass.extend({
 				});
 		};
 
-		const nodeCount = countSubscriptionNodes();
-
 		o = s.taboption('subscription', form.Button, '_remove_subscriptions', _('Remove all nodes from subscriptions'));
 		o.inputstyle = 'reset';
-		if (nodeCount) {
-			o.inputtitle = _('Remove %s nodes').format(nodeCount);
-		}
-		else {
-			o.inputtitle = _('No subscription node');
-			o.readonly = true;
-		}
+		subscriptionAction(o, countSubscriptionNodes, _('Remove %s nodes'));
 		o.onclick = function() {
-			if (!confirm(_('Remove all nodes from subscriptions') + ' (' + nodeCount + ')?'))
-				return Promise.resolve();
-			removeSubscriptionNodes();
-			this.inputtitle = _('%s nodes removed').format(nodeCount);
-			this.readonly = true;
-
-			return m.save(null, true);
+			const n = countSubscriptionNodes();
+			if (!n) return;
+			const remove = () => {
+				removeSubscriptionNodes();
+				return saveStagedChanges(m).then(() => {
+					ui.hideModal();
+					notify(_('%s nodes removed').format(n), 'info');
+				});
+			};
+			ui.showModal(_('Remove all nodes from subscriptions'), [
+				E('p', {}, _('Remove %s nodes').format(n) + '?'),
+				E('div', { 'class': 'right' }, [
+					E('button', { type: 'button', 'class': 'btn', click: ui.hideModal }, _('Cancel')),
+					' ', E('button', { type: 'button', 'class': 'btn cbi-button-negative',
+						click: ui.createHandlerFn(this, remove) }, _('Delete'))
+				])
+			]);
 		};
 	},
 
@@ -2504,7 +2475,7 @@ return baseclass.extend({
 		o.depends('ping_type', 'head');
 
 		o = ss.option(form.Value, 'ping_url', _('Test URL (through the node)'),
-			_('The one Happ uses. Change it only if you need another; it should answer quickly and with no body.'));
+			_('Use an address that responds quickly without a response body.'));
 		o.placeholder = 'https://www.gstatic.com/generate_204';
 		o.default = 'https://www.gstatic.com/generate_204';
 		o.rmempty = false;

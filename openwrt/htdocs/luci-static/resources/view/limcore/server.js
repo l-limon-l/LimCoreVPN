@@ -51,8 +51,11 @@ function currentValue(sid, option) {
 function setField(sid, option, value) {
 	const node = field(sid, option);
 
-	if (node)
+	if (node) {
 		node.value = (value == null) ? '' : value;
+		node.dispatchEvent(new Event('change', { bubbles: true }));
+		dom.findClassInstance(node)?.triggerValidation?.();
+	}
 }
 
 function setDescription(sid, option, text) {
@@ -99,7 +102,9 @@ const generators = {
 	},
 
 	tls_reality_private_key(sid) {
+		const input = field(sid, 'tls_reality_private_key');
 		return generate('reality-keypair', '').then((reply) => {
+			if (!input?.isConnected) return;
 			if (!reply.result)
 				return notifyFailure('reality-keypair', reply);
 
@@ -111,6 +116,7 @@ const generators = {
 
 function generateEch(sid, input) {
 	return generate('ech-keypair', input.value).then((reply) => {
+		if (!input.isConnected) return;
 		if (!reply.result)
 			return notifyFailure('ech-keypair', reply);
 
@@ -121,7 +127,10 @@ function generateEch(sid, input) {
 
 function generateButton(option, sid, handler) {
 	return E('button', {
+		'type': 'button',
 		'class': 'cbi-button cbi-button-add',
+		'aria-label': _('Generate') + ' · ' + option.title,
+		'disabled': option.map.readonly || null,
 		'click': ui.createHandlerFn(option, handler, sid)
 	}, [ _('Generate') ]);
 }
@@ -208,12 +217,28 @@ return view.extend({
 		let m, s, o;
 
 		m = new form.Map(CONFIG, _('LimCore Server'));
+		m.renderContents = function(...args) {
+			return form.Map.prototype.renderContents.apply(this, args).then((node) => {
+				node.classList.add('lc-server');
+				// The named section and the grid both default to "cbi-limcore-server".
+				const grid = node.querySelector('.cbi-tblsection');
+				if (grid) grid.id = 'lc-server-listeners';
+				for (const row of node.querySelectorAll('tr[data-sid]')) {
+					const label = row.dataset.title || row.dataset.sid;
+					for (const control of row.querySelectorAll('input[type=checkbox], button')) {
+						const title = control.title || control.closest('td')?.dataset.title;
+						if (title) control.setAttribute('aria-label', title + ' · ' + label);
+					}
+				}
+				return limcore.settingsHeading(node);
+			});
+		};
 
 		/* ---- Global ---- */
 
-		s = m.section(form.NamedSection, 'server', 'limcore', _('Global settings'));
+		s = m.section(form.NamedSection, 'server', 'limcore');
 
-		o = s.option(form.Flag, 'enabled', _('Enable'));
+		o = s.option(form.Flag, 'enabled', _('Enable server'));
 		o.rmempty = false;
 
 		/* ---- Servers ---- */
@@ -221,7 +246,14 @@ return view.extend({
 		s = m.section(form.GridSection, 'server', _('Server settings'));
 		s.addremove = true;
 		s.anonymous = false;
-		s.sortable = true;
+		s.addbtntitle = _('Add a server');
+		s.idPlaceholder = _('Server ID');
+		s.placeholder = _('No entries yet');
+		s.renderSectionPlaceholder = () => E('em', {}, [ _('No entries yet') ]);
+		s.renderContents = function(ids, ...args) {
+			this.sortable = ids.length > 1;
+			return form.GridSection.prototype.renderContents.call(this, ids, ...args);
+		};
 		s.rowcolors = true;
 		s.nodescriptions = true;
 		s.sectiontitle = (sid) => limcore.loadDefaultLabel(CONFIG, sid);
@@ -229,6 +261,8 @@ return view.extend({
 		s.renderSectionAdd = function(extraClass) {
 			return limcore.renderSectionAdd(this, extraClass);
 		};
+
+		limcore.preserveModalEdits(s);
 
 		/* Only these four are grid columns; every other option sets modalonly below. */
 		const columns = ['enabled', 'firewall', 'type', 'port'];
@@ -274,12 +308,16 @@ return view.extend({
 		o.value('vless', _('VLESS'));
 		o.value('vmess', _('VMess'));
 		o.rmempty = false;
+		o.textvalue = function(sid) {
+			const index = this.keylist.indexOf(this.cfgvalue(sid));
+			return index >= 0 ? this.vallist[index] : form.ListValue.prototype.textvalue.call(this, sid);
+		};
 
 		o = add(form.Value, 'address', _('Listen address'));
 		o.placeholder = '::';
 		o.datatype = 'ipaddr';
 
-		o = add(form.Value, 'port', _('Listen port'), _('The port must be unique.'));
+		o = add(form.Value, 'port', _('Port'), _('The port must be unique.'));
 		o.datatype = 'port';
 		o.validate = (sid, value) => limcore.validateUniqueValue(CONFIG, 'server', 'port', sid, value);
 
@@ -461,9 +499,7 @@ return view.extend({
 			else
 				setDescription(sid, 'transport', transportText);
 
-			const tls = field(sid, 'tls');
-
-			if ((value === 'http' && tls && tls.checked) || (value === 'grpc' && !features.with_grpc))
+			if (value === 'http' || (value === 'grpc' && !features.with_grpc))
 				setDescription(sid, 'http_idle_timeout', goawayText);
 			else if (value === 'grpc')
 				setDescription(sid, 'http_idle_timeout',
@@ -737,7 +773,8 @@ return view.extend({
 				'class': 'cbi-input-text',
 				'type': 'text',
 				'placeholder': 'outer-sni.any.domain',
-				'style': 'width:10em'
+				'aria-label': 'ECH SNI',
+				'disabled': this.map.readonly || null
 			});
 
 			return E('div', {}, [
@@ -784,6 +821,6 @@ return view.extend({
 
 		o = add(form.Flag, 'reuse_addr', _('Reuse address'), _('Reuse listener address.'));
 
-		return m.render().then((node) => limcore.settingsHeading(node));
+		return m.render();
 	}
 });

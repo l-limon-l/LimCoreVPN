@@ -852,7 +852,10 @@ function buildProxyRulesTab(s) {
 	ss.addremove = true;
 	ss.sortable = true;
 	ss.nodescriptions = true;
+	limcore.preserveModalEdits(ss);
 	ss.description = proxyRulesDescription();
+	ss.renderSectionPlaceholder = () => E('em', {}, _('No entries yet'));
+	ss.addbtntitle = _('New rule');
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
 		const field = this.getOption('source');
@@ -928,9 +931,12 @@ function addGrid(s, tab, type, title, addTitle) {
 	ss.rowcolors = true;
 	ss.sortable = true;
 	ss.nodescriptions = true;
+	limcore.preserveModalEdits(ss);
 	ss.sectiontitle = (sid) => limcore.loadDefaultLabel(CONFIG, sid);
 	ss.modaltitle = (sid) => limcore.loadModalTitle(title, addTitle, CONFIG, sid);
 	ss.renderSectionAdd = (extraClass) => limcore.renderSectionAdd(ss, extraClass);
+	ss.renderSectionPlaceholder = () => E('em', {}, _('No entries yet'));
+	ss.addbtntitle = addTitle;
 
 	return o;
 }
@@ -1079,13 +1085,18 @@ function addRuleHead(ss, type, dns) {
 
 	addLabelAndEnable(ss, type, 'field_other');
 
-	o = ss.taboption('field_other', form.ListValue, 'mode', _('Mode'), modeText(dns));
-	o.value('default', _('Default'));
+	// Rules currently support a single mode. Keep its saved value and expose
+	// the matching logic on demand, without a disabled one-item selector.
+	o = ss.taboption('field_other', form.HiddenValue, 'mode');
 	o.default = 'default';
 	o.rmempty = false;
-	o.readonly = true;
-	if (dns)
-		o.modalonly = true;
+	o.modalonly = true;
+	o.renderWidget = function(...args) {
+		const value = form.HiddenValue.prototype.renderWidget.apply(this, args);
+		return E('div', {}, [ value, E('details', {}, [
+			E('summary', {}, _('How rules are matched')), E('div', {}, modeText(dns))
+		]) ]);
+	};
 
 	o = dns
 		? ss.taboption('field_other', form.ListValue, 'ip_version', _('IP version'))

@@ -125,9 +125,18 @@ function renderSectionAdd(section, extraClass) {
 	if (!name || !button || section.map.readonly)
 		return row;
 
+	name.ariaLabel = name.placeholder = section.idPlaceholder || _('UCI identifier');
+	name.title = _('Use Latin letters, numbers and underscores.');
+	name.addEventListener('validation-failure', () => {
+		button.disabled = true;
+		if (/\W/.test(name.value)) name.dataset.tooltip = name.title;
+	});
+	name.autocomplete = 'off';
+	button.type = 'button';
+
 	/* Runs after LuCI's own validator of this field and has the last word, so it covers
 	   the empty name too. */
-	ui.addValidator(name, 'uciname', true, (value) => {
+	const validate = ui.addValidator(name, 'uciname', true, (value) => {
 		const taken = value && uci.get(section.uciconfig || section.map.config, value) != null;
 
 		button.disabled = !value || taken;
@@ -138,7 +147,68 @@ function renderSectionAdd(section, extraClass) {
 		return taken ? expecting(_('unique UCI identifier')) : true;
 	}, 'blur', 'keyup');
 
+	// A paste from a touch menu doesn't produce a keyup. Use LuCI's validator
+	// directly and keep the original action and its uniqueness checks.
+	name.oninput = () => {
+		if (validate?.() === false) button.disabled = true;
+	};
+	name.onkeydown = (ev) => {
+		if (ev.key !== 'Enter' || ev.isComposing) return;
+		ev.preventDefault();
+		if (validate?.() !== false && !button.disabled) button.click();
+	};
+
 	return row;
+}
+
+// A partial save can redraw the whole map. Keep drafts in their widgets until
+// the user saves or resets the page, without writing them to UCI.
+async function preserveFormEdits(map, save, editedSection) {
+	const edits = [];
+	for (const node of map.root.querySelectorAll('[data-changed="true"][id^="cbid."]')) {
+		const [option, sid] = map.lookupOption(node.id.slice(5)) || [];
+		if (!option || sid === editedSection) continue;
+		const widget = option.getUIElement(sid);
+		if (widget) edits.push({ option, sid, node, value: widget.getValue() });
+	}
+
+	const result = await save();
+	let restored = false;
+	for (const { option, sid, node, value } of edits) {
+		const widget = option.getUIElement(sid);
+		if (!widget || widget.node === node) continue; // validation failed, no redraw
+		widget.setValue(value);
+		widget.node.setAttribute('data-changed', 'true');
+		widget.triggerValidation();
+		restored = true;
+	}
+	if (restored) map.checkDepends();
+	return result;
+}
+
+/* GridSection saves just the modal, then reloads and redraws its entire map.
+ * Keep other tabs' edits in the browser until the user saves or resets them. */
+function preserveModalEdits(grid) {
+	const { map, addModalOptions, handleModalSave } = grid;
+
+	grid.addModalOptions = function(section, sid, ev) {
+		const result = addModalOptions.call(this, section, sid, ev);
+		for (const option of section.children) {
+			const inline = this.getOption(option.option);
+			if (!inline?.editable || !inline.getUIElement(sid)?.isChanged()) continue;
+			// Start at the edited value without replacing the saved cfgvalue
+			// that LuCI uses to decide whether to write the field.
+			const render = option.renderWidget;
+			option.renderWidget = function(id, index) {
+				return render.call(this, id, index, inline.formvalue(sid));
+			};
+		}
+		return result;
+	};
+
+	grid.handleModalSave = function(modal, ev) {
+		return preserveFormEdits(map, () => handleModalSave.call(this, modal, ev), modal.section);
+	};
 }
 
 async function uploadCertificate(option, type, filename, event) {
@@ -370,6 +440,8 @@ return baseclass.extend({
 	loadDefaultLabel,
 	loadModalTitle,
 	renderSectionAdd,
+	preserveFormEdits,
+	preserveModalEdits,
 	uploadCertificate,
 	validateBase64Key,
 	validateCertificatePath,
