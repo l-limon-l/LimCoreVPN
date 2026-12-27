@@ -1,6 +1,7 @@
 package com.limcore.vpn.data
 
 import android.content.Context
+import com.limcore.vpn.app
 import com.limcore.vpn.vpn.CoreEnvironment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ object GeoFiles {
     suspend fun download(context: Context, profile: RoutingProfile, dir: File, userAgent: String, progress: (Int) -> Unit) =
         withContext(Dispatchers.IO) {
             CoreEnvironment.prepare(context)
+            val previous = context.app.routing.geoDir(profile.id)
             dir.mkdirs()
             val agent = USER_AGENTS[userAgent] ?: USER_AGENTS.getValue(DEFAULT_USER_AGENT)
             listOf(GEOIP to profile.geoipUrl, GEOSITE to profile.geositeUrl).forEachIndexed { index, (name, url) ->
@@ -52,7 +54,7 @@ object GeoFiles {
                     return@forEachIndexed
                 }
                 // The last download's size stands in for the total.
-                val expected = target.length()
+                val expected = File(previous, name).length()
                 val part = File(dir, "$name.part")
                 val report = { bytes: Long -> progress(50 * index + if (expected > 0) (49 * bytes / expected).toInt().coerceIn(0, 49) else 0) }
                 try {

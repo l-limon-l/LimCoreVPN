@@ -5,6 +5,10 @@
 #include "core/GeoData.h"
 #include "core/Lang.h"
 #include "data/ConnectionOptions.h"
+#include "data/SubscriptionChoices.h"
+
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <QDateTime>
 #include <QDir>
@@ -14,6 +18,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QUuid>
+#include <utility>
 
 namespace limcore {
 
@@ -24,10 +29,16 @@ QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QString takenName() { return Lang::t(QStringLiteral("Имя профиля уже используется. Выберите другое"), QStringLiteral("This profile name is already used. Choose another one")); }
 QString invalidName() { return Lang::t(QStringLiteral("Недопустимое имя профиля"), QStringLiteral("Invalid profile name")); }
 
-bool httpUrl(const QString &url)
+QString geoAddressError(const QString &url, bool ip)
 {
-    const QString t = url.trimmed().toLower();
-    return t.startsWith(QLatin1String("https://")) || t.startsWith(QLatin1String("http://"));
+    if (url.trimmed().isEmpty() || isWebAddress(QUrl(url.trimmed(), QUrl::StrictMode))) return {};
+    return ip ? Lang::t(QStringLiteral("Ссылка на geo ip неверная"), QStringLiteral("The geo ip link is invalid"))
+              : Lang::t(QStringLiteral("Ссылка на geosite неверная"), QStringLiteral("The geosite link is invalid"));
+}
+
+QString folderId(const QString &id, bool alternate)
+{
+    return alternate ? id + QStringLiteral("-alt") : id;
 }
 
 constexpr qint64 Week = 7 * 24 * 3600;
@@ -63,12 +74,12 @@ void RoutingManager::load()
     save();
 }
 
-void RoutingManager::save() const
+bool RoutingManager::save() const
 {
     QSaveFile f(m_file);
-    if (!f.open(QIODevice::WriteOnly)) return;
-    f.write(QJsonDocument(m_store.toJson()).toJson(QJsonDocument::Compact));
-    f.commit();
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    const QByteArray json = QJsonDocument(m_store.toJson()).toJson(QJsonDocument::Compact);
+    return f.write(json) == json.size() && f.commit();
 }
 
 void RoutingManager::commit()
@@ -83,7 +94,7 @@ void RoutingManager::checkGeoFiles()
         for (const auto &e : owner.profiles) {
             if (downloading(e.profile.id)) continue;
             // Never downloaded, or missing where the core reads them now (the service was installed since).
-            if (e.notAvailable || !filesComplete(e.profile.id)) startDownload(e.profile.id, false);
+            if (e.notAvailable || e.pending || !filesComplete(e.profile.id)) startDownload(e.profile.id, false);
         }
 }
 
@@ -235,10 +246,11 @@ QString RoutingManager::setField(const QString &ownerId, const QString &name, co
     if (key == QLatin1String("geoipUrl") || key == QLatin1String("geositeUrl")) {
         // Restricted (JSON subscription) profiles keep the provider's files.
         if (isJsonOwner(ownerId)) return {};
-        if (!text.isEmpty() && !httpUrl(text))
-            return key == QLatin1String("geoipUrl") ? Lang::t(QStringLiteral("Ссылка на geo ip неверная"), QStringLiteral("The geo ip link is invalid"))
-                                                     : Lang::t(QStringLiteral("Ссылка на geosite неверная"), QStringLiteral("The geosite link is invalid"));
-        (key == QLatin1String("geoipUrl") ? p.geoipUrl : p.geositeUrl) = text;
+        const auto error = geoAddressError(text, key == QLatin1String("geoipUrl"));
+        if (!error.isEmpty()) return error;
+        QString &url = key == QLatin1String("geoipUrl") ? p.geoipUrl : p.geositeUrl;
+        if (url != text) e->pending.reset();
+        url = text;
     } else if (key == QLatin1String("globalProxy")) p.globalProxy = value.toBool();
     else if (key == QLatin1String("fakeDns")) p.fakeDns = value.toBool();
     else if (key == QLatin1String("routeOrder")) { if (RoutingProfile::RouteOrders.contains(text)) p.routeOrder = text; }
@@ -307,6 +319,9 @@ RoutingManager::Outcome RoutingManager::import(const RoutingImport &payload, con
     }
     RoutingProfile incoming = *payload.profile;
     out.name = incoming.name;
+    out.error = geoAddressError(incoming.geoipUrl, true);
+    if (out.error.isEmpty()) out.error = geoAddressError(incoming.geositeUrl, false);
+    if (!out.error.isEmpty()) return out;
     RoutingOwner &owner = m_store.ensure(ownerId);
     const bool onAdd = payload.action == RoutingImport::Action::OnAdd;
     RoutingEntry *existing = owner.find(incoming.name);
@@ -337,12 +352,15 @@ RoutingManager::Outcome RoutingManager::import(const RoutingImport &payload, con
     // Providers send the same profile with every update: an unchanged one changes nothing.
     if (source == Source::Provider && complete && existing->profile.sameContent(incoming)
         && (!payload.hasLastUpdated || incoming.lastUpdated <= existing->profile.lastUpdated)) {
+        // An unchanged import can also cancel a pending replacement.
+        const bool changed = existing->pending.has_value();
+        existing->pending.reset();
         if (onAdd && (owner.selected != incoming.name || !owner.enabled || owner.providerDisabled)) {
             owner.selected = incoming.name;
             owner.enabled = true;
             owner.providerDisabled = false;
             commit();
-        }
+        } else if (changed) commit();
         return out;
     }
     const bool urlChanged = incoming.geoipUrl != existing->profile.geoipUrl || incoming.geositeUrl != existing->profile.geositeUrl;
@@ -411,12 +429,12 @@ void RoutingManager::applyProvider(const QString &subscriptionId, const QStringL
             continue;
         }
         if (!payload.profile) {
-            AppLog::e(QStringLiteral("%1: routing profile: %2").arg(ownerName(subscriptionId), payload.error), AppLog::Tag::Subscription);
+            AppLog::e(QStringLiteral("invalid routing profile"), AppLog::Tag::Subscription);
             continue;
         }
         const Outcome out = import(payload, subscriptionId, Source::Provider, true);
         if (out.added || out.updated)
-            AppLog::i(QStringLiteral("%1: routing profile %2 %3").arg(ownerName(subscriptionId), out.name, out.added ? QStringLiteral("added") : QStringLiteral("updated")),
+            AppLog::i(out.added ? QStringLiteral("routing profile added") : QStringLiteral("routing profile updated"),
                       AppLog::Tag::Subscription);
     }
 }
@@ -426,7 +444,8 @@ void RoutingManager::applyProvider(const QString &subscriptionId, const QStringL
 QString RoutingManager::geoDir(const QString &profileId) const
 {
     // The self-test has no core: the files go into the app's own (scratch) folder.
-    return AppPaths::geoDir(profileId, !m_testMode && m_core.viaService());
+    const auto *entry = m_store.byId(profileId);
+    return AppPaths::geoDir(folderId(profileId, entry && entry->geoAlternate), !m_testMode && m_core.viaService());
 }
 
 bool RoutingManager::filesComplete(const QString &profileId) const
@@ -455,12 +474,22 @@ int RoutingManager::progress(const QString &profileId) const { return m_download
 
 void RoutingManager::startDownload(const QString &profileId, bool provider)
 {
-    if (m_downloads.contains(profileId)) return;
+    if (auto active = m_downloads.find(profileId); active != m_downloads.end()) {
+        if (provider) active->provider = true;
+        return;
+    }
     const auto [owner, e] = findById(profileId);
     if (!e) return;
     const RoutingProfile &from = e->pending ? *e->pending : e->profile;
+    // Keep the live pair readable. Only the routing.json commit changes the active folder.
+    const QString target = folderId(profileId, !e->geoAlternate);
+    const QString dir = AppPaths::geoDir(target, !m_testMode && m_core.viaService());
     Download d;
     d.provider = provider;
+    d.dir = dir;
+    d.geoipUrl = from.geoipUrl;
+    d.geositeUrl = from.geositeUrl;
+    d.lastUpdated = from.lastUpdated;
     d.file = QStringLiteral("geoip.dat");
     d.total = e->geoip.size;
     d.startedAt = QDateTime::currentMSecsSinceEpoch();
@@ -468,7 +497,6 @@ void RoutingManager::startDownload(const QString &profileId, bool provider)
     m_finished.remove(profileId);
     m_progressTimer.start();
     emit geoChanged();
-    const QString dir = geoDir(profileId);
     if (m_testMode) {
         // Small files with the usual tags, so the tag picker and tag dropping have something to read.
         QTimer::singleShot(300, this, [this, profileId, dir] {
@@ -482,53 +510,91 @@ void RoutingManager::startDownload(const QString &profileId, bool provider)
                 QFile f(dir + QLatin1Char('/') + QLatin1String(name));
                 if (f.open(QIODevice::WriteOnly)) f.write(GeoData::make(codes));
             }
-            finishDownload(profileId, {});
+            checkDownload(profileId, {});
         });
         return;
     }
-    AppLog::i(QStringLiteral("downloading the geo files of ") + from.name, AppLog::Tag::Core);
-    m_core.geo(profileId, from.geoipUrl, from.geositeUrl, ConnectionOptions::geoUserAgent(m_settings.text(QStringLiteral("geo_user_agent"))), dir,
-               AppPaths::coreDir(), downloadProxy(), [this, profileId](const QString &, const QString &error) { finishDownload(profileId, error); });
+    AppLog::i(QStringLiteral("downloading geo files"), AppLog::Tag::Core);
+    m_core.geo(target, d.geoipUrl, d.geositeUrl, ConnectionOptions::geoUserAgent(m_settings.text(QStringLiteral("geo_user_agent"))), dir,
+               AppPaths::coreDir(), downloadProxy(), [this, profileId](const QString &, const QString &error) { checkDownload(profileId, error); });
+}
+
+void RoutingManager::checkDownload(const QString &profileId, const QString &error)
+{
+    if (!error.isEmpty() || !m_store.byId(profileId)) return finishDownload(profileId, error);
+    const auto dir = m_downloads.value(profileId).dir;
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, profileId] {
+        watcher->deleteLater();
+        finishDownload(profileId, watcher->result());
+    });
+    // Real lists may be tens of megabytes each. Never parse them on the GUI thread.
+    watcher->setFuture(QtConcurrent::run([dir]() -> QString {
+        for (const char *name : {"geoip.dat", "geosite.dat"}) {
+            QString why;
+            if (!GeoData::readFile(dir + QLatin1Char('/') + QLatin1String(name), &why))
+                return QLatin1String(name) + QStringLiteral(": ") + why;
+        }
+        return {};
+    }));
 }
 
 void RoutingManager::finishDownload(const QString &profileId, const QString &coreError)
 {
     const Download d = m_downloads.take(profileId);
     if (m_downloads.isEmpty()) m_progressTimer.stop();
-    QString error = coreError;
-    const QString dir = geoDir(profileId);
-    // A download counts only when both files parse as geo lists.
-    if (error.isEmpty())
-        for (const char *name : {"geoip.dat", "geosite.dat"}) {
-            QString why;
-            if (!GeoData::readFile(dir + QLatin1Char('/') + QLatin1String(name), &why)) {
-                error = QLatin1String(name) + QStringLiteral(": ") + why;
-                break;
-            }
-        }
     const auto [owner, e] = findById(profileId);
-    if (e) {
-        if (error.isEmpty()) {
-            const qint64 now = QDateTime::currentSecsSinceEpoch();
-            e->geoip = {now, QFileInfo(dir + QStringLiteral("/geoip.dat")).size()};
-            e->geosite = {now, QFileInfo(dir + QStringLiteral("/geosite.dat")).size()};
-            e->geoError = false;
-            e->notAvailable = false;
-            if (d.provider) e->providerGeoAt = now;
-            // The update's rules and its files replace the old ones together (5.3).
-            if (e->pending) {
-                e->profile = *e->pending;
-                e->snapshot = *e->pending;
-                e->pending.reset();
-            }
-            AppLog::i(QStringLiteral("geo files of %1 downloaded").arg(e->profile.name), AppLog::Tag::Core);
+    if (!e) {
+        // The profile may have been deleted while the core was writing the second file.
+        removeFolder(profileId);
+        for (const auto &waiting : d.waiting) waiting(false);
+        emit geoChanged();
+        return;
+    }
+    const auto &latest = e->pending ? *e->pending : e->profile;
+    if (latest.geoipUrl != d.geoipUrl || latest.geositeUrl != d.geositeUrl || latest.lastUpdated != d.lastUpdated) {
+        // Ignore both the result and any error for an obsolete request.
+        if (e->pending) startDownload(profileId, d.provider);
+        if (auto active = m_downloads.find(profileId); active != m_downloads.end()) {
+            active->waiting.append(d.waiting);
         } else {
-            e->geoError = true;
-            AppLog::e(QStringLiteral("geo files of %1: %2").arg(e->profile.name, error), AppLog::Tag::Core);
-            emit message(Lang::t(QStringLiteral("Не удалось загрузить geo файлы для профиля: %1"), QStringLiteral("Couldn't download the geo files of the profile: %1"))
-                             .arg(e->profile.name));
+            const bool available = filesComplete(profileId);
+            for (const auto &waiting : d.waiting) waiting(available);
+            emit geoChanged();
         }
+        return;
+    }
+
+    QString error = coreError;
+    if (error.isEmpty()) {
+        const auto previous = *e;
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        e->geoip = {now, QFileInfo(d.dir + QStringLiteral("/geoip.dat")).size()};
+        e->geosite = {now, QFileInfo(d.dir + QStringLiteral("/geosite.dat")).size()};
+        e->geoError = false;
+        e->notAvailable = false;
+        e->geoAlternate = !previous.geoAlternate;
+        if (d.provider) e->providerGeoAt = now;
+        if (e->pending) {
+            e->profile = *e->pending;
+            e->snapshot = *e->pending;
+            e->pending.reset();
+        }
+        if (save()) {
+            AppLog::i(QStringLiteral("geo files downloaded"), AppLog::Tag::Core);
+            emit changed();
+        } else {
+            *e = previous;
+            error = QStringLiteral("routing.json");
+        }
+    }
+    if (!error.isEmpty()) {
+        e->geoError = true;
+        const QString name = e->profile.name;
+        AppLog::e(QStringLiteral("geo file update failed"), AppLog::Tag::Core);
         commit();
+        emit message(Lang::t(QStringLiteral("Не удалось загрузить geo файлы для профиля: %1"), QStringLiteral("Couldn't download the geo files of the profile: %1"))
+                         .arg(name));
     }
     m_finished.insert(profileId, {error, QDateTime::currentMSecsSinceEpoch()});
     // A finished card goes away after a moment; a failed one stays.
@@ -625,7 +691,7 @@ void RoutingManager::pollProgress()
         if (!e) continue;
         // The core downloads geoip.dat, then geosite.dat, each into a .part file first; the sizes
         // of the last download stand in for the total.
-        const QString dir = geoDir(it.key());
+        const QString dir = it->dir;
         const QFileInfo ip(dir + QStringLiteral("/geoip.dat.part")), site(dir + QStringLiteral("/geosite.dat.part"));
         int value = it->progress;
         if (site.exists()) {
@@ -646,9 +712,20 @@ void RoutingManager::pollProgress()
 
 void RoutingManager::removeFolder(const QString &profileId)
 {
-    QDir(AppPaths::geoDir(profileId, false)).removeRecursively();
-    if (!m_testMode && m_core.viaService())
-        m_core.call(QStringLiteral("geoRemove"), {{QStringLiteral("profileId"), profileId}}, 10'000, [](const QJsonObject &, const QString &) {});
+    m_finished.remove(profileId);
+    if (auto active = m_downloads.find(profileId); active != m_downloads.end()) {
+        // Avoid re-entering the model in the middle of removing an owner.
+        const auto waiting = std::exchange(active->waiting, {});
+        QTimer::singleShot(0, this, [waiting] {
+            for (const auto &notify : waiting) notify(false);
+        });
+    }
+    for (const bool alternate : {false, true}) {
+        const QString id = folderId(profileId, alternate);
+        QDir(AppPaths::geoDir(id, false)).removeRecursively();
+        if (!m_testMode && m_core.viaService())
+            m_core.call(QStringLiteral("geoRemove"), {{QStringLiteral("profileId"), id}}, 10'000, [](const QJsonObject &, const QString &) {});
+    }
 }
 
 }  // namespace limcore

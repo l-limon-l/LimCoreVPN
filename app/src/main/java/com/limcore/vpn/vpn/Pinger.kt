@@ -1,6 +1,7 @@
 package com.limcore.vpn.vpn
 
 import android.content.Context
+import android.os.SystemClock
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
 import com.limcore.vpn.data.PingType
@@ -18,7 +19,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import android.os.SystemClock
 import libcore.Libcore
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -34,7 +34,13 @@ object Pinger {
      * occupy Dispatchers.IO, which subscription downloads and connecting also need.
      */
     internal const val PARALLELISM = 10
-    private val executor = Executors.newFixedThreadPool(PARALLELISM + 1) { Thread(it, "delay-test").apply { isDaemon = true } }
+    private val executor = Executors.newFixedThreadPool(PARALLELISM + 1) { worker ->
+        // Ten simultaneous handshakes must leave the app's input/render threads runnable.
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            worker.run()
+        }, "delay-test").apply { isDaemon = true }
+    }
     private val dispatcher = executor.asCoroutineDispatcher()
 
     /** Background scope for test calls that outlive a caller that stopped waiting. */
@@ -65,8 +71,8 @@ object Pinger {
         }
         if (members.isEmpty()) return measureWithDeadline(context, profile, null, type, interactive = interactive)
         val results = coroutineScope {
-            members.map { member ->
-                async { measureWithDeadline(context, profile, member, type) }
+            members.mapIndexed { index, member ->
+                async { measureWithDeadline(context, profile, member, type, interactive = interactive && index == 0) }
             }.awaitAll()
         }
         return results.filter { it != FAILED }.minOrNull() ?: FAILED
@@ -82,7 +88,7 @@ object Pinger {
         measureWithDeadline(context, profile, null, PingType.PROXY_GET)
 
     private suspend fun measureWithDeadline(context: Context, profile: Profile, member: String?, type: PingType, members: List<String> = emptyList(), interactive: Boolean = false): Long {
-        val label = if (member == null) profile.name else "${profile.name} / $member"
+        val label = if (member == null) "server" else "balancer member"
         val deadline = context.app.settings.pingTimeoutSeconds.value * 1_000L + 5_000L
         val slots = if (interactive) interactivePermits else permits
         val queuedAt = SystemClock.elapsedRealtime()
@@ -99,13 +105,23 @@ object Pinger {
         val test = scope.async {
             val startedAt = SystemClock.elapsedRealtime()
             try {
-                AppLog.i("delay test $label: queued ${startedAt - queuedAt} ms, members ${members.size.coerceAtLeast(1)}")
-                CoreEnvironment.prepare(context)
-                measure(context, profile, member, label, members, type)
+                // TCP/ICMP don't use the core or the bundled geo databases. In particular a
+                // TCP sweep shouldn't copy tens of MB before the first handshake.
+                if (type == PingType.PROXY_GET || type == PingType.PROXY_HEAD) CoreEnvironment.prepare(context)
+                val result = measure(context, profile, member, type, members)
+                val workMs = SystemClock.elapsedRealtime() - startedAt
+                // Fast TCP sweeps used to write three synchronous log lines per server.
+                if (interactive || workMs >= 1000 || members.isNotEmpty() || result == FAILED) {
+                    AppLog.i("delay ($type) $label: $result ms, queued ${startedAt - queuedAt} ms, work $workMs ms, members ${members.size.coerceAtLeast(1)}")
+                }
+                result
+            } catch (e: Throwable) {
+                // Refused connections are common during bulk checks. Avoid a stack trace per node.
+                AppLog.e("delay ($type) $label: ${e.javaClass.simpleName}: ${e.message.orEmpty().take(400)}")
+                FAILED
             } finally {
                 slots.release()
                 groupSlots?.release()
-                AppLog.i("delay test $label: work ${SystemClock.elapsedRealtime() - startedAt} ms")
             }
         }
         return withTimeoutOrNull(deadline) { test.await() } ?: FAILED.also {
@@ -113,33 +129,27 @@ object Pinger {
         }
     }
 
-    private fun measure(context: Context, profile: Profile, member: String?, label: String, members: List<String>, type: PingType): Long {
-        // Also covers Errors from native code; a test must always produce a result.
+    private fun measure(context: Context, profile: Profile, member: String?, type: PingType, members: List<String>): Long {
         val settings = context.app.settings
         val timeoutMs = settings.pingTimeoutSeconds.value * 1000
-        return try {
-            when (type) {
-                PingType.PROXY_GET, PingType.PROXY_HEAD -> {
-                    val config = XrayConfigBuilder.applyTweaks(
-                        XrayConfigBuilder.buildForDelayTest(profile, member),
-                        context.app.configTweaks(forDelayTest = true),
-                    )
-                    val method = if (type == PingType.PROXY_HEAD) "HEAD" else "GET"
-                    if (members.isEmpty()) {
-                        Libcore.measureDelay(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode)
-                    } else {
-                        Libcore.measureDelayGroup(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode, Json.encodeToString(members))
-                    }
+        return when (type) {
+            PingType.PROXY_GET, PingType.PROXY_HEAD -> {
+                val config = XrayConfigBuilder.applyTweaks(
+                    XrayConfigBuilder.buildForDelayTest(profile, member),
+                    context.app.configTweaks(forDelayTest = true),
+                )
+                val method = if (type == PingType.PROXY_HEAD) "HEAD" else "GET"
+                if (members.isEmpty()) {
+                    Libcore.measureDelay(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode)
+                } else {
+                    Libcore.measureDelayGroup(config, settings.pingUrl.value, timeoutMs, method, settings.pingMode.value.libcoreMode, Json.encodeToString(members))
                 }
-                PingType.TCP, PingType.ICMP -> {
-                    val (host, port, udpOnly) = XrayConfigBuilder.pingTarget(profile, member) ?: error("no server address")
-                    // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
-                    if (type == PingType.TCP && !udpOnly) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
-                }
-            }.also { AppLog.i("delay ($type) $label: $it ms") }
-        } catch (e: Throwable) {
-            AppLog.e("delay test ($type) $label", e)
-            FAILED
+            }
+            PingType.TCP, PingType.ICMP -> {
+                val (host, port, udpOnly) = XrayConfigBuilder.pingTarget(profile, member) ?: error("no server address")
+                // Hysteria2 and WireGuard servers listen on UDP only: a TCP handshake would always fail.
+                if (type == PingType.TCP && !udpOnly) tcp(host, port, timeoutMs) else icmp(host, timeoutMs)
+            }
         }
     }
 
@@ -149,7 +159,7 @@ object Pinger {
         Socket().use { socket ->
             val start = System.nanoTime()
             socket.connect(InetSocketAddress(address, port), timeoutMs)
-            return (System.nanoTime() - start) / 1_000_000
+            return ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1)
         }
     }
 

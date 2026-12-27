@@ -5,10 +5,12 @@
 #include <QFile>
 #include <QFont>
 #include <QImage>
+#include <QJSValue>
 #include <QSet>
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QTest>
+#include <QInputMethodEvent>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -77,6 +79,11 @@ void SelfTest::pass(const QString &where, const QString &what)
 void SelfTest::fail(const QString &where, const QString &what)
 {
     ++m_failed;
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_CAPTURE")) {
+        trace(m_reportPath, QStringLiteral("   active=%1 focus=%2 popups=%3")
+                                .arg(m_window->isActive()).arg(m_window->activeFocusItem() ? typeOf(m_window->activeFocusItem()) : QStringLiteral("none")).arg(openPopups().size()));
+        m_window->grabWindow().save(m_reportPath + QStringLiteral(".failure-%1.png").arg(m_failed));
+    }
     m_report << QStringLiteral("FAIL  %1 — %2").arg(where, what);
     trace(m_reportPath, m_report.last());
 }
@@ -94,7 +101,8 @@ QList<QQuickItem *> SelfTest::find(const char *type, QQuickItem *root) const
     // Top to bottom, as a person reads the page.
     std::stable_sort(result.begin(), result.end(), [](QQuickItem *a, QQuickItem *b) {
         const QPointF pa = a->mapToScene(QPointF()), pb = b->mapToScene(QPointF());
-        return pa.y() < pb.y() - 1 || (std::abs(pa.y() - pb.y()) <= 1 && pa.x() < pb.x());
+        // Fuzzy pairwise comparisons aren't transitive. Sort the rendered pixel rows.
+        return qRound(pa.y()) == qRound(pb.y()) ? pa.x() < pb.x() : qRound(pa.y()) < qRound(pb.y());
     });
     return result;
 }
@@ -103,7 +111,15 @@ QList<QPointer<QQuickItem>> SelfTest::openPopups() const
 {
     QList<QPointer<QQuickItem>> result;
     std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
-        if (QString::fromLatin1(item->metaObject()->className()).startsWith(QLatin1String("QQuickPopupItem")) && shown(item)) result << item;
+        // A hover hint is also a PopupItem. It follows the pointer, cannot
+        // take focus and does not indicate that a menu or dialog opened.
+        if (QString::fromLatin1(item->metaObject()->className()).startsWith(QLatin1String("QQuickPopupItem")) && shown(item)) {
+            const auto children = item->childItems();
+            const auto hint = std::any_of(children.cbegin(), children.cend(), [](QQuickItem *child) {
+                return child->objectName() == QLatin1String("hoverTipText");
+            });
+            if (!hint) result << item;
+        }
         for (QQuickItem *child : item->childItems()) walk(child);
     };
     walk(m_window->contentItem());
@@ -112,6 +128,28 @@ QList<QPointer<QQuickItem>> SelfTest::openPopups() const
 
 void SelfTest::closePopups()
 {
+    // Qt Quick Dialogs can use a separate popup window even on the offscreen
+    // platform. A key sent to the main window never reaches that file picker.
+    for (auto *picker : m_window->findChildren<QObject *>(QStringLiteral("importFilePicker"))) {
+        if (!picker->property("visible").toBool()) continue;
+        QPointer<QObject> alive = picker;
+        auto *focusWindow = QGuiApplication::focusWindow();
+        if (focusWindow && focusWindow != m_window) {
+            QTest::keyClick(focusWindow, Qt::Key_Escape);
+            settle(250);
+        }
+        if (alive && picker->property("visible").toBool()) {
+            QMetaObject::invokeMethod(picker, "close");
+            settle(250);
+        }
+        if (alive && picker->property("visible").toBool()) fail(QStringLiteral("Окна"), QStringLiteral("could not close the file picker"));
+        if (QGuiApplication::focusWindow() != m_window) {
+            m_window->requestActivate();
+            settle(120);
+        }
+        if (QGuiApplication::focusWindow() == m_window) pass(QStringLiteral("Окна"), QStringLiteral("file picker returns focus to the app"));
+        else fail(QStringLiteral("Окна"), QStringLiteral("file picker retained keyboard focus"));
+    }
     for (QQuickItem *popup : openPopups()) {
         const QRectF rect = popup->mapRectToScene(popup->boundingRect());
         if (rect.left() < -1 || rect.top() < -1 || rect.right() > m_window->width() + 1
@@ -122,6 +160,7 @@ void SelfTest::closePopups()
         QTest::keyClick(m_window, Qt::Key_Escape);
         settle(250);
     }
+    if (!openPopups().isEmpty()) fail(QStringLiteral("Окна"), QStringLiteral("Escape did not dismiss the active dialog"));
 }
 
 QString SelfTest::label(QQuickItem *item) const
@@ -137,6 +176,7 @@ bool SelfTest::click(QQuickItem *item)
 {
     if (!item) return false;
     trace(m_reportPath, QStringLiteral("   click ") + typeOf(item) + QLatin1Char(' ') + label(item));
+    QPointer<QQuickItem> target = item;
     // Scroll the page so the item is on screen, as a person would.
     for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
         if (!p->property("contentY").isValid() || !p->property("contentHeight").isValid()) continue;
@@ -147,6 +187,7 @@ bool SelfTest::click(QQuickItem *item)
             p->setProperty("contentY", qBound<qreal>(0, contentY + top - p->height() / 3, maxY));
     }
     settle(60);
+    if (!target) return false;
     const QPointF center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
     if (center.x() < 0 || center.y() < 0 || center.x() > m_window->width() || center.y() > m_window->height()) return false;
     QTest::mouseClick(m_window, Qt::LeftButton, {}, center.toPoint());
@@ -165,11 +206,20 @@ void SelfTest::go(const QString &section, const QString &route)
 {
     trace(m_reportPath, QStringLiteral("-> ") + section + QLatin1Char('/') + route);
     QObject *root = m_window;
+    if (!m_window->isVisible()) m_window->show();
+    if (!m_window->isActive()) {
+        m_window->requestActivate();
+        settle(120);
+    }
     closePopups();
     QMetaObject::invokeMethod(root, "go", Q_ARG(QVariant, section));
     trace(m_reportPath, QStringLiteral("   went"));
     root->setProperty("settingsRoute", route);
     settle(500);
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_CAPTURE") && !route.contains(QLatin1Char(':'))) {
+        const auto path = m_reportPath + QLatin1Char('.') + section + QLatin1Char('-') + route + QStringLiteral(".png");
+        if (!QFile::exists(path)) m_window->grabWindow().save(path);
+    }
 }
 
 void SelfTest::checkDropdown(QQuickItem *dropdown, const QString &where)
@@ -182,21 +232,38 @@ void SelfTest::checkDropdown(QQuickItem *dropdown, const QString &where)
         return;
     }
     QPointer<QQuickItem> box = dropdown;
+    const int failuresBefore = m_failed;
     for (int i = 0; i < options.size() && box; ++i) {
         click(box);
         settle(250);
-        if (!box->property("menuOpen").toBool()) return fail(where, name + QStringLiteral(": the list doesn't open"));
+        if (!box || !box->property("menuOpen").toBool()) return fail(where, name + QStringLiteral(": the list doesn't open"));
         const auto entries = find("MenuEntry", openPopups().isEmpty() ? nullptr : openPopups().last().data());
         if (entries.size() <= i) return fail(where, name + QStringLiteral(": %1 choices shown of %2").arg(entries.size()).arg(options.size()));
         click(entries[i]);
         settle(300);
         if (!box) break;
-        if (box->property("current") != options[i]) fail(where, QStringLiteral("%1: choosing %2 didn't take").arg(name, options[i].toString()));
+        if (options[i].toString() == QLatin1String("CUSTOM") && options.contains(QStringLiteral("DEFAULT"))) {
+            // The TUN editor changes the selection only after a successful save.
+            QQuickItem *save = nullptr;
+            if (!QTest::qWaitFor([&] { return (save = buttonWithText(QStringLiteral("Сохранить"))) != nullptr; }, 5000))
+                return fail(where, name + QStringLiteral(": the custom TUN editor didn't open"));
+            click(save);
+            settle(300);
+            if (!box) break;
+        }
+        // Some choices, such as the Linux platform plugin, ask for a restart.
+        if (buttonWithText(QStringLiteral("Перезапустить"))) {
+            if (auto *later = buttonWithText(QStringLiteral("Отмена"))) click(later);
+            settle(300);
+            if (!openPopups().isEmpty()) return fail(where, name + QStringLiteral(": couldn't defer a restart"));
+            pass(where, name + QStringLiteral(": restarting can be deferred"));
+        }
+        if (box && box->property("current") != options[i]) fail(where, QStringLiteral("%1: choosing %2 didn't take").arg(name, options[i].toString()));
     }
     if (box) {
         // Back to what it was.
         const int index = options.indexOf(original);
-        if (index >= 0) {
+        if (index >= 0 && box->property("current") != original) {
             click(box);
             settle(250);
             const auto entries = find("MenuEntry", openPopups().isEmpty() ? nullptr : openPopups().last().data());
@@ -205,7 +272,8 @@ void SelfTest::checkDropdown(QQuickItem *dropdown, const QString &where)
         }
     }
     closePopups();
-    pass(where, name + QStringLiteral(": %1 choices work").arg(options.size()));
+    if (box && box->property("current") != original) fail(where, name + QStringLiteral(": couldn't restore original value"));
+    else if (m_failed == failuresBefore) pass(where, name + QStringLiteral(": %1 choices work").arg(options.size()));
 }
 
 void SelfTest::checkNumber(QQuickItem *row, const QString &where)
@@ -245,7 +313,9 @@ void SelfTest::checkText(QQuickItem *row, const QString &where)
     bool edited = false;
     QQuickItem *input = qvariant_cast<QQuickItem *>(field->property("input"));
     if (!input) return;
-    click(input);
+    if (!click(input) || !guard) return fail(where, name + QStringLiteral(": couldn't click the field"));
+    settle(80);
+    if (!input->hasActiveFocus()) return fail(where, name + QStringLiteral(": no keyboard focus after click"));
     input->setProperty("cursorPosition", before.size());
     const int signalIndex = row->metaObject()->indexOfSignal("edited(QString)");
     QMetaObject::Connection editedWatch;
@@ -256,14 +326,14 @@ void SelfTest::checkText(QQuickItem *row, const QString &where)
     QTest::keyClick(m_window, Qt::Key_End);
     QTest::keyClick(m_window, '1');
     settle(250);
-    edited = m_edited;
+    edited = m_edited && input->property("text").toString() == before + QLatin1Char('1');
     // And back.
     QTest::keyClick(m_window, Qt::Key_Backspace);
     settle(250);
     if (editedWatch) QObject::disconnect(editedWatch);
     if (!guard) return;
-    if (edited) pass(where, name + QStringLiteral(": typing edits the value"));
-    else fail(where, name + QStringLiteral(": typing doesn't edit the value"));
+    if (edited && input->property("text").toString() == before) pass(where, name + QStringLiteral(": typing edits the value"));
+    else fail(where, name + QStringLiteral(": typing failed (edit signal %1, connected %2)").arg(m_edited).arg(signalIndex >= 0));
     // Leave the field so the page can follow the stored value again.
     QTest::keyClick(m_window, Qt::Key_Tab);
 }
@@ -281,11 +351,14 @@ void SelfTest::typeInto(QQuickItem *field, const QString &text)
     if (!field) return;
     QQuickItem *input = qvariant_cast<QQuickItem *>(field->property("input"));
     if (!input) return;
-    click(input);
+    if (!click(input)) return fail(QStringLiteral("Ввод"), QStringLiteral("field outside viewport"));
+    settle(80);
+    if (!input->hasActiveFocus()) return fail(QStringLiteral("Ввод"), QStringLiteral("field has no keyboard focus"));
     QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
     QTest::keyClick(m_window, Qt::Key_Delete);
     for (const QChar c : text) QTest::keyClick(m_window, c.toLatin1());
     settle(200);
+    if (input->property("text").toString() != text) fail(QStringLiteral("Ввод"), QStringLiteral("typed text did not reach the input"));
 }
 
 void SelfTest::flows(const QString &route)
@@ -341,7 +414,7 @@ void SelfTest::flows(const QString &route)
 #endif
         const QStringList before = m_app->settings()->list(QStringLiteral("per_app_packages"));
         for (QQuickItem *row : find("AppRow"))
-            if (row->property("name").toString().startsWith(QStringLiteral("Добавить"))) click(row);
+            if (row->objectName() == QLatin1String("addApplication")) { click(row); break; }
         settle(300);
         if (openPopups().isEmpty()) return fail(where, QStringLiteral("the Add menu doesn't open"));
         click(find("MenuEntry", openPopups().last().data()).value(0));  // from the running processes
@@ -353,7 +426,7 @@ void SelfTest::flows(const QString &route)
         click(processes.first());
         settle(500);
         const QStringList after = m_app->settings()->list(QStringLiteral("per_app_packages"));
-        if (after.size() == before.size() + 1) pass(where, QStringLiteral("a program is added: ") + after.last());
+        if (after.size() == before.size() + 1) pass(where, QStringLiteral("a program is added"));
         else return fail(where, QStringLiteral("picking a program doesn't add it"));
         // Its details: switching it to "by name", then removing it.
         const QString added = after.last();
@@ -363,21 +436,45 @@ void SelfTest::flows(const QString &route)
         if (openPopups().isEmpty()) return fail(where, QStringLiteral("a program's details don't open"));
         pass(where, QStringLiteral("a program's details open"));
         if (added.contains(QLatin1Char('/'))) {
-            if (QQuickItem *box = find("Dropdown", openPopups().last().data()).value(0)) {
-                click(box);
-                settle(300);
-                const auto entries = find("MenuEntry", openPopups().last().data());
-                if (entries.size() > 1) click(entries[1]);  // path, name
-                settle(400);
-                const QString name = added.mid(added.lastIndexOf(QLatin1Char('/')) + 1);
-                if (m_app->settings()->list(QStringLiteral("per_app_packages")).contains(name)) pass(where, QStringLiteral("the match mode switches to the name"));
-                else fail(where, QStringLiteral("the match mode doesn't switch"));
-            }
+            QQuickItem *box = nullptr;
+            for (auto *row : find("DropdownRow", openPopups().last().data()))
+                if (row->objectName() == QLatin1String("matchApplication")) box = find("Dropdown", row).value(0);
+            if (!box || !click(box)) return fail(where, QStringLiteral("no match mode"));
+            settle(300);
+            if (openPopups().isEmpty()) return fail(where, QStringLiteral("missing match menu"));
+            const auto entries = find("MenuEntry", openPopups().last().data());
+            if (entries.size() > 1) click(entries[1]);  // path, name
+            settle(400);
+            const QString name = added.mid(added.lastIndexOf(QLatin1Char('/')) + 1);
+            if (m_app->settings()->list(QStringLiteral("per_app_packages")).contains(name)) pass(where, QStringLiteral("the match mode switches to the name"));
+            else fail(where, QStringLiteral("the match mode doesn't switch"));
         }
         if (QQuickItem *remove = buttonWithText(QStringLiteral("Удалить из списка"))) click(remove);
         settle(400);
         if (m_app->settings()->list(QStringLiteral("per_app_packages")).size() == before.size()) pass(where, QStringLiteral("a program is removed"));
         else fail(where, QStringLiteral("removing a program doesn't work"));
+
+        for (auto *row : find("AppRow"))
+            if (row->objectName() == QLatin1String("addBlockedApplication")) { click(row); break; }
+        settle(300);
+        if (openPopups().isEmpty()) return fail(where, QStringLiteral("missing block menu"));
+        click(find("MenuEntry", openPopups().last().data()).value(0));
+        settle(500);
+        if (openPopups().isEmpty()) return fail(where, QStringLiteral("missing block picker"));
+        click(find("AppRow", openPopups().last().data()).value(0));
+        settle(400);
+        if (!m_app->settings()->list(QStringLiteral("per_app_block")).contains(added)
+            || m_app->settings()->list(QStringLiteral("per_app_packages")) != before)
+            return fail(where, QStringLiteral("blocked app went into the wrong list"));
+        pass(where, QStringLiteral("blocked apps are separate"));
+        for (auto *row : find("AppRow"))
+            if (row->property("path").toString() == added) { click(row); break; }
+        settle(300);
+        click(buttonWithText(QStringLiteral("Удалить из списка")));
+        settle(300);
+        if (m_app->settings()->list(QStringLiteral("per_app_block")).contains(added))
+            fail(where, QStringLiteral("couldn't unblock an app"));
+        else pass(where, QStringLiteral("a blocked app is removed"));
     }
 }
 
@@ -435,6 +532,7 @@ void SelfTest::finalChecks()
         if (row->property("title").toString() == QStringLiteral("Сбросить настройки")) click(row);
     settle(400);
     if (QQuickItem *yes = buttonWithText(QStringLiteral("Сбросить"))) click(yes);
+    else fail(QStringLiteral("Сброс"), QStringLiteral("reset confirmation didn't open"));
     settle(600);
     if (!m_app->settings()->flag(QStringLiteral("mux"))) pass(QStringLiteral("Сброс"), QStringLiteral("«Сбросить настройки» resets them"));
     else fail(QStringLiteral("Сброс"), QStringLiteral("«Сбросить настройки» didn't reset"));
@@ -450,7 +548,10 @@ void SelfTest::finalChecks()
             settle(300);
             if (!openPopups().isEmpty()) {
                 const auto entries = find("MenuEntry", openPopups().last().data());
-                click(entries.last());
+                QQuickItem *remove = nullptr;
+                for (auto *entry : entries)
+                    if (label(entry) == QStringLiteral("Удалить") || label(entry) == QStringLiteral("Delete")) remove = entry;
+                if (!remove || !click(remove)) return fail(QStringLiteral("Серверы"), QStringLiteral("no delete entry in the subscription menu"));
                 settle(400);
                 QQuickItem *yes = buttonWithText(QStringLiteral("Удалить"));
                 if (!yes) yes = buttonWithText(QStringLiteral("Delete"));
@@ -659,6 +760,21 @@ void SelfTest::checkScale()
             || qAbs(rect.height() - m_window->height()) > 1)
             fail(where, QStringLiteral("%1% does not immediately fill the window").arg(scale));
         else pass(where, QStringLiteral("%1% immediately rescales the layout").arg(scale));
+        bool clear = true;
+        for (auto *row : find("SettingRow")) {
+            auto *text = row->findChild<QQuickItem *>(QStringLiteral("settingText"));
+            auto *controls = row->findChild<QQuickItem *>(QStringLiteral("settingControls"));
+            if (!text || !controls || controls->width() < 1) continue;
+            const auto left = text->mapRectToItem(row, text->boundingRect());
+            const auto right = controls->mapRectToItem(row, controls->boundingRect());
+            const bool stacked = row->property("stacked").toBool();
+            if ((stacked ? right.top() - left.bottom() : right.left() - left.right()) < 7 ||
+                right.right() > row->width() + 1 || right.bottom() > row->height() + 1) {
+                clear = false;
+                fail(where, QStringLiteral("%1%: label/control overlap in %2").arg(scale).arg(label(row)));
+            }
+        }
+        if (clear) pass(where, QStringLiteral("%1%: controls clear their labels").arg(scale));
         if (auto *dropdown = find("Dropdown").value(0)) {
             click(dropdown);
             settle(200);
@@ -740,13 +856,376 @@ void SelfTest::checkScale()
 
 void SelfTest::run()
 {
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_CAPTURE")) {
+        connect(m_window, &QQuickWindow::activeFocusItemChanged, this, [this, window = m_window] {
+            auto *item = window->activeFocusItem();
+            trace(m_reportPath, QStringLiteral("   focus %1 root=%2 win=%3")
+                      .arg(item ? typeOf(item) : QStringLiteral("none")).arg(window->contentItem()->hasActiveFocus())
+                      .arg(QGuiApplication::focusWindow() == window));
+        });
+        connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *window) {
+            trace(m_reportPath, QStringLiteral("   window %1").arg(window ? QString::fromLatin1(window->metaObject()->className()) : QStringLiteral("none")));
+        });
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_DEVICE_ONLY")) {
+        const auto where = QStringLiteral("Device");
+        m_window->resize(1024, 740);
+        auto *s = m_app->settings();
+        s->set(QStringLiteral("advanced_settings"), true);
+        m_app->setDevice(QStringLiteral("test-device"), QStringLiteral("Android"), QStringLiteral("17"), QStringLiteral("Test model"));
+        go(QStringLiteral("about"));
+        auto openDevice = [&]() -> QQuickItem * {
+            for (auto *item : find("AboutRow")) {
+                if (item->property("label").toString() != QLatin1String("HWID")) continue;
+                if (!click(item)) return nullptr;
+                settle(350);
+                return openPopups().value(0);
+            }
+            return nullptr;
+        };
+        auto capture = [this](const char *name) {
+            m_window->grabWindow().save(m_reportPath + QLatin1Char('.') + QString::fromLatin1(name) + QStringLiteral(".png"));
+        };
+        auto inputOf = [](QQuickItem *field) { return qvariant_cast<QQuickItem *>(field->property("input")); };
+        auto enter = [&](QQuickItem *field, const QString &text) {
+            auto *input = inputOf(field);
+            input->forceActiveFocus();
+            QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
+            QInputMethodEvent ime;
+            ime.setCommitString(text);
+            QCoreApplication::sendEvent(input, &ime);
+            settle(250);
+            return input->property("text").toString() == text;
+        };
+        auto *popup = openDevice();
+        auto fields = find("InlineField", popup);
+        auto *save = buttonWithText(QStringLiteral("Сохранить"), popup);
+        if (!popup || fields.size() != 4 || !save) {
+            fail(where, QStringLiteral("device dialog missing"));
+            return finish();
+        }
+        if (enter(fields[3], QStringLiteral("Pixel 7 Pro")) && save->isEnabled())
+            pass(where, QStringLiteral("ordinary spaces are accepted"));
+        else fail(where, QStringLiteral("ordinary spaces blocked"));
+        if (enter(fields[1], QStringLiteral("Andr\u043eid")) && fields[1]->property("invalid").toBool()
+            && !fields[3]->property("invalid").toBool() && !save->isEnabled()
+            && fields[1]->property("errorText").toString().contains(QStringLiteral("5"))
+            && fields[1]->property("errorText").toString().contains(QStringLiteral("кириллица")))
+            pass(where, QStringLiteral("a lookalike is flagged on OS at character 5 and not on model"));
+        else fail(where, QStringLiteral("error on wrong field"));
+        capture("device-invalid");
+        enter(fields[1], QStringLiteral("Android"));
+        if (enter(fields[3], QStringLiteral("\ufeffPixel\u00a07\u202fPro\u200b")) && save->isEnabled()
+            && !fields[1]->property("invalid").toBool())
+            pass(where, QStringLiteral("pasted model accepted and previous error cleared immediately"));
+        else fail(where, QStringLiteral("invalid state did not clear"));
+        capture("device-valid");
+        click(save);
+        settle(400);
+        if (openPopups().isEmpty() && s->text(QStringLiteral("device_model")) == QStringLiteral("Pixel 7 Pro"))
+            pass(where, QStringLiteral("model saved as printable ASCII"));
+        else fail(where, QStringLiteral("normalized model not saved"));
+        popup = openDevice();
+        fields = find("InlineField", popup);
+        save = buttonWithText(QStringLiteral("Сохранить"), popup);
+        if (!popup || fields.size() != 4 || !save) {
+            fail(where, QStringLiteral("reopening the editor failed"));
+            return finish();
+        }
+        if (inputOf(fields[3])->property("text").toString() == QStringLiteral("Pixel 7 Pro") && save->isEnabled())
+            pass(where, QStringLiteral("model and validation survive reopening"));
+        else fail(where, QStringLiteral("different after reopening"));
+        m_window->resize(650, 430);
+        settle(500);
+        enter(fields[3], QStringLiteral("Pixel 7 Pr\u043e"));
+        settle(300);
+        capture("device-small");
+        if (fields[3]->property("invalid").toBool() && !save->isEnabled())
+            pass(where, QStringLiteral("invalid model caught in short window"));
+        else fail(where, QStringLiteral("invalid model accepted"));
+        click(buttonWithText(QStringLiteral("Сбросить"), popup));
+        settle(300);
+        if (save->isEnabled() && inputOf(fields[3])->property("text").toString().isEmpty())
+            pass(where, QStringLiteral("reset clears error"));
+        else fail(where, QStringLiteral("reset did not clear error"));
+        closePopups();
+        if (s->text(QStringLiteral("device_model")) == QStringLiteral("Pixel 7 Pro"))
+            pass(where, QStringLiteral("cancel kept previous device"));
+        else fail(where, QStringLiteral("cancel changed settings"));
+        m_app->setSubscriptionDevice(QStringLiteral("ui-subscription"), QStringLiteral("test"), QStringLiteral("Android"),
+                                     QStringLiteral("17"), QStringLiteral("Pixel\u00a07\u202fPro"));
+        const auto sub = m_app->subscriptionInfo(QStringLiteral("ui-subscription"));
+        if (sub.value(QStringLiteral("deviceModel")).toString() == QStringLiteral("Pixel 7 Pro"))
+            pass(where, QStringLiteral("per-subscription model normalized"));
+        else fail(where, QStringLiteral("per-subscription model mismatch"));
+        return finish();
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_ROUTING_ONLY")) {
+        m_window->resize(1080, 780);
+        m_app->copyText(QString());
+        routingFlows(QStringLiteral("routing"));
+        return finish();
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_KEYBOARD_ONLY")) {
+        const auto where = QStringLiteral("Keyboard");
+        auto *s = m_app->settings();
+        auto shot = [this](const char *name) {
+            m_window->grabWindow().save(m_reportPath + QLatin1Char('.') + QString::fromLatin1(name) + QStringLiteral(".png"));
+        };
+        s->set(QStringLiteral("desktop_reduce_motion"), true);
+        go(QStringLiteral("settings"), QStringLiteral("main"));
+        QQuickItem *theme = nullptr;
+        for (auto *row : find("DropdownRow"))
+            if (row->property("title").toString() == QLatin1String("Theme") || row->property("title").toString() == QStringLiteral("Тема"))
+                theme = find("Dropdown", row).value(0);
+        if (!theme) {
+            fail(where, QStringLiteral("theme control missing"));
+            return finish();
+        }
+        theme->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Space);
+        settle(250);
+        if (openPopups().isEmpty()) fail(where, QStringLiteral("space did not open the selector"));
+        QTest::keyClick(m_window, Qt::Key_Down);
+        settle(150);
+        shot("keyboard");
+        QTest::keyClick(m_window, Qt::Key_Return);
+        settle(400);
+        if (s->text(QStringLiteral("theme")) == QLatin1String("LIGHT") && openPopups().isEmpty())
+            pass(where, QStringLiteral("Space, Down and Enter select the next option"));
+        else fail(where, QStringLiteral("keyboard choice did not change the theme"));
+        closePopups();
+        s->set(QStringLiteral("theme"), QStringLiteral("LIGHT"));
+        go(QStringLiteral("servers"));
+        shot("list-wide");
+        auto *search = m_window->findChild<QQuickItem *>(QStringLiteral("serverSearch"));
+        if (!search || !click(search)) {
+            fail(where, QStringLiteral("search field not available"));
+            return finish();
+        }
+        for (const auto key : {Qt::Key_X, Qt::Key_Y, Qt::Key_Z}) QTest::keyClick(m_window, key);
+        settle(240);
+        if (m_app->servers()->rowCount() == 0 && !find("TextAction").isEmpty())
+            pass(where, QStringLiteral("empty search offers an action"));
+        else fail(where, QStringLiteral("empty search did not appear"));
+        shot("empty-search");
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        settle(300);
+        if (m_app->servers()->filter().isEmpty() && m_app->servers()->rowCount() == 5)
+            pass(where, QStringLiteral("Escape restores all results"));
+        else fail(where, QStringLiteral("Escape did not clear the filter"));
+        s->set(QStringLiteral("subscriptions_collapse"), true);
+        m_app->servers()->toggleAll();
+        if (m_app->servers()->rowCount() == 2) pass(where, QStringLiteral("reduced motion collapses synchronously"));
+        else fail(where, QStringLiteral("collapse still waiting for an animation"));
+        m_app->servers()->toggleAll();
+        m_window->resize(900, 600);
+        s->set(QStringLiteral("desktop_rail_expanded"), true);
+        s->set(QStringLiteral("desktop_ui_scale"), 200);
+        settle(500);
+        shot("narrow-top");
+        auto *quickPing = m_window->findChild<QQuickItem *>(QStringLiteral("compactPing"));
+        if (quickPing && shown(quickPing) && quickPing->mapRectToScene(quickPing->boundingRect()).bottom() <= m_window->height())
+            pass(where, QStringLiteral("compact ping action is on screen at 200%"));
+        else fail(where, QStringLiteral("compact ping action is clipped"));
+        auto *highlight = m_window->findChild<QQuickItem *>(QStringLiteral("railSelection"));
+        auto *railItem = find("RailItem").value(1);
+        if (highlight && railItem && railItem->property("active").toBool()
+            && qAbs(highlight->mapRectToScene(highlight->boundingRect()).center().y()
+                    - railItem->mapRectToScene(railItem->boundingRect()).center().y()) <= 2)
+            pass(where, QStringLiteral("rail highlights the active section after resize"));
+        else fail(where, QStringLiteral("rail highlight drifted after resize"));
+        if (auto *rail = find("NavigationRail").value(0); rail && rail->width() < 100)
+            pass(where, QStringLiteral("expanded rail yields space in a compact window"));
+        else fail(where, QStringLiteral("expanded rail covers the content"));
+        auto *screen = find("ServersScreen").value(0);
+        auto *showServers = m_window->findChild<QQuickItem *>(QStringLiteral("compactShowServers"));
+        auto *showConnection = m_window->findChild<QQuickItem *>(QStringLiteral("compactBackToConnection"));
+        if (screen && showServers && shown(showServers) && click(showServers)) {
+            settle(260);
+            if (showConnection && shown(showConnection) && screen->property("contentY").toReal() > 0)
+                pass(where, QStringLiteral("compact shortcut reveals the list"));
+            else fail(where, QStringLiteral("compact list did not appear"));
+        } else fail(where, QStringLiteral("no compact list shortcut"));
+        shot("narrow-list");
+        if (screen && showConnection && click(showConnection)) {
+            settle(260);
+            if (qAbs(screen->property("contentY").toReal()) < 1)
+                pass(where, QStringLiteral("compact shortcut returns to connection"));
+            else fail(where, QStringLiteral("compact connection panel did not return"));
+            click(showServers);
+            settle(260);
+        } else fail(where, QStringLiteral("no compact return shortcut"));
+        for (auto *row : find("ServerRow")) {
+            const auto children = find("LText", row);
+            if (!children.isEmpty() && children.first()->width() <= 0) fail(where, QStringLiteral("server name has no space"));
+        }
+        s->set(QStringLiteral("language"), QStringLiteral("ENGLISH"));
+        s->set(QStringLiteral("theme"), QStringLiteral("DARK"));
+        s->set(QStringLiteral("desktop_ui_scale"), 100);
+        s->set(QStringLiteral("desktop_rail_expanded"), false);
+        go(QStringLiteral("settings"), QStringLiteral("interface"));
+        shot("interface-en");
+        go(QStringLiteral("settings"), QStringLiteral("ping"));
+        shot("ping-en");
+        auto *urlRow = m_window->findChild<QQuickItem *>(QStringLiteral("pingAddress"));
+        auto *urlField = urlRow ? find("InlineField", urlRow).value(0) : nullptr;
+        if (!urlField || !shown(urlRow)) {
+            fail(where, QStringLiteral("missing proxy URL field"));
+            return finish();
+        }
+        const auto urlKey = QStringLiteral("ping_url");
+        const auto previous = s->text(urlKey);
+        typeInto(urlField, QStringLiteral("http"));
+        shot("ping-invalid");
+        if (s->text(urlKey) == previous && !urlRow->property("errorMessage").toString().isEmpty())
+            pass(where, QStringLiteral("invalid URL stays in the editor"));
+        else fail(where, QStringLiteral("invalid URL was persisted or error missing"));
+        QTest::keyClick(m_window, Qt::Key_Tab);
+        settle(150);
+        auto *editor = qvariant_cast<QQuickItem *>(urlField->property("input"));
+        if (editor && editor->property("text").toString() == previous && s->text(urlKey) == previous)
+            pass(where, QStringLiteral("incomplete URL restored on blur"));
+        else fail(where, QStringLiteral("editor did not restore the last valid address"));
+        const auto updated = QStringLiteral("https://test.example/ping");
+        typeInto(urlField, updated);
+        if (s->text(urlKey) != previous) fail(where, QStringLiteral("typing writes every partial URL"));
+        QTest::keyClick(m_window, Qt::Key_Return);
+        settle(150);
+        if (s->text(urlKey) == updated) pass(where, QStringLiteral("Enter commits a valid URL"));
+        else fail(where, QStringLiteral("valid URL was not committed"));
+        s->set(QStringLiteral("ping_type"), QStringLiteral("TCP"));
+        settle(400);
+        if (!shown(urlRow)) pass(where, QStringLiteral("TCP hides proxy options"));
+        else fail(where, QStringLiteral("TCP still shows proxy options"));
+        shot("ping-tcp");
+        go(QStringLiteral("settings"), QStringLiteral("subscriptions"));
+        auto *interval = m_window->findChild<QQuickItem *>(QStringLiteral("subscriptionInterval"));
+        auto *hours = interval ? find("InlineField", interval).value(0) : nullptr;
+        if (!hours) {
+            fail(where, QStringLiteral("missing interval field"));
+            return finish();
+        }
+        const auto key = QStringLiteral("sub_interval_hours");
+        const auto setHours = [&](const QString &input, int want) {
+            typeInto(hours, input);
+            QTest::keyClick(m_window, Qt::Key_Tab);
+            settle(150);
+            if (s->number(key) == want) pass(where, QStringLiteral("interval '%1' -> %2 h").arg(input).arg(want));
+            else fail(where, QStringLiteral("interval '%1' stored the wrong value").arg(input));
+        };
+        setHours(QStringLiteral("18"), 18);
+        setHours(QStringLiteral("731"), 18);
+        setHours(QString(), 0);
+        settle(2400);
+        shot("updates-auto");
+        s->set(QStringLiteral("sub_auto_update"), false);
+        settle(400);
+        if (!shown(interval)) pass(where, QStringLiteral("turning off updates hides the interval"));
+        else fail(where, QStringLiteral("inactive interval remains visible"));
+        go(QStringLiteral("servers"));
+        m_app->deleteManualServers();
+        m_app->deleteSubscription(QStringLiteral("ui-subscription"));
+        settle(500);
+        shot("empty-list");
+        if (m_app->servers()->empty() && find("PowerButton").isEmpty() && buttonWithText(QStringLiteral("Add")))
+            pass(where, QStringLiteral("empty view leads to import"));
+        else fail(where, QStringLiteral("empty view action missing"));
+        return finish();
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_WELCOME_ONLY")) {
+        const auto where = QStringLiteral("Welcome");
+        m_window->setProperty("onboarding", true);
+        m_window->resize(900, 600);
+        settle(500);
+        auto *input = m_window->findChild<QQuickItem *>(QStringLiteral("welcomeInput"));
+        if (!input || !input->isVisible()) {
+            fail(where, QStringLiteral("field missing"));
+            return finish();
+        }
+        m_window->grabWindow().save(m_reportPath + QStringLiteral(".welcome.png"));
+        input->setProperty("text", QStringLiteral("Test subscription entry 1234567890\n").repeated(5000));
+        settle(400);
+        m_window->grabWindow().save(m_reportPath + QStringLiteral(".long.png"));
+        auto *add = buttonWithText(QStringLiteral("Добавить"));
+        auto *skip = buttonWithText(QStringLiteral("Пропустить"));
+        if (add && add->isEnabled() && add->mapToScene(QPointF()).y() >= 0 && click(skip))
+            pass(where, QStringLiteral("long pasted content keeps the actions in view"));
+        else fail(where, QStringLiteral("pasted content pushes the actions outside the window"));
+        settle(400);
+        if (!input->hasActiveFocus() && !input->isVisible() && input->property("text").toString().isEmpty())
+            pass(where, QStringLiteral("the dismissed import clears its text and focus"));
+        else fail(where, QStringLiteral("the hidden field kept text or keyboard focus"));
+        return finish();
+    }
+    if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_FORMS_ONLY")) {
+        go(QStringLiteral("settings"), QStringLiteral("interface"));
+        for (auto *row : find("SwitchRow")) {
+            click(row);
+            settle(300);
+            click(row);
+            settle(300);
+        }
+        go(QStringLiteral("settings"), QStringLiteral("perApp"));
+        checkMenus(QStringLiteral("File picker"));
+        flows(QStringLiteral("perApp"));
+        flows(QStringLiteral("excludedRoutes"));
+        go(QStringLiteral("settings"), QStringLiteral("inbounds"));
+        for (auto *row : find("NumberRow")) checkNumber(row, QStringLiteral("Ports"));
+        go(QStringLiteral("settings"), QStringLiteral("advanced"));
+        for (auto *row : find("TextRow")) checkText(row, QStringLiteral("DNS"));
+        for (auto *dropdown : find("Dropdown")) {
+            if (dropdown->property("options").toList().contains(QStringLiteral("CUSTOM"))) {
+                checkDropdown(dropdown, QStringLiteral("Custom TUN"));
+                break;
+            }
+        }
+        finalChecks();
+        return finish();
+    }
     if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_PRESETS_ONLY")) {
         const auto where = QStringLiteral("Connection presets");
         go(QStringLiteral("settings"), QStringLiteral("presets"));
         if (find("ConnectionPresets").isEmpty()) fail(where, QStringLiteral("page did not open"));
         else pass(where, QStringLiteral("page opened"));
-        const auto snapshot = m_app->capturePreset(QStringLiteral("Home"));
+        auto exerciseInput = [&](const char *name, const char *action, const QString &value, const char *key) {
+            auto *row = m_window->findChild<QQuickItem *>(QString::fromLatin1(name));
+            auto *button = m_window->findChild<QQuickItem *>(QString::fromLatin1(action));
+            auto *field = row ? find("InlineField", row).value(0) : nullptr;
+            auto *editor = field ? qvariant_cast<QQuickItem *>(field->property("input")) : nullptr;
+            if (!editor || !button) return fail(where, value + QStringLiteral(": missing editor or button"));
+            typeInto(field, value);
+            if (!click(button)) return fail(where, value + QStringLiteral(": could not click"));
+            settle(300);
+            if (m_app->settings()->text(QString::fromLatin1(key)).contains(value) && editor->property("text").toString().isEmpty())
+                pass(where, value + QStringLiteral(": saved the typed value and cleared the editor"));
+            else fail(where, value + QStringLiteral(": could not save the typed value"));
+        };
+        exerciseInput("profileName", "saveProfile", QStringLiteral("home123"), "connection_presets");
+        exerciseInput("wifiName", "addWifi", QStringLiteral("garden123"), "preset_ssids");
         auto *settings = m_app->settings();
+        settings->set(QStringLiteral("preset_wifi"), QStringLiteral("profile/home123"));
+        settings->set(QStringLiteral("preset_ssids"), QStringLiteral(R"([{"ssid":"garden123","action":"profile/home123"}])"));
+        exerciseInput("profileName", "renameProfile", QStringLiteral("house2"), "connection_presets");
+        if (settings->text(QStringLiteral("preset_wifi")) == QLatin1String("profile/house2")
+            && settings->text(QStringLiteral("preset_ssids")).contains(QStringLiteral("profile/house2")))
+            pass(where, QStringLiteral("renaming updates network assignments"));
+        else fail(where, QStringLiteral("stale network assignments after rename"));
+        auto *remove = m_window->findChild<QQuickItem *>(QStringLiteral("deleteProfile"));
+        const bool requested = remove && click(remove);
+        settle(350);
+        if (requested && !openPopups().isEmpty()) pass(where, QStringLiteral("asks before deleting a profile"));
+        else fail(where, QStringLiteral("missing delete confirmation"));
+        closePopups();
+        go(QStringLiteral("settings"), QStringLiteral("advanced"));
+        go(QStringLiteral("settings"), QStringLiteral("presets"));
+        auto *page = find("ConnectionPresets").value(0);
+        if (page && page->property("profiles").value<QJSValue>().property(0).property(QStringLiteral("name")).toString() == QLatin1String("house2")
+            && page->property("ssids").value<QJSValue>().property(0).property(QStringLiteral("ssid")).toString() == QLatin1String("garden123"))
+            pass(where, QStringLiteral("saved names survive page recreation"));
+        else fail(where, QStringLiteral("saved names are missing on the reopened page"));
+        if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_CAPTURE")) m_window->grabWindow().save(m_reportPath + QStringLiteral(".presets.png"));
+        const auto snapshot = m_app->capturePreset(QStringLiteral("Home"));
         const auto key = QStringLiteral("auto_switch");
         const bool original = settings->flag(key);
         settings->set(key, !original);
@@ -768,9 +1247,15 @@ void SelfTest::run()
             if (row->objectName() == QLatin1String("diagnosticAction")) action = row;
         if (action) click(action);
         settle(400);
-        if (!openPopups().isEmpty() && buttonWithText(QStringLiteral("Копировать код")) && m_window->property("section").toString() == QLatin1String("settings"))
+        auto *copy = buttonWithText(QStringLiteral("Копировать код"));
+        if (!openPopups().isEmpty() && copy && m_window->property("section").toString() == QLatin1String("settings")) {
             pass(QStringLiteral("Диагностика"), QStringLiteral("opens in settings"));
-        else fail(QStringLiteral("Диагностика"), QStringLiteral("missing report dialog"));
+            if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_CAPTURE")) m_window->grabWindow().save(m_reportPath + QStringLiteral(".receipt.png"));
+            click(copy);
+            settle(150);
+            if (buttonWithText(QStringLiteral("Скопировано"))) pass(QStringLiteral("Диагностика"), QStringLiteral("receipt copy confirmed"));
+            else fail(QStringLiteral("Диагностика"), QStringLiteral("copy did not confirm"));
+        } else fail(QStringLiteral("Диагностика"), QStringLiteral("missing report dialog"));
         closePopups();
     }
     if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_DIAGNOSTICS_ONLY")) return finish();
@@ -782,7 +1267,7 @@ void SelfTest::run()
     go(QStringLiteral("servers"));
     checkMenus(QStringLiteral("Серверы"));
     // The menus may have collapsed every subscription ("Свернуть все"): open them again.
-    if (m_app->servers()->allCollapsed()) m_app->servers()->toggleAll();
+    if (m_app->servers()->anyCollapsed()) m_app->servers()->toggleAll();
     settle(400);
     {
         auto rows = find("ServerRow");
@@ -1093,8 +1578,8 @@ void SelfTest::run()
             pass(QStringLiteral("О программе"), name + (openPopups().isEmpty() ? QStringLiteral(": clicked") : QStringLiteral(": opens a window")));
             closePopups();
         }
-        auto buttons = find("PrimaryButton");
-        if (!buttons.isEmpty()) {
+        auto buttons = find("PrimaryButton", find("AboutScreen").value(0));
+        if (!buttons.isEmpty() && openPopups().isEmpty()) {
             click(buttons.last());
             settle(2500);
             pass(QStringLiteral("О программе"), QStringLiteral("update check: ") + m_app->updater()->state());

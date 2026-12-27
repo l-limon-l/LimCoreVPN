@@ -20,8 +20,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.cc/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 96
-        versionName = "2.8.6"
+        versionCode = 97
+        versionName = "2.8.7"
 
         // An official build is made where LimCore's signing key is (not in the public repository);
         // only such builds send telemetry (data/AppTelemetry).

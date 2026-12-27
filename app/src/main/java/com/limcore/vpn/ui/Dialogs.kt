@@ -7,10 +7,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.R
 
 /** A dialog with one text field; [multiline] for pasting links or JSON. */
@@ -23,8 +25,17 @@ fun TextInputDialog(
     onDismiss: () -> Unit,
     initial: String = "",
     confirmLabel: Int = R.string.add,
+    validation: ((String) -> Int?)? = null,
+    allowEmpty: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    trimForValidation: Boolean = true,
 ) {
-    var text by rememberSaveable { mutableStateOf(initial) }
+    var text by if (keyboardType == KeyboardType.Password) {
+        remember { mutableStateOf(initial) }
+    } else {
+        rememberSaveable { mutableStateOf(initial) }
+    }
+    val error = validation?.invoke(if (trimForValidation) text.trim() else text)
     InputDialog(
         title = stringResource(title),
         value = text,
@@ -34,7 +45,10 @@ fun TextInputDialog(
         confirmLabel = stringResource(confirmLabel),
         cancelLabel = stringResource(R.string.cancel),
         placeholder = stringResource(label),
-        confirmEnabled = text.isNotBlank(),
+        keyboardType = keyboardType,
+        confirmEnabled = (allowEmpty || text.isNotBlank()) && error == null,
+        isError = error != null && text.isNotBlank(),
+        supportingText = error?.takeIf { text.isNotBlank() }?.let { stringResource(it) },
         multiline = multiline,
         mono = multiline,
     )

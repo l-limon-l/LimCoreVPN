@@ -1,39 +1,28 @@
 package com.limcore.vpn.ui.settings
 
-import com.limcore.vpn.data.MEMES_ENABLED
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.ConnectionMode
+import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.FragmentSettings
-import com.limcore.vpn.data.InboundAuth
-import com.limcore.vpn.data.MuxSettings
 import com.limcore.vpn.data.IpMode
+import com.limcore.vpn.data.MEMES_ENABLED
+import com.limcore.vpn.data.MuxSettings
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.ThemeMode
-import com.limcore.vpn.data.ErrorReports
-import com.limcore.vpn.telemetry.Telemetry
 import com.limcore.vpn.ui.ConfirmDialog
-import com.limcore.vpn.ui.LucideIcons
-import com.limcore.vpn.ui.morph.MorphIcon
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.xray.XrayConfigBuilder
 
@@ -45,7 +34,7 @@ enum class SettingsRoute {
 
 @Composable
 fun languageLabel(language: AppLanguage) = when (language) {
-    AppLanguage.AUTO -> "Auto"
+    AppLanguage.AUTO -> stringResource(R.string.theme_system)
     AppLanguage.ENGLISH -> "English"
     AppLanguage.RUSSIAN -> "Русский"
 }
@@ -60,9 +49,7 @@ fun perAppModeLabel(mode: PerAppMode) = stringResource(
 )
 
 /**
- * Main settings in Happ's order: interface, tunnel (routing, per-app, fragmentation, noises,
- * mux, IP type, inbounds, Xray TUN), advanced (VPN, subscriptions, ping, LAN, ports,
- * autostart), other (statistics, logs, core logs, reset) and information.
+ * The proxy settings page owns LAN access, credentials and ports.
  * [onSettingsChanged] is called after options that affect a running connection.
  */
 @Composable
@@ -73,9 +60,7 @@ fun SettingsScreen(
     onOpen: (SettingsRoute) -> Unit,
     onBack: () -> Unit,
     onSettingsChanged: () -> Unit,
-    onMessage: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val logLevel by settings.coreLogLevel.state.collectAsStateWithLifecycle()
     val errorReports by settings.telemetryErrors.state.collectAsStateWithLifecycle()
     val language by settings.language.state.collectAsStateWithLifecycle()
@@ -92,23 +77,8 @@ fun SettingsScreen(
     val httpPort by settings.localHttpPort.state.collectAsStateWithLifecycle()
     val socks by settings.localSocks.state.collectAsStateWithLifecycle()
     val http by settings.localHttp.state.collectAsStateWithLifecycle()
-    val socksAuth by settings.socksAuth.state.collectAsStateWithLifecycle()
-    val httpAuth by settings.httpAuth.state.collectAsStateWithLifecycle()
+    val connectionMode by settings.connectionMode.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Field?>(null) }
-    val copied = stringResource(R.string.copied)
-    // What was copied last: its copy mark turns into a tick for a moment.
-    var justCopied by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(justCopied) {
-        if (justCopied != null) {
-            delay(1400)
-            justCopied = null
-        }
-    }
-    val copy: (String) -> Unit = { text ->
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", text))
-        justCopied = text
-        onMessage(copied)
-    }
     fun setFragment(value: FragmentSettings) {
         settings.fragment.set(value)
         onSettingsChanged()
@@ -121,7 +91,7 @@ fun SettingsScreen(
     SettingsPage(stringResource(R.string.settings), onBack) {
         SectionTitle(stringResource(R.string.section_interface))
         SettingsGroup {
-            NavigationRow(stringResource(R.string.language)) { onOpen(SettingsRoute.LANGUAGE) }
+            NavigationRow(stringResource(R.string.language), languageLabel(language)) { onOpen(SettingsRoute.LANGUAGE) }
             ChoiceRow(
                 title = stringResource(R.string.theme),
                 options = ThemeMode.entries,
@@ -201,7 +171,14 @@ fun SettingsScreen(
                     onSettingsChanged()
                 },
             )
-            NavigationRow(stringResource(R.string.inbounds)) { onOpen(SettingsRoute.INBOUNDS) }
+            val proxySummary = buildList<String> {
+                if (socks || connectionMode == ConnectionMode.PROXY) add("SOCKS5 · $socksPort")
+                if (http) add("HTTP · $httpPort")
+                if (allowLan && isNotEmpty()) add(stringResource(R.string.lan))
+            }.joinToString("   /   ")
+            NavigationRow(stringResource(R.string.inbounds), subtitle = proxySummary.takeIf { it.isNotEmpty() }) {
+                onOpen(SettingsRoute.INBOUNDS)
+            }
             SwitchRow(stringResource(R.string.xray_tun), xrayTun) {
                 settings.xrayTun.set(it)
                 onSettingsChanged()
@@ -221,31 +198,6 @@ fun SettingsScreen(
             NavigationRow(stringResource(R.string.vpn_settings)) { onOpen(SettingsRoute.VPN) }
             NavigationRow(stringResource(R.string.subscriptions)) { onOpen(SettingsRoute.SUBSCRIPTIONS) }
             NavigationRow(stringResource(R.string.ping)) { onOpen(SettingsRoute.PING) }
-            val open = (socks && socksAuth == InboundAuth.DISABLED) || (http && httpAuth == InboundAuth.DISABLED)
-            SwitchRow(
-                stringResource(R.string.allow_lan),
-                allowLan,
-                stringResource(R.string.lan_auth_warning).takeIf { allowLan && open },
-            ) {
-                settings.allowLan.set(it)
-                // LAN access needs a local inbound.
-                if (it && !socks && !http) settings.localSocks.set(true)
-                onSettingsChanged()
-            }
-            ExpandableRows(allowLan) {
-                val ip = remember { lanAddresses().firstOrNull().orEmpty() }
-                ValueRow(stringResource(R.string.current_ip), ip.ifEmpty { "—" }) { if (ip.isNotEmpty()) copy(ip) }
-                if (socks) {
-                    ValueRow(stringResource(R.string.socks_port), socksPort.toString(), trailing = { CopyMark(justCopied == socksPort.toString()) }) {
-                        copy(socksPort.toString())
-                    }
-                }
-                if (http) {
-                    ValueRow(stringResource(R.string.http_port), httpPort.toString(), trailing = { CopyMark(justCopied == httpPort.toString()) }) {
-                        copy(httpPort.toString())
-                    }
-                }
-            }
             SwitchRow(stringResource(R.string.autostart), autostart) { settings.autostart.set(it) }
         }
 
@@ -269,7 +221,7 @@ fun SettingsScreen(
                     onSettingsChanged()
                 },
             )
-            if (Telemetry.ENDPOINT.isNotBlank()) {
+            if (onSendReport != null) {
                 ChoiceRow(
                     title = stringResource(R.string.telemetry_errors),
                     options = ErrorReports.entries,
@@ -300,7 +252,6 @@ fun SettingsScreen(
             Field.MUX_XUDP -> R.string.mux_xudp to mux.xudpConcurrency.toString()
             Field.TUN_MTU -> R.string.xray_tun_mtu to (tunMtu.takeIf { it > 0 } ?: XrayConfigBuilder.TUN_MTU).toString()
         }
-        val invalid = stringResource(R.string.invalid_value)
         TextInputDialog(
             title = title,
             label = when (field) {
@@ -313,50 +264,45 @@ fun SettingsScreen(
             initial = current,
             confirmLabel = R.string.save,
             onDismiss = { editing = null },
+            validation = { value ->
+                when (field) {
+                    Field.MUX_TCP, Field.MUX_XUDP -> if (value.toIntOrNull() in -1..1024) null else R.string.mux_range
+                    Field.TUN_MTU -> if (value.toIntOrNull() in 68..65535) null else R.string.mtu_range
+                    Field.NOISE_PACKET -> if (fragment.noiseType == "rand") SettingInput.rangeError(value) else null
+                    else -> SettingInput.rangeError(value)
+                }
+            },
             onConfirm = { input ->
                 editing = null
                 val value = input.trim()
-                val number = value.toIntOrNull()
-                val ok = when (field) {
-                    Field.FRAG_LENGTH -> RANGE.matches(value).also { if (it) setFragment(fragment.copy(length = value)) }
-                    Field.FRAG_INTERVAL -> RANGE.matches(value).also { if (it) setFragment(fragment.copy(interval = value)) }
-                    Field.FRAG_SPLIT -> RANGE.matches(value).also { if (it) setFragment(fragment.copy(maxSplit = value)) }
-                    Field.NOISE_DELAY -> RANGE.matches(value).also { if (it) setFragment(fragment.copy(noiseDelay = value)) }
-                    Field.NOISE_PACKET -> {
-                        val valid = value.isNotEmpty() && (fragment.noiseType != "rand" || RANGE.matches(value))
-                        valid.also { if (it) setFragment(fragment.copy(noisePacket = value)) }
-                    }
-                    Field.MUX_TCP -> (number != null && number in -1..1024).also { if (it) setMux(mux.copy(concurrency = number!!)) }
-                    Field.MUX_XUDP -> (number != null && number in -1..1024).also { if (it) setMux(mux.copy(xudpConcurrency = number!!)) }
-                    Field.TUN_MTU -> (number != null && number in 68..65535).also {
-                        if (it) {
-                            settings.vpnMtu.set(number!!)
+                if (value != current) {
+                    when (field) {
+                        Field.FRAG_LENGTH -> setFragment(fragment.copy(length = value))
+                        Field.FRAG_INTERVAL -> setFragment(fragment.copy(interval = value))
+                        Field.FRAG_SPLIT -> setFragment(fragment.copy(maxSplit = value))
+                        Field.NOISE_DELAY -> setFragment(fragment.copy(noiseDelay = value))
+                        Field.NOISE_PACKET -> setFragment(fragment.copy(noisePacket = value))
+                        Field.MUX_TCP -> setMux(mux.copy(concurrency = value.toInt()))
+                        Field.MUX_XUDP -> setMux(mux.copy(xudpConcurrency = value.toInt()))
+                        Field.TUN_MTU -> {
+                            settings.vpnMtu.set(value.toInt())
                             onSettingsChanged()
                         }
                     }
                 }
-                if (!ok) onMessage(invalid)
             },
         )
     }
 }
 
-@Composable
-private fun CopyMark(done: Boolean) {
-    MorphIcon(if (done) LucideIcons.Check else LucideIcons.Copy, null, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
 private enum class Field { FRAG_LENGTH, FRAG_INTERVAL, FRAG_SPLIT, NOISE_PACKET, NOISE_DELAY, MUX_TCP, MUX_XUDP, TUN_MTU }
-
-/** "50-100" or "10". */
-private val RANGE = Regex("""\d{1,5}(-\d{1,5})?""")
 
 /** Happ's "Reset": settings only, or everything (the app closes). */
 @Composable
 fun ResetScreen(onBack: () -> Unit, onResetSettings: () -> Unit, onFullReset: () -> Unit) {
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     SettingsPage(stringResource(R.string.reset_title), onBack) {
-        SectionTitle(stringResource(R.string.reset_title))
+        SectionTitle(stringResource(R.string.reset_scope))
         SettingsGroup {
             NavigationRow(stringResource(R.string.reset_settings), danger = true) { confirm = false }
         }

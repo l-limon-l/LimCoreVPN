@@ -1,48 +1,48 @@
 package com.limcore.vpn.ui
 
-import com.limcore.vpn.data.MEMES_ENABLED
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.limcore.vpn.ui.morph.P
-import com.limcore.vpn.ui.morph.Stroke
-import com.limcore.vpn.ui.morph.strokesOf
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.app
+import com.limcore.vpn.data.MEMES_ENABLED
 import com.limcore.vpn.meme.ThinkingMeme
-import androidx.compose.ui.graphics.drawscope.scale
+import com.limcore.vpn.ui.morph.P
+import com.limcore.vpn.ui.morph.Stroke
+import com.limcore.vpn.ui.morph.strokesOf
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 
 /**
  * A "thinking" orb (the Converge style): dots spread evenly over a slowly turning sphere
@@ -193,17 +193,12 @@ fun OrbMorph(
 private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, dots: Int, dotScale: Float, color: Color, face: Boolean) {
     val base = remember(dots) { OrbMath.sphere(dots) }
     val memeColors = if (face) memeColors() else null
-    val memeTime by rememberInfiniteTransition(label = "memeLoop").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(ThinkingMeme.PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "memeTime",
-    )
     val targets = remember(icon, dots) { icon?.let { OrbMath.iconTargets(strokesOf(it), base) } }
+    val period = if (face) ThinkingMeme.PERIOD_MS else ORB_PERIOD_MS
     val phase by rememberInfiniteTransition(label = "orbMorphSpin").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(ORB_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart),
         label = "phase",
     )
     Canvas(Modifier.fillMaxSize()) {
@@ -235,7 +230,7 @@ private fun OrbMorphCanvas(m: Float, icon: ImageVector?, iconFraction: Float, do
             // The emoji grows in as the icon fades and turns at the GIF's own pace.
             val k = (m.coerceIn(0f, 1f) * (2 - m.coerceIn(0f, 1f)))
             if (k > 0f) {
-                scale(k, center) { drawMeme(ThinkingMeme.frame(memeTime), memeColors, alpha = k) }
+                scale(k, center) { drawMeme(ThinkingMeme.frame(phase), memeColors, alpha = k) }
             }
             return@Canvas
         }

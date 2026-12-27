@@ -48,8 +48,8 @@ import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppTrafficSort
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
-import com.limcore.vpn.ui.formatBytes
-import com.limcore.vpn.ui.formatSpeed
+import com.limcore.vpn.ui.displayBytes
+import com.limcore.vpn.ui.displaySpeed
 import com.limcore.vpn.ui.theme.MonoFamily
 import com.limcore.vpn.vpn.AppTraffic
 import com.limcore.vpn.vpn.VpnController
@@ -231,16 +231,16 @@ private fun Totals(apps: List<AppTraffic.AppUsage>, speeds: Boolean) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (speeds) {
-                Text("↓ ${formatSpeed(apps.sumOf { it.downloadRate })}", fontFamily = MonoFamily, fontSize = 16.sp)
-                Text("↑ ${formatSpeed(apps.sumOf { it.uploadRate })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Text("↓ ${displaySpeed(apps.sumOf { it.downloadRate })}", fontFamily = MonoFamily, fontSize = 16.sp)
+                Text("↑ ${displaySpeed(apps.sumOf { it.uploadRate })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
             } else {
-                Text("↓ ${formatBytes(apps.sumOf { it.download })}", fontFamily = MonoFamily, fontSize = 16.sp)
-                Text("↑ ${formatBytes(apps.sumOf { it.upload })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Text("↓ ${displayBytes(apps.sumOf { it.download })}", fontFamily = MonoFamily, fontSize = 16.sp)
+                Text("↑ ${displayBytes(apps.sumOf { it.upload })}", fontFamily = MonoFamily, fontSize = 14.sp, color = colors.onSurfaceVariant)
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.app_traffic_total), fontSize = 12.sp, color = colors.onSurfaceVariant)
-            Text(formatBytes(apps.sumOf { it.download + it.upload }), fontFamily = MonoFamily, fontSize = 15.sp)
+            Text(displayBytes(apps.sumOf { it.download + it.upload }), fontFamily = MonoFamily, fontSize = 15.sp)
         }
     }
 }
@@ -271,7 +271,7 @@ private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float, s
             Text(label?.name.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 buildString {
-                    append("↓ ").append(formatBytes(usage.download)).append("  ↑ ").append(formatBytes(usage.upload))
+                    append("↓ ").append(displayBytes(usage.download)).append("  ↑ ").append(displayBytes(usage.upload))
                 },
                 fontFamily = MonoFamily,
                 fontSize = 12.sp,
@@ -291,7 +291,7 @@ private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float, s
         Column(Modifier.widthIn(min = 84.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (speeds) {
                 Text(
-                    "↓ ${formatSpeed(usage.downloadRate)}",
+                    "↓ ${displaySpeed(usage.downloadRate)}",
                     fontFamily = MonoFamily,
                     fontSize = 13.sp,
                     color = if (active) colors.onSurface else colors.onSurfaceVariant,
@@ -299,7 +299,7 @@ private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float, s
                     maxLines = 1,
                 )
                 Text(
-                    "↑ ${formatSpeed(usage.uploadRate)}",
+                    "↑ ${displaySpeed(usage.uploadRate)}",
                     fontFamily = MonoFamily,
                     fontSize = 12.sp,
                     color = colors.onSurfaceVariant,
@@ -308,7 +308,7 @@ private fun AppRow(usage: AppTraffic.AppUsage, label: AppLabel?, share: Float, s
                 )
             } else {
                 Text(
-                    formatBytes(usage.download + usage.upload),
+                    displayBytes(usage.download + usage.upload),
                     fontFamily = MonoFamily,
                     fontSize = 13.sp,
                     textAlign = TextAlign.End,

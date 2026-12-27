@@ -269,6 +269,19 @@ bool RoutingProfile::isIpRule(const QString &rule)
     return ipv6.match(rule).hasMatch();
 }
 
+QString RoutingProfile::addLocalNetworks(const QString &text)
+{
+    QSet<QString> present;
+    for (const QString &line : text.split(QLatin1Char('\n')))
+        for (const QString &piece : line.split(QLatin1Char(','))) present.insert(piece.trimmed());
+    QStringList missing;
+    for (const auto &network : LanNetworks)
+        if (!present.contains(network)) missing << network;
+    if (missing.isEmpty()) return text;
+    const auto separator = text.isEmpty() || text.endsWith(QLatin1Char('\n')) ? QString() : QStringLiteral("\n");
+    return text + separator + missing.join(QLatin1Char('\n'));
+}
+
 QPair<QStringList, QStringList> RoutingProfile::classify(const QString &text)
 {
     QStringList sitesList, ipsList;
@@ -482,6 +495,7 @@ QJsonObject RoutingEntry::toJson() const
     if (notAvailable) o.insert(QStringLiteral("notAvailable"), true);
     if (snapshot) o.insert(QStringLiteral("snapshot"), snapshot->toJson());
     if (pending) o.insert(QStringLiteral("pending"), pending->toJson());
+    if (geoAlternate) o.insert(QStringLiteral("geoAlternate"), true);
     if (providerGeoAt) o.insert(QStringLiteral("providerGeoAt"), double(providerGeoAt));
     return o;
 }
@@ -500,6 +514,7 @@ RoutingEntry RoutingEntry::fromJson(const QJsonObject &o)
     e.notAvailable = o.value(QLatin1String("notAvailable")).toBool();
     if (o.value(QLatin1String("snapshot")).isObject()) e.snapshot = RoutingProfile::fromJson(o.value(QLatin1String("snapshot")).toObject());
     if (o.value(QLatin1String("pending")).isObject()) e.pending = RoutingProfile::fromJson(o.value(QLatin1String("pending")).toObject());
+    e.geoAlternate = o.value(QLatin1String("geoAlternate")).toBool();
     e.providerGeoAt = qint64(o.value(QLatin1String("providerGeoAt")).toDouble());
     return e;
 }

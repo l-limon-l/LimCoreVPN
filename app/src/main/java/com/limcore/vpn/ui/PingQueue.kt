@@ -2,17 +2,19 @@ package com.limcore.vpn.ui
 
 import com.limcore.vpn.data.Profile
 
-/** Main-thread queue. Completed probes stay reserved until their batch reaches the UI. */
+/** Confined to the serial dispatcher in [PingScheduler]. Completed probes stay reserved until their batch reaches the UI. */
 internal class PingQueue {
     private val waiting = linkedMapOf<String, Profile>()
     private val results = mutableMapOf<String, Long>()
     private val previous = mutableMapOf<String, Long>()
+    private val targets = mutableMapOf<String, Profile>()
     val isEmpty get() = waiting.isEmpty()
 
     fun add(profiles: List<Profile>, running: Set<String>): List<String> = buildList {
         for (profile in profiles) {
             val id = profile.id
             if (id in running || id in waiting || id in results) continue
+            targets[id] = profile
             waiting[id] = profile
             add(id)
         }
@@ -21,6 +23,31 @@ internal class PingQueue {
     fun next(): Profile? {
         val first = waiting.keys.firstOrNull() ?: return null
         return waiting.remove(first)
+    }
+
+    fun replaceWithSwipe(profile: Profile) {
+        remove(profile.id)
+        targets[profile.id] = profile
+    }
+
+    /** Updates may reuse ids by name even though the endpoint or credentials changed. */
+    fun discardObsolete(profiles: List<Profile>): Set<String> {
+        if (targets.isEmpty()) return emptySet()
+        val stale = targets.keys.toMutableSet()
+        for (profile in profiles) {
+            val old = targets[profile.id] ?: continue
+            if (old.outbound == profile.outbound && old.xrayJson == profile.xrayJson &&
+                old.address == profile.address && old.port == profile.port) {
+                stale.remove(profile.id)
+                targets[profile.id] = profile
+            }
+        }
+        for (id in stale) {
+            remove(id)
+            targets.remove(id)
+            previous.remove(id)
+        }
+        return stale
     }
 
     fun remove(id: String) {
@@ -43,7 +70,10 @@ internal class PingQueue {
             waiting.remove(id)
             if (next[id] != null) continue
             val old = previous.remove(id)
-            if (old == null) next.remove(id) else next[id] = old
+            if (old == null) {
+                next.remove(id)
+                targets.remove(id)
+            } else next[id] = old
         }
         return next
     }

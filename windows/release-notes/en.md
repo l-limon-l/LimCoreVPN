@@ -1,5 +1,5 @@
-- Save connection presets and choose what happens when you switch networks.
-- Enable automatic switching to look for an available server in the same subscription after two failed checks.
-- With Xray TUN, you can assign a separate server to a selected app.
-- Advanced settings now include an option to block internet access without the VPN. You can unblock it from the main screen or the tray menu. Blocking requires Xray TUN and the LimCore service.
-- Updated the connection panel, increased server label sizes and improved how long paths and search queries fit.
+- Improved search and sorting in large lists. Server order now updates as latency results arrive.
+- Incomplete subscription downloads no longer replace the saved list. Refreshing a subscription preserves your selection when several servers share a name.
+- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.
+- Fixed traffic accounting for HTTP and SOCKS, including UDP, and improved system proxy restoration on disconnect.
+- Improved keyboard navigation, field labels and validation messages in small windows. Retrying after a lost server acknowledgement no longer creates a second report.

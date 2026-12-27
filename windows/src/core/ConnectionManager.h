@@ -6,6 +6,8 @@
 #include "data/ConnectionOptions.h"
 #include "data/TrafficStats.h"
 
+#include <QElapsedTimer>
+#include <QFuture>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QObject>
@@ -17,7 +19,7 @@
 
 namespace limcore {
 
-/** The Windows-only parts of the config the core runs (pure functions, tested on their own). */
+/** Desktop-specific configuration for the shared Windows and Linux core. */
 namespace DesktopConfig {
 
 inline const QString TunName = QStringLiteral("LimCore");
@@ -29,13 +31,13 @@ inline const QString Block6Tag = QStringLiteral("limcore-block6");
 inline const QString PerAppDirectTag = QStringLiteral("limcore-app-direct");
 
 /**
- * Xray's tun inbound on Windows (Wintun): it gives the adapter an address, DNS and system
+ * Xray's TUN inbound for Linux and Windows (Wintun) assigns addresses, DNS and system
  * routes, and binds outbounds to the physical interface so the core's own connections don't
  * loop back into the tunnel. IPv6 is routed in too; with [ipv4Only], sniffed names use IPv4
  * and unidentified IPv6 literals are blocked, so traffic can't
  * leak around the tunnel. An empty [dns] announces none.
  */
-QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only);
+QString withXrayTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only);
 /**
  * Per-app proxy (Happ's "Настройки прокси для приложений") with Xray's `process` rules:
  * BYPASS sends the programs direct, ON proxies only them. Placed after the config's DNS rules.
@@ -90,6 +92,14 @@ inline bool ipv6OnInterfaces(quint32 value) { return value != 0xFF && !(value & 
 QString withTunProvider(const QString &configJson, const TunProvider &tun, bool ipv4Only);
 
 }  // namespace DesktopConfig
+
+/** A change in the core counters. Inbounds count each user's bytes once
+ * even if the routing configuration chains several outbounds. */
+struct TrafficSample {
+    TrafficAmount proxy, direct, user;
+    static TrafficSample between(const CoreStats &current, const CoreStats &previous, const QStringList &proxyTags,
+                                 const QStringList &directTags);
+};
 
 /**
  * Connects the selected server: builds its Xray config (XrayConfigBuilder + ConnectionOptions),
@@ -179,6 +189,10 @@ public:
     /** Connects to the selected server, or reconnects if already connected (server or settings changed). */
     Q_INVOKABLE void connectSelected();
     Q_INVOKABLE void disconnectNow();
+    /** Restore any interrupted change before other connection work. */
+    void recoverProxy();
+    /** A manual reset also stops a leftover core if the UI already says disconnected. */
+    void resetTunnel(std::function<void(bool)> done);
     /** Applies changed settings or another server if a connection is up; a burst of calls
      *  (several settings changed at once) reconnects once. */
     Q_INVOKABLE void reconnectIfActive();
@@ -195,6 +209,8 @@ public:
     QString buildConfig(const Profile &profile, TunnelMode mode);
 
 signals:
+    /** A new connect/disconnect command supersedes any deferred startup choice. */
+    void connectionRequested();
     void statusChanged();
     void trafficChanged();
     void exitIpChanged();
@@ -220,7 +236,9 @@ private:
     void enqueue(Step step);
     void runNext();
     void connectStep(std::function<void()> finished);
-    void disconnectStep(std::function<void()> finished);
+    void requestDisconnect(bool force, std::function<void(bool)> done);
+    void stopSession(std::function<void(const QString &)> done);
+    void showDisconnected(const QString &message);
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     void lockdown(int operation, std::function<void(bool)> done, const QString &config = {});
 #endif
@@ -229,7 +247,7 @@ private:
     void prepareAssets(const Profile &profile, std::function<void(const QString &error)> then);
     void startResolved(const QString &config, const Profile &profile, TunnelMode mode, std::function<void()> finished);
     void setStatus(State state, const QString &name = {}, std::optional<TunnelMode> mode = std::nullopt, qint64 since = 0, const QString &error = {});
-    void restoreSystemProxy();
+    void changeProxy(bool enable, std::function<void(bool)> done);
     /** The DNS server the TUN announces for [profile]. */
     QString tunDnsServer(const Profile *profile) const;
     /** The watchdog found the core hung: the same connection again, without an error shown. */
@@ -250,6 +268,8 @@ private:
     void startStats(const QString &config);
     void stopStats();
     void pollStats();
+    void accountTraffic(const CoreStats &stats, bool showSpeed);
+    void finalSample(std::function<void()> done);
 
     Settings &m_settings;
     ProfileRepository &m_repository;
@@ -258,9 +278,10 @@ private:
     CoreClient &m_core;
     QNetworkAccessManager m_network;
     void lookupExitIp();
+    void clearExitIp();
+    void requestExitIp(int attempt);
+    QNetworkAccessManager *m_exitNetwork = nullptr;
     QVariantMap m_exitIp;
-    /** Bumped on every lookup and disconnect: a late answer of an earlier one is dropped. */
-    int m_exitIpRun = 0;
 
     State m_state = State::Disconnected;
     QString m_profileName;
@@ -268,7 +289,9 @@ private:
     qint64 m_since = 0;
     QString m_error;
     QVariantMap m_traffic;
+    QFuture<bool> m_proxyJob;
     bool m_systemProxySet = false;
+    bool m_shuttingDown = false;
 
     std::deque<Step> m_queue;
     bool m_running = false;
@@ -276,9 +299,10 @@ private:
     QTimer m_reconnectTimer;
     QTimer m_statsTimer;
     bool m_statsPending = false;
-    QStringList m_proxyTags, m_directTags;
-    std::optional<CoreStats> m_lastStats;
-    qint64 m_lastStatsTime = 0;
+    quint64 m_statsGeneration = 0;
+    QStringList m_proxyTags, m_directTags, m_allTags;
+    CoreStats m_lastStats;
+    QElapsedTimer m_sampleTime;
     int m_ticks = 0;
     /** The SOCKS inbound a TUN provider talks to, kept while it runs (A5). */
     struct ProviderSocks {

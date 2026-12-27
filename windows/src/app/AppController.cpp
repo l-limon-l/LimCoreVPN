@@ -24,7 +24,6 @@
 #include "data/DeepLink.h"
 #include "parser/ShareLinkParser.h"
 #include "parser/ShareUrl.h"
-#include "system/SystemProxy.h"
 #include "system/WindowsSystem.h"
 #include "vpn/Ipv4Routes.h"
 #include "xray/XrayConfigBuilder.h"
@@ -66,8 +65,6 @@ namespace limcore {
 
 namespace {
 
-QString hostOf(const QString &url) { return url.section(QLatin1String("://"), 1).section(QLatin1Char('/'), 0, 0); }
-
 /** The last [maxBytes] of a text file. */
 QString tail(const QString &path, qint64 maxBytes)
 {
@@ -89,7 +86,10 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     m_settings = std::make_unique<Settings>(data + QStringLiteral("/settings.json"));
     Lang::setRussian(Lang::russianFor(m_settings->text(QStringLiteral("language"))));
     m_traffic = std::make_unique<TrafficStats>(data + QStringLiteral("/traffic.json"));
-    m_realDevice = {ProfileRepository::hwidOf(WindowsSystem::machineId()), WindowsSystem::osName(), WindowsSystem::osVersion(), WindowsSystem::model()};
+    if (!qEnvironmentVariableIsEmpty("LIMCORE_SELFTEST"))
+        m_realDevice = {QStringLiteral("0000000000000000"), QStringLiteral("Test OS"), QStringLiteral("1"), QStringLiteral("Test PC")};
+    else
+        m_realDevice = {ProfileRepository::hwidOf(WindowsSystem::machineId()), WindowsSystem::osName(), WindowsSystem::osVersion(), WindowsSystem::model()};
     m_repository = std::make_unique<ProfileRepository>(data + QStringLiteral("/profiles.json"), m_realDevice);
     m_options = std::make_unique<ConnectionOptions>(*m_settings, *m_repository);
     m_core = std::make_unique<CoreClient>();
@@ -216,9 +216,13 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         const QObject *focus = QGuiApplication::focusObject();
         return focus && (focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit"));
     };
-    m_servers->ping = [this](const QString &id) { return m_pings.contains(id) ? m_pings.value(id).toLongLong() : qint64(-1); };
+    m_servers->ping = [this](const QString &id) {
+        const auto it = m_pings.constFind(id);
+        return it == m_pings.cend() ? qint64(-1) : it.value().toLongLong();
+    };
 
     connect(m_repository.get(), &ProfileRepository::dataChanged, this, [this] {
+        prunePings();
         ++m_dataRevision;
         emit dataRevisionChanged();
         emit selectionChanged();
@@ -236,6 +240,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     // connecting (not on every automatic reconnect, see ConflictNotice), and can be stopped: its resent packets miss the VPN's binding and loop through
     // the tunnel (on a Steam Deck zapret took the whole network down). The core finds it, see
     // interceptors.go.
+    connect(m_connection.get(), &ConnectionManager::connectionRequested, this, &AppController::cancelStartupChoice);
     connect(m_connection.get(), &ConnectionManager::statusChanged, this, [this] {
         // A new connection (or none) has whatever changed before it.
         if (m_connection->state() != ConnectionManager::State::Connected) setPendingReconnect(false);
@@ -363,8 +368,9 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         emit pingsChanged();
     });
     m_pingSortTimer.setSingleShot(true);
-    m_pingSortTimer.setInterval(400);
-    connect(&m_pingSortTimer, &QTimer::timeout, m_servers.get(), &ServerListModel::rebuild);
+    m_pingSortTimer.setInterval(180);
+    connect(&m_pingSortTimer, &QTimer::timeout, m_servers.get(), &ServerListModel::updatePings);
+    connect(this, &AppController::pingsChanged, this, &AppController::finishFastest);
 }
 
 AppController::~AppController() = default;
@@ -376,7 +382,6 @@ void AppController::start()
 {
     AppLog::i(QStringLiteral("LimCore %1, %2, Qt %3").arg(version(), isAdmin() ? QStringLiteral("administrator") : QStringLiteral("user"), QString::fromLatin1(qVersion())),
               AppLog::Tag::Init);
-    AppLog::i(QStringLiteral("HWID: ") + m_realDevice.hwid, AppLog::Tag::Init);
     AppLog::i(QStringLiteral("X_Device_OS: ") + m_realDevice.os, AppLog::Tag::Init);
     AppLog::i(QStringLiteral("X_Ver_OS: ") + m_realDevice.osVersion, AppLog::Tag::Init);
     AppLog::i(QStringLiteral("X_Device_model: ") + m_realDevice.model, AppLog::Tag::Init);
@@ -385,7 +390,7 @@ void AppController::start()
     AppLog::i(QStringLiteral("loaded %1 subscriptions, %2 servers").arg(m_repository->data().subscriptions.size()).arg(m_repository->data().profiles.size()),
               AppLog::Tag::Subscription);
     // Left over from a crash while connected: give the user their proxy settings back.
-    if (SystemProxy::hasStaleBackup()) SystemProxy::restore();
+    if (!m_testMode) m_connection->recoverProxy();
 
     connect(m_service.get(), &ServiceManager::stateChanged, this, [this] {
         // The first answer from the service decides where the core runs.
@@ -410,8 +415,10 @@ void AppController::start()
                     const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
                     m_settings->set(QStringLiteral("resume_after_update"), false);
                     const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
-                    if (reconnect) m_connection->connectSelected();
-                    else if (!m_headless) autoConnect();
+                    if (m_startupChoiceAllowed) {
+                        if (reconnect) m_connection->connectSelected();
+                        else if (!m_headless) autoConnect();
+                    }
                 });
             };
             // A tunnel left by a previous run of the app (it crashed): start clean.
@@ -671,17 +678,13 @@ void AppController::importText(const QString &text)
     if (trimmed.isEmpty()) return emit importFailed(ImportErrors::emptyClipboard(), {});
     if (handleDeepLink(trimmed)) return;
     if (const auto clean = resetDemand(trimmed)) return emit subscriptionResetRequested(*clean, {}, false, false);
-    QSet<QString> before;
-    for (const auto &s : m_repository->data().subscriptions) before.insert(s.id);
-    m_repository->import(trimmed, [this, before, trimmed](int added, const QString &error) {
+    m_repository->import(trimmed, [this, trimmed](int added, const QString &error) {
         if (!error.isEmpty()) {
-            AppLog::e(QStringLiteral("import: ") + error);
+            AppLog::e(QStringLiteral("import failed"));
             return emit importFailed(error, trimmed);
         }
         showMessage(Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(added));
-        for (const auto &s : m_repository->data().subscriptions)
-            if (!before.contains(s.id)) pingGroup(s.id);
-    });
+    }, [this](const QString &id) { if (!groupPinging(id)) pingGroup(id); });
 }
 
 bool AppController::handleDeepLink(const QString &text)
@@ -719,7 +722,7 @@ bool AppController::handleDeepLink(const QString &text)
 
 void AppController::resetAndAddSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure)
 {
-    AppLog::i(QStringLiteral("the subscription %1 asked for a reset: everything is wiped").arg(hostOf(url)), AppLog::Tag::Subscription);
+    AppLog::i(QStringLiteral("confirmed a subscription reset"), AppLog::Tag::Subscription);
     resetUserData();
     // Never a second question: the mark is gone from [url], and stripped again in case it isn't.
     addSubscription(resetDemand(url).value_or(url), name, hideSettings, allowInsecure);
@@ -734,25 +737,17 @@ void AppController::addSubscription(const QString &given, const QString &name, b
     options.customName = name.trimmed();
     options.hideSettings = hideSettings;
     options.allowInsecure = allowInsecure;
-    AppLog::i(QStringLiteral("adding subscription ") + hostOf(options.url), AppLog::Tag::Subscription);
-    const QSet<QString> before = [this] {
-        QSet<QString> ids;
-        for (const auto &s : m_repository->data().subscriptions) ids.insert(s.id);
-        return ids;
-    }();
-    m_repository->addSubscription(options.url, options, [this, before](const QString &error) {
+    AppLog::i(QStringLiteral("adding subscription"), AppLog::Tag::Subscription);
+    m_repository->addIdentified(options.url, options, [this](const QString &id, const QString &error) {
         if (!error.isEmpty()) {
-            AppLog::e(QStringLiteral("subscription not added: ") + error, AppLog::Tag::Subscription);
+            AppLog::e(QStringLiteral("subscription not added"), AppLog::Tag::Subscription);
             return showMessage(error);
         }
-        for (const auto &s : m_repository->data().subscriptions) {
-            if (before.contains(s.id)) continue;
-            int count = 0;
-            for (const auto &p : m_repository->data().profiles) count += p.subscriptionId == s.id;
-            AppLog::i(QStringLiteral("subscription %1: %2 servers").arg(s.title()).arg(count), AppLog::Tag::Subscription);
-            showMessage(Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(count));
-            pingGroup(s.id);
-        }
+        int count = 0;
+        for (const auto &p : m_repository->data().profiles) count += p.subscriptionId == id;
+        AppLog::i(QStringLiteral("subscription: %1 servers").arg(count), AppLog::Tag::Subscription);
+        showMessage(Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(count));
+        if (!groupPinging(id)) pingGroup(id);
     });
 }
 
@@ -762,15 +757,14 @@ void AppController::refreshQuietly(const QString &subscriptionId, bool backgroun
 {
     const Subscription *before = m_repository->subscription(subscriptionId);
     if (!before || m_repository->refreshing().contains(subscriptionId)) return;
-    const QString title = before->title();
-    AppLog::i(QStringLiteral("updating ") + title, AppLog::Tag::Subscription);
-    m_repository->refresh(subscriptionId, [this, subscriptionId, title, background](const QString &error) {
+    AppLog::i(QStringLiteral("updating subscription"), AppLog::Tag::Subscription);
+    m_repository->refresh(subscriptionId, [this, subscriptionId, background](const QString &error) {
         if (!error.isEmpty()) {
-            AppLog::e(QStringLiteral("%1 not updated: %2").arg(title, error), AppLog::Tag::Subscription);
+            AppLog::e(QStringLiteral("subscription update failed"), AppLog::Tag::Subscription);
             // B1: a failed update never clears the subscription.
             int kept = 0;
             for (const auto &p : m_repository->data().profiles) kept += p.subscriptionId == subscriptionId;
-            if (kept > 0) AppLog::i(QStringLiteral("%1: the server list isn't available, the %2 saved servers are kept").arg(title).arg(kept), AppLog::Tag::Subscription);
+            if (kept > 0) AppLog::i(QStringLiteral("keeping %1 saved servers").arg(kept), AppLog::Tag::Subscription);
             if (!background) showMessage(error);
             return;
         }
@@ -782,7 +776,8 @@ void AppController::refreshQuietly(const QString &subscriptionId, bool backgroun
         const QString traffic = s->total > 0 || s->upload + s->download > 0
             ? QStringLiteral(", traffic %1 of %2").arg(gb(s->upload + s->download), s->total > 0 ? gb(s->total) : QStringLiteral("∞"))
             : QString();
-        AppLog::i(QStringLiteral("%1: %2 servers%3").arg(s->title()).arg(count).arg(traffic), AppLog::Tag::Subscription);
+        AppLog::i(QStringLiteral("subscription: %1 servers%2").arg(count).arg(traffic), AppLog::Tag::Subscription);
+        emit subscriptionUpdated(subscriptionId);
         // C9: «Уведомление после обновления», for updates the user didn't start.
         if (background && notifiesAfterUpdate(*s, m_settings->flag(QStringLiteral("sub_update_notifications"))))
             emit notificationRequested(s->title(), Lang::t(QStringLiteral("Подписка обновлена: серверов — %1"), QStringLiteral("Subscription updated: %1 servers")).arg(count));
@@ -808,10 +803,7 @@ void AppController::backgroundUpdates()
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const auto &s : m_repository->data().subscriptions) {
         if (!s.autoUpdate) continue;
-        int hours = s.autoUpdateHours;
-        if (hours <= 0) hours = m_settings->number(QStringLiteral("sub_interval_hours"));
-        if (hours <= 0) hours = s.updateIntervalHours;
-        if (hours <= 0) hours = 24;
+        const int hours = s.effectiveIntervalHours(m_settings->number(QStringLiteral("sub_interval_hours")));
         if (now - s.updatedAt >= qint64(hours) * 3'600'000) refreshQuietly(s.id, true);
     }
 }
@@ -853,13 +845,7 @@ void AppController::updatesAfterWake()
 void AppController::deleteSubscription(const QString &id) { m_repository->deleteSubscription(id); }
 void AppController::deleteProfile(const QString &id) { m_repository->deleteProfile(id); }
 
-void AppController::deleteManualServers()
-{
-    QStringList ids;
-    for (const auto &p : m_repository->data().profiles)
-        if (p.subscriptionId.isEmpty()) ids << p.id;
-    for (const QString &id : ids) m_repository->deleteProfile(id);
-}
+void AppController::deleteManualServers() { m_repository->deleteManualServers(); }
 
 void AppController::togglePin(const QString &subscriptionId)
 {
@@ -970,6 +956,8 @@ void AppController::findReplacement(const Profile &profile, int generation)
 
 void AppController::select(const QString &profileId)
 {
+    if (!m_repository->data().profile(profileId)) return;
+    cancelStartupChoice();
     if (profileId == selectedId()) return;
     m_repository->select(profileId);
     m_connection->reconnectIfActive();
@@ -977,6 +965,7 @@ void AppController::select(const QString &profileId)
 
 void AppController::connectTo(const QString &profileId)
 {
+    if (!m_repository->data().profile(profileId)) return;
     select(profileId);
     if (!m_connection->isUp()) m_connection->connectSelected();
 }
@@ -985,8 +974,10 @@ void AppController::connectTo(const QString &profileId)
 
 void AppController::pingProfiles(const QStringList &ids)
 {
+    if (ids.isEmpty()) return;
     QList<Profile> fresh;
     const auto &data = m_repository->data();
+    const auto token = ++m_pingToken;
     QHash<QString, const Profile *> index;
     if (ids.size() > 1) {
         index.reserve(data.profiles.size());
@@ -998,24 +989,81 @@ void AppController::pingProfiles(const QStringList &ids)
         if (!p) continue;
         fresh << *p;
         m_pings.insert(id, -2);
-        ++m_pendingByGroup[p->subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p->subscriptionId];
+        const auto group = p->subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p->subscriptionId;
+        ++m_pendingByGroup[group];
+        m_runningPings.insert(id, {group, token});
     }
     if (fresh.isEmpty()) return;
+    m_pingSnapshot = data.profiles;
     ++m_pingRevision;
     emit pingsChanged();
     for (const Profile &p : fresh) {
         const QString group = p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId;
-        m_pinger->delay(p, [this, id = p.id, group, generation = m_pingGeneration](qint64 ms) {
-            if (generation != m_pingGeneration) return;
+        // A pingsChanged listener may cancel before a job even enters the queue.
+        if (m_runningPings.value(p.id).token != token) continue;
+        m_pinger->delay(p, [this, id = p.id, group, token](qint64 ms) {
+            if (m_runningPings.value(id).token != token) return;
+            m_runningPings.remove(id);
             m_pings.insert(id, ms);
             if (--m_pendingByGroup[group] == 0) m_pendingByGroup.remove(group);
-            // Bound UI notifications during bursts. Queue the final result even for a
-            // synchronous failure so connectFastest has installed its listener.
+            // Bound UI work during bursts, but publish the last result promptly.
+            // Restarting the sort timer on every sample could postpone sorting forever.
             if (!anyPinging()) m_pingNotifyTimer.start(0);
             else if (!m_pingNotifyTimer.isActive()) m_pingNotifyTimer.start(100);
-            if (m_servers->sortedByPing()) m_pingSortTimer.start();
+            if (m_servers->sortedByPing()) {
+                if (!anyPinging()) m_pingSortTimer.start(0);
+                else if (!m_pingSortTimer.isActive()) m_pingSortTimer.start(180);
+            }
         });
     }
+}
+
+void AppController::cancelPings(const QString &groupId)
+{
+    QSet<QString> ids;
+    for (auto it = m_runningPings.cbegin(); it != m_runningPings.cend(); ++it) {
+        if (groupId.isEmpty() || it->group == groupId) ids.insert(it.key());
+    }
+    discardPings(ids);
+}
+
+void AppController::discardPings(const QSet<QString> &ids)
+{
+    if (ids.isEmpty()) return;
+    for (const auto &id : std::as_const(m_fastestIds)) {
+        if (ids.contains(id)) { cancelStartupChoice(); break; }
+    }
+    m_pinger->cancelQueued(ids);
+    for (const auto &id : ids) {
+        m_pings.remove(id);
+        const auto pending = m_runningPings.take(id);
+        if (!pending.group.isEmpty() && --m_pendingByGroup[pending.group] == 0) m_pendingByGroup.remove(pending.group);
+    }
+    if (m_pings.isEmpty()) m_pingSnapshot.clear();
+    if (!anyPinging()) m_pingNotifyTimer.stop();
+    ++m_pingRevision;
+    emit pingsChanged();
+    if (m_servers->sortedByPing()) m_pingSortTimer.start(0);
+}
+
+void AppController::prunePings()
+{
+    const auto &current = m_repository->data().profiles;
+    if (m_pings.isEmpty() || current.isSharedWith(m_pingSnapshot)) return;
+    QHash<QString, const Profile *> live;
+    live.reserve(current.size());
+    for (const auto &p : current) live.insert(p.id, &p);
+    QSet<QString> removed;
+    for (const auto &p : std::as_const(m_pingSnapshot)) {
+        if (!m_pings.contains(p.id)) continue;
+        const auto *now = live.value(p.id);
+        // A subscription can keep a display name and id while changing its endpoint.
+        if (!now || now->subscriptionId != p.subscriptionId || now->outbound != p.outbound ||
+            now->xrayJson != p.xrayJson || now->address != p.address || now->port != p.port)
+            removed.insert(p.id);
+    }
+    m_pingSnapshot = current;
+    discardPings(removed);
 }
 
 void AppController::pingGroup(const QString &groupId)
@@ -1045,7 +1093,7 @@ QString AppController::shareText(const QString &profileId) const
     const Profile *p = m_repository->data().profile(profileId);
     if (!p) return {};
     if (p->outbound) return ShareLinkEncoder::encode(p->name, *p->outbound);
-    return editableJson(profileId);
+    return XrayConfigBuilder::shareJson(*p);
 }
 
 QVariantMap AppController::manualOptions() const
@@ -1115,34 +1163,12 @@ QString AppController::profileName(const QString &profileId) const
 
 QVariantList AppController::serverEntries(const QString &groupId) const
 {
-    QVariantList list;
-    for (const auto &p : m_repository->data().profiles) {
-        if (!groupId.isEmpty() && (p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) != groupId) continue;
-        const auto [flag, name] = ServerListModel::splitFlag(p.name);
-        list << QVariantMap{{QStringLiteral("id"), p.id}, {QStringLiteral("name"), name}, {QStringLiteral("flag"), flag}};
-    }
-    return list;
+    return m_servers->serverEntries(groupId);
 }
 
 QVariantList AppController::serverGroups() const
 {
-    const StoredData &data = m_repository->data();
-    QVariantList groups;
-    auto countOf = [&](const QString &id) {
-        int n = 0;
-        for (const auto &p : data.profiles) n += (p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) == id;
-        return n;
-    };
-    QList<const Subscription *> subscriptions;
-    for (const auto &s : data.subscriptions) subscriptions << &s;
-    std::stable_sort(subscriptions.begin(), subscriptions.end(), [](const Subscription *a, const Subscription *b) { return a->pinned && !b->pinned; });
-    for (const Subscription *s : subscriptions)
-        groups << QVariantMap{{QStringLiteral("id"), s->id}, {QStringLiteral("title"), s->title()}, {QStringLiteral("count"), countOf(s->id)}};
-    if (const int manual = countOf(ServerListModel::ManualGroup))
-        groups << QVariantMap{{QStringLiteral("id"), ServerListModel::ManualGroup},
-                              {QStringLiteral("title"), Lang::t(QStringLiteral("Мои серверы"), QStringLiteral("My servers"))},
-                              {QStringLiteral("count"), manual}};
-    return groups;
+    return m_servers->serverGroups();
 }
 
 void AppController::saveProfileJson(const QString &profileId, const QString &name, const QString &json)
@@ -1152,7 +1178,7 @@ void AppController::saveProfileJson(const QString &profileId, const QString &nam
         if (!error.isEmpty()) return emit profileSaved(profileId, error);
         const QString saveError = m_repository->saveProfile(profileId, name, json);
         if (saveError.isEmpty()) {
-            AppLog::i(QStringLiteral("server %1 edited").arg(name));
+            AppLog::i(QStringLiteral("server configuration edited"));
             if (selectedId() == profileId) m_connection->reconnectIfActive();
         }
         emit profileSaved(profileId, saveError);
@@ -1335,7 +1361,7 @@ void AppController::autoConnect()
     const auto plan = autoConnectPlan(m_repository->data(), m_settings->flag(QStringLiteral("connect_on_open")), appWide);
     if (!plan) return;
     if (!plan->subscriptionId.isEmpty())
-        AppLog::i(QStringLiteral("connect on open: asked by ") + m_repository->subscription(plan->subscriptionId)->title(), AppLog::Tag::Core);
+        AppLog::i(QStringLiteral("connect on open: subscription preference"), AppLog::Tag::Core);
     switch (plan->type) {
     case AutoConnectType::LastUsed:
         // The last server if it's among the choices, else the first of them.
@@ -1381,24 +1407,43 @@ void AppController::connectFastestExcept(const QString &excludeId)
 
 void AppController::connectFastest(const QStringList &ids)
 {
+    m_fastestIds.clear();
+    if (ids.isEmpty()) return;
     pingProfiles(ids);
-    auto connection = std::make_shared<QMetaObject::Connection>();
-    *connection = connect(this, &AppController::pingsChanged, this, [this, ids, connection] {
-        QString best;
-        qint64 bestMs = -1;
-        for (const QString &id : ids) {
-            const qint64 ms = m_pings.value(id, -2).toLongLong();
-            if (ms == -2) return;  // still measuring
-            if (ms >= 0 && (bestMs < 0 || ms < bestMs)) {
-                bestMs = ms;
-                best = id;
-            }
+    m_fastestIds = ids;
+    finishFastest();
+}
+
+void AppController::cancelStartupChoice()
+{
+    m_startupChoiceAllowed = false;
+    m_fastestIds.clear();
+}
+
+void AppController::finishFastest()
+{
+    if (m_fastestIds.isEmpty()) return;
+    if (m_connection->state() != ConnectionManager::State::Disconnected) return cancelStartupChoice();
+    QString best;
+    qint64 bestMs = -1;
+    for (const auto &id : std::as_const(m_fastestIds)) {
+        const auto sample = m_pings.constFind(id);
+        if (sample == m_pings.cend()) return cancelStartupChoice();
+        const qint64 ms = sample->toLongLong();
+        if (ms == -2) return;
+        if (ms >= 0 && (bestMs < 0 || ms < bestMs)) {
+            bestMs = ms;
+            best = id;
         }
-        QObject::disconnect(*connection);
-        if (!best.isEmpty()) select(best);
-        AppLog::i(QStringLiteral("connect on open: lowest delay %1 ms").arg(bestMs), AppLog::Tag::Core);
-        m_connection->connectSelected();
-    });
+    }
+    // A blocked test endpoint must not prevent a connection. Stay within the
+    // requested group (and never pick a server that was explicitly excluded).
+    if (best.isEmpty()) best = m_fastestIds.first();
+    m_fastestIds.clear();
+    if (!m_repository->data().profile(best)) return;
+    select(best);
+    AppLog::i(bestMs >= 0 ? QStringLiteral("lowest delay %1 ms").arg(bestMs) : QStringLiteral("no delay result, using first eligible server"), AppLog::Tag::Core);
+    m_connection->connectSelected();
 }
 
 // ---- One subscription's options ----
@@ -1458,11 +1503,14 @@ void AppController::setSubscriptionOption(const QString &id, const QString &key,
 
 void AppController::setSubscriptionDevice(const QString &id, const QString &hwid, const QString &os, const QString &osVersion, const QString &model)
 {
+    const DeviceIdentity raw{hwid, os, osVersion, model};
+    if (!raw.isValid()) return;
+    const auto device = DeviceIdentity{}.overriddenBy(raw);
     m_repository->updateSubscription(id, [&](Subscription &s) {
-        s.deviceHwid = hwid.trimmed();
-        s.deviceOs = os.trimmed();
-        s.deviceOsVersion = osVersion.trimmed();
-        s.deviceModel = model.trimmed();
+        s.deviceHwid = device.hwid;
+        s.deviceOs = device.os;
+        s.deviceOsVersion = device.osVersion;
+        s.deviceModel = device.model;
     });
 }
 
@@ -1613,21 +1661,47 @@ QString AppController::routingDefaultRules(const QString &ownerId, const QString
     return m_routing->defaultRulesText(ownerId, name, outbound).value_or(QString());
 }
 
-QVariantMap AppController::routingTags(const QString &ownerId, const QString &name, const QString &kind) const
+QString AppController::addLocalNetworks(const QString &text) const
 {
+    return RoutingProfile::addLocalNetworks(text);
+}
+
+uint AppController::requestRoutingTags(const QString &ownerId, const QString &name, const QString &kind)
+{
+    const uint request = ++m_tagRequest;
     const RoutingEntry *e = m_routing->entry(ownerId, name);
-    if (!e) return {{QStringLiteral("error"), Lang::t(QStringLiteral("Профиль не найден"), QStringLiteral("The profile is gone"))}};
-    const QString file = m_routing->geoDir(e->profile.id) + (kind == QLatin1String("geoip") ? QStringLiteral("/geoip.dat") : QStringLiteral("/geosite.dat"));
-    QString error;
-    const auto codes = GeoData::readFile(file, &error);
-    if (!codes) {
-        return {{QStringLiteral("error"), Lang::t(QStringLiteral("Не удалось прочитать %1: %2"), QStringLiteral("Couldn't read %1: %2"))
-                                              .arg(QFileInfo(file).fileName(), error)}};
+    if (!e) {
+        QTimer::singleShot(0, this, [this, request] {
+            emit routingTagsReady(request, {}, Lang::t(QStringLiteral("Профиль не найден"), QStringLiteral("The profile is gone")));
+        });
+        return request;
     }
-    QStringList tags = *codes;
-    tags.removeDuplicates();
-    std::sort(tags.begin(), tags.end(), [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
-    return {{QStringLiteral("tags"), tags}, {QStringLiteral("error"), QString()}};
+    const auto id = e->profile.id;
+    const QString dir = m_routing->geoDir(id);
+    const QString file = dir + (kind == QLatin1String("geoip") ? QStringLiteral("/geoip.dat") : QStringLiteral("/geosite.dat"));
+    using Result = QPair<QStringList, QString>;
+    auto *watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, request, watcher, file, dir, id] {
+        watcher->deleteLater();
+        const auto [tags, error] = watcher->result();
+        if (!m_routing->store().byId(id) || m_routing->geoDir(id) != dir) {
+            emit routingTagsReady(request, {}, Lang::t(QStringLiteral("Профиль изменился. Откройте список заново."),
+                                                       QStringLiteral("The profile changed. Open the list again.")));
+            return;
+        }
+        const auto message = error.isEmpty() ? QString() :
+            Lang::t(QStringLiteral("Не удалось прочитать %1: %2"), QStringLiteral("Couldn't read %1: %2"))
+                .arg(QFileInfo(file).fileName(), error);
+        emit routingTagsReady(request, tags, message);
+    });
+    watcher->setFuture(QtConcurrent::run([file]() -> Result {
+        QString error;
+        auto tags = GeoData::readFile(file, &error).value_or(QStringList{});
+        tags.removeDuplicates();
+        std::sort(tags.begin(), tags.end(), [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+        return {tags, error};
+    }));
+    return request;
 }
 
 void AppController::toggleRoutingTag(const QString &ownerId, const QString &name, const QString &outbound, const QString &tag)
@@ -1824,15 +1898,14 @@ QStringList AppController::localAddresses() const
 void AppController::resetUserData()
 {
     m_connection->disconnectNow();
-    const auto subscriptions = m_repository->data().subscriptions;
-    for (const auto &s : subscriptions) m_repository->deleteSubscription(s.id);
-    const auto profiles = m_repository->data().profiles;
-    for (const auto &p : profiles) m_repository->deleteProfile(p.id);
+    m_repository->clearProfiles();
     QStringList owners;
     for (const auto &o : m_routing->store().owners) owners << o.id;
     for (const QString &id : owners) m_routing->removeOwner(id);
     m_settings->reset();
-    ++m_pingGeneration;
+    cancelStartupChoice();
+    cancelPings();
+    m_pingSnapshot.clear();
     m_pingNotifyTimer.stop();
     m_pingSortTimer.stop();
     m_pendingByGroup.clear();
@@ -1847,8 +1920,39 @@ void AppController::reconnectNow()
     m_connection->reconnectIfActive();
 }
 
+QVariantList AppController::runningProcesses() const
+{
+    if (!m_testMode) return readRunningProcesses();
+    // Headless checks must not depend on programs open in the user's session.
+#ifdef Q_OS_WIN
+    const auto path = QStringLiteral("C:/Test/Sample.exe");
+#else
+    const auto path = QStringLiteral("/opt/test/Sample");
+#endif
+    return {QVariantMap{{QStringLiteral("name"), QFileInfo(path).fileName()},
+                        {QStringLiteral("path"), path}, {QStringLiteral("app"), true}}};
+}
+
+void AppController::requestRunningProcesses()
+{
+    if (m_readingProcesses) return;
+    if (m_testMode) return emit runningProcessesReady(runningProcesses());
+    m_readingProcesses = true;
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        m_readingProcesses = false;
+        emit runningProcessesReady(watcher->result());
+    });
+    // The worker has no dependency on the controller or the lifetime of the page.
+    watcher->setFuture(QtConcurrent::run(&AppController::readRunningProcesses));
+}
+
 void AppController::requestTunTemplate()
 {
+    // SelfTest deliberately runs without a service. Its editor still goes through
+    // tunCustomProblem and the settings store, just like a real generated template.
+    if (m_testMode) return emit tunTemplateReady(QStringLiteral(R"({"inbounds":[{"type":"tun","tag":"tun-in"}]})"), {});
     DesktopConfig::TunProvider tun;
     tun.provider = QStringLiteral("singbox");
     tun.stack = m_settings->text(QStringLiteral("desktop_tun_stack")).toLower();
@@ -1892,10 +1996,10 @@ void AppController::resetSettings()
 
 void AppController::resetTunnel()
 {
-    m_connection->disconnectNow();
-    m_core->stop([this](const QString &) {
-        SystemProxy::restore();
-        showMessage(Lang::t(QStringLiteral("Туннель сброшен"), QStringLiteral("The tunnel is reset")));
+    if (m_testMode) return;
+    m_connection->resetTunnel([this](bool ok) {
+        showMessage(ok ? Lang::t(QStringLiteral("Туннель сброшен"), QStringLiteral("Tunnel reset"))
+                       : Lang::t(QStringLiteral("Не удалось сбросить туннель"), QStringLiteral("Couldn’t reset the tunnel")));
     });
 }
 
@@ -1928,14 +2032,18 @@ void AppController::resetService()
 
 void AppController::setDevice(const QString &hwid, const QString &os, const QString &osVersion, const QString &model)
 {
-    m_settings->set(QStringLiteral("device_hwid"), hwid.trimmed());
-    m_settings->set(QStringLiteral("device_os"), os.trimmed());
-    m_settings->set(QStringLiteral("device_os_version"), osVersion.trimmed());
-    m_settings->set(QStringLiteral("device_model"), model.trimmed());
+    const DeviceIdentity raw{hwid, os, osVersion, model};
+    if (!raw.isValid()) return;
+    const auto device = DeviceIdentity{}.overriddenBy(raw);
+    m_settings->set(QStringLiteral("device_hwid"), device.hwid);
+    m_settings->set(QStringLiteral("device_os"), device.os);
+    m_settings->set(QStringLiteral("device_os_version"), device.osVersion);
+    m_settings->set(QStringLiteral("device_model"), device.model);
 }
 
 QString AppController::randomHwid() const { return DeviceIdentity::randomHwid(); }
-bool AppController::validDeviceValue(const QString &value) const { return DeviceIdentity::isValidValue(value); }
+int AppController::invalidDevicePosition(const QString &value) const { return DeviceIdentity::invalidPosition(value); }
+QString AppController::normalizedDeviceValue(const QString &value) const { return DeviceIdentity::normalizeValue(value); }
 
 // ---- Desktop helpers ----
 
@@ -2001,7 +2109,7 @@ void AppController::clearLogs()
     for (const char *name : {"xray-error.log", "xray-access.log"}) QFile(m_core->logsDir() + QLatin1Char('/') + QLatin1String(name)).resize(0);
 }
 
-QString AppController::reportSummary() const
+QString AppController::reportSummary(bool includeNames) const
 {
     const auto &s = *m_settings;
     const StoredData &data = m_repository->data();
@@ -2033,25 +2141,47 @@ QString AppController::reportSummary() const
                  .arg(s.flag(QStringLiteral("local_http")))
                  .arg(s.number(QStringLiteral("local_http_port")))
                  .arg(s.text(QStringLiteral("http_auth")));
+    const QString routing = activeRoutingName();
     lines << QStringLiteral("Routing profile: %1, excluded routes: %2")
-                 .arg(activeRoutingName().isEmpty() ? QStringLiteral("none") : activeRoutingName())
+                 .arg(routing.isEmpty() ? QStringLiteral("none") : includeNames ? routing : QStringLiteral("active"))
                  .arg(s.text(QStringLiteral("excluded_routes")).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size());
     lines << QStringLiteral("Ping: %1 %2, timeout %3 s").arg(s.text(QStringLiteral("ping_type")), s.text(QStringLiteral("ping_mode"))).arg(s.number(QStringLiteral("ping_timeout")));
     lines << QStringLiteral("Subscriptions: %1, servers: %2").arg(data.subscriptions.size()).arg(data.profiles.size());
+    if (!includeNames) {
+        int pending = 0;
+        for (const auto n : m_pendingByGroup) pending += n;
+        lines << QStringLiteral("subscriptions=%1 servers=%2 pingPending=%3").arg(data.subscriptions.size()).arg(data.profiles.size()).arg(pending);
+        return lines.join(QLatin1Char('\n'));
+    }
+    QHash<QString, int> counts;
+    for (const auto &profile : data.profiles) ++counts[profile.subscriptionId];
     for (const auto &sub : data.subscriptions) {
-        int count = 0;
-        for (const auto &p : data.profiles) count += p.subscriptionId == sub.id;
+        const int count = counts.value(sub.id);
         const QString updated = sub.updatedAt > 0 ? QDateTime::fromMSecsSinceEpoch(sub.updatedAt).toString(QStringLiteral("dd.MM.yyyy HH:mm")) : QStringLiteral("never");
         lines << QStringLiteral("  - %1: %2 servers, updated %3").arg(sub.title()).arg(count).arg(updated);
     }
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
+QSet<QString> AppController::deviceIds() const
+{
+    QSet<QString> result;
+    const auto add = [&](const QString &value) { if (value.size() >= 6) result.insert(value); };
+    add(m_realDevice.hwid);
+    add(m_settings->text(QStringLiteral("device_hwid")));
+    for (const auto &sub : m_repository->data().subscriptions) add(sub.deviceHwid);
+    return result;
+}
+
+static QString removeDeviceIds(QString text, const QSet<QString> &ids)
+{
+    for (const auto &hwid : ids) text.replace(hwid, QStringLiteral("<hwid>"), Qt::CaseInsensitive);
+    return text;
+}
+
 QString AppController::withoutHwid(QString text) const
 {
-    for (const QString &hwid : {m_realDevice.hwid, m_settings->text(QStringLiteral("device_hwid"))})
-        if (hwid.size() >= 6) text.replace(hwid, QStringLiteral("<hwid>"), Qt::CaseInsensitive);
-    return text;
+    return removeDeviceIds(std::move(text), deviceIds());
 }
 
 QString AppController::telemetryMode() const
@@ -2164,19 +2294,35 @@ void AppController::declineCpuReport()
     emit cpuReportPendingChanged();
 }
 
-void AppController::sendLogs(const QString &note, const QString &extra)
+bool AppController::sendLogs(const QString &note, const QString &extra)
 {
-    if (m_testMode) return emit logsSent(QStringLiteral("TEST-CODE"), {});
-    // Subscription titles stay out (they can name a person); the rest of the summary is settings.
-    QStringList summary;
-    for (const QString &line : reportSummary().split(QLatin1Char('\n')))
-        if (!line.startsWith(QLatin1String("  - "))) summary << line;
+    if (m_logTask) return false;
+    if (m_testMode) {
+        emit logsSent(QStringLiteral("TEST-CODE"), {});
+        return true;
+    }
+    if (!m_telemetry->enabled()) {
+        emit logsSent({}, QStringLiteral("telemetry is not configured in this build"));
+        return true;
+    }
+    auto task = std::make_shared<Telemetry::ReportTask>();
+    m_logTask = task;
+    task->progress = [this](int sent, int total) { emit logsProgress(sent, total); };
+    auto done = [this, task](const QString &code, const QString &error) {
+        if (m_logTask != task) return;
+        m_logTask.reset();
+        if (!code.isEmpty()) AppLog::i(QStringLiteral("diagnostic report delivered"));
+        else AppLog::e(QStringLiteral("diagnostic report failed: ") + error);
+        emit logsSent(code, error);
+    };
+    // Only the UI state is captured here. The worker takes its own bounded
+    // snapshot of each file, even when the core is appending to a busy log.
     QMap<QString, QString> logs;
-    logs.insert(QStringLiteral("summary"), summary.join(QLatin1Char('\n')));
+    logs.insert(QStringLiteral("summary"), reportSummary(false));
     logs.insert(QStringLiteral("runtime.log"), appCpuReport(0).section(QLatin1Char('\n'), 2));
     logs.insert(QStringLiteral("crash.log"), m_pendingCrash);
     logs.insert(QStringLiteral("cpu.log"), m_pendingCpuReport);
-    qint64 bytes = 0;
+    if (!extra.isEmpty()) logs.insert(QStringLiteral("plugin.log"), extra);
     const auto appDir = AppPaths::logsDir();
     const auto coreDir = m_core->logsDir();
     const QList<QPair<QString, QString>> files{
@@ -2186,26 +2332,47 @@ void AppController::sendLogs(const QString &note, const QString &extra)
         {QStringLiteral("core-console.log"), appDir + QStringLiteral("/core-console.log")},
         {QStringLiteral("xray-access.log"), coreDir + QStringLiteral("/xray-access.log")},
     };
-    for (const auto &[name, path] : files) {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) {
-            logs.insert(name, name == QLatin1String("app.log") ? readLog(QStringLiteral("app")) : QStringLiteral("[unavailable]"));
-            continue;
-        }
-        constexpr qint64 limit = 16 * 1024 * 1024;
-        bytes += file.size();
-        if (bytes > limit) return emit logsSent({}, QStringLiteral("report exceeds 16 MiB"));
-        logs.insert(name, QString::fromUtf8(file.read(limit + 1)));
-        if (!file.atEnd() || file.error() != QFileDevice::NoError)
-            return emit logsSent({}, QStringLiteral("could not read complete log"));
-    }
-    if (!extra.isEmpty()) logs.insert(QStringLiteral("plugin.log"), extra);
-    for (auto &value : logs) value = withoutHwid(value);
-    m_telemetry->sendDiagnostic(logs, note, [this](const QString &code, const QString &error) {
-        if (!code.isEmpty()) AppLog::i(QStringLiteral("logs sent to the developer, code ") + code);
-        else AppLog::e(QStringLiteral("logs not sent: ") + error);
-        emit logsSent(code, error);
+    using Snapshot = QPair<QMap<QString, QString>, QString>;
+    auto *watcher = new QFutureWatcher<Snapshot>(this);
+    connect(watcher, &QFutureWatcher<Snapshot>::finished, this, [this, watcher, task, note, done] {
+        watcher->deleteLater();
+        if (m_logTask != task) return;
+        const auto snapshot = watcher->result();
+        if (!snapshot.second.isEmpty()) return done({}, snapshot.second);
+        m_telemetry->sendDiagnostic(snapshot.first, note, done, task);
     });
+    watcher->setFuture(QtConcurrent::run([task, logs, files, ids = deviceIds(), fallback = readLog(QStringLiteral("app"))]() mutable -> Snapshot {
+        qint64 remaining = 16 * 1024 * 1024;
+        for (const auto &[name, path] : files) {
+            if (task->cancelled) return {};
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) {
+                logs.insert(name, name == QLatin1String("app.log") ? fallback : QStringLiteral("[unavailable]"));
+                continue;
+            }
+            const auto count = file.size();
+            if (count < 0) return {{}, QStringLiteral("could not read complete log")};
+            if (count > remaining) return {{}, QStringLiteral("diagnostic report too large")};
+            const auto bytes = file.read(count);
+            if (bytes.size() != count || file.error() != QFileDevice::NoError) return {{}, QStringLiteral("could not read complete log")};
+            remaining -= bytes.size();
+            logs.insert(name, QString::fromUtf8(bytes));
+        }
+        for (auto &value : logs) {
+            if (task->cancelled) return {};
+            value = removeDeviceIds(std::move(value), ids);
+        }
+        return {std::move(logs), {}};
+    }));
+    return true;
+}
+
+void AppController::cancelSendLogs()
+{
+    auto task = std::move(m_logTask);
+    if (!task) return;
+    task->cancel();
+    emit logsSent({}, QStringLiteral("cancelled"));
 }
 
 void AppController::reportPluginError(const QString &message, const QString &stack, const QString &log)
@@ -2249,7 +2416,7 @@ BOOL CALLBACK collectWindowOwner(HWND window, LPARAM list)
 
 }  // namespace
 
-QVariantList AppController::runningProcesses() const
+QVariantList AppController::readRunningProcesses()
 {
     QSet<DWORD> withWindows;
     EnumWindows(collectWindowOwner, reinterpret_cast<LPARAM>(&withWindows));

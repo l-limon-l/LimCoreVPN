@@ -1,7 +1,5 @@
 package com.limcore.vpn.vpn
 
-import com.limcore.vpn.data.MEMES_ENABLED
-import com.limcore.vpn.needsVpnConsent
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
@@ -11,9 +9,12 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.net.toUri
 import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
+import com.limcore.vpn.data.MEMES_ENABLED
+import com.limcore.vpn.needsVpnConsent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ class VpnTileService : TileService() {
     private var listening: Job? = null
 
     override fun onStartListening() {
+        listening?.cancel()
         listening = CoroutineScope(Dispatchers.Main).launch {
             VpnController.statusFlow.collectLatest { update(it) }
         }
@@ -35,13 +37,18 @@ class VpnTileService : TileService() {
         listening = null
     }
 
+    override fun onDestroy() {
+        listening?.cancel()
+        super.onDestroy()
+    }
+
     override fun onClick() {
         if (VpnController.statusFlow.value.state != VpnState.DISCONNECTED) {
             LimVpnService.stop(this)
-        } else if (!needsVpnConsent()) {
+        } else if (app.repository.selectedProfile != null && !needsVpnConsent()) {
             LimVpnService.start(this)
         } else {
-            // The system VPN consent dialog needs an activity.
+            // Permission and the empty state both need an activity.
             openApp()
         }
     }
@@ -49,7 +56,9 @@ class VpnTileService : TileService() {
     // Before Android 14 the Intent overload is the only one available.
     @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openApp() {
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (app.repository.selectedProfile != null) intent.data = "limcore://connect".toUri()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         } else {

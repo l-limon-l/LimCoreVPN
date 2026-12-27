@@ -1,6 +1,7 @@
 #include "data/Models.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 
 namespace limcore {
 
@@ -169,6 +170,17 @@ Outbound Outbound::fromJson(const QJsonObject &o)
     r.authority = str(o, "authority");
     r.xhttpExtra = str(o, "xhttpExtra");
     return r;
+}
+
+bool Profile::isBalancer() const
+{
+    // Skip parsing most profiles during failover. JSON keys can also contain Unicode escapes.
+    if (!xrayJson.contains(QLatin1String("\"balancers\"")) && !xrayJson.contains(QLatin1String("\\u"))) return false;
+    const auto config = QJsonDocument::fromJson(xrayJson.toUtf8()).object();
+    const auto balancers = config.value(QStringLiteral("routing")).toObject().value(QStringLiteral("balancers")).toArray();
+    for (const auto &entry : balancers)
+        if (entry.isObject()) return true;
+    return false;
 }
 
 QString Profile::summary() const

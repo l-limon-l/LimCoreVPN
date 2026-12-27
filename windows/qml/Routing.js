@@ -1,4 +1,5 @@
 .pragma library
+.import "Format.js" as Format
 
 // Settings routes of the routing pages: "<page>:<part>/<part>…", each part URI-encoded (profile
 // names may hold any character). Pages: routingProfile (from, owner, name), routingRules (from,
@@ -21,10 +22,9 @@ function orderLabel(order) {
 
 function pad(n) { return n < 10 ? "0" + n : "" + n }
 
-/** "23.10.2026 10:20:07, размер: 15.80 Мб" from Unix seconds and bytes. */
+/** "23.10.2026 10:20:07, размер: 15,8 МБ" from Unix seconds and bytes. */
 function fileState(seconds, bytes, ru) {
     var d = new Date(seconds * 1000)
     var when = pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())
-    var size = (bytes / 1048576).toFixed(2)
-    return ru ? when + ", размер: " + size + " Мб" : when + ", size: " + size + " MB"
+    return when + (ru ? ", размер: " : ", size: ") + Format.bytes(bytes, ru)
 }

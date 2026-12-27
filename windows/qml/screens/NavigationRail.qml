@@ -7,15 +7,16 @@ import LimCore
 Rectangle {
     id: rail
     property string current
-    readonly property bool expanded: App.settings.desktop_rail_expanded
-    readonly property int itemHeight: 46
+    readonly property bool canExpand: parent && parent.width >= 680
+    readonly property bool expanded: canExpand && App.settings.desktop_rail_expanded
+    readonly property int itemHeight: Math.max(34, Math.min(46, Math.floor((height - 30) / (canExpand ? 6 : 5))))
     signal selected(string section)
     signal addClicked()
 
     width: expanded ? 190 : 64
     radius: Theme.panelRadius
     color: Theme.panelOnWindow
-    Behavior on width { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.3 } }
+    Behavior on width { enabled: !Theme.reduceMotion && rail.canExpand; NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
 
     // Where each section's item sits inside the rail.
     function itemTop(section) {
@@ -27,9 +28,9 @@ Rectangle {
     property real targetTop: -100
     function place(animated) {
         const top = itemTop(current)
-        if (Math.abs(top - targetTop) < 0.5) return
+        if (Math.abs(top - targetTop) < 0.5 && (animated || Math.abs(bottomTo - topTo - itemHeight + 6) < 0.5)) return
         targetTop = top
-        if (!animated) {
+        if (!animated || Theme.reduceMotion) {
             move.stop()
             progress = 1
             topFrom = topTo = top + 3
@@ -68,6 +69,7 @@ Rectangle {
     // The selection: a filled tile that stretches toward the chosen item.
     Rectangle {
         x: 8
+        objectName: "railSelection"
         y: rail.barTop
         width: rail.width - 16
         height: Math.max(0, rail.barBottom - rail.barTop)
@@ -83,13 +85,14 @@ Rectangle {
         anchors.rightMargin: 8
 
         RailItem {
+            visible: rail.canExpand
             icon: "ArrowRight"
             label: rail.expanded ? Theme.tr("Свернуть панель", "Collapse") : Theme.tr("Развернуть панель", "Expand")
             showLabel: false
             iconRotation: rail.expanded ? 180 : 0
             onClicked: App.settings.desktop_rail_expanded = !rail.expanded
         }
-        Item { width: 1; height: 6 }
+        Item { visible: rail.canExpand; width: 1; height: 6 }
         // The plus opens the add window over the current page, as in Happ.
         RailItem { icon: "SquarePlus"; label: Theme.tr("Добавить", "Add"); onClicked: rail.addClicked() }
         RailItem { id: serversItem; icon: "Globe"; label: Theme.tr("Серверы", "Servers"); active: rail.current === "servers"; onClicked: rail.selected("servers") }
@@ -113,9 +116,21 @@ Rectangle {
         property string icon
         property string label
         property bool active: false
+        // Column positions are finalized after a compact rail loses its
+        // expand button, later than the window's width/height change.
+        onYChanged: if (active) Qt.callLater(rail.place, false)
+        onHeightChanged: if (active) Qt.callLater(rail.place, false)
         property bool showLabel: true
         property real iconRotation: 0
         signal clicked()
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+        Accessible.selected: active
+        Accessible.onPressAction: item.clicked()
+        Keys.onSpacePressed: item.clicked()
+        Keys.onReturnPressed: item.clicked()
+        Keys.onEnterPressed: item.clicked()
 
         width: parent ? parent.width : 0
         height: rail.itemHeight
@@ -126,6 +141,8 @@ Rectangle {
             anchors.topMargin: 3
             anchors.bottomMargin: 3
             radius: 14
+            border.width: item.activeFocus ? 1 : 0
+            border.color: Theme.primary
             color: mouse.containsMouse && !item.active ? Theme.alpha(Theme.ink, 0.06) : "transparent"
             Behavior on color { ColorAnimation { duration: 160 } }
         }

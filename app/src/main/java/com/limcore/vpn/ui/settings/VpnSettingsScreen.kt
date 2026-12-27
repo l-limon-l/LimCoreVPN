@@ -1,6 +1,5 @@
 package com.limcore.vpn.ui.settings
 
-import com.limcore.vpn.ui.theme.appBackground
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,17 +12,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -44,14 +48,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.text.input.KeyboardType
 import com.limcore.vpn.R
-import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ConnectionMode
+import com.limcore.vpn.ui.ConfirmDialog
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.TextInputDialog
 import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.vpn.Cidr
 import com.limcore.vpn.vpn.Ipv4Routes
 
@@ -78,7 +83,6 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     val resolveIp by settings.resolveDnsIp.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<VpnField?>(null) }
     var routesOpen by rememberSaveable { mutableStateOf(false) }
-    val invalid = stringResource(R.string.invalid_value)
 
     // Re-checked on return from the system battery settings.
     var unrestricted by remember { mutableStateOf(isUnrestricted(context)) }
@@ -105,29 +109,8 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
     }
 
     SettingsPage(stringResource(R.string.vpn_settings), onBack) {
-        SectionTitle(stringResource(R.string.vpn_settings))
+        SectionTitle(stringResource(R.string.connection_settings))
         SettingsGroup {
-            SwitchRow(stringResource(R.string.dns_through_vpn), dnsThroughVpn, stringResource(R.string.dns_through_vpn_hint)) {
-                settings.dnsThroughVpn.set(it)
-                onChanged()
-            }
-            SwitchRow(stringResource(R.string.use_local_dns), localDns) {
-                settings.localDns.set(it)
-                onChanged()
-            }
-            ValueRow(stringResource(R.string.local_dns_port), localDnsPort.toString()) { editing = VpnField.LOCAL_DNS_PORT }
-            SwitchRow(stringResource(R.string.dns_from_json), dnsFromJson) {
-                settings.dnsFromJson.set(it)
-                onChanged()
-            }
-            SwitchRow(stringResource(R.string.sniffing), sniffing) {
-                settings.sniffing.set(it)
-                onChanged()
-            }
-            SwitchRow(stringResource(R.string.torrent_bypass), torrentBypass, stringResource(R.string.torrent_bypass_hint)) {
-                settings.torrentBypass.set(it)
-                onChanged()
-            }
             ChoiceRow(
                 title = stringResource(R.string.connection_mode),
                 options = ConnectionMode.entries,
@@ -138,6 +121,29 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
                     onChanged()
                 },
             )
+        }
+        if (mode == ConnectionMode.PROXY) HintText(stringResource(R.string.mode_proxy_hint))
+
+        SectionTitle("DNS")
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.dns_through_vpn), dnsThroughVpn, stringResource(R.string.dns_through_vpn_hint)) {
+                settings.dnsThroughVpn.set(it)
+                onChanged()
+            }
+            ExpandableRows(mode == ConnectionMode.VPN && !dnsThroughVpn) {
+                SwitchRow(stringResource(R.string.dns_from_json), dnsFromJson) {
+                    settings.dnsFromJson.set(it)
+                    onChanged()
+                }
+                ValueRow(stringResource(R.string.vpn_dns), dns) { editing = VpnField.DNS }
+            }
+            SwitchRow(stringResource(R.string.use_local_dns), localDns) {
+                settings.localDns.set(it)
+                onChanged()
+            }
+            ExpandableRows(localDns) {
+                ValueRow(stringResource(R.string.local_dns_port), localDnsPort.toString()) { editing = VpnField.LOCAL_DNS_PORT }
+            }
             SwitchRow(stringResource(R.string.resolve_server), resolve) {
                 settings.resolveServer.set(it)
                 onChanged()
@@ -146,16 +152,26 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
                 ValueRow(stringResource(R.string.resolve_dns_domain), resolveDomain) { editing = VpnField.RESOLVE_DOMAIN }
                 ValueRow(stringResource(R.string.resolve_dns_ip), resolveIp) { editing = VpnField.RESOLVE_IP }
             }
-            ValueRow(stringResource(R.string.vpn_dns), dns) { editing = VpnField.DNS }
-            NavigationRow(
-                stringResource(R.string.excluded_routes),
-                value = routes.lines().count { Cidr.parse(it) != null }.takeIf { it > 0 }?.toString(),
-            ) { routesOpen = true }
         }
-        HintText(
-            stringResource(R.string.vpn_settings_warning) +
-                if (mode == ConnectionMode.PROXY) "\n\n" + stringResource(R.string.mode_proxy_hint) else "",
-        )
+
+        SectionTitle(stringResource(R.string.traffic_routing))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.sniffing), sniffing) {
+                settings.sniffing.set(it)
+                onChanged()
+            }
+            SwitchRow(stringResource(R.string.torrent_bypass), torrentBypass, stringResource(R.string.torrent_bypass_hint)) {
+                settings.torrentBypass.set(it)
+                onChanged()
+            }
+            if (mode == ConnectionMode.VPN) {
+                NavigationRow(
+                    stringResource(R.string.excluded_routes),
+                    value = remember(routes) { routes.lineSequence().mapNotNull(Cidr::parse).distinct().count().takeIf { it > 0 }?.toString() },
+                ) { routesOpen = true }
+            }
+        }
+        HintText(stringResource(R.string.vpn_settings_warning))
 
         SettingsGroup {
             SwitchRow(stringResource(R.string.auto_switch), autoSwitch, stringResource(R.string.auto_switch_hint)) {
@@ -192,24 +208,36 @@ fun VpnSettingsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -
             initial = initial,
             confirmLabel = R.string.save,
             onDismiss = { editing = null },
+            allowEmpty = field == VpnField.RESOLVE_IP,
+            keyboardType = when (field) {
+                VpnField.LOCAL_DNS_PORT -> KeyboardType.Number
+                VpnField.RESOLVE_DOMAIN -> KeyboardType.Uri
+                else -> KeyboardType.Ascii
+            },
+            validation = { value ->
+                when (field) {
+                    VpnField.DNS -> SettingInput.ipError(value)
+                    VpnField.LOCAL_DNS_PORT -> SettingInput.portError(value, settings.localSocksPort.value, settings.localHttpPort.value)
+                    VpnField.RESOLVE_DOMAIN -> SettingInput.resolverError(value)
+                    VpnField.RESOLVE_IP -> if (value.isEmpty()) null else SettingInput.ipError(value)
+                }
+            },
             onConfirm = { input ->
                 editing = null
                 val value = input.trim()
-                val ok = when (field) {
-                    VpnField.DNS -> isIp(value).also { if (it) settings.vpnDns.set(value) }
-                    VpnField.LOCAL_DNS_PORT -> (value.toIntOrNull() in 1024..65535).also {
-                        if (it) settings.localDnsPort.set(value.toInt())
+                if (value != initial) {
+                    when (field) {
+                        VpnField.DNS -> settings.vpnDns.set(value)
+                        VpnField.LOCAL_DNS_PORT -> settings.localDnsPort.set(value.toInt())
+                        VpnField.RESOLVE_DOMAIN -> settings.resolveDnsDomain.set(value)
+                        VpnField.RESOLVE_IP -> settings.resolveDnsIp.set(value)
                     }
-                    VpnField.RESOLVE_DOMAIN -> value.startsWith("https://").also { if (it) settings.resolveDnsDomain.set(value) }
-                    VpnField.RESOLVE_IP -> (value.isEmpty() || isIp(value)).also { if (it) settings.resolveDnsIp.set(value) }
+                    onChanged()
                 }
-                if (ok) onChanged() else onMessage(invalid)
             },
         )
     }
 }
-
-private fun isIp(value: String) = Cidr.parse(value)?.prefix == 32 && '/' !in value
 
 private fun isUnrestricted(context: Context) =
     context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
@@ -228,24 +256,70 @@ private fun openBatterySettings(context: Context) {
 private fun ExcludedRoutesScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
     val text by settings.excludedRoutes.state.collectAsStateWithLifecycle()
-    val routes = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val focus = LocalFocusManager.current
+    val routes = remember(text) {
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+            .map { Cidr.parse(it)?.toString() ?: it }.distinct().toList()
+    }
+    val known = remember(routes) { routes.toHashSet() }
     var input by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
-    val invalid = stringResource(R.string.invalid_value)
+    var clearing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejected by rememberSaveable { mutableStateOf(false) }
     val copied = stringResource(R.string.copied)
+    val duplicate = stringResource(R.string.excluded_duplicate)
+    val invalid = stringResource(R.string.excluded_invalid)
     fun save(list: List<String>) {
-        settings.excludedRoutes.set(list.distinct().joinToString("\n"))
+        val updated = list.distinct()
+        if (updated == routes) return
+        settings.excludedRoutes.set(updated.joinToString("\n"))
         onChanged()
     }
     fun add(entries: List<String>): Boolean {
-        val parsed = entries.map { it.trim() }.filter { it.isNotEmpty() }.map { entry -> entry to Cidr.parse(entry) }
-        val bad = parsed.firstOrNull { it.second == null }
-        if (bad != null) {
-            onMessage("$invalid: ${bad.first}")
+        val parsed = entries.mapNotNull { item ->
+            val entry = item.trim().ifEmpty { return@mapNotNull null }
+            (Cidr.parse(entry) ?: run {
+                onMessage(invalid)
+                return false
+            }).toString()
+        }
+        if (parsed.isEmpty() || parsed.all { it in known }) {
+            onMessage(if (parsed.isEmpty()) context.getString(R.string.clipboard_empty) else duplicate)
             return false
         }
-        save(routes + parsed.map { it.second.toString() })
+        save(routes + parsed)
         return true
+    }
+
+    if (clearing) ConfirmDialog(
+        title = stringResource(R.string.excluded_clear_confirm),
+        onDismiss = { clearing = false },
+        confirmLabel = R.string.clear,
+        onConfirm = {
+            save(emptyList())
+            clearing = false
+        },
+    )
+    editing?.let { old ->
+        TextInputDialog(
+            title = R.string.excluded_edit, label = R.string.excluded_ip, initial = old,
+            multiline = false, keyboardType = KeyboardType.Uri, confirmLabel = R.string.save,
+            validation = { value ->
+                val route = Cidr.parse(value)?.toString()
+                when {
+                    route == null -> R.string.excluded_invalid
+                    route != old && route in known -> R.string.excluded_duplicate
+                    else -> null
+                }
+            },
+            onDismiss = { editing = null },
+            onConfirm = { value ->
+                val route = Cidr.parse(value)
+                if (route != null) save(routes.map { if (it == old) route.toString() else it })
+                editing = null
+            },
+        )
     }
 
     Column(
@@ -262,18 +336,20 @@ private fun ExcludedRoutesScreen(settings: AppSettings, onBack: () -> Unit, onCh
                         leadingIcon = { Icon(LucideIcons.Plus, null) },
                         onClick = {
                             menu = false
-                            save(routes + Ipv4Routes.LAN.map { it.toString() })
+                            add(Ipv4Routes.LAN.map { it.toString() })
                         },
                     )
                     DropdownMenuItem(
+                        enabled = routes.isNotEmpty(),
                         text = { Text(stringResource(R.string.excluded_clear_all)) },
                         leadingIcon = { Icon(LucideIcons.Trash, null) },
                         onClick = {
                             menu = false
-                            save(emptyList())
+                            clearing = true
                         },
                     )
                     DropdownMenuItem(
+                        enabled = routes.isNotEmpty(),
                         text = { Text(stringResource(R.string.excluded_export)) },
                         leadingIcon = { Icon(LucideIcons.Copy, null) },
                         onClick = {
@@ -289,52 +365,53 @@ private fun ExcludedRoutesScreen(settings: AppSettings, onBack: () -> Unit, onCh
                         onClick = {
                             menu = false
                             val clip = context.getSystemService(ClipboardManager::class.java)
-                                .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                .primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
                             add(clip.split('\n', ',', ' ', ';'))
                         },
                     )
                 }
             }
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
+        LazyColumn(
+            Modifier.fillMaxSize().imePadding().navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LimTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = stringResource(R.string.excluded_ip),
-                    keyboardType = KeyboardType.Uri,
-                    modifier = Modifier.weight(1f),
-                )
-                ActionIcon(LucideIcons.Plus, R.string.add) {
-                    if (add(listOf(input))) input = ""
+            item {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LimTextField(
+                        value = input,
+                        onValueChange = { input = it; rejected = false },
+                        placeholder = stringResource(R.string.excluded_ip),
+                        keyboardType = KeyboardType.Uri,
+                        isError = rejected,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(enabled = input.isNotBlank(), onClick = {
+                        if (add(listOf(input))) {
+                            input = ""
+                            rejected = false
+                            focus.clearFocus()
+                        } else rejected = true
+                    }) { Icon(LucideIcons.Plus, stringResource(R.string.add)) }
                 }
+                HintText(stringResource(R.string.excluded_ip_hint))
+                if (routes.isNotEmpty()) SectionTitle(stringResource(R.string.excluded_count, routes.size))
             }
-            HintText(stringResource(R.string.excluded_ip_hint))
-            SectionTitle(stringResource(R.string.excluded_routes))
-            if (routes.isEmpty()) {
-                HintText(stringResource(R.string.excluded_empty))
-            } else {
-                SettingsGroup {
-                    routes.forEach { route ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .clickable { input = route }
-                                .padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(route, fontFamily = MonoFamily, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            ActionIcon(LucideIcons.X, R.string.delete) { save(routes - route) }
-                        }
-                    }
+            if (routes.isEmpty()) item { HintText(stringResource(R.string.excluded_empty)) }
+            itemsIndexed(routes, key = { _, route -> route }) { index, route ->
+                val top = if (index == 0) 24.dp else 0.dp
+                val bottom = if (index == routes.lastIndex) 24.dp else 0.dp
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(top, top, bottom, bottom))
+                        .clickable(onClickLabel = stringResource(R.string.excluded_edit)) { editing = route }
+                        .padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(route, fontFamily = MonoFamily, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    ActionIcon(LucideIcons.X, R.string.delete) { save(routes - route) }
                 }
             }
         }

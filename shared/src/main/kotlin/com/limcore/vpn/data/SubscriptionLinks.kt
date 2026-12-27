@@ -7,6 +7,25 @@ import java.util.Base64
 object SubscriptionLinks {
     private val base64Chars = Regex("^[A-Za-z0-9+/=_-]+$")
 
+    /** Check the address before dismissing the subscription editor. */
+    fun validAddress(text: String): Boolean = host(text) != null
+
+    /** A provider may supply a new host and port, but not a path, query or user info. */
+    internal fun validDomain(text: String): Boolean =
+        text.none { it in "/?#@\\" } && validAddress("https://$text")
+
+    /** Do not use the query string, user info or port as the initial display name. */
+    internal fun host(text: String): String? {
+        if (text.isBlank() || text.any { it.isWhitespace() || it.code < 32 }) return null
+        return runCatching {
+            val url = URI(text)
+            if (url.scheme != "https" && url.scheme != "http" || url.rawAuthority.isNullOrBlank()) return null
+            val address = url.toURL()
+            if (address.port != -1 && address.port !in 1..65535) return null
+            address.host.removeSurrounding("[", "]").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     /**
      * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
      * becomes the link itself; any other text comes back unchanged.
@@ -22,10 +41,7 @@ object SubscriptionLinks {
             return text
         }
         val link = String(bytes, Charsets.UTF_8).trim()
-        if (!(link.startsWith("https://") || link.startsWith("http://"))) return text
-        if (link.any { it.isWhitespace() || it.code < 32 }) return text
-        val host = runCatching { URI(link).host }.getOrNull()
-        return if (host.isNullOrEmpty()) text else link
+        return if (validAddress(link)) link else text
     }
 
     /**
@@ -35,10 +51,9 @@ object SubscriptionLinks {
      */
     fun resetDemand(text: String): String? {
         val trimmed = text.trim()
-        if ('\n' in trimmed || ' ' in trimmed) return null
         if (!(trimmed.startsWith("https://") || trimmed.startsWith("http://"))) return null
         val queryStart = trimmed.indexOf('?')
-        if (queryStart < 0) return null
+        if (queryStart < 0 || trimmed.indexOf('#') in 0 until queryStart || !validAddress(trimmed)) return null
         val fragmentStart = trimmed.indexOf('#', queryStart).let { if (it < 0) trimmed.length else it }
         val pairs = trimmed.substring(queryStart + 1, fragmentStart).split('&').filter { it.isNotEmpty() }
         val mark = pairs.firstOrNull { it.substringBefore('=') == "reset-app" } ?: return null

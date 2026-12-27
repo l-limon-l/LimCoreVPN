@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui.settings
 
+import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +14,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,18 +34,15 @@ import com.limcore.vpn.data.TrafficAmount
 import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.LucideIcons
-import com.limcore.vpn.ui.formatBytes
-import com.limcore.vpn.ui.formatSpeed
-import android.os.SystemClock
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
+import com.limcore.vpn.ui.displayBytes
+import com.limcore.vpn.ui.displaySpeed
+import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.vpn.VpnController
+import com.limcore.vpn.vpn.VpnState
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.limcore.vpn.ui.theme.MonoFamily
-import com.limcore.vpn.vpn.VpnController
-import com.limcore.vpn.vpn.VpnState
 
 @Composable
 fun StatisticsScreen(stats: TrafficStats, onBack: () -> Unit) {
@@ -70,14 +71,14 @@ fun StatisticsScreen(stats: TrafficStats, onBack: () -> Unit) {
                 ValueRow(stringResource(R.string.stats_server), status.profileName.orEmpty(), onClick = null)
                 ValueRow(stringResource(R.string.stats_start_time), formatTime(status.startedAt), onClick = null)
                 ValueRow(stringResource(R.string.stats_connect_time), formatDuration(now - status.connectedSince), onClick = null)
-                ValueRow(stringResource(R.string.stats_download), formatSpeed(traffic.download), onClick = null)
-                ValueRow(stringResource(R.string.stats_upload), formatSpeed(traffic.upload), onClick = null)
+                ValueRow(stringResource(R.string.stats_download), displaySpeed(traffic.download), onClick = null)
+                ValueRow(stringResource(R.string.stats_upload), displaySpeed(traffic.upload), onClick = null)
                 ValueRow(
                     stringResource(R.string.stats_proxy_usage),
-                    formatBytes((session.total - direct).coerceAtLeast(0)),
+                    displayBytes((session.total - direct).coerceAtLeast(0)),
                     onClick = null,
                 )
-                ValueRow(stringResource(R.string.stats_direct_usage), formatBytes(direct), onClick = null)
+                ValueRow(stringResource(R.string.stats_direct_usage), displayBytes(direct), onClick = null)
             }
         }
         SectionTitle(stringResource(R.string.stats_traffic))
@@ -119,17 +120,17 @@ private fun TrafficRow(title: String, traffic: TrafficAmount, subtitle: String? 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text(formatBytes(traffic.total), fontFamily = MonoFamily, fontSize = 15.sp)
+            Text(displayBytes(traffic.total), fontFamily = MonoFamily, fontSize = 15.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "↓ ${formatBytes(traffic.download)}",
+                "↓ ${displayBytes(traffic.download)}",
                 fontFamily = MonoFamily,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "↑ ${formatBytes(traffic.upload)}",
+                "↑ ${displayBytes(traffic.upload)}",
                 fontFamily = MonoFamily,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -151,7 +152,7 @@ private val FAQ = listOf(
 
 @Composable
 fun FaqScreen(onBack: () -> Unit) {
-    var open by rememberSaveable { mutableStateOf(-1) }
+    var open by rememberSaveable { mutableIntStateOf(-1) }
     SettingsPage("FAQ", onBack) {
         SettingsGroup {
             FAQ.forEachIndexed { index, (question, answer) ->

@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.8.4 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.5 LANGUAGES C CXX)
 
 # On Russian MSVC, CMake can decode UTF-8 /showIncludes output as OEM 866.
 # Ninja then misses header dependencies and mixes incompatible object layouts.
@@ -68,14 +68,14 @@ add_library(limcore_logic STATIC
     src/core/GeoData.h src/core/GeoData.cpp
     src/core/RoutingManager.h src/core/RoutingManager.cpp
     src/system/WindowsSystem.h
-    src/system/SystemProxy.h
+    src/system/SystemProxy.h src/system/ProxySession.h src/system/ProxySession.cpp
     src/system/SingleInstance.h src/system/SingleInstance.cpp
     src/system/PortOwner.h src/system/PortOwner.cpp
     src/system/Interception.h src/system/Interception.cpp
 )
 set(LIMCORE_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 if(WIN32)
-    target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
+    target_sources(limcore_logic PRIVATE src/system/WindowsSystem.cpp src/system/WinInetProxy.h src/system/SystemProxy.cpp src/core/ServiceManager.cpp)
     target_link_libraries(limcore_logic PUBLIC wininet shell32 advapi32 dxgi powrprof iphlpapi ws2_32 version)
     target_compile_definitions(limcore_logic PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
@@ -246,6 +246,7 @@ qt_add_qml_module(LimCore
         qml/components/SliderRow.qml
         qml/components/RadioRow.qml
         qml/components/Unfold.qml
+        qml/components/ActionControl.qml
         qml/components/PrimaryButton.qml
         qml/components/SecondaryButton.qml
         qml/components/IconButton.qml

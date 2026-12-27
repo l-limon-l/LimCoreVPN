@@ -4,6 +4,8 @@
 #include "core/AppPaths.h"
 #include "core/ConnectionManager.h"
 #include "core/CoreClient.h"
+#include "core/GeoData.h"
+#include "core/RoutingManager.h"
 #include "core/Pinger.h"
 #include "core/ServiceManager.h"
 #include "system/SystemProxy.h"
@@ -13,6 +15,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QNetworkAccessManager>
@@ -53,6 +57,31 @@ int freePort()
     return server.serverPort();
 }
 
+// No provider, external URL, DNS override or system proxy is needed. The
+// native child must actually reach the listener and deliver an HTTP request.
+class LocalResponder : public QTcpServer {
+public:
+    QList<QByteArray> methods;
+    QByteArray response = "HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    int connections = 0;
+    LocalResponder()
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = nextPendingConnection()) {
+                ++connections;
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                    if (!socket->peek(8192).contains("\r\n\r\n")) return;
+                    methods << socket->readAll().split(' ').first();
+                    socket->write(response);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+    }
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1/test").arg(serverPort()); }
+};
+
 }  // namespace
 
 class CoreClientTest : public QObject {
@@ -60,7 +89,98 @@ class CoreClientTest : public QObject {
 
     QTemporaryDir m_appData;
 
+    void exerciseSession(bool desktop)
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        const int socks = freePort();
+        int http = freePort();
+        if (http == socks) http = freePort();
+        QVERIFY(http && socks && socks != http);
+        const auto mode = desktop ? QStringLiteral("SYSTEM_PROXY") : QStringLiteral("PROXY_ONLY");
+        settings.set(QStringLiteral("desktop_tunnel_mode"), mode);
+        settings.set(QStringLiteral("local_socks_port"), socks);
+        settings.set(QStringLiteral("local_http_port"), http);
+        settings.set(QStringLiteral("local_http"), true);
+        ProfileRepository repository(dir.filePath(QStringLiteral("profiles.json")), {});
+        int added = -1;
+        repository.import(QStringLiteral(R"({"remarks":"Local test","outbounds":[{"protocol":"freedom","tag":"direct"}]})"),
+                          [&](int count, const QString &) { added = count; });
+        QTRY_COMPARE_WITH_TIMEOUT(added, 1, 2000);
+        QVERIFY(repository.selectedProfile());
+        ConnectionOptions options(settings, repository);
+        TrafficStats traffic(dir.filePath(QStringLiteral("traffic.json")));
+        CoreClient core;
+        ConnectionManager session(settings, repository, options, traffic, core);
+        using State = ConnectionManager::State;
+        int ticks = 0;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, &session, [&] { ++ticks; });
+        timer.start(10);
+        session.connectSelected();
+        QTRY_VERIFY_WITH_TIMEOUT(session.state() == State::Connected || !session.error().isEmpty(), 30000);
+        QVERIFY2(session.state() == State::Connected, qPrintable(session.error()));
+        QCOMPARE(SystemProxy::hasStaleBackup(), desktop);
+        QCOMPARE(session.modeName(), mode);
+
+        LocalResponder responder;
+        QVERIFY(responder.listen(QHostAddress::LocalHost));
+        QTcpSocket socket;
+        socket.setProxy(QNetworkProxy::NoProxy);
+        socket.connectToHost(QHostAddress::LocalHost, quint16(http));
+        QTRY_COMPARE_WITH_TIMEOUT(socket.state(), QAbstractSocket::ConnectedState, 5000);
+        socket.write("GET " + responder.url().toLatin1() + " HTTP/1.1\r\nHost: 127.0.0.1:" + QByteArray::number(responder.serverPort()) +
+                     "\r\nConnection: close\r\n\r\n");
+        QTRY_VERIFY_WITH_TIMEOUT(socket.canReadLine(), 5000);
+        QVERIFY(socket.readLine().contains(" 204 "));
+        QCOMPARE(responder.methods, (QList<QByteArray>{"GET"}));
+        socket.abort();
+
+        // A failed replacement must also stop the previously running core.
+        settings.set(QStringLiteral("local_http_port"), socks);
+        session.connectSelected();
+        QTRY_COMPARE_WITH_TIMEOUT(session.state(), State::Disconnected, 20000);
+        QVERIFY(!session.error().isEmpty());
+        QVERIFY(!SystemProxy::hasStaleBackup());
+        QVERIFY(!settings.flag(QStringLiteral("was_connected")));
+        std::optional<CoreStats> stats;
+        core.stats({}, [&](const CoreStats &result, const QString &) { stats = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(stats.has_value(), 5000);
+        QVERIFY(!stats->running);
+        // A very short session can close before the first one-second tick.
+        const auto counted = TrafficStats::summarize(traffic.days()).total;
+        QVERIFY(counted.upload > 0);
+        QVERIFY(counted.download > 0);
+        QCOMPARE(TrafficStats(dir.filePath(QStringLiteral("traffic.json"))).days(), traffic.days());
+
+        settings.set(QStringLiteral("local_http_port"), http);
+        session.connectSelected();
+        session.disconnectNow();
+        QTRY_COMPARE_WITH_TIMEOUT(session.state(), State::Disconnected, 30000);
+        QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
+        QVERIFY(!SystemProxy::hasStaleBackup());
+        QVERIFY(!settings.flag(QStringLiteral("was_connected")));
+        std::optional<bool> reset;
+        session.resetTunnel([&](bool ok) { reset = ok; });
+        QTRY_VERIFY_WITH_TIMEOUT(reset.has_value(), 10000);
+        QVERIFY(*reset);
+        QCOMPARE(TrafficStats::summarize(traffic.days()).total, counted);
+        QVERIFY(ticks > 0);
+        session.shutdown();
+    }
+
 private slots:
+    void localIcmpFormats()
+    {
+        QCOMPARE(Pinger::echoTime("time=12.8 ms ttl=55"), qint64(13));
+        QCOMPARE(Pinger::echoTime("time=0,231 ms"), qint64(1));
+        QCOMPARE(Pinger::echoTime("time<1ms TTL=128"), qint64(1));
+        QCOMPARE(Pinger::echoTime("time=42\xAC\xE1 TTL=98"), qint64(42));
+        QCOMPARE(Pinger::echoTime(QStringLiteral("время=19 мс").toUtf8()), qint64(19));
+        QCOMPARE(Pinger::echoTime("no route, sent=1 received=0"), Pinger::Failed);
+    }
+
     void initTestCase()
     {
         qputenv("APPDATA", QFile::encodeName(m_appData.path()));
@@ -131,6 +251,223 @@ private slots:
         QVERIFY2(icmp >= 1, qPrintable(icmpError));
     }
 
+    void geoPairsStayCoherentAcrossFailureRestartAndReplacement()
+    {
+        LocalResponder a, b, c, site;
+        for (auto *server : {&a, &b, &c, &site}) QVERIFY(server->listen(QHostAddress::LocalHost));
+        auto send = [](LocalResponder &server, const QByteArray &body) {
+            server.response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+        };
+        send(a, GeoData::make({QStringLiteral("IP-A")}));
+        send(b, GeoData::make({QStringLiteral("IP-B")}));
+        send(c, GeoData::make({QStringLiteral("IP-C")}));
+        send(site, GeoData::make({QStringLiteral("SITE-A")}));
+        const QString owner = RoutingStore::ServerList, name = QStringLiteral("Local");
+        const auto revision = [&](LocalResponder &server) {
+            RoutingImport payload;
+            payload.profile = RoutingProfile::create(name);
+            payload.profile->geoipUrl = server.url();
+            payload.profile->geositeUrl = site.url();
+            return payload;
+        };
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        ProfileRepository repository(dir.filePath(QStringLiteral("profiles.json")), DeviceIdentity{});
+        CoreClient core;
+        QVERIFY(!core.viaService());
+        const auto path = dir.filePath(QStringLiteral("routing.json"));
+        RoutingManager manager(path, settings, repository, core);
+        auto shutdown = qScopeGuard([&] { core.shutdown(); });
+        manager.load();
+        const auto provider = RoutingManager::Source::Provider;
+        QVERIFY(manager.import(revision(a), owner, provider, false).added);
+        const auto id = manager.entry(owner, name)->profile.id;
+        const auto tags = [&](const RoutingManager &m, const QString &file) {
+            return GeoData::readFile(m.geoDir(id) + QLatin1Char('/') + file).value_or(QStringList{});
+        };
+        const auto ip = QStringLiteral("geoip.dat"), sites = QStringLiteral("geosite.dat");
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.downloading(id), 10000);
+        QCOMPARE(tags(manager, ip), QStringList{QStringLiteral("IP-A")});
+        QCOMPARE(tags(manager, sites), QStringList{QStringLiteral("SITE-A")});
+
+        // A valid first response followed by damaged data must never overwrite the working pair.
+        send(site, QByteArray("bad"));
+        QVERIFY(manager.import(revision(b), owner, provider, true).updated);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.downloading(id), 10000);
+        QVERIFY(manager.entry(owner, name)->geoError);
+        QCOMPARE(manager.entry(owner, name)->profile.geoipUrl, a.url());
+        QCOMPARE(tags(manager, ip), QStringList{QStringLiteral("IP-A")});
+        QCOMPARE(tags(manager, sites), QStringList{QStringLiteral("SITE-A")});
+        RoutingManager reloaded(path, settings, repository, core);
+        reloaded.load();
+        QCOMPARE(tags(reloaded, ip), QStringList{QStringLiteral("IP-A")});
+
+        // C arrives before the event loop can dispatch B's result.
+        send(site, GeoData::make({QStringLiteral("SITE-C")}));
+        manager.download(owner, name);
+        QVERIFY(manager.import(revision(c), owner, provider, true).updated);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.downloading(id), 10000);
+        QCOMPARE(c.methods, QList<QByteArray>{"GET"});
+        QCOMPARE(manager.entry(owner, name)->profile.geoipUrl, c.url());
+        QCOMPARE(tags(manager, ip), QStringList{QStringLiteral("IP-C")});
+        QCOMPARE(tags(manager, sites), QStringList{QStringLiteral("SITE-C")});
+        QVERIFY(!manager.entry(owner, name)->geoError);
+        QVERIFY(!manager.entry(owner, name)->pending);
+        reloaded.load();
+        QCOMPARE(tags(reloaded, ip), QStringList{QStringLiteral("IP-C")});
+        for (const auto *invalid : {"http://", "https:///data", "https://geo.invalid:70000", "http://space here/file"}) {
+            QVERIFY(!manager.setField(owner, name, QStringLiteral("geoipUrl"), QLatin1String(invalid)).isEmpty());
+            auto broken = revision(c);
+            broken.profile->geositeUrl = QLatin1String(invalid);
+            QVERIFY(!manager.import(broken, owner, provider, true).error.isEmpty());
+            QVERIFY(!manager.downloading(id));
+        }
+
+        // Force QSaveFile to fail in this scratch directory. Keep both active files and rules.
+        const auto saved = path + QStringLiteral(".saved");
+        QVERIFY(QFile::rename(path, saved));
+        QVERIFY(QDir().mkdir(path));
+        QVERIFY(manager.import(revision(a), owner, provider, true).updated);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.downloading(id), 10000);
+        QVERIFY(manager.entry(owner, name)->geoError);
+        QCOMPARE(manager.entry(owner, name)->profile.geoipUrl, c.url());
+        QCOMPARE(tags(manager, ip), QStringList{QStringLiteral("IP-C")});
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(saved, path));
+        reloaded.load();
+        QCOMPARE(tags(reloaded, ip), QStringList{QStringLiteral("IP-C")});
+
+        manager.download(owner, name);
+        manager.remove(owner, name);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.downloading(id), 10000);
+        QVERIFY(!manager.entry(owner, name));
+        QVERIFY(!manager.filesComplete(id));
+    }
+
+    void subscriptionDownloadConfigCheckAndDelayStayOnLoopback()
+    {
+        LocalResponder provider, target;
+        QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QVERIFY(target.listen(QHostAddress::LocalHost));
+        QJsonArray batch;
+        for (int i = 0; i < 16; ++i) {
+            batch << QJsonObject{
+                {QStringLiteral("remarks"), QStringLiteral("Local %1").arg(i)},
+                {QStringLiteral("outbounds"), QJsonArray{QJsonObject{
+                    {QStringLiteral("tag"), QStringLiteral("direct")},
+                    {QStringLiteral("protocol"), QStringLiteral("freedom")}}}},
+            };
+        }
+        const auto body = QJsonDocument(batch).toJson(QJsonDocument::Compact).toBase64();
+        provider.response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/plain\r\n"
+                            "Profile-Title: Local test\r\nPing-Type: proxy-head\r\nProxy-Ping-Mode: default\r\n"
+                            "Check-Url-Via-Proxy: " + target.url().toUtf8() + "\r\nContent-Length: "
+                            + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+        QTemporaryDir dir;
+        Settings settings(dir.filePath(QStringLiteral("settings.json")));
+        ProfileRepository repository(dir.filePath(QStringLiteral("profiles.json")), {});
+        ConnectionOptions options(settings, repository);
+        repository.onProviderHeaders = [&](const Subscription &sub, const SubscriptionMeta &meta, bool first) {
+            options.applyProviderHeaders(sub, meta, first);
+        };
+        QString error = QStringLiteral("pending");
+        repository.addSubscription(provider.url(), Subscription(), [&](const QString &e) { error = e; });
+        QTRY_VERIFY_WITH_TIMEOUT(error != QLatin1String("pending"), 10000);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(repository.data().profiles.size(), batch.size());
+        QCOMPARE(provider.methods, QList<QByteArray>{"GET"});
+        QCOMPARE(settings.text(QStringLiteral("ping_type")), QStringLiteral("PROXY_HEAD"));
+        QCOMPARE(settings.text(QStringLiteral("ping_mode")), QStringLiteral("SINGLE"));
+        QCOMPARE(settings.text(QStringLiteral("ping_url")), target.url());
+
+        CoreClient checker, core;
+        Pinger pinger(settings, options, core);
+        TrafficStats traffic(dir.filePath(QStringLiteral("traffic.json")));
+        ConnectionManager manager(settings, repository, options, traffic, checker);
+        int checked = 0, answered = 0, done = 0;
+        QStringList errors;
+        for (const auto &profile : repository.data().profiles) {
+            checker.check(manager.buildConfig(profile, TunnelMode{TunnelMode::ProxyOnly}), [&](const QString &e) {
+                ++checked;
+                if (!e.isEmpty()) errors << e;
+            });
+            pinger.delay(profile, [&](qint64 ms) {
+                ++done;
+                if (ms >= 0) ++answered;
+            });
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(checked == batch.size() && done == batch.size(), 30000);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.join(QLatin1Char('\n'))));
+        QCOMPARE(answered, batch.size());
+        QCOMPARE(target.methods.size(), batch.size());
+        for (const auto &method : std::as_const(target.methods)) QCOMPARE(method, QByteArray("HEAD"));
+    }
+
+    void nativeDelayQueueCancelsSelectively()
+    {
+        LocalResponder responder;
+        QVERIFY(responder.listen(QHostAddress::LocalHost));
+        QTemporaryDir temp;
+        Settings settings(temp.filePath(QStringLiteral("settings.json")));
+        settings.set(QStringLiteral("ping_type"), QStringLiteral("PROXY_HEAD"));
+        settings.set(QStringLiteral("ping_mode"), QStringLiteral("SINGLE"));
+        settings.set(QStringLiteral("ping_url"), responder.url());
+        settings.set(QStringLiteral("ping_concurrency"), 1);
+        ProfileRepository repository(temp.filePath(QStringLiteral("profiles.json")), {});
+        ConnectionOptions options(settings, repository);
+        QStringList finished;
+        QList<qint64> times;
+        CoreClient core;
+        Pinger pinger(settings, options, core);
+        Profile profile;
+        profile.xrayJson = loopbackConfig(freePort());
+        for (const auto &name : {QStringLiteral("first"), QStringLiteral("cancelled"), QStringLiteral("last")}) {
+            profile.id = name;
+            pinger.delay(profile, [&, name](qint64 ms) { finished << name; times << ms; });
+        }
+        pinger.cancelQueued({QStringLiteral("cancelled")});
+        pinger.probe(profile, [&](qint64 ms) { finished << QStringLiteral("health"); times << ms; });
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 3, 30000);
+        QCOMPARE(finished, (QStringList{QStringLiteral("first"), QStringLiteral("health"), QStringLiteral("last")}));
+        QCOMPARE(responder.methods, (QList<QByteArray>{"HEAD", "GET", "HEAD"}));
+        for (const auto time : times) QVERIFY(time > 0);
+    }
+
+    void nativeBulkDelayOnLoopback()
+    {
+        LocalResponder responder;
+        QVERIFY(responder.listen(QHostAddress::LocalHost));
+        QTemporaryDir temp;
+        Settings settings(temp.filePath(QStringLiteral("settings.json")));
+        settings.set(QStringLiteral("ping_type"), QStringLiteral("TCP"));
+        settings.set(QStringLiteral("ping_concurrency"), 10);
+        ProfileRepository repository(temp.filePath(QStringLiteral("profiles.json")), {});
+        ConnectionOptions options(settings, repository);
+        int answered = 0, finished = 0;
+        CoreClient core;
+        Pinger pinger(settings, options, core);
+        const int count = qEnvironmentVariableIsSet("LIMCORE_TEST_LOCAL_PINGS") ? 3000 : 30;
+        Profile profile;
+        profile.outbound.emplace();
+        profile.outbound->address = QStringLiteral("127.0.0.1");
+        profile.outbound->port = responder.serverPort();
+        QElapsedTimer clock;
+        clock.start();
+        qint64 elapsed = -1;
+        for (int i = 0; i < count; ++i) {
+            profile.id = QString::number(i);
+            pinger.delay(profile, [&](qint64 ms) {
+                answered += ms > 0;
+                if (++finished == count) elapsed = clock.elapsed();
+            });
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(finished, count, 90000);
+        QTRY_COMPARE_WITH_TIMEOUT(responder.connections, count, 3000);
+        QCOMPARE(answered, count);
+        qInfo() << "loopback TCP:" << answered << "complete in" << elapsed << "ms";
+    }
+
     void startsReportsStatsAndStops()
     {
         CoreClient core;
@@ -140,10 +477,18 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(error != QLatin1String("pending"), 30'000);
         QVERIFY2(error.isEmpty(), qPrintable(error));
 
-        // The SOCKS inbound accepts connections.
+        // Send a real local request through the child process, without
+        // changing system proxy preferences or installing a tunnel.
+        LocalResponder responder;
+        QVERIFY(responder.listen(QHostAddress::LocalHost));
         QTcpSocket socket;
-        socket.connectToHost(QHostAddress::LocalHost, quint16(port));
-        QVERIFY(socket.waitForConnected(5'000));
+        socket.setProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, QStringLiteral("127.0.0.1"), quint16(port)));
+        socket.connectToHost(QHostAddress::LocalHost, responder.serverPort());
+        QTRY_COMPARE_WITH_TIMEOUT(socket.state(), QAbstractSocket::ConnectedState, 5000);
+        socket.write("GET /test HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        QTRY_VERIFY_WITH_TIMEOUT(socket.canReadLine(), 5000);
+        QVERIFY(socket.readLine().startsWith("HTTP/1.1 204"));
+        QCOMPARE(responder.methods, (QList<QByteArray>{"GET"}));
         socket.abort();
 
         std::optional<CoreStats> stats;
@@ -159,7 +504,46 @@ private slots:
         core.stats({}, [&](const CoreStats &s, const QString &) { stats = s; });
         QTRY_VERIFY_WITH_TIMEOUT(stats.has_value(), 10'000);
         QVERIFY(!stats->running);
+
+        QTcpSocket stopped;
+        stopped.setProxy(socket.proxy());
+        QSignalSpy failure(&stopped, &QAbstractSocket::errorOccurred);
+        stopped.connectToHost(QHostAddress::LocalHost, responder.serverPort());
+        QTRY_VERIFY_WITH_TIMEOUT(!failure.isEmpty() || stopped.state() == QAbstractSocket::ConnectedState, 5000);
+        QVERIFY2(!failure.isEmpty(), "request bypassed the stopped proxy");
+        QCOMPARE(responder.connections, 1);
     }
+
+    void restartsAndResetsLoopbackSession() { exerciseSession(false); }
+
+#ifdef Q_OS_LINUX
+    void isolatedDesktopProxySession()
+    {
+        const auto tools = qgetenv("LIMCORE_TEST_PROXY_TOOLS");
+        if (tools.isEmpty()) QSKIP("optional isolated KDE/GNOME tools not configured");
+        QVERIFY(QDir::isAbsolutePath(QString::fromUtf8(tools)));
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QMap<QByteArray, QByteArray> saved;
+        auto replace = [&](const QByteArray &key, const QByteArray &value) {
+            saved.insert(key, qgetenv(key.constData()));
+            qputenv(key.constData(), value);
+        };
+        auto restore = qScopeGuard([&] {
+            for (auto it = saved.cbegin(); it != saved.cend(); ++it) {
+                if (it.value().isNull()) qunsetenv(it.key().constData());
+                else qputenv(it.key().constData(), it.value());
+            }
+        });
+        replace("HOME", home.path().toUtf8());
+        replace("XDG_CONFIG_HOME", home.path().toUtf8());
+        replace("XDG_CONFIG_DIRS", home.path().toUtf8());
+        replace("GSETTINGS_BACKEND", "keyfile");
+        replace("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");
+        replace("PATH", tools);
+        exerciseSession(true);
+    }
+#endif
 
     void aMissingServiceIsReportedQuickly()
     {
@@ -343,7 +727,7 @@ private slots:
             {
                 if (manager.state() == ConnectionManager::State::Disconnected) return;
                 manager.disconnectNow();
-                QTest::qWaitFor([this] { return manager.state() == ConnectionManager::State::Disconnected; }, 30'000);
+                (void)QTest::qWaitFor([this] { return manager.state() == ConnectionManager::State::Disconnected; }, 30'000);
             }
         } guard{manager};
         auto tunUp = [] {

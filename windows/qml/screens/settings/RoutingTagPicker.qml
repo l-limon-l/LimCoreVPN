@@ -14,7 +14,43 @@ Page {
     property string outbound: "proxy"
     property string kind: "geosite"
     readonly property string prefix: kind + ":"
-    readonly property var tags: App.routingTags(ownerId, profileName, kind).tags || []
+    property var tags: []
+    property string errorText: ""
+    property double request: 0
+    property bool loading: true
+    // The Settings loader can construct a page before all route arguments have changed.
+    // Coalesce those changes, including two tag pages that reuse the same Loader item.
+    readonly property var tagSource: [ownerId, profileName, kind]
+    property bool initialized: false
+    function reload() {
+        if (!initialized) return
+        loading = true
+        request = 0
+        tags = []
+        filter = ""
+        search.input.clear()
+        errorText = ""
+        readTimer.restart()
+    }
+    onTagSourceChanged: reload()
+    Component.onCompleted: {
+        initialized = true
+        reload()
+    }
+    Timer {
+        id: readTimer
+        interval: 0
+        onTriggered: page.request = App.requestRoutingTags(page.ownerId, page.profileName, page.kind)
+    }
+    Connections {
+        target: App
+        function onRoutingTagsReady(request, tags, error) {
+            if (request !== page.request) return
+            page.tags = tags
+            page.errorText = error
+            page.loading = false
+        }
+    }
     // The rules' pieces, lower-cased: what's present.
     readonly property var present: {
         App.routingRevision
@@ -57,10 +93,21 @@ Page {
     Item { width: 1; height: 12 }
     Rectangle {
         width: parent.width
-        height: parent.height - search.height - 12 - 14
+        height: Math.max(0, parent.height - search.height - 12 - 14)
         radius: Theme.cardRadius
         color: Theme.tile
         clip: true
+        LText {
+            width: Math.max(0, parent.width - 32)
+            anchors.centerIn: parent
+            visible: !page.rows.length
+            text: page.loading ? Theme.tr("Чтение тегов…", "Reading tags…")
+                  : page.errorText || Theme.tr("Подходящих тегов нет", "No matching tags")
+            horizontalAlignment: Text.AlignHCenter
+            color: Theme.inkMuted
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
         ListView {
             id: list
             anchors.fill: parent
@@ -90,8 +137,14 @@ Page {
                         font.weight: Font.DemiBold
                     }
                 }
-                Rectangle {
+                ActionControl {
                     objectName: "tagRow"
+                    accessibleLabel: entry.modelData.text
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checkable: true
+                    Accessible.checked: entry.chosen
+                    enabled: !entry.modelData.header
+                    onClicked: App.toggleRoutingTag(page.ownerId, page.profileName, page.outbound, entry.modelData.text)
                     property string tag: entry.modelData.text
                     property bool chosen: entry.chosen
                     visible: !entry.modelData.header
@@ -113,7 +166,7 @@ Page {
                         hoverEnabled: true
                         enabled: !entry.modelData.header
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: App.toggleRoutingTag(page.ownerId, page.profileName, page.outbound, entry.modelData.text)
+                        onClicked: parent.clicked()
                     }
                 }
             }

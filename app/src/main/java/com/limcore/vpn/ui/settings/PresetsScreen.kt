@@ -1,8 +1,15 @@
 package com.limcore.vpn.ui.settings
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -10,14 +17,12 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.applyPreset
 import com.limcore.vpn.currentSsid
+import com.limcore.vpn.data.ConnectionOptions
+import com.limcore.vpn.data.ConnectionPreset
 import com.limcore.vpn.data.NetworkAction
 import com.limcore.vpn.data.NetworkChoice
 import com.limcore.vpn.data.NetworkRules
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.Manifest
-import com.limcore.vpn.data.ConnectionOptions
-import com.limcore.vpn.data.ConnectionPreset
+import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.TextInputDialog
 
 @Composable
@@ -28,23 +33,30 @@ fun PresetsScreen(onBack: () -> Unit, message: (String) -> Unit) {
     val presets by settings.presets.state.collectAsStateWithLifecycle()
     val data by app.repository.data.collectAsStateWithLifecycle()
     val clipboard = context.getSystemService(ClipboardManager::class.java)
-    var editing by remember { mutableStateOf<String?>(null) }
-    var expanded by remember { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var removingPreset by rememberSaveable { mutableStateOf<String?>(null) }
+    var removingWifi by rememberSaveable { mutableStateOf<String?>(null) }
     val invalid = stringResource(R.string.invalid_value)
     val missing = stringResource(R.string.preset_missing)
     val rules by settings.networkRules.state.collectAsStateWithLifecycle()
-    var addingWifi by remember { mutableStateOf(false) }
+    var addingWifi by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) addingWifi = true
         else message(context.getString(R.string.preset_permissions))
     }
     fun replace(old: String?, preset: ConnectionPreset?) {
         if (preset != null && presets.any { it.name != old && it.name == preset.name }) {
-            message(invalid)
+            message(context.getString(R.string.preset_duplicate))
             return
         }
-        settings.presets.set(presets.filterNot { it.name == old } + listOfNotNull(preset))
-        if (!old.isNullOrEmpty()) settings.networkRules.set(rules.renamed(old, preset?.name))
+        val updated = when {
+            preset == null -> presets.filterNot { it.name == old }
+            old.isNullOrEmpty() -> presets + preset
+            else -> presets.map { if (it.name == old) preset else it }
+        }
+        if (updated != presets) settings.presets.set(updated)
+        if (!old.isNullOrEmpty() && old != preset?.name) settings.networkRules.set(rules.renamed(old, preset?.name))
         expanded = preset?.name
     }
 
@@ -73,7 +85,7 @@ fun PresetsScreen(onBack: () -> Unit, message: (String) -> Unit) {
                         clipboard.setPrimaryClip(ClipData.newPlainText("LimCore", preset.export()))
                         message(context.getString(R.string.copied))
                     }
-                    NavigationRow(stringResource(R.string.delete), danger = true) { replace(preset.name, null) }
+                    NavigationRow(stringResource(R.string.delete), danger = true) { removingPreset = preset.name }
                 }
             }
         }
@@ -100,7 +112,7 @@ fun PresetsScreen(onBack: () -> Unit, message: (String) -> Unit) {
                 }) { settings.networkRules.set(NetworkRules(rules.choices + (key to it))) }
                 if (key.startsWith(NetworkRules.SSID)) {
                     NavigationRow(stringResource(R.string.delete) + " · " + title, danger = true) {
-                        settings.networkRules.set(NetworkRules(rules.choices - key))
+                        removingWifi = key
                     }
                 }
             }
@@ -110,17 +122,53 @@ fun PresetsScreen(onBack: () -> Unit, message: (String) -> Unit) {
         }
         HintText(stringResource(R.string.preset_info))
     }
-    if (addingWifi) TextInputDialog(R.string.preset_ssid, R.string.preset_ssid, multiline = false,
-        initial = remember { app.currentSsid().orEmpty() }, onDismiss = { addingWifi = false },
+    removingPreset?.let { name ->
+        val inUse = rules.choices.values.any { it.action == NetworkAction.APPLY && it.profile == name }
+        ConfirmDialog(
+            title = stringResource(R.string.preset_remove, name),
+            text = if (inUse) stringResource(R.string.preset_remove_rules) else null,
+            onConfirm = {
+                replace(name, null)
+                removingPreset = null
+            },
+            onDismiss = { removingPreset = null },
+        )
+    }
+    removingWifi?.let { key ->
+        ConfirmDialog(
+            title = stringResource(R.string.preset_wifi_remove, key.removePrefix(NetworkRules.SSID)),
+            onConfirm = {
+                settings.networkRules.set(NetworkRules(rules.choices - key))
+                removingWifi = null
+            },
+            onDismiss = { removingWifi = null },
+        )
+    }
+    if (addingWifi) TextInputDialog(R.string.preset_ssid, R.string.preset_wifi_name, multiline = false,
+        initial = rememberSaveable { app.currentSsid().orEmpty() }, onDismiss = { addingWifi = false },
+        trimForValidation = false,
+        validation = { ssid ->
+            when {
+                ssid.toByteArray().size > 32 -> R.string.preset_ssid_length
+                NetworkRules.SSID + ssid in rules.choices -> R.string.preset_wifi_duplicate
+                else -> null
+            }
+        },
         onConfirm = { ssid ->
             val key = NetworkRules.SSID + ssid
-            if (ssid.isBlank() || ssid.toByteArray().size > 32 || key in rules.choices) message(invalid)
-            else settings.networkRules.set(NetworkRules(rules.choices + (key to NetworkChoice())))
+            settings.networkRules.set(NetworkRules(rules.choices + (key to NetworkChoice())))
             addingWifi = false
         })
     editing?.let { old ->
-        TextInputDialog(if (old.isEmpty()) R.string.preset_new else R.string.rename, R.string.preset_title,
+        TextInputDialog(if (old.isEmpty()) R.string.preset_new else R.string.rename, R.string.preset_name,
             multiline = false, initial = old, confirmLabel = R.string.save, onDismiss = { editing = null },
+            validation = { name ->
+                when {
+                    name.length > ConnectionPreset.MAX_NAME_LENGTH -> R.string.preset_name_length
+                    presets.any { it.name != old && it.name == name } -> R.string.preset_duplicate
+                    else -> null
+                }
+            },
             onConfirm = { input ->
                 val server = app.repository.selectedProfile
                 if (old.isEmpty() && server == null) message(missing)

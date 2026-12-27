@@ -2,46 +2,98 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import LimCore
 
-// Opening the dialog starts one upload. Its result is the support code.
 Dialog {
     id: dialog
     title: Theme.tr("Диагностика", "Diagnostics")
-    closePolicy: sending ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
-    cardWidth: 480
+    closePolicy: Controls.Popup.CloseOnEscape | (sending ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnPressOutside)
+    cardWidth: 460
     property bool sending: false
     property string code
-    property string error
+    property string problem
+    property int sent: 0
+    property int total: 0
+    property bool copied: false
 
-    onAboutToShow: {
+    function start() {
         if (sending) return
+        copied = false
+        sent = total = 0
+        code = problem = ""
         sending = true
-        code = ""
-        error = ""
-        App.sendLogs("")
+        if (!App.sendLogs("")) {
+            sending = false
+            problem = "busy"
+        }
+    }
+
+    function message(reason) {
+        if (reason === "busy")
+            return Theme.tr("Другой отчёт ещё отправляется. Дождитесь завершения.", "Another report is being sent. Wait for it to finish.")
+        if (reason === "too many logs sent today")
+            return Theme.tr("Достигнут дневной лимит отчётов. Попробуйте завтра.", "Daily report limit reached. Try again tomorrow.")
+        if (reason === "diagnostic report too large")
+            return Theme.tr("Отчёт слишком большой. Сохраните нужные журналы, затем очистите их и повторите проблему.",
+                            "The report is too large. Save any logs you need, clear them and reproduce the issue.")
+        if (reason === "bad answer from the server")
+            return Theme.tr("Сервер не подтвердил получение отчёта.", "The server didn’t confirm receipt.")
+        if (reason === "could not read complete log" || reason === "incomplete diagnostic report")
+            return Theme.tr("Не удалось прочитать журналы. Попробуйте ещё раз.", "Couldn’t read the logs. Try again.")
+        if (reason === "no connection to the server")
+            return Theme.tr("Нет связи с сервером. Проверьте подключение к интернету.", "Server unavailable. Check your internet connection.")
+        if (reason.startsWith("server answered "))
+            return Theme.tr("Сервер вернул ошибку %1. Попробуйте позже.", "Server error %1. Try again later.").arg(reason.slice(16))
+        return Theme.tr("Не удалось отправить отчёт. Попробуйте позже.", "Couldn’t send the report. Try again later.")
+    }
+
+    onAboutToShow: start()
+    onAboutToHide: {
+        if (!sending) return
+        sending = false
+        App.cancelSendLogs()
     }
 
     Connections {
         target: App
+        function onLogsProgress(sent, total) {
+            if (!dialog.sending) return
+            dialog.sent = sent
+            dialog.total = total
+        }
         function onLogsSent(code, error) {
+            if (!dialog.sending) return
             dialog.sending = false
             dialog.code = code
-            dialog.error = error
+            dialog.problem = error
         }
     }
 
     LText {
         width: parent.width
         visible: dialog.sending
-        text: Theme.tr("Отправка диагностики…", "Sending diagnostics…")
+        text: dialog.total > 0
+              ? Theme.tr("Отправлено частей %1 из %2", "Sent %1 of %2 parts").arg(dialog.sent).arg(dialog.total)
+              : Theme.tr("Подготовка отчёта…", "Preparing report…")
+    }
+    Rectangle {
+        width: parent.width
+        height: 5
+        radius: height / 2
+        visible: dialog.sending && dialog.total > 0
+        color: Theme.outlineVariant
+        Rectangle {
+            height: parent.height
+            radius: parent.radius
+            width: parent.width * dialog.sent / Math.max(1, dialog.total)
+            color: Theme.primary
+        }
     }
     LText {
-        visible: dialog.error !== ""
+        visible: dialog.problem !== ""
         width: parent.width
         wrapMode: Text.Wrap
         elide: Text.ElideNone
-        font.pixelSize: 12
         color: Theme.error
-        text: Theme.tr("Не отправлено: %1", "Not sent: %1").arg(dialog.error)
+        text: dialog.message(dialog.problem)
     }
     LText {
         visible: dialog.code !== ""
@@ -56,19 +108,26 @@ Dialog {
         wrapMode: Text.Wrap
         elide: Text.ElideNone
         color: Theme.inkMuted
-        text: Theme.tr("Сообщите этот код в поддержку: по нему найдут ваши логи.", "Give this code to support: it finds your logs.")
+        text: Theme.tr("Отчёт отправлен. Сообщите этот код поддержке, чтобы его нашли.", "Report sent. Give this code to support so they can find it.")
     }
 
     buttons: [
         TextAction {
-            visible: !dialog.sending
-            text: Theme.tr("Закрыть", "Close")
+            text: dialog.sending ? Theme.tr("Отменить", "Cancel") : Theme.tr("Закрыть", "Close")
             onClicked: dialog.close()
         },
         PrimaryButton {
+            visible: dialog.problem !== "" && dialog.problem !== "too many logs sent today"
+            text: Theme.tr("Повторить", "Retry")
+            onClicked: dialog.start()
+        },
+        PrimaryButton {
             visible: dialog.code !== ""
-            text: Theme.tr("Копировать код", "Copy the code")
-            onClicked: App.copyText(dialog.code)
+            text: dialog.copied ? Theme.tr("Скопировано", "Copied") : Theme.tr("Копировать код", "Copy code")
+            onClicked: {
+                App.copyText(dialog.code)
+                dialog.copied = true
+            }
         }
     ]
 }

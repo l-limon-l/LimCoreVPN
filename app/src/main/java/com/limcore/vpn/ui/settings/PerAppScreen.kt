@@ -1,38 +1,35 @@
 package com.limcore.vpn.ui.settings
 
-import com.limcore.vpn.ui.theme.appBackground
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.LruCache
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -50,24 +48,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.R
-import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.RussianApps
+import com.limcore.vpn.readImportText
+import com.limcore.vpn.ui.ClearButton
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.morph.MorphIcon
 import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.ui.theme.appBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,7 +91,7 @@ private suspend fun loadApps(context: Context): List<InstalledApp> = withContext
                 info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
             InstalledApp(info.packageName, info.loadLabel(pm).toString(), system)
         }
-        .sortedBy { it.label.lowercase() }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
 }
 
 @Composable
@@ -95,6 +103,7 @@ fun PerAppScreen(
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val russianList by russianApps.remote.collectAsStateWithLifecycle()
     val mode by settings.perAppMode.state.collectAsStateWithLifecycle()
@@ -110,31 +119,41 @@ fun PerAppScreen(
         onChanged()
     }
 
-    /** Adds package names found in [text] (one per line, or separated by commas/spaces). */
     fun importPackages(text: String) {
-        val packages = text.split('\n', ',', ' ', ';').map { it.trim() }.filter { PACKAGE_NAME.matches(it) }.toSet()
-        if (packages.isEmpty()) {
-            onMessage(context.getString(R.string.no_packages_found))
-        } else {
-            setSelection(selected + packages)
-            onMessage(context.resources.getQuantityString(R.plurals.apps_imported, packages.size, packages.size))
+        scope.launch {
+            val packages = withContext(Dispatchers.Default) { parsePackages(text) - context.packageName }
+            val current = settings.perAppPackages.value
+            val added = packages - current
+            when {
+                packages.isEmpty() -> onMessage(context.getString(R.string.no_packages_found))
+                added.isEmpty() -> onMessage(context.getString(R.string.apps_already_selected))
+                else -> {
+                    setSelection(current + added)
+                    onMessage(resources.getQuantityString(R.plurals.apps_imported, added.size, added.size))
+                }
+            }
         }
     }
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            }.getOrNull()
-            importPackages(text.orEmpty())
-        }
+        if (uri != null) scope.launch { context.readImportText(uri, onMessage)?.let(::importPackages) }
     }
-
-    val visible = apps.orEmpty()
-        .filter { showSystem || !it.system || it.packageName in selected }
-        .filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
-        // Selected apps first, as in the design.
-        .sortedBy { it.packageName !in selected }
+    val visible = remember(apps, showSystem, query, selected) {
+        val term = query.trim()
+        val (checked, rest) = apps.orEmpty().filter {
+            (showSystem || !it.system || it.packageName in selected) &&
+                (term.isEmpty() || it.label.contains(term, true) || it.packageName.contains(term, true))
+        }.partition { it.packageName in selected }
+        checked + rest
+    }
+    val russian = remember(apps, russianList) {
+        apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) }
+    }
+    fun closeSearch() {
+        searching = false
+        query = ""
+    }
+    BackHandler(enabled = searching, onBack = ::closeSearch)
 
     Column(
         Modifier
@@ -143,10 +162,9 @@ fun PerAppScreen(
     ) {
         ScreenTopBar(stringResource(R.string.per_app_proxy), onBack) {
             IconButton(onClick = {
-                searching = !searching
-                if (!searching) query = ""
+                if (searching) closeSearch() else searching = true
             }) {
-                MorphIcon(if (searching) LucideIcons.X else LucideIcons.Search, stringResource(R.string.search))
+                MorphIcon(if (searching) LucideIcons.X else LucideIcons.Search, stringResource(if (searching) R.string.close_search else R.string.search))
             }
             Box {
                 ActionIcon(LucideIcons.MoreVertical, R.string.more) { menuOpen = true }
@@ -172,8 +190,8 @@ fun PerAppScreen(
                     MenuAction(LucideIcons.Monitor, close, if (showSystem) R.string.hide_system_apps else R.string.show_system_apps) {
                         showSystem = !showSystem
                     }
-                    MenuAction(LucideIcons.Eye, close, R.string.select_tracking_apps) {
-                        setSelection(selected + apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) })
+                    MenuAction(LucideIcons.Eye, close, R.string.select_russian_apps) {
+                        setSelection(selected + russian)
                     }
                     MenuAction(LucideIcons.Grid, close, R.string.select_google_apps) {
                         setSelection(selected + apps.orEmpty().map { it.packageName }.filter(AppPresets::isGoogle))
@@ -186,8 +204,23 @@ fun PerAppScreen(
             }
         }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
+        if (searching) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            LimTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.search_apps),
+                leading = { Icon(LucideIcons.Search, null, Modifier.padding(horizontal = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                trailing = { if (query.isNotEmpty()) ClearButton { query = "" } },
+                modifier = Modifier
+                    .focusRequester(focus)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (!searching) item {
                 Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Segmented(PerAppMode.entries, mode, { perAppModeLabel(it) }) {
                         settings.perAppMode.set(it)
@@ -204,7 +237,6 @@ fun PerAppScreen(
                         },
                     ),
                 )
-                val russian = apps.orEmpty().map { it.packageName }.filter { russianApps.isRussian(it, russianList) }
                 if (russian.isNotEmpty()) {
                     // In "only selected" mode they're bypassed by not being selected.
                     val pending = when (mode) {
@@ -220,20 +252,11 @@ fun PerAppScreen(
                             settings.perAppMode.set(PerAppMode.BYPASS)
                             setSelection(selected + russian)
                         }
-                        onMessage(context.resources.getQuantityString(R.plurals.russian_apps_bypassed, pending.size, pending.size))
+                        onMessage(resources.getQuantityString(R.plurals.russian_apps_bypassed, pending.size, pending.size))
                     }
                 }
-                if (searching) {
-                    LimTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = stringResource(R.string.search_apps),
-                        leading = { Icon(LucideIcons.Search, null, Modifier.padding(horizontal = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                    )
-                }
+            }
+            item {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -259,6 +282,9 @@ fun PerAppScreen(
                         CircularProgressIndicator()
                     }
                 }
+            }
+            if (apps != null && visible.isEmpty()) item {
+                HintText(stringResource(if (showSystem) R.string.apps_none_found else R.string.apps_none_found_system_hidden))
             }
             items(visible, key = { it.packageName }) { app ->
                 val checked = app.packageName in selected
@@ -327,7 +353,7 @@ private fun AppRow(app: InstalledApp, checked: Boolean, onToggle: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onToggle)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -394,4 +420,8 @@ private fun avatarColor(key: String): Color {
     return Color(palette[Math.floorMod(key.hashCode(), palette.size)])
 }
 
+internal fun parsePackages(text: String): Set<String> = PACKAGE_DELIMITER.splitToSequence(text)
+    .filter { it.length in 3..255 && PACKAGE_NAME.matches(it) }.toSet()
+
+private val PACKAGE_DELIMITER = Regex("""[\s,;]+""")
 private val PACKAGE_NAME = Regex("""[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+""")

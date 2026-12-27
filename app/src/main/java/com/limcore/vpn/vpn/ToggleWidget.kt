@@ -30,10 +30,19 @@ class ToggleWidget : AppWidgetProvider() {
         }
 
         private fun render(base: Context, manager: AppWidgetManager, ids: IntArray) {
+            // The first repository emission refreshes every widget, including cold starts.
+            if (!base.app.profilesReady.value) return
             val context = base.withAppLanguage()
             val status = VpnController.statusFlow.value
             val views = RemoteViews(context.packageName, R.layout.widget_toggle)
             val on = status.state != VpnState.DISCONNECTED
+            val profile = status.profileName ?: base.app.repository.selectedProfile?.name.orEmpty()
+            val action = when {
+                on -> R.string.disconnect
+                profile.isBlank() -> R.string.widget_open
+                else -> R.string.connect
+            }
+            views.setContentDescription(R.id.widget_button, context.getString(action))
             views.setInt(
                 R.id.widget_button,
                 "setBackgroundResource",
@@ -50,8 +59,13 @@ class ToggleWidget : AppWidgetProvider() {
                     },
                 ),
             )
-            val profile = status.profileName ?: base.app.repository.selectedProfile?.name.orEmpty()
-            views.setTextViewText(R.id.widget_profile, profile.ifEmpty { context.getString(R.string.error_no_profile) })
+            val name = profile.ifBlank { context.getString(R.string.empty_title) }
+            views.setTextViewText(R.id.widget_profile, name)
+            views.setContentDescription(
+                R.id.widget_server_picker,
+                if (profile.isBlank()) context.getString(R.string.widget_empty)
+                else context.getString(R.string.widget_pick, name),
+            )
             val toggle = PendingIntent.getActivity(
                 context,
                 0,

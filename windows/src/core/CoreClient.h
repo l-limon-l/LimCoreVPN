@@ -18,6 +18,8 @@ struct CoreStats {
     qint64 uplink = 0;
     qint64 downlink = 0;
     QHash<QString, qint64> outbounds;
+    /** Uploaded part of each combined counter. Empty on older services. */
+    QHash<QString, qint64> outboundUplink;
     /** The core's report of a busy minute with little traffic (cpuwatch.go), given once. */
     QString cpuReport;
     /** DNS queries through the tunnel answered / unanswered since the core started (A4). */

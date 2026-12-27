@@ -77,6 +77,7 @@ struct RoutingProfile {
      * networks are IPs, everything else (geosite:, domain:, regexp:, full:, plain names) is sites.
      */
     static QPair<QStringList, QStringList> classify(const QString &text);
+    static QString addLocalNetworks(const QString &text);
     static bool isIpRule(const QString &rule);
 
     static inline const QString DnsDoh = QStringLiteral("DoH");
@@ -142,6 +143,8 @@ struct RoutingEntry {
     std::optional<RoutingProfile> pending;
     /** When a provider update last refreshed the geo files (at most weekly). */
     qint64 providerGeoAt = 0;
+    /** Old snapshots use the original folder. Flip only after both files pass validation. */
+    bool geoAlternate = false;
 
     QJsonObject toJson() const;
     static RoutingEntry fromJson(const QJsonObject &o);

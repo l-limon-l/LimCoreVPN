@@ -2,12 +2,13 @@ import QtQuick
 import LimCore
 
 // The design's main button (neutral: near-white on dark, near-black on light).
-Rectangle {
+ActionControl {
     id: button
+    accessibleLabel: text
+    border.width: activeFocus ? 3 : 0
+    border.color: Theme.inkOnPrimary
     property string text
     property string icon
-    property bool enabled: true
-    signal clicked()
 
     implicitWidth: Math.max(120, label.implicitWidth + (icon.length ? 24 : 0) + 44)
     implicitHeight: Theme.buttonHeight

@@ -4,31 +4,30 @@ import android.app.Application
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.AppTelemetry
 import com.limcore.vpn.data.AppUpdater
-import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.ConnectionOptions
+import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.GeoFiles
 import com.limcore.vpn.data.Platform
 import com.limcore.vpn.data.Profile
-import com.limcore.vpn.data.SharedPreferencesStore
 import com.limcore.vpn.data.ProfileRepository
 import com.limcore.vpn.data.Promo
 import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.RussianApps
+import com.limcore.vpn.data.SharedPreferencesStore
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionFetcher
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.TrafficStats
 import com.limcore.vpn.parser.SubscriptionMeta
+import com.limcore.vpn.telemetry.Delivery
 import com.limcore.vpn.telemetry.Telemetry
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.Ipv4Routes
 import com.limcore.vpn.vpn.LimVpnService
+import com.limcore.vpn.vpn.ToggleWidget
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
-import com.limcore.vpn.vpn.ToggleWidget
 import com.limcore.vpn.xray.LocalInbound
-import java.io.File
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +38,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
 
 class LimCoreApp : Application() {
 
@@ -123,6 +124,11 @@ class LimCoreApp : Application() {
         settings.migrateAdvancedSettings()
         telemetry = AppTelemetry(this, settings)
         scope.launch {
+            settings.telemetryErrors.state.collect {
+                runCatching { telemetry.discardUnapproved() }.onFailure { AppLog.e("updating report queue", it) }
+            }
+        }
+        scope.launch {
             handleCrash()
             pingTelemetry()
         }
@@ -141,20 +147,26 @@ class LimCoreApp : Application() {
 
     /** A crash of the last run: sent, dropped or offered to the user, as Settings say. */
     private fun handleCrash() {
+        if (!telemetry.enabled) return
         val file = CrashReporter.pending(this)
         val report = runCatching { file.readText() }.getOrNull() ?: return
         when (settings.telemetryErrors.value) {
-            ErrorReports.ALWAYS -> sendCrash(report)
+            ErrorReports.ALWAYS -> sendCrash(report, userChose = false)
             ErrorReports.NEVER -> file.delete()
             ErrorReports.ASK -> pendingCrash.value = report
         }
     }
 
     /** Sends [report] (the user agreed or always does) with the end of the app log. */
-    fun sendCrash(report: String) {
-        pendingCrash.value = null
-        telemetry.reportCrash(report, log = AppLog.tail(AppLog.appLog, 32 * 1024), userChose = true)
-        CrashReporter.pending(this).delete()
+    fun sendCrash(report: String, userChose: Boolean = true) {
+        if (userChose && !pendingCrash.compareAndSet(report, null)) return
+        val delivery = runCatching {
+            telemetry.reportCrash(report, log = AppLog.tail(AppLog.appLog, 32 * 1024), userChose = userChose)
+        }.getOrDefault(Delivery.FAILED)
+        if (delivery == Delivery.SENT || delivery == Delivery.QUEUED) CrashReporter.clearPending(this, report)
+        if (userChose) scope.launch(Dispatchers.Main) {
+            android.widget.Toast.makeText(withAppLanguage(), delivery.messageResource(), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun declineCrash() {

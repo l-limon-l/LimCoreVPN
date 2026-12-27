@@ -20,7 +20,7 @@ object Scrubber {
         "md", "html", "css", "uc", "lua", "jar", "aar", "dmp", "ps1", "bat", "cmd", "mo", "qm",
     )
 
-    private val CREDENTIAL = Regex("""(?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?\s*[:=][^\r\n]*""")
+    private val CREDENTIAL = Regex("""(?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?[ \t]*[:=][^\r\n]*""")
     private val URL = Regex("""[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s"'<>]+""")
     private val EMAIL = Regex("""[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+){1,10}""")
     private val UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
@@ -32,12 +32,12 @@ object Scrubber {
     private val SECRET = Regex("""(?<![\w/+=-])[A-Za-z0-9+/_-]{32,}={0,2}(?![\w/+=-])""")
     private val DOMAIN = Regex("""(?<![\w.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.){1,126}[A-Za-z][A-Za-z0-9-]{1,62}(?![\w(-]|\.\w)""")
 
-    fun diagnosticLine(text: String) = scrub(CREDENTIAL.replace(text, "<redacted>"))
+    fun diagnosticLine(text: String) = scrub(text)
 
     fun scrub(text: String): String {
         if (text.isEmpty()) return text
-        var out = text
-        out = URL.replace(out, "<url>")
+        var out = URL.replace(text, "<url>")
+        out = CREDENTIAL.replace(out, "<redacted>")
         out = EMAIL.replace(out, "<email>")
         out = UUID.replace(out, "<uuid>")
         out = WIN_USER.replace(out) { it.groupValues[1] + "<user>" }

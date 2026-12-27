@@ -87,7 +87,7 @@ private slots:
         settings.set(QStringLiteral("subscriptions_collapse"), true);
         model.toggleGroup(QStringLiteral("own"));
         QCOMPARE(settings.list(QStringLiteral("collapsed_groups")), QStringList{QStringLiteral("own")});
-        QTRY_VERIFY(model.allCollapsed());
+        QTRY_VERIFY(model.anyCollapsed());
         auto collapsed = [](ServerListModel &m, const QString &groupId) {
             for (int i = 0; i < m.rowCount(); ++i) {
                 const QModelIndex index = m.index(i);
@@ -183,6 +183,42 @@ private slots:
             QVERIFY(!reply.contains(QStringLiteral("state")));
             QCOMPARE(m_control->perApp(), before);
         }
+    }
+
+    void exactAppRulesDropOnlyRemovedAssignments()
+    {
+        const auto key = QStringLiteral("per_app_servers");
+        m_app->settings()->set(key, QStringLiteral(R"({"Game":"one","game":"two","other":"three"})"));
+        const auto reply = setApps(QStringLiteral("ON"), QJsonArray{QStringLiteral(" Game "), QStringLiteral("Game"), QStringLiteral("game")});
+        QVERIFY(reply.contains(QStringLiteral("state")));
+        const auto apps = m_app->settings()->list(QStringLiteral("per_app_packages"));
+        QCOMPARE(apps, (QStringList{QStringLiteral("Game"), QStringLiteral("game")}));
+        QVERIFY(setApps(QStringLiteral("BYPASS"), QJsonArray{QStringLiteral("game")}).contains(QStringLiteral("state")));
+        QVERIFY(setApps(QStringLiteral("ON"), QJsonArray{QStringLiteral("Game"), QStringLiteral("game")}).contains(QStringLiteral("state")));
+        const auto assignments = QJsonDocument::fromJson(m_app->settings()->text(key).toUtf8()).object();
+        QCOMPARE(assignments.size(), 1);
+        QCOMPARE(assignments.value(QStringLiteral("game")).toString(), QStringLiteral("two"));
+    }
+
+    void missingProfileDoesNotConnectToPreviousSelection()
+    {
+        const auto previous = m_app->selectedId();
+        for (const auto &method : {QStringLiteral("select"), QStringLiteral("connect")}) {
+            const auto result = m_control->handle({{QStringLiteral("method"), method}, {QStringLiteral("id"), QStringLiteral("deleted")}});
+            QVERIFY(result.contains(QStringLiteral("error")));
+            QCOMPARE(m_app->selectedId(), previous);
+            QVERIFY(!m_app->connection()->isUp());
+        }
+    }
+
+    void customTunDoesNotEnableAppRules()
+    {
+        auto *settings = m_app->settings();
+        settings->set(QStringLiteral("desktop_tun_provider"), QStringLiteral("SINGBOX"));
+        settings->set(QStringLiteral("desktop_tun_custom"), QStringLiteral("{}"));
+        QVERIFY(!m_control->perApp().value(QStringLiteral("supported")).toBool());
+        QVERIFY(setApps(QStringLiteral("ON"), QJsonArray{QStringLiteral("game")}).contains(QStringLiteral("error")));
+        QCOMPARE(settings->text(QStringLiteral("per_app_mode")), QStringLiteral("OFF"));
     }
 
     void unsupportedProviderDoesNotEnableAppRules()

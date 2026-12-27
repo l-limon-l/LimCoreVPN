@@ -1,42 +1,39 @@
 package com.limcore.vpn.ui.theme
 
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.abs
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.ColorUtils
@@ -45,6 +42,9 @@ import com.limcore.vpn.data.PaletteBase
 import com.limcore.vpn.data.ThemeColors
 import com.limcore.vpn.data.ThemeMode
 import com.limcore.vpn.data.ThemePalette
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Neutral dark theme: plain grays, near-white accent. */
 private val LimCoreDark = darkColorScheme(
@@ -103,8 +103,8 @@ private val LimCoreLight = lightColorScheme(
 /** Delay quality colors; semantic, so they stay readable in a gray theme. */
 data class PingColors(val good: Color, val medium: Color, val bad: Color)
 
-private val PingDark = PingColors(good = Color(0xFF81C784), medium = Color(0xFFFFD54F), bad = Color(0xFFE57373))
-private val PingLight = PingColors(good = Color(0xFF2E7D32), medium = Color(0xFFC77800), bad = Color(0xFFC62828))
+private val PingDark = PingColors(good = Color(0xFF81C784), medium = Color(0xFFFFD54F), bad = Color(0xFFFF9292))
+private val PingLight = PingColors(good = Color(0xFF2E7D32), medium = Color(0xFFC77800), bad = Color(0xFFA82024))
 
 val LocalPingColors = staticCompositionLocalOf { PingDark }
 

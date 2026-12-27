@@ -1,5 +1,6 @@
 #include "parser/SubscriptionParser.h"
 
+#include "data/SubscriptionChoices.h"
 #include "parser/ManualLinks.h"
 #include "parser/ShareUrl.h"
 #include "xray/XrayConfigBuilder.h"
@@ -80,7 +81,7 @@ std::optional<QList<ImportedServer>> parseXrayJson(const QString &text)
     QList<ImportedServer> result;
     int index = 0;
     for (const auto &config : configs) {
-        if (!config.contains(QLatin1String("outbounds"))) continue;
+        if (!config.value(QLatin1String("outbounds")).isArray()) continue;
         const auto [address, port] = firstServer(config);
         ImportedServer s;
         const auto remarks = config.value(QLatin1String("remarks"));
@@ -109,40 +110,52 @@ QString decodeTitle(const QString &value)
 
 }  // namespace
 
-QList<ImportedServer> parse(const QString &body)
+Body parseBody(const QString &body)
 {
-    QString text = body.trimmed();
-    if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
+    static const QRegularExpression param(QStringLiteral("^#\\s*([A-Za-z][A-Za-z0-9-]{1,63})\\s*:\\s*(.*)$"));
+    auto clean = [](QString text) {
+        text = text.trimmed();
+        if (text.startsWith(QChar(0xFEFF))) text = text.mid(1).trimmed();
+        return text;
+    };
+    QString text = clean(body);
+    // A colon never occurs in either base64 alphabet.
+    if (!text.contains(QLatin1Char(':')) && !text.startsWith(QLatin1Char('[')) && !text.startsWith(QLatin1Char('{')))
+        if (auto decoded = decodeBase64(text)) text = clean(*decoded);
+    Body result;
     if (text.startsWith(QLatin1Char('[')) || text.startsWith(QLatin1Char('{'))) {
-        if (auto servers = parseXrayJson(text)) return *servers;
+        if (auto servers = parseXrayJson(text)) {
+            result.servers = std::move(*servers);
+            return result;
+        }
     }
-    const QStringList rawLines = text.split(QLatin1Char('\n'));
-    bool anyLink = false;
-    for (const QString &l : rawLines) anyLink = anyLink || ShareLinkParser::isShareLink(l.trimmed().remove(QLatin1Char('\r')));
-    QString lines = text;
-    if (!anyLink) lines = decodeBase64(text).value_or(text);
-    QList<ImportedServer> result;
-    for (QString line : lines.split(QLatin1Char('\n'))) {
-        line = line.trimmed();
-        if (ManualLinks::isLink(line)) {
-            // hysteria2://, socks:// and wireguard:// links are kept as the Xray JSON of the server they describe.
+    for (QStringView raw : QStringView(text).tokenize(QLatin1Char('\n'))) {
+        const QString line = raw.trimmed().toString();
+        if (line.isEmpty()) continue;
+        if (line.startsWith(QLatin1Char('#'))) {
+            const auto m = param.match(line);
+            if (m.hasMatch()) result.parameters.insert(m.captured(1).toLower(), m.captured(2).trimmed());
+        } else if (ManualLinks::isLink(line)) {
             if (const auto config = ManualLinks::parse(line))
                 if (const auto servers = parseXrayJson(QString::fromUtf8(QJsonDocument(*config).toJson(QJsonDocument::Compact))); servers && !servers->isEmpty())
-                    result << servers->first();
-            continue;
+                    result.servers << servers->first();
+        } else if (ShareLinkParser::isShareLink(line)) {
+            const auto parsed = ShareLinkParser::parse(line);
+            if (!parsed) continue;
+            ImportedServer s;
+            s.name = parsed->name;
+            s.outbound = parsed->outbound;
+            s.address = parsed->outbound.address;
+            s.port = parsed->outbound.port;
+            result.servers << s;
+        } else if (RoutingImport::isLink(line)) {
+            result.routingLinks << line;
         }
-        if (!ShareLinkParser::isShareLink(line)) continue;
-        const auto parsed = ShareLinkParser::parse(line);
-        if (!parsed) continue;
-        ImportedServer s;
-        s.name = parsed->name;
-        s.outbound = parsed->outbound;
-        s.address = parsed->outbound.address;
-        s.port = parsed->outbound.port;
-        result << s;
     }
     return result;
 }
+
+QList<ImportedServer> parse(const QString &body) { return parseBody(body).servers; }
 
 std::optional<bool> flag(const QString &value)
 {
@@ -174,7 +187,7 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
         const qint64 v = userInfo.value(QLatin1String(name)).toLongLong(&ok);
         return ok ? v : 0;
     };
-    auto isHttp = [](const QString &v) { return v.startsWith(QLatin1String("http://")) || v.startsWith(QLatin1String("https://")); };
+    auto isHttp = [](const QString &v) { return isWebAddress(QUrl(v, QUrl::StrictMode)); };
 
     SubscriptionMeta m;
     if (h.contains(QStringLiteral("profile-title"))) m.title = decodeTitle(h.value(QStringLiteral("profile-title")));
@@ -234,7 +247,9 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
         m.info = info;
     }
     if (const auto v = text("new-url"); v && isHttp(*v)) m.newUrl = v;
-    if (const auto v = text("new-domain"); v && !v->contains(QLatin1Char('/')) && !v->contains(QLatin1Char(' '))) m.newDomain = v;
+    if (const auto v = text("new-domain"); v && !v->contains(QLatin1Char('/')) && !v->contains(QLatin1Char('?'))
+        && !v->contains(QLatin1Char('#')) && !v->contains(QLatin1Char('@')) && isHttp(QStringLiteral("https://") + *v))
+        m.newDomain = v;
     if (const auto v = text("fallback-url"); v && isHttp(*v)) m.fallbackUrl = v;
     m.userAgent = text("change-user-agent");
     m.hwidRequired = boolean("subscription-always-hwid-enable");
@@ -242,38 +257,8 @@ SubscriptionMeta parseMeta(const QMap<QString, QString> &headers)
     return m;
 }
 
-QMap<QString, QString> bodyParams(const QString &body)
-{
-    static const QRegularExpression param(QStringLiteral("^#\\s*([A-Za-z][A-Za-z0-9-]{1,63})\\s*:\\s*(.*)$"));
-    auto scan = [](const QString &text) {
-        QMap<QString, QString> params;
-        for (const QString &line : text.split(QLatin1Char('\n'))) {
-            const auto m = param.match(line.trimmed());
-            if (m.hasMatch()) params.insert(m.captured(1).toLower(), m.captured(2).trimmed());
-        }
-        return params;
-    };
-    const QString text = body.trimmed();
-    if (text.startsWith(QLatin1Char('{')) || text.startsWith(QLatin1Char('['))) return {};
-    QMap<QString, QString> params = scan(text);
-    if (params.isEmpty())
-        if (const auto decoded = decodeBase64(QString(text).remove(QLatin1Char('\n')).remove(QLatin1Char('\r')))) params = scan(*decoded);
-    return params;
-}
+QMap<QString, QString> bodyParams(const QString &body) { return parseBody(body).parameters; }
 
-QStringList routingLinks(const QString &body)
-{
-    auto scan = [](const QString &text) {
-        QStringList links;
-        for (const QString &line : text.split(QLatin1Char('\n')))
-            if (RoutingImport::isLink(line)) links << line.trimmed();
-        return links;
-    };
-    QStringList links = scan(body);
-    // A base64 list of links carries them inside.
-    if (links.isEmpty() && !body.trimmed().startsWith(QLatin1Char('{')) && !body.trimmed().startsWith(QLatin1Char('[')))
-        if (const auto decoded = decodeBase64(QString(body).remove(QLatin1Char('\n')).remove(QLatin1Char('\r')).trimmed())) links = scan(*decoded);
-    return links;
-}
+QStringList routingLinks(const QString &body) { return parseBody(body).routingLinks; }
 
 }  // namespace limcore::SubscriptionParser

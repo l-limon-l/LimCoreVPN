@@ -14,7 +14,10 @@ Page {
     property string outbound: "proxy"
     readonly property string outboundTitle: outbound === "proxy" ? Theme.tr("Прокси", "Proxy") : outbound === "direct" ? "Direct" : "Block"
     property bool loaded: false
-    property string reading: ""
+    property string savedText: ""
+    property var draftSource: null
+    readonly property var destination: [ownerId, profileName, outbound]
+    onDestinationChanged: if (loaded) loadTimer.restart()
     title: outboundTitle
     parentTitle: Theme.tr("Редактировать правила", "Edit rules")
     signal navigate(string route)
@@ -22,15 +25,26 @@ Page {
     function save() {
         if (!loaded) return
         saveTimer.stop()
-        App.saveRoutingRules(ownerId, profileName, outbound, area.text)
+        if (savedText === area.text) return
+        App.saveRoutingRules(draftSource[0], draftSource[1], draftSource[2], area.text)
+        savedText = area.text
     }
     onParentClicked: {
         save()
         navigate(Routing.route("routingRules", [from, ownerId, profileName]))
     }
-    Component.onCompleted: {
-        area.text = App.routingRules(ownerId, profileName, outbound)
-        loaded = true
+    Timer {
+        id: loadTimer
+        interval: 0
+        running: true
+        onTriggered: {
+            page.save()
+            page.loaded = false
+            page.draftSource = page.destination
+            page.savedText = App.routingRules(page.ownerId, page.profileName, page.outbound)
+            area.text = page.savedText
+            page.loaded = true
+        }
     }
     Component.onDestruction: save()
     Timer {
@@ -41,20 +55,30 @@ Page {
 
     function openTags(kind) {
         save()
-        reading = kind
-        // Read after the spinner has shown: a large geosite.dat takes a moment.
-        Qt.callLater(() => {
-            const result = App.routingTags(ownerId, profileName, kind)
-            reading = ""
-            if (result.error && result.error.length) return App.showMessage(result.error)
-            navigate(Routing.route("routingTags", [from, ownerId, profileName, outbound, kind]))
-        })
+        navigate(Routing.route("routingTags", [from, ownerId, profileName, outbound, kind]))
+    }
+
+    ConfirmDialog {
+        id: replaceList
+        objectName: "replaceRuleList"
+        property bool clearList: true
+        title: clearList ? Theme.tr("Очистить список правил?", "Clear this rule list?")
+                         : Theme.tr("Восстановить исходные правила?", "Restore the original rules?")
+        text: Theme.tr("Текущие правила в разделе «%1» будут заменены. Другие разделы сохранятся.",
+                       "This replaces the current rules in %1. Other sections stay unchanged.").arg(page.outboundTitle)
+        confirmText: clearList ? Theme.tr("Очистить", "Clear") : Theme.tr("Заменить", "Replace")
+        onConfirmed: {
+            if (!clearList && !App.hasRoutingDefaults(page.ownerId, page.profileName)) return
+            area.text = clearList ? "" : App.routingDefaultRules(page.ownerId, page.profileName, page.outbound)
+            page.save()
+        }
     }
 
     SectionLabel {
         text: page.outboundTitle + Theme.tr(" URL или IP", " URL or IP")
         IconButton {
             id: more
+            objectName: "rulesMore"
             icon: "MoreHorizontal"
             tooltip: Theme.tr("Ещё", "More")
             onClicked: menu.toggle()
@@ -64,10 +88,11 @@ Page {
                 MenuEntry {
                     text: Theme.tr("Очистить", "Clear")
                     icon: "Trash"
+                    enabled: area.text.length > 0
                     onTriggered: {
                         menu.close()
-                        area.text = ""
-                        page.save()
+                        replaceList.clearList = true
+                        replaceList.open()
                     }
                 }
                 MenuEntry {
@@ -75,8 +100,7 @@ Page {
                     icon: "Plus"
                     onTriggered: {
                         menu.close()
-                        const lan = "10.0.0.0/8\n172.16.0.0/12\n192.168.0.0/16\n169.254.0.0/16\n224.0.0.0/4\n255.255.255.255"
-                        area.text = area.text + (area.text.length && !area.text.endsWith("\n") ? "\n" : "") + lan
+                        area.text = App.addLocalNetworks(area.text)
                         page.save()
                     }
                 }
@@ -84,11 +108,15 @@ Page {
                     // LimCore: back to the list as the profile was last imported.
                     text: Theme.tr("Установить правила по умолчанию", "Set default rules")
                     icon: "Refresh"
-                    enabled: { App.routingRevision; return App.hasRoutingDefaults(page.ownerId, page.profileName) }
+                    enabled: {
+                        App.routingRevision
+                        return App.hasRoutingDefaults(page.ownerId, page.profileName)
+                            && area.text !== App.routingDefaultRules(page.ownerId, page.profileName, page.outbound)
+                    }
                     onTriggered: {
                         menu.close()
-                        area.text = App.routingDefaultRules(page.ownerId, page.profileName, page.outbound)
-                        page.save()
+                        replaceList.clearList = false
+                        replaceList.open()
                     }
                 }
             }
@@ -113,8 +141,8 @@ Page {
                 font.family: Theme.mono
                 font.pixelSize: 13
                 background: null
-                placeholderText: "# Available sections\n\ngeosite:ru\ngeosite:roscomnadzor\n\ngeoip:ru"
-                placeholderTextColor: Theme.alpha(Theme.inkMuted, 0.7)
+                placeholderText: Theme.tr("Примеры правил", "Example rules") + "\n\ngeosite:ru\ndomain:example.com\ngeoip:ru"
+                placeholderTextColor: Theme.inkMuted
                 onTextChanged: if (page.loaded && activeFocus) saveTimer.restart()
             }
         }
@@ -136,7 +164,6 @@ Page {
             width: 16; height: 16
             icon: "Info"
             color: Theme.inkMuted
-            RotationAnimation on rotation { running: page.reading === tagsRow.kind; loops: Animation.Infinite; from: 0; to: 360; duration: 900 }
         }
     }
 }

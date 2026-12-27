@@ -55,4 +55,38 @@ class ServerGroupsTest {
         assertSame(base.single(), result.single())
         assertEquals(profiles, result.single().profiles)
     }
+
+    @Test fun autoConnectAndPingUseExactlyTheVisibleGroup() {
+        val data = StoredData(
+            subscriptions = listOf(Subscription("s", "", "Sub")),
+            profiles = listOf(
+                Profile("1", "Grouped", groupId = "g"), Profile("2", "Loose"),
+                Profile("3", "Orphan", groupId = "gone"), Profile("4", "Provider", "s"),
+            ),
+            selectedProfileId = "1", groups = listOf(ConfigGroup("g", "Manual")),
+        )
+        assertEquals("g", data.autoConnectGroup())
+        assertEquals(listOf("1"), data.groupProfiles("g").map { it.id })
+        assertEquals("manual", data.copy(selectedProfileId = "3").autoConnectGroup())
+        assertEquals(listOf("2", "3"), data.groupProfiles("manual").map { it.id })
+        assertEquals("s", data.copy(subscriptions = listOf(data.subscriptions.single().copy(autoConnect = true))).autoConnectGroup())
+        for (group in data.serverGroups(ServerSort.NONE)) assertEquals(group.profiles, data.groupProfiles(group.id))
+    }
+
+    @Test fun filteringKeepsMatchingIdsAcrossLiveReorders() {
+        val rows = listOf(
+            Profile("1", "🇩🇪 Node"), Profile("2", "Test", address = "de.invalid"),
+            Profile("3", "Node", description = "Germany"), Profile("4", "Other"),
+        )
+        assertEquals(setOf("1", "3"), rows.matchingServerIds("Germany"))
+        assertEquals(setOf("1", "3"), rows.reversed().matchingServerIds("germany"))
+        assertEquals(setOf("2"), rows.matchingServerIds("DE.invalid"))
+        assertEquals(setOf("1"), rows.matchingServerIds("Герм"))
+    }
+
+    @Test fun ringStaysReachableAndYieldsRoomForServersAtLargeTextSizes() {
+        assertEquals(80f, phonePowerSize(510f, 1.6f), 0.1f)
+        assertEquals(216f, phonePowerSize(980f, 1f), 0.1f)
+        org.junit.Assert.assertTrue(phonePowerSize(780f, 1.5f) < phonePowerSize(780f, 1f))
+    }
 }

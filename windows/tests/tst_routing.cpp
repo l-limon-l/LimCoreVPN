@@ -224,6 +224,19 @@ private slots:
         QCOMPARE(header.profile->routeOrder, QStringLiteral("proxy-direct-block"));
     }
 
+    void addingLocalNetworksPreservesDraftAndSkipsExistingEntries()
+    {
+        const auto text = QStringLiteral("domain:qa.invalid, 10.0.0.0/8\n 192.168.0.0/16  \n");
+        const auto first = RoutingProfile::addLocalNetworks(text);
+        QVERIFY(first.startsWith(text));
+        QCOMPARE(RoutingProfile::addLocalNetworks(first), first);
+        auto ips = RoutingProfile::classify(first).second;
+        auto expected = RoutingProfile::LanNetworks;
+        ips.sort();
+        expected.sort();
+        QCOMPARE(ips, expected);
+    }
+
     void classifiesTheListEditorText()
     {
         const auto [sites, ips] = RoutingProfile::classify(QStringLiteral(

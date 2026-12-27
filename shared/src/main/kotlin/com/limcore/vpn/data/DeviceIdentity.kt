@@ -11,10 +11,10 @@ data class DeviceIdentity(val hwid: String, val os: String, val osVersion: Strin
 
     /** This device with the non-blank values of [custom] put in. */
     fun overriddenBy(custom: DeviceIdentity) = DeviceIdentity(
-        hwid = custom.hwid.trim().ifEmpty { hwid },
-        os = custom.os.trim().ifEmpty { os },
-        osVersion = custom.osVersion.trim().ifEmpty { osVersion },
-        model = custom.model.trim().ifEmpty { model },
+        hwid = normalizeValue(custom.hwid).ifEmpty { hwid },
+        os = normalizeValue(custom.os).ifEmpty { os },
+        osVersion = normalizeValue(custom.osVersion).ifEmpty { osVersion },
+        model = normalizeValue(custom.model).ifEmpty { model },
     )
 
     companion object {
@@ -27,7 +27,21 @@ data class DeviceIdentity(val hwid: String, val os: String, val osVersion: Strin
             return bytes.joinToString("") { "%02x".format(it) }
         }
 
-        /** HTTP header values must be printable ASCII. */
-        fun isValidValue(value: String) = value.all { it in ' '..'~' }
+        // Pasted device names often contain typographic spaces and invisible wrap hints.
+        // Leave controls and non-ASCII letters visible to validation. Never guess a lookalike.
+        private fun headerChar(c: Char): Char? = when {
+            c == '\u200b' || c == '\ufeff' || c == '\u2060' -> null
+            c.category == CharCategory.SPACE_SEPARATOR -> ' '
+            else -> c
+        }
+
+        fun normalizeValue(value: String) = buildString(value.length) {
+            for (c in value) headerChar(c)?.let { append(it) }
+        }.trim(' ')
+
+        /** One-based position in the editor. Zero means the normalized value is printable ASCII. */
+        fun invalidPosition(value: String) = value.indexOfFirst { (headerChar(it) ?: ' ') !in ' '..'~' } + 1
+
+        fun isValidValue(value: String) = invalidPosition(value) == 0
     }
 }

@@ -127,6 +127,8 @@ QString plaintextReason(const QJsonObject &outbound);
 QStringList loopbackTags(const QJsonObject &config);
 /** A complete config around a single parsed server. */
 QString fromOutbound(const Outbound &outbound, const LocalInbound &inbound = LocalInbound::tun());
+/** Compact JSON for a QR code. */
+QString shareJson(const Profile &profile);
 /** The config shown in the server editor, pretty-printed. */
 QString editableJson(const Profile &profile);
 /** A subscription's full config with its inbounds replaced by ours. */

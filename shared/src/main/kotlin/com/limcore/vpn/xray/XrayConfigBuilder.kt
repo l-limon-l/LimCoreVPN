@@ -835,15 +835,21 @@ object XrayConfigBuilder {
     const val EDITOR_SOCKS_PORT = 10808
     const val EDITOR_HTTP_PORT = 10809
 
-    /**
-     * The config shown in the server editor, pretty-printed: a JSON profile as it is, a
-     * share link as a standalone Xray config with local SOCKS/HTTP inbounds. Either way
-     * its inbounds are swapped for the tunnel when the server is used.
-     */
-    fun editableJson(profile: Profile): String {
+    // A name edited in the UI is separate from the provider's raw JSON. Keep that
+    // raw config for the tunnel, but include the visible name in every export.
+    private fun exportConfig(profile: Profile): JsonObject {
         val raw = profile.xrayJson ?: standaloneConfig(profile.name, requireNotNull(profile.outbound))
-        return prettyJson.encodeToString(JsonElement.serializer(), Json.parseToJsonElement(raw))
+        val config = Json.parseToJsonElement(raw).jsonObject
+        if (profile.name.isBlank() || config["remarks"] == JsonPrimitive(profile.name)) return config
+        return JsonObject(config + ("remarks" to JsonPrimitive(profile.name)))
     }
+
+    /** Compact JSON for a QR code. */
+    fun shareJson(profile: Profile): String = exportConfig(profile).toString()
+
+    /** The same configuration, formatted for the editor and clipboard. */
+    fun editableJson(profile: Profile): String =
+        prettyJson.encodeToString(JsonElement.serializer(), exportConfig(profile))
 
     private fun standaloneConfig(name: String, outbound: Outbound): String {
         val base = Json.parseToJsonElement(fromOutbound(outbound)).jsonObject

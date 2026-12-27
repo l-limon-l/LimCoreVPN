@@ -15,6 +15,15 @@ Item {
     readonly property color glow: accent ? Theme.primary : Theme.pingGood
     readonly property color ring: connected ? Theme.alpha(glow, 0.6) : Theme.outlineVariant
     signal clicked()
+    activeFocusOnTab: !busy
+    Accessible.role: Accessible.Button
+    Accessible.name: busy ? (state_ === 1 ? Theme.tr("Подключение", "Connecting") : Theme.tr("Отключение", "Disconnecting"))
+                          : connected ? Theme.tr("Отключиться", "Disconnect") : Theme.tr("Подключиться", "Connect")
+    Accessible.onPressAction: if (!busy) clicked()
+    Keys.onSpacePressed: (event) => { if (!busy && !event.isAutoRepeat) clicked() }
+    Keys.onReturnPressed: (event) => { if (!busy && !event.isAutoRepeat) clicked() }
+    Keys.onEnterPressed: (event) => { if (!busy && !event.isAutoRepeat) clicked() }
+    readonly property bool animate: !Theme.reduceMotion && visible && windowState !== Window.Hidden && windowState !== Window.Minimized
 
     width: 260
     height: 260
@@ -25,12 +34,12 @@ Item {
     property real wave: 0
     readonly property int windowState: Window.window ? Window.window.visibility : Window.Windowed
     Timer {
-        running: button.connected && button.visible && button.windowState !== Window.Hidden && button.windowState !== Window.Minimized
+        running: button.connected && button.animate
         repeat: true
         interval: 33
         onTriggered: button.wave = (Date.now() % 2600) / 2600
     }
-    property real waves: connected ? 1 : 0
+    property real waves: connected && animate ? 1 : 0
     Behavior on waves { NumberAnimation { duration: 600 } }
     Repeater {
         model: 2
@@ -57,12 +66,12 @@ Item {
         border.color: button.ring
         Behavior on border.color { ColorAnimation { duration: 400 } }
         SequentialAnimation on scale {
-            running: button.busy
+            running: button.busy && button.animate
             loops: Animation.Infinite
             NumberAnimation { from: 0.96; to: 1.04; duration: 1400; easing.type: Easing.InOutSine }
             NumberAnimation { from: 1.04; to: 0.96; duration: 1400; easing.type: Easing.InOutSine }
         }
-        Binding on scale { when: !button.busy; value: 1 }
+        Binding on scale { when: !button.busy || !button.animate; value: 1 }
     }
     Rectangle {
         anchors.centerIn: parent
@@ -81,10 +90,10 @@ Item {
         anchors.centerIn: parent
         width: 140; height: 140
         radius: width / 2
-        border.width: 1.5
-        border.color: button.connected ? button.ring : Theme.alpha(Theme.outline, 0.35)
+        border.width: button.activeFocus ? 4 : 1.5
+        border.color: button.activeFocus ? Theme.primary : button.connected ? button.ring : Theme.alpha(Theme.outline, 0.35)
         // Pressing sinks the button a little.
-        scale: press.pressed ? 0.94 : 1
+        scale: press.pressed && button.animate ? 0.96 : 1
         Behavior on scale { SpringAnimation { spring: 6; damping: 0.3; epsilon: 0.005 } }
         gradient: Gradient {
             orientation: Gradient.Vertical
@@ -112,7 +121,7 @@ Item {
             visible: !(button.connected && Theme.memes && App.settings.meme_connected_face)
             icon: button.connected ? "ShieldCheck" : "Power"
             iconFraction: 0.74
-            active: button.busy
+            active: button.busy && button.animate
             dots: 144
             dotScale: 1.4
             color: button.connected ? (button.accent ? Theme.inkOnPrimary : Theme.pingGood) : Theme.inkMuted

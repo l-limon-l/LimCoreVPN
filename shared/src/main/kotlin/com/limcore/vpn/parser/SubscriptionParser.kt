@@ -5,6 +5,7 @@ import com.limcore.vpn.data.PingColor
 import com.limcore.vpn.data.PingResult
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.SubscriptionInfo
+import com.limcore.vpn.data.SubscriptionLinks
 import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -90,54 +91,55 @@ object SubscriptionParser {
     private val json = Json { ignoreUnknownKeys = true }
     private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "wireguard", "socks", "http")
 
-    /**
-     * Parses a subscription body or pasted text: a JSON array/object of Xray configs,
-     * base64 of share links, or share links one per line.
-     */
-    /** Routing links (happ://routing/…, v2raytun://import_route/…) among the body's lines, plain or base64. */
-    /**
-     * Happ's parameters as "#name: value" lines of the body (plain or base64), for subscriptions
-     * served without a panel. Response headers of the same name win over them.
-     */
-    fun bodyParams(body: String): Map<String, String> {
-        fun scan(text: String) = text.lines().mapNotNull { line ->
-            BODY_PARAM.matchEntire(line.trim())?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
-        }.toMap()
-        val text = body.trim().removePrefix(BOM)
-        if (text.startsWith("{") || text.startsWith("[")) return emptyMap()
-        val params = scan(text)
-        if (params.isNotEmpty()) return params
-        return decodeBase64OrNull(text)?.let(::scan).orEmpty()
-    }
+    internal data class Body(
+        val servers: List<ImportedServer>,
+        val parameters: Map<String, String> = emptyMap(),
+        val routingLinks: List<String> = emptyList(),
+    )
 
     private val BODY_PARAM = Regex("#\\s*([A-Za-z][A-Za-z0-9-]{1,63})\\s*:\\s*(.*)")
 
-    fun routingLinks(body: String): List<String> {
-        fun scan(text: String) = text.lines().filter { com.limcore.vpn.data.RoutingImport.isLink(it) }.map { it.trim() }
-        val text = body.trim().removePrefix(BOM)
-        val links = scan(text)
-        // A base64 list of links carries them inside.
-        if (links.isNotEmpty() || text.startsWith("{") || text.startsWith("[")) return links
-        return decodeBase64OrNull(text)?.let(::scan).orEmpty()
+    /** Decode and walk a download once, even when it also carries settings and routes. */
+    internal fun parseBody(body: String): Body {
+        val text = unpack(body)
+        if (text.startsWith("[") || text.startsWith("{")) {
+            parseXrayJson(text)?.let { return Body(it) }
+        }
+        val servers = mutableListOf<ImportedServer>()
+        val parameters = mutableMapOf<String, String>()
+        val routes = mutableListOf<String>()
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.isEmpty() -> continue
+                line.startsWith('#') -> BODY_PARAM.matchEntire(line)?.let {
+                    parameters[it.groupValues[1].lowercase()] = it.groupValues[2].trim()
+                }
+                isLink(line) -> {
+                    val server = if (ManualLinks.isLink(line)) manualLink(line)
+                        else ShareLinkParser.parse(line)?.let(ImportedServer::Link)
+                    if (server != null) servers.add(server)
+                }
+                com.limcore.vpn.data.RoutingImport.isLink(line) -> routes.add(line)
+            }
+        }
+        return Body(servers, parameters, routes)
     }
 
-    fun parse(body: String): List<ImportedServer> {
-        val text = body.trim().removePrefix(BOM)
-        if (text.startsWith("[") || text.startsWith("{")) {
-            parseXrayJson(text)?.let { return it }
-        }
-        val lines = if (text.lines().any(::isLink)) text else decodeBase64OrNull(text) ?: text
-        return lines.lines()
-            .map { it.trim() }
-            .filter(::isLink)
-            .mapNotNull { line ->
-                if (ManualLinks.isLink(line)) {
-                    manualLink(line)
-                } else {
-                    ShareLinkParser.parse(line)?.let(ImportedServer::Link)
-                }
-            }
+    private fun unpack(body: String): String {
+        val text = body.trim().removePrefix(BOM).trimStart()
+        // Neither base64 alphabet contains a colon. Avoid copying big plain link lists.
+        if (text.startsWith("[") || text.startsWith("{") || ':' in text) return text
+        return decodeBase64OrNull(text)?.trim()?.removePrefix(BOM)?.trimStart() ?: text
     }
+
+    /** Happ's "#name: value" parameters. HTTP headers take precedence on refresh. */
+    fun bodyParams(body: String): Map<String, String> = parseBody(body).parameters
+
+    fun routingLinks(body: String): List<String> = parseBody(body).routingLinks
+
+    /** A JSON config or array, a list of share links, or its base64 representation. */
+    fun parse(body: String): List<ImportedServer> = parseBody(body).servers
 
     private fun isLink(line: String) = ShareLinkParser.isShareLink(line) || ManualLinks.isLink(line)
 
@@ -159,7 +161,7 @@ object SubscriptionParser {
             is JsonObject -> listOf(root)
             else -> return null
         }
-        return configs.filter { "outbounds" in it }.mapIndexed { index, config ->
+        return configs.filter { it["outbounds"] is JsonArray }.mapIndexed { index, config ->
             val (address, port) = firstServer(config)
             val proxy = firstProxyOutbound(config)
             ImportedServer.XrayJson(
@@ -271,9 +273,9 @@ object SubscriptionParser {
                     buttonUrl = text("sub-info-button-link").orEmpty(),
                 )
             },
-            newUrl = text("new-url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
-            newDomain = text("new-domain")?.takeIf { '/' !in it && ' ' !in it },
-            fallbackUrl = text("fallback-url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+            newUrl = text("new-url")?.takeIf(SubscriptionLinks::validAddress),
+            newDomain = text("new-domain")?.takeIf(SubscriptionLinks::validDomain),
+            fallbackUrl = text("fallback-url")?.takeIf(SubscriptionLinks::validAddress),
             userAgent = text("change-user-agent"),
             hwidRequired = bool("subscription-always-hwid-enable"),
             headers = h,

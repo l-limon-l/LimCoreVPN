@@ -149,6 +149,15 @@ data class RoutingProfile(
         val LAN_NETWORKS = listOf(
             "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255",
         )
+        /** Preserve the draft (including comments and commas) and append only missing addresses. */
+        fun addLocalNetworks(text: String): String {
+            val present = text.splitToSequence('\n', ',').map { it.trim() }.toHashSet()
+            val missing = LAN_NETWORKS.filterNot { it in present }
+            if (missing.isEmpty()) return text
+            val separator = if (text.isEmpty() || text.endsWith('\n')) "" else "\n"
+            return text + separator + missing.joinToString("\n")
+        }
+
         const val DEFAULT_GEOIP_URL = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
         const val DEFAULT_GEOSITE_URL = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
         const val MAX_NAME_LENGTH = 127
@@ -452,6 +461,8 @@ data class RoutingEntry(
     val pending: RoutingProfile? = null,
     /** When a provider update last refreshed the geo files (at most weekly). */
     val providerGeoAt: Long = 0,
+    /** The active pair lives in the alternate folder. Old routing.json files use the original folder. */
+    val geoAlternate: Boolean = false,
 )
 
 /** One owner's routing: the server list ([RoutingStore.SERVER_LIST]) or a subscription by id. */

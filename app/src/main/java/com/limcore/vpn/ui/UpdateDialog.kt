@@ -3,7 +3,6 @@ package com.limcore.vpn.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -51,23 +50,14 @@ fun UpdateDialog(
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
         title = { Text(stringResource(R.string.update_title, manifest.versionName)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val notes = manifest.notesFor(language)
-                if (notes.isNotBlank()) {
-                    Text(
-                        notes,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        modifier = Modifier
-                            .heightIn(max = 280.dp)
-                            .verticalScroll(rememberScrollState()),
-                    )
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (state) {
                     is UpdateState.Downloading -> {
-                        LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                        if (apk.size > 0) LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            stringResource(R.string.update_downloading, (state.progress * 100).toInt()),
+                            if (apk.size > 0) stringResource(R.string.update_downloading, (state.progress * 100).toInt())
+                            else stringResource(R.string.update_wait),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -83,12 +73,14 @@ fun UpdateDialog(
                     )
                     else -> if (apk.size > 0) {
                         Text(
-                            stringResource(R.string.update_size, formatBytes(apk.size)),
+                            stringResource(R.string.update_size, displayBytes(apk.size)),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                val notes = manifest.notesFor(language)
+                if (notes.isNotBlank()) Text(notes, fontSize = 14.sp, lineHeight = 20.sp)
             }
         },
         confirmButton = {

@@ -85,7 +85,9 @@ Page {
                 anchors.verticalCenter: parent.verticalCenter
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
-                text: Theme.tr("Geo файлы повреждены или отсутствуют. Попробуйте загрузить их снова.", "The geo files are damaged or missing. Try downloading them again.")
+                text: page.info.notAvailable
+                    ? Theme.tr("Не удалось загрузить геобазы для этого профиля. Повторите загрузку.", "Couldn’t load the location data for this profile. Try downloading it again.")
+                    : Theme.tr("Не удалось обновить геобазы. Прежние правила сохранены. Повторите загрузку.", "Couldn’t update the location data. The previous rules were kept. Try again.")
             }
         }
     }

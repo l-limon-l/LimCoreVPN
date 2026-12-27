@@ -34,12 +34,12 @@ QString model();
 
 #ifdef Q_OS_WIN
 
-/** Registry helpers (HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE by [machine]). */
-std::optional<QString> readString(bool machine, const QString &key, const QString &name);
-std::optional<int> readInt(bool machine, const QString &key, const QString &name);
+/** Optional [ok] distinguishes an absent registry value (true) from an unreadable one (false). */
+std::optional<QString> readString(bool machine, const QString &key, const QString &name, bool *ok = nullptr);
+std::optional<int> readInt(bool machine, const QString &key, const QString &name, bool *ok = nullptr);
 bool writeString(const QString &key, const QString &name, const QString &value);
 bool writeInt(const QString &key, const QString &name, int value);
-void deleteValue(const QString &key, const QString &name);
+bool deleteValue(const QString &key, const QString &name);
 
 /** The graphics adapter Direct3D uses by default, empty if there is none. */
 QString graphicsAdapter();

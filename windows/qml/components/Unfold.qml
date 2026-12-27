@@ -11,6 +11,7 @@ Item {
     clip: true
     visible: height > 0
     Behavior on height {
+        enabled: !Theme.reduceMotion
         NumberAnimation { duration: unfold.shown ? 320 : 220; easing.type: unfold.shown ? Easing.OutQuint : Easing.InCubic }
     }
 

@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +94,7 @@ import com.limcore.vpn.data.RoutingImport
 import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.RoutingProfile
 import com.limcore.vpn.data.RoutingStore
+import com.limcore.vpn.ui.formatBytes
 import com.limcore.vpn.ui.InputDialog
 import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.ui.LucideIcons
@@ -101,14 +104,14 @@ import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.vpn.GeoFailure
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * Routing profiles per owner (docs/happ-spec/routing.md, the same pages as the Windows/Linux
@@ -514,8 +517,8 @@ private fun ProfileRow(
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
             }
-            if (entry.geoError) {
-                Icon(LucideIcons.Info, stringResource(R.string.rt_geo_error), Modifier.size(20.dp), tint = colors.error)
+            if (entry.geoError && !downloading) {
+                Icon(LucideIcons.Info, stringResource(if (entry.notAvailable) R.string.rt_geo_error else R.string.rt_geo_retained), Modifier.size(20.dp), tint = colors.error)
                 Spacer(Modifier.width(8.dp))
             }
             Icon(LucideIcons.ChevronRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -603,7 +606,7 @@ private fun OwnerPage(ui: RoutingUi, ownerId: String, onBack: () -> Unit, push: 
 private fun fileState(context: Context, state: GeoFileState): String {
     if (state.time <= 0) return context.getString(R.string.rt_never)
     val time = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.ROOT).format(Date(state.time * 1000))
-    return context.getString(R.string.rt_file_state, time, String.format(Locale.ROOT, "%.2f", state.size / 1048576.0))
+    return context.getString(R.string.rt_file_state, time, formatBytes(state.size, context.resources.configuration.locales[0]))
 }
 
 @Composable
@@ -642,7 +645,7 @@ private fun ProfileEditorPage(ui: RoutingUi, ownerId: String, name: String, onBa
     ) {
         Spacer(Modifier.padding(top = 4.dp))
         SettingsGroup { NavigationRow(stringResource(R.string.rt_name_title), name) }
-        AnimatedVisibility(entry.geoError) {
+        AnimatedVisibility(entry.geoError && progress == null) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -654,7 +657,7 @@ private fun ProfileEditorPage(ui: RoutingUi, ownerId: String, name: String, onBa
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(LucideIcons.Info, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
-                Text(stringResource(R.string.rt_geo_error), fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(stringResource(if (entry.notAvailable) R.string.rt_geo_error else R.string.rt_geo_retained), fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
         val jsonGeoLocked = stringResource(R.string.rt_json_geo_locked)
@@ -914,6 +917,7 @@ private fun ListEditorPage(ui: RoutingUi, ownerId: String, name: String, outboun
     var reading by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     fun openTags(kind: String) {
+        if (reading != null) return
         save()
         reading = kind
         scope.launch {
@@ -923,6 +927,23 @@ private fun ListEditorPage(ui: RoutingUi, ownerId: String, name: String, outboun
         }
     }
     val title = outboundTitle(outbound)
+    var confirm by rememberSaveable { mutableStateOf<Int?>(null) }
+    if (confirm != null) {
+        val clear = confirm == R.string.rt_clear
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(if (clear) R.string.rt_clear_question else R.string.rt_default_question)) },
+            text = { Text(stringResource(R.string.rt_replace_list, title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    text = if (clear) "" else manager.defaultRulesText(ownerId, name, outbound) ?: text
+                    confirm = null
+                    save()
+                }) { Text(stringResource(if (clear) R.string.rt_clear else R.string.rt_replace)) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     RoutingPageFrame(title, { save(); onBack() }) {
         Row(Modifier.padding(start = 28.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -936,20 +957,19 @@ private fun ListEditorPage(ui: RoutingUi, ownerId: String, name: String, outboun
             Box {
                 ActionIcon(LucideIcons.MoreVertical, R.string.more) { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuEntry(LucideIcons.X, stringResource(R.string.rt_clear)) {
+                    MenuEntry(LucideIcons.X, stringResource(R.string.rt_clear), enabled = text.isNotEmpty()) {
                         menu = false
-                        text = ""
+                        confirm = R.string.rt_clear
                     }
                     MenuEntry(LucideIcons.Plus, stringResource(R.string.rt_add_lan)) {
                         menu = false
-                        val prefix = if (text.isEmpty() || text.endsWith("\n")) text else text + "\n"
-                        text = prefix + RoutingProfile.LAN_NETWORKS.joinToString("\n")
+                        text = RoutingProfile.addLocalNetworks(text)
                     }
                     // Restores this list from the profile as last imported, when there is one.
                     val default = manager.defaultRulesText(ownerId, name, outbound)
-                    MenuEntry(LucideIcons.Refresh, stringResource(R.string.rt_set_default), enabled = default != null) {
+                    MenuEntry(LucideIcons.Refresh, stringResource(R.string.rt_set_default), enabled = default != null && default != text) {
                         menu = false
-                        if (default != null) text = default
+                        confirm = R.string.rt_set_default
                     }
                 }
             }
@@ -957,7 +977,7 @@ private fun ListEditorPage(ui: RoutingUi, ownerId: String, name: String, outboun
         LimTextField(
             value = text,
             onValueChange = { text = it },
-            placeholder = "# Available sections\n\ngeosite:ru\ngeosite:roscomnadzor\n\ngeoip:ru",
+            placeholder = stringResource(R.string.rt_list_example),
             singleLine = false,
             mono = true,
             keyboardType = KeyboardType.Uri,
@@ -978,8 +998,10 @@ private fun ListEditorPage(ui: RoutingUi, ownerId: String, name: String, outboun
 @Composable
 private fun TagsRow(title: String, reading: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val spin = rememberInfiniteTransition(label = "tags")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    val angle = if (reading && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        val spin = rememberInfiniteTransition(label = "tags")
+        spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle").value
+    } else 0f
     Row(
         Modifier
             .fillMaxWidth()
@@ -994,7 +1016,7 @@ private fun TagsRow(title: String, reading: Boolean, onClick: () -> Unit) {
             null,
             Modifier
                 .size(20.dp)
-                .rotate(if (reading) angle else 0f),
+                .rotate(angle),
             tint = colors.onSurfaceVariant,
         )
     }
@@ -1018,7 +1040,10 @@ private fun TagPickerPage(ui: RoutingUi, ownerId: String, name: String, outbound
     LaunchedEffect(key) { if (all == null && !ui.readTags(entry.profile.id, kind)) onBack() }
     var query by rememberSaveable { mutableStateOf("") }
     val prefix = if (kind == RoutingUi.GEOIP_KIND) "geoip:" else "geosite:"
-    val text = (entry.profile.sites(outbound) + entry.profile.ips(outbound)).joinToString("\n")
+    val text = remember(entry.profile, outbound) {
+        (entry.profile.sites(outbound) + entry.profile.ips(outbound)).joinToString("\n")
+    }
+    val selected = remember(text) { text.splitToSequence('\n', ',').map { it.trim().lowercase() }.toHashSet() }
     val good = LocalPingColors.current.good
     Column(
         Modifier
@@ -1035,7 +1060,13 @@ private fun TagPickerPage(ui: RoutingUi, ownerId: String, name: String, outbound
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        val shown = remember(all, query) { all.orEmpty().filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) } }
+        val shown = remember(all, query) {
+            val term = query.trim().let { if (it.startsWith(prefix, ignoreCase = true)) it.drop(prefix.length) else it }
+            all.orEmpty().filter { it.isNotBlank() && it.contains(term, ignoreCase = true) }
+        }
+        if (all != null && shown.isEmpty()) {
+            HintText(stringResource(R.string.rt_no_tags))
+        }
         val groups = remember(shown) { shown.groupBy { it.first().uppercaseChar() } }
         LazyColumn(
             Modifier
@@ -1065,7 +1096,7 @@ private fun TagPickerPage(ui: RoutingUi, ownerId: String, name: String, outbound
                 }
                 items(tags, key = { "t$it" }) { tag ->
                     val full = prefix + tag
-                    val present = RoutingManager.hasTag(text, full)
+                    val present = full.lowercase() in selected
                     Text(
                         full,
                         fontSize = 15.sp,
@@ -1073,9 +1104,11 @@ private fun TagPickerPage(ui: RoutingUi, ownerId: String, name: String, outbound
                         color = if (present) good else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { manager.setRulesText(ownerId, name, outbound, RoutingManager.toggleTag(text, full)) }
+                            .toggleable(value = present, role = Role.Checkbox) {
+                                manager.setRulesText(ownerId, name, outbound, RoutingManager.toggleTag(text, full))
+                            }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }

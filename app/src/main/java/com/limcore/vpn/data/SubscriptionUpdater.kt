@@ -10,9 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.edit
-import com.limcore.vpn.MainActivity
-import com.limcore.vpn.R
-import java.time.LocalDate
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -20,8 +17,14 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.limcore.vpn.MainActivity
+import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.vpn.AppLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /** Keeps subscriptions fresh: periodic background checks plus updates on app start. */
@@ -64,9 +67,13 @@ object SubscriptionUpdater {
             .filter { only?.invoke(it) ?: isDue(app.settings.subscriptionIntervalHours.value, it) }
             .mapNotNull { subscription ->
                 try {
-                    app.repository.refresh(subscription.id).also { AppLog.i("subscription updated: ${subscription.name}") }
+                    app.repository.refresh(subscription.id).also { AppLog.i("subscription updated") }
+                } catch (e: CancellationException) {
+                    // A removed or edited subscription should not abort the others.
+                    currentCoroutineContext().ensureActive()
+                    null
                 } catch (e: Exception) {
-                    AppLog.e("subscription update ${subscription.name}", e)
+                    AppLog.e("subscription update", e)
                     null
                 }
             }

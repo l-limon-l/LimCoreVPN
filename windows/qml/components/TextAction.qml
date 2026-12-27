@@ -2,10 +2,10 @@ import QtQuick
 import LimCore
 
 // A quiet text button (dialogs: Cancel, Reset).
-Rectangle {
+ActionControl {
     id: action
+    accessibleLabel: text
     property string text
-    signal clicked()
     implicitWidth: label.implicitWidth + 24
     implicitHeight: 34
     radius: height / 2

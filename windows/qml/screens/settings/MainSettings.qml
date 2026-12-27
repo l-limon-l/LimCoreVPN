@@ -1,7 +1,7 @@
 import QtQuick
 import LimCore
 
-// The settings tree's root, as Happ's: interface, tunnel, more, other, about.
+// Settings shared by the Windows and Linux clients.
 Page {
     id: page
     title: Theme.tr("Настройки", "Settings")
@@ -13,7 +13,7 @@ Page {
         App.settings[key] = value
     }
 
-    SectionLabel { text: Theme.tr("Настройки интерфейса", "Interface") }
+    SectionLabel { text: Theme.tr("Интерфейс", "Interface") }
     Group {
         DropdownRow {
             title: Theme.tr("Язык", "Language")
@@ -33,19 +33,19 @@ Page {
         RowDivider {}
         NavRow { title: Theme.tr("Цвета", "Colors"); onClicked: page.navigate("colors") }
         RowDivider {}
-        NavRow { title: Theme.tr("Настройки интерфейса", "Interface settings"); onClicked: page.navigate("interface") }
+        NavRow { title: Theme.tr("Окно и масштаб", "Window and scale"); onClicked: page.navigate("interface") }
         RowDivider { visible: Theme.memes }
         NavRow { visible: Theme.memes; title: Theme.tr("Мем-настройки", "Meme settings"); onClicked: page.navigate("meme") }
     }
 
-    SectionLabel { text: Theme.tr("Настройки туннеля", "Tunnel") }
+    SectionLabel { text: Theme.tr("Туннель", "Tunnel") }
     Group {
         NavRow { title: Theme.tr("Правила маршрутизации", "Routing rules"); value: App.activeRoutingName; onClicked: page.navigate("routing") }
         RowDivider {}
         // C12: when the mode or TUN provider keeps per-app proxy from working, it says so here.
         NavRow {
             readonly property string limit: App.perAppLimit(page.s.desktop_tunnel_mode, page.s.desktop_tun_provider, page.s.desktop_tun_custom)
-            title: Theme.tr("Настройки прокси для приложений", "Per-app proxy")
+            title: Theme.tr("Прокси для приложений", "Per-app proxy")
             subtitle: limit === "provider" ? Theme.tr("Недоступно для выбранного провайдера TUN (tun2proxy)", "Unavailable with the chosen TUN provider (tun2proxy)")
                     : limit === "custom" ? Theme.tr("Недоступно при пользовательской конфигурации TUN", "Unavailable with a custom TUN configuration")
                     : limit === "systemProxy" ? Theme.tr("В режиме системного прокси — только для приложений, которые им пользуются", "In system proxy mode only for apps that use it")
@@ -56,7 +56,7 @@ Page {
         RowDivider {}
         // Fragmentation and its noise; the options unfold under the switch, as in Happ.
         SwitchRow {
-            title: Theme.tr("Включить фрагментацию", "Fragmentation")
+            title: Theme.tr("Фрагментация", "Fragmentation")
             checked: page.s.fragment_enabled
             onToggled: (v) => page.set("fragment_enabled", v)
         }
@@ -70,11 +70,11 @@ Page {
                 onPicked: (v) => page.set("fragment_packets", v)
             }
             RowDivider {}
-            TextRow { title: Theme.tr("Длина фрагмента (мин-макс)", "Length (min-max)"); fieldWidth: 110; value: page.s.fragment_length; onEdited: (v) => page.set("fragment_length", v.trim()) }
+            TextRow { title: Theme.tr("Длина фрагмента", "Length (min-max)"); fieldWidth: 110; settingKey: "fragment_length" }
             RowDivider {}
-            TextRow { title: Theme.tr("Задержка фрагментации (мин-макс)", "Interval (min-max)"); fieldWidth: 110; value: page.s.fragment_interval; onEdited: (v) => page.set("fragment_interval", v.trim()) }
+            TextRow { title: Theme.tr("Интервал между фрагментами", "Interval (min-max)"); fieldWidth: 110; settingKey: "fragment_interval" }
             RowDivider {}
-            TextRow { title: Theme.tr("Максимальное разделение фрагмента (мин-макс)", "Max split (min-max)"); fieldWidth: 110; value: page.s.fragment_max_split; onEdited: (v) => page.set("fragment_max_split", v.trim()) }
+            TextRow { title: Theme.tr("Максимум фрагментов", "Max split (min-max)"); fieldWidth: 110; settingKey: "fragment_max_split" }
             RowDivider {}
             SwitchRow { title: Theme.tr("Включить шумы", "Noise"); checked: page.s.fragment_noises; onToggled: (v) => page.set("fragment_noises", v) }
             Unfold {
@@ -101,14 +101,14 @@ Page {
                 Unfold {
                     shown: page.s.noise_type === "randrange"
                     RowDivider {}
-                    TextRow { title: Theme.tr("Диапазон байтов (0-255)", "Byte range (0-255)"); fieldWidth: 110; value: page.s.noise_range; onEdited: (v) => page.set("noise_range", v.trim()) }
+                    TextRow { title: Theme.tr("Диапазон байтов (0-255)", "Byte range (0-255)"); fieldWidth: 110; settingKey: "noise_range" }
                 }
                 RowDivider {}
-                TextRow { title: Theme.tr("Задержка шума (мин-макс)", "Noise delay (min-max)"); fieldWidth: 110; value: page.s.noise_delay; onEdited: (v) => page.set("noise_delay", v.trim()) }
+                TextRow { title: Theme.tr("Задержка шума", "Noise delay (min-max)"); fieldWidth: 110; settingKey: "noise_delay" }
             }
         }
         RowDivider {}
-        SwitchRow { title: Theme.tr("Включить мультиплексор", "Multiplexing (mux)"); checked: page.s.mux; onToggled: (v) => page.set("mux", v) }
+        SwitchRow { title: Theme.tr("Мультиплексирование", "Multiplexing (mux)"); checked: page.s.mux; onToggled: (v) => page.set("mux", v) }
         Unfold {
             shown: page.s.mux
             RowDivider {}
@@ -134,8 +134,10 @@ Page {
         }
         RowDivider {}
         NavRow {
-            title: "Inbounds"
-            value: page.s.socks_auth === "DISABLED" && !page.s.local_http ? Theme.tr("Отключено", "Off") : Theme.tr("Включено", "On")
+            title: Theme.tr("Локальные прокси", "Local proxies")
+            value: "SOCKS5 · " + page.s.local_socks_port
+                   + (page.s.local_http || ["SYSTEM_PROXY", "MIXED"].indexOf(page.s.desktop_tunnel_mode) >= 0
+                      ? "    HTTP · " + page.s.local_http_port : "")
             onClicked: page.navigate("inbounds")
         }
     }
@@ -149,18 +151,6 @@ Page {
         NavRow { title: Theme.tr("Подписки", "Subscriptions"); onClicked: page.navigate("subscriptions") }
         RowDivider {}
         NavRow { title: Theme.tr("Пинг", "Ping"); onClicked: page.navigate("ping") }
-        RowDivider {}
-        SwitchRow { title: Theme.tr("Разрешить подключения из LAN", "Allow LAN connections"); checked: page.s.allow_lan; onToggled: (v) => page.set("allow_lan", v) }
-        // Happ's "Current IP": where LAN devices find the proxies.
-        Unfold {
-            shown: page.s.allow_lan
-            RowDivider {}
-            NavRow { clickable: false; title: Theme.tr("Текущий IP", "Current IP"); value: page.s.allow_lan ? App.localAddresses().join(", ") : "" }
-            RowDivider {}
-            NavRow { clickable: false; title: Theme.tr("SOCKS5 прокси", "SOCKS5 proxy"); value: (App.localAddresses()[0] || "0.0.0.0") + ":" + page.s.local_socks_port }
-            RowDivider {}
-            NavRow { clickable: false; title: Theme.tr("HTTP прокси", "HTTP proxy"); value: (App.localAddresses()[0] || "0.0.0.0") + ":" + page.s.local_http_port }
-        }
     }
 
     SectionLabel { text: Theme.tr("Другие", "Other") }

@@ -18,8 +18,12 @@ struct DeviceIdentity {
     DeviceIdentity overriddenBy(const DeviceIdentity &custom) const;
     /** 16 random hex digits, the length of our own HWID. */
     static QString randomHwid();
-    /** HTTP header values must be printable ASCII. */
-    static bool isValidValue(const QString &value);
+    /** Normalize clipboard spacing, retaining ordinary internal spaces. */
+    static QString normalizeValue(const QString &value);
+    /** One-based position of the first invalid character in the editor, or zero. */
+    static int invalidPosition(const QString &value);
+    static bool isValidValue(const QString &value) { return invalidPosition(value) == 0; }
+    bool isValid() const { return isValidValue(hwid) && isValidValue(os) && isValidValue(osVersion) && isValidValue(model); }
 };
 
 /**
@@ -41,6 +45,8 @@ public:
 
     /** Stores [value] and tells listeners; no-op if it didn't change. */
     void set(const QString &key, const QVariant &value);
+    /** Check a trimmed address or range before applying it from a field or provider. */
+    Q_INVOKABLE bool validText(const QString &key, const QString &value) const;
     QVariantMap connectionSnapshot() const;
     bool restoreConnectionSnapshot(const QVariantMap &values, bool validateOnly = false);
     /** Back to the defaults (the routing profiles too, unless kept). */

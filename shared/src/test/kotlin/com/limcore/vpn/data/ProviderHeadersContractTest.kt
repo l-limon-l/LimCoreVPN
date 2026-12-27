@@ -142,9 +142,9 @@ class ProviderHeadersContractTest {
     @Test
     fun `remnawave hwid answers explain a refused update`() {
         val fetcher = SubscriptionFetcher { DeviceIdentity.NONE }
-        assertTrue(fetcher.hwidError(mapOf("x-hwid-max-devices-reached" to "true")::get)!!.contains("лимит"))
-        assertTrue(fetcher.hwidError(mapOf("x-hwid-limit" to "true")::get)!!.contains("лимит"))
-        assertTrue(fetcher.hwidError(mapOf("x-hwid-not-supported" to "true")::get)!!.contains("HWID"))
+        assertEquals(ProfileProblem.DEVICE_LIMIT, fetcher.hwidError(mapOf("x-hwid-max-devices-reached" to "true")::get))
+        assertEquals(ProfileProblem.DEVICE_LIMIT, fetcher.hwidError(mapOf("x-hwid-limit" to "true")::get))
+        assertEquals(ProfileProblem.HWID_REQUIRED, fetcher.hwidError(mapOf("x-hwid-not-supported" to "true")::get))
         assertEquals(null, fetcher.hwidError(mapOf("x-hwid-active" to "true")::get))
     }
 }

@@ -7,6 +7,9 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
+#include <atomic>
 #include <QObject>
 #include <QString>
 #include <functional>
@@ -81,8 +84,16 @@ public:
     /** Sends logs with the user's note; [done] gets the code for support or an error. */
     void sendLogs(const QString &logs, const QString &note, std::function<void(const QString &code, const QString &error)> done);
     using ReportDone = std::function<void(const QString &, const QString &)>;
-    void sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done);
-    /** Sends the reports that waited; ones the server refused (4xx) are dropped too. */
+    struct ReportTask {
+        std::atomic_bool cancelled{false};
+        std::function<void(int sent, int total)> progress;
+        QPointer<QNetworkReply> reply;
+        // The worker only reads the atomic flag. The reply belongs to the event loop.
+        void cancel();
+    };
+    using Task = std::shared_ptr<ReportTask>;
+    void sendDiagnostic(const QMap<QString, QString> &logs, const QString &note, ReportDone done, Task task = {});
+    /** Send queued reports still allowed by the user. Keep transient failures for later. */
     void flush();
 
     /** The class of a connection error message, the same as Telemetry.classify in Kotlin. */
@@ -90,15 +101,17 @@ public:
 
 private:
     QJsonObject common(bool withDevice);
-    void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log);
-    void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done);
-    void sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done);
-    void sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt,
-                  std::function<void(const QString &code, const QString &error)> done);
+    void submit(const QString &kind, const QString &code, const QString &message, const QString &stack, const QString &log, bool manual = false);
+    void post(const QString &path, const QByteArray &json, std::function<void(int, const QByteArray &)> done, Task task = {});
+    void sendPacked(const QByteArray &packed, const QString &note, bool diagnostic, ReportDone done, Task task = {});
+    void sendPart(std::shared_ptr<const QList<QByteArray>> parts, int n, int attempt, ReportDone done, Task task);
     QJsonObject errorCounts() const;
     QList<QJsonObject> readQueue() const;
     void writeQueue(const QList<QJsonObject> &items) const;
-    void enqueue(const QString &path, const QByteArray &body);
+    void enqueue(const QByteArray &body, bool manual);
+    bool allowed(const QJsonObject &item) const;
+    void discardUnapproved();
+    void flushAt(const QList<QJsonObject> &pending, qsizetype index);
 
     Settings &m_settings;
     QString m_queueFile;

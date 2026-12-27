@@ -1,13 +1,10 @@
 package com.limcore.vpn.ui.settings
 
-import com.limcore.vpn.ui.AppSwitch
-import com.limcore.vpn.ui.LocalWideAppLayout
-import com.limcore.vpn.ui.theme.appBackground
-import com.limcore.vpn.ui.theme.LocalGradients
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,50 +17,49 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import kotlin.math.roundToInt
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,19 +68,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
+import com.limcore.vpn.ui.AppSwitch
+import com.limcore.vpn.ui.LocalWideAppLayout
 import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.morph.MorphIcon
+import com.limcore.vpn.ui.theme.LocalGradients
 import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.ui.theme.appBackground
+import kotlin.math.roundToInt
 
 @Composable
 fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
@@ -94,7 +100,7 @@ fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> U
             .fillMaxWidth()
             .appBackground()
             .statusBarsPadding()
-            .height(if (wide) 56.dp else 64.dp)
+            .heightIn(min = if (wide) 56.dp else 64.dp)
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -104,7 +110,7 @@ fun ScreenTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> U
             title,
             fontSize = if (wide) 18.sp else 22.sp,
             modifier = Modifier.weight(1f),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         actions()
@@ -143,7 +149,7 @@ fun SectionTitle(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
         style = if (gradient != null) LocalTextStyle.current.copy(brush = gradient) else LocalTextStyle.current,
-        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 10.dp),
+        modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 22.dp, bottom = 10.dp),
     )
 }
 
@@ -230,7 +236,12 @@ private class FloatArrayHolder {
 }
 
 @Composable
-private fun RowContainer(onClick: (() -> Unit)?, quiet: Boolean = false, content: @Composable RowScope.() -> Unit) {
+private fun RowContainer(
+    onClick: (() -> Unit)?,
+    quiet: Boolean = false,
+    checked: Boolean? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -238,12 +249,14 @@ private fun RowContainer(onClick: (() -> Unit)?, quiet: Boolean = false, content
             .then(
                 when {
                     onClick == null -> Modifier
+                    checked != null -> Modifier.toggleable(checked, role = Role.Switch) { onClick() }
                     // Clickable without showing it: no ripple (the secret taps in About).
                     quiet -> Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                     else -> Modifier.clickable(onClick = onClick)
                 },
             )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 20.dp, vertical = if (checked == null) 16.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -255,6 +268,43 @@ private fun RowTitle(title: String, subtitle: String?, color: Color, modifier: M
         Text(title, fontSize = 16.sp, color = color)
         if (subtitle != null) {
             Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Use the space left by the row's accessories, including in the tablet detail pane. */
+@Composable
+private fun RowScope.SettingPair(
+    title: String,
+    subtitle: String? = null,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    singleLineTitle: Boolean = false,
+    value: (@Composable (stacked: Boolean) -> Unit)? = null,
+) {
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
+        if (singleLineTitle) {
+            Text(title, fontSize = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = modifier)
+        } else {
+            RowTitle(title, subtitle, color, modifier)
+        }
+    }
+    if (value == null) {
+        heading(Modifier.weight(1f))
+        return
+    }
+    BoxWithConstraints(Modifier.weight(1f)) {
+        if (maxWidth.value < 280 * LocalDensity.current.fontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                heading(Modifier.fillMaxWidth())
+                value(true)
+            }
+        } else {
+            val valueWidth = maxWidth * 0.5f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                heading(Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.widthIn(max = valueWidth)) { value(false) }
+            }
         }
     }
 }
@@ -276,25 +326,21 @@ fun NavigationRow(
 ) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     RowContainer(onClick, quiet) {
-        if (singleLineTitle) {
-            Text(title, fontSize = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        if (value == null) {
+            SettingPair(title, subtitle, color, singleLineTitle)
         } else {
-            RowTitle(title, subtitle, color, Modifier.weight(1f))
-        }
-        if (value != null) {
-            Spacer(Modifier.width(12.dp))
-            // Capped so a long value (a custom UUID HWID) wraps instead of squeezing the title
-            // into a column of letters; short values keep hugging the right edge.
-            SelectionContainer(Modifier.widthIn(max = 180.dp)) {
-                Text(
-                    value,
-                    fontSize = 14.sp,
-                    fontFamily = if (monoValue) MonoFamily else null,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            SettingPair(title, subtitle, color, singleLineTitle) { stacked ->
+                SelectionContainer {
+                    Text(
+                        value,
+                        fontSize = 14.sp,
+                        fontFamily = if (monoValue) MonoFamily else null,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = if (stacked) TextAlign.Start else TextAlign.End,
+                        maxLines = if (stacked) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (onClick != null && !quiet) {
@@ -311,12 +357,12 @@ fun NavigationRow(
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
-    RowContainer({ onChange(!checked) }) {
+    RowContainer({ onChange(!checked) }, checked = checked) {
         RowTitle(title, subtitle, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         AppSwitch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
         )
     }
 }
@@ -326,39 +372,41 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
 fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     RowContainer({ open = true }) {
-        RowTitle(title, null, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AnimatedContent(
-                    targetState = selected,
-                    transitionSpec = {
-                        (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220))) togetherWith
-                            (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(150)))
-                    },
-                    label = "choice",
-                ) { Text(label(it), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Spacer(Modifier.width(4.dp))
-                MorphIcon(
-                    if (open) LucideIcons.ChevronsDownUp else LucideIcons.ChevronsUpDown,
-                    null,
-                    size = 18.dp,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(label(option)) },
-                        trailingIcon = if (option == selected) {
-                            { Icon(LucideIcons.Check, null, Modifier.size(18.dp)) }
-                        } else {
-                            null
+        SettingPair(title) {
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AnimatedContent(
+                        targetState = selected,
+                        modifier = Modifier.weight(1f, fill = false),
+                        transitionSpec = {
+                            (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                                (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(150)))
                         },
-                        onClick = {
-                            open = false
-                            onSelect(option)
-                        },
+                        label = "choice",
+                    ) { Text(label(it), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Spacer(Modifier.width(4.dp))
+                    MorphIcon(
+                        if (open) LucideIcons.ChevronsDownUp else LucideIcons.ChevronsUpDown,
+                        null,
+                        size = 18.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    options.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(label(option)) },
+                            trailingIcon = if (option == selected) {
+                                { Icon(LucideIcons.Check, null, Modifier.size(18.dp)) }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                open = false
+                                onSelect(option)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -380,64 +428,89 @@ fun <T> SegmentedRow(title: String?, options: List<T>, selected: T, label: @Comp
     }
 }
 
-/**
- * A pill track with a thumb that slides to the chosen option. No check mark (M3's ate a
- * quarter of each segment, so four options clipped their labels); labels shrink to fit.
- */
+/** Keep a segmented control when its labels fit. Otherwise show full-width options. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    if (options.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val index = options.indexOf(selected).coerceAtLeast(0)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerLow)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), CircleShape)
-            .padding(4.dp),
-    ) {
-        val segment = maxWidth / options.size.coerceAtLeast(1)
-        val thumb by animateDpAsState(
-            segment * index,
-            spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-            label = "segment",
-        )
+    val labels = options.map { label(it) }
+    val measurer = rememberTextMeasurer()
+    val minStyle = LocalTextStyle.current.merge(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val segment = ((maxWidth - 8.dp) / options.size).coerceAtLeast(0.dp)
+        val available = with(LocalDensity.current) { (segment - 16.dp).roundToPx() }
+        val stack = segment < 48.dp || LocalDensity.current.fontScale > 1.4f ||
+            labels.any { measurer.measure(it, style = minStyle, maxLines = 1, softWrap = false).size.width > available }
+        if (stack) {
+            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                options.forEachIndexed { i, option ->
+                    val active = i == index
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .selectable(selected = active, role = Role.RadioButton) { onSelect(option) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = active, onClick = null)
+                        Text(labels[i], fontSize = 15.sp)
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         Box(
             Modifier
-                .offset(x = thumb)
-                .width(segment)
-                .fillMaxHeight()
-                .shadow(2.dp, CircleShape)
-                .background(colors.secondaryContainer, CircleShape),
-        )
-        Row(Modifier.fillMaxSize().selectableGroup()) {
-            options.forEachIndexed { i, option ->
-                val active = i == index
-                val textColor by animateColorAsState(
-                    if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    label = "segmentText",
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .selectable(selected = active, role = Role.RadioButton) { onSelect(option) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        label(option),
-                        maxLines = 1,
-                        color = { textColor },
-                        style = LocalTextStyle.current.merge(
-                            fontSize = 14.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                        ),
-                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+                .fillMaxWidth()
+                .height(56.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerLow)
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), CircleShape)
+                .padding(4.dp),
+        ) {
+            val thumb by animateDpAsState(
+                segment * index,
+                spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
+                label = "segment",
+            )
+            Box(
+                Modifier
+                    .offset { IntOffset(thumb.roundToPx(), 0) }
+                    .width(segment)
+                    .fillMaxHeight()
+                    .shadow(2.dp, CircleShape)
+                    .background(colors.secondaryContainer, CircleShape),
+            )
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                options.forEachIndexed { i, option ->
+                    val active = i == index
+                    val textColor by animateColorAsState(
+                        if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                        label = "segmentText",
                     )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = active, role = Role.RadioButton) { onSelect(option) }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            labels[i],
+                            maxLines = 1,
+                            color = { textColor },
+                            style = LocalTextStyle.current.merge(
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            ),
+                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+                        )
+                    }
                 }
             }
         }
@@ -448,19 +521,20 @@ fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> Strin
 @Composable
 fun ValueChipRow(title: String, subtitle: String?, value: String, onClick: () -> Unit) {
     RowContainer(onClick) {
-        RowTitle(title, subtitle, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Text(
-                value,
-                fontFamily = MonoFamily,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+        SettingPair(title, subtitle) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Text(
+                    value,
+                    fontFamily = MonoFamily,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }
@@ -482,10 +556,7 @@ fun InfoCard(text: String) {
     }
 }
 
-/**
- * Title with its value on the right, as Happ lays out ports, ranges and credentials;
- * [subtitle] goes under the title, [trailing] after the value. Dimmed when [onClick] is null.
- */
+/** Read-only values remain legible. [trailing] is shown next to the value. */
 @Composable
 fun ValueRow(
     title: String,
@@ -494,32 +565,20 @@ fun ValueRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceContainer)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 16.sp, color = if (onClick != null) colors.onSurface else colors.onSurface.copy(alpha = 0.45f))
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+    RowContainer(onClick) {
+        SettingPair(title, subtitle) { stacked ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                trailing?.invoke()
+                Text(
+                    value,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (stacked) TextAlign.Start else TextAlign.End,
+                    maxLines = if (stacked) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        trailing?.let {
-            it()
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            value,
-            fontSize = 14.sp,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
-        )
     }
 }
 

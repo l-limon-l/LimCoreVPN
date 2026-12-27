@@ -1,26 +1,38 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val UNITS = listOf("Б", "КБ", "МБ", "ГБ", "ТБ", "ПБ")
+private val EN_UNITS = listOf("B", "KB", "MB", "GB", "TB", "PB")
 private val RU = Locale.forLanguageTag("ru")
 
 /** "4,4 ТБ" */
-fun formatBytes(bytes: Long): String {
+fun formatBytes(bytes: Long, locale: Locale = RU): String {
+    val units = if (locale.language == "ru") UNITS else EN_UNITS
+    val numberLocale = if (locale.language == "ru") RU else Locale.ENGLISH
     var value = bytes.toDouble().coerceAtLeast(0.0)
     var unit = 0
-    while (value >= 1024 && unit < UNITS.lastIndex) {
+    while (value >= 1024 && unit < units.lastIndex) {
         value /= 1024
         unit++
     }
-    val number = if (unit == 0 || value >= 100) "%.0f".format(RU, value) else "%.1f".format(RU, value)
-    return "$number ${UNITS[unit]}"
+    val number = if (unit == 0 || value >= 100) "%.0f".format(numberLocale, value) else "%.1f".format(numberLocale, value)
+    return "$number ${units[unit]}"
 }
 
 /** "12,4 МБ/с" */
-fun formatSpeed(bytesPerSecond: Long): String = formatBytes(bytesPerSecond) + "/с"
+fun formatSpeed(bytesPerSecond: Long, locale: Locale = RU): String =
+    formatBytes(bytesPerSecond, locale) + if (locale.language == "ru") "/с" else "/s"
+
+@Composable
+fun displayBytes(bytes: Long): String = formatBytes(bytes, LocalConfiguration.current.locales[0])
+
+@Composable
+fun displaySpeed(bytesPerSecond: Long): String = formatSpeed(bytesPerSecond, LocalConfiguration.current.locales[0])
 
 /** "00:12:47" */
 fun formatDuration(millis: Long): String {
@@ -41,36 +53,54 @@ fun formatUpdatedFull(epochMillis: Long): String = SimpleDateFormat("dd.MM.yyyy 
  */
 fun splitFlag(name: String): Pair<String?, String> {
     val trimmed = name.trimInvisible()
-    // A country flag is two regional indicators, each two UTF-16 code units.
-    // Avoid a locale-dependent character iterator for every new row.
-    val flagLength = 4
-    if (trimmed.length <= flagLength) return null to trimmed
-    fun flagAt(index: Int) = trimmed.codePointAt(index).isRegionalIndicator() &&
-        trimmed.codePointAt(index + 2).isRegionalIndicator()
-    if (flagAt(0)) {
-        val rest = trimmed.substring(flagLength).trimInvisible()
-        if (rest.isNotEmpty()) return trimmed.substring(0, flagLength) to rest
+    val start = trimmed.flagStart()
+    if (start < 0) return null to trimmed
+    val rest = when (start) {
+        0 -> trimmed.substring(4)
+        trimmed.length - 4 -> trimmed.substring(0, start)
+        else -> trimmed.substring(0, start).trimInvisible() + " " + trimmed.substring(start + 4).trimInvisible()
     }
-    val start = trimmed.length - flagLength
-    if (flagAt(start)) {
-        val rest = trimmed.substring(0, start).trimInvisible()
-        if (rest.isNotEmpty()) return trimmed.substring(start) to rest
+    return trimmed.substring(start, start + 4) to rest.trimInvisible()
+}
+
+// A country flag is two regional indicators, each two UTF-16 code units.
+private fun String.flagStart(): Int {
+    if (length <= 4) return -1
+    fun flagAt(index: Int) = codePointAt(index).isRegionalIndicator() && codePointAt(index + 2).isRegionalIndicator()
+    return when {
+        flagAt(0) -> 0
+        flagAt(length - 4) -> length - 4
+        // Some providers append a server number after the flag ("Stockholm 🇸🇪 21").
+        else -> (1 until length - 4).firstOrNull { index -> flagAt(index) } ?: -1
     }
-    return null to trimmed
 }
 
 // Country names come from the flag supplied with the profile. No remote GeoIP lookup.
 private val countryNames by lazy {
     Locale.getISOCountries().associate { code ->
         val locale = Locale.Builder().setRegion(code).build()
-        val flag = buildString { code.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
-        flag to listOf(code, locale.getDisplayCountry(RU), locale.getDisplayCountry(Locale.ENGLISH))
+        val key = (code[0] - 'A') * 26 + (code[1] - 'A')
+        key to listOf(code, locale.getDisplayCountry(RU), locale.getDisplayCountry(Locale.ENGLISH))
     }
 }
 
-internal fun matchesCountry(name: String, term: String): Boolean {
-    val flag = splitFlag(name).first ?: return false
-    return countryNames[flag]?.any { it.contains(term, ignoreCase = true) } == true
+private fun String.countryIndex(): Int {
+    val name = trimInvisible()
+    val start = name.flagStart()
+    if (start < 0) return -1
+    return (name.codePointAt(start) - 0x1F1E6) * 26 + name.codePointAt(start + 2) - 0x1F1E6
+}
+
+internal fun matchesCountry(name: String, term: String): Boolean =
+    countryNames[name.countryIndex()]?.any { it.contains(term, ignoreCase = true) } == true
+
+/** Resolve the localized country names once per query, independently of live ping reordering. */
+internal fun countryMatcher(term: String): (String) -> Boolean {
+    val matches = BooleanArray(26 * 26)
+    countryNames.forEach { (key, names) ->
+        matches[key] = names.any { it.contains(term, ignoreCase = true) }
+    }
+    return { name -> name.countryIndex().let { it >= 0 && matches[it] } }
 }
 
 private fun Int.isRegionalIndicator() = this in 0x1F1E6..0x1F1FF

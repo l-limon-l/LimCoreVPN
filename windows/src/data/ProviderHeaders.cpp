@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "parser/ShareUrl.h"
-
 #include <QSet>
 
 namespace limcore::ProviderHeaders {
@@ -59,8 +57,10 @@ QString movedUrl(const QString &url, const SubscriptionMeta &meta)
     if (i <= 0) return url;
     const QString scheme = url.left(i);
     const QString rest = url.mid(i + 3);
-    const QString hostPort = before(rest, QStringLiteral("/"));
-    return scheme + QStringLiteral("://") + *meta.newDomain + rest.mid(hostPort.size());
+    // A query or fragment can follow the authority directly. Keep the original bytes intact.
+    qsizetype iSuffix = 0;
+    while (iSuffix < rest.size() && !QStringLiteral("/?#").contains(rest.at(iSuffix))) ++iSuffix;
+    return scheme + QStringLiteral("://") + *meta.newDomain + rest.mid(iSuffix);
 }
 
 bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
@@ -77,8 +77,10 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     };
     bool tunnelChanged = false;
     auto update = [&](const char *key, const std::optional<QVariant> &value, bool affectsTunnel) {
-        if (!value || settings.get(QString::fromLatin1(key)) == *value) return;
-        settings.set(QString::fromLatin1(key), *value);
+        const auto name = QString::fromLatin1(key);
+        if (!value || settings.get(name) == *value) return;
+        if (value->typeId() == QMetaType::QString && !settings.validText(name, value->toString())) return;
+        settings.set(name, *value);
         if (affectsTunnel) tunnelChanged = true;
     };
     auto choice = [&](const char *header, std::initializer_list<std::pair<const char *, const char *>> map) -> std::optional<QVariant> {
@@ -95,7 +97,7 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     // is the subscription's own (Subscription::pingResult), below the user's choice in Settings.
     update("ping_type", choice("ping-type", {{"proxy", "PROXY_GET"}, {"proxy-head", "PROXY_HEAD"}, {"tcp", "TCP"}, {"icmp", "ICMP"}}), false);
     update("ping_mode", choice("proxy-ping-mode", {{"default", "SINGLE"}, {"double", "DOUBLE"}, {"keepalive", "KEEP_ALIVE"}}), false);
-    if (const auto url = text("check-url-via-proxy"); url && url->startsWith(QLatin1String("http"))) update("ping_url", QVariant(*url), false);
+    update("ping_url", textVariant(text("check-url-via-proxy")), false);
     if (const auto timeout = text("proxy-ping-timeout")) {
         bool ok = false;
         const int seconds = timeout->toInt(&ok);
@@ -144,7 +146,7 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
     update("dns_from_json", asVariant(boolean("dns-from-json-enable")), true);
     update("sniffing", asVariant(boolean("sniffing-enable")), true);
     update("resolve_server", asVariant(boolean("server-address-resolve-enable")), true);
-    if (const auto d = text("server-address-resolve-dns-domain"); d && d->startsWith(QLatin1String("https://"))) update("resolve_dns_domain", QVariant(*d), false);
+    update("resolve_dns_domain", textVariant(text("server-address-resolve-dns-domain")), false);
     update("resolve_dns_ip", textVariant(text("server-address-resolve-dns-ip")), false);
 
     auto clampedInt = [&](const char *header, int lo, int hi) -> std::optional<QVariant> {

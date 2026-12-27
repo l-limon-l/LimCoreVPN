@@ -28,13 +28,13 @@ Page {
         RowDivider {}
         SwitchRow { title: Theme.tr("Использовать DNS из JSON", "Use DNS from JSON"); checked: page.s.dns_from_json; onToggled: (v) => page.set("dns_from_json", v) }
         RowDivider {}
-        SwitchRow { title: Theme.tr("Включить резолвинг сервера", "Resolve server addresses"); checked: page.s.resolve_server; onToggled: (v) => page.set("resolve_server", v) }
+        SwitchRow { title: Theme.tr("Определять IP-адрес сервера", "Resolve server addresses"); checked: page.s.resolve_server; onToggled: (v) => page.set("resolve_server", v) }
         Unfold {
             shown: page.s.resolve_server
             RowDivider {}
-            TextRow { title: Theme.tr("DNS IP для резолвинга сервера", "DNS IP for resolving servers"); fieldWidth: 180; value: page.s.resolve_dns_ip; onEdited: (v) => page.s.resolve_dns_ip = v.trim() }
+            TextRow { title: Theme.tr("IP-адрес DNS-сервера", "DNS server IP"); fieldWidth: 180; settingKey: "resolve_dns_ip" }
             RowDivider {}
-            TextRow { title: Theme.tr("DNS домен для резолвинга сервера", "DNS domain for resolving servers"); fieldWidth: 280; value: page.s.resolve_dns_domain; onEdited: (v) => page.s.resolve_dns_domain = v.trim() }
+            TextRow { title: Theme.tr("Адрес DNS over HTTPS", "DNS over HTTPS URL"); fieldWidth: 280; settingKey: "resolve_dns_domain" }
         }
         RowDivider {}
         SwitchRow {
@@ -160,8 +160,7 @@ Page {
                     title: Theme.tr("Адрес DNS для TUN", "TUN DNS address")
                     subtitle: Theme.tr("Если в активном профиле маршрутизации задан удалённый DNS, используется он", "The active routing profile's remote DNS takes precedence")
                     fieldWidth: 160
-                    value: page.s.vpn_dns
-                    onEdited: (v) => { if (App.validCidr(v.trim())) page.set("vpn_dns", v.trim()) }
+                    settingKey: "vpn_dns"
                 }
             }
         }
@@ -203,10 +202,7 @@ Page {
         title: Theme.tr("Конфигурация TUN (sing-box)", "TUN configuration (sing-box)")
         hint: Theme.tr("Конфигурация sing-box для провайдера TUN. Выход «proxy» (сервер LimCore), выход «direct» и первые правила маршрутизации LimCore заполняет сам; файлы и раздел experimental не принимаются.",
                        "A sing-box configuration for the TUN provider. LimCore fills the \"proxy\" outbound (its server), the \"direct\" outbound and the first routing rules itself; files and the experimental section aren't accepted.")
-        onSaved: (text) => {
-            const problem = App.tunCustomProblem(text)
-            if (problem.length > 0) return App.showMessage(problem, 6000)
-            page.set("desktop_tun_custom", text.trim())
-        }
+        validate: (text) => App.tunCustomProblem(text)
+        onSaved: (text) => page.set("desktop_tun_custom", text.trim())
     }
 }

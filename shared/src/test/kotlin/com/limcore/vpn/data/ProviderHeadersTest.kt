@@ -10,6 +10,49 @@ import org.junit.Test
 class ProviderHeadersTest {
     private val sub = Subscription(id = "s", url = "https://old.example.com/sub/token?x=1", name = "old.example.com")
 
+    @Test fun movingOnlyTheDomainPreservesTheRawQueryAndFragment() {
+        val meta = SubscriptionParser.parseMeta(mapOf("new-domain" to "new.example.org:8443"))
+        for (suffix in listOf("?id=a%2Fb+c&b=#tag", "#shown", "/a%2fb?x=3#tag", "")) {
+            assertEquals("https://new.example.org:8443$suffix",
+                ProviderHeaders.movedUrl("https://old.example.org:8080$suffix", meta))
+        }
+    }
+
+    @Test fun malformedMovesDoNotReplaceWorkingAddresses() {
+        for (domain in listOf("x?unexpected", "x#abc", "x@domain.org", "x:99000", ":80")) {
+            val meta = SubscriptionParser.parseMeta(mapOf("new-domain" to domain))
+            assertEquals(domain, sub.url, ProviderHeaders.movedUrl(sub.url, meta))
+        }
+        val invalid = SubscriptionParser.parseMeta(mapOf("new-url" to "https://", "fallback-url" to "http://host:0/"))
+        assertNull(invalid.newUrl)
+        assertNull(invalid.fallbackUrl)
+    }
+
+    @Test fun malformedProviderOptionsKeepTheUsersValues() {
+        val s = AppSettings(MemoryStore())
+        val ping = s.pingUrl.value
+        val resolver = s.resolveDnsDomain.value
+        val address = s.resolveDnsIp.value
+        val frag = s.fragment.value
+        assertFalse(ProviderHeaders.applyAppSettings(s, mapOf(
+            "check-url-via-proxy" to "http.bad", "server-address-resolve-dns-domain" to "https://",
+            "server-address-resolve-dns-ip" to "300.1.1.1", "fragmentation-length" to "20-5",
+            "fragmentation-interval" to "abc", "fragmentation-maxsplit" to "-1", "noises-delay" to "1--2",
+        )))
+        assertEquals(ping, s.pingUrl.value)
+        assertEquals(resolver, s.resolveDnsDomain.value)
+        assertEquals(address, s.resolveDnsIp.value)
+        assertEquals(frag, s.fragment.value)
+        assertTrue(ProviderHeaders.applyAppSettings(s, mapOf(
+            "check-url-via-proxy" to "http://example.org/ok", "server-address-resolve-dns-domain" to "https://example.org/dns-query",
+            "server-address-resolve-dns-ip" to "10.11.12.13", "fragmentation-length" to "7-19", "noises-delay" to "0",
+        )))
+        assertEquals("http://example.org/ok", s.pingUrl.value)
+        assertEquals("https://example.org/dns-query", s.resolveDnsDomain.value)
+        assertEquals("10.11.12.13", s.resolveDnsIp.value)
+        assertEquals(frag.copy(length = "7-19", noiseDelay = "0"), s.fragment.value)
+    }
+
     @Test fun explicitSortSurvivesRefreshAndReload() {
         val without = SubscriptionParser.parseMeta(mapOf("subscriptions-sort-type" to "without"))
         val ping = SubscriptionParser.parseMeta(mapOf("subscriptions-sort-type" to "ping"))

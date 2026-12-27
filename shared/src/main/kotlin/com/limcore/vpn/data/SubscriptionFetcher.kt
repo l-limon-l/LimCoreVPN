@@ -1,6 +1,8 @@
 package com.limcore.vpn.data
 
+import java.io.EOFException
 import java.net.HttpURLConnection
+import java.net.ProtocolException
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -58,8 +60,27 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
             val code = connection.responseCode
             // A wrong system clock breaks VMess and REALITY: any answer says what time it is.
             connection.getHeaderField("Date")?.let { clockSkewSeconds(it, System.currentTimeMillis()) }?.let { onServerClock?.invoke(it) }
-            if (code !in 200..299) error(hwidError(connection::getHeaderField) ?: "HTTP $code")
-            val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            if (code !in 200..299) {
+                hwidError(connection::getHeaderField)?.let { throw ProfileException(it) }
+                error("HTTP $code")
+            }
+            // We never request a range. A complete first line in a prefix is not a new subscription.
+            if (code == HttpURLConnection.HTTP_PARTIAL) throw ProfileException(ProfileProblem.INCOMPLETE_DOWNLOAD)
+            val bytes = try {
+                connection.inputStream.use { it.readBytes() }
+            } catch (_: EOFException) {
+                throw ProfileException(ProfileProblem.INCOMPLETE_DOWNLOAD)
+            } catch (_: ProtocolException) {
+                throw ProfileException(ProfileProblem.INCOMPLETE_DOWNLOAD)
+            }
+            // Some URLConnection implementations return a short body without throwing.
+            // Compare wire lengths only for unencoded, fixed-length responses.
+            val expected = connection.contentLengthLong
+            if (expected >= 0 && connection.getHeaderField("Transfer-Encoding") == null &&
+                (connection.contentEncoding.isNullOrBlank() || connection.contentEncoding.equals("identity", true)) &&
+                bytes.size.toLong() != expected
+            ) throw ProfileException(ProfileProblem.INCOMPLETE_DOWNLOAD)
+            val body = bytes.toString(Charsets.UTF_8)
             val headers = connection.headerFields
                 .filterKeys { it != null }
                 .mapValues { (_, values) -> values.joinToString(",") }
@@ -70,13 +91,13 @@ class SubscriptionFetcher(realDevice: () -> DeviceIdentity) {
     }
 
     /** What Remnawave's HWID answer headers mean, for a refused request; null if none says why. */
-    internal fun hwidError(header: (String) -> String?): String? {
+    internal fun hwidError(header: (String) -> String?): ProfileProblem? {
         fun set(name: String) = header(name)?.trim().equals("true", ignoreCase = true)
         return when {
             set("x-hwid-max-devices-reached") || set("x-hwid-limit") ->
-                "Достигнут лимит устройств подписки: отвяжите лишнее устройство у провайдера"
+                ProfileProblem.DEVICE_LIMIT
             set("x-hwid-not-supported") ->
-                "Провайдер требует HWID: включите «Передавать HWID» в настройках подписки"
+                ProfileProblem.HWID_REQUIRED
             else -> null
         }
     }

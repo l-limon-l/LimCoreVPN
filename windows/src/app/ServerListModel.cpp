@@ -1,8 +1,10 @@
 #include "app/ServerListModel.h"
+#include "core/Lang.h"
 
 #include <QScopeGuard>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace limcore {
@@ -10,13 +12,32 @@ namespace limcore {
 ServerListModel::ServerListModel(ProfileRepository &repository, Settings &settings, QObject *parent)
     : QAbstractListModel(parent), m_repository(repository), m_settings(settings)
 {
-    connect(&repository, &ProfileRepository::dataChanged, this, &ServerListModel::rebuild);
+    connect(&repository, &ProfileRepository::dataChanged, this, [this] {
+        pruneGroups();
+        updateMatches();
+        rebuild();
+    });
     connect(&repository, &ProfileRepository::expandRequested, this, [this](const QString &id) { if (isClosed(id)) setOpen(id, true); });
     connect(&settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("sub_sort") || key == QLatin1String("subscriptions_collapse")) rebuild();
+        if ((key == QLatin1String("sub_interval_hours") || key == QLatin1String("sub_auto_update")) && !m_rows.isEmpty()) {
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {AutoUpdateHoursRole});
+        }
+        if (key == QLatin1String("collapsed_groups") && !m_savingCollapse) {
+            for (auto *pause : std::as_const(m_pauses)) pause->stop();
+            for (auto *animation : std::as_const(m_animations)) animation->stop();
+            m_progress.clear();
+            m_closing.clear();
+            const auto folded = m_settings.list(key);
+            m_collapsed = QSet<QString>(folded.cbegin(), folded.cend());
+            pruneGroups();
+            rebuild();
+            emit collapsedChanged();
+        }
     });
     // Folded groups stay folded across runs (collapsed_groups: their ids).
     for (const QString &id : settings.list(QStringLiteral("collapsed_groups"))) m_collapsed.insert(id);
+    pruneGroups();
     rebuild();
 }
 
@@ -26,25 +47,56 @@ void ServerListModel::setFilter(const QString &filter)
 {
     if (filter == m_filter) return;
     m_filter = filter;
+    updateMatches();
     emit filterChanged();
     rebuild();
 }
 
 void ServerListModel::toggleGroup(const QString &groupId)
 {
-    if (!m_settings.flag(QStringLiteral("subscriptions_collapse"))) return;
+    if (!m_settings.flag(QStringLiteral("subscriptions_collapse")) || !m_filter.trimmed().isEmpty() || !m_groupRanges.contains(groupId)) return;
     setOpen(groupId, isClosed(groupId));
 }
 
 void ServerListModel::toggleAll()
 {
-    QStringList groups;
-    for (const auto &s : m_repository.data().subscriptions) groups << s.id;
-    groups << ManualGroup;
-    bool anyClosed = false;
-    for (const QString &id : groups) anyClosed = anyClosed || isClosed(id);
-    for (const QString &id : groups)
-        if (isClosed(id) == anyClosed) setOpen(id, anyClosed);
+    if (!m_settings.flag(QStringLiteral("subscriptions_collapse")) || !m_filter.trimmed().isEmpty()) return;
+    const bool open = anyCollapsed();
+    const auto groups = m_groupRanges.keys();
+    m_batchCollapse = true;
+    for (const auto &id : groups) setOpen(id, open);
+    m_batchCollapse = false;
+    if (m_animate || m_settings.flag(QStringLiteral("desktop_reduce_motion"))) rebuild();
+    saveCollapsed();
+    emit collapsedChanged();
+}
+
+void ServerListModel::pruneGroups()
+{
+    const auto &data = m_repository.data();
+    QSet<QString> live;
+    for (const auto &sub : data.subscriptions) live.insert(sub.id);
+    for (const auto &profile : data.profiles) {
+        if (profile.subscriptionId.isEmpty()) { live.insert(ManualGroup); break; }
+    }
+    const auto count = m_collapsed.size() + m_closing.size();
+    m_collapsed.intersect(live);
+    m_closing.intersect(live);
+    for (const auto &id : m_pauses.keys()) {
+        if (live.contains(id)) continue;
+        auto *pause = m_pauses.take(id);
+        pause->stop();
+        pause->deleteLater();
+        if (auto *animation = m_animations.take(id)) {
+            animation->stop();
+            animation->deleteLater();
+        }
+        m_progress.remove(id);
+    }
+    if (m_collapsed.size() + m_closing.size() != count) {
+        saveCollapsed();
+        emit collapsedChanged();
+    }
 }
 
 // How long a whole fold takes, and how long closing waits for the highlight to fade.
@@ -60,19 +112,32 @@ bool ServerListModel::moving(const QString &groupId) const
 
 void ServerListModel::saveCollapsed()
 {
-    QSet<QString> groups{ManualGroup};
-    for (const auto &s : m_repository.data().subscriptions) groups.insert(s.id);
-    QStringList ids;
-    for (const QString &id : m_collapsed + m_closing)
-        if (groups.contains(id)) ids << id;
+    QStringList ids = (m_collapsed + m_closing).values();
+    m_savingCollapse = true;
     ids.sort();
     m_settings.set(QStringLiteral("collapsed_groups"), ids);
+    m_savingCollapse = false;
 }
 
 void ServerListModel::setOpen(const QString &groupId, bool open)
 {
     if (open != isClosed(groupId)) return;
-    const auto save = qScopeGuard([this] { saveCollapsed(); });
+    const auto save = qScopeGuard([this] {
+        if (!m_batchCollapse) {
+            saveCollapsed();
+            emit collapsedChanged();
+        }
+    });
+    if (m_settings.flag(QStringLiteral("desktop_reduce_motion"))) {
+        if (auto *pause = m_pauses.value(groupId)) pause->stop();
+        if (auto *animation = m_animations.value(groupId)) animation->stop();
+        m_closing.remove(groupId);
+        m_progress.remove(groupId);
+        if (open) m_collapsed.remove(groupId);
+        else m_collapsed.insert(groupId);
+        if (!m_batchCollapse) rebuild();
+        return;
+    }
     QTimer *&pause = m_pauses[groupId];
     if (!pause) {
         pause = new QTimer(this);
@@ -103,10 +168,9 @@ void ServerListModel::setOpen(const QString &groupId, bool open)
     }
     // Insert the rows at no height, then unfold them.
     m_collapsed.remove(groupId);
-    emit collapsedChanged();
     m_progress[groupId] = 0;
     m_animate = true;
-    rebuild();
+    if (!m_batchCollapse) rebuild();
     animate(groupId, 1);
 }
 
@@ -139,10 +203,15 @@ void ServerListModel::foldDone(const QString &groupId)
         if (!m_closing.remove(groupId)) return;
         m_progress.remove(groupId);
         m_collapsed.insert(groupId);
-        emit collapsedChanged();
-        // The rows have no height by now: dropping them moves nothing.
-        m_animate = true;
-        rebuild();
+        // All groups finishing on the same frame can leave in one update.
+        if (!m_foldQueued) {
+            m_foldQueued = true;
+            QTimer::singleShot(0, this, [this] {
+                m_foldQueued = false;
+                m_animate = true;
+                rebuild();
+            });
+        }
         return;
     }
     m_progress.remove(groupId);
@@ -151,13 +220,10 @@ void ServerListModel::foldDone(const QString &groupId)
 
 void ServerListModel::groupChanged(const QString &groupId)
 {
-    int first = -1, last = -1;
-    for (int i = 0; i < m_rows.size(); ++i)
-        if (m_rows[i].groupId == groupId) {
-            if (first < 0) first = i;
-            last = i;
-        }
-    if (first >= 0) emit dataChanged(index(first), index(last), {FoldedRole, CollapsedRole, ProgressRole, SettledRole});
+    const auto range = m_groupRanges.constFind(groupId);
+    if (range != m_groupRanges.cend()) {
+        emit dataChanged(index(range->first), index(range->second), {FoldedRole, CollapsedRole, ProgressRole, SettledRole});
+    }
 }
 
 namespace {
@@ -198,6 +264,14 @@ QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
         const QList<uint> rest = trimInvisible(codes.first(n - 2));
         if (!rest.isEmpty()) return {flagCode(codes[n - 2], codes[n - 1]), fromCodes(rest)};
     }
+    // Some feeds put a region before a number, e.g. "Stockholm 🇸🇪 21".
+    for (qsizetype i = 1; i + 2 < n; ++i) {
+        if (isRegionalIndicator(codes[i]) && isRegionalIndicator(codes[i + 1])) {
+            const QString left = fromCodes(trimInvisible(codes.first(i)));
+            const QString right = fromCodes(trimInvisible(codes.mid(i + 2)));
+            return {flagCode(codes[i], codes[i + 1]), (left + QLatin1Char(' ') + right).trimmed()};
+        }
+    }
     // Other flags (🏳️, 🏴…) are dropped with their variation selectors and shown as a globe.
     if (!codes.isEmpty() && (codes[0] == 0x1F3F3 || codes[0] == 0x1F3F4)) {
         qsizetype i = 1;
@@ -208,41 +282,160 @@ QPair<QString, QString> ServerListModel::splitFlag(const QString &name)
     return {QString(), trimmed};
 }
 
-void ServerListModel::rebuild()
+void ServerListModel::updateMatches()
 {
+    m_matches.clear();
+    const auto term = m_filter.trimmed();
+    if (term.isEmpty()) return;
+    struct Country { const char *code, *en, *ru; };
+    static constexpr Country countries[] = {
+#include "app/CountryNames.inc"
+    };
+    QSet<QString> matchingCountries;
+    for (const auto &country : countries) {
+        if (QLatin1String(country.code).contains(term, Qt::CaseInsensitive) ||
+            QString::fromUtf8(country.en).contains(term, Qt::CaseInsensitive) ||
+            QString::fromUtf8(country.ru).contains(term, Qt::CaseInsensitive))
+            matchingCountries.insert(QString::fromLatin1(country.code));
+    }
+    for (const auto &profile : m_repository.data().profiles) {
+        if (profile.name.contains(term, Qt::CaseInsensitive) || profile.address.contains(term, Qt::CaseInsensitive) ||
+            profile.description.contains(term, Qt::CaseInsensitive) ||
+            (profile.outbound && profile.outbound->address.contains(term, Qt::CaseInsensitive)) ||
+            (!matchingCountries.isEmpty() && matchingCountries.contains(splitFlag(profile.name).first)))
+            m_matches.insert(profile.id);
+    }
+}
+
+namespace {
+
+using Profiles = QList<const Profile *>;
+
+// The list, tray and Linux control interface must agree even while the user
+// is filtering or collapsing groups. Partition the profiles once per snapshot.
+template<class Visit>
+void forGroups(const StoredData &data, Visit visit)
+{
+    QHash<QString, Profiles> grouped;
+    for (const auto &p : data.profiles) grouped[p.subscriptionId].append(&p);
+    for (bool pinned : {true, false})
+        for (const auto &s : data.subscriptions)
+            if (s.pinned == pinned) visit(s.id, &s, grouped.value(s.id));
+    const auto manual = grouped.value(QString());
+    if (!manual.isEmpty()) visit(ServerListModel::ManualGroup, nullptr, manual);
+}
+
+QVariantList entries(const Profiles &profiles)
+{
+    QVariantList list;
+    list.reserve(profiles.size());
+    for (const auto *p : profiles) {
+        const auto [flag, name] = ServerListModel::splitFlag(p->name);
+        list << QVariantMap{{QStringLiteral("id"), p->id}, {QStringLiteral("name"), name}, {QStringLiteral("flag"), flag}};
+    }
+    return list;
+}
+
+}  // namespace
+
+bool ServerListModel::sortProfiles(Profiles &visible, const Subscription *subscription, ServerSort defaultSort) const
+{
+    switch (subscription && subscription->sort ? *subscription->sort : defaultSort) {
+    case ServerSort::Name:
+        std::stable_sort(visible.begin(), visible.end(), [](const Profile *a, const Profile *b) { return a->name.compare(b->name, Qt::CaseInsensitive) < 0; });
+        break;
+    case ServerSort::Ping: {
+        if (visible.size() < 2) break;
+        // Each lookup crosses into the controller. Snapshot the delay once
+        // and keep provider order for ties, errors and unfinished probes.
+        struct Ranked { qint64 delay; const Profile *profile; };
+        QList<Ranked> ranked;
+        ranked.reserve(visible.size());
+        for (const auto *profile : std::as_const(visible)) {
+            const auto ms = ping(profile->id);
+            ranked.append({ms >= 0 ? ms : std::numeric_limits<qint64>::max(), profile});
+        }
+        std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked &a, const Ranked &b) { return a.delay < b.delay; });
+        for (qsizetype i = 0; i < ranked.size(); ++i) visible[i] = ranked[i].profile;
+        return true;
+    }
+    case ServerSort::None: break;
+    }
+    return false;
+}
+
+ServerSort ServerListModel::defaultSortOrder() const
+{
+    return serverSortFromName(m_settings.text(QStringLiteral("sub_sort"))).value_or(ServerSort::None);
+}
+
+QVariantList ServerListModel::serverGroups(bool includeEntries) const
+{
+    QVariantList groups;
+    const auto order = defaultSortOrder();
+    forGroups(m_repository.data(), [&](const QString &id, const Subscription *s, Profiles profiles) {
+        const auto title = s ? s->title() : Lang::t(QStringLiteral("Мои серверы"), QStringLiteral("My servers"));
+        QVariantMap group{{QStringLiteral("id"), id}, {QStringLiteral("title"), title}, {QStringLiteral("count"), int(profiles.size())}};
+        if (includeEntries) {
+            sortProfiles(profiles, s, order);
+            group.insert(QStringLiteral("servers"), entries(profiles));
+        }
+        groups.append(group);
+    });
+    return groups;
+}
+
+QVariantList ServerListModel::serverEntries(const QString &groupId) const
+{
+    const auto &data = m_repository.data();
+    Profiles profiles;
+    if (groupId.isEmpty()) {
+        profiles.reserve(data.profiles.size());
+        for (const auto &profile : data.profiles) profiles.append(&profile);
+    } else {
+        const auto owner = groupId == ManualGroup ? QString() : groupId;
+        for (const auto &profile : data.profiles)
+            if (profile.subscriptionId == owner) profiles.append(&profile);
+        const Subscription *subscription = nullptr;
+        for (const auto &sub : data.subscriptions)
+            if (sub.id == owner) { subscription = &sub; break; }
+        sortProfiles(profiles, subscription, defaultSortOrder());
+    }
+    return entries(profiles);
+}
+
+void ServerListModel::rebuild() { rebuildRows(false); }
+void ServerListModel::updatePings()
+{
+    if (m_sortedByPing) rebuildRows(true);
+}
+
+void ServerListModel::rebuildRows(bool pingsOnly)
+{
+    const StoredData previousSnapshot = std::exchange(m_snapshot, m_repository.data());
     QList<Row> previous = m_rows;
     const bool animate = std::exchange(m_animate, false);
     m_rows.clear();
-    const StoredData &data = m_repository.data();
-    const QString filter = m_filter.trimmed().toLower();
+    const StoredData &data = m_snapshot;
+    const bool filtering = !m_filter.trimmed().isEmpty();
+    m_groupRanges.clear();
+    m_rows.reserve(data.subscriptions.size() + data.profiles.size() + 1);
     const bool canCollapse = m_settings.flag(QStringLiteral("subscriptions_collapse"));
-    const ServerSort defaultSort = serverSortFromName(m_settings.text(QStringLiteral("sub_sort"))).value_or(ServerSort::None);
+    const ServerSort defaultSort = defaultSortOrder();
 
     m_sortedByPing = false;
-    auto group = [&](const QString &id, const Subscription *subscription, QList<const Profile *> profiles) {
+    auto group = [&](const QString &id, const Subscription *subscription, const QList<const Profile *> &profiles) {
+        const int first = int(m_rows.size());
+        const bool open = !canCollapse || !m_collapsed.contains(id) || filtering;
         QList<const Profile *> visible;
-        for (const Profile *p : profiles)
-            if (filter.isEmpty() || p->name.toLower().contains(filter)) visible << p;
-        if (!filter.isEmpty() && visible.isEmpty()) return;
-        // "Сворачивание подписок" off: every group stays open.
-        const bool open = !canCollapse || !m_collapsed.contains(id) || !filter.isEmpty();
-        const int shown = int(visible.size());
-        if (!open) visible.clear();
-        switch (subscription && subscription->sort ? *subscription->sort : defaultSort) {
-        case ServerSort::Name:
-            std::stable_sort(visible.begin(), visible.end(), [](const Profile *a, const Profile *b) { return a->name.compare(b->name, Qt::CaseInsensitive) < 0; });
-            break;
-        case ServerSort::Ping: {
-            if (visible.size() > 1) m_sortedByPing = true;
-            auto key = [this](const Profile *p) {
-                const qint64 ms = ping(p->id);
-                return ms >= 0 ? ms : std::numeric_limits<qint64>::max();
-            };
-            std::stable_sort(visible.begin(), visible.end(), [&](const Profile *a, const Profile *b) { return key(a) < key(b); });
-            break;
-        }
-        case ServerSort::None: break;
-        }
+        if (filtering) {
+            visible.reserve(profiles.size());
+            for (const Profile *p : profiles)
+                if (m_matches.contains(p->id)) visible.append(p);
+            if (visible.isEmpty()) return;
+        } else if (open) visible = profiles;
+        const int shown = int(filtering ? visible.size() : profiles.size());
+        if (sortProfiles(visible, subscription, defaultSort)) m_sortedByPing = true;
         Row header;
         header.header = true;
         header.groupId = id;
@@ -260,16 +453,29 @@ void ServerListModel::rebuild()
             row.last = i == visible.size() - 1;
             m_rows << row;
         }
+        m_groupRanges.insert(id, {first, int(m_rows.size()) - 1});
     };
 
-    QList<const Subscription *> subscriptions;
-    for (const auto &s : data.subscriptions) subscriptions << &s;
-    std::stable_sort(subscriptions.begin(), subscriptions.end(), [](const Subscription *a, const Subscription *b) { return a->pinned && !b->pinned; });
-    QHash<QString, QList<const Profile *>> bySubscription;
-    for (const auto &p : data.profiles) bySubscription[p.subscriptionId] << &p;
-    for (const Subscription *s : subscriptions) group(s->id, s, bySubscription.value(s->id));
-    const auto manual = bySubscription.value(QString());
-    if (!manual.isEmpty()) group(ManualGroup, nullptr, manual);
+    forGroups(data, group);
+    // Live sorting changes only the profiles occupying the visible slots.
+    // Avoid destroying delegates and dropping the scroll position for each batch.
+    if (pingsOnly && previous.size() == m_rows.size()) {
+        bool compatible = true;
+        int first = -1, last = -1;
+        for (int i = 0; i < m_rows.size(); ++i) {
+            const auto &before = previous.at(i);
+            const auto &after = m_rows.at(i);
+            if (before.groupId != after.groupId || before.header != after.header) { compatible = false; break; }
+            if (before.profile != after.profile) {
+                if (first < 0) first = i;
+                last = i;
+            }
+        }
+        if (compatible) {
+            if (first >= 0) emit dataChanged(index(first), index(last), {ProfileIdRole, NameRole, FlagRole, SummaryRole, EditableRole});
+            return;
+        }
+    }
     // The same rows in the same order (a ping came in, a subscription was refreshed): their data
     // changes in place, so the list keeps its scroll position. Anything else resets it.
     auto same = [](const Row &a, const Row &b) {
@@ -353,10 +559,8 @@ QVariant ServerListModel::data(const QModelIndex &index, int role) const
     case PinnedRole: return s && s->pinned;
     case UpdatedAtRole: return s ? s->updatedAt : 0;
     case AutoUpdateHoursRole: {
-        if (!s || !s->autoUpdate) return 0;
-        if (s->autoUpdateHours > 0) return s->autoUpdateHours;
-        const int global = m_settings.number(QStringLiteral("sub_interval_hours"));
-        return global > 0 ? global : s->updateIntervalHours;
+        if (!s || !s->autoUpdate || !m_settings.flag(QStringLiteral("sub_auto_update"))) return 0;
+        return s->effectiveIntervalHours(m_settings.number(QStringLiteral("sub_interval_hours")));
     }
     case UsedRole: return s ? s->upload + s->download : 0;
     case TotalRole: return s ? s->total : 0;

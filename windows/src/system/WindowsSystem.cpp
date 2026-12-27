@@ -32,24 +32,29 @@ QString selfExe() { return QDir::toNativeSeparators(QCoreApplication::applicatio
 
 }  // namespace
 
-std::optional<QString> readString(bool machine, const QString &key, const QString &name)
+std::optional<QString> readString(bool machine, const QString &key, const QString &name, bool *ok)
 {
     DWORD size = 0;
     const HKEY root = machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
-    if (RegGetValueW(root, w(key).c_str(), w(name).c_str(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS)
-        return std::nullopt;
+    constexpr auto types = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
+    const auto rc = RegGetValueW(root, w(key).c_str(), w(name).c_str(), types, nullptr, nullptr, &size);
+    if (ok) *ok = rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND;
+    if (rc != ERROR_SUCCESS) return std::nullopt;
     std::wstring buffer(size / sizeof(wchar_t) + 1, L'\0');
-    if (RegGetValueW(root, w(key).c_str(), w(name).c_str(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, buffer.data(), &size) != ERROR_SUCCESS)
+    if (RegGetValueW(root, w(key).c_str(), w(name).c_str(), types, nullptr, buffer.data(), &size) != ERROR_SUCCESS) {
+        if (ok) *ok = false;
         return std::nullopt;
+    }
     return QString::fromWCharArray(buffer.c_str());
 }
 
-std::optional<int> readInt(bool machine, const QString &key, const QString &name)
+std::optional<int> readInt(bool machine, const QString &key, const QString &name, bool *ok)
 {
     DWORD value = 0, size = sizeof(value);
-    if (RegGetValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str(), RRF_RT_REG_DWORD, nullptr, &value, &size)
-        != ERROR_SUCCESS)
-        return std::nullopt;
+    const auto rc = RegGetValueW(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str(), RRF_RT_REG_DWORD,
+                                 nullptr, &value, &size);
+    if (ok) *ok = rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND;
+    if (rc != ERROR_SUCCESS) return std::nullopt;
     return int(value);
 }
 
@@ -66,7 +71,11 @@ bool writeInt(const QString &key, const QString &name, int value)
     return RegSetKeyValueW(HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str(), REG_DWORD, &data, sizeof(data)) == ERROR_SUCCESS;
 }
 
-void deleteValue(const QString &key, const QString &name) { RegDeleteKeyValueW(HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str()); }
+bool deleteValue(const QString &key, const QString &name)
+{
+    const auto rc = RegDeleteKeyValueW(HKEY_CURRENT_USER, w(key).c_str(), w(name).c_str());
+    return rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND;
+}
 
 bool isAdmin()
 {

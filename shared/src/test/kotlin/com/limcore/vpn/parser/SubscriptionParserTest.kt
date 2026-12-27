@@ -6,6 +6,13 @@ import org.junit.Test
 import java.util.Base64
 
 class SubscriptionParserTest {
+    @Test
+    fun `skip a broken outbounds entry without losing the rest of the feed`() {
+        val mixed = """[{"outbounds":null},{"outbounds":{}},{"remarks":"ok","outbounds":[{"protocol":"freedom"}]}]"""
+        assertEquals(listOf("ok"), SubscriptionParser.parse(mixed).map { it.name })
+        assertTrue(SubscriptionParser.parse("""{"outbounds":"broken"}""").isEmpty())
+    }
+
 
     private val links = listOf(
         "vless://uuid@a.example.com:443?security=tls&type=tcp#A",
@@ -73,5 +80,23 @@ class SubscriptionParserTest {
         assertEquals(1861920000L, meta.expire)
         assertEquals(2, meta.updateIntervalHours)
         assertEquals("https://t.me/support", meta.supportUrl)
+    }
+
+    @Test fun base64CarriesSettingsRoutesAndServersTogether() {
+        val route = "happ://routing/add/YWJj"
+        val body = "\uFEFF #Profile-Title: First\n#profile-title: Second\n$route\n$links"
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(body.toByteArray()).chunked(43).joinToString("\r\n")
+        for (input in listOf(body, encoded)) {
+            val parsed = SubscriptionParser.parseBody(input)
+            assertEquals(listOf("A", "B"), parsed.servers.map { it.name })
+            assertEquals(mapOf("profile-title" to "Second"), parsed.parameters)
+            assertEquals(listOf(route), parsed.routingLinks)
+        }
+    }
+
+    @Test fun base64JsonWithBomIsAConfigurationToo() {
+        val body = "\uFEFF  " + """[{"remarks":"Node","outbounds":[{"protocol":"freedom"}]}]"""
+        val encoded = Base64.getEncoder().encodeToString(body.toByteArray())
+        assertEquals("Node", SubscriptionParser.parse(encoded).single().name)
     }
 }

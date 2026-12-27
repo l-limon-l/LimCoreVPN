@@ -1,5 +1,6 @@
 // Subscription errors in words, saved servers kept, duplicates dropped (docs/happ-spec/happ-desktop.md B1).
 #include "data/ProfileRepository.h"
+#include "data/ProviderHeaders.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -18,6 +19,7 @@ namespace {
 class FakeHttp : public QObject {
 public:
     QByteArray response;
+    int requests = 0;
     /** Answers for particular paths; others get [response]. */
     QMap<QByteArray, QByteArray> byPath;
     FakeHttp()
@@ -27,6 +29,7 @@ public:
             while (QTcpSocket *socket = m_server.nextPendingConnection()) {
                 connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
                     const QByteArray request = socket->readAll();
+                    ++requests;
                     const QByteArray path = request.split(' ').value(1);
                     if (path.startsWith("/r") && path.mid(2).toInt() > 0)
                         socket->write("HTTP/1.1 302 Found\r\nLocation: /r" + QByteArray::number(path.mid(2).toInt() - 1) + "\r\nContent-Length: 0\r\n\r\n");
@@ -57,6 +60,29 @@ class SubErrors : public QObject {
     Q_OBJECT
 
 private slots:
+    void movedDomainKeepsTheRawQueryAndFragment()
+    {
+        const auto meta = SubscriptionParser::parseMeta({{QStringLiteral("new-domain"), QStringLiteral("new.example.org:8443")}});
+        for (const QString &suffix : {QStringLiteral("?id=a%2Fb+c&b=#tag"), QStringLiteral("#shown"),
+                                      QStringLiteral("/a%2fb?x=3#tag"), QString()}) {
+            QCOMPARE(ProviderHeaders::movedUrl(QStringLiteral("https://old.example.org:8080") + suffix, meta),
+                     QStringLiteral("https://new.example.org:8443") + suffix);
+        }
+    }
+
+    void malformedMovesKeepThePreviousAddress()
+    {
+        const QString url = QStringLiteral("https://old.example.org/sub?id=1");
+        for (const QString &domain : {QStringLiteral("x?unexpected"), QStringLiteral("x#abc"),
+                                      QStringLiteral("x@domain.org"), QStringLiteral("x:99000"), QStringLiteral(":80")}) {
+            const auto meta = SubscriptionParser::parseMeta({{QStringLiteral("new-domain"), domain}});
+            QCOMPARE(ProviderHeaders::movedUrl(url, meta), url);
+        }
+        const auto invalid = SubscriptionParser::parseMeta({{QStringLiteral("new-url"), QStringLiteral("https://")},
+                                                             {QStringLiteral("fallback-url"), QStringLiteral("http://host:0/")}});
+        QVERIFY(!invalid.newUrl && !invalid.fallbackUrl);
+    }
+
     void initTestCase()
     {
         static QTemporaryDir appData;
@@ -94,6 +120,141 @@ private slots:
         QCOMPARE(reasons.size(), 11);
         QVERIFY(I::reason(QStringLiteral("vless://x")).contains(QStringLiteral("VLESS")));
         QVERIFY(I::reason(QStringLiteral("trojan://x\nvless://y")).contains(QStringLiteral("Trojan")));  // by the first link
+    }
+
+    void aPasteChecksExistingAndEarlierServers()
+    {
+        QTemporaryDir dir;
+        ProfileRepository repo(dir.filePath(QStringLiteral("profiles.json")), {});
+        const auto link = QString::fromUtf8(Link);
+        const auto second = QString(link).replace(QStringLiteral("srv.example.com"), QStringLiteral("other.example.com"));
+        int added = -1;
+        QString error;
+        auto receive = [&](int n, const QString &e) { added = n; error = e; };
+        repo.import(link + QLatin1Char('\n') + link + QLatin1Char('\n') + second, receive);
+        QCOMPARE(added, 2);
+        QVERIFY(error.isEmpty());
+        const auto initial = repo.data().selectedProfileId;
+        repo.select(QStringLiteral("missing"));
+        QCOMPARE(repo.data().selectedProfileId, initial);
+        repo.import(link, receive);
+        QCOMPARE(added, 0);
+        QVERIFY(!error.isEmpty());
+        repo.defaults = [] { SubscriptionDefaults d; d.rejectDuplicates = false; return d; };
+        repo.import(link + QLatin1Char('\n') + link, receive);
+        QCOMPARE(added, 2);
+        QCOMPARE(repo.data().profiles.size(), 4);
+        repo.import(QStringLiteral("http://127.0.0.1/first\nhttp://127.0.0.1/second"), receive);
+        QCOMPARE(added, 0);
+        QVERIFY(!error.isEmpty());
+        QVERIFY(repo.data().subscriptions.isEmpty());
+    }
+
+    void equalUrlsShareOneDownloadAndKeepAllCallbacks()
+    {
+        QTemporaryDir dir;
+        ProfileRepository repo(dir.filePath(QStringLiteral("profiles.json")), {});
+        FakeHttp http;
+        http.response = ok(Link);
+        int completed = 0;
+        auto done = [&completed](const QString &error) { QVERIFY2(error.isEmpty(), qPrintable(error)); ++completed; };
+        repo.addSubscription(http.url(), {}, done);
+        repo.addSubscription(http.url(), {}, done);
+        const auto id = repo.data().subscriptions.first().id;
+        repo.refresh(id, done);
+        QCOMPARE(repo.refreshing().size(), 1);
+        QTRY_COMPARE(completed, 3);
+        QCOMPARE(http.requests, 1);
+        QCOMPARE(repo.data().subscriptions.size(), 1);
+        QVERIFY(repo.refreshing().isEmpty());
+    }
+
+    void editedAddressWinsEvenOnInitialRefresh()
+    {
+        QTemporaryDir dir;
+        ProfileRepository repo(dir.filePath(QStringLiteral("profiles.json")), {});
+        FakeHttp http;
+        http.response = ok(Link);
+        http.byPath.insert("/second", ok(QByteArray(Link).replace("Finland", "Sweden")));
+        int completions = 0;
+        repo.addSubscription(http.url(), {}, [&](const QString &error) { QVERIFY(!error.isEmpty()); ++completions; });
+        const auto id = repo.data().subscriptions.first().id;
+        const auto target = http.url(QStringLiteral("/second"));
+        repo.updateSubscription(id, [&](Subscription &s) { s.url = target; s.customName = QStringLiteral("edited"); });
+        QVERIFY(repo.refreshing().isEmpty());
+        repo.refresh(id, [&](const QString &error) { QVERIFY2(error.isEmpty(), qPrintable(error)); ++completions; });
+        QTRY_COMPARE(completions, 2);
+        QCOMPARE(http.requests, 2);
+        QCOMPARE(repo.data().subscriptions.size(), 1);
+        QCOMPARE(repo.subscription(id)->url, target);
+        QCOMPARE(repo.subscription(id)->customName, QStringLiteral("edited"));
+        QCOMPARE(repo.data().profiles.size(), 1);
+        QCOMPARE(repo.selectedProfile()->name, QStringLiteral("Sweden"));
+        QVERIFY(repo.refreshing().isEmpty());
+    }
+
+    void failedMoveKeepsTheSuccessfulFirstDownload()
+    {
+        QTemporaryDir dir;
+        ProfileRepository repo(dir.filePath(QStringLiteral("profiles.json")), {});
+        FakeHttp http;
+        const auto target = http.url(QStringLiteral("/second"));
+        http.response = "HTTP/1.1 200 OK\r\nnew-url: " + target.toUtf8() + "\r\nContent-Length: " + QByteArray::number(Link.size()) + "\r\n\r\n" + Link;
+        http.byPath.insert("/second", "HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+        bool completed = false;
+        repo.addSubscription(http.url(), {}, [&](const QString &error) { QVERIFY(error.contains(QStringLiteral("503"))); completed = true; });
+        QTRY_VERIFY(completed);
+        QCOMPARE(repo.data().subscriptions.size(), 1);
+        QCOMPARE(repo.data().subscriptions.first().url, target);
+        QCOMPARE(repo.data().profiles.size(), 1);
+        QVERIFY(repo.refreshing().isEmpty());
+    }
+
+    void incompleteRefresh_data()
+    {
+        QTest::addColumn<QByteArray>("response");
+        const auto size = QByteArray::number(Link.size());
+        const auto full = QByteArray::number(Link.size() + 40);
+        QTest::newRow("short 200") << QByteArray("HTTP/1.1 200 OK\r\nContent-Length: " + full + "\r\n\r\n" + Link);
+        QTest::newRow("partial 206") << QByteArray("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-"
+            + QByteArray::number(Link.size() - 1) + "/" + full + "\r\nContent-Length: " + size + "\r\n\r\n" + Link);
+    }
+
+    void incompleteRefresh()
+    {
+        QFETCH(QByteArray, response);
+        QTemporaryDir dir;
+        const auto path = dir.filePath(QStringLiteral("profiles.json"));
+        ProfileRepository repo(path, DeviceIdentity{});
+        FakeHttp http;
+        http.response = ok(Link + "\n" + QByteArray(Link).replace("srv.example.com", "two.example.com"));
+        QString error = QStringLiteral("pending");
+        auto done = [&error](const QString &e) { error = e; };
+        repo.addSubscription(http.url(), Subscription{}, done);
+        QTRY_VERIFY(error != QStringLiteral("pending"));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(repo.data().profiles.size(), 2);
+        const auto id = repo.data().subscriptions.first().id;
+        const auto selected = repo.data().profiles.last().id;
+        repo.select(selected);
+        auto saved = [&] { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{}; };
+        const auto before = saved();
+        QVERIFY(!before.isEmpty());
+        http.response = response;
+        error = QStringLiteral("pending");
+        repo.refresh(id, done);
+        QTRY_VERIFY(error != QStringLiteral("pending"));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(repo.data().profiles.size(), 2);
+        QCOMPARE(repo.data().selectedProfileId, selected);
+        QCOMPARE(saved(), before);
+        http.response = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + QByteArray::number(Link.size(), 16)
+                      + "\r\n" + Link + "\r\n0\r\n\r\n";
+        error = QStringLiteral("pending");
+        repo.refresh(id, done);
+        QTRY_VERIFY(error != QStringLiteral("pending"));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(repo.data().profiles.size(), 1);
     }
 
     void errorsFromTheServerAndSavedServersKept()
@@ -166,11 +327,22 @@ private slots:
         QCOMPARE(repository.data().profiles.size(), 2);
         const QString secondId = repository.data().profiles[1].id;
         repository.select(secondId);
+        const auto third = QByteArray(Link).replace("srv.example.com", "third.example.com");
+        http.response = ok(third + "\n" + Link + "\n" + second);
+        e = QStringLiteral("pending");
+        repository.refresh(repository.data().subscriptions.first().id, [&e](const QString &x) { e = x; });
+        QTRY_VERIFY(e != QStringLiteral("pending"));
+        QCOMPARE(repository.data().profiles.size(), 3);
+        QCOMPARE(repository.data().profiles[2].id, secondId);
+        QCOMPARE(repository.selectedProfile()->address, QStringLiteral("srv2.example.com"));
+        http.response = ok(second + "\n" + Link);
         e = QStringLiteral("pending");
         repository.refresh(repository.data().subscriptions.first().id, [&e](const QString &x) { e = x; });
         QTRY_VERIFY_WITH_TIMEOUT(e != QStringLiteral("pending"), 15000);
         QCOMPARE(repository.data().profiles.size(), 2);
         QCOMPARE(repository.data().selectedProfileId, secondId);
+        QCOMPARE(repository.data().profiles.first().id, secondId);
+        QCOMPARE(repository.selectedProfile()->address, QStringLiteral("srv2.example.com"));
     }
 
     // Part D (Happ 2.15.0, 4.4.8): thousands of servers add and update in reasonable time.

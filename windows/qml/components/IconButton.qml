@@ -3,16 +3,16 @@ import LimCore
 
 // The square, hover-tinted frame every icon-only button uses; [icon] draws a morphing icon,
 // or put any content inside.
-Item {
+ActionControl {
     id: button
+    accessibleLabel: tooltip || icon
+    radius: Theme.controlRadius
     property string icon
     property string tooltip
-    property bool enabled: true
     property color iconColor: Theme.inkMuted
     property int iconSize: Theme.iconSize
     property alias hovered: mouse.containsMouse
     default property alias content: holder.data
-    signal clicked()
 
     implicitWidth: Theme.iconButton
     implicitHeight: Theme.iconButton

@@ -5,61 +5,84 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.limcore.vpn.R
 import com.limcore.vpn.app
+import com.limcore.vpn.data.AutoConnectType
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.ProfileException
+import com.limcore.vpn.data.ProfileProblem
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionLinks
 import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.telemetry.ReportProblem
+import com.limcore.vpn.telemetry.TelemetryException
 import com.limcore.vpn.vpn.AppLog
+import com.limcore.vpn.vpn.CoreEnvironment
 import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.Pinger
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
-import com.limcore.vpn.data.AutoConnectType
-import com.limcore.vpn.vpn.CoreEnvironment
+import com.limcore.vpn.withAppLanguage
 import com.limcore.vpn.xray.LocalInbound
 import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import libcore.Libcore
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import libcore.Libcore
 import javax.net.ssl.SSLException
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = application.app.repository
 
-    data class Report(val code: String? = null, val error: String? = null)
+    data class Report(
+        val code: String? = null,
+        val error: ReportProblem? = null,
+        val status: Int? = null,
+        val sent: Int = 0,
+        val total: Int = 0,
+    )
     private val _report = MutableStateFlow<Report?>(null)
     val report = _report.asStateFlow()
+    private var reportJob: Job? = null
 
     fun sendReport(collect: () -> Map<String, String>) {
         if (!_report.compareAndSet(null, Report())) return
-        viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val owner = this
             _report.value = try {
                 val code = withContext(Dispatchers.IO) {
-                    getApplication<Application>().app.telemetry.sendDiagnostic(collect())
+                    getApplication<Application>().app.telemetry.sendDiagnostic(collect(), checkActive = {
+                        ensureActive()
+                    }) { sent, total ->
+                        owner.launch { _report.value = Report(sent = sent, total = total) }
+                    }
                 }
                 Report(code = code)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                Report(error = e.message ?: e.javaClass.simpleName)
+            } catch (e: TelemetryException) {
+                Report(error = e.problem, status = e.status)
+            } catch (_: Exception) {
+                Report(error = ReportProblem.INCOMPLETE)
             }
         }
+        reportJob = job
+        job.start()
     }
 
     fun closeReport() {
-        if (_report.value != Report()) _report.value = null
+        reportJob?.cancel()
+        reportJob = null
+        _report.value = null
     }
 
     val data = repository.data
@@ -67,8 +90,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val traffic = VpnController.trafficFlow
 
     /** Latency per profile id: null while measuring, [Pinger.FAILED] on timeout. */
-    private val _pings = MutableStateFlow<Map<String, Long?>>(emptyMap())
-    val pings: StateFlow<Map<String, Long?>> = _pings.asStateFlow()
+    private val scheduler = PingScheduler(viewModelScope, Pinger.PARALLELISM) { profile, interactive ->
+        try {
+            Pinger.delay(application, profile, interactive)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.e("delay test", e)
+            Pinger.FAILED
+        }
+    }
+    val pings = scheduler.pings
 
     private val _collapsed = MutableStateFlow(application.app.settings.collapsedGroups.value)
     val collapsed: StateFlow<Set<String>> = _collapsed.asStateFlow()
@@ -83,34 +115,43 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _connectRequest = MutableStateFlow(false)
     val connectRequest: StateFlow<Boolean> = _connectRequest.asStateFlow()
 
+    private var autoConnectAllowed = true
+
+    fun userTookControl() {
+        autoConnectAllowed = false
+        _connectRequest.value = false
+    }
+
     fun consumeConnectRequest() {
         _connectRequest.value = false
     }
 
     /** subscription-autoconnect: pick a server of that subscription and connect. */
     private suspend fun autoConnect() {
-        if (status.value.state != VpnState.DISCONNECTED) return
+        if (!autoConnectAllowed || status.value.state != VpnState.DISCONNECTED) return
         val settings = getApplication<Application>().app.settings
         // The provider's subscription-autoconnect wins; else Settings → Subscriptions → Connect on open.
         val subscription = data.value.subscriptions.firstOrNull { it.autoConnect }
         if (subscription == null && !settings.connectOnOpen.value) return
-        val groupId = subscription?.id
-            ?: data.value.profiles.firstOrNull { it.id == data.value.selectedProfileId }?.let { it.subscriptionId ?: MANUAL_GROUP }
-            ?: data.value.subscriptions.firstOrNull()?.id
-            ?: MANUAL_GROUP
-        val profiles = data.value.profiles.filter { (it.subscriptionId ?: MANUAL_GROUP) == groupId }
+        val snapshot = data.value
+        val groupId = snapshot.autoConnectGroup() ?: return
+        val profiles = snapshot.groupProfiles(groupId)
+        val cancellations = pingCancellationCount(groupId)
         if (profiles.isEmpty()) return
         val type = subscription?.autoConnectType ?: settings.connectTo.value
         val chosen = when (type) {
             AutoConnectType.LAST_USED -> profiles.firstOrNull { it.id == data.value.selectedProfileId } ?: profiles.first()
             AutoConnectType.RANDOM -> profiles.random()
             AutoConnectType.LOWEST_DELAY -> {
-                pingGroup(groupId)
+                scheduler.enqueue(profiles).join()
                 // Delays may already be measuring (ping on open); wait for those too.
-                val pings = _pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
+                val pings = scheduler.pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
                 profiles.filter { (pings[it.id] ?: -1) >= 0 }.minByOrNull { pings[it.id]!! } ?: profiles.first()
             }
         }
+        // The user may have picked a server, stopped the sweep or edited this group while we waited.
+        if (!autoConnectAllowed || status.value.state != VpnState.DISCONNECTED ||
+            pingCancellationCount(groupId) != cancellations || chosen !in data.value.groupProfiles(groupId)) return
         repository.select(chosen.id)
         _connectRequest.value = true
     }
@@ -125,6 +166,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun select(profile: Profile) {
+        userTookControl()
+        if (profile !in data.value.profiles) return
+        if (profile.id == data.value.selectedProfileId && status.value.profileId == profile.id) return
         repository.select(profile.id)
         // Switch servers on the fly while connected.
         if (status.value.state != VpnState.DISCONNECTED) LimVpnService.start(getApplication())
@@ -212,7 +256,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveProfile(profileId, name, configJson)
             null
         } catch (e: Exception) {
-            e.message ?: e.toString()
+            errorText(e)
         }
     }
 
@@ -224,7 +268,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             repository.import(configJson)
             null
         } catch (e: Exception) {
-            e.message ?: e.toString()
+            errorText(e)
         }
     }
 
@@ -234,7 +278,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             return@launchWithErrors
         }
         val count = repository.import(text)
-        _message.value = getApplication<Application>().resources.getQuantityString(R.plurals.imported, count, count)
+        _message.value = getApplication<Application>().withAppLanguage().resources.getQuantityString(R.plurals.imported, count, count)
     }
 
     fun refresh(subscriptionId: String) = launchWithErrors {
@@ -253,7 +297,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** "Subscription … updated" at the top of the home screen (as in Happ), after updates the user sees. */
     private fun announceUpdated(updated: List<Subscription>) {
         if (updated.isEmpty() || !getApplication<Application>().app.settings.subscriptionUpdateMessages.value) return
-        val res = getApplication<Application>().resources
+        val res = getApplication<Application>().withAppLanguage().resources
         _message.value = if (updated.size == 1) {
             res.getString(R.string.subscription_updated, updated[0].title)
         } else {
@@ -278,21 +322,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun moveToGroup(profileId: String, groupId: String?) = repository.moveToGroup(profileId, groupId)
 
-    /** Profiles whose delay test is running; a new request for them is ignored. */
-    private val pingJobs = mutableMapOf<String, Job>()
-    private val interactivePings = mutableSetOf<String>()
-    private val queue = PingQueue()
-    private var flushJob: Job? = null
-
-    // After every property: viewModelScope runs on Main.immediate, so until its first suspension
-    // this coroutine runs inside the constructor (with nothing to refresh, straight into pingGroup).
     init {
         viewModelScope.launch {
             application.app.expandRequests.collect { id -> _collapsed.update { it - id } }
         }
+        viewModelScope.launch {
+            var previous: List<Profile>? = null
+            data.collect { snapshot ->
+                if (previous === snapshot.profiles) return@collect
+                previous = snapshot.profiles
+                scheduler.discardObsolete(snapshot.profiles)
+            }
+        }
         // Folded groups stay folded after the app is closed (only groups that still exist are kept).
         viewModelScope.launch {
-            _collapsed.collect { folded -> application.app.settings.collapsedGroups.set(folded.filter { it in groupIds() }.toSet()) }
+            _collapsed.collect { folded ->
+                application.app.settings.collapsedGroups.set(folded.intersect(groupIds()))
+            }
         }
         viewModelScope.launch {
             val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value
@@ -302,14 +348,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     announceUpdated(SubscriptionUpdater.updateDue(application) { it.id in onOpen })
                 } finally {
-                    _refreshing.value = emptySet()
+                    _refreshing.update { it - onOpen }
                 }
             }
             // Providers can ask for fresh delays whenever the app is opened.
             val pingAll = application.app.settings.pingOnOpen.value
             val onOpenIds = data.value.subscriptions.filter { it.pingOnOpen }.mapTo(hashSetOf()) { it.id }
             if (pingAll || onOpenIds.isNotEmpty()) {
-                enqueue(data.value.profiles.filter { pingAll || it.subscriptionId in onOpenIds })
+                scheduler.enqueue(data.value.profiles.filter { pingAll || it.subscriptionId in onOpenIds })
             }
             autoConnect()
             SubscriptionUpdater.notifyExpiring(application)
@@ -318,21 +364,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** A swipe gets its own slot and replaces this row's pending background measurement. */
     fun pingProfile(profile: Profile) {
-        if (profile.id in interactivePings) return
-        queue.remove(profile.id)
-        pingJobs.remove(profile.id)?.cancel()
-        startPing(profile, interactive = true)
-        pump()
+        scheduler.swipe(profile)
     }
 
-    private fun groupProfiles(groupId: String): List<Profile> {
-        val groupIds = data.value.groups.map { it.id }.toSet()
-        return data.value.profiles.filter {
-            (it.subscriptionId ?: it.groupId?.takeIf { id -> id in groupIds } ?: MANUAL_GROUP) == groupId
-        }
+    fun pingGroup(groupId: String) {
+        scheduler.enqueue(data.value.groupProfiles(groupId))
     }
-
-    fun pingGroup(groupId: String) = enqueue(groupProfiles(groupId))
 
     // A group can also be cancelled from its menu while the header is visible.
     private val pingCancellations = mutableMapOf<String, Int>()
@@ -340,85 +377,39 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelPing(groupId: String) {
         pingCancellations[groupId] = pingCancellationCount(groupId) + 1
-        val ids = groupProfiles(groupId).map { it.id }
-        for (id in ids) {
-            interactivePings.remove(id)
-            // Detach before cancellation so late native replies cannot overwrite a retry.
-            pingJobs.remove(id)?.cancel()
-        }
-        _pings.value = queue.cancel(ids, _pings.value)
-        pump()
+        scheduler.cancel(data.value.groupProfiles(groupId).map { it.id })
     }
 
-    private fun enqueue(profiles: List<Profile>) {
-        val pending = queue.add(profiles, pingJobs.keys)
-        if (pending.isEmpty()) return
-        _pings.value = queue.markPending(pending, _pings.value)
-        pump()
-    }
-
-    // Only create as many background jobs as the probe pool can actually run.
-    private fun pump() {
-        while (viewModelScope.isActive && pingJobs.size - interactivePings.size < Pinger.PARALLELISM) {
-            startPing(queue.next() ?: break, interactive = false)
-        }
-    }
-
-    private fun publishResults() {
-        flushJob = null
-        _pings.value = queue.mergeInto(_pings.value)
-    }
-
-    private fun startPing(profile: Profile, interactive: Boolean) {
-        if (interactive) {
-            _pings.value = queue.markPending(listOf(profile.id), _pings.value)
-            interactivePings.add(profile.id)
-        }
-        lateinit var task: Job
-        // Register before starting: an older cancelled job must never overwrite this result.
-        task = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val ms = withContext(Dispatchers.IO) {
-                    try {
-                        Pinger.delay(getApplication(), profile, interactive)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        runCatching { AppLog.e("delay ${profile.name}", e) }
-                        Pinger.FAILED
-                    }
-                }
-                if (pingJobs[profile.id] === task) {
-                    queue.complete(profile.id, ms)
-                    if (interactive || (pingJobs.size == 1 && queue.isEmpty)) {
-                        flushJob?.cancel()
-                        publishResults()
-                    } else if (flushJob == null) {
-                        flushJob = viewModelScope.launch {
-                            delay(120)
-                            publishResults()
-                        }
-                    }
-                }
-            } finally {
-                if (pingJobs[profile.id] === task) {
-                    pingJobs.remove(profile.id)
-                    interactivePings.remove(profile.id)
-                    pump()
-                }
+    private fun errorText(error: Exception): String {
+        val message = when (error) {
+            is ProfileException -> when (error.problem) {
+                ProfileProblem.INVALID_URL -> R.string.subscription_url_error
+                ProfileProblem.MULTIPLE_URLS -> R.string.import_one_url
+                ProfileProblem.ONE_CONFIG_REQUIRED -> R.string.import_one_config
+                ProfileProblem.NO_CONFIGS -> R.string.import_no_configs
+                ProfileProblem.EMPTY_SUBSCRIPTION -> R.string.import_empty_subscription
+                ProfileProblem.INCOMPLETE_DOWNLOAD -> R.string.import_incomplete_subscription
+                ProfileProblem.DUPLICATE -> R.string.import_duplicate
+                ProfileProblem.DEVICE_LIMIT -> R.string.import_device_limit
+                ProfileProblem.HWID_REQUIRED -> R.string.import_hwid_required
             }
+            is java.net.UnknownHostException -> R.string.network_unknown_host
+            is java.net.SocketTimeoutException -> R.string.network_timeout
+            is java.net.ConnectException -> R.string.network_connect_error
+            else -> return error.message ?: error.toString()
         }
-        pingJobs[profile.id] = task
-        task.start()
+        return getApplication<Application>().withAppLanguage().getString(message)
     }
 
     private fun launchWithErrors(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.e("action failed", e)
-                _message.value = e.message ?: e.toString()
+                _message.value = errorText(e)
             }
         }
     }

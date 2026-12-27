@@ -7,6 +7,7 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <functional>
+#include <memory>
 
 namespace limcore {
 
@@ -67,7 +68,8 @@ public:
     void select(const QString &profileId);
     /** Adds a subscription (url and the user's options) and downloads it. */
     void addSubscription(const QString &url, Subscription options, Done done);
-    /** Re-downloads a subscription; servers keep their ids (matched by name). */
+    using Added = std::function<void(const QString &id, const QString &error)>;
+    void addIdentified(const QString &url, Subscription options, Added done);
     /**
      * Downloads the subscription again. When the answer moves it (new-url / new-domain), it is
      * downloaded once more from the new address at once, so that answer's servers and settings
@@ -77,12 +79,15 @@ public:
     void updateSubscription(const QString &id, const std::function<void(Subscription &)> &change);
     void deleteSubscription(const QString &id);
     void deleteProfile(const QString &id);
+    void deleteManualServers();
+    void clearProfiles();
     /** Imports share links or Xray JSON (a URL adds a subscription); done gets the count or an error. */
-    void import(const QString &text, std::function<void(int added, const QString &error)> done);
+    void import(const QString &text, std::function<void(int added, const QString &error)> done,
+                std::function<void(const QString &subscriptionId)> onSubscription = {});
     /** Saves a server edited by hand as a JSON profile; returns an error or empty. */
     QString saveProfile(const QString &profileId, const QString &name, const QString &configJson);
     /** Ids of subscriptions being downloaded. */
-    const QSet<QString> &refreshing() const { return m_refreshing; }
+    QSet<QString> refreshing() const { return {m_downloads.keyBegin(), m_downloads.keyEnd()}; }
 
     static inline const QString HappCompatVersion = QStringLiteral("4.4.1");
     /** Panels serve full Xray JSON only to clients they know, so we present ourselves as Happ-compatible. */
@@ -111,7 +116,12 @@ private:
     };
     using Fetched = std::function<void(const QString &body, const QMap<QString, QString> &headers, const QString &error)>;
     void fetch(const QString &url, const FetchOptions &options, Fetched done);
-    void applyDownload(const QString &subscriptionId, const QString &body, const QMap<QString, QString> &headers, Done done);
+    struct Download {
+        QString url;
+        QList<Done> waiting;
+    };
+    void applyDownload(const QString &subscriptionId, const std::shared_ptr<Download> &request,
+                       const QString &body, const QMap<QString, QString> &headers, Done done);
     /** Removes servers that repeat an earlier one exactly (name and config); returns how many. */
     static int dropDuplicates(QList<ImportedServer> &servers);
     Profile toProfile(const ImportedServer &server, const QString &subscriptionId) const;
@@ -121,7 +131,7 @@ private:
     QString m_file;
     DeviceIdentity m_realDevice;
     StoredData m_data;
-    QSet<QString> m_refreshing;
+    QHash<QString, std::shared_ptr<Download>> m_downloads;
     QNetworkAccessManager m_network;
 };
 

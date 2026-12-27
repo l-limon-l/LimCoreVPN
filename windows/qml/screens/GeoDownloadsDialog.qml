@@ -1,5 +1,6 @@
 import QtQuick
 import LimCore
+import "../Format.js" as Format
 
 // B6: every geo download of the routing profiles, a card each: profile and owner, the file,
 // progress (a running stripe when the size is unknown), downloaded/total, or the error with
@@ -8,8 +9,6 @@ Dialog {
     id: dialog
     title: Theme.tr("Менеджер загрузок", "Downloads")
     cardWidth: 520
-
-    function mb(bytes) { return (bytes / 1048576).toFixed(1) }
 
     LText {
         visible: App.geoDownloads.length === 0
@@ -43,7 +42,7 @@ Dialog {
                     text: card.modelData.state === "done" ? card.modelData.file + " — " + Theme.tr("загружено", "downloaded")
                           : card.modelData.state === "error" ? card.modelData.error
                           : card.modelData.file + (card.modelData.total > 0
-                                ? "  " + dialog.mb(card.modelData.done) + " / " + dialog.mb(card.modelData.total) + Theme.tr(" Мб", " MB") + "  " + card.modelData.progress + "%"
+                                ? "  " + Format.bytes(card.modelData.done, Theme.ru) + " / " + Format.bytes(card.modelData.total, Theme.ru) + "  " + card.modelData.progress + "%"
                                 : "")
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
@@ -63,14 +62,15 @@ Dialog {
                         color: Theme.primary
                         width: card.modelData.progress >= 0 ? parent.width * card.modelData.progress / 100 : parent.width / 4
                         SequentialAnimation on x {
-                            running: card.modelData.state === "downloading" && card.modelData.progress < 0
+                            running: !Theme.reduceMotion && card.modelData.state === "downloading" && card.modelData.progress < 0
                             loops: Animation.Infinite
                             NumberAnimation { from: 0; to: bar.parent.width * 3 / 4; duration: 900; easing.type: Easing.InOutQuad }
                             NumberAnimation { from: bar.parent.width * 3 / 4; to: 0; duration: 900; easing.type: Easing.InOutQuad }
                         }
                     }
                 }
-                Row {
+                Flow {
+                    width: parent.width
                     visible: card.modelData.state === "error"
                     spacing: 16
                     TextAction {

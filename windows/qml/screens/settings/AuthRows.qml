@@ -20,11 +20,11 @@ Column {
     }
 
     DropdownRow {
-        title: Theme.tr("Режим авторизации", "Authorization mode")
+        title: Theme.tr("Авторизация", "Authentication")
         enabled: rows.enabled
         options: ["DISABLED", "AUTO", "MANUAL", "FROM_JSON"]
         current: rows.mode
-        labelOf: (v) => v === "DISABLED" ? Theme.tr("Отключено", "Disabled") : v === "AUTO" ? Theme.tr("Авто", "Auto")
+        labelOf: (v) => v === "DISABLED" ? Theme.tr("Без пароля", "No password") : v === "AUTO" ? Theme.tr("Авто", "Auto")
                       : v === "MANUAL" ? Theme.tr("Вручную", "Manual") : Theme.tr("Из JSON", "From JSON")
         onPicked: (v) => rows.set(rows.modeKey, v)
     }
@@ -40,6 +40,7 @@ Column {
         RowDivider {}
         Credential {
             title: Theme.tr("Пароль", "Password")
+            secret: true
             value: rows.mode === "AUTO" ? rows.generated[1] : App.settings[rows.passwordKey]
             editable: rows.mode === "MANUAL"
             onEdited: (v) => rows.set(rows.passwordKey, v)
@@ -50,10 +51,12 @@ Column {
         id: credential
         property string value
         property bool editable: false
+        property bool secret: false
         signal edited(string value)
         InlineField {
             anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-            width: 190
+            width: Math.min(190, Math.max(0, credential.width - 80))
+            echoMode: credential.secret ? TextInput.Password : TextInput.Normal
             text: credential.value
             enabled: credential.editable
             onEdited: (v) => credential.edited(v)
@@ -63,7 +66,8 @@ Column {
             icon: copied.running ? "Check" : "Copy"
             iconColor: copied.running ? Theme.pingGood : Theme.inkMuted
             iconSize: 16
-            tooltip: Theme.tr("Копировать", "Copy")
+            tooltip: Theme.tr("Копировать", "Copy") + " · " + credential.title
+            enabled: credential.value.length > 0
             onClicked: {
                 App.copyText(credential.value)
                 copied.restart()

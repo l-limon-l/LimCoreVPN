@@ -20,6 +20,8 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Android TV: no touchscreen, a landscape screen, the leanback launcher. -->
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -41,6 +43,8 @@
     <application
         android:name=".LimCoreApp"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -59,8 +63,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:screenOrientation="unspecified">
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -81,8 +84,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:process=":crash"
-            android:taskAffinity="com.limcore.vpn.crash"
-            android:theme="@android:style/Theme.DeviceDefault" />
+            android:taskAffinity="com.limcore.vpn.crash" />
 
         <!-- happ:// and limcore:// links: add, routing/add|onadd, connect, disconnect, toggle
              (also *_without_ui), open, close. -->

@@ -7,6 +7,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PingTargetTest {
+    @Test fun onlyRoutingPoolsMarkAProfileAsBalanced() {
+        val ordinary = Profile("id", "single", xrayJson = """{"routing":{"balancers":[]}}""")
+        for (config in listOf(
+            ordinary.xrayJson,
+            """{"routing":{"balancers":null}}""",
+            """{"routing":{"balancers":[null,"placeholder"]}}""",
+            """{"meta":{"balancers":[{}]},"remarks":"balancers"}""",
+            """{"routing":{"balancers":[{}]}""",
+            null,
+        )) {
+            assertFalse(config, ordinary.copy(xrayJson = config).isBalancer)
+        }
+        val restored = Json.decodeFromString(Profile.serializer(), Json.encodeToString(Profile.serializer(), ordinary))
+        assertFalse(restored.isBalancer)
+        assertTrue(restored.copy(xrayJson = """{"routing": { "balancers" : [ {"selector":["edge"]} ] }}""").isBalancer)
+        assertTrue(restored.copy(xrayJson = """{"routing":{"bal\u0061ncers":[{}]}}""").isBalancer)
+    }
+
     @Test fun resolvesProtocolAndEndpointForEachMember() {
         val profile = Profile("id", "test", xrayJson = """
             {"routing":{"balancers":[{"selector":["proxy-"]}]},"outbounds":[

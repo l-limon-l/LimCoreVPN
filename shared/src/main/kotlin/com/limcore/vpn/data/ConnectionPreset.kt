@@ -27,7 +27,7 @@ data class ConnectionPreset(
     val autoSwitch: Boolean,
 ) {
     init {
-        require(version == 1 && name.isNotBlank() && name.length <= 64 && server.isNotBlank())
+        require(version == 1 && name.isNotBlank() && name.length <= MAX_NAME_LENGTH && server.isNotBlank())
         require(localPort in 1..65535 && '/' !in dns && Cidr.parse(dns)?.prefix == 32)
         require(mux.concurrency in -1..1024 && mux.xudpConcurrency in -1..1024)
         require(mux.xudpProxyUDP443 in MuxSettings.QUIC_MODES && fragment.noiseType in FragmentSettings.NOISE_TYPES)
@@ -53,6 +53,8 @@ data class ConnectionPreset(
     }
 
     companion object {
+        const val MAX_NAME_LENGTH = 64
+
         fun parse(text: String): ConnectionPreset {
             require(text.length <= 262144)
             return Json.decodeFromString(serializer(), text)

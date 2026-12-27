@@ -8,6 +8,16 @@ Item {
     required property var entry
     readonly property string profileId: entry.profileId
     readonly property bool selected: App.selectedId === profileId
+    // Slots are reused when live results reorder a list. A menu or a press
+    // begun on a different profile must never act on the replacement.
+    onProfileIdChanged: if (menu && menu.visible) menu.close()
+    activeFocusOnTab: settled
+    Accessible.role: Accessible.ListItem
+    Accessible.name: entry.name + (entry.summary ? ", " + entry.summary : "")
+    Accessible.selected: selected
+    Accessible.onPressAction: App.select(profileId)
+    Keys.onReturnPressed: App.select(profileId)
+    Keys.onSpacePressed: App.select(profileId)
     readonly property var pingValue: (App.pingRevision, App.pingOf(profileId))
     readonly property bool measured: pingValue !== undefined
     readonly property int ping: measured ? pingValue : -1
@@ -29,6 +39,8 @@ Item {
         id: body
         width: parent.width
         height: 54
+        border.width: row.activeFocus ? 1 : 0
+        border.color: Theme.primary
         color: !row.settled ? Theme.alpha(Theme.tile, 0) : row.selected ? Theme.tileSelected : mouse.containsMouse ? Theme.tileHover : Theme.tile
         bottomLeftRadius: row.entry.last ? Theme.cardRadius : 0
         bottomRightRadius: bottomLeftRadius
@@ -40,7 +52,10 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
+            property string pressedId
+            onPressed: pressedId = row.profileId
             onClicked: (event) => {
+                if (pressedId !== row.profileId) return
                 if (event.button === Qt.RightButton) {
                     menu.x = event.x
                     menu.y = event.y
@@ -67,6 +82,8 @@ Item {
             LText {
                 width: parent.width
                 text: row.entry.name
+                maximumLineCount: 2
+                wrapMode: Text.Wrap
                 font.pixelSize: 14
                 font.weight: Font.Medium
             }
@@ -78,7 +95,7 @@ Item {
                 color: Theme.inkMuted
             }
         }
-        // The orb grows from a point while measuring, shrinks back, then the result pops in.
+        // The result takes the same slot as the spinner as soon as it arrives.
         Item {
             id: pingBox
             // Without the arrow (hidden server settings) the delay moves to the edge.
@@ -93,6 +110,7 @@ Item {
                 dots: 60
                 dotScale: 2.4
                 active: row.measured && row.ping === -2
+                visible: active
                 color: Theme.ink
             }
             PingLabel {
@@ -100,11 +118,7 @@ Item {
                 profileId: row.profileId
                 anchors.centerIn: parent
                 value: row.ping
-                readonly property bool shown: row.measured && row.ping !== -2
-                opacity: shown ? 1 : 0
-                scale: shown ? 1 : 0.7
-                Behavior on opacity { SequentialAnimation { PauseAnimation { duration: label.shown ? 380 : 0 } NumberAnimation { duration: label.shown ? 220 : 120 } } }
-                Behavior on scale { SequentialAnimation { PauseAnimation { duration: label.shown ? 380 : 0 } NumberAnimation { duration: 260; easing.type: Easing.OutBack } } }
+                visible: row.measured && row.ping !== -2
             }
         }
         // Happ's arrow opens the server's config for editing.

@@ -29,4 +29,25 @@ class FormatTest {
         assertEquals("512 Б", formatBytes(512))
         assertEquals("1,5 МБ/с", formatSpeed(1536 * 1024))
     }
+
+    @Test fun flagBetweenCityAndNumberKeepsBothPartsAndMatchesCountry() {
+        assertEquals("🇸🇪" to "Стокгольм 21", splitFlag("Стокгольм 🇸🇪 21"))
+        assertEquals(true, countryMatcher("Швец")("Стокгольм 🇸🇪 21"))
+        assertEquals(null to "Без флага", splitFlag("Без флага"))
+    }
+
+    @Test fun englishTrafficUsesEnglishUnitsAndDecimalPoint() {
+        assertEquals("1.5 MB/s", formatSpeed(1536 * 1024, java.util.Locale.ENGLISH))
+        assertEquals("0 B", formatBytes(-1, java.util.Locale.US))
+        assertEquals("1,0 КБ", formatBytes(1024, java.util.Locale.forLanguageTag("ru-RU")))
+    }
+
+    @Test fun countryFilterKeepsBothFlagPositionsAndInvisibleMarks() {
+        for (term in listOf("DE", "Герм", "Japan", "FI", "zz")) {
+            val matches = countryMatcher(term)
+            for (name in listOf("🇩🇪 DE", "Test 🇯🇵", "\uFEFF🇫🇮 8", "Test", "🇩🇪")) {
+                assertEquals(matchesCountry(name, term), matches(name))
+            }
+        }
+    }
 }

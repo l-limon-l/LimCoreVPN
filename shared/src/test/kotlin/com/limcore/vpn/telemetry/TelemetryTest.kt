@@ -3,14 +3,7 @@ package com.limcore.vpn.telemetry
 import com.limcore.vpn.data.AppSettings
 import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.MemoryStore
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.time.Instant
-import java.util.Base64
-import java.util.zip.InflaterInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -21,6 +14,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.time.Instant
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.zip.InflaterInputStream
+import kotlin.concurrent.thread
 
 class TelemetryTest {
 
@@ -210,6 +214,138 @@ class TelemetryTest {
         val body = server.requests.single().second
         assertEquals("Europe/Moscow", body.str("tz"))
         assertEquals("RU", body.str("cc"))
+    }
+
+    @Test
+    fun lostFinalAnswerReusesTheUploadAndDoesNotAcceptNullCodes() {
+        val attempts = mutableListOf<String>()
+        val retry = Telemetry(settings, TelemetryTransport { _, request ->
+            attempts.add(request)
+            200 to when (attempts.size) {
+                1 -> """{"code":null}"""
+                2 -> """{"received":1}"""
+                else -> """{"code":"ABCD-2345"}"""
+            }
+        }, File(dir, "pending"), { ClientInfo("android", "1", "", "", "") })
+        assertEquals("ABCD-2345", retry.sendLogs("test", ""))
+        assertEquals(3, attempts.size)
+        assertEquals(1, attempts.distinct().size)
+        val invalid = Telemetry(settings, TelemetryTransport { _, _ -> 200 to """{"code":"null"}""" },
+            File(dir, "pending"), { ClientInfo("android", "1", "", "", "") })
+        assertTrue(runCatching { invalid.sendLogs("test", "") }.exceptionOrNull() is TelemetryException)
+    }
+
+    @Test
+    fun diagnosticCanBeCancelledBetweenPiecesAndMustIncludeAppLog() {
+        val missing = runCatching { telemetry.sendDiagnostic(mapOf("summary" to "test")) }
+        assertTrue(missing.exceptionOrNull() is TelemetryException)
+        assertTrue(server.requests.isEmpty())
+        val rnd = java.util.Random(23)
+        val files = mapOf("summary" to "ok", "app.log" to List(25_000) { rnd.nextInt().toString() }.joinToString("\n"))
+        var sent = 0
+        val result = runCatching {
+            telemetry.sendDiagnostic(files, checkActive = {
+                if (sent >= 2) throw CancellationException("cancelled")
+            }) { completed, total ->
+                assertTrue(total > 2)
+                sent = completed
+            }
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        assertEquals(2, sent)
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun deliveryAndRetryRespectStatusAndSharingPreference() {
+        assertEquals(Delivery.DISABLED, telemetry.reportCrash("example"))
+        settings.telemetryErrors.set(ErrorReports.ALWAYS)
+        server.status = 408
+        assertEquals(Delivery.QUEUED, telemetry.reportCrash("example"))
+        server.status = 429
+        telemetry.flush()
+        assertTrue(File(dir, "queue.json").exists())
+        server.status = 204
+        telemetry.flush()
+        assertFalse(File(dir, "queue.json").exists())
+        server.status = 400
+        assertEquals(Delivery.FAILED, telemetry.reportCrash("example"))
+        assertFalse(File(dir, "queue.json").exists())
+        server.status = 503
+        telemetry.reportError("token=private")
+        assertEquals(Delivery.QUEUED, telemetry.reportCrash("manual", userChose = true))
+        assertFalse(File(dir, "queue.json").readText().contains("private"))
+        settings.telemetryErrors.set(ErrorReports.ASK)
+        telemetry.discardUnapproved()
+        server.requests.clear()
+        server.status = 204
+        telemetry.flush()
+        assertEquals("manual", server.requests.single().second.str("stack"))
+        assertEquals(Delivery.SENT, telemetry.reportCrash("ok", userChose = true))
+        server.down = true
+        assertEquals(Delivery.QUEUED, telemetry.reportCrash("test", userChose = true))
+        settings.telemetryErrors.set(ErrorReports.NEVER)
+        server.down = false
+        server.requests.clear()
+        telemetry.flush()
+        assertFalse(File(dir, "queue.json").exists())
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun networkWaitDoesNotBlockOtherReportsOrLoseNewCounters() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val t = Telemetry(settings, TelemetryTransport { url, _ ->
+            if (url.endsWith("/ping")) {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            200 to """{"code":"Q234-XYZ2"}"""
+        }, File(dir, "pending"), { ClientInfo("android", "1", "", "", "") })
+        t.countError("timeout")
+        val background = thread { t.pingIfDue("vpn") }
+        val foreground = thread {
+            entered.await(3, TimeUnit.SECONDS)
+            t.countError("timeout")
+            if (t.sendLogs("test", "") == "Q234-XYZ2") completed.countDown()
+        }
+        try {
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            foreground.join()
+            background.join()
+        }
+        assertEquals("""{"timeout":1}""", settings.telemetryErrorCounts.value)
+    }
+
+    @Test
+    fun queueRetainsAnEventAddedWhileAnotherIsBeingDelivered() {
+        settings.telemetryErrors.set(ErrorReports.ALWAYS)
+        server.down = true
+        telemetry.reportError("first")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val t = Telemetry(settings, TelemetryTransport { _, request ->
+            if ("first" in request) {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                204 to ""
+            } else 503 to ""
+        }, File(dir, "queue.json"), { ClientInfo("android", "1", "", "", "") })
+        val worker = thread { t.flush() }
+        try {
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            t.reportError("second")
+        } finally {
+            release.countDown()
+            worker.join()
+        }
+        server.down = false
+        telemetry.flush()
+        assertEquals("second", server.requests.single().second.str("message"))
     }
 
     @Test

@@ -394,6 +394,8 @@ void CoreClient::stats(const QStringList &tags, std::function<void(const CoreSta
              stats.memory = result.value(QStringLiteral("memory")).toInteger();
              const QJsonObject outbounds = result.value(QStringLiteral("outbounds")).toObject();
              for (auto it = outbounds.begin(); it != outbounds.end(); ++it) stats.outbounds.insert(it.key(), it.value().toInteger());
+             const auto uploaded = result.value(QStringLiteral("outboundUplink")).toObject();
+             for (auto it = uploaded.begin(); it != uploaded.end(); ++it) stats.outboundUplink.insert(it.key(), it.value().toInteger());
              done(stats, error);
          });
 }

@@ -496,6 +496,7 @@ Popup {
     }
 
     FileDialog {
+        objectName: "importFilePicker"
         id: qrPicker
         title: Theme.tr("Выберите файл с QR-кодом или конфигурацией", "Select a file with a QR code or a configuration")
         nameFilters: [Theme.tr("QR-коды и конфигурации (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)", "QR codes and configurations (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)"),

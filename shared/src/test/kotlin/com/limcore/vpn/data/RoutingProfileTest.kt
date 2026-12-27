@@ -4,10 +4,18 @@ import com.limcore.vpn.parser.ShareLinkParser
 import com.limcore.vpn.parser.SubscriptionParser
 import com.limcore.vpn.xray.ConfigTweaks
 import com.limcore.vpn.xray.XrayConfigBuilder
+import java.io.File
+import java.nio.file.Files
+import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -24,9 +32,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
-import java.util.Base64
 
 /**
  * Routing profiles per owner (docs/happ-spec/routing.md), the same cases as the Qt client's
@@ -501,6 +506,161 @@ class RoutingProfileTest {
         reloaded.load(RoutingState())
         assertEquals(manager.store.value, reloaded.store.value)
         runBlocking { assertTrue(manager.ensureFiles(manager.entry(RoutingStore.SERVER_LIST, "A")!!.profile.id)) }
+    }
+
+    private val group = RoutingStore.SERVER_LIST
+
+    private fun revision(tag: String) = RoutingImport(
+        profile = RoutingProfile(name = "A", geoipUrl = "https://geo.invalid/$tag", proxyDomains = listOf("domain:$tag.invalid")),
+    )
+
+    private fun File.writePair(tag: String) {
+        File(this, RoutingManager.GEOIP).writeBytes(GeoData.make(listOf("IP-$tag")))
+        File(this, RoutingManager.GEOSITE).writeBytes(GeoData.make(listOf("SITE-$tag")))
+    }
+
+    private fun RoutingManager.assertPair(tag: String) {
+        val current = entry(group, "A")!!
+        assertEquals(revision(tag).profile!!.proxyDomains, current.profile.proxyDomains)
+        val dir = geoDir(current.profile.id)
+        assertEquals(listOf("IP-$tag"), GeoData.readFile(File(dir, RoutingManager.GEOIP)))
+        assertEquals(listOf("SITE-$tag"), GeoData.readFile(File(dir, RoutingManager.GEOSITE)))
+    }
+
+    @Test
+    fun `failed second geo file preserves old pair through restart and retry`() {
+        val env = Env()
+        val repo = env.repository(StoredData())
+        val manager = env.manager(repo)
+        manager.downloader = { _, dir, _ -> dir.writePair("A") }
+        manager.import(revision("A"), group, RoutingManager.Source.USER, false)
+        val id = manager.entry(group, "A")!!.profile.id
+        manager.downloader = { _, dir, _ ->
+            dir.writePair("B")
+            File(dir, RoutingManager.GEOSITE).writeText("broken")
+        }
+        manager.import(revision("B"), group, RoutingManager.Source.PROVIDER, true)
+        assertTrue(manager.entry(group, "A")!!.geoError)
+        manager.assertPair("A")
+        val reloaded = env.manager(repo)
+        reloaded.assertPair("A")
+        reloaded.downloader = { _, dir, _ -> dir.writePair("B") }
+        reloaded.download(group, "A")
+        assertFalse(reloaded.entry(group, "A")!!.geoError)
+        assertNull(reloaded.entry(group, "A")!!.pending)
+        assertEquals(id, reloaded.entry(group, "A")!!.profile.id)
+        env.manager(repo).assertPair("B")
+        reloaded.remove(group, "A")
+        assertFalse(File(env.dir, "geo").walk().any { it.isFile })
+    }
+
+    @Test
+    fun `new geo sources arriving mid download wait for their own files`() = runBlocking {
+        val env = Env()
+        val manager = env.manager(env.repository(StoredData()))
+        val delayed = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        manager.downloader = { profile, dir, _ ->
+            val tag = profile.geoipUrl.substringAfterLast('/')
+            calls.add(tag)
+            if (tag == "B") delayed.await()
+            dir.writePair(tag)
+        }
+        manager.import(revision("A"), group, RoutingManager.Source.PROVIDER, false)
+        manager.import(revision("B"), group, RoutingManager.Source.PROVIDER, true)
+        manager.import(revision("C"), group, RoutingManager.Source.PROVIDER, true)
+        manager.assertPair("A")
+        delayed.complete(Unit)
+        assertEquals(listOf("A", "B", "C"), calls)
+        manager.assertPair("C")
+        assertTrue(manager.downloads.value.isEmpty())
+    }
+
+    @Test
+    fun `cancelled geo work releases a shared waiter and permits another attempt`() = runBlocking {
+        val env = Env()
+        val manager = env.manager(env.repository(StoredData()))
+        val delayed = CompletableDeferred<Unit>()
+        manager.downloader = { _, _, _ -> delayed.await(); throw CancellationException("stopped") }
+        manager.import(revision("A"), group, RoutingManager.Source.USER, false)
+        val id = manager.entry(group, "A")!!.profile.id
+        val waiters = List(3) { async { manager.ensureFiles(id) } }
+        yield()
+        delayed.complete(Unit)
+        assertTrue(manager.downloads.value.isEmpty())
+        withTimeout(2000L) { waiters.forEach { assertFalse(it.await()) } }
+        manager.downloader = { _, dir, _ -> dir.writePair("A") }
+        assertTrue(manager.ensureFiles(id))
+        manager.assertPair("A")
+    }
+
+    @Test
+    fun `removing a profile wakes pending connection and never reactivates deleted files`() = runBlocking {
+        val env = Env()
+        val manager = env.manager(env.repository(StoredData()))
+        val delayed = CompletableDeferred<Unit>()
+        manager.downloader = { _, dir, _ -> delayed.await(); dir.mkdirs(); dir.writePair("A") }
+        manager.import(revision("A"), group, RoutingManager.Source.USER, false)
+        val id = manager.entry(group, "A")!!.profile.id
+        val waiter = async { manager.ensureFiles(id) }
+        yield()
+        manager.remove(group, "A")
+        delayed.complete(Unit)
+        assertFalse(withTimeout(2000L) { waiter.await() })
+        assertNull(manager.entry(group, "A"))
+        assertTrue(manager.downloads.value.isEmpty())
+        assertFalse(File(env.dir, "geo").walk().any { it.isFile })
+    }
+
+    @Test
+    fun `failed metadata write and provider rollback never switch files`() {
+        val env = Env()
+        val repo = env.repository(StoredData())
+        val manager = env.manager(repo)
+        val delayed = CompletableDeferred<Unit>()
+        manager.downloader = { profile, dir, _ ->
+            val tag = profile.geoipUrl.substringAfterLast('/')
+            if (tag == "B") delayed.await()
+            dir.writePair(tag)
+        }
+        manager.import(revision("A"), group, RoutingManager.Source.PROVIDER, false)
+        manager.import(revision("B"), group, RoutingManager.Source.PROVIDER, true)
+        manager.import(revision("A"), group, RoutingManager.Source.PROVIDER, true)
+        delayed.complete(Unit)
+        manager.assertPair("A")
+        assertNull(manager.entry(group, "A")!!.pending)
+        val tmp = File(env.dir, "routing.json.tmp")
+        assertTrue(tmp.mkdir())
+        manager.import(revision("C"), group, RoutingManager.Source.PROVIDER, true)
+        manager.assertPair("A")
+        assertTrue(manager.entry(group, "A")!!.geoError)
+        assertTrue(tmp.delete())
+        env.manager(repo).assertPair("A")
+        manager.download(group, "A")
+        env.manager(repo).assertPair("C")
+    }
+
+    @Test
+    fun `adding local addresses twice leaves nonempty rules untouched`() {
+        val draft = "domain:qa.invalid, 10.0.0.0/8\n 192.168.0.0/16  \n"
+        val first = RoutingProfile.addLocalNetworks(draft)
+        assertTrue(first.startsWith(draft))
+        assertEquals(first, RoutingProfile.addLocalNetworks(first))
+        assertEquals(RoutingProfile.LAN_NETWORKS.sorted(), RoutingProfile.classify(first).second.sorted())
+    }
+
+    @Test
+    fun `geo address changes require a usable host`() {
+        val env = Env()
+        val manager = env.manager(env.repository(StoredData()))
+        manager.import(revision("A"), group, RoutingManager.Source.USER, false)
+        for (invalid in listOf("http://", "https:///data", "https://geo.invalid:70000", "http://space here/file")) {
+            val invalidImport = RoutingImport(profile = RoutingProfile(name = "B", geoipUrl = invalid))
+            assertEquals(RoutingError.INVALID_GEOIP_URL, manager.import(invalidImport, group, RoutingManager.Source.USER, false).error)
+            assertNull(manager.entry(group, "B"))
+            assertEquals(RoutingError.INVALID_GEOIP_URL, manager.update(group, "A") { it.copy(geoipUrl = invalid) })
+            assertEquals(RoutingError.INVALID_GEOSITE_URL, manager.update(group, "A") { it.copy(geositeUrl = invalid) })
+        }
     }
 
     @Test

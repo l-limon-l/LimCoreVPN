@@ -20,7 +20,7 @@ namespace limcore {
 class ServerListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
-    Q_PROPERTY(bool allCollapsed READ allCollapsed NOTIFY collapsedChanged)
+    Q_PROPERTY(bool anyCollapsed READ anyCollapsed NOTIFY collapsedChanged)
     Q_PROPERTY(bool empty READ empty NOTIFY emptyChanged)
 
 public:
@@ -67,7 +67,7 @@ public:
 
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
-    bool allCollapsed() const { return !m_collapsed.isEmpty(); }
+    bool anyCollapsed() const { return !m_collapsed.isEmpty() || !m_closing.isEmpty(); }
     bool empty() const;
 
     /** Pings for "sort by delay": absent = not measured, < 0 = failed or measuring. */
@@ -78,7 +78,11 @@ public:
     Q_INVOKABLE void toggleAll();
     /** Rebuilds the rows (data, settings or pings changed). */
     Q_INVOKABLE void rebuild();
+    void updatePings();
     bool sortedByPing() const { return m_sortedByPing; }
+    /** Full menu snapshots, independent of the current search or collapse state. */
+    QVariantList serverGroups(bool includeEntries = false) const;
+    QVariantList serverEntries(const QString &groupId) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -93,6 +97,9 @@ signals:
     void emptyChanged();
 
 private:
+    ServerSort defaultSortOrder() const;
+    /** True if at least two rows are ordered by ping. */
+    bool sortProfiles(QList<const Profile *> &visible, const Subscription *subscription, ServerSort defaultSort) const;
     struct Row {
         bool header = false;
         QString groupId;
@@ -108,7 +115,18 @@ private:
 
     ProfileRepository &m_repository;
     Settings &m_settings;
+    // Rows point into these implicitly shared lists. A repository update
+    // must not invalidate them while views still read the old indexes.
+    StoredData m_snapshot;
     QList<Row> m_rows;
+    QHash<QString, QPair<int, int>> m_groupRanges;
+    QSet<QString> m_matches;
+    void updateMatches();
+    void rebuildRows(bool pingsOnly);
+    void pruneGroups();
+    bool m_savingCollapse = false;
+    bool m_batchCollapse = false;
+    bool m_foldQueued = false;
     QString m_filter;
     QSet<QString> m_collapsed;
     /** The next rebuild opens or closes groups: rows are inserted and removed, not reset. */

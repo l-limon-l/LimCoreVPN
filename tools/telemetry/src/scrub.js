@@ -12,6 +12,7 @@ const EXTENSIONS = new Set([
   "md", "html", "css", "uc", "lua", "jar", "aar", "dmp", "ps1", "bat", "cmd", "mo", "qm",
 ]);
 
+const CREDENTIAL = /\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?[ \t]*[:=][^\r\n]*/gi;
 const URL = /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^\s"'<>]+/g;
 const EMAIL = /[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+){1,10}/g;
 const UUID = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
@@ -40,6 +41,7 @@ export function scrub(text) {
   if (!text) return "";
   return text
     .replace(URL, "<url>")
+    .replace(CREDENTIAL, "<redacted>")
     .replace(EMAIL, "<email>")
     .replace(UUID, "<uuid>")
     .replace(WIN_USER, "$1<user>")

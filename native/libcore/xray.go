@@ -15,10 +15,9 @@ import (
 // require the stats object and policy.system.statsInboundUplink/Downlink in the config.
 const TunInboundTag = "tun-in"
 
-const (
-	tunUplinkCounter   = "inbound>>>" + TunInboundTag + ">>>traffic>>>uplink"
-	tunDownlinkCounter = "inbound>>>" + TunInboundTag + ">>>traffic>>>downlink"
-)
+// Keep in sync with XrayConfigBuilder. Only these inbounds carry user traffic.
+// Internal probes, loopback dispatch and the local DNS listener are excluded.
+var userInbounds = [...]string{TunInboundTag, "local-socks", "local-http"}
 
 func loadXrayConfig(configJSON string) (*core.Config, error) {
 	secure, err := dropAllowInsecure(configJSON)
@@ -77,11 +76,12 @@ func CheckConfig(configJSON string) error {
 }
 
 type trafficStats struct {
-	up, down stats.Counter
+	up, down []stats.Counter
 	manager  stats.Manager
 }
 
 func (t *trafficStats) bind(inst *core.Instance) {
+	*t = trafficStats{}
 	if inst == nil {
 		return
 	}
@@ -90,34 +90,29 @@ func (t *trafficStats) bind(inst *core.Instance) {
 		return
 	}
 	t.manager = manager
-	t.up = manager.GetCounter(tunUplinkCounter)
-	t.down = manager.GetCounter(tunDownlinkCounter)
-}
-
-// outbound sums both directions of an outbound's counters (policy statsOutbound*).
-func (t *trafficStats) outbound(tag string) int64 {
-	if t.manager == nil {
-		return 0
-	}
-	var sum int64
-	for _, direction := range []string{"uplink", "downlink"} {
-		if c := t.manager.GetCounter("outbound>>>" + tag + ">>>traffic>>>" + direction); c != nil {
-			sum += c.Value()
+	for _, tag := range userInbounds {
+		prefix := "inbound>>>" + tag + ">>>traffic>>>"
+		if c := manager.GetCounter(prefix + "uplink"); c != nil {
+			t.up = append(t.up, c)
+		}
+		if c := manager.GetCounter(prefix + "downlink"); c != nil {
+			t.down = append(t.down, c)
 		}
 	}
-	return sum
 }
 
-func (t *trafficStats) uplink() int64 {
-	if t.up == nil {
-		return 0
+func (t *trafficStats) outbound(tag, direction string) int64 {
+	if t.manager != nil {
+		if c := t.manager.GetCounter("outbound>>>" + tag + ">>>traffic>>>" + direction); c != nil {
+			return c.Value()
+		}
 	}
-	return t.up.Value()
+	return 0
 }
 
-func (t *trafficStats) downlink() int64 {
-	if t.down == nil {
-		return 0
+func total(counters []stats.Counter) (n int64) {
+	for _, c := range counters {
+		n += c.Value()
 	}
-	return t.down.Value()
+	return n
 }

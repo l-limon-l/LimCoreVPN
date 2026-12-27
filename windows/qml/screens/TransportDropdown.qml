@@ -4,8 +4,12 @@ import LimCore
 // Happ's transport mode picker: "Прокси" and the TUN provider are switched on and off
 // independently (both on is "Смешанный"), plus "Использовать локальный DNS". Picking an item
 // closes the menu; a click on the box opens and closes it.
-Rectangle {
+ActionControl {
     id: box
+    accessibleLabel: Theme.tr("Режим подключения", "Connection mode") + ", " + modeLabel.text + (usesTun ? ", " + providerName(provider) : "")
+    Accessible.role: Accessible.ComboBox
+    onClicked: menu.toggle()
+    Keys.onDownPressed: menu.open()
     readonly property string mode: App.settings.desktop_tunnel_mode
     readonly property bool usesTun: mode === "TUN" || mode === "MIXED"
     readonly property bool setsProxy: mode === "SYSTEM_PROXY" || mode === "MIXED"
@@ -24,6 +28,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 0
         LText {
+            id: modeLabel
             text: {
                 switch (box.mode) {
                 case "TUN": return "TUN"
@@ -54,7 +59,7 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: menu.toggle()
+        onClicked: box.clicked()
     }
 
     AppMenu {

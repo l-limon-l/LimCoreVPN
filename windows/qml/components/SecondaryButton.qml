@@ -1,12 +1,11 @@
 import QtQuick
 import LimCore
 
-Rectangle {
+ActionControl {
     id: button
+    accessibleLabel: text
     property string text
     property string icon
-    property bool enabled: true
-    signal clicked()
 
     implicitWidth: label.implicitWidth + (icon.length ? 26 : 0) + 36
     implicitHeight: Theme.buttonHeight

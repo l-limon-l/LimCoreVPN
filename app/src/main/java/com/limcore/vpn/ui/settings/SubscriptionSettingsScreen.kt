@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,39 +50,45 @@ fun SubscriptionSettingsScreen(settings: AppSettings, onBack: () -> Unit, onMess
     val sort by settings.subscriptionSort.state.collectAsStateWithLifecycle()
     var editInterval by remember { mutableStateOf(false) }
     val copied = stringResource(R.string.copied)
-    val invalid = stringResource(R.string.invalid_value)
 
     SettingsPage(stringResource(R.string.subscriptions), onBack) {
-        SectionTitle(stringResource(R.string.sub_groups))
+        SectionTitle(stringResource(R.string.sub_update_section))
         SettingsGroup {
             SwitchRow(stringResource(R.string.sub_auto_update), autoUpdate) {
                 settings.subscriptionAutoUpdate.set(it)
                 SubscriptionUpdater.schedule(context)
             }
-            ValueRow(
-                stringResource(R.string.sub_interval),
-                if (interval == 0) stringResource(R.string.sub_interval_provider) else interval.toString(),
-            ) { editInterval = true }
-            SwitchRow(stringResource(R.string.sub_update_notifications), notifications) {
-                settings.subscriptionUpdateNotifications.set(it)
+            ExpandableRows(autoUpdate) {
+                ValueRow(
+                    stringResource(R.string.sub_interval),
+                    if (interval == 0) stringResource(R.string.sub_interval_provider) else stringResource(R.string.hours_short, interval),
+                ) { editInterval = true }
+                SwitchRow(stringResource(R.string.sub_update_notifications), notifications) {
+                    settings.subscriptionUpdateNotifications.set(it)
+                }
             }
         }
-        HintText(stringResource(R.string.sub_interval_hint_happ))
+        ExpandableBlock(autoUpdate) { HintText(stringResource(R.string.sub_interval_hint_happ)) }
+        SectionTitle(stringResource(R.string.when_opening))
         SettingsGroup {
             SwitchRow(stringResource(R.string.sub_update_on_open), onStart) { settings.subscriptionUpdateOnStart.set(it) }
             SwitchRow(stringResource(R.string.sub_ping_on_open), pingOnOpen) { settings.pingOnOpen.set(it) }
             SwitchRow(stringResource(R.string.connect_on_open), connectOnOpen) { settings.connectOnOpen.set(it) }
-            ChoiceRow(
-                title = stringResource(R.string.connect_to),
-                options = AutoConnectType.entries,
-                selected = connectTo,
-                label = { connectToLabel(it) },
-                onSelect = { settings.connectTo.set(it) },
-            )
+            ExpandableRows(connectOnOpen) {
+                ChoiceRow(
+                    title = stringResource(R.string.connect_to),
+                    options = AutoConnectType.entries,
+                    selected = connectTo,
+                    label = { connectToLabel(it) },
+                    onSelect = { settings.connectTo.set(it) },
+                )
+            }
+        }
+        SectionTitle(stringResource(R.string.sub_groups))
+        SettingsGroup {
             SwitchRow(stringResource(R.string.reject_duplicates), rejectDuplicates) { settings.rejectDuplicates.set(it) }
             SwitchRow(stringResource(R.string.subscriptions_collapse), collapse) { settings.subscriptionsCollapse.set(it) }
         }
-        HintText(stringResource(R.string.sub_on_open_hint))
 
         SectionTitle(stringResource(R.string.sub_sending_data))
         SettingsGroup {
@@ -94,7 +101,7 @@ fun SubscriptionSettingsScreen(settings: AppSettings, onBack: () -> Unit, onMess
             SecondsSliderRow(timeout, 5..15) { settings.subscriptionTimeoutSeconds.set(it) }
         }
 
-        SectionTitle("User-agent")
+        SectionTitle("User-Agent")
         SettingsGroup {
             Text(
                 SubscriptionFetcher.USER_AGENT,
@@ -137,14 +144,12 @@ fun SubscriptionSettingsScreen(settings: AppSettings, onBack: () -> Unit, onMess
             initial = if (interval == 0) "" else interval.toString(),
             confirmLabel = R.string.save,
             onDismiss = { editInterval = false },
+            allowEmpty = true,
+            keyboardType = KeyboardType.Number,
+            validation = SettingInput::intervalError,
             onConfirm = { input ->
                 editInterval = false
-                val value = input.trim()
-                when {
-                    value.isEmpty() -> settings.subscriptionIntervalHours.set(0)
-                    value.toIntOrNull() in 1..730 -> settings.subscriptionIntervalHours.set(value.toInt())
-                    else -> onMessage(invalid)
-                }
+                settings.subscriptionIntervalHours.set(input.trim().toIntOrNull() ?: 0)
             },
         )
     }

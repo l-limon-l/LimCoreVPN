@@ -11,6 +11,17 @@ Popup {
     property int cardWidth: 460
     readonly property real maxCardHeight: parent ? Math.max(0, parent.height - 32) : 600
 
+    // Keep a focused field and its inline validation message together on short windows.
+    function scrollToTop() { dialogFlick.contentY = 0 }
+    function revealItem(item) {
+        if (!visible || !item || dialogFlick.height <= 0) return
+        const top = item.mapToItem(body, 0, 0).y
+        const bottom = top + item.height
+        if (top < dialogFlick.contentY) dialogFlick.contentY = Math.max(0, top)
+        else if (bottom > dialogFlick.contentY + dialogFlick.height)
+            dialogFlick.contentY = Math.max(0, Math.min(top, bottom - dialogFlick.height))
+    }
+
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(cardWidth, parent ? Math.max(0, parent.width - 32) : cardWidth)
@@ -68,10 +79,10 @@ Popup {
     }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 }
-        NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+        NumberAnimation { property: "scale"; from: Theme.reduceMotion ? 1 : 0.97; to: 1; duration: 200; easing.type: Easing.OutCubic }
     }
     exit: Transition {
         NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 140 }
-        NumberAnimation { property: "scale"; from: 1; to: 0.96; duration: 160 }
+        NumberAnimation { property: "scale"; from: 1; to: Theme.reduceMotion ? 1 : 0.98; duration: 160 }
     }
 }

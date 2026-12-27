@@ -12,6 +12,17 @@ class TrafficStatsTest {
     val tmp = TemporaryFolder()
 
     @Test
+    fun failedFlushIsRetriedWithoutAnotherTrafficTick() {
+        val file = File(tmp.root, "stats/traffic.json")
+        val stats = TrafficStats(file)
+        stats.add(10, 20)
+        org.junit.Assert.assertTrue(runCatching { stats.flush() }.isFailure)
+        file.parentFile!!.mkdirs()
+        stats.flush()
+        assertEquals(stats.days.value, TrafficStats(file).days.value)
+    }
+
+    @Test
     fun `accumulates per day, summarizes and persists`() {
         val file = File(tmp.root, "traffic.json")
         val stats = TrafficStats(file)

@@ -269,6 +269,42 @@ void SelfTest::routingFlows(const QString &page)
         else fail(where, QStringLiteral("typed rules aren't saved"));
     }
 
+    if (area) {
+        auto command = [&](int index) {
+            for (auto *button : find("IconButton")) {
+                if (button->objectName() != QLatin1String("rulesMore")) continue;
+                if (!click(button)) return false;
+                settle(320);
+                auto items = menuEntries();
+                if (items.size() <= index || !click(items[index])) return false;
+                settle(400);
+                return true;
+            }
+            return false;
+        };
+        const auto text = [area] { return area->property("text").toString(); };
+        const auto original = text();
+        const bool added = command(1);
+        const auto once = text();
+        if (added && command(1) && once.contains(QStringLiteral("10.0.0.0/8")) && once == text() && once.startsWith(original))
+            pass(where, QStringLiteral("adding local networks twice keeps a single set"));
+        else fail(where, QStringLiteral("local network menu duplicates entries or loses the draft"));
+        if (command(0) && opened("replaceRuleList")) {
+            QTest::keyClick(m_window, Qt::Key_Escape);
+            settle(400);
+            if (text() == once && !opened("replaceRuleList")) pass(where, QStringLiteral("cancelling clear keeps the list"));
+            else fail(where, QStringLiteral("cancelling clear changes the list"));
+        } else fail(where, QStringLiteral("clearing rules asks no question"));
+        if (command(0) && opened("replaceRuleList")) {
+            click(buttonWithText(QStringLiteral("Очистить")));
+            settle(450);
+            if (text().isEmpty() && m_app->routingRules(TestOwner, TestProfile, QStringLiteral("direct")).isEmpty())
+                pass(where, QStringLiteral("confirmation clears only the selected list"));
+            else fail(where, QStringLiteral("clear confirmation was ignored"));
+        } else fail(where, QStringLiteral("clear confirmation did not reopen"));
+        area->setProperty("text", original);
+    }
+
     // ---- The tag picker: a click adds a tag (green), another takes it out; the search filters ----
     go(QStringLiteral("settings"), route(QStringLiteral("routingTags"), {QStringLiteral("lib"), TestOwner, TestProfile, QStringLiteral("proxy"), QStringLiteral("geosite")}));
     auto tagRows = [&] {
@@ -280,6 +316,7 @@ void SelfTest::routingFlows(const QString &page)
         walk(m_window->contentItem());
         return list;
     };
+    waitFor([&] { return !tagRows().isEmpty(); });
     QList<QQuickItem *> tags = tagRows();
     if (tags.isEmpty()) fail(where, QStringLiteral("the tag picker lists no tags"));
     else {
@@ -303,6 +340,19 @@ void SelfTest::routingFlows(const QString &page)
         if (filtered > 0 && filtered < all) pass(where, QStringLiteral("the search filters the tags (%1 of %2)").arg(filtered).arg(all));
         else fail(where, QStringLiteral("the search shows %1 of %2 tags").arg(filtered).arg(all));
     }
+
+    // A Loader can reuse the same tag picker. A stale geosite reply must not replace geoip.
+    go(QStringLiteral("settings"), route(QStringLiteral("routingTags"), {QStringLiteral("lib"), TestOwner, TestProfile, QStringLiteral("proxy"), QStringLiteral("geoip")}));
+    const auto firstHasPrefix = [&](const QString &prefix) {
+        const auto rows = tagRows();
+        return !rows.isEmpty() && rows.first()->property("tag").toString().startsWith(prefix);
+    };
+    if (waitFor([&] { return firstHasPrefix(QStringLiteral("geoip:")); })) {
+        const auto tag = tagRows().first()->property("tag").toString();
+        if (tag == QLatin1String("geoip:CN") && tagRows().size() == 4)
+            pass(where, QStringLiteral("switching tag sources loads the IP list"));
+        else fail(where, QStringLiteral("unexpected geoip result: ") + tag);
+    } else fail(where, QStringLiteral("switching tag sources leaves an empty or stale list"));
 
     // ---- The geo error dialog: «Обновить» downloads and closes it; Esc cancels ----
     go(QStringLiteral("servers"));

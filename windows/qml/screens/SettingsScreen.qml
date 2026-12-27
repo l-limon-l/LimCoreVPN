@@ -63,7 +63,7 @@ Item {
         ParallelAnimation {
             id: drill
             NumberAnimation { target: loader; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
-            NumberAnimation { target: slide; property: "x"; from: (screen.forward ? 1 : -1) * screen.width / 10; to: 0; duration: Theme.pageIn; easing.type: Easing.OutQuint }
+            NumberAnimation { target: slide; property: "x"; from: Theme.reduceMotion ? 0 : (screen.forward ? 1 : -1) * Math.min(40, screen.width / 10); to: 0; duration: Theme.pageIn; easing.type: Easing.OutQuint }
         }
     }
 

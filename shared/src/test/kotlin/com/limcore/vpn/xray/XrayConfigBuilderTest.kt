@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class XrayConfigBuilderTest {
@@ -266,6 +267,19 @@ class XrayConfigBuilderTest {
         val editable = XrayConfigBuilder.editableJson(profile)
         assertEquals(parse(json), parse(editable))
         assertTrue(editable.lines().size > 3)
+    }
+
+    @Test
+    fun `renaming a JSON profile survives copy and QR reimport without changing the source`() {
+        val original = """{"remarks":"A","outbounds":[{"protocol":"freedom","tag":"direct"}],"unknown":42}"""
+        val name = "Стокгольм №2 🇸🇪"
+        val profile = com.limcore.vpn.data.Profile(id = "p", name = name, xrayJson = original)
+        val compact = XrayConfigBuilder.shareJson(profile)
+        assertFalse(compact.contains('\n'))
+        assertEquals(parse(compact), parse(XrayConfigBuilder.editableJson(profile)))
+        assertEquals("42", parse(compact)["unknown"]!!.jsonPrimitive.content)
+        assertEquals(name, com.limcore.vpn.parser.SubscriptionParser.parse(compact).single().name)
+        assertEquals(original, profile.xrayJson)
     }
 
     @Test

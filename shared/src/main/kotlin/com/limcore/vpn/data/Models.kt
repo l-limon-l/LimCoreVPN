@@ -1,6 +1,9 @@
 package com.limcore.vpn.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 enum class Protocol(val label: String) {
     VLESS("VLESS"),
@@ -69,7 +72,7 @@ data class Profile(
 ) {
     // Derived once when loading/importing, never serialized into profiles.json.
     @kotlinx.serialization.Transient
-    val isBalancer: Boolean = xrayJson != null && "\"balancers\"" in xrayJson
+    val isBalancer: Boolean = hasRoutingBalancer(xrayJson)
 
     /** "VLESS / TCP / REALITY | JSON", as Happ shows it under the server name. */
     val summary: String
@@ -83,6 +86,18 @@ data class Profile(
             } ?: transport.replace(" · ", " / ")
             return if (xrayJson != null) listOf(transport, "JSON").filter { it.isNotEmpty() }.joinToString(" | ") else transport
         }
+}
+
+/** Providers also emit an empty balancers array for ordinary servers eligible for failover. */
+private fun hasRoutingBalancer(config: String?): Boolean {
+    if (config == null || ("\"balancers\"" !in config && "\\u" !in config)) return false
+    val root = try {
+        Json.parseToJsonElement(config) as? JsonObject
+    } catch (_: IllegalArgumentException) {
+        return false
+    }
+    val routing = root?.get("routing") as? JsonObject ?: return false
+    return (routing["balancers"] as? JsonArray)?.any { it is JsonObject } == true
 }
 
 @Serializable
@@ -231,7 +246,28 @@ enum class ServerSort { NONE, PING, NAME }
 fun List<Profile>.sortedFor(sort: ServerSort, pings: Map<String, Long?>): List<Profile> = when (sort) {
     ServerSort.NONE -> this
     ServerSort.NAME -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-    ServerSort.PING -> sortedBy { p -> pings[p.id]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
+    ServerSort.PING -> sortedByDelay(pings)
+}
+
+/** Look up each result once. The original position breaks ties, including pending and failed rows. */
+private fun List<Profile>.sortedByDelay(pings: Map<String, Long?>): List<Profile> {
+    if (size < 2 || pings.isEmpty()) return this
+    if (this !is RandomAccess) return ArrayList(this).sortedByDelay(pings)
+    val keys = LongArray(size)
+    var ordered = true
+    for (i in indices) {
+        val ms = pings[this[i].id]
+        if (ms != null && ms >= Int.MAX_VALUE) {
+            // Unusually large simulated times must still sort before missing results.
+            return sortedBy { p -> pings[p.id]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
+        }
+        val delay = ms?.takeIf { it >= 0 } ?: Int.MAX_VALUE.toLong()
+        keys[i] = (delay shl 32) or i.toLong()
+        if (i > 0 && keys[i] < keys[i - 1]) ordered = false
+    }
+    if (ordered) return this
+    keys.sort()
+    return keys.map { this[it.toInt()] }
 }
 
 /** A named group the user keeps hand-added servers in (Happ's "config group"). */

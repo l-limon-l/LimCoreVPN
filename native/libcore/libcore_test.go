@@ -1,6 +1,8 @@
 package libcore
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -71,6 +73,149 @@ func TestStartStop(t *testing.T) {
 	}
 	if IsRunning() {
 		t.Fatal("core still running after Stop")
+	}
+}
+
+// The app can expose the local proxies with or without a TUN. Only user
+// inbounds contribute to the session; an internal health probe does not.
+func TestLocalProxyTraffic(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, strings.Repeat("x", 16384))
+	}))
+	defer server.Close()
+	for _, tc := range []struct {
+		tag, protocol, scheme string
+		count                 bool
+	}{
+		{TunInboundTag, "socks", "socks5", true},
+		{"local-socks", "socks", "socks5", true},
+		{"local-http", "http", "http", true},
+		{"limcore-watch", "socks", "socks5", false},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			port := freePort(t)
+			cfg := fmt.Sprintf(`{
+  "stats": {},
+  "policy": {"system": {"statsInboundUplink": true, "statsInboundDownlink": true,
+    "statsOutboundUplink": true, "statsOutboundDownlink": true}},
+  "inbounds": [{"tag": %q, "listen": "127.0.0.1", "port": %d, "protocol": %q}],
+  "outbounds": [{"tag":"direct","protocol":"freedom","settings":{"finalRules":[{"action":"allow","ip":["127.0.0.0/8"]}]}}]
+}`, tc.tag, port, tc.protocol)
+			if err := Start(cfg, 0); err != nil {
+				t.Fatal(err)
+			}
+			defer Stop()
+			proxy, _ := url.Parse(fmt.Sprintf("%s://127.0.0.1:%d", tc.scheme, port))
+			client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}, Timeout: 5 * time.Second}
+			response, err := client.Get(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+			if err != nil || n != 16384 {
+				t.Fatalf("local transfer = %d bytes, %v", n, err)
+			}
+			// Xray's dispatcher records the final write asynchronously.
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) && (OutboundDownlinkTotal("direct") < 16384 || (tc.count && DownlinkTotal() < 16384)) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			sent, received := OutboundUplinkTotal("direct"), OutboundDownlinkTotal("direct")
+			if sent <= 0 || received < 16384 || sent+received != OutboundTotal("direct") {
+				t.Fatalf("outbound directions = %d up / %d down", sent, received)
+			}
+			up, down := UplinkTotal(), DownlinkTotal()
+			if (tc.count && (up <= 0 || down < 16384)) || (!tc.count && (up != 0 || down != 0)) {
+				t.Fatalf("user counters = %d up / %d down, counted = %t", up, down, tc.count)
+			}
+		})
+	}
+}
+
+// The TUN helpers use SOCKS5 UDP ASSOCIATE. A TCP control channel stays
+// open while packets travel over a separate per-association UDP socket.
+func TestLocalSocksUDPAccounting(t *testing.T) {
+	for _, tag := range []string{TunInboundTag, "local-socks", "limcore-watch"} {
+		t.Run(tag, func(t *testing.T) {
+			echo, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer echo.Close()
+			port := freePort(t)
+			cfg := strings.Replace(socksConfig(port), TunInboundTag, tag, 1)
+			cfg = strings.Replace(cfg, `"protocol": "freedom"`, `"protocol": "freedom", "settings":{"finalRules":[{"action":"allow","ip":["127.0.0.0/8"]}]}`, 1)
+			if err := Start(cfg, 0); err != nil {
+				t.Fatal(err)
+			}
+			defer Stop()
+			control, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer control.Close()
+			deadline := time.Now().Add(4 * time.Second)
+			control.SetDeadline(deadline)
+			echo.SetDeadline(deadline)
+			request := func(msg []byte, length int) []byte {
+				t.Helper()
+				if _, err := control.Write(msg); err != nil {
+					t.Fatal(err)
+				}
+				answer := make([]byte, length)
+				if _, err := io.ReadFull(control, answer); err != nil {
+					t.Fatal(err)
+				}
+				if answer[0] != 5 || answer[1] != 0 {
+					t.Fatal("SOCKS5 request failed")
+				}
+				return answer
+			}
+			request([]byte{5, 1, 0}, 2)
+			reply := request([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}, 10)
+			relay := int(binary.BigEndian.Uint16(reply[8:]))
+			client, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: relay})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			client.SetDeadline(deadline)
+			baseUp, baseDown := UplinkTotal(), DownlinkTotal()
+			head := []byte{0, 0, 0, 1, 127, 0, 0, 1}
+			head = binary.BigEndian.AppendUint16(head, uint16(echo.LocalAddr().(*net.UDPAddr).Port))
+			total := int64(0)
+			for _, size := range []int{512, 1024} {
+				want := bytes.Repeat([]byte{42}, size)
+				packet := append(head, want...)
+				if _, err := client.Write(packet); err != nil {
+					t.Fatal(err)
+				}
+				buf := make([]byte, 2048)
+				n, peer, err := echo.ReadFromUDP(buf)
+				if err != nil || !bytes.Equal(buf[:n], want) {
+					t.Fatalf("local UDP request: %d bytes, %v", n, err)
+				}
+				if _, err = echo.WriteToUDP(want, peer); err != nil {
+					t.Fatal(err)
+				}
+				n, err = client.Read(buf)
+				if err != nil || !bytes.Equal(buf[:n], packet) {
+					t.Fatalf("local UDP reply: %d bytes, %v", n, err)
+				}
+				if tag != "limcore-watch" {
+					total += int64(len(packet))
+				}
+			}
+			// A UDP reply can become readable just before the sender records the write.
+			until := time.Now().Add(300 * time.Millisecond)
+			for DownlinkTotal()-baseDown < total && time.Now().Before(until) {
+				time.Sleep(time.Millisecond)
+			}
+			if up, down := UplinkTotal()-baseUp, DownlinkTotal()-baseDown; up != total || down != total {
+				t.Fatalf("UDP deltas = %d up / %d down, want %d each", up, down, total)
+			}
+		})
 	}
 }
 

@@ -6,12 +6,12 @@ import LimCore
 Item {
     id: root
     property bool active: false
-    property alias icon: orb.icon
+    property string icon: ""
     property alias iconFraction: orb.iconFraction
     property alias dots: orb.dots
     property alias dotScale: orb.dotScale
     property alias color: orb.color
-    readonly property bool face: Theme.memes && App.settings.meme_ping_face
+    readonly property bool face: !Theme.reduceMotion && Theme.memes && App.settings.meme_ping_face
     property real grown: active && face ? 1 : 0
     Behavior on grown { NumberAnimation { duration: root.active ? 650 : 550; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] } }
     readonly property real shown: grown * (2 - grown)
@@ -20,7 +20,8 @@ Item {
         anchors.fill: parent
         opacity: 1 - root.shown
         visible: opacity > 0
-        active: root.active && !root.face
+        icon: root.active && Theme.reduceMotion ? "LoaderCircle" : root.icon
+        active: root.active && root.visible && !root.face && !Theme.reduceMotion
     }
     Loader {
         anchors.fill: parent

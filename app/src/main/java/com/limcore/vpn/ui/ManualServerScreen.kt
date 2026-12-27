@@ -1,6 +1,5 @@
 package com.limcore.vpn.ui
 
-import com.limcore.vpn.ui.theme.appBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,7 @@ import com.limcore.vpn.ui.settings.SectionTitle
 import com.limcore.vpn.ui.settings.SettingsGroup
 import com.limcore.vpn.ui.settings.SwitchRow
 import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.ui.theme.appBackground
 import com.limcore.vpn.xray.ManualServer
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -146,7 +146,7 @@ private fun ProtocolFields(server: ManualServer, update: ((ManualServer) -> Manu
                     title = stringResource(R.string.manual_flow),
                     options = ManualServer.FLOWS,
                     selected = server.flow,
-                    label = { it.ifEmpty { stringResource(R.string.not_selected) } },
+                    label = { it.ifEmpty { stringResource(R.string.server_option_unset) } },
                     onSelect = { v -> update { it.copy(flow = v) } },
                 )
                 FieldRow(stringResource(R.string.manual_encryption), server.encryption, placeholder = "none", ascii = true) { v ->
@@ -224,7 +224,7 @@ private fun TransportFields(server: ManualServer, update: ((ManualServer) -> Man
                     title = stringResource(R.string.manual_header_type),
                     options = types,
                     selected = server.headerType.takeIf { it in types } ?: "none",
-                    label = { if (it == "none") stringResource(R.string.not_selected) else it },
+                    label = { if (it == "none") stringResource(R.string.server_option_unset) else it },
                     onSelect = { v -> update { it.copy(headerType = v) } },
                 )
             }
@@ -288,7 +288,7 @@ private fun SecurityFields(server: ManualServer, update: ((ManualServer) -> Manu
                 title = "TLS",
                 options = ManualServer.SECURITIES,
                 selected = server.security,
-                label = { if (it == "none") stringResource(R.string.not_selected) else it },
+                label = { if (it == "none") stringResource(R.string.server_option_unset) else it },
                 onSelect = { v -> update { it.copy(security = v) } },
             )
         }
@@ -298,7 +298,7 @@ private fun SecurityFields(server: ManualServer, update: ((ManualServer) -> Manu
                 title = "Fingerprint",
                 options = ManualServer.FINGERPRINTS,
                 selected = server.fingerprint,
-                label = { it.ifEmpty { stringResource(R.string.not_selected) } },
+                label = { it.ifEmpty { stringResource(R.string.server_option_unset) } },
                 onSelect = { v -> update { it.copy(fingerprint = v) } },
             )
         }
@@ -307,7 +307,7 @@ private fun SecurityFields(server: ManualServer, update: ((ManualServer) -> Manu
                 title = "ALPN",
                 options = ManualServer.ALPNS,
                 selected = server.alpn.takeIf { it in ManualServer.ALPNS } ?: "",
-                label = { it.ifEmpty { stringResource(R.string.not_selected) } },
+                label = { it.ifEmpty { stringResource(R.string.server_option_unset) } },
                 onSelect = { v -> update { it.copy(alpn = v) } },
             )
             SwitchRow(stringResource(R.string.manual_allow_insecure), server.allowInsecure) { v -> update { it.copy(allowInsecure = v) } }

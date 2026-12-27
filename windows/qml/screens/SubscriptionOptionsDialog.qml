@@ -43,13 +43,16 @@ Dialog {
                     Unfold {
                         shown: dialog.info.autoUpdate === true
                         RowDivider {}
-                        DropdownRow {
-                            title: Theme.tr("Интервал обновления", "Update interval")
-                            options: [0, 1, 2, 3, 6, 12, 24, 48, 72, 168]
-                            current: dialog.info.autoUpdateHours
-                            labelOf: (v) => v === 0 ? Theme.tr("Как в настройках", "As in Settings") : v + Theme.tr(" ч.", " h")
-                            boxWidth: 170
-                            onPicked: (v) => dialog.set("autoUpdateHours", v)
+                        NumberRow {
+                            title: Theme.tr("Интервал, ч", "Interval (hours)")
+                            subtitle: !App.settings.sub_auto_update
+                                ? Theme.tr("Общее автообновление выключено в настройках подписок.", "Automatic updates are off in subscription settings.")
+                                : value === 0 ? Theme.tr("Как в настройках подписок", "Uses subscription settings")
+                                              : Theme.tr("Очистите поле для общего интервала", "Clear to use the global interval")
+                            from: 0; to: 730
+                            zeroLabel: Theme.tr("Авто", "Auto")
+                            value: dialog.info.autoUpdateHours || 0
+                            onChanged: (v) => dialog.set("autoUpdateHours", v)
                         }
                     }
                     RowDivider {}

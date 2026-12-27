@@ -335,6 +335,20 @@ private slots:
         QVERIFY(editable.split(QLatin1Char('\n')).size() > 3);
     }
 
+    void renamedJsonProfileKeepsItsNameInQrAndClipboard()
+    {
+        const auto json = QStringLiteral(R"({"remarks":"old","outbounds":[{"protocol":"freedom"}],"unknown":42})");
+        const auto profile = jsonProfile(json, QStringLiteral("Стокгольм №2 🇸🇪"));
+        const auto compact = X::shareJson(profile);
+        QVERIFY(!compact.contains(QLatin1Char('\n')));
+        QCOMPARE(parse(compact), parse(X::editableJson(profile)));
+        QCOMPARE(parse(compact).value(QStringLiteral("unknown")).toInt(), 42);
+        const auto servers = SubscriptionParser::parse(compact);
+        QCOMPARE(servers.size(), 1);
+        QCOMPARE(servers.first().name, profile.name);
+        QCOMPARE(profile.xrayJson, json);
+    }
+
     void httpInboundAloneGetsItsOwnAuthorization()
     {
         const QString adapted = X::fromOutbound(link(QStringLiteral("trojan://p@t.example.com:443#T")));

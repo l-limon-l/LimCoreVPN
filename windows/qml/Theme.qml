@@ -117,6 +117,7 @@ QtObject {
     // The app's motion: quick starts, long soft landings.
     readonly property var arrive: [0.16, 1, 0.3, 1, 1, 1]
     readonly property var leave: [0.4, 0, 1, 1, 1, 1]
-    readonly property int pageIn: 360
-    readonly property int pageOut: 140
+    readonly property bool reduceMotion: !!App.settings.desktop_reduce_motion
+    readonly property int pageIn: reduceMotion ? 0 : 280
+    readonly property int pageOut: reduceMotion ? 0 : 140
 }

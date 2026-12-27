@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
 import com.limcore.vpn.vpn.CoreEnvironment
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import libcore.Libcore
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.delay
@@ -80,7 +82,8 @@ sealed interface UpdateState {
  * downgrades), so back on stable the installed beta stays until stable passes it.
  */
 class AppUpdater(private val context: Context, private val settings: AppSettings) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Serialize the UI and channel decisions. Downloads, hashing and file writes stay on IO.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
@@ -94,7 +97,7 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
     private var postponed = 0
 
     /** The install session waiting for the user, and the system confirmation it asked to show. */
-    private var sessionId = -1
+    @Volatile private var sessionId = -1
     private var confirm: Intent? = null
     private var confirmShown = false
 
@@ -107,47 +110,39 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         check()
     }
 
-    /** About → Check for updates: also retries a version that was postponed, and says when there's none. */
+    /** A manual request joins an automatic check, or brings back the existing progress. */
     fun checkNow() {
-        if (job?.isActive == true) return
+        if (_state.value.transferActive) {
+            _hidden.value = false
+            return
+        }
         postponed = 0
         _state.value = UpdateState.Checking
-        job = scope.launch {
-            try {
-                val manifest = fetchManifest()
-                val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
-                if (manifest.versionCode > BuildConfig.VERSION_CODE && apk != null) {
-                    downloadAndInstall(manifest, apk)
-                } else {
-                    _state.value = UpdateState.UpToDate
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.e("update check", e)
-                _state.value = UpdateState.Failed(e.message ?: e.toString())
-            }
-        }
+        check()
     }
 
-    /** Quiet automatic check; a newer version installs at once. */
     private fun check() {
         if (job?.isActive == true) return
         job = scope.launch {
-            try {
-                val manifest = fetchManifest()
-                val apk = manifest.apkFor(Build.SUPPORTED_ABIS.toList())
-                val newer = manifest.versionCode > BuildConfig.VERSION_CODE && apk != null
-                when {
-                    newer && manifest.versionCode != postponed -> downloadAndInstall(manifest, apk)
-                    else -> _state.value = UpdateState.Idle
+            val manifest = try {
+                latestManifest({ settings.updateChannel.value }) { channel ->
+                    withContext(Dispatchers.IO) { fetchManifest(channel) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLog.e("update check", e)
-                _state.value = UpdateState.Idle
+                _state.value = if (_state.value == UpdateState.Checking) {
+                    UpdateState.Failed(e.message ?: e.toString())
+                } else UpdateState.Idle
+                return@launch
             }
+            val next = manifest.nextState(
+                BuildConfig.VERSION_CODE, Build.SUPPORTED_ABIS.toList(), postponed,
+                _state.value == UpdateState.Checking, context.getString(R.string.update_incompatible),
+            )
+            if (next is UpdateState.Downloading) downloadAndInstall(manifest, next.apk)
+            else _state.value = next
         }
     }
 
@@ -174,17 +169,33 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         try {
             _hidden.value = false
             _state.value = UpdateState.Downloading(manifest, apk, 0f)
-            val file = download(apk) { _state.value = UpdateState.Downloading(manifest, apk, it) }
+            val channel = settings.updateChannel.value
+            val file = withContext(Dispatchers.IO) {
+                download(apk, channel) { _state.value = UpdateState.Downloading(manifest, apk, it) }
+            }
+            if (channel != settings.updateChannel.value) {
+                _hidden.value = false
+                _state.value = UpdateState.Idle
+                return
+            }
             _hidden.value = false
+            confirm = null
+            confirmShown = false
             _state.value = UpdateState.Installing(manifest, apk)
             // The update kills the running connection with the app; it reconnects once installed.
             settings.reconnectAfterUpdate.set(VpnController.status.value.state != VpnState.DISCONNECTED)
-            startInstall(file)
+            withContext(Dispatchers.IO) { startInstall(file) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _hidden.value = false
-            _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
+            if (_state.value is UpdateState.Installing) {
+                val id = sessionId
+                if (id >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(id) }
+                onInstallFailed(e.message ?: e.toString())
+            } else if (_state.value is UpdateState.Downloading) {
+                _state.value = UpdateState.Failed(e.message ?: e.toString(), manifest, apk)
+            }
         }
     }
 
@@ -246,27 +257,29 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
     }
 
-    private fun channelBases() = if (settings.updateChannel.value == UpdateChannel.BETA) BETA_BASES else BASES
+    private fun channelBases(channel: UpdateChannel) = if (channel == UpdateChannel.BETA) BETA_BASES else BASES
 
-    /** The channel changed: forget what the other one offered and look again. */
-    fun onChannelChanged() {
-        if (job?.isActive == true || _state.value is UpdateState.Installing) return
-        postponed = 0
-        _state.value = UpdateState.Idle
+    fun changeChannel(channel: UpdateChannel) {
+        if (_state.value.transferActive) {
+            _hidden.value = false
+            return
+        }
+        if (channel == settings.updateChannel.value) return
+        settings.updateChannel.set(channel)
         checkNow()
     }
 
-    private suspend fun fetchManifest(): UpdateManifest {
+    private suspend fun fetchManifest(channel: UpdateChannel): UpdateManifest {
         val file = File(context.cacheDir, MANIFEST)
-        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS, bases = channelBases(), throughServers = true) {}
+        fetch(MANIFEST, file, MANIFEST_TIMEOUT_MS, bases = channelBases(channel), throughServers = true) {}
         return json.decodeFromString(UpdateManifest.serializer(), file.readText())
     }
 
-    private suspend fun download(apk: UpdateApk, onProgress: (Float) -> Unit): File {
+    private suspend fun download(apk: UpdateApk, channel: UpdateChannel, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "LimCore.apk")
-        fetch(apk.file, file, APK_TIMEOUT_MS, bases = channelBases(), throughServers = true) { done ->
+        fetch(apk.file, file, APK_TIMEOUT_MS, bases = channelBases(channel), throughServers = true) { done ->
             if (apk.size > 0) onProgress((done.toFloat() / apk.size).coerceIn(0f, 1f))
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -389,8 +402,12 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
         }
         val sessionId = installer.createSession(params)
         this.sessionId = sessionId
-        confirm = null
-        confirmShown = false
+        if (_state.value !is UpdateState.Installing) {
+            // Cancellation can arrive while Android allocates a session.
+            this.sessionId = -1
+            installer.abandonSession(sessionId)
+            return
+        }
         installer.openSession(sessionId).use { session ->
             session.openWrite("LimCore.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }
@@ -400,7 +417,9 @@ class AppUpdater(private val context: Context, private val settings: AppSettings
             // Mutable: the installer adds the status and the confirmation intent.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-            session.commit(PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender)
+            if (this.sessionId == sessionId && _state.value is UpdateState.Installing) {
+                session.commit(PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender)
+            }
         }
     }
 

@@ -3,12 +3,17 @@ import LimCore
 
 // A value picked from a menu, shown in a box (Happ's combo box). options are values,
 // labelOf turns one into its text.
-Rectangle {
+ActionControl {
     id: box
+    property string fieldLabel
+    accessibleLabel: (fieldLabel ? fieldLabel + ", " : "") + valueLabel.text
+    Accessible.role: Accessible.ComboBox
+    onClicked: menu.toggle()
+    Keys.onDownPressed: menu.open()
+    Keys.onUpPressed: menu.open()
     property var options: []
     property var current
     property var labelOf: function(v) { return String(v) }
-    property bool enabled: true
     property bool menuOpen: menu.opened
     signal picked(var value)
 
@@ -18,6 +23,7 @@ Rectangle {
     color: Theme.alpha(Theme.surfaceContainerHighest, enabled ? 1 : 0.5)
 
     LText {
+        id: valueLabel
         anchors.left: parent.left
         anchors.leftMargin: 12
         anchors.right: chevron.left
@@ -39,7 +45,7 @@ Rectangle {
         anchors.fill: parent
         enabled: box.enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: menu.toggle()
+        onClicked: box.clicked()
     }
     AppMenu {
         id: menu

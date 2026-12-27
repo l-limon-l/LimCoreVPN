@@ -7,6 +7,16 @@ SettingRow {
     property string value
     property bool opens: clickable
     clickable: true
+    activeFocusOnTab: enabled && clickable
+    Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
+    Accessible.name: title + (value ? ", " + value : "")
+    Accessible.description: subtitle
+    Accessible.onPressAction: if (enabled && clickable) clicked()
+    Keys.onReturnPressed: if (enabled && clickable) clicked()
+    Keys.onEnterPressed: if (enabled && clickable) clicked()
+    Keys.onSpacePressed: if (enabled && clickable) clicked()
+    border.width: activeFocus ? 1 : 0
+    border.color: Theme.primary
 
     // A value to select on a plain row; on a row that opens something the click belongs to the row,
     // and the value is plain text: a TextEdit's own cursor over the row's flickered with it.

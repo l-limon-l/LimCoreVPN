@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import LimCore
 
 // A settings row: title and subtitle on the left, [controls] on the right; hover-tinted when clickable.
@@ -7,12 +6,13 @@ Rectangle {
     id: row
     property string title
     property string subtitle
+    property string errorMessage
     property bool danger: false
     property bool enabled: true
     property bool clickable: false
     default property alias controls: controlsRow.data
     signal clicked()
-    /** A click on a row that's locked (to say why, as Happ does). */
+    /** A locked control can explain why it is unavailable. */
     signal disabledClicked()
 
     width: parent ? parent.width : 0
@@ -33,13 +33,12 @@ Rectangle {
     }
     Column {
         id: texts
+        objectName: "settingText"
         anchors.left: parent.left
         anchors.leftMargin: 16
         anchors.right: row.stacked ? parent.right : controlsRow.left
         anchors.rightMargin: row.stacked ? 16 : 12
-        anchors.top: row.stacked ? parent.top : undefined
-        anchors.topMargin: 8
-        anchors.verticalCenter: row.stacked ? undefined : parent.verticalCenter
+        y: row.stacked ? 8 : Math.round((row.height - height) / 2)
         spacing: 2
         LText {
             width: parent.width
@@ -51,21 +50,22 @@ Rectangle {
         }
         LText {
             width: parent.width
-            visible: row.subtitle.length > 0
-            text: row.subtitle
+            visible: text.length > 0
+            text: row.errorMessage || row.subtitle
             font.pixelSize: 12
             wrapMode: Text.Wrap
             elide: Text.ElideNone
-            color: Theme.inkMuted
+            color: row.errorMessage ? Theme.error : Theme.inkMuted
         }
     }
     Row {
         id: controlsRow
+        objectName: "settingControls"
         anchors.right: parent.right
         anchors.rightMargin: 16
-        anchors.top: row.stacked ? texts.bottom : undefined
-        anchors.topMargin: 8
-        anchors.verticalCenter: row.stacked ? undefined : parent.verticalCenter
+        // The layout can switch while zooming. Keep one vertical constraint
+        // so the previous center anchor can never override the stacked gap.
+        y: row.stacked ? texts.y + texts.height + 8 : Math.round((row.height - height) / 2)
         spacing: 8
     }
 }

@@ -99,6 +99,7 @@ Page {
     }
 
     FileDialog {
+        objectName: "importFilePicker"
         id: qrPicker
         title: Theme.tr("Выберите изображение с QR-кодом", "Choose an image with a QR code")
         nameFilters: [Theme.tr("Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp *.gif)", "Images (*.jpg *.jpeg *.png *.tif *.tiff *.bmp *.gif)")]

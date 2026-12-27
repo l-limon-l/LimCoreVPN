@@ -55,9 +55,10 @@ object ProviderHeaders {
         val scheme = url.substringBefore("://", "")
         if (scheme.isEmpty()) return url
         val rest = url.substringAfter("://")
-        val hostPort = rest.substringBefore('/')
-        val path = rest.removePrefix(hostPort)
-        return "$scheme://$domain$path"
+        // Preserve the raw query (including escaped bytes) even if the URL has no slash.
+        val boundary = rest.indexOfAny(charArrayOf('/', '?', '#'))
+        val suffix = if (boundary < 0) "" else rest.substring(boundary)
+        return "$scheme://$domain$suffix"
     }
 
     /**
@@ -94,7 +95,7 @@ object ProviderHeaders {
                 else -> null
             },
         )
-        settings.pingUrl.update(text("check-url-via-proxy")?.takeIf { it.startsWith("http") })
+        settings.pingUrl.update(text("check-url-via-proxy")?.takeIf(SubscriptionLinks::validAddress))
         settings.pingTimeoutSeconds.update(text("proxy-ping-timeout")?.toIntOrNull()?.coerceIn(5, 15))
         // Android's VPN interface (Xray TUN or hev); below 1280 Android refuses it.
         settings.vpnMtu.update(text("xray-tun-mtu")?.toIntOrNull()?.coerceIn(1280, 9000), affectsTunnel = true)
@@ -120,8 +121,8 @@ object ProviderHeaders {
         settings.dnsFromJson.update(bool("dns-from-json-enable"), affectsTunnel = true)
         settings.sniffing.update(bool("sniffing-enable"), affectsTunnel = true)
         settings.resolveServer.update(bool("server-address-resolve-enable"), affectsTunnel = true)
-        settings.resolveDnsDomain.update(text("server-address-resolve-dns-domain")?.takeIf { it.startsWith("https://") })
-        settings.resolveDnsIp.update(text("server-address-resolve-dns-ip"))
+        settings.resolveDnsDomain.update(text("server-address-resolve-dns-domain")?.takeIf(SettingValues::resolver))
+        settings.resolveDnsIp.update(text("server-address-resolve-dns-ip")?.takeIf(SettingValues::ipv4))
         val mux = settings.mux.value
         settings.mux.update(
             mux.copy(
@@ -133,17 +134,18 @@ object ProviderHeaders {
             affectsTunnel = true,
         )
 
+        fun range(name: String) = text(name)?.takeIf { SettingValues.rangeError(it) == null }
         val fragment = settings.fragment.value
         val newFragment = fragment.copy(
             enabled = bool("fragmentation-enable") ?: fragment.enabled,
             packets = text("fragmentation-packets") ?: fragment.packets,
-            length = text("fragmentation-length") ?: fragment.length,
-            interval = text("fragmentation-interval") ?: fragment.interval,
-            maxSplit = text("fragmentation-maxsplit") ?: fragment.maxSplit,
+            length = range("fragmentation-length") ?: fragment.length,
+            interval = range("fragmentation-interval") ?: fragment.interval,
+            maxSplit = range("fragmentation-maxsplit") ?: fragment.maxSplit,
             noises = bool("noises-enable") ?: fragment.noises,
             noiseType = text("noises-packet-type")?.lowercase()?.takeIf { it in FragmentSettings.NOISE_TYPES } ?: fragment.noiseType,
             noisePacket = text("noises-packet") ?: text("noises-rand") ?: fragment.noisePacket,
-            noiseDelay = text("noises-delay") ?: fragment.noiseDelay,
+            noiseDelay = range("noises-delay") ?: fragment.noiseDelay,
         )
         settings.fragment.update(newFragment, affectsTunnel = true)
 

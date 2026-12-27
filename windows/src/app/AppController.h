@@ -134,7 +134,7 @@ public:
     QStringList autoCredentials();
     QStringList autoHttpCredentials();
     bool hasData() const;
-    bool telemetryEnabled() const { return m_telemetry->enabled(); }
+    bool telemetryEnabled() const { return m_testMode || m_telemetry->enabled(); }
     bool crashPending() const { return !m_pendingCrash.isEmpty(); }
     /** Sends the last run's crash report; [always] also sets error reports to "Send automatically". */
     Q_INVOKABLE void sendCrashReport(bool always);
@@ -145,9 +145,11 @@ public:
     Q_INVOKABLE void declineCpuReport();
     /**
      * Sends the logs (scrubbed) to the developer; logsSent answers with the code for support.
-     * [extra] is appended as is (the Decky plugin's own logs).
+     * [extra] is the Decky log. False means another report is in progress:
+     * do not consume its progress, completion signal or cancellation.
      */
-    Q_INVOKABLE void sendLogs(const QString &note, const QString &extra = QString());
+    Q_INVOKABLE bool sendLogs(const QString &note, const QString &extra = QString());
+    Q_INVOKABLE void cancelSendLogs();
     /** An error in the Decky plugin itself, sent like a crash when error reports are "Send automatically". */
     void reportPluginError(const QString &message, const QString &stack, const QString &log);
 
@@ -211,6 +213,7 @@ public:
     Q_INVOKABLE void pingProfiles(const QStringList &ids);
     Q_INVOKABLE void pingGroup(const QString &groupId);
     Q_INVOKABLE void pingAll();
+    Q_INVOKABLE void cancelPings(const QString &groupId = QString());
     Q_INVOKABLE bool groupPinging(const QString &groupId) const;
 
     /** The server's share link, or its config as JSON. */
@@ -230,7 +233,7 @@ public:
     Q_INVOKABLE bool pingAsIcon(const QString &profileId) const;
     /** Whether a server's delay color says only that it answered (Settings → Ping → color, or ping-color). */
     Q_INVOKABLE bool pingByAvailability(const QString &profileId) const;
-    /** Servers as {id, name, flag} in the stored order: all, or one group's ("manual" = added by hand). */
+    /** Servers as {id, name, flag}: all in storage order, or one group in its selected sort order. */
     Q_INVOKABLE QVariantList serverEntries(const QString &groupId = QString()) const;
     /** The tray's first level: subscriptions (pinned first) and "My servers", as {id, title, count}. */
     Q_INVOKABLE QVariantList serverGroups() const;
@@ -277,8 +280,9 @@ public:
     /** The outbound's rules in the profile's default snapshot; empty if it has none. */
     Q_INVOKABLE bool hasRoutingDefaults(const QString &ownerId, const QString &name) const;
     Q_INVOKABLE QString routingDefaultRules(const QString &ownerId, const QString &name, const QString &outbound) const;
-    /** The tags of the profile's own geoip.dat / geosite.dat ([kind] "geoip" or "geosite"), sorted: {tags, error}. */
-    Q_INVOKABLE QVariantMap routingTags(const QString &ownerId, const QString &name, const QString &kind) const;
+    Q_INVOKABLE QString addLocalNetworks(const QString &text) const;
+    /** One asynchronous read per tag page. The request id excludes results from a previous page. */
+    Q_INVOKABLE uint requestRoutingTags(const QString &ownerId, const QString &name, const QString &kind);
     Q_INVOKABLE void toggleRoutingTag(const QString &ownerId, const QString &name, const QString &outbound, const QString &tag);
     /** The name dialog: a new default profile; returns the error ("" = created, its editor opens). */
     Q_INVOKABLE QString createRoutingProfile(const QString &ownerId, const QString &name);
@@ -340,7 +344,8 @@ public:
     Q_INVOKABLE void resetTraffic();
     Q_INVOKABLE void setDevice(const QString &hwid, const QString &os, const QString &osVersion, const QString &model);
     Q_INVOKABLE QString randomHwid() const;
-    Q_INVOKABLE bool validDeviceValue(const QString &value) const;
+    Q_INVOKABLE int invalidDevicePosition(const QString &value) const;
+    Q_INVOKABLE QString normalizedDeviceValue(const QString &value) const;
 
     /** The clipboard's text or, for a picture (a screenshot), the QR codes in it, one per line. */
     Q_INVOKABLE QString clipboardText() const;
@@ -361,7 +366,8 @@ public:
      * Running programs for the per-app list, as Happ's picker shows them: {name, path, app} where
      * path uses forward slashes (as Xray's process rules match it) and app means it has a window.
      */
-    Q_INVOKABLE QVariantList runningProcesses() const;
+    QVariantList runningProcesses() const;
+    Q_INVOKABLE void requestRunningProcesses();
     /** The file name of a local file URL (from a file dialog). */
     Q_INVOKABLE QString fileName(const QUrl &url) const;
     /** The full path of a local file URL, with forward slashes (Xray's process rules match those). */
@@ -387,6 +393,8 @@ public:
     Q_INVOKABLE void showKeyboard();
 
 signals:
+    void routingTagsReady(uint request, const QStringList &tags, const QString &error);
+    void runningProcessesReady(const QVariantList &processes);
     void pendingReconnectChanged();
     /** C9: a system notification (the tray shows it), e.g. a subscription updated in the background. */
     void notificationRequested(const QString &title, const QString &text);
@@ -401,6 +409,7 @@ signals:
     void subscriptionResetRequested(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
     void pingsChanged();
     void refreshingChanged();
+    void subscriptionUpdated(const QString &id);
     void messageChanged();
     void interceptorChanged();
     /** A bypass was found on opening the app or connecting: the window asks to unload it, as Happ does. */
@@ -431,6 +440,7 @@ signals:
     void quitRequested();
     void crashPendingChanged();
     void cpuReportPendingChanged();
+    void logsProgress(int sent, int total);
     void logsSent(const QString &code, const QString &error);
 
 private:
@@ -441,11 +451,16 @@ private:
     void autoConnect();
     /** Connects the server with the lowest delay among [ids]. */
     void connectFastest(const QStringList &ids);
+    void finishFastest();
+    void cancelStartupChoice();
+    void prunePings();
+    void discardPings(const QSet<QString> &ids);
     void backgroundUpdates();
     /** After a wake: subscription updates that fell due in sleep run once the network is back (A1.3). */
     void updatesAfterWake();
     void refreshQuietly(const QString &subscriptionId, bool background);
-    QString reportSummary() const;
+    QString reportSummary(bool includeNames = true) const;
+    QSet<QString> deviceIds() const;
     /** What "Send to the developer" and error reports carry, without this PC's HWID. */
     QString withoutHwid(QString text) const;
     QString telemetryMode() const;
@@ -456,6 +471,9 @@ private:
     QString appCpuReport(double cores) const;
 
     bool m_autostarted;
+    static QVariantList readRunningProcesses();
+    uint m_tagRequest = 0;
+    bool m_readingProcesses = false;
     bool m_testMode = false;
     bool m_pendingReconnect = false;
     void setPendingReconnect(bool pending);
@@ -474,6 +492,7 @@ private:
     std::unique_ptr<Promo> m_promo;
     std::unique_ptr<ServerListModel> m_servers;
     std::unique_ptr<Telemetry> m_telemetry;
+    Telemetry::Task m_logTask;
     /** The previous run's crash report (CrashGuard), until sent or declined. */
     QString m_pendingCrash;
     QString m_pendingCpuReport;
@@ -513,7 +532,12 @@ private:
     QTimer m_pingSortTimer;
     QTimer m_pingNotifyTimer;
     QHash<QString, int> m_pendingByGroup;
-    int m_pingGeneration = 0;
+    struct PendingPing { QString group; quint64 token = 0; };
+    QHash<QString, PendingPing> m_runningPings;
+    QList<Profile> m_pingSnapshot;
+    quint64 m_pingToken = 0;
+    bool m_startupChoiceAllowed = true;
+    QStringList m_fastestIds;
     void watchPresetNetworks();
     void checkFailover();
     bool failoverEnabled(const Profile &profile) const;

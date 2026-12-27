@@ -103,24 +103,24 @@ func IsRunning() bool {
 	return current != nil
 }
 
-// UplinkTotal returns bytes sent through the tun inbound since start.
+// UplinkTotal returns bytes sent through the tunnel and local proxies since start.
 func UplinkTotal() int64 {
 	mu.Lock()
 	defer mu.Unlock()
 	if current == nil {
 		return 0
 	}
-	return current.stats.uplink()
+	return total(current.stats.up)
 }
 
-// DownlinkTotal returns bytes received through the tun inbound since start.
+// DownlinkTotal returns bytes received through the tunnel and local proxies since start.
 func DownlinkTotal() int64 {
 	mu.Lock()
 	defer mu.Unlock()
 	if current == nil {
 		return 0
 	}
-	return current.stats.downlink()
+	return total(current.stats.down)
 }
 
 // OutboundTotal returns bytes sent and received through the outbound with this tag since
@@ -131,5 +131,24 @@ func OutboundTotal(tag string) int64 {
 	if current == nil {
 		return 0
 	}
-	return current.stats.outbound(tag)
+	return current.stats.outbound(tag, "uplink") + current.stats.outbound(tag, "downlink")
+}
+
+// OutboundUplinkTotal returns transmitted bytes for the named outbound.
+func OutboundUplinkTotal(tag string) int64 {
+	return outboundBytes(tag, "uplink")
+}
+
+// OutboundDownlinkTotal returns received bytes for the named outbound.
+func OutboundDownlinkTotal(tag string) int64 {
+	return outboundBytes(tag, "downlink")
+}
+
+func outboundBytes(tag, direction string) int64 {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil {
+		return 0
+	}
+	return current.stats.outbound(tag, direction)
 }

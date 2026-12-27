@@ -9,7 +9,6 @@
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
-#include <optional>
 #include <functional>
 #include <optional>
 
@@ -123,9 +122,10 @@ signals:
 private:
     RoutingEntry *find(const QString &ownerId, const QString &name);
     std::pair<RoutingOwner *, RoutingEntry *> findById(const QString &profileId);
-    void save() const;
+    bool save() const;
     void commit();
     void startDownload(const QString &profileId, bool provider);
+    void checkDownload(const QString &profileId, const QString &error);
     void finishDownload(const QString &profileId, const QString &error);
     void removeFolder(const QString &profileId);
     void pollProgress();
@@ -138,6 +138,8 @@ private:
     bool m_testMode = false;
     struct Download {
         bool provider = false;
+        QString dir, geoipUrl, geositeUrl;
+        qint64 lastUpdated = 0;
         int progress = 0;
         QString file;  // the one downloading now
         qint64 done = 0, total = 0;

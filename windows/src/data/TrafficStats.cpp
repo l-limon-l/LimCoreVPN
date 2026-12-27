@@ -30,14 +30,13 @@ void TrafficStats::add(qint64 upload, qint64 download, const QDate &date)
 void TrafficStats::flush()
 {
     if (!m_dirty) return;
-    m_dirty = false;
     QJsonObject days;
     for (auto it = m_days.cbegin(); it != m_days.cend(); ++it)
         days.insert(it.key(), QJsonObject{{QStringLiteral("upload"), it->upload}, {QStringLiteral("download"), it->download}});
     QSaveFile f(m_file);
     if (!f.open(QIODevice::WriteOnly)) return;
-    f.write(QJsonDocument(days).toJson(QJsonDocument::Compact));
-    f.commit();
+    const auto data = QJsonDocument(days).toJson(QJsonDocument::Compact);
+    if (f.write(data) == data.size() && f.commit()) m_dirty = false;
 }
 
 void TrafficStats::reset()

@@ -62,7 +62,17 @@ ApplicationWindow {
     // Game Mode has no keyboard but Steam's: it comes up for a field that takes the focus.
     onActiveFocusItemChanged: {
         const item = activeFocusItem
-        if (App.gameMode && item && item.cursorPosition !== undefined && !item.readOnly) App.showKeyboard()
+        if (App.gameMode && item && item.cursorPosition !== undefined && !item.readOnly && item.visible) App.showKeyboard()
+        // Advancing with Tab can reach a control outside the clipped portion
+        // of a page or dialog. Reveal it in each enclosing scrolling viewport.
+        if (!item || !item.visible) return
+        for (let parent = item.parent; parent; parent = parent.parent) {
+            if (!(parent instanceof Flickable) || parent.contentHeight <= parent.height || parent.moving) continue
+            const top = item.mapToItem(parent, 0, 0).y
+            const bottom = top + item.height
+            const delta = top < 0 ? top - 8 : bottom > parent.height ? bottom - parent.height + 8 : 0
+            if (delta) parent.contentY = Math.max(parent.originY, Math.min(parent.originY + parent.contentHeight - parent.height, parent.contentY + delta))
+        }
     }
     Connections {
         target: Theme
@@ -225,13 +235,20 @@ ApplicationWindow {
             section = next
             loader.sourceComponent = page
             z = 1
-            shift.y = 28 * direction
-            opacity = direction === 0 ? 1 : 0
-            if (direction !== 0) entering.restart()
+            shift.y = Theme.reduceMotion ? 0 : 20 * direction
+            opacity = direction === 0 || Theme.reduceMotion ? 1 : 0
+            enabled = true
+            if (direction !== 0 && !Theme.reduceMotion) entering.restart()
         }
         function leave(direction) {
             entering.stop()
+            enabled = false
             z = 0
+            if (Theme.reduceMotion) {
+                opacity = 0
+                loader.sourceComponent = undefined
+                return
+            }
             leaveDirection = direction
             leaving.restart()
         }
@@ -276,9 +293,11 @@ ApplicationWindow {
 
     AddScreen {
         anchors.fill: parent
+        objectName: "welcome"
+        enabled: window.onboarding
         visible: opacity > 0
         opacity: window.onboarding ? 1 : 0
-        scale: window.onboarding ? 1 : 0.92
+        scale: window.onboarding || Theme.reduceMotion ? 1 : 0.97
         Behavior on opacity { NumberAnimation { duration: 220 } }
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.InCubic } }
         onSubmitted: (text) => {

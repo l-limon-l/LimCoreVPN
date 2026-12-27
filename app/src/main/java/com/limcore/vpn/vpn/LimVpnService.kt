@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -18,23 +19,19 @@ import com.limcore.vpn.MainActivity
 import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.configTweaks
-import com.limcore.vpn.proxyMode
-import com.limcore.vpn.proxyModeInbound
-import com.limcore.vpn.withAppLanguage
-import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.IpMode
 import com.limcore.vpn.data.PerAppMode
 import com.limcore.vpn.data.Profile
+import com.limcore.vpn.data.RoutingManager
 import com.limcore.vpn.data.TrafficAmount
-import com.limcore.vpn.ui.formatSpeed
+import com.limcore.vpn.proxyMode
+import com.limcore.vpn.proxyModeInbound
 import com.limcore.vpn.tunnel.HevTunnel
+import com.limcore.vpn.ui.formatSpeed
+import com.limcore.vpn.withAppLanguage
 import com.limcore.vpn.xray.LocalInbound
 import com.limcore.vpn.xray.ServerResolver
 import com.limcore.vpn.xray.XrayConfigBuilder
-import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,19 +40,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import libcore.Libcore
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.SecureRandom
 
 class LimVpnService : VpnService() {
 
@@ -63,6 +66,11 @@ class LimVpnService : VpnService() {
     private var connectJob: Job? = null
     private val switches = SwitchHistory()
     private var trafficJob: Job? = null
+    private var watchJob: Job? = null
+    // Command state is confined to the main looper. Native resources belong to the gate.
+    private var generation = 0L
+    private var stopping = false
+    private var freshSession = true
     private var tun: ParcelFileDescriptor? = null
 
     /** Everything [tun] was set up with (mode, MTU, DNS, routes, apps): a change needs a new interface. */
@@ -76,32 +84,36 @@ class LimVpnService : VpnService() {
             disconnect()
             return START_NOT_STICKY
         }
-        // No action: started by the app or by the system (always-on VPN).
-        // No server selected (a fresh install that only added a subscription, or a selection
-        // restored from a backup naming a server gone since): take the first one.
-        val profile = app.repository.selectedProfile
-            ?: app.repository.data.value.profiles.firstOrNull()?.also { app.repository.select(it.id) }
-        startForegroundCompat(profile?.name)
-        if (profile == null) {
-            fail(getString(R.string.error_no_profile))
-        } else {
-            connect(profile)
-        }
+        // The repository may still be loading a large subscription on a cold start.
+        startForegroundCompat(null)
+        connect()
         return START_NOT_STICKY
     }
 
-    private fun connect(profile: Profile) {
-        trafficJob?.cancel()
+    private fun connect(requested: Profile? = null) {
+        val resetTraffic = freshSession
+        generation++
+        stopping = false
+        watchJob?.cancel()
+        val previousTraffic = trafficJob?.also { it.cancel() }
         connectJob?.cancel()
-        // App traffic: a fresh connection counts from zero, a server switch keeps counting.
-        if (VpnController.status.value.state == VpnState.DISCONNECTED) AppTraffic.newConnection()
-        VpnController.status.value = VpnStatus(VpnState.CONNECTING, profile.id, profile.name)
+        VpnController.status.value = VpnStatus(VpnState.CONNECTING, requested?.id, requested?.name)
+        VpnController.traffic.value = Traffic()
+        VpnController.session.value = TrafficAmount()
         VpnController.direct.value = 0
         connectJob = scope.launch {
+            val profile = requested ?: app.repository.selectedProfile
+                ?: app.repository.data.value.profiles.firstOrNull()?.also { app.repository.select(it.id) }
+            if (profile == null) {
+                withContext(Dispatchers.Main.immediate) { finishConnection(getString(R.string.error_no_profile)) }
+                return@launch
+            }
             try {
+                withContext(Dispatchers.Main.immediate) {
+                    VpnController.status.value = VpnStatus(VpnState.CONNECTING, profile.id, profile.name)
+                }
                 CoreEnvironment.prepare(this@LimVpnService)
-                AppLog.resetXrayLogs()
-                AppLog.i("connecting: ${profile.name} (${profile.summary}), Xray ${Libcore.xrayVersion()}")
+                AppLog.i("connecting: ${profile.outbound?.protocol ?: "JSON"}, Xray ${Libcore.xrayVersion()}")
                 val proxyOnly = app.proxyMode
                 val xrayTun = app.settings.xrayTun.value
                 val inbound = when {
@@ -112,11 +124,11 @@ class LimVpnService : VpnService() {
                 // The routing profile's own geo files must be there before its rules are built.
                 val routing = app.options.routingFor(profile)
                 routing?.entry?.profile?.id?.let { id ->
-                    if (!app.routing.filesComplete(id) && !app.routing.ensureFiles(id)) AppLog.e("geo files of ${routing.entry.profile.name} are missing")
+                    if (!app.routing.filesComplete(id) && !app.routing.ensureFiles(id)) AppLog.e("routing geo files are missing")
                 }
                 val tweaks = app.configTweaks(profile)
-                CoreEnvironment.useAssets(this@LimVpnService, app.options.geoDirFor(profile))
-                if (routing != null) AppLog.i("routing profile: ${routing.entry.profile.name}${if (routing.restricted) " (geo files and Tunnel DNS)" else ""}")
+                ensureActive()
+                if (routing != null) AppLog.i("routing: ${if (routing.restricted) "geo files and Tunnel DNS" else "full"}")
                 var built = XrayConfigBuilder.applyTweaks(XrayConfigBuilder.build(profile, inbound), tweaks)
                 // Protected mode has a scoped, IP-addressed DoH bootstrap in the core.
                 if (app.settings.resolveServer.value && !app.settings.dnsThroughVpn.value) built = resolveServers(built)
@@ -128,68 +140,83 @@ class LimVpnService : VpnService() {
                     accessLog = AppLog.xrayAccessLog.absolutePath,
                     level = app.settings.coreLogLevel.value,
                 )
-                directTags = XrayConfigBuilder.directOutboundTags(built)
-                if (proxyOnly) {
-                    // Happ's proxy mode: no VPN interface, apps connect to the local inbounds.
-                    closeTunnel()
-                    AppTraffic.unavailable(AppTraffic.Availability.PROXY_ONLY)
-                    Libcore.start(config, -1)
-                    AppLog.i("proxy only: socks ${(inbound as LocalInbound.Proxy).port}")
-                    onConnected(profile)
-                    return@launch
-                }
-                // "Use DNS from JSON": the interface announces the config's own DNS server.
-                // The routing profile's remote DNS (a JSON subscription's Tunnel DNS) comes first.
-                val routingDns = routing?.entry?.profile?.remoteDnsIp?.trim()?.takeIf { '/' !in it && Cidr.parse(it) != null }
-                val dns = if (app.settings.dnsThroughVpn.value) "1.1.1.1" else routingDns ?:
-                    profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
-                        ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
-                // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
-                val mtu = if (xrayTun) {
-                    app.settings.vpnMtu.value.takeIf { it in 68..65535 } ?: XrayConfigBuilder.TUN_MTU
-                } else {
-                    XrayConfigBuilder.HEV_MTU
-                }
-                // Reconnects (server switch) keep the interface only if nothing it was built from changed.
-                val key = tunKey(xrayTun, mtu, dns)
-                if (tun != null && tunKey != key) closeTunnel()
-                val fd = tun ?: establishTun(mtu, dns).also {
-                    tun = it
-                    tunKey = key
-                }
-                runCatching { HevTunnel.stop() }
-                Libcore.start(config, fd.fd)
-                if (inbound is LocalInbound.Socks) {
-                    val hevConfig = File(cacheDir, "hev.yml").apply {
-                        writeText(HevTunnel.config(mtu, inbound.port, inbound.username, inbound.password, AppLog.hevLog))
+                previousTraffic?.join()
+                gate.start {
+                    AppLog.resetXrayLogs()
+                    CoreEnvironment.useAssets(this@LimVpnService, app.options.geoDirFor(profile))
+                    ensureActive()
+                    if (resetTraffic) AppTraffic.newConnection()
+                    directTags = XrayConfigBuilder.directOutboundTags(built)
+                    if (proxyOnly) {
+                        // Happ's proxy mode: no VPN interface, apps connect to the local inbounds.
+                        closeTunnel()
+                        AppTraffic.unavailable(AppTraffic.Availability.PROXY_ONLY)
+                        ensureActive()
+                        Libcore.start(config, -1)
+                        AppLog.i("proxy only: socks ${(inbound as LocalInbound.Proxy).port}")
+                        withContext(Dispatchers.Main.immediate) { onConnected(profile) }
+                        return@start
                     }
-                    check(HevTunnel.start(hevConfig, fd.fd)) { "hev-socks5-tunnel failed to start" }
-                    AppTraffic.start(this@LimVpnService)
-                } else {
-                    AppTraffic.unavailable(AppTraffic.Availability.XRAY_TUN)
+                    // "Use DNS from JSON": the interface announces the config's own DNS server.
+                    // The routing profile's remote DNS (a JSON subscription's Tunnel DNS) comes first.
+                    val routingDns = routing?.entry?.profile?.remoteDnsIp?.trim()?.takeIf { '/' !in it && Cidr.parse(it) != null }
+                    val dns = if (app.settings.dnsThroughVpn.value) "1.1.1.1" else routingDns ?:
+                        profile.xrayJson?.takeIf { app.settings.dnsFromJson.value }?.let(XrayConfigBuilder::jsonDnsServer)
+                            ?: app.settings.vpnDns.value.trim().ifEmpty { "1.1.1.1" }
+                    // As in Happ the MTU is a setting of Xray TUN; hev-socks5-tunnel always uses its large one.
+                    val mtu = if (xrayTun) {
+                        app.settings.vpnMtu.value.takeIf { it in 68..65535 } ?: XrayConfigBuilder.TUN_MTU
+                    } else {
+                        XrayConfigBuilder.HEV_MTU
+                    }
+                    // Reconnects (server switch) keep the interface only if nothing it was built from changed.
+                    val key = tunKey(xrayTun, mtu, dns)
+                    if (tun != null && tunKey != key) closeTunnel()
+                    val fd = tun ?: establishTun(mtu, dns).also {
+                        tun = it
+                        tunKey = key
+                    }
+                    runCatching { HevTunnel.stop() }
+                    ensureActive()
+                    Libcore.start(config, fd.fd)
+                    ensureActive()
+                    if (inbound is LocalInbound.Socks) {
+                        val hevConfig = File(cacheDir, "hev.yml").apply {
+                            writeText(HevTunnel.config(mtu, inbound.port, inbound.username, inbound.password, AppLog.hevLog))
+                        }
+                        check(HevTunnel.start(hevConfig, fd.fd)) { "hev-socks5-tunnel failed to start" }
+                        AppTraffic.start(this@LimVpnService)
+                    } else {
+                        AppTraffic.unavailable(AppTraffic.Availability.XRAY_TUN)
+                    }
+                    AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
+                    withContext(Dispatchers.Main.immediate) { onConnected(profile) }
                 }
-                AppLog.i("tunnel: ${if (xrayTun) "Xray TUN" else "hev-socks5-tunnel"}, mtu $mtu")
-                onConnected(profile)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 // Also native load failures (UnsatisfiedLinkError), which are Errors.
-                AppLog.e("connect ${profile.name}", e)
-                reportFailure(e)
-                val geo = RoutingManager.geoError(e.message ?: e.toString())
-                val active = app.options.routingFor(profile)
-                if (geo != null && active != null) {
-                    VpnController.geoFailure.value = GeoFailure(
-                        active.ownerId, active.entry.profile.name, active.entry.profile.id, geo.message, geo.missingCode,
-                    )
+                // A failed native call from a superseded request cannot stop the new one.
+                ensureActive()
+                withContext(Dispatchers.Main.immediate) {
+                    AppLog.e("connect failed", e)
+                    reportFailure(e)
+                    val geo = RoutingManager.geoError(e.message ?: e.toString())
+                    val active = app.options.routingFor(profile)
+                    if (geo != null && active != null) {
+                        VpnController.geoFailure.value = GeoFailure(
+                            active.ownerId, active.entry.profile.name, active.entry.profile.id, geo.message, geo.missingCode,
+                        )
+                    }
+                    finishConnection(e.message ?: e.toString())
                 }
-                fail(e.message ?: e.toString())
             }
         }
     }
 
     private fun onConnected(profile: Profile) {
-        AppLog.i("connected: ${profile.name}")
+        freshSession = false
+        AppLog.i("connected")
         app.settings.wasConnected.set(true)
         VpnController.status.value = VpnStatus(
             VpnState.CONNECTED, profile.id, profile.name, connectedSince = SystemClock.elapsedRealtime(),
@@ -210,13 +237,14 @@ class LimVpnService : VpnService() {
     }
 
     /** Server domains replaced by IPs resolved over DoH; names that fail stay as they are. */
-    private fun resolveServers(config: String): String {
+    private suspend fun resolveServers(config: String): String {
         val settings = app.settings
         val ips = ServerResolver.serverDomains(config).mapNotNull { domain ->
+            currentCoroutineContext().ensureActive()
             ServerResolver.resolve(domain, settings.resolveDnsDomain.value.trim(), settings.resolveDnsIp.value.trim())
                 ?.let { domain to it }
         }.toMap()
-        AppLog.i("resolved servers: ${ips.entries.joinToString { "${it.key} → ${it.value}" }.ifEmpty { "none" }}")
+        AppLog.i("resolved ${ips.size} server addresses")
         return ServerResolver.apply(config, ips)
     }
 
@@ -240,12 +268,15 @@ class LimVpnService : VpnService() {
 
     private fun applyRoutes(builder: Builder, dns: String) {
         val settings = app.settings
-        val excluded = buildList {
-            settings.excludedRoutes.value.lines().mapNotNullTo(this) { Cidr.parse(it) }
-        }.filterNot { dns.let(Cidr::parse)?.within(it) == true } // the DNS server must stay reachable
-        Ipv4Routes.complement(excluded).forEach { builder.addRoute(formatAddress(it), it.prefix) }
+        val excluded = settings.excludedRoutes.value.lineSequence().mapNotNull(Cidr::parse).toList()
+        val routes = Ipv4Routes.plan(excluded, dns, nativeExclusions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        for (route in routes.included) builder.addRoute(route.inetAddress(), route.prefix)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            for (route in routes.excluded) builder.excludeRoute(IpPrefix(route.inetAddress(), route.prefix))
+        }
+        routes.dnsHost?.let { builder.addRoute(it.inetAddress(), it.prefix) }
         runCatching { builder.addDnsServer(dns) }.onFailure { builder.addDnsServer("1.1.1.1") }
-        AppLog.i("routes: ${excluded.size} excluded, dns $dns, ${settings.ipMode.value}")
+        AppLog.i("routes: ${excluded.size} excluded, ${settings.ipMode.value}")
         if (settings.ipMode.value != IpMode.IPV4) {
             builder.addAddress("fdfe:dcba:9876::1", 126)
             builder.addRoute("::", 0)
@@ -254,7 +285,8 @@ class LimVpnService : VpnService() {
         // they fall back to IPv4 at once instead of timing out on servers without IPv6.
     }
 
-    private fun formatAddress(cidr: Cidr) = cidr.toString().substringBefore('/')
+    private fun Cidr.inetAddress(): InetAddress =
+        InetAddress.getByAddress(ByteArray(4) { (address ushr (24 - it * 8)).toByte() })
 
     /** The core's own connections must never loop back into the tunnel. */
     private fun applyPerAppRules(builder: Builder) {
@@ -294,6 +326,7 @@ class LimVpnService : VpnService() {
             up = Libcore.uplinkTotal()
             if (up <= previous || !switches.allowed(SystemClock.elapsedRealtime())) continue
             val live = Libcore.probeActiveServer(app.settings.pingUrl.value)
+            currentCoroutineContext().ensureActive()
             if (live > 0 || (live < 0 && Pinger.probe(this, profile) != Pinger.FAILED)) {
                 failures = 0
                 warned = false
@@ -330,60 +363,67 @@ class LimVpnService : VpnService() {
 
     private fun startTrafficMonitor(profile: Profile) {
         val profileName = profile.name
-        trafficJob?.cancel()
-        trafficJob = scope.launch {
-            if (!profile.isBalancer) launch {
-                combine(app.settings.autoSwitch.state, app.repository.data) { _, _ ->
-                    switchEnabled(profile)
-                }.distinctUntilChanged().collectLatest { enabled ->
-                    if (enabled) watchServer(profile)
-                }
+        watchJob = if (profile.isBalancer) null else scope.launch {
+            combine(app.settings.autoSwitch.state, app.repository.data) { _, _ ->
+                switchEnabled(profile)
+            }.distinctUntilChanged().collectLatest { enabled ->
+                if (enabled) watchServer(profile)
             }
-            var lastUp = Libcore.uplinkTotal()
-            var lastDown = Libcore.downlinkTotal()
+        }
+        trafficJob = scope.launch {
+            // Counters belong to this core instance and start at zero.
+            var lastUp = 0L
+            var lastDown = 0L
             var lastTick = SystemClock.elapsedRealtime()
             var lastFlush = lastTick
             var ticks = 0
             val power = getSystemService(PowerManager::class.java)
-            while (isActive) {
-                // With the screen off nobody sees the speed: wake up rarely and leave the
-                // notification alone (redrawing it every second kept the CPU busy).
-                val screenOn = power?.isInteractive != false
-                delay(if (screenOn) 1000 else 10_000)
-                ticks++
-                val now = SystemClock.elapsedRealtime()
-                val seconds = ((now - lastTick) / 1000.0).coerceAtLeast(1.0)
-                lastTick = now
-                if (now - lastFlush >= 30_000) {
-                    lastFlush = now
-                    AppLog.capXrayLogs()
-                    app.stats.flush()
-                }
-                val up = Libcore.uplinkTotal()
-                val down = Libcore.downlinkTotal()
-                app.stats.add(up - lastUp, down - lastDown)
-                val traffic = Traffic(
-                    download = ((down - lastDown) / seconds).toLong(),
-                    upload = ((up - lastUp) / seconds).toLong(),
-                )
-                lastUp = up
-                lastDown = down
-                VpnController.traffic.value = traffic
-                VpnController.session.value = TrafficAmount(upload = up, download = down)
-                VpnController.direct.value = directTags.sumOf { Libcore.outboundTotal(it) }
-                if (!screenOn && ticks > 1) continue
-                if (app.settings.speedInNotification.value) {
-                    notificationManager.notify(
-                        NOTIFICATION_ID,
-                        buildNotification(
-                            profileName,
-                            "↓ ${formatSpeed(traffic.download)}  ↑ ${formatSpeed(traffic.upload)}",
-                            speed = traffic.download + traffic.upload,
-                        ),
+            try {
+                while (isActive) {
+                    // With the screen off nobody sees the speed: wake up rarely and leave the
+                    // notification alone (redrawing it every second kept the CPU busy).
+                    val screenOn = power?.isInteractive != false
+                    delay(if (screenOn) 1000 else 10_000)
+                    ticks++
+                    val now = SystemClock.elapsedRealtime()
+                    val seconds = ((now - lastTick) / 1000.0).coerceAtLeast(1.0)
+                    lastTick = now
+                    if (now - lastFlush >= 30_000) {
+                        lastFlush = now
+                        AppLog.capXrayLogs()
+                        flushStats()
+                    }
+                    val up = Libcore.uplinkTotal()
+                    val down = Libcore.downlinkTotal()
+                    app.stats.add(up - lastUp, down - lastDown)
+                    val traffic = Traffic(
+                        download = ((down - lastDown) / seconds).toLong(),
+                        upload = ((up - lastUp) / seconds).toLong(),
                     )
-                } else if (ticks == 1) {
-                    notificationManager.notify(NOTIFICATION_ID, buildNotification(profileName, getString(R.string.status_connected)))
+                    lastUp = up
+                    lastDown = down
+                    ensureActive()
+                    VpnController.traffic.value = traffic
+                    VpnController.session.value = TrafficAmount(upload = up, download = down)
+                    VpnController.direct.value = directTags.sumOf { Libcore.outboundTotal(it) }
+                    if (!screenOn && ticks > 1) continue
+                    if (app.settings.speedInNotification.value) {
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            buildNotification(
+                                profileName,
+                                "↓ ${formatSpeed(traffic.download, resources.configuration.locales[0])}  ↑ ${formatSpeed(traffic.upload, resources.configuration.locales[0])}",
+                                speed = traffic.download + traffic.upload,
+                            ),
+                        )
+                    } else if (ticks == 1) {
+                        notificationManager.notify(NOTIFICATION_ID, buildNotification(profileName, getString(R.string.status_connected)))
+                    }
                 }
+            } finally {
+                // Capture a short session or the last screen-off interval before replacement.
+                runCatching { app.stats.add(Libcore.uplinkTotal() - lastUp, Libcore.downlinkTotal() - lastDown) }
+                    .onFailure { AppLog.e("traffic counters", it) }
             }
         }
     }
@@ -398,38 +438,46 @@ class LimVpnService : VpnService() {
         }
     }
 
-    private fun fail(message: String) {
-        stopCore()
-        VpnController.status.value = VpnStatus(error = message)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
     private fun disconnect() {
         AppLog.i("disconnected")
-        // "Запустить" of the geo error dialog lasts until the user disconnects.
         app.options.withoutRouting = false
         app.settings.wasConnected.set(false)
-        stopCore()
-        VpnController.status.value = VpnStatus()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        finishConnection()
     }
 
-    private fun stopCore() {
+    private fun flushStats() {
+        runCatching { app.stats.flush() }.onFailure { AppLog.e("saving traffic statistics", it) }
+    }
+
+    private fun finishConnection(error: String? = null) {
+        if (stopping) return
+        stopping = true
+        freshSession = true
+        val command = ++generation
         connectJob?.cancel()
-        trafficJob?.cancel()
-        closeTunnel()
-        AppTraffic.stop()
+        watchJob?.cancel()
+        val monitor = trafficJob?.also { it.cancel() }
+        VpnController.status.value = VpnStatus(error = error)
         VpnController.traffic.value = Traffic()
-        runCatching { app.stats.flush() }
+        gate.stop(app.scope) {
+            monitor?.join()
+            closeTunnel()
+            runCatching { AppTraffic.stop() }.onFailure { AppLog.e("stopping traffic monitor", it) }
+            flushStats()
+            withContext(Dispatchers.Main.immediate) {
+                if (generation == command && running.value?.get() === this@LimVpnService) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+        }
     }
 
     private fun closeTunnel() {
         runCatching { HevTunnel.stop() }
         runCatching { Libcore.stop() }
         // Neither hev nor Xray owns the descriptor; close it only after both have stopped.
-        tun?.close()
+        runCatching { tun?.close() }.onFailure { AppLog.e("closing VPN interface", it) }
         tun = null
     }
 
@@ -437,7 +485,10 @@ class LimVpnService : VpnService() {
         super.attachBaseContext(newBase.withAppLanguage())
     }
 
-    override fun onRevoke() = disconnect()
+    override fun onRevoke() {
+        // Android can revoke consent on a binder thread.
+        scope.launch(Dispatchers.Main.immediate) { disconnect() }
+    }
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
@@ -466,10 +517,7 @@ class LimVpnService : VpnService() {
 
     override fun onDestroy() {
         if (running.value?.get() === this) running.value = null
-        stopCore()
-        if (VpnController.status.value.state != VpnState.DISCONNECTED) {
-            VpnController.status.value = VpnStatus()
-        }
+        finishConnection()
         scope.cancel()
         super.onDestroy()
     }
@@ -516,6 +564,7 @@ class LimVpnService : VpnService() {
     )
 
     companion object {
+        private val gate = TunnelGate()
         internal val running = kotlinx.coroutines.flow.MutableStateFlow<java.lang.ref.WeakReference<LimVpnService>?>(null)
         private const val ACTION_STOP = "com.limcore.vpn.STOP"
 

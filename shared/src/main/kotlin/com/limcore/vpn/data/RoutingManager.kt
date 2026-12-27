@@ -1,9 +1,14 @@
 package com.limcore.vpn.data
 
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -11,8 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.UUID
 
 /**
  * Routing profiles per owner (docs/happ-spec/routing.md), as the Windows/Linux app's
@@ -25,7 +28,7 @@ class RoutingManager(
     private val repository: ProfileRepository,
     private val scope: CoroutineScope,
     /** The folder with a profile's geoip.dat/geosite.dat. */
-    val geoDir: (profileId: String) -> File,
+    private val geoFolder: (folderId: String) -> File,
 ) {
     enum class Source { USER, PROVIDER }
 
@@ -69,8 +72,11 @@ class RoutingManager(
     private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<Event> = _events.asSharedFlow()
 
-    private val waiting = mutableMapOf<String, MutableList<CompletableDeferred<Boolean>>>()
-    private val providerDownloads = mutableSetOf<String>()
+    private class GeoTransfer(var provider: Boolean) {
+        val done = CompletableDeferred<Boolean>()
+        @Volatile var job: Job? = null
+    }
+    private val transfers = mutableMapOf<String, GeoTransfer>()
 
     /** Reads routing.json, or (once) moves the older global profiles of [legacy] into it. */
     fun load(legacy: RoutingState) {
@@ -93,14 +99,13 @@ class RoutingManager(
         save(migrated)
     }
 
-    private fun save(store: RoutingStore) {
+    private fun save(store: RoutingStore): Boolean =
         runCatching {
             file.parentFile?.mkdirs()
             val tmp = File(file.path + ".tmp")
             tmp.writeText(RoutingStore.encode(store))
             replaceFile(tmp, file)
-        }.onFailure { log("routing.json: $it") }
-    }
+        }.onFailure { log("routing.json: $it") }.isSuccess
 
     /** Applies [change] to the store and saves it; returns the new store. */
     private fun mutate(change: (RoutingStore) -> RoutingStore): RoutingStore = synchronized(lock) {
@@ -125,7 +130,7 @@ class RoutingManager(
     /** Once the core can run: profiles whose geo files are missing download them. */
     fun checkGeoFiles() {
         store.value.owners.flatMap { it.profiles }.forEach { e ->
-            if (e.profile.id !in downloads.value && (e.notAvailable || !filesComplete(e.profile.id))) startDownload(e.profile.id, false)
+            if (e.profile.id !in downloads.value && (e.notAvailable || e.pending != null || !filesComplete(e.profile.id))) startDownload(e.profile.id, false)
         }
     }
 
@@ -182,13 +187,13 @@ class RoutingManager(
                 )
             }
         }
-        geoDir(id).deleteRecursively()
+        removeFiles(id)
     }
 
     fun removeOwner(ownerId: String) {
         val owner = store.value.owner(ownerId) ?: return
         mutate { s -> s.copy(owners = s.owners.filterNot { it.id == ownerId }) }
-        owner.profiles.forEach { geoDir(it.profile.id).deleteRecursively() }
+        owner.profiles.forEach { removeFiles(it.profile.id) }
     }
 
     /** B4: every routing profile and its geo files gone. */
@@ -234,10 +239,13 @@ class RoutingManager(
         if (next.geoipUrl != e.profile.geoipUrl || next.geositeUrl != e.profile.geositeUrl) {
             // Restricted (JSON subscription) profiles keep the provider's files.
             if (isJsonOwner(ownerId)) return null
-            if (next.geoipUrl.isNotBlank() && !httpUrl(next.geoipUrl)) return RoutingError.INVALID_GEOIP_URL
-            if (next.geositeUrl.isNotBlank() && !httpUrl(next.geositeUrl)) return RoutingError.INVALID_GEOSITE_URL
+            geoAddressError(next)?.let { return it }
         }
-        mutate { s -> s.updateEntry(ownerId, name) { it.copy(profile = next) } }
+        mutate { s ->
+            s.updateEntry(ownerId, name) {
+                it.copy(profile = next, pending = if (next.sameSources(it.profile)) it.pending else null)
+            }
+        }
         return null
     }
 
@@ -263,6 +271,7 @@ class RoutingManager(
     /** Imports into [ownerId]; a name the owner has needs [replace] when the user imports it. */
     fun import(payload: RoutingImport, ownerId: String, source: Source, replace: Boolean): Outcome {
         val incomingProfile = payload.profile ?: return Outcome(error = payload.error ?: RoutingError.INVALID_DATA, ownerId = ownerId)
+        geoAddressError(incomingProfile)?.let { return Outcome(error = it, ownerId = ownerId) }
         val onAdd = payload.action == RoutingImport.Action.ONADD
         val existing = store.value.owner(ownerId)?.find(incomingProfile.name)
         val out = Outcome(ownerId = ownerId, name = incomingProfile.name)
@@ -286,10 +295,13 @@ class RoutingManager(
         if (source == Source.PROVIDER && complete && existing.profile.sameContent(incoming) &&
             (!payload.hasLastUpdated || incoming.lastUpdated <= existing.profile.lastUpdated)
         ) {
-            if (onAdd) mutate { s -> s.update(ownerId) { it.selectedOnAdd() } }
+            // The provider may revert to the active revision while a replacement is downloading.
+            if (onAdd || existing.pending != null) mutate { s ->
+                s.updateEntry(incoming.id) { it.copy(pending = null) }.update(ownerId) { it.selectedOnAdd() }
+            }
             return out
         }
-        val urlChanged = incoming.geoipUrl != existing.profile.geoipUrl || incoming.geositeUrl != existing.profile.geositeUrl
+        val urlChanged = !incoming.sameSources(existing.profile)
         val filesTime = minOf(existing.geoip.time, existing.geosite.time)
         var newer = payload.hasLastUpdated && incoming.lastUpdated > filesTime
         // A provider's LastUpdated may move every hour: its files are refreshed at most once a week.
@@ -327,102 +339,159 @@ class RoutingManager(
                 continue
             }
             if (payload.profile == null) {
-                log("$subscriptionId: routing profile: ${payload.error}")
+                log("invalid routing profile: ${payload.error}")
                 continue
             }
             val out = import(payload, subscriptionId, Source.PROVIDER, true)
-            if (out.added || out.updated) log("$subscriptionId: routing profile ${out.name} ${if (out.added) "added" else "updated"}")
+            if (out.added || out.updated) log(if (out.added) "routing profile added" else "routing profile updated")
         }
     }
 
     // ---- Geo files ----
 
+    // A single atomic routing.json write switches the rules and both validated files together.
+    // The currently selected folder stays readable during downloads, including interrupted ones.
+    private fun folder(id: String, alternate: Boolean) = geoFolder(if (alternate) "$id-alt" else id)
+
+    fun geoDir(profileId: String): File =
+        folder(profileId, store.value.byId(profileId)?.second?.geoAlternate == true)
+
+    private fun RoutingProfile.sameSources(other: RoutingProfile) =
+        geoipUrl == other.geoipUrl && geositeUrl == other.geositeUrl
+
+    private fun removeFiles(id: String) {
+        val transfer = synchronized(lock) { detach(id) }
+        transfer?.done?.complete(false)
+        transfer?.job?.cancel()
+        folder(id, false).deleteRecursively()
+        folder(id, true).deleteRecursively()
+    }
+
     /** Both files of the profile are in its folder. */
-    fun filesComplete(profileId: String): Boolean = listOf(GEOIP, GEOSITE).all { File(geoDir(profileId), it).length() > 0 }
+    fun filesComplete(profileId: String): Boolean {
+        val dir = geoDir(profileId)
+        return listOf(GEOIP, GEOSITE).all { File(dir, it).length() > 0 }
+    }
 
     fun download(ownerId: String, name: String) {
         entry(ownerId, name)?.let { startDownload(it.profile.id, false) }
     }
 
-    /** The files of the profile a connection uses; true once they're in. */
-    suspend fun ensureFiles(profileId: String): Boolean {
-        val wait = synchronized(lock) {
-            if (filesComplete(profileId) && profileId !in _downloads.value) return true
-            CompletableDeferred<Boolean>().also { waiting.getOrPut(profileId) { mutableListOf() } += it }
-        }
-        startDownload(profileId, false)
-        return wait.await()
+    /** A connection can use the current pair while a replacement is being prepared. */
+    suspend fun ensureFiles(profileId: String): Boolean = startDownload(profileId, false, onlyMissing = true).await()
+
+    private fun detach(id: String): GeoTransfer? {
+        val transfer = transfers.remove(id) ?: return null
+        _downloads.value = _downloads.value - id
+        return transfer
     }
 
-    private fun startDownload(profileId: String, provider: Boolean) {
-        val (_, e) = store.value.byId(profileId) ?: return run { finishWaiting(profileId, false) }
-        synchronized(lock) {
-            if (profileId in _downloads.value) return
-            _downloads.value = _downloads.value + (profileId to 0)
-            if (provider) providerDownloads += profileId
-        }
-        val from = e.pending ?: e.profile
-        val dir = geoDir(profileId)
-        scope.launch {
-            val error = try {
-                dir.mkdirs()
-                downloader(from, dir) { progress ->
-                    synchronized(lock) {
-                        if (profileId in _downloads.value) _downloads.value = _downloads.value + (profileId to progress.coerceIn(0, 100))
-                    }
-                }
-                // A download counts only when both files parse as geo lists.
-                listOf(GEOIP, GEOSITE).firstNotNullOfOrNull { name ->
-                    runCatching { GeoData.readFile(File(dir, name)) }.exceptionOrNull()?.let { "$name: ${it.message}" }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                e.message ?: e.toString()
+    private fun startDownload(id: String, provider: Boolean, onlyMissing: Boolean = false): CompletableDeferred<Boolean> {
+        val transfer = synchronized(lock) {
+            if (store.value.byId(id) == null) return CompletableDeferred(false)
+            if (onlyMissing && filesComplete(id)) return CompletableDeferred(true)
+            transfers[id]?.let {
+                if (provider) it.provider = true
+                return it.done
             }
-            finishDownload(profileId, error)
-        }
-    }
-
-    private fun finishDownload(profileId: String, error: String?) {
-        val provider = synchronized(lock) {
-            _downloads.value = _downloads.value - profileId
-            providerDownloads.remove(profileId)
-        }
-        val dir = geoDir(profileId)
-        val entry = store.value.byId(profileId)?.second
-        if (entry != null) {
-            if (error == null) {
-                val time = now()
-                mutate { s ->
-                    s.updateEntry(profileId) { e ->
-                        // The update's rules and its files replace the old ones together (5.3).
-                        val profile = e.pending ?: e.profile
-                        e.copy(
-                            profile = profile,
-                            snapshot = if (e.pending != null) e.pending else e.snapshot,
-                            pending = null,
-                            geoip = GeoFileState(time, File(dir, GEOIP).length()),
-                            geosite = GeoFileState(time, File(dir, GEOSITE).length()),
-                            geoError = false,
-                            notAvailable = false,
-                            providerGeoAt = if (provider) time else e.providerGeoAt,
-                        )
-                    }
-                }
-                log("geo files of ${entry.profile.name} downloaded")
-            } else {
-                mutate { s -> s.updateEntry(profileId) { it.copy(geoError = true) } }
-                log("geo files of ${entry.profile.name}: $error")
-                _events.tryEmit(Event.GeoFailed(entry.profile.name, error))
+            GeoTransfer(provider).also {
+                transfers[id] = it
+                _downloads.value = _downloads.value + (id to 0)
             }
         }
-        finishWaiting(profileId, error == null)
+        val job = scope.launch { runDownload(id, transfer) }
+        transfer.job = job
+        if (transfer.done.isCompleted && job.isActive) job.cancel()
+        // Also runs when the scope was already cancelled before launch.
+        job.invokeOnCompletion {
+            synchronized(lock) { if (transfers[id] === transfer) detach(id) }
+            transfer.done.complete(false)
+        }
+        return transfer.done
     }
 
-    private fun finishWaiting(profileId: String, ok: Boolean) {
-        val list = synchronized(lock) { waiting.remove(profileId).orEmpty() }
-        list.forEach { it.complete(ok) }
+    private suspend fun runDownload(id: String, transfer: GeoTransfer) {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val entry = store.value.byId(id)?.second ?: return
+            val requested = entry.pending ?: entry.profile
+            val dir = folder(id, !entry.geoAlternate)
+            try {
+                val error = try {
+                    dir.mkdirs()
+                    downloader(requested, dir) { progress ->
+                        synchronized(lock) {
+                            if (transfers[id] === transfer) _downloads.value = _downloads.value + (id to progress.coerceIn(0, 100))
+                        }
+                    }
+                    for (name in listOf(GEOIP, GEOSITE)) {
+                        val file = File(dir, name)
+                        try {
+                            GeoData.readFile(file)
+                        } catch (e: Exception) {
+                            throw java.io.IOException("$name: ${e.message}", e)
+                        }
+                    }
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.message ?: e.toString()
+                }
+                currentCoroutineContext().ensureActive()
+                val finished = synchronized(lock) {
+                    if (transfers[id] !== transfer) return
+                    val current = store.value.byId(id)?.second ?: return
+                    val latest = current.pending ?: current.profile
+                    when {
+                        !requested.sameSources(latest) || requested.lastUpdated != latest.lastUpdated -> {
+                            // A later import superseded this attempt. Ignore its files and its errors.
+                            if (current.pending != null) {
+                                _downloads.value = _downloads.value + (id to 0)
+                                null
+                            } else filesComplete(id)
+                        }
+                        else -> publish(id, current, dir, transfer.provider, error)
+                    }.also { if (it != null) detach(id) }
+                }
+                if (finished != null) {
+                    transfer.done.complete(finished)
+                    return
+                }
+            } finally {
+                // A downloader may have finished writing after the owner was removed.
+                if (store.value.byId(id) == null) dir.deleteRecursively()
+            }
+        }
+    }
+
+    /** Called under lock. Never expose a new file pair if the metadata cannot be committed. */
+    private fun publish(id: String, entry: RoutingEntry, dir: File, provider: Boolean, error: String?): Boolean {
+        if (error == null) {
+            val time = now()
+            val next = store.value.updateEntry(id) { e ->
+                e.copy(
+                    profile = e.pending ?: e.profile,
+                    snapshot = e.pending ?: e.snapshot,
+                    pending = null,
+                    geoip = GeoFileState(time, File(dir, GEOIP).length()),
+                    geosite = GeoFileState(time, File(dir, GEOSITE).length()),
+                    geoError = false,
+                    notAvailable = false,
+                    providerGeoAt = if (provider) time else e.providerGeoAt,
+                    geoAlternate = !e.geoAlternate,
+                )
+            }
+            if (save(next)) {
+                _store.value = next
+                log("geo files downloaded")
+                return true
+            }
+        }
+        mutate { s -> s.updateEntry(id) { it.copy(geoError = true) } }
+        log("geo file update failed")
+        _events.tryEmit(Event.GeoFailed(entry.profile.name, error ?: "routing.json"))
+        return false
     }
 
     /** An Xray start error about the geo files (3.6); [missingCode]: a geosite section a rule names isn't there. */
@@ -437,7 +506,11 @@ class RoutingManager(
 
         private fun now() = System.currentTimeMillis() / 1000
 
-        private fun httpUrl(url: String) = url.trim().lowercase().let { it.startsWith("https://") || it.startsWith("http://") }
+        private fun geoAddressError(p: RoutingProfile) = when {
+            p.geoipUrl.isNotBlank() && !SubscriptionLinks.validAddress(p.geoipUrl.trim()) -> RoutingError.INVALID_GEOIP_URL
+            p.geositeUrl.isNotBlank() && !SubscriptionLinks.validAddress(p.geositeUrl.trim()) -> RoutingError.INVALID_GEOSITE_URL
+            else -> null
+        }
 
         /** The tag picker: adds [tag] as a line of [text], or takes it out wherever it is (2.5). */
         fun toggleTag(text: String, tag: String): String {

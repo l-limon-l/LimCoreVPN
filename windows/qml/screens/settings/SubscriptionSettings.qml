@@ -7,23 +7,26 @@ Page {
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
 
-    // B12: these are for every subscription; one subscription's own settings live in its menu.
-    Hint {
-        text: Theme.tr("Здесь — общие настройки всех подписок. Настройки одной подписки (своё автообновление, User-Agent, подключение при открытии…) — в её меню «⋯ → Настройки» на экране серверов.",
-                       "These settings are for all subscriptions. One subscription's own settings (its auto-update, User-Agent, connect on open…) are in its «⋯ → Settings» menu on the servers screen.")
-    }
-    SectionLabel { text: Theme.tr("Обновить", "Updates") }
+    SectionLabel { text: Theme.tr("Обновление", "Updates") }
     Group {
         SwitchRow { title: Theme.tr("Автоматическое обновление подписок", "Update subscriptions automatically"); checked: page.s.sub_auto_update; onToggled: (v) => page.s.sub_auto_update = v }
-        RowDivider {}
-        NumberRow {
-            title: Theme.tr("Интервал обновления (часы)", "Update interval (hours)")
-            from: 1; to: 720
-            value: page.s.sub_interval_hours > 0 ? page.s.sub_interval_hours : 1
-            onChanged: (v) => page.s.sub_interval_hours = v
+        Unfold {
+            shown: page.s.sub_auto_update
+            RowDivider {}
+            NumberRow {
+                objectName: "subscriptionInterval"
+                title: Theme.tr("Интервал, ч", "Interval (hours)")
+                subtitle: value === 0
+                    ? Theme.tr("По расписанию провайдера. Если его нет, каждые 24 часа.", "Uses the provider’s interval or 24 hours if none is set.")
+                    : Theme.tr("Очистите поле, чтобы вернуть автоматический интервал.", "Clear the field to restore the automatic interval.")
+                from: 0; to: 730
+                value: page.s.sub_interval_hours
+                zeroLabel: Theme.tr("Авто", "Auto")
+                onChanged: (v) => page.s.sub_interval_hours = v
+            }
         }
         RowDivider {}
-        SwitchRow { title: Theme.tr("Уведомление обновления", "Update notifications"); checked: page.s.sub_update_notifications; onToggled: (v) => page.s.sub_update_notifications = v }
+        SwitchRow { title: Theme.tr("Уведомления об обновлении", "Update notifications"); checked: page.s.sub_update_notifications; onToggled: (v) => page.s.sub_update_notifications = v }
         RowDivider {}
         SliderRow {
             title: Theme.tr("Таймаут запроса", "Request timeout")
@@ -33,14 +36,18 @@ Page {
             onChanged: (v) => page.s.sub_timeout = v
         }
     }
-    Hint { text: Theme.tr("Установите интервал обновления подписки во время работы приложения в часах.", "How often subscriptions update while the app runs.") }
-    Item { width: 1; height: 8 }
+    Hint {
+        text: Theme.tr("Свой интервал для одной подписки можно задать в её меню «⋯» на экране серверов.",
+                       "To override the interval for one subscription, open its “⋯” menu in Servers.")
+    }
+
+    SectionLabel { text: Theme.tr("При запуске", "On startup") }
     Group {
-        SwitchRow { title: Theme.tr("Обновить при открытии", "Update on start"); checked: page.s.sub_update_on_start; onToggled: (v) => page.s.sub_update_on_start = v }
+        SwitchRow { title: Theme.tr("Обновить подписки", "Update subscriptions"); checked: page.s.sub_update_on_start; onToggled: (v) => page.s.sub_update_on_start = v }
         RowDivider {}
-        SwitchRow { title: Theme.tr("Пинг при открытии", "Ping on start"); checked: page.s.ping_on_open; onToggled: (v) => page.s.ping_on_open = v }
+        SwitchRow { title: Theme.tr("Проверить пинг", "Check ping"); checked: page.s.ping_on_open; onToggled: (v) => page.s.ping_on_open = v }
         RowDivider {}
-        SwitchRow { title: Theme.tr("Подключаться при открытии", "Connect on start"); checked: page.s.connect_on_open; onToggled: (v) => page.s.connect_on_open = v }
+        SwitchRow { title: Theme.tr("Подключаться автоматически", "Connect automatically"); checked: page.s.connect_on_open; onToggled: (v) => page.s.connect_on_open = v }
         Unfold {
             shown: page.s.connect_on_open
             RowDivider {}
@@ -53,8 +60,7 @@ Page {
             }
         }
     }
-    Hint { text: Theme.tr("Проверки обновления подписки, соединения и/или пинга будут запускаться при каждом запуске программы.", "These run every time the app starts.") }
-    Item { width: 1; height: 8 }
+    SectionLabel { text: Theme.tr("Список серверов", "Server list") }
     Group {
         SwitchRow { title: Theme.tr("Запретить добавление дубликатов", "Reject duplicates"); checked: page.s.reject_duplicates; onToggled: (v) => page.s.reject_duplicates = v }
     }

@@ -4,6 +4,7 @@
 #include "data/ConnectionOptions.h"
 
 #include <QObject>
+#include <QSet>
 #include <deque>
 #include <functional>
 
@@ -24,16 +25,19 @@ public:
     Pinger(Settings &settings, ConnectionOptions &options, CoreClient &core, QObject *parent = nullptr);
     ~Pinger() override;
 
-    /** Delay of [profile] in ms, or Failed. */
+    /** Background connection health checks share the concurrency cap but
+     * never wait behind a whole subscription or get cancelled with its pings. */
     void probe(const Profile &profile, std::function<void(qint64)> done);
     void delay(const Profile &profile, std::function<void(qint64 ms)> done);
+    void cancelQueued(const QSet<QString> &ids);
+    static qint64 echoTime(const QByteArray &output);
 
 private:
     using Job = std::function<void(std::function<void()> release)>;
     void measure(const Profile &profile, const QString &member, std::function<void(qint64)> done, bool probe = false);
     void tcp(const QString &host, int port, int timeoutMs, std::function<void(qint64, const QString &)> done);
     void icmp(const QString &host, int timeoutMs, std::function<void(qint64, const QString &)> done);
-    void schedule(Job job);
+    void schedule(const QString &profileId, Job job);
     void runQueued();
 
     Settings &m_settings;
@@ -44,7 +48,9 @@ private:
     /** The installed core has no tcping/icmp (an older service): the app pings itself. */
     bool m_localPings = false;
     int m_active = 0;
-    std::deque<Job> m_queue;
+    struct Pending { QString id; Job job; };
+    std::deque<Pending> m_queue;
+    std::deque<Job> m_health;
 };
 
 }  // namespace limcore

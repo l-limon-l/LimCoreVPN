@@ -6,7 +6,11 @@ import java.util.Locale
 
 /** This context with the language chosen in Settings (or unchanged for "Auto"). */
 fun Context.withAppLanguage(): Context {
-    val tag = (applicationContext as? LimCoreApp)?.settings?.language?.value?.tag ?: return this
+    return withLanguageTag((applicationContext as? LimCoreApp)?.settings?.language?.value?.tag)
+}
+
+internal fun Context.withLanguageTag(tag: String?): Context {
+    if (tag == null) return this
     val config = Configuration(resources.configuration)
     config.setLocale(Locale.forLanguageTag(tag))
     return createConfigurationContext(config)

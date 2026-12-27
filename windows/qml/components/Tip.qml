@@ -18,6 +18,7 @@ ToolTip {
     y: side === "right" ? Math.round((parent.height - implicitHeight) / 2) : parent.height + 6
 
     contentItem: LText {
+        objectName: "hoverTipText"
         text: tip.text
         font.pixelSize: 12
         color: Theme.inverseInk
@@ -28,7 +29,7 @@ ToolTip {
     }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { property: "scale"; from: 0.88; to: 1; duration: 340; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        NumberAnimation { property: "scale"; from: Theme.reduceMotion ? 1 : 0.96; to: 1; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
     }
     exit: Transition {
         NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.InCubic }

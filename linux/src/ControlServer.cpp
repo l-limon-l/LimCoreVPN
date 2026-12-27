@@ -1,6 +1,7 @@
 #include "ControlServer.h"
 
 #include "app/AppController.h"
+#include "app/ServerListModel.h"
 #include "core/Lang.h"
 #include "system/WindowsSystem.h"
 
@@ -8,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
 #include <QLocalSocket>
 
 #include <unistd.h>
@@ -31,6 +33,11 @@ QString stateName(ConnectionManager::State state)
 
 ControlServer::ControlServer(AppController *app, QObject *parent) : QObject(parent), m_app(app)
 {
+    connect(m_app, &AppController::logsProgress, this, [this](int sent, int total) {
+        if (m_logs.value(QStringLiteral("state")).toString() != QLatin1String("sending")) return;
+        m_logs.insert(QStringLiteral("sent"), sent);
+        m_logs.insert(QStringLiteral("total"), total);
+    });
     connect(m_app, &AppController::logsSent, this, [this](const QString &code, const QString &error) {
         if (m_logs.value(QStringLiteral("state")).toString() != QLatin1String("sending")) return;
         m_logs = code.isEmpty() ? QJsonObject{{QStringLiteral("state"), QStringLiteral("failed")}, {QStringLiteral("error"), error}}
@@ -98,16 +105,31 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
             || !values.isArray() || values.toArray().size() > 500)
             return {{QStringLiteral("error"), QStringLiteral("invalid per-app settings")}};
         if (mode != QLatin1String("OFF") && !perApp().value(QStringLiteral("supported")).toBool())
-            return {{QStringLiteral("error"), Lang::t(QStringLiteral("Выберите Xray или sing-box в настройках TUN"),
-                                                     QStringLiteral("Choose Xray or sing-box in the TUN settings"))}};
+            return {{QStringLiteral("error"), Lang::t(QStringLiteral("Выберите Xray или стандартную конфигурацию sing-box в настройках TUN"),
+                                                     QStringLiteral("Choose Xray or the default sing-box configuration in TUN settings"))}};
         QStringList apps;
+        QSet<QString> seen;
         for (const QJsonValue &value : values.toArray()) {
             const QString app = value.toString().trimmed();
             if (!value.isString() || app.isEmpty() || app.size() > 4096 || app.contains(QChar::Null)
                 || app.contains(QLatin1Char('\n')) || app.contains(QLatin1Char('\r')))
                 return {{QStringLiteral("error"), QStringLiteral("invalid app name or path")}};
-            if (!apps.contains(app)) apps << app;
+            if (!seen.contains(app)) {
+                apps.append(app);
+                seen.insert(app);
+            }
         }
+        // Keep assignments of retained programs, as the desktop editor does.
+        // Re-adding a removed path must not silently restore its old server.
+        const auto key = QStringLiteral("per_app_servers");
+        QJsonObject assigned = QJsonDocument::fromJson(m_app->settings()->text(key).toUtf8()).object();
+        const auto previous = assigned.size();
+        for (auto it = assigned.begin(); it != assigned.end(); ) {
+            if (!seen.contains(it.key())) it = assigned.erase(it);
+            else ++it;
+        }
+        if (previous != assigned.size())
+            m_app->settings()->set(key, QString::fromUtf8(QJsonDocument(assigned).toJson(QJsonDocument::Compact)));
         m_app->settings()->set(QStringLiteral("per_app_packages"), apps);
         m_app->settings()->set(QStringLiteral("per_app_mode"), mode);
         return state();
@@ -126,8 +148,11 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
         if (m_logs.value(QStringLiteral("state")).toString() == QLatin1String("sending")) return state();
         m_logs = {{QStringLiteral("state"), QStringLiteral("sending")}};
         // The plugin's own log is capped: LimCore's logs matter more and share the upload's limit.
-        m_app->sendLogs(request.value(QStringLiteral("note")).toString().left(2'000),
-                        request.value(QStringLiteral("extra")).toString().right(128 * 1024));
+        if (!m_app->sendLogs(request.value(QStringLiteral("note")).toString().left(2'000),
+                             request.value(QStringLiteral("extra")).toString().right(128 * 1024))) {
+            m_logs = {{QStringLiteral("state"), QStringLiteral("failed")},
+                      {QStringLiteral("error"), Lang::t(QStringLiteral("Другой отчёт ещё отправляется"), QStringLiteral("Another report is being sent"))}};
+        }
         return state();
     }
     if (method == QLatin1String("crashReport")) {
@@ -164,11 +189,13 @@ QJsonObject ControlServer::handle(const QJsonObject &request)
         m_app->installService();
         return state();
     }
-    if (method == QLatin1String("select")) {
-        if (!id.isEmpty()) m_app->select(id);
-    } else if (method == QLatin1String("connect")) {
-        if (!id.isEmpty()) m_app->select(id);
-        if (!connection->isUp()) connection->connectSelected();
+    if (method == QLatin1String("select") || method == QLatin1String("connect")) {
+        if (!id.isEmpty()) {
+            m_app->select(id);
+            if (m_app->selectedId() != id)
+                return {{QStringLiteral("error"), Lang::t(QStringLiteral("Сервер больше недоступен"), QStringLiteral("Server no longer available"))}};
+        }
+        if (method == QLatin1String("connect") && !connection->isUp()) connection->connectSelected();
     } else if (method == QLatin1String("disconnect")) {
         connection->disconnectNow();
     } else if (method == QLatin1String("toggle")) {
@@ -252,18 +279,21 @@ QJsonObject ControlServer::perApp() const
     const QString mode = settings->text(QStringLiteral("per_app_mode"));
     QString last = mode == QLatin1String("OFF") ? settings->text(QStringLiteral("per_app_last_mode")) : mode;
     if (last != QLatin1String("ON")) last = QStringLiteral("BYPASS");
+    const auto limit = m_app->perAppLimit(settings->text(QStringLiteral("desktop_tunnel_mode")),
+                                          settings->text(QStringLiteral("desktop_tun_provider")),
+                                          settings->text(QStringLiteral("desktop_tun_custom")));
     return {{QStringLiteral("mode"), mode}, {QStringLiteral("lastMode"), last},
             {QStringLiteral("apps"), QJsonArray::fromStringList(settings->list(QStringLiteral("per_app_packages")))},
-            {QStringLiteral("supported"), settings->text(QStringLiteral("desktop_tun_provider")) != QLatin1String("TUN2PROXY")}};
+            {QStringLiteral("supported"), limit != QLatin1String("provider") && limit != QLatin1String("custom")}};
 }
 
 QJsonObject ControlServer::servers() const
 {
     QJsonArray groups;
-    for (const QVariant &g : m_app->serverGroups()) {
+    for (const QVariant &g : m_app->servers()->serverGroups(true)) {
         const QVariantMap group = g.toMap();
         QJsonArray list;
-        for (const QVariant &s : m_app->serverEntries(group.value(QStringLiteral("id")).toString())) {
+        for (const QVariant &s : group.value(QStringLiteral("servers")).toList()) {
             QVariantMap server = s.toMap();
             const QVariant ping = m_app->pingOf(server.value(QStringLiteral("id")).toString());
             server.insert(QStringLiteral("ping"), ping.isValid() ? ping : QVariant());

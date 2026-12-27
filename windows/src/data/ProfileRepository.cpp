@@ -9,6 +9,8 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QNetworkReply>
@@ -25,7 +27,18 @@ namespace {
 
 QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
-QString hostOf(const QString &url) { return before(before(after(url, QStringLiteral("://"), url), QStringLiteral("/")), QStringLiteral(":")); }
+// Full equality, including settings that are not shown in the server list.
+// Prefixes distinguish a raw Xray document from a parsed outbound.
+QByteArray configKey(const std::optional<Outbound> &outbound, const QString &json)
+{
+    if (outbound) return "L" + QJsonDocument(outbound->toJson()).toJson(QJsonDocument::Compact);
+    return "J" + json.toUtf8();
+}
+
+QString superseded()
+{
+    return Lang::t(QStringLiteral("Подписка изменена или удалена"), QStringLiteral("Subscription changed or removed"));
+}
 
 }  // namespace
 
@@ -82,7 +95,7 @@ void ProfileRepository::save() const
 
 void ProfileRepository::select(const QString &profileId)
 {
-    if (m_data.selectedProfileId == profileId) return;
+    if (m_data.selectedProfileId == profileId || !m_data.profile(profileId)) return;
     mutate([&](StoredData &d) { d.selectedProfileId = profileId; });
 }
 
@@ -91,8 +104,7 @@ namespace SubscriptionErrors {
 QString badUrl(const QString &url)
 {
     const QUrl parsed(url.trimmed(), QUrl::StrictMode);
-    const QString scheme = parsed.scheme().toLower();
-    if (parsed.isValid() && (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !parsed.host().isEmpty()) return {};
+    if (isWebAddress(parsed)) return {};
     return Lang::t(QStringLiteral("Неверный формат ссылки на подписку: %1"), QStringLiteral("Invalid subscription link: %1")).arg(url.trimmed());
 }
 
@@ -223,7 +235,13 @@ void ProfileRepository::fetch(const QString &url, const FetchOptions &options, F
         // Any answer carries the server's time: a wrong system clock breaks VMess and REALITY.
         if (code > 0)
             if (const auto skew = clockSkewSeconds(reply->rawHeader("Date"), QDateTime::currentMSecsSinceEpoch())) emit serverClock(*skew);
-        if (reply->error() != QNetworkReply::NoError && (code == 0 || (code >= 300 && code < 400))) {
+        // No Range was requested. A prefix can contain valid profiles and must never replace the list.
+        if (code == 206 || (code == 200 && reply->error() == QNetworkReply::RemoteHostClosedError)) {
+            done({}, {}, Lang::t(QStringLiteral("Подписка загрузилась не полностью. Список серверов не изменён. Повторите попытку."),
+                                 QStringLiteral("The subscription download was incomplete. Your servers are unchanged. Try again.")));
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError && code < 400) {
             done({}, {}, SubscriptionErrors::forNetwork(int(reply->error()), reply->errorString()));
             return;
         }
@@ -244,22 +262,31 @@ void ProfileRepository::fetch(const QString &url, const FetchOptions &options, F
 
 void ProfileRepository::addSubscription(const QString &url, Subscription options, Done done)
 {
-    // "Prohibit duplicates": the same URL updates the subscription that's already there.
+    addIdentified(url, std::move(options), [done](const QString &, const QString &error) { if (done) done(error); });
+}
+
+void ProfileRepository::addIdentified(const QString &url, Subscription options, Added done)
+{
+    if (const auto error = SubscriptionErrors::badUrl(url); !error.isEmpty()) return done({}, error);
+    const auto address = url.trimmed();
     if (defaults().rejectDuplicates) {
-        for (const auto &s : m_data.subscriptions)
-            if (s.url == url) {
-                refresh(s.id, std::move(done));
-                return;
-            }
+        for (const auto &s : m_data.subscriptions) {
+            if (s.url != address) continue;
+            return refresh(s.id, [id = s.id, done](const QString &error) { done(id, error); });
+        }
     }
     options.id = newId();
-    options.url = url;
-    options.name = hostOf(url);
-    const QString id = options.id;
+    options.url = address;
+    options.name = QUrl(address).host();
     mutate([&](StoredData &d) { d.subscriptions << options; });
-    refresh(id, [this, id, done](const QString &error) {
-        if (!error.isEmpty()) deleteSubscription(id);
-        if (done) done(error);
+    refresh(options.id, [this, options, done](const QString &error) {
+        // Only roll back our own untouched placeholder. A move can fail *after*
+        // the first successful download, and the user may have edited the URL.
+        const auto *current = subscription(options.id);
+        if (!error.isEmpty() && current && current->updatedAt == 0 && current->toJson() == options.toJson()
+            && !m_downloads.contains(options.id))
+            deleteSubscription(options.id);
+        done(options.id, error);
     });
 }
 
@@ -271,6 +298,14 @@ void ProfileRepository::refresh(const QString &subscriptionId, Done done, bool m
         return;
     }
     const Subscription s = *found;
+    if (auto active = m_downloads.value(subscriptionId); active && active->url == s.url) {
+        if (done) active->waiting.append(std::move(done));
+        return;
+    }
+    auto request = std::make_shared<Download>();
+    request->url = s.url;
+    if (done) request->waiting.append(std::move(done));
+    m_downloads.insert(subscriptionId, request);
     const SubscriptionDefaults d = defaults();
     FetchOptions options;
     options.sendHwid = s.hwidRequired || s.sendHwid.value_or(d.sendHwid);
@@ -280,103 +315,134 @@ void ProfileRepository::refresh(const QString &subscriptionId, Done done, bool m
     options.userAgent = s.userAgent;
     // The subscription's own values first, then the app-wide ones, then the real device.
     options.device = m_realDevice.overriddenBy(d.device).overriddenBy({s.deviceHwid, s.deviceOs, s.deviceOsVersion, s.deviceModel});
-    m_refreshing.insert(subscriptionId);
     emit refreshingChanged();
-    auto finish = [this, subscriptionId, done, moved, oldUrl = s.url](const QString &error) {
-        m_refreshing.remove(subscriptionId);
-        const Subscription *now = subscription(subscriptionId);
-        if (error.isEmpty() && !moved && now && now->url != oldUrl) {
-            AppLog::i(QStringLiteral("%1 moved to a new address: downloading it from there").arg(now->title()), AppLog::Tag::Subscription);
-            return refresh(subscriptionId, done, true);
+    auto finish = [this, subscriptionId, request, moved](const QString &error) {
+        const auto *now = subscription(subscriptionId);
+        const bool current = m_downloads.value(subscriptionId) == request;
+        if (current) m_downloads.remove(subscriptionId);
+        auto notify = [request](const QString &result) {
+            const auto callbacks = std::move(request->waiting);
+            for (const auto &callback : callbacks) callback(result);
+        };
+        if (current && error.isEmpty() && !moved && now && now->url != request->url) {
+            AppLog::i(QStringLiteral("subscription moved, downloading the new address"), AppLog::Tag::Subscription);
+            return refresh(subscriptionId, notify, true);
         }
-        emit refreshingChanged();
-        if (done) done(error);
+        if (current) emit refreshingChanged();
+        notify(current ? error : superseded());
     };
-    fetch(s.url, options, [this, s, options, subscriptionId, finish](const QString &body, const QMap<QString, QString> &headers, const QString &error) {
-        if (error.isEmpty()) {
-            applyDownload(subscriptionId, body, headers, finish);
-            return;
-        }
-        // The provider's fallback-url is tried when the main address is down or blocked.
-        if (s.fallbackUrl.trimmed().isEmpty() || s.fallbackUrl == s.url) {
-            finish(error);
-            return;
-        }
-        fetch(s.fallbackUrl, options, [this, subscriptionId, finish](const QString &body2, const QMap<QString, QString> &headers2, const QString &error2) {
-            if (!error2.isEmpty()) finish(error2);
-            else applyDownload(subscriptionId, body2, headers2, finish);
-        });
+    auto receive = [this, subscriptionId, request, finish](const QString &body, const QMap<QString, QString> &headers, const QString &error) {
+        if (m_downloads.value(subscriptionId) != request) return finish(superseded());
+        if (!error.isEmpty()) return finish(error);
+        applyDownload(subscriptionId, request, body, headers, finish);
+    };
+    fetch(s.url, options, [this, s, options, request, receive](const QString &body, const QMap<QString, QString> &headers, const QString &error) {
+        if (error.isEmpty() || m_downloads.value(s.id) != request || s.fallbackUrl.trimmed().isEmpty() || s.fallbackUrl == s.url)
+            return receive(body, headers, error);
+        fetch(s.fallbackUrl, options, receive);
     });
 }
 
-void ProfileRepository::applyDownload(const QString &subscriptionId, const QString &body, const QMap<QString, QString> &headers, Done done)
+void ProfileRepository::applyDownload(const QString &subscriptionId, const std::shared_ptr<Download> &request,
+                                      const QString &body, const QMap<QString, QString> &headers, Done done)
 {
-    const Subscription *found = subscription(subscriptionId);
-    if (!found) {
-        done(QStringLiteral("no subscription"));
-        return;
-    }
-    const Subscription before = *found;
-    auto servers = SubscriptionParser::parse(body);
-    if (servers.isEmpty()) {
-        done(Lang::t(QStringLiteral("В подписке нет поддерживаемых серверов"), QStringLiteral("The subscription has no supported servers")));
-        return;
-    }
-    // B1: the same server twice in one answer is added once (names may repeat: different servers).
-    const int dropped = dropDuplicates(servers);
-    if (dropped > 0) AppLog::i(QStringLiteral("%1: %2 duplicate servers left out").arg(found->title()).arg(dropped), AppLog::Tag::Subscription);
-    // "#name: value" lines of the body count as headers; real headers of the same name win.
-    QMap<QString, QString> merged = SubscriptionParser::bodyParams(body);
-    for (auto it = headers.cbegin(); it != headers.cend(); ++it) merged.insert(it.key().toLower(), it.value());
-    SubscriptionMeta meta = SubscriptionParser::parseMeta(merged);
-    meta.routingLinks = SubscriptionParser::routingLinks(body);
-    if (meta.expandNow) emit expandRequested(subscriptionId);
-    const Subscription updated = ProviderHeaders::apply(before, meta, QDateTime::currentMSecsSinceEpoch());
-    mutate([&](StoredData &d) {
-        QMap<QString, QStringList> oldIds;  // name → ids, in order
-        QString selectedName;
-        for (const auto &p : d.profiles)
-            if (p.subscriptionId == subscriptionId) {
-                oldIds[p.name] << p.id;
+    // Do the expensive parsing and duplicate checks away from the render thread.
+    using Parsed = QPair<SubscriptionParser::Body, int>;
+    auto *watcher = new QFutureWatcher<Parsed>(this);
+    connect(watcher, &QFutureWatcher<Parsed>::finished, this, [this, watcher, subscriptionId, request, headers, done] {
+        watcher->deleteLater();
+        const auto *found = subscription(subscriptionId);
+        if (!found || found->url != request->url || m_downloads.value(subscriptionId) != request) return done(superseded());
+        const Subscription before = *found;
+        auto [parsed, dropped] = watcher->future().takeResult();
+        if (parsed.servers.isEmpty())
+            return done(Lang::t(QStringLiteral("В подписке нет поддерживаемых серверов"), QStringLiteral("The subscription has no supported servers")));
+        if (dropped > 0) AppLog::i(QStringLiteral("%1 duplicate servers left out").arg(dropped), AppLog::Tag::Subscription);
+        // Real headers take precedence over a #name: value line in the body.
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) parsed.parameters.insert(it.key().toLower(), it.value());
+        SubscriptionMeta meta = SubscriptionParser::parseMeta(parsed.parameters);
+        meta.routingLinks = std::move(parsed.routingLinks);
+        const Subscription updated = ProviderHeaders::apply(before, meta, QDateTime::currentMSecsSinceEpoch());
+        mutate([&](StoredData &d) {
+            using Key = QPair<QString, QByteArray>;
+            QHash<Key, QString> exact;
+            QHash<QString, QList<const Profile *>> byName;
+            QHash<QString, int> incoming;
+            for (const auto &server : std::as_const(parsed.servers)) ++incoming[server.name];
+            std::optional<QString> selectedName;
+            QList<Profile> kept, fresh;
+            kept.reserve(d.profiles.size() + parsed.servers.size());
+            fresh.reserve(parsed.servers.size());
+            for (const auto &p : std::as_const(d.profiles)) {
+                if (p.subscriptionId != subscriptionId) {
+                    kept << p;
+                    continue;
+                }
+                byName[p.name] << &p;
                 if (p.id == d.selectedProfileId) selectedName = p.name;
             }
-        QList<Profile> fresh;
-        for (const auto &server : servers) {
-            Profile p = toProfile(server, subscriptionId);
-            if (!oldIds[p.name].isEmpty()) p.id = oldIds[p.name].takeFirst();
-            fresh << p;
-        }
-        QList<Profile> kept;
-        for (const auto &p : d.profiles)
-            if (p.subscriptionId != subscriptionId) kept << p;
-        if (selectedName.isEmpty()) {
-            if (d.selectedProfileId.isEmpty() && !fresh.isEmpty()) d.selectedProfileId = fresh.first().id;
-        } else {
-            // Part D: the selected server keeps its id (same name, same place among equal names), so
-            // it stays selected even when several servers share its name; gone: one of that name.
-            QString next;
-            for (const auto &p : fresh)
-                if (p.id == d.selectedProfileId) next = p.id;
-            for (const auto &p : fresh)
-                if (next.isEmpty() && p.name == selectedName) next = p.id;
-            d.selectedProfileId = next.isEmpty() ? fresh.first().id : next;
-        }
-        d.profiles = kept + fresh;
-        for (auto &s : d.subscriptions)
-            if (s.id == subscriptionId) s = updated;
+            // Only namesakes need full comparisons. Most large feeds have unique
+            // names; encoding all those endpoints again stalls the UI thread.
+            for (auto it = byName.cbegin(); it != byName.cend(); ++it) {
+                if (it->size() == 1 && incoming.value(it.key()) <= 1) continue;
+                for (const Profile *p : it.value()) exact.insert({p->name, configKey(p->outbound, p->xrayJson)}, p->id);
+            }
+            // Reserve exact matches before giving any remaining name to a new endpoint.
+            QSet<QString> reserved;
+            for (const auto &server : std::as_const(parsed.servers)) {
+                Profile p = toProfile(server, subscriptionId);
+                auto previous = byName.constFind(p.name);
+                if (previous != byName.cend()) {
+                    if (previous->size() == 1 && incoming.value(p.name) == 1) {
+                        p.id = previous->first()->id;
+                    } else {
+                        p.id = exact.take({p.name, configKey(p.outbound, p.xrayJson)});
+                        if (!p.id.isEmpty()) reserved.insert(p.id);
+                    }
+                }
+                fresh << std::move(p);
+            }
+            QString sameName;
+            bool retained = false;
+            for (auto &p : fresh) {
+                if (p.id.isEmpty()) {
+                    auto candidates = byName.find(p.name);
+                    if (candidates != byName.end()) {
+                        while (!candidates->isEmpty() && reserved.contains(candidates->first()->id)) candidates->removeFirst();
+                        if (!candidates->isEmpty()) p.id = candidates->takeFirst()->id;
+                    }
+                    if (p.id.isEmpty()) p.id = newId();
+                }
+                if (p.id == d.selectedProfileId) retained = true;
+                if (selectedName && p.name == *selectedName && sameName.isEmpty()) sameName = p.id;
+            }
+            if (!retained && (selectedName || !d.profile(d.selectedProfileId)))
+                d.selectedProfileId = sameName.isEmpty() ? fresh.first().id : sameName;
+            kept += std::move(fresh);
+            d.profiles = std::move(kept);
+            for (auto &s : d.subscriptions)
+                if (s.id == subscriptionId) s = updated;
+        });
+        if (meta.expandNow) emit expandRequested(subscriptionId);
+        if (onProviderHeaders) onProviderHeaders(updated, meta, before.updatedAt == 0);
+        done({});
     });
-    if (onProviderHeaders) onProviderHeaders(updated, meta, before.updatedAt == 0);
-    done({});
+    watcher->setFuture(QtConcurrent::run([body] {
+        auto parsed = SubscriptionParser::parseBody(body);
+        const int dropped = dropDuplicates(parsed.servers);
+        return Parsed(std::move(parsed), dropped);
+    }));
 }
 
 int ProfileRepository::dropDuplicates(QList<ImportedServer> &servers)
 {
-    QSet<QByteArray> seen;
+    QHash<QString, int> frequency;
+    for (const auto &server : std::as_const(servers)) ++frequency[server.name];
+    QSet<QPair<QString, QByteArray>> seen;
     const qsizetype before = servers.size();
-    servers.removeIf([&seen](const ImportedServer &s) {
-        const QByteArray key = s.name.toUtf8() + '\n'
-            + (s.isJson() ? QJsonDocument::fromJson(s.json.toUtf8()).toJson(QJsonDocument::Compact)
-                          : (s.outbound ? QJsonDocument(s.outbound->toJson()).toJson(QJsonDocument::Compact) : QByteArray()));
+    servers.removeIf([&seen, &frequency](const ImportedServer &s) {
+        if (frequency.value(s.name) < 2) return false;
+        const auto key = qMakePair(s.name, configKey(s.outbound, s.json));
         if (seen.contains(key)) return true;
         seen.insert(key);
         return false;
@@ -387,7 +453,7 @@ int ProfileRepository::dropDuplicates(QList<ImportedServer> &servers)
 Profile ProfileRepository::toProfile(const ImportedServer &server, const QString &subscriptionId) const
 {
     Profile p;
-    p.id = newId();
+    if (subscriptionId.isEmpty()) p.id = newId();
     p.name = server.name;
     p.subscriptionId = subscriptionId;
     if (server.isJson()) {
@@ -406,14 +472,21 @@ Profile ProfileRepository::toProfile(const ImportedServer &server, const QString
 
 void ProfileRepository::updateSubscription(const QString &id, const std::function<void(Subscription &)> &change)
 {
+    bool invalidated = false;
     mutate([&](StoredData &d) {
-        for (auto &s : d.subscriptions)
-            if (s.id == id) change(s);
+        for (auto &s : d.subscriptions) {
+            if (s.id != id) continue;
+            const auto oldUrl = s.url;
+            change(s);
+            if (s.url != oldUrl) invalidated = m_downloads.remove(id);
+        }
     });
+    if (invalidated) emit refreshingChanged();
 }
 
 void ProfileRepository::deleteSubscription(const QString &id)
 {
+    if (m_downloads.remove(id)) emit refreshingChanged();
     mutate([&](StoredData &d) {
         d.subscriptions.removeIf([&](const Subscription &s) { return s.id == id; });
         d.profiles.removeIf([&](const Profile &p) { return p.subscriptionId == id; });
@@ -429,18 +502,35 @@ void ProfileRepository::deleteProfile(const QString &id)
     });
 }
 
-void ProfileRepository::import(const QString &text, std::function<void(int, const QString &)> done)
+void ProfileRepository::deleteManualServers()
+{
+    mutate([](StoredData &d) {
+        d.profiles.removeIf([](const Profile &p) { return p.subscriptionId.isEmpty(); });
+        if (!d.profile(d.selectedProfileId)) d.selectedProfileId = d.profiles.isEmpty() ? QString() : d.profiles.first().id;
+    });
+}
+
+void ProfileRepository::clearProfiles()
+{
+    const bool downloading = !m_downloads.isEmpty();
+    m_downloads.clear();
+    mutate([](StoredData &d) { d = {}; });
+    if (downloading) emit refreshingChanged();
+}
+
+void ProfileRepository::import(const QString &text, std::function<void(int, const QString &)> done,
+                               std::function<void(const QString &)> onSubscription)
 {
     const QString trimmed = decodedSubscriptionLink(text.trimmed());
     if (trimmed.startsWith(QLatin1String("http://")) || trimmed.startsWith(QLatin1String("https://"))) {
-        const QString url = trimmed.split(QLatin1Char('\n')).first().trimmed();
-        Subscription options;
-        addSubscription(url, options, [this, url, done](const QString &error) {
+        if (trimmed.contains(QLatin1Char('\n')) || trimmed.contains(QLatin1Char('\r')))
+            return done(0, Lang::t(QStringLiteral("Добавляйте адреса подписок по одному."), QStringLiteral("Add one subscription URL at a time.")));
+        addIdentified(trimmed, {}, [this, done, onSubscription](const QString &id, const QString &error) {
+            if (!error.isEmpty()) return done(0, error);
             int count = 0;
-            for (const auto &s : m_data.subscriptions)
-                if (s.url == url)
-                    for (const auto &p : m_data.profiles) count += p.subscriptionId == s.id;
-            done(count, error);
+            for (const auto &p : std::as_const(m_data.profiles)) count += p.subscriptionId == id;
+            done(count, {});
+            if (onSubscription) onSubscription(id);
         });
         return;
     }
@@ -450,17 +540,22 @@ void ProfileRepository::import(const QString &text, std::function<void(int, cons
         return;
     }
     const bool rejectDuplicates = defaults().rejectDuplicates;
+    QSet<QByteArray> seen;
+    if (rejectDuplicates) {
+        for (const auto &old : std::as_const(m_data.profiles))
+            if (old.subscriptionId.isEmpty()) seen.insert(configKey(old.outbound, old.xrayJson));
+    }
     QList<Profile> added;
     for (const auto &server : servers) {
-        Profile p = toProfile(server, {});
-        bool duplicate = false;
-        if (rejectDuplicates)
-            for (const auto &old : m_data.profiles)
-                duplicate = duplicate || (old.subscriptionId.isEmpty() && old.outbound == p.outbound && old.xrayJson == p.xrayJson);
-        if (!duplicate) added << p;
+        if (rejectDuplicates) {
+            const auto key = configKey(server.outbound, server.json);
+            if (seen.contains(key)) continue;
+            seen.insert(key);
+        }
+        added << toProfile(server, {});
     }
     if (added.isEmpty()) {
-        done(0, QStringLiteral("Эти серверы уже добавлены"));
+        done(0, Lang::t(QStringLiteral("Эти серверы уже добавлены"), QStringLiteral("These servers are already in your list.")));
         return;
     }
     mutate([&](StoredData &d) {
@@ -473,7 +568,8 @@ void ProfileRepository::import(const QString &text, std::function<void(int, cons
 QString ProfileRepository::saveProfile(const QString &profileId, const QString &name, const QString &configJson)
 {
     const auto servers = SubscriptionParser::parse(configJson);
-    if (servers.size() != 1 || !servers.first().isJson()) return QStringLiteral("Нужна одна конфигурация Xray с разделом outbounds");
+    if (servers.size() != 1 || !servers.first().isJson()) return Lang::t(QStringLiteral("Нужна одна конфигурация Xray с разделом outbounds"),
+                                                                    QStringLiteral("Enter one Xray configuration with an outbounds array."));
     const ImportedServer server = servers.first();
     mutate([&](StoredData &d) {
         for (auto &p : d.profiles) {

@@ -21,5 +21,11 @@
   {"in": "publicKey Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo= shortId 6ba85179e30d4fc2", "out": "publicKey <secret> shortId 6ba85179e30d4fc2"},
   {"in": "path /usr/share/limcore/geodata/geosite/category stays", "out": "path /usr/share/limcore/geodata/geosite/category stays"},
   {"in": "sni=yandex.ru host=my-server.example.co.uk.", "out": "sni=<host> host=<host>."},
-  {"in": "[20.10 12:00:01] [INIT]: HWID: 6ba85179e30d4fc2, x-hwid=ABCDEF0123456789", "out": "[20.10 12:00:01] [INIT]: HWID: <hwid>, x-hwid=<hwid>"}
+  {"in": "[20.10 12:00:01] [INIT]: HWID: 6ba85179e30d4fc2, x-hwid=ABCDEF0123456789", "out": "[20.10 12:00:01] [INIT]: HWID: <hwid>, x-hwid=<hwid>"},
+  {"in": "user API-Key: test123", "out": "user <redacted>"},
+  {"in": "Authorization: Bearer qa-only\nCookie: x\r\nok", "out": "<redacted>\n<redacted>\r\nok"},
+  {"in": "password=demo\naccess_token: test\nPRIVATE_KEY : sample", "out": "<redacted>\n<redacted>\n<redacted>"},
+  {"in": "token count ok. https://lab.example/path?token=x failed", "out": "token count ok. <url> failed"},
+  {"in": "{\"token\": \"test\"}", "out": "{\"<redacted>"},
+  {"in": "token\n: another line", "out": "token\n: another line"}
 ]

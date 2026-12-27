@@ -13,6 +13,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QDateTime>
 #include <QStandardPaths>
 #include <QThread>
 #include <QTimer>
@@ -70,11 +71,20 @@ void useScratchData()
         sub.name = QStringLiteral("Тестовая подписка");
         sub.url = QStringLiteral("http://127.0.0.1:9/ui-subscription");
         sub.autoUpdate = false;
+        const bool keyboard = qEnvironmentVariableIsSet("LIMCORE_SELFTEST_KEYBOARD_ONLY");
+        if (keyboard) {
+            sub.name = QStringLiteral("Домашняя подписка · Северная Европа и резервные серверы");
+            sub.autoUpdate = true;
+            sub.updatedAt = QDateTime::currentMSecsSinceEpoch();
+            sub.updateIntervalHours = 12;
+        }
         data.subscriptions << sub;
         for (int i = 0; i < 3; ++i) {
             Profile profile;
             profile.id = QStringLiteral("ui-server-%1").arg(i);
             profile.name = i == 0 ? QStringLiteral("DE — Тестовый сервер") : i == 1 ? QStringLiteral("NL — Второй сервер") : QStringLiteral("Сервер добавлен вручную");
+            if (keyboard && i == 0) profile.name = QStringLiteral("🇫🇮 Хельсинки · Основной канал с длинным названием сервера № 123456");
+            if (keyboard && i == 1) profile.name = QStringLiteral("Амстердам 🇳🇱 12");
             if (i < 2) profile.subscriptionId = sub.id;
             Outbound outbound;
             outbound.address = QStringLiteral("127.0.0.1");
@@ -380,7 +390,7 @@ int main(int argc, char *argv[])
     const bool autostarted = args.contains(WindowsSystem::AutostartArg);
     AppController controller(autostarted);
     Tray tray;
-    controller.setTestMode(!selfTest.isEmpty());
+    controller.setTestMode(checking);
     SingleInstance instance;
     if (!checking) instance.listen();
 #ifndef Q_OS_WIN
@@ -402,7 +412,7 @@ int main(int argc, char *argv[])
     QObject::connect(&controller, &AppController::notificationRequested, &tray, &Tray::notify);
     QObject::connect(&controller, &AppController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&app, &QApplication::aboutToQuit, &controller, &AppController::shutdown);
-    WindowsSystem::registerUrlScheme();
+    if (!checking) WindowsSystem::registerUrlScheme();
 
     WindowChrome chrome;
     // Before the window is made: its flags come from Chrome.systemFrame.

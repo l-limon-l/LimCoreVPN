@@ -1,9 +1,5 @@
 package com.limcore.vpn
 
-import kotlinx.coroutines.delay
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.Lifecycle
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,8 +9,8 @@ import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import android.service.quicksettings.TileService
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -29,110 +25,116 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
-import com.limcore.vpn.ui.AppFrame
-import com.limcore.vpn.ui.AppAddAction
-import com.limcore.vpn.ui.LocalWideAppLayout
-import com.limcore.vpn.ui.NavigationMotion
-import com.limcore.vpn.ui.mainSection
-import com.limcore.vpn.ui.navigationMotion
-import com.limcore.vpn.ui.settingsRoute
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.limcore.vpn.data.AppLanguage
+import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.RoutingStore
-import com.limcore.vpn.ui.serverGroups
-import com.limcore.vpn.ui.sortedByLatency
+import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.parser.ShareLinkEncoder
+import com.limcore.vpn.ui.AppAddAction
+import com.limcore.vpn.ui.AppFrame
 import com.limcore.vpn.ui.ClockDialog
 import com.limcore.vpn.ui.ConfirmDialog
 import com.limcore.vpn.ui.CrashReportDialog
-import com.limcore.vpn.ui.SendLogsDialog
-import com.limcore.vpn.data.ErrorReports
 import com.limcore.vpn.ui.GroupAction
 import com.limcore.vpn.ui.GroupActionsSheet
-import com.limcore.vpn.ui.displayName
 import com.limcore.vpn.ui.GroupPickerSheet
-import com.limcore.vpn.ui.ReceiveFromPhoneDialog
-import com.limcore.vpn.ui.QrCodec
-import com.limcore.vpn.ui.QrDialog
-import com.limcore.vpn.ui.ScannerScreen
-import com.limcore.vpn.ui.ServerAction
-import com.limcore.vpn.ui.ServerActionsSheet
-import com.limcore.vpn.ui.ManualServerScreen
-import com.limcore.vpn.ui.UpdateDialog
-import com.limcore.vpn.data.ServerSort
-import com.limcore.vpn.data.UpdateState
-import com.limcore.vpn.ui.ServerEditorScreen
-import com.limcore.vpn.parser.ShareLinkEncoder
-import com.limcore.vpn.xray.XrayConfigBuilder
-import androidx.lifecycle.lifecycleScope
-import com.limcore.vpn.ui.SubscriptionEditSheet
-import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
-import com.limcore.vpn.ui.settings.SubscriptionDeviceScreen
-import com.limcore.vpn.ui.settings.GeoErrorDialog
-import com.limcore.vpn.ui.settings.RoutingDialogs
-import com.limcore.vpn.ui.settings.RoutingUi
 import com.limcore.vpn.ui.HomeActions
 import com.limcore.vpn.ui.HomeScreen
 import com.limcore.vpn.ui.HomeViewModel
+import com.limcore.vpn.ui.LocalWideAppLayout
+import com.limcore.vpn.ui.ManualServerScreen
+import com.limcore.vpn.ui.NavigationMotion
+import com.limcore.vpn.ui.QrCodec
+import com.limcore.vpn.ui.QrDialog
+import com.limcore.vpn.ui.ReceiveFromPhoneDialog
+import com.limcore.vpn.ui.ScannerScreen
+import com.limcore.vpn.ui.SendLogsDialog
+import com.limcore.vpn.ui.ServerAction
+import com.limcore.vpn.ui.ServerActionsSheet
+import com.limcore.vpn.ui.ServerEditorScreen
 import com.limcore.vpn.ui.ServerGroup
+import com.limcore.vpn.ui.SubscriptionEditSheet
 import com.limcore.vpn.ui.TextInputDialog
+import com.limcore.vpn.ui.UpdateDialog
+import com.limcore.vpn.ui.displayName
+import com.limcore.vpn.ui.mainSection
+import com.limcore.vpn.ui.navigationMotion
+import com.limcore.vpn.ui.serverGroups
 import com.limcore.vpn.ui.settings.AboutScreen
 import com.limcore.vpn.ui.settings.AppInfo
-import com.limcore.vpn.ui.settings.FaqScreen
-import com.limcore.vpn.ui.settings.StatisticsScreen
 import com.limcore.vpn.ui.settings.AppTrafficScreen
+import com.limcore.vpn.ui.settings.ColorsScreen
+import com.limcore.vpn.ui.settings.FaqScreen
+import com.limcore.vpn.ui.settings.GeoErrorDialog
 import com.limcore.vpn.ui.settings.InboundsScreen
 import com.limcore.vpn.ui.settings.InterfaceSettingsScreen
-import com.limcore.vpn.ui.settings.MemeSettingsScreen
-import com.limcore.vpn.vpn.VpnTileService
 import com.limcore.vpn.ui.settings.LanguageScreen
+import com.limcore.vpn.ui.settings.MemeSettingsScreen
 import com.limcore.vpn.ui.settings.PerAppScreen
 import com.limcore.vpn.ui.settings.PingSettingsScreen
 import com.limcore.vpn.ui.settings.ResetScreen
+import com.limcore.vpn.ui.settings.RoutingDialogs
 import com.limcore.vpn.ui.settings.RoutingScreen
+import com.limcore.vpn.ui.settings.RoutingUi
 import com.limcore.vpn.ui.settings.SettingsRoute
 import com.limcore.vpn.ui.settings.SettingsScreen
+import com.limcore.vpn.ui.settings.StatisticsScreen
+import com.limcore.vpn.ui.settings.SubscriptionDeviceScreen
+import com.limcore.vpn.ui.settings.SubscriptionPropertiesScreen
 import com.limcore.vpn.ui.settings.SubscriptionSettingsScreen
 import com.limcore.vpn.ui.settings.UrlSchemesScreen
 import com.limcore.vpn.ui.settings.VpnSettingsScreen
+import com.limcore.vpn.ui.settingsRoute
+import com.limcore.vpn.ui.sortedByLatency
 import com.limcore.vpn.ui.theme.LimCoreTheme
 import com.limcore.vpn.ui.theme.colorScheme
 import com.limcore.vpn.ui.theme.isDarkTheme
-import androidx.compose.ui.graphics.luminance
-import com.limcore.vpn.ui.settings.ColorsScreen
 import com.limcore.vpn.vpn.AppLog
 import com.limcore.vpn.vpn.LimVpnService
+import com.limcore.vpn.vpn.LogSnapshot
 import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
+import com.limcore.vpn.vpn.VpnTileService
+import com.limcore.vpn.xray.XrayConfigBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -146,7 +148,10 @@ class MainActivity : ComponentActivity() {
         }
 
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // Foreground VPNs can run without notification permission. A refusal is not a veto.
+            if (VpnController.statusFlow.value.state == VpnState.DISCONNECTED) requestVpnConsent()
+        }
 
     private enum class Dialog { ADD_SUBSCRIPTION, PASTE_CONFIG, RECEIVE }
 
@@ -176,9 +181,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appliedLanguage = app.settings.language.value
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
         if (savedInstanceState == null) handleDeepLink(intent)
 
         setContent {
@@ -488,7 +490,6 @@ class MainActivity : ComponentActivity() {
                     reconnectIfRunning()
                     recreateIfLanguageChanged()
                 },
-                onMessage = { toast(it) },
             )
             SettingsRoute.APP_TRAFFIC -> AppTrafficScreen(app.settings, onBack = { setRoute(null) })
             else -> SettingsSubScreen(current, onBack = { setRoute(SettingsRoute.MAIN) }, reconnectIfRunning)
@@ -526,10 +527,10 @@ class MainActivity : ComponentActivity() {
                 },
             )
             SettingsRoute.URL_SCHEMES -> UrlSchemesScreen(onBack)
-            SettingsRoute.ABOUT -> AboutScreen(remember { appInfo() }, app.settings, app.updater.state.collectAsStateWithLifecycle().value, app.updater::checkNow, { channel ->
-                app.settings.updateChannel.set(channel)
-                app.updater.onChannelChanged()
-            }, onBack)
+            SettingsRoute.ABOUT -> AboutScreen(
+                remember { appInfo() }, app.settings, app.updater.state.collectAsStateWithLifecycle().value,
+                app.updater::checkNow, app.updater::changeChannel, onBack,
+            )
             SettingsRoute.MAIN, SettingsRoute.APP_TRAFFIC -> Unit
         }
     }
@@ -672,6 +673,7 @@ class MainActivity : ComponentActivity() {
         HomeScreen(
             status = status,
             promo = promo,
+            profiles = data.profiles,
             groups = groups,
             selected = selected,
             pings = pings,
@@ -685,33 +687,42 @@ class MainActivity : ComponentActivity() {
             refreshing = refreshing,
             justUpdated = justUpdated,
             snackbar = snackbar,
-            actions = HomeActions(
-                onToggleVpn = { if (status.state == VpnState.DISCONNECTED) connect() else LimVpnService.stop(this) },
-                onSelect = viewModel::select,
-                onToggleGroup = viewModel::toggleCollapsed,
-                onSetAllCollapsed = viewModel::setAllCollapsed,
-                onRefresh = viewModel::refresh,
-                onPing = viewModel::pingGroup,
-                onCancelPing = viewModel::cancelPing,
-                pingCancellationCount = viewModel::pingCancellationCount,
-                onGroupMenu = { menuGroupId = it.id },
-                onEditProfile = { onOpenPage(Page(Page.SERVER, it.id)) },
-                onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
-                onPasteClipboard = ::importClipboard,
-                onManualInput = { onOpenPage(Page(Page.MANUAL, "")) },
-                onCreateGroup = { groupNameFor = "" },
-                onReceiveFromPhone = { dialog = Dialog.RECEIVE },
-                onPasteConfig = { dialog = Dialog.PASTE_CONFIG },
-                onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
-                onImportFile = { openFile.launch(arrayOf("*/*")) },
-                onServerMenu = { serverMenuId = it.id },
-                onPingProfile = viewModel::pingProfile,
-                onDeleteProfile = { viewModel.deleteProfile(it.id) },
-                onOpenSettings = { onOpenRoute(SettingsRoute.MAIN) },
-                onOpenStatistics = { onOpenRoute(SettingsRoute.STATISTICS) },
-                onOpenAppTraffic = { onOpenRoute(SettingsRoute.APP_TRAFFIC) },
-                onOpenAbout = { onOpenRoute(SettingsRoute.ABOUT) },
-            ),
+            actions = remember(onOpenPage, onOpenRoute) {
+                HomeActions(
+                    onToggleVpn = {
+                        viewModel.userTookControl()
+                        when {
+                            VpnController.statusFlow.value.state != VpnState.DISCONNECTED -> LimVpnService.stop(this)
+                            viewModel.data.value.profiles.isEmpty() -> dialog = Dialog.ADD_SUBSCRIPTION
+                            else -> connect()
+                        }
+                    },
+                    onSelect = viewModel::select,
+                    onToggleGroup = viewModel::toggleCollapsed,
+                    onSetAllCollapsed = viewModel::setAllCollapsed,
+                    onRefresh = viewModel::refresh,
+                    onPing = viewModel::pingGroup,
+                    onCancelPing = viewModel::cancelPing,
+                    pingCancellationCount = viewModel::pingCancellationCount,
+                    onGroupMenu = { menuGroupId = it.id },
+                    onEditProfile = { onOpenPage(Page(Page.SERVER, it.id)) },
+                    onAddSubscription = { dialog = Dialog.ADD_SUBSCRIPTION },
+                    onPasteClipboard = ::importClipboard,
+                    onManualInput = { onOpenPage(Page(Page.MANUAL, "")) },
+                    onCreateGroup = { groupNameFor = "" },
+                    onReceiveFromPhone = { dialog = Dialog.RECEIVE },
+                    onPasteConfig = { dialog = Dialog.PASTE_CONFIG },
+                    onScanQr = { onOpenPage(Page(Page.SCANNER, "")) },
+                    onImportFile = { openFile.launch(arrayOf("*/*")) },
+                    onServerMenu = { serverMenuId = it.id },
+                    onPingProfile = viewModel::pingProfile,
+                    onDeleteProfile = { profileToDelete = it },
+                    onOpenSettings = { onOpenRoute(SettingsRoute.MAIN) },
+                    onOpenStatistics = { onOpenRoute(SettingsRoute.STATISTICS) },
+                    onOpenAppTraffic = { onOpenRoute(SettingsRoute.APP_TRAFFIC) },
+                    onOpenAbout = { onOpenRoute(SettingsRoute.ABOUT) },
+                )
+            },
         )
 
         when (dialog) {
@@ -780,7 +791,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        data.profiles.firstOrNull { it.id == serverMenuId }?.let { profile ->
+        serverMenuId?.let { id -> data.profiles.firstOrNull { it.id == id } }?.let { profile ->
             ServerActionsSheet(
                 profile = profile,
                 canDelete = profile.subscriptionId == null,
@@ -799,11 +810,13 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        data.profiles.firstOrNull { it.id == qrProfileId }?.let { profile ->
+        qrProfileId?.let { id -> data.profiles.firstOrNull { it.id == id } }?.let { profile ->
             // A link fits a QR code; a JSON config only when it's small (balancers usually aren't).
             val payload = remember(profile) {
                 profile.outbound?.let { ShareLinkEncoder.encode(profile.name, it) }
-                    ?: profile.xrayJson?.takeIf { it.length <= QrCodec.MAX_LENGTH }
+                    ?: profile.xrayJson?.takeIf { it.length <= QrCodec.MAX_LENGTH }?.let {
+                        runCatching { XrayConfigBuilder.shareJson(profile) }.getOrNull()
+                    }
                     ?: ""
             }
             QrDialog(profile.name, payload, onDismiss = { qrProfileId = null })
@@ -840,7 +853,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        data.profiles.firstOrNull { it.id == moveProfileId }?.let { profile ->
+        moveProfileId?.let { id -> data.profiles.firstOrNull { it.id == id } }?.let { profile ->
             GroupPickerSheet(
                 groups = data.groups,
                 current = profile.groupId?.takeIf { id -> data.groups.any { it.id == id } },
@@ -943,6 +956,7 @@ class MainActivity : ComponentActivity() {
             // The owner picker asks where to put it; routing/off turns off the connection's owner.
             is DeepLink.AddRouting -> routingUi.importText(link.link, null)
             is DeepLink.Vpn -> {
+                viewModel.userTookControl()
                 val disconnected = VpnController.statusFlow.value.state == VpnState.DISCONNECTED
                 when (link.action) {
                     DeepLink.VpnAction.CONNECT -> if (disconnected) connect()
@@ -967,15 +981,7 @@ class MainActivity : ComponentActivity() {
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readNBytesCompat(MAX_IMPORT_FILE + 1)
-                        if (bytes.size > MAX_IMPORT_FILE) null else bytes.toString(Charsets.UTF_8)
-                    }
-                }.getOrNull()
-            }
-            if (text.isNullOrBlank()) toast(getString(R.string.file_too_large)) else handleText(text)
+            readImportText(uri, ::toast)?.let(::handleText)
         }
     }
 
@@ -1000,16 +1006,11 @@ class MainActivity : ComponentActivity() {
             appendLine(frames.summary(data.profiles.size, data.subscriptions.size))
             appendLine("state=" + viewModel.status.value.state + " pingPending=" + viewModel.pings.value.values.count { it == null })
         })
-        var size = 0L
-        for ((name, file) in listOf(
+        putAll(LogSnapshot.report(mapOf(
             "app.log" to AppLog.appLog, "xray-error.log" to AppLog.xrayErrorLog,
             "hev.log" to AppLog.hevLog, "xray-access.log" to AppLog.xrayAccessLog,
             "crash.log" to CrashReporter.file(this@MainActivity),
-        )) {
-            size += file.length()
-            require(size <= 16L * 1024 * 1024) { "report exceeds 16 MiB" }
-            put(name, if (file.isFile) file.readText() else "")
-        }
+        )))
     }
 
     private fun appInfo() = AppInfo(
@@ -1020,6 +1021,20 @@ class MainActivity : ComponentActivity() {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun connect() {
+        if (app.repository.data.value.profiles.isEmpty()) {
+            viewModel.showMessage(getString(R.string.empty_hint))
+            return
+        }
+        // Ask in context, once, and never again just for rotating or switching languages.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !getPreferences(MODE_PRIVATE).getBoolean("notification_prompted", false)) {
+            getPreferences(MODE_PRIVATE).edit { putBoolean("notification_prompted", true) }
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else requestVpnConsent()
+    }
+
+    private fun requestVpnConsent() {
         val consent = if (needsVpnConsent()) VpnService.prepare(this) else null
         if (consent != null) vpnPermission.launch(consent) else LimVpnService.start(this)
     }
@@ -1047,22 +1062,6 @@ class MainActivity : ComponentActivity() {
             viewModel.import(text)
         }
     }
-
-    private companion object {
-        const val MAX_IMPORT_FILE = 8 * 1024 * 1024
-    }
-}
-
-/** Reads at most [limit] bytes (InputStream.readNBytes needs API 33). */
-private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(64 * 1024)
-    while (out.size() < limit) {
-        val read = read(buffer, 0, minOf(buffer.size, limit - out.size()))
-        if (read < 0) break
-        out.write(buffer, 0, read)
-    }
-    return out.toByteArray()
 }
 
 /** How often an open app looks for a new version, as the Windows app does. */

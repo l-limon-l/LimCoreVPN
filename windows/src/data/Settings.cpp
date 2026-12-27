@@ -1,7 +1,8 @@
 #include "data/Settings.h"
+#include "data/SubscriptionChoices.h"
 
 #include <QFile>
-#include <QHostAddress>
+#include <QRegularExpression>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -12,7 +13,10 @@ namespace limcore {
 
 DeviceIdentity DeviceIdentity::overriddenBy(const DeviceIdentity &c) const
 {
-    auto pick = [](const QString &custom, const QString &real) { return custom.trimmed().isEmpty() ? real : custom.trimmed(); };
+    auto pick = [](const QString &custom, const QString &real) {
+        const auto value = normalizeValue(custom);
+        return value.isEmpty() ? real : value;
+    };
     return {pick(c.hwid, hwid), pick(c.os, os), pick(c.osVersion, osVersion), pick(c.model, model)};
 }
 
@@ -23,11 +27,32 @@ QString DeviceIdentity::randomHwid()
     return s;
 }
 
-bool DeviceIdentity::isValidValue(const QString &value)
+// Match DeviceIdentity.kt. These clipboard hints do not belong in HTTP headers.
+// Do not silently substitute lookalike letters or convert line breaks to spaces.
+static bool deviceWrapHint(QChar c)
 {
-    for (const QChar c : value)
-        if (c.unicode() < 0x20 || c.unicode() > 0x7e) return false;
-    return true;
+    return c.unicode() == 0x200b || c.unicode() == 0xfeff || c.unicode() == 0x2060;
+}
+
+QString DeviceIdentity::normalizeValue(const QString &value)
+{
+    QString result;
+    result.reserve(value.size());
+    for (const auto c : value) {
+        if (deviceWrapHint(c)) continue;
+        result += c.category() == QChar::Separator_Space ? QLatin1Char(' ') : c;
+    }
+    return result.trimmed();
+}
+
+int DeviceIdentity::invalidPosition(const QString &value)
+{
+    for (qsizetype i = 0; i < value.size(); ++i) {
+        const auto c = value.at(i);
+        if ((c.unicode() < 0x20 || c.unicode() > 0x7e) && c.category() != QChar::Separator_Space && !deviceWrapHint(c))
+            return int(i + 1);
+    }
+    return 0;
 }
 
 const QStringList Settings::LogLevels{QStringLiteral("none"), QStringLiteral("error"), QStringLiteral("warning"), QStringLiteral("info"), QStringLiteral("debug")};
@@ -51,6 +76,7 @@ QVariantMap defaults()
         {QStringLiteral("desktop_close_to_tray"), true},
         // The system's title bar and frame instead of LimCore's own.
         {QStringLiteral("desktop_system_frame"), false},
+        {QStringLiteral("desktop_reduce_motion"), false},
         {QStringLiteral("desktop_start_minimized"), true},
         // Meme settings, shared with Android.
         {QStringLiteral("meme_ping_face"), false},
@@ -219,6 +245,9 @@ Settings::Settings(const QString &file, QObject *parent)
     QFile f(file);
     if (f.open(QIODevice::ReadOnly)) stored = QJsonDocument::fromJson(f.readAll()).object();
     for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it) insert(it.key(), fromJson(stored.value(it.key()), it.value()));
+    // Older editors persisted partially typed URLs, even a lone "http".
+    if (!validText(QStringLiteral("ping_url"), text(QStringLiteral("ping_url"))))
+        insert(QStringLiteral("ping_url"), DefaultPingUrl);
     // Users who had already replaced device data keep seeing it behind the advanced switch.
     if (!value(QStringLiteral("advanced_settings_v1")).toBool()) {
         for (const char *key : {"device_hwid", "device_os", "device_os_version", "device_model"})
@@ -250,6 +279,31 @@ Settings::Settings(const QString &file, QObject *parent)
         insert(QStringLiteral("ping_url_v1"), true);
         if (!stored.isEmpty()) save();
     }
+}
+
+bool Settings::validText(const QString &key, const QString &text) const
+{
+    if (key == QLatin1String("ping_url") || key == QLatin1String("resolve_dns_domain")) {
+        const QUrl url(text, QUrl::StrictMode);
+        return isWebAddress(url) && (key == QLatin1String("ping_url") || url.scheme() == QLatin1String("https"));
+    }
+    if (key == QLatin1String("vpn_dns") || key == QLatin1String("resolve_dns_ip")) {
+        static const QRegularExpression ipv4(QStringLiteral(R"(\A[0-9]{1,3}(?:\.[0-9]{1,3}){3}\z)"));
+        if (!ipv4.match(text).hasMatch()) return false;
+        for (const auto &part : text.split(QLatin1Char('.')))
+            if (part.toInt() > 255) return false;
+        return true;
+    }
+    if (key == QLatin1String("fragment_length") || key == QLatin1String("fragment_interval")
+        || key == QLatin1String("fragment_max_split") || key == QLatin1String("noise_delay") || key == QLatin1String("noise_range")) {
+        static const QRegularExpression range(QStringLiteral(R"(\A([0-9]{1,5})(?:-([0-9]{1,5}))?\z)"));
+        const auto m = range.match(text);
+        if (!m.hasMatch()) return false;
+        const int low = m.captured(1).toInt();
+        const int high = m.hasCaptured(2) ? m.captured(2).toInt() : low;
+        return low <= high && (key != QLatin1String("noise_range") || high <= 255);
+    }
+    return true;
 }
 
 QVariantMap Settings::connectionSnapshot() const
@@ -298,7 +352,7 @@ bool Settings::restoreConnectionSnapshot(const QVariantMap &values, bool validat
     };
     if (!valid("desktop_tunnel_mode", "TUN MIXED SYSTEM_PROXY PROXY_ONLY") ||
         !valid("ip_mode", "IPV4 IPV6 IPV4_IPV6") ||
-        QHostAddress(normalized.value(QStringLiteral("vpn_dns")).toString()).protocol() != QAbstractSocket::IPv4Protocol ||
+        !validText(QStringLiteral("vpn_dns"), normalized.value(QStringLiteral("vpn_dns")).toString()) ||
         !valid("desktop_tun_provider", "XRAY SINGBOX TUN2PROXY") || !valid("per_app_mode", "OFF ON BYPASS") ||
         !QJsonDocument::fromJson(normalized.value(QStringLiteral("per_app_servers")).toString().toUtf8()).isObject()) return false;
     if (validateOnly) return true;

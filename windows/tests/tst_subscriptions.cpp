@@ -37,6 +37,24 @@ private slots:
         QVERIFY(!ProfileRepository::clockSkewSeconds("yesterday", server));
     }
 
+    void base64JsonHonoursBomAndSkipsBrokenEntries()
+    {
+        const auto mixed = QByteArray("\xef\xbb\xbf  ") + R"([{"outbounds":{}},{"outbounds":null},{"remarks":"direct","outbounds":[{"protocol":"freedom"}]}])";
+        const auto body = SubscriptionParser::parseBody(QString::fromLatin1(mixed.toBase64()));
+        QCOMPARE(names(body.servers), QStringList{QStringLiteral("direct")});
+        QVERIFY(body.routingLinks.isEmpty());
+        QVERIFY(body.parameters.isEmpty());
+    }
+
+    void readsServersAndMetadataTogether()
+    {
+        const QString plain = QStringLiteral("#profile-title: Example\n#auto-switch: 1\n") + links;
+        const auto body = SubscriptionParser::parseBody(QString::fromLatin1(plain.toUtf8().toBase64()));
+        QCOMPARE(body.parameters.value(QStringLiteral("profile-title")), QStringLiteral("Example"));
+        QCOMPARE(body.parameters.value(QStringLiteral("auto-switch")), QStringLiteral("1"));
+        QCOMPARE(names(body.servers), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+    }
+
     void parsesBase64Subscription()
     {
         QCOMPARE(names(SubscriptionParser::parse(QString::fromLatin1(links.toUtf8().toBase64()))), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
@@ -59,6 +77,33 @@ private slots:
         QCOMPARE(servers[0].address, QStringLiteral("j.example.com"));
         QCOMPARE(servers[0].port, 8443);
         QVERIFY(servers[0].json.contains(QLatin1String("\"outbounds\"")));
+    }
+
+    void profileIsBalancer_data()
+    {
+        QTest::addColumn<QString>("json");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("share-link") << QString() << false;
+        QTest::newRow("absent") << QStringLiteral(R"({"routing":{"rules":[]}})") << false;
+        QTest::newRow("empty") << QStringLiteral(R"({"routing":{"balancers":[]}})") << false;
+        QTest::newRow("null") << QStringLiteral(R"({"routing":{"balancers":null}})") << false;
+        QTest::newRow("not-array") << QStringLiteral(R"({"routing":{"balancers":{"tag":"pool"}}})") << false;
+        QTest::newRow("no-objects") << QStringLiteral(R"({"routing":{"balancers":[null,1,"pool",[]]}})") << false;
+        QTest::newRow("different-section") << QStringLiteral(R"({"meta":{"balancers":[{}]}})") << false;
+        QTest::newRow("text") << QStringLiteral(R"({"remarks":"balancers"})") << false;
+        QTest::newRow("broken") << QStringLiteral(R"({"routing":{"balancers":[{}]})") << false;
+        QTest::newRow("pool") << QStringLiteral(R"({"routing":{"balancers":[{"tag":"pool","selector":["proxy"]}]}})") << true;
+        QTest::newRow("mixed") << QStringLiteral(R"({"routing":{"balancers":[null,{"tag":"pool"}]}})") << true;
+        QTest::newRow("escaped-key") << QStringLiteral(R"({"routing":{"bal\u0061ncers":[{}]}})") << true;
+    }
+
+    void profileIsBalancer()
+    {
+        QFETCH(QString, json);
+        QFETCH(bool, expected);
+        Profile profile;
+        profile.xrayJson = json;
+        QCOMPARE(profile.isBalancer(), expected);
     }
 
     void readsProviderDescriptionAndTransportOfJsonConfigs()

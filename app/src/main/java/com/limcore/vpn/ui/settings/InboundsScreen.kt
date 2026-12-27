@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,7 +29,9 @@ import com.limcore.vpn.R
 import com.limcore.vpn.app
 import com.limcore.vpn.autoProxyCredentials
 import com.limcore.vpn.data.AppSettings
+import com.limcore.vpn.data.ConnectionMode
 import com.limcore.vpn.data.InboundAuth
+import com.limcore.vpn.ui.LucideIcons
 import com.limcore.vpn.ui.TextInputDialog
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -53,7 +56,11 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
     qr?.let { uri ->
         com.limcore.vpn.ui.QrDialog(uri, uri, { qr = null }, caption = stringResource(R.string.proxy_hotspot))
     }
-    val socks by settings.localSocks.state.collectAsStateWithLifecycle()
+    val vpnSocks by settings.localSocks.state.collectAsStateWithLifecycle()
+    val mode by settings.connectionMode.state.collectAsStateWithLifecycle()
+    val proxyOnly = mode == ConnectionMode.PROXY
+    // In proxy-only mode SOCKS5 is the main inbound even when its VPN preference is off.
+    val socks = vpnSocks || proxyOnly
     val socksPort by settings.localSocksPort.state.collectAsStateWithLifecycle()
     val socksAuth by settings.socksAuth.state.collectAsStateWithLifecycle()
     val socksUser by settings.socksUser.state.collectAsStateWithLifecycle()
@@ -65,10 +72,9 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
     val httpPassword by settings.httpPassword.state.collectAsStateWithLifecycle()
     val allowLan by settings.allowLan.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<InboundField?>(null) }
-    val invalid = stringResource(R.string.invalid_value)
     val copied = stringResource(R.string.copied)
-    val auto = remember(socksAuth, httpAuth) {
-        if (socksAuth == InboundAuth.AUTO || httpAuth == InboundAuth.AUTO) context.app.autoProxyCredentials() else null
+    val auto = remember(socks, http, socksAuth, httpAuth) {
+        if ((socks && socksAuth == InboundAuth.AUTO) || (http && httpAuth == InboundAuth.AUTO)) context.app.autoProxyCredentials() else null
     }
     val copy: (String) -> Unit = { text ->
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", text))
@@ -76,11 +82,16 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
     }
 
     SettingsPage(stringResource(R.string.inbounds), onBack) {
-        SectionTitle("Socks")
+        SectionTitle("SOCKS5")
         SettingsGroup {
-            SwitchRow(stringResource(R.string.local_proxy), socks, stringResource(R.string.local_proxy_hint)) {
-                settings.localSocks.set(it)
-                onChanged()
+            if (proxyOnly) {
+                NavigationRow(stringResource(R.string.socks_required), subtitle = stringResource(R.string.socks_required_hint))
+            } else {
+                SwitchRow(stringResource(R.string.local_proxy), socks, stringResource(R.string.local_proxy_hint)) {
+                    settings.localSocks.set(it)
+                    if (!it && !http) settings.allowLan.set(false)
+                    onChanged()
+                }
             }
             ExpandableRows(socks) {
                 AuthRows(
@@ -103,10 +114,11 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
         }
         ExpandableBlock(socks) { AuthHint(socksAuth, "SOCKS", socksPort) }
 
-        SectionTitle("Http")
+        SectionTitle("HTTP")
         SettingsGroup {
             SwitchRow(stringResource(R.string.enable_http_inbound), http) {
                 settings.localHttp.set(it)
+                if (!it && !socks) settings.allowLan.set(false)
                 onChanged()
             }
             ExpandableRows(http) {
@@ -130,36 +142,37 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
         }
         ExpandableBlock(http) { AuthHint(httpAuth, "HTTP", httpPort) }
 
-        ExpandableBlock(socks || http) {
-            SectionTitle(stringResource(R.string.lan))
-            SettingsGroup {
-                SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(R.string.allow_lan_hint)) {
-                    settings.allowLan.set(it)
-                    onChanged()
-                }
-                ExpandableRows(allowLan) {
-                    val addresses by androidx.compose.runtime.produceState(initialValue = emptyList<String>()) {
-                        while (true) {
-                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lanAddresses().distinct() }
-                            kotlinx.coroutines.delay(5000)
-                        }
+        SectionTitle(stringResource(R.string.lan))
+        SettingsGroup {
+            val hint = if (socks || http) R.string.allow_lan_hint else R.string.allow_lan_enables_socks
+            SwitchRow(stringResource(R.string.allow_lan), allowLan, stringResource(hint)) {
+                if (it && !socks && !http) settings.localSocks.set(true)
+                settings.allowLan.set(it)
+                onChanged()
+            }
+            ExpandableRows(allowLan) {
+                val addresses by androidx.compose.runtime.produceState(initialValue = emptyList<String>()) {
+                    while (true) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lanAddresses().distinct() }
+                        kotlinx.coroutines.delay(5000)
                     }
-                    if (addresses.isEmpty()) NavigationRow(stringResource(R.string.lan_addresses),
-                        subtitle = stringResource(R.string.lan_no_network))
-                    for (address in addresses) {
-                        if (socks) NavigationRow("SOCKS5 · QR", subtitle = "$address:$socksPort") {
-                            qr = "socks5://$address:$socksPort"
-                        }
-                        if (http) NavigationRow("HTTP · QR", subtitle = "$address:$httpPort") {
-                            qr = "http://$address:$httpPort"
-                        }
+                }
+                if (addresses.isEmpty()) NavigationRow(stringResource(R.string.lan_addresses),
+                    subtitle = stringResource(R.string.lan_no_network))
+                for (address in addresses) {
+                    ValueRow(stringResource(R.string.current_ip), address) { copy(address) }
+                    if (socks) NavigationRow("SOCKS5 · QR", subtitle = "$address:$socksPort") {
+                        qr = "socks5://$address:$socksPort"
+                    }
+                    if (http) NavigationRow("HTTP · QR", subtitle = "$address:$httpPort") {
+                        qr = "http://$address:$httpPort"
                     }
                 }
             }
-            ExpandableBlock(allowLan) { HintText(stringResource(R.string.proxy_hotspot)) }
-            val open = (socks && socksAuth == InboundAuth.DISABLED) || (http && httpAuth == InboundAuth.DISABLED)
-            ExpandableBlock(allowLan && open) { HintText(stringResource(R.string.lan_without_auth_warning)) }
         }
+        ExpandableBlock(allowLan) { HintText(stringResource(R.string.proxy_hotspot)) }
+        val open = (socks && socksAuth == InboundAuth.DISABLED) || (http && httpAuth == InboundAuth.DISABLED)
+        ExpandableBlock(allowLan && open) { HintText(stringResource(R.string.lan_without_auth_warning)) }
     }
 
     editing?.let { field ->
@@ -178,27 +191,32 @@ fun InboundsScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> U
             initial = initial,
             confirmLabel = R.string.save,
             onDismiss = { editing = null },
+            keyboardType = when (field) {
+                InboundField.SOCKS_PORT, InboundField.HTTP_PORT -> KeyboardType.Number
+                InboundField.SOCKS_PASSWORD, InboundField.HTTP_PASSWORD -> KeyboardType.Password
+                else -> KeyboardType.Text
+            },
+            validation = { value ->
+                when (field) {
+                    InboundField.SOCKS_PORT -> SettingInput.portError(value, httpPort, settings.localDnsPort.value)
+                    InboundField.HTTP_PORT -> SettingInput.portError(value, socksPort, settings.localDnsPort.value)
+                    else -> null
+                }
+            },
             onConfirm = { input ->
                 editing = null
                 val value = input.trim()
-                when (field) {
-                    InboundField.SOCKS_PORT, InboundField.HTTP_PORT -> {
-                        val port = value.toIntOrNull()
-                        val other = if (field == InboundField.SOCKS_PORT) httpPort else socksPort
-                        if (port == null || port !in 1024..65535 || port == other) {
-                            onMessage(invalid)
-                        } else if (field == InboundField.SOCKS_PORT) {
-                            settings.localSocksPort.set(port)
-                        } else {
-                            settings.localHttpPort.set(port)
-                        }
+                if (value != initial) {
+                    when (field) {
+                        InboundField.SOCKS_PORT -> settings.localSocksPort.set(value.toInt())
+                        InboundField.HTTP_PORT -> settings.localHttpPort.set(value.toInt())
+                        InboundField.SOCKS_USER -> settings.socksUser.set(value)
+                        InboundField.SOCKS_PASSWORD -> settings.socksPassword.set(value)
+                        InboundField.HTTP_USER -> settings.httpUser.set(value)
+                        InboundField.HTTP_PASSWORD -> settings.httpPassword.set(value)
                     }
-                    InboundField.SOCKS_USER -> settings.socksUser.set(value)
-                    InboundField.SOCKS_PASSWORD -> settings.socksPassword.set(value)
-                    InboundField.HTTP_USER -> settings.httpUser.set(value)
-                    InboundField.HTTP_PASSWORD -> settings.httpPassword.set(value)
+                    onChanged()
                 }
-                onChanged()
             },
         )
     }
@@ -218,7 +236,11 @@ private fun AuthRows(
     onPassword: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
-    ValueRow(portTitle, port.toString(), onClick = onPort)
+    ValueRow(
+        portTitle, port.toString(),
+        trailing = { ActionIcon(LucideIcons.Copy, R.string.copy_port) { onCopy(port.toString()) } },
+        onClick = onPort,
+    )
     ChoiceRow(
         title = stringResource(R.string.inbound_auth_mode),
         options = InboundAuth.entries,
@@ -234,12 +256,9 @@ private fun AuthRows(
         InboundAuth.AUTO -> {
             val (autoUser, autoPassword) = auto ?: ("" to "")
             ValueRow(stringResource(R.string.username), autoUser) { onCopy(autoUser) }
-            ValueRow(stringResource(R.string.password), autoPassword) { onCopy(autoPassword) }
+            ValueRow(stringResource(R.string.password), "••••••") { onCopy(autoPassword) }
         }
-        InboundAuth.FROM_JSON, InboundAuth.DISABLED -> {
-            ValueRow(stringResource(R.string.username), "", onClick = null)
-            ValueRow(stringResource(R.string.password), "", onClick = null)
-        }
+        InboundAuth.FROM_JSON, InboundAuth.DISABLED -> Unit
     }
 }
 

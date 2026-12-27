@@ -2,12 +2,15 @@ import QtQuick
 import LimCore
 
 // One menu row: an icon, or for choices an accent bar on the current one.
-Rectangle {
+ActionControl {
     id: entry
+    accessibleLabel: text
+    Accessible.role: Accessible.MenuItem
+    Accessible.selected: selected === true
+    onClicked: triggered()
     property string text
     property string icon
     property bool danger: false
-    property bool enabled: true
     // For choices: undefined = a plain item, true/false = the current one or not.
     property var selected: undefined
     signal triggered()
@@ -16,7 +19,7 @@ Rectangle {
     implicitWidth: label.implicitWidth + 52
     height: 32
     radius: Theme.controlRadius
-    color: mouse.containsMouse && enabled ? Theme.alpha(Theme.ink, 0.08) : "transparent"
+    color: (mouse.containsMouse || activeFocus) && enabled ? Theme.alpha(Theme.ink, 0.08) : "transparent"
     Behavior on color { ColorAnimation { duration: 100 } }
     readonly property color content: !enabled ? Theme.alpha(Theme.ink, 0.38) : danger ? Theme.error : Theme.ink
 

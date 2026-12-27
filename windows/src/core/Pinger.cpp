@@ -42,7 +42,7 @@ void Pinger::delay(const Profile &profile, std::function<void(qint64)> done)
     };
     auto state = std::make_shared<State>(State{members.size()});
     for (const QString &member : members) {
-        schedule([this, profile, member, state, done](std::function<void()> release) {
+        schedule(profile.id, [this, profile, member, state, done](std::function<void()> release) {
             measure(profile, member, [state, done, release](qint64 ms) {
                 release();
                 if (ms != Failed && (state->best == Failed || ms < state->best)) state->best = ms;
@@ -52,17 +52,29 @@ void Pinger::delay(const Profile &profile, std::function<void(qint64)> done)
     }
 }
 
-void Pinger::schedule(Job job)
+void Pinger::cancelQueued(const QSet<QString> &ids)
 {
-    m_queue.push_back(std::move(job));
+    std::erase_if(m_queue, [&](const Pending &pending) { return ids.contains(pending.id); });
+}
+
+void Pinger::schedule(const QString &profileId, Job job)
+{
+    if (profileId.isEmpty()) m_health.push_back(std::move(job));
+    else m_queue.push_back({profileId, std::move(job)});
     runQueued();
 }
 
 void Pinger::runQueued()
 {
-    while (m_active < parallel() && !m_queue.empty()) {
-        Job job = std::move(m_queue.front());
-        m_queue.pop_front();
+    while (m_active < parallel() && (!m_health.empty() || !m_queue.empty())) {
+        Job job;
+        if (!m_health.empty()) {
+            job = std::move(m_health.front());
+            m_health.pop_front();
+        } else {
+            job = std::move(m_queue.front().job);
+            m_queue.pop_front();
+        }
         ++m_active;
         auto released = std::make_shared<bool>(false);
         job([this, released] {
@@ -81,7 +93,7 @@ int Pinger::parallel() const
 
 void Pinger::probe(const Profile &profile, std::function<void(qint64)> done)
 {
-    schedule([this, profile, done](std::function<void()> release) {
+    schedule({}, [this, profile, done](std::function<void()> release) {
         measure(profile, {}, [done, release](qint64 ms) {
             release();
             done(ms);
@@ -91,16 +103,14 @@ void Pinger::probe(const Profile &profile, std::function<void(qint64)> done)
 
 void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done, bool probe)
 {
-    const QString label = member.isEmpty() ? profile.name : profile.name + QStringLiteral(" / ") + member;
     const int timeoutMs = m_settings.number(QStringLiteral("ping_timeout")) * 1000;
     const QString type = probe ? QStringLiteral("PROXY_GET") : m_settings.text(QStringLiteral("ping_type"));
-    auto report = [type, label, done](qint64 ms, const QString &error) {
-        if (!error.isEmpty() || ms < 0) {
-            AppLog::e(QStringLiteral("%1 %2: %3").arg(type, label, error.isEmpty() ? QStringLiteral("failed") : error), AppLog::Tag::Ping);
-            return done(Failed);
-        }
-        AppLog::i(QStringLiteral("%1 %2: %3 ms").arg(type, label).arg(ms), AppLog::Tag::Ping);
-        done(ms);
+    // A bulk test can span thousands of servers. Avoid a file write and a
+    // model insertion for every handshake, and keep endpoint names out of logs.
+    auto report = [type, probe, done](qint64 ms, const QString &error) {
+        const auto result = !error.isEmpty() || ms < 0 ? Failed : qMax<qint64>(1, ms);
+        if (probe && result == Failed) AppLog::e(type + QStringLiteral(" health check failed"), AppLog::Tag::Ping);
+        done(result);
     };
     if (type == QLatin1String("TCP") || type == QLatin1String("ICMP")) {
         const auto server = XrayConfigBuilder::serverOf(profile, member);
@@ -153,18 +163,30 @@ void Pinger::tcp(const QString &host, int port, int timeoutMs, std::function<voi
     socket->connectToHost(host, quint16(port));
 }
 
+qint64 Pinger::echoTime(const QByteArray &output)
+{
+    // Match milliseconds, not a byte count or a TTL. Linux reports fractions
+    // and may use a decimal comma. ping.exe can return "мс" in CP866.
+    static const QRegularExpression time(QStringLiteral(R"([=<]\s*(\d+(?:[.,]\d+)?)\s*(?:ms|\x{AC}\x{E1}|мс))"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    auto match = time.match(QString::fromLatin1(output));
+    if (!match.hasMatch()) match = time.match(QString::fromUtf8(output));
+    if (!match.hasMatch()) return Failed;
+    bool ok = false;
+    const auto value = match.captured(1).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&ok);
+    return ok && value <= 600000 ? qMax<qint64>(1, qRound64(value)) : Failed;
+}
+
 void Pinger::icmp(const QString &host, int timeoutMs, std::function<void(qint64, const QString &)> done)
 {
     // An older core only. One echo via ping ("время=12мс" / "time=12ms", "<1ms"; Linux "time=12.3 ms").
     auto *process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
     connect(process, &QProcess::finished, process, [process, done] {
-        // ping.exe writes in the OEM code page, where "мс" is 0xAC 0xE1 (CP866): matched byte for byte.
         const QByteArray raw = process->readAll().trimmed();
         process->deleteLater();
-        static const QRegularExpression time(QStringLiteral("[=<]\\s?(\\d+)\\s?(ms|\\x{AC}\\x{E1})"));
-        const auto match = time.match(QString::fromLatin1(raw));
-        if (match.hasMatch()) return done(qMax<qint64>(1, match.captured(1).toLongLong()), {});
+        const auto ms = echoTime(raw);
+        if (ms != Failed) return done(ms, {});
         done(Failed, raw.isEmpty() ? QStringLiteral("no reply") : QString::fromLocal8Bit(raw.split('\n').last()).trimmed());
     });
     connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {

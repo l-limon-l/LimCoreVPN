@@ -3,6 +3,7 @@ package com.limcore.vpn.vpn
 import android.content.Context
 import com.limcore.vpn.data.LogArchive
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -46,17 +47,26 @@ object AppLog {
     fun e(message: String, error: Throwable? = null) =
         write("E", if (error == null) message else "$message: ${error.stackTraceToString()}")
 
-    private fun write(level: String, message: String) {
+    private fun write(level: String, message: String) = bestEffort {
         val log = appLog
         if (log.length() > APP_LOG_LIMIT) keepTail(log, APP_LOG_LIMIT / 2)
         log.appendText("${time.format(Date())} $level $message\n")
     }
 
+    /** Storage pressure must not turn a logging failure into a disconnect or a crash. */
+    private inline fun bestEffort(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: IOException) {
+            // Logging here would recurse.
+        } catch (_: SecurityException) {
+            // The log directory is inaccessible.
+        }
+    }
+
     /** Starts fresh Xray logs for a new connection. */
     fun resetXrayLogs() {
-        xrayErrorLog.writeText("")
-        xrayAccessLog.writeText("")
-        hevLog.writeText("")
+        listOf(xrayErrorLog, xrayAccessLog, hevLog).forEach { log -> bestEffort { log.writeText("") } }
     }
 
     /** Xray keeps appending; truncating is safe because it writes in append mode. */
@@ -64,24 +74,19 @@ object AppLog {
         listOf(xrayErrorLog, xrayAccessLog, hevLog).forEach { if (it.length() > XRAY_LOG_LIMIT) truncate(it) }
     }
 
+    @Synchronized
     fun clear() {
         listOf(appLog, xrayErrorLog, xrayAccessLog, hevLog).forEach { truncate(it) }
     }
 
-    /** The last [maxBytes] of a log. */
+    /** A log may disappear or be truncated between opening it and taking the snapshot. */
     fun tail(file: File, maxBytes: Long = 64 * 1024): String {
-        if (!file.exists()) return ""
-        RandomAccessFile(file, "r").use { raf ->
-            val start = (raf.length() - maxBytes).coerceAtLeast(0)
-            raf.seek(start)
-            val bytes = ByteArray((raf.length() - start).toInt())
-            raf.readFully(bytes)
-            val text = String(bytes, Charsets.UTF_8)
-            return if (start > 0) text.substringAfter('\n') else text
-        }
+        var result = ""
+        bestEffort { result = LogSnapshot.tail(file, maxBytes) }
+        return result
     }
 
-    private fun truncate(file: File) {
+    private fun truncate(file: File) = bestEffort {
         if (file.exists()) RandomAccessFile(file, "rw").use { it.setLength(0) }
     }
 

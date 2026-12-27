@@ -9,6 +9,12 @@
 
 namespace limcore {
 
+inline bool isWebAddress(const QUrl &url)
+{
+    return url.isValid() && !url.host().isEmpty() && url.port() != 0
+           && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https"));
+}
+
 /**
  * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
  * becomes the link itself; any other text comes back unchanged.
@@ -28,7 +34,8 @@ inline QString decodedSubscriptionLink(const QString &text)
     const bool web = link.startsWith(QLatin1String("https://")) || link.startsWith(QLatin1String("http://"));
     for (const QChar c : link)
         if (c.isSpace() || c.unicode() < 32) return text;
-    return web && QUrl(link).isValid() && !QUrl(link).host().isEmpty() ? link : text;
+    const QUrl parsed(link, QUrl::StrictMode);
+    return web && isWebAddress(parsed) ? link : text;
 }
 
 /**
@@ -40,8 +47,8 @@ inline std::optional<QString> resetDemand(const QString &text)
 {
     const QString trimmed = text.trimmed();
     if (trimmed.contains(QLatin1Char('\n')) || trimmed.contains(QLatin1Char(' '))) return std::nullopt;
-    QUrl url(trimmed);
-    if (!url.isValid() || (url.scheme() != QLatin1String("https") && url.scheme() != QLatin1String("http")) || !url.hasQuery()) return std::nullopt;
+    QUrl url(trimmed, QUrl::StrictMode);
+    if (!isWebAddress(url)) return std::nullopt;
     QUrlQuery query(url);
     const QString key = QStringLiteral("reset-app");
     if (!query.hasQueryItem(key)) return std::nullopt;

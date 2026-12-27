@@ -4,14 +4,15 @@ import android.content.Context
 import android.os.Build
 import android.telephony.TelephonyManager
 import com.limcore.vpn.BuildConfig
+import com.limcore.vpn.readNBytesCompat
 import com.limcore.vpn.telemetry.ClientInfo
 import com.limcore.vpn.telemetry.Telemetry
 import com.limcore.vpn.telemetry.TelemetryTransport
+import libcore.Libcore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Locale
-import libcore.Libcore
 
 /**
  * [Telemetry] for the Android app. Requests go through the running core when the VPN is up
@@ -53,6 +54,7 @@ private object AndroidTransport : TelemetryTransport {
         return try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
+            connection.instanceFollowRedirects = false
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -62,7 +64,7 @@ private object AndroidTransport : TelemetryTransport {
             connection.outputStream.use { it.write(json.toByteArray()) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            status to (stream?.use { it.readBytes().decodeToString() } ?: "")
+            status to (stream?.use { it.readNBytesCompat(64 * 1024).decodeToString() } ?: "")
         } finally {
             connection.disconnect()
         }

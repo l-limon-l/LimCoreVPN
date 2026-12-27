@@ -1128,11 +1128,28 @@ QString fromOutbound(const Outbound &outbound, const LocalInbound &inbound)
     return text(config);
 }
 
-QString editableJson(const Profile &profile)
+static QJsonDocument exportConfig(const Profile &profile)
 {
     const QString raw = profile.isJson() ? profile.xrayJson : (profile.outbound ? standaloneConfig(profile.name, *profile.outbound) : QString());
+    auto document = QJsonDocument::fromJson(raw.toUtf8());
+    // Keep the provider's raw JSON intact, but export the name edited in the UI.
+    if (document.isObject() && !profile.name.trimmed().isEmpty()) {
+        auto object = document.object();
+        object.insert(QStringLiteral("remarks"), profile.name);
+        document.setObject(object);
+    }
+    return document;
+}
+
+QString shareJson(const Profile &profile)
+{
+    return QString::fromUtf8(exportConfig(profile).toJson(QJsonDocument::Compact));
+}
+
+QString editableJson(const Profile &profile)
+{
     // Qt indents with four spaces; the editor uses two, like the Android app.
-    QString pretty = QString::fromUtf8(QJsonDocument::fromJson(raw.toUtf8()).toJson(QJsonDocument::Indented));
+    QString pretty = QString::fromUtf8(exportConfig(profile).toJson(QJsonDocument::Indented));
     QString out;
     out.reserve(pretty.size());
     for (const QString &line : pretty.split(QLatin1Char('\n'))) {

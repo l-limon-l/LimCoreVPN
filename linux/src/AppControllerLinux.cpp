@@ -29,7 +29,7 @@ QByteArray readProc(const QString &pid, const char *name)
 
 }  // namespace
 
-QVariantList AppController::runningProcesses() const
+QVariantList AppController::readRunningProcesses()
 {
     // The user's own programs (others' can't be read): Xray's `process` rules match the
     // executable's name or full path. Those with a display are what a person sees as an app.
@@ -43,7 +43,7 @@ QVariantList AppController::runningProcesses() const
         const QString name = QFileInfo(path).fileName().remove(QStringLiteral(" (deleted)"));
         const QByteArray environ = readProc(pid, "environ");
         const bool app = environ.contains("DISPLAY=") || environ.contains("WAYLAND_DISPLAY=");
-        QVariantMap &item = byPath[path.toLower()];
+        QVariantMap &item = byPath[path];
         const bool known = item.value(QStringLiteral("app")).toBool();
         item = {{QStringLiteral("name"), name}, {QStringLiteral("path"), path}, {QStringLiteral("app"), app || known}};
     }

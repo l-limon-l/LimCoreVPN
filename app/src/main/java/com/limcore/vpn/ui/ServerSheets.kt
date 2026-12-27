@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,9 +29,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +63,7 @@ fun ServerActionsSheet(profile: Profile, canDelete: Boolean, onAction: (ServerAc
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 profile.name,
                 fontSize = 20.sp,
@@ -79,14 +81,9 @@ fun ServerActionsSheet(profile: Profile, canDelete: Boolean, onAction: (ServerAc
                 if (canDelete) add(Triple(ServerAction.MOVE, LucideIcons.Folder, R.string.move_to_group))
                 if (canDelete) add(Triple(ServerAction.DELETE, LucideIcons.Trash, R.string.delete))
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
+            FlatRows {
                 actions.forEach { (action, icon, label) ->
-                    ActionRow(icon, stringResource(label), danger = action == ServerAction.DELETE) { onAction(action) }
+                    SheetRow(icon, stringResource(label), danger = action == ServerAction.DELETE) { onAction(action) }
                 }
             }
         }
@@ -102,48 +99,26 @@ fun GroupPickerSheet(groups: List<ConfigGroup>, current: String?, onPick: (Strin
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 stringResource(R.string.move_to_group),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
             )
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
+            FlatRows {
                 val options = listOf<ConfigGroup?>(null) + groups
                 options.forEach { group ->
                     val selected = group?.id == current
-                    ActionRow(
+                    SheetRow(
                         if (selected) LucideIcons.Check else LucideIcons.Folder,
                         group?.name ?: stringResource(R.string.my_servers),
                         danger = false,
                     ) { onPick(group?.id) }
                 }
-                ActionRow(LucideIcons.FolderPlus, stringResource(R.string.create_group), danger = false, onClick = onCreate)
+                SheetRow(LucideIcons.FolderPlus, stringResource(R.string.create_group), danger = false, onClick = onCreate)
             }
         }
-    }
-}
-
-@Composable
-private fun ActionRow(icon: ImageVector, text: String, danger: Boolean, onClick: () -> Unit) {
-    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = color)
-        Spacer(Modifier.width(16.dp))
-        Text(text, fontSize = 16.sp, color = color)
     }
 }
 

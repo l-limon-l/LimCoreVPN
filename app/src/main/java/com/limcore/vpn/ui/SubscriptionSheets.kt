@@ -1,5 +1,6 @@
 package com.limcore.vpn.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -31,6 +34,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limcore.vpn.R
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionLinks
+import com.limcore.vpn.ui.morph.MorphIcon
 
 /** What the ⋮ sheet of a server group can do. */
 enum class GroupAction { ROUTING, UPDATE, PING, CANCEL_PING, SETTINGS, DEVICE, EDIT, PIN, DELETE }
@@ -69,14 +76,14 @@ fun GroupActionsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 group.displayName(),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
             val actions = buildList {
                 // Hand-added servers share the server list's routing («Список серверов»).
@@ -108,7 +115,7 @@ fun GroupActionsSheet(
 
 /** Full-width rows with thin separators, as in Happ's sheets and settings. */
 @Composable
-private fun FlatRows(content: @Composable ColumnScope.() -> Unit) {
+internal fun FlatRows(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -119,7 +126,7 @@ private fun FlatRows(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SheetRow(icon: ImageVector, text: String, danger: Boolean, onClick: () -> Unit) {
+internal fun SheetRow(icon: ImageVector, text: String, danger: Boolean, onClick: () -> Unit) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Row(
         Modifier
@@ -157,7 +164,9 @@ fun SubscriptionEditSheet(
     var url by rememberSaveable { mutableStateOf(base.url) }
     // An encrypted subscription's URL is never revealed, so it can't be edited either.
     val urlLocked = initial != null && initial.urlHidden
-    val urlValid = url.trim().let { (it.startsWith("https://") || it.startsWith("http://")) && it.length > 10 }
+    val address = remember(url) { SubscriptionLinks.decoded(url.trim()) }
+    val urlValid = remember(address) { SubscriptionLinks.validAddress(address) }
+    var expanded by rememberSaveable { mutableStateOf(initial != null || hideSettings || encrypted || allowInsecure || hwidInCookie) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -175,35 +184,48 @@ fun SubscriptionEditSheet(
                 stringResource(if (initial == null) R.string.add_subscription else R.string.edit_subscription),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
-            SheetSection(stringResource(R.string.sub_options))
-            FlatRows {
-                OptionRow(R.string.sub_hide_settings, R.string.sub_hide_settings_hint, hideSettings) { hideSettings = it }
-                OptionRow(R.string.sub_encrypted, R.string.sub_encrypted_hint, encrypted) { encrypted = it }
-                OptionRow(R.string.sub_allow_insecure, R.string.sub_allow_insecure_hint, allowInsecure) { allowInsecure = it }
-                OptionRow(R.string.sub_hwid_cookie, null, hwidInCookie) { hwidInCookie = it }
-            }
-            SheetSection(stringResource(R.string.sub_title_and_url))
+            FlatField(
+                value = if (urlLocked) stringResource(R.string.url_hidden) else url,
+                placeholder = stringResource(R.string.subscription_url),
+                enabled = !urlLocked,
+                keyboardType = KeyboardType.Uri,
+                error = if (!urlLocked && url.isNotBlank() && !urlValid) stringResource(R.string.subscription_url_error) else null,
+                onChange = { url = it.take(Subscription.MAX_URL) },
+            )
+            if (!urlLocked && url.length > Subscription.MAX_URL - 100) Counter(url.length, Subscription.MAX_URL)
             FlatField(
                 value = title,
                 placeholder = stringResource(R.string.sub_title_hint),
                 onChange = { title = it.take(Subscription.MAX_TITLE) },
             )
-            Counter(title.length, Subscription.MAX_TITLE)
-            FlatField(
-                value = if (urlLocked) stringResource(R.string.url_hidden) else url,
-                placeholder = stringResource(R.string.url),
-                enabled = !urlLocked,
-                keyboardType = KeyboardType.Uri,
-                onChange = { url = it.take(Subscription.MAX_URL) },
-            )
-            if (!urlLocked) Counter(url.length, Subscription.MAX_URL)
+            if (title.isNotEmpty()) Counter(title.length, Subscription.MAX_TITLE)
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.sub_options), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f))
+                MorphIcon(
+                    if (expanded) LucideIcons.ChevronDown else LucideIcons.ChevronRight,
+                    stringResource(if (expanded) R.string.collapse else R.string.expand), size = 20.dp,
+                )
+            }
+            AnimatedVisibility(expanded) {
+                FlatRows {
+                    OptionRow(R.string.sub_hide_settings, R.string.sub_hide_settings_hint, hideSettings) { hideSettings = it }
+                    OptionRow(R.string.sub_encrypted, R.string.sub_encrypted_hint, encrypted) { encrypted = it }
+                    OptionRow(R.string.sub_allow_insecure, R.string.sub_allow_insecure_hint, allowInsecure) { allowInsecure = it }
+                    OptionRow(R.string.sub_hwid_cookie, null, hwidInCookie) { hwidInCookie = it }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
                     onSave(
-                        if (urlLocked) base.url else url.trim(),
+                        if (urlLocked) base.url else address,
                         base.copy(
                             customName = title.trim().takeIf { it != base.name } ?: "",
                             hideSettings = hideSettings,
@@ -220,10 +242,10 @@ fun SubscriptionEditSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(54.dp),
+                    .padding(horizontal = 16.dp)
+                    .heightIn(min = 52.dp),
             ) {
-                Text(stringResource(R.string.save), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(if (initial == null) R.string.add_subscription else R.string.save), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
     }
@@ -237,11 +259,14 @@ private fun FlatField(
     onChange: (String) -> Unit,
     enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    error: String? = null,
 ) {
     LimTextField(
         value = value,
         onValueChange = onChange,
         placeholder = placeholder,
+        isError = error != null,
+        supportingText = error,
         enabled = enabled,
         keyboardType = keyboardType,
         trailing = if (enabled && value.isNotEmpty()) ({ ClearButton { onChange("") } }) else null,
@@ -264,17 +289,6 @@ private fun Counter(length: Int, max: Int) {
     )
 }
 
-@Composable
-private fun SheetSection(text: String) {
-    Text(
-        text,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-    )
-}
-
 /** Switch row; the (i) next to the title reveals what the option does. */
 @Composable
 private fun OptionRow(title: Int, hint: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -283,26 +297,21 @@ private fun OptionRow(title: Int, hint: Int?, checked: Boolean, onChange: (Boole
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable { onChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(title), fontSize = 17.sp, modifier = Modifier.weight(1f, fill = false))
+            Text(stringResource(title), fontSize = 16.sp, modifier = Modifier.weight(1f))
             if (hint != null) {
-                Icon(
-                    LucideIcons.Info,
-                    contentDescription = stringResource(R.string.description),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .clickable { showHint = !showHint }
-                        .padding(4.dp),
-                )
+                IconButton(onClick = { showHint = !showHint }) {
+                    Icon(
+                        LucideIcons.Info, stringResource(R.string.description),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
-            AppSwitch(checked = checked, onCheckedChange = onChange)
+            Spacer(Modifier.width(8.dp))
+            AppSwitch(checked = checked, onCheckedChange = null)
         }
         if (showHint && hint != null) {
             Text(

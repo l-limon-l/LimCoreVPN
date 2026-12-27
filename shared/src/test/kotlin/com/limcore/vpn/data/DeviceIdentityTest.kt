@@ -48,7 +48,24 @@ class DeviceIdentityTest {
     }
 
     @Test
+    fun pastedModelsKeepTheirWordsAndSaveAsPlainSpaces() {
+        for (model in listOf("Pixel 7 Pro", "Pixel\u00a07\u202fPro", "\ufeffPixel\u20097 Pro\u200b", "Pixel 7 Pro\u2060")) {
+            assertTrue(DeviceIdentity.isValidValue(model))
+            assertEquals("Pixel 7 Pro", real.overriddenBy(DeviceIdentity.NONE.copy(model = model)).model)
+        }
+        assertEquals(real, real.overriddenBy(DeviceIdentity.NONE.copy(model = "\u00a0\u200b")))
+        assertTrue(DeviceIdentity.isValidValue("  Pixel  7 Pro  "))
+        assertEquals("Pixel  7 Pro", real.overriddenBy(DeviceIdentity.NONE.copy(model = "  Pixel  7 Pro  ")).model)
+        for (invalid in listOf("Andrоid", "Pixel\t7", "a\rb", "a\u2028b", "Pixel 7\u0000")) {
+            assertFalse(DeviceIdentity.isValidValue(invalid))
+        }
+    }
+
+    @Test
     fun headerValuesMustBePrintableAscii() {
+        assertEquals(5, DeviceIdentity.invalidPosition("Andr\u043eid"))
+        assertEquals(0, DeviceIdentity.invalidPosition("Pixel 7 Pro"))
+        assertEquals(8, DeviceIdentity.invalidPosition("Pixel 7\nPro"))
         assertTrue(DeviceIdentity.isValidValue("Galaxy S24 Ultra (SM-S928B)"))
         assertFalse(DeviceIdentity.isValidValue("Пиксель"))
         assertFalse(DeviceIdentity.isValidValue("a\nb"))

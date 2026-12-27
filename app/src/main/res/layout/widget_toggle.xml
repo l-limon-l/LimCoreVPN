@@ -7,10 +7,12 @@
     android:baselineAligned="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="4dp">
 
     <FrameLayout
         android:id="@+id/widget_button"
+        android:contentDescription="@string/app_widget_toggle"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:background="@drawable/widget_power_off">
@@ -20,7 +22,8 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:layout_gravity="center"
-            android:contentDescription="@string/app_widget_toggle"
+            android:importantForAccessibility="no"
+            android:contentDescription="@null"
             android:src="@drawable/ic_power" />
     </FrameLayout>
 
@@ -35,6 +38,8 @@
 
         <TextView
             android:id="@+id/widget_state"
+            android:text="@string/status_disconnected"
+            android:ellipsize="end"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
@@ -44,6 +49,7 @@
 
         <TextView
             android:id="@+id/widget_profile"
+            android:text="@string/widget_servers"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"

@@ -66,6 +66,15 @@ struct SubscriptionMeta {
 
 namespace SubscriptionParser {
 
+struct Body {
+    QList<ImportedServer> servers;
+    QMap<QString, QString> parameters;
+    QStringList routingLinks;
+};
+
+/** Decode and scan once for the download path. */
+Body parseBody(const QString &body);
+
 /**
  * Parses a subscription body or pasted text: a JSON array/object of Xray configs, base64 of
  * share links, or share links one per line.

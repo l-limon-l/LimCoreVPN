@@ -18,7 +18,17 @@ Rectangle {
     implicitWidth: asIcon ? 10 : text.implicitWidth + 12
     implicitHeight: asIcon ? 10 : text.implicitHeight + 4
     radius: asIcon ? 5 : 6
-    color: asIcon ? tone : Theme.alpha(tone, 0.15)
+    color: asIcon ? (failed ? "transparent" : tone) : Theme.alpha(tone, 0.12)
+    Accessible.role: Accessible.StaticText
+    Accessible.name: text.text
+    MorphIcon {
+        visible: label.asIcon && label.failed
+        anchors.centerIn: parent
+        width: 14
+        height: 14
+        icon: "X"
+        color: label.tone
+    }
 
     LText {
         id: text

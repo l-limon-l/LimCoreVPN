@@ -332,6 +332,10 @@ private slots:
         QVERIFY(!Cidr::parse(QStringLiteral("300.1.1.1/8")));
         QVERIFY(!Cidr::parse(QStringLiteral("10.0.0.0/33")));
         QVERIFY(!Cidr::parse(QStringLiteral("example.com")));
+        QVERIFY(!Cidr::parse(QStringLiteral("+1.2.3.4")));
+        QVERIFY(!Cidr::parse(QStringLiteral("1.2.0000.4/16")));
+        QVERIFY(!Cidr::parse(QStringLiteral("1.2.3.4/+8")));
+        QVERIFY(!Cidr6::parse(QStringLiteral("2001:db8::/+32")));
     }
 
     void ipv6NetworksParseAndTheirComplementCoversTheRest()
@@ -358,7 +362,7 @@ private slots:
     void excludedIpv6NetworksStayOutOfTheTunnel()
     {
         const QString config = QStringLiteral(R"({"inbounds":[{"protocol":"tun","tag":"tun-in"}],"outbounds":[]})");
-        const auto tun = obj(inbounds(parse(DesktopConfig::withWindowsTun(config, 1500, QString(), QStringLiteral("10.0.0.0/8\nfd00::/8"), false)))[0]);
+        const auto tun = obj(inbounds(parse(DesktopConfig::withXrayTun(config, 1500, QString(), QStringLiteral("10.0.0.0/8\nfd00::/8"), false)))[0]);
         const QStringList routes = strings(obj(tun[QStringLiteral("settings")])[QStringLiteral("autoSystemRoutingTable")]);
         QVERIFY(!routes.contains(QStringLiteral("::/0")) && !routes.contains(QStringLiteral("0.0.0.0/0")));
         QVERIFY(routes.contains(QStringLiteral("fc00::/8")) && routes.contains(QStringLiteral("8.0.0.0/7")));
@@ -396,6 +400,33 @@ private slots:
         QVERIFY(routes.size() < 100);
     }
 
+    void excludedRoutesHandleUnsortedNestedNetworksAndTheLastAddress()
+    {
+        const auto first = Cidr{0, 32};
+        const auto last = Cidr{0xffffffffu, 32};
+        const auto subnet = *Cidr::parse(QStringLiteral("1.1.1.0/24"));
+        const auto dns = *Cidr::parse(QStringLiteral("1.1.1.1"));
+        const auto routes = Ipv4Routes::complement({last, first, dns, last, subnet, first, subnet});
+        QCOMPARE(routes, Ipv4Routes::complement({first, subnet, last}));
+        QVERIFY(Ipv4Routes::complement({last, subnet, Cidr{}, dns}).isEmpty());
+        quint64 total = 0;
+        for (const auto &r : routes) {
+            QVERIFY(r.address > 0 && r.end() < last.address && !r.overlaps(subnet));
+            total += r.size();
+        }
+        QCOMPARE(total, (quint64(1) << 32) - subnet.size() - 2);
+
+        const auto subnet6 = *Cidr6::parse(QStringLiteral("2001:db8::/32"));
+        const auto inside6 = *Cidr6::parse(QStringLiteral("2001:db8:1234::/48"));
+        const auto high = *Cidr6::parse(QStringLiteral("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"));
+        const auto low = *Cidr6::parse(QStringLiteral("::/128"));
+        const auto mixed = Ipv6Routes::complement({high, inside6, subnet6, low, inside6, low});
+        QCOMPARE(mixed, Ipv6Routes::complement({low, subnet6, high}));
+        QVERIFY(Ipv6Routes::complement({low, high, Cidr6{}, subnet6}).isEmpty());
+        for (const auto &r : mixed) QVERIFY(!r.overlaps(low) && !r.overlaps(high) && !r.overlaps(subnet6));
+        QCOMPARE(Ipv6Routes::complement({high}).size(), 128);
+    }
+
     // TrafficStatsTest
     void accumulatesPerDaySummarizesAndPersists()
     {
@@ -413,6 +444,50 @@ private slots:
         QCOMPARE(summary.since, QStringLiteral("2026-08-31"));
         stats.flush();
         QCOMPARE(TrafficStats(file).days(), stats.days());
+    }
+
+    void trafficCanBeSavedAgainAfterFileFailure()
+    {
+        QTemporaryDir dir;
+        const auto file = dir.filePath(QStringLiteral("pending/traffic.json"));
+        TrafficStats stats(file);
+        stats.add(11, 42);
+        stats.flush();
+        QVERIFY(!QFile::exists(file));
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("pending")));
+        stats.flush();
+        QCOMPARE(TrafficStats(file).days(), stats.days());
+    }
+
+    void outboundDirectionsAndUserCountersAreIndependent()
+    {
+        const auto route = QStringLiteral("proxy"), direct = QStringLiteral("direct");
+        CoreStats first;
+        first.uplink = 12;
+        first.downlink = 98;
+        first.outbounds = {{route, 60}, {direct, 50}};
+        first.outboundUplink = {{route, 12}, {direct, 0}};
+        const auto sample = TrafficSample::between(first, {}, {route}, {direct});
+        QCOMPARE(sample.proxy, (TrafficAmount{12, 48}));
+        QCOMPARE(sample.direct, (TrafficAmount{0, 50}));
+        QCOMPARE(sample.user, (TrafficAmount{12, 98}));
+        auto next = first;
+        next.uplink += 31;
+        next.downlink += 42;
+        next.outbounds[route] += 42;
+        next.outbounds[direct] += 31;
+        next.outboundUplink[direct] += 31;
+        const auto delta = TrafficSample::between(next, first, {route}, {direct});
+        QCOMPARE(delta.proxy, (TrafficAmount{0, 42}));
+        QCOMPARE(delta.direct, (TrafficAmount{31, 0}));
+        QCOMPARE(delta.user, (TrafficAmount{31, 42}));
+        QCOMPARE(TrafficSample::between(next, next, {route}, {direct}).user.total(), 0);
+        // Old core: only this interval's traffic determines its direction.
+        next.outboundUplink.clear();
+        next.uplink = first.uplink;
+        const auto old = TrafficSample::between(next, first, {route}, {direct});
+        QCOMPARE(old.proxy, (TrafficAmount{0, 42}));
+        QCOMPARE(old.direct, (TrafficAmount{0, 31}));
     }
 
     // VpnTweaksTest (ServerResolver)
@@ -483,7 +558,29 @@ private slots:
     }
 
     // DesktopConfigTest
-    void tunModeRunsXraysWindowsTunWithRoutesDnsAndOutboundBinding()
+#ifdef Q_OS_LINUX
+    void linuxDefaultRoutesDoNotCompeteWithTheUplink()
+    {
+        const auto build = [](const QString &excluded) {
+            const QString config = QStringLiteral(R"({"inbounds":[{"protocol":"tun","tag":"tun-in"}],"outbounds":[]})");
+            const auto tun = obj(inbounds(parse(DesktopConfig::withXrayTun(config, 1500, {}, excluded, false)))[0]);
+            return strings(obj(tun[QStringLiteral("settings")])[QStringLiteral("autoSystemRoutingTable")]);
+        };
+        const QStringList four{QStringLiteral("0.0.0.0/1"), QStringLiteral("128.0.0.0/1")};
+        const QStringList six{QStringLiteral("::/1"), QStringLiteral("8000::/1")};
+        QCOMPARE(build({}), four + six);
+        QCOMPARE(build(QStringLiteral("0.0.0.0/0")), six);
+        QCOMPARE(build(QStringLiteral("::/0")), four);
+        const auto except4 = build(QStringLiteral("203.0.113.0/24"));
+        QCOMPARE(except4.size(), 24 + 2);
+        QCOMPARE(except4.sliced(24), six);
+        const auto except6 = build(QStringLiteral("2001:db8::/32"));
+        QCOMPARE(except6.size(), 2 + 32);
+        QCOMPARE(except6.sliced(0, 2), four);
+    }
+#endif
+
+    void tunModeUsesXrayWithRoutesDnsAndOutboundBinding()
     {
         Setup setup;
         const auto config = setup.build(TunnelMode::Tun);
@@ -495,8 +592,14 @@ private slots:
         QCOMPARE(strings(settings[QStringLiteral("dns")]), QStringList{QStringLiteral("1.1.1.1")});
         // Linux leaves IPv6 out of the tunnel on a machine without it (as in build containers).
         const bool ipv6 = QSysInfo::kernelType() != QLatin1String("linux") || QFile::exists(QStringLiteral("/proc/net/if_inet6"));
-        QCOMPARE(strings(settings[QStringLiteral("autoSystemRoutingTable")]),
-                 ipv6 ? (QStringList{QStringLiteral("0.0.0.0/0"), QStringLiteral("::/0")}) : QStringList{QStringLiteral("0.0.0.0/0")});
+#ifdef Q_OS_LINUX
+        QStringList expected{QStringLiteral("0.0.0.0/1"), QStringLiteral("128.0.0.0/1")};
+        if (ipv6) expected << QStringLiteral("::/1") << QStringLiteral("8000::/1");
+#else
+        QStringList expected{QStringLiteral("0.0.0.0/0")};
+        if (ipv6) expected << QStringLiteral("::/0");
+#endif
+        QCOMPARE(strings(settings[QStringLiteral("autoSystemRoutingTable")]), expected);
         QCOMPARE(arr(settings[QStringLiteral("gateway")]).size(), ipv6 ? 2 : 1);
         // IPv4 only: IPv6 is routed into the tunnel and dropped, so it can't leak around it.
         QCOMPARE(s(rules(config).first()[QStringLiteral("outboundTag")]), DesktopConfig::Block6Tag);
@@ -948,6 +1051,24 @@ private slots:
         QCOMPARE(sent.os, QStringLiteral("WinOS"));
         QCOMPARE(sent.osVersion, QStringLiteral("11"));
         QCOMPARE(sent.model, QStringLiteral("SM-S928B"));
+    }
+
+    void deviceEditorHandlesPastedSpaces()
+    {
+        QCOMPARE(DeviceIdentity::invalidPosition(QStringLiteral("Andr\u043eid")), 5);
+        QCOMPARE(DeviceIdentity::invalidPosition(QStringLiteral("Pixel 7 Pro")), 0);
+        QCOMPARE(DeviceIdentity::invalidPosition(QStringLiteral("Pixel 7\nPro")), 8);
+        const DeviceIdentity real{QStringLiteral("h"), QStringLiteral("Android"), QStringLiteral("17"), QStringLiteral("Local")};
+        for (const auto &model : {QStringLiteral("Pixel 7 Pro"), QStringLiteral("Pixel\u00a07\u202fPro"),
+                                  QStringLiteral("\ufeffPixel\u20097 Pro\u200b"), QStringLiteral("Pixel 7 Pro\u2060")}) {
+            QVERIFY(DeviceIdentity::isValidValue(model));
+            QCOMPARE(real.overriddenBy({{}, {}, {}, model}).model, QStringLiteral("Pixel 7 Pro"));
+        }
+        QCOMPARE(real.overriddenBy({{}, {}, {}, QStringLiteral("\u00a0\u200b")}).model, real.model);
+        QCOMPARE(real.overriddenBy({{}, {}, {}, QStringLiteral("  Pixel  7 Pro  ")}).model, QStringLiteral("Pixel  7 Pro"));
+        for (const auto &invalid : {QStringLiteral("Andr\u043eid"), QStringLiteral("Pixel\t7"), QStringLiteral("a\rb"),
+                                    QStringLiteral("a\nb"), QStringLiteral("a\u2028b"), QStringLiteral("Pixel 7\0")})
+            QVERIFY(!DeviceIdentity::isValidValue(invalid));
     }
 
     void pingResultMigration()

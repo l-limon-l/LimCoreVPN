@@ -2,12 +2,14 @@ import QtQuick
 import QtQuick.Controls.Basic
 import LimCore
 
-// Happ's "Вставить" card, the very first screen: one field for anything that adds servers
-// (subscription URL, share links, Xray JSON, happ:// / limcore:// links).
+// First launch. A large pasted subscription must leave the actions in view.
 Rectangle {
     id: screen
     signal submitted(string text)
     signal skipped()
+    // The card stays in the scene during its exit transition. A hidden text
+    // area must not receive later keystrokes or keep a pasted subscription.
+    onEnabledChanged: if (!enabled && area) area.clear()
 
     gradient: Gradient {
         orientation: Gradient.Vertical
@@ -18,9 +20,9 @@ Rectangle {
 
     Rectangle {
         anchors.centerIn: parent
-        width: 440
-        height: column.implicitHeight + 52
-        radius: 10
+        width: Math.min(480, Math.max(0, screen.width - 32))
+        height: column.implicitHeight + 44
+        radius: Theme.panelRadius
         color: Theme.surfaceContainerLow
         border.color: Theme.outlineVariant
 
@@ -28,48 +30,71 @@ Rectangle {
             id: column
             anchors.centerIn: parent
             width: parent.width - 48
-            spacing: 18
+            spacing: 14
             LText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: Theme.tr("Вставить", "Paste")
+                width: parent.width
+                text: Theme.tr("Добавьте серверы", "Add servers")
                 font.pixelSize: 24
+                font.weight: Font.DemiBold
+            }
+            LText {
+                width: parent.width
+                text: Theme.tr("Вставьте ссылку на подписку, ссылки на серверы или конфигурацию Xray в формате JSON.",
+                               "Paste a subscription URL, server links or an Xray JSON configuration.")
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                color: Theme.inkMuted
             }
             Rectangle {
                 width: parent.width
-                height: Math.max(38, area.implicitHeight + 4)
-                radius: 6
+                height: Math.max(64, Math.min(152, screen.height - 310))
+                radius: Theme.controlRadius
                 color: Theme.surfaceContainerLowest
-                border.color: Theme.alpha(Theme.outline, 0.6)
-                TextArea {
-                    id: area
+                border.color: area.activeFocus ? Theme.primary : Theme.outline
+                ScrollView {
                     anchors.left: parent.left
                     anchors.right: paste.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    wrapMode: TextArea.Wrap
-                    placeholderText: Theme.tr("Подписка или VLESS, VMess, Trojan, Shadowsocks…", "Subscription or VLESS, VMess, Trojan, Shadowsocks…")
-                    placeholderTextColor: Theme.inkMuted
-                    color: Theme.ink
-                    selectionColor: Theme.alpha(Theme.primary, 0.35)
-                    font.pixelSize: 13
-                    background: null
-                    focus: true
-                    Keys.onReturnPressed: (event) => {
-                        if (!(event.modifiers & Qt.ShiftModifier) && area.text.trim().length) screen.submitted(area.text)
-                        else event.accepted = false
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 6
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    TextArea {
+                        id: area
+                        objectName: "welcomeInput"
+                        wrapMode: TextArea.WrapAnywhere
+                        placeholderText: Theme.tr("Ссылка или конфигурация", "Link or configuration")
+                        Accessible.name: placeholderText
+                        placeholderTextColor: Theme.inkMuted
+                        color: Theme.ink
+                        selectionColor: Theme.alpha(Theme.primary, 0.35)
+                        font.pixelSize: 14
+                        background: null
+                        focus: screen.enabled
+                        Keys.onReturnPressed: (event) => {
+                            if (!(event.modifiers & Qt.ShiftModifier) && area.text.trim().length) screen.submitted(area.text)
+                            else event.accepted = false
+                        }
                     }
                 }
                 IconButton {
                     id: paste
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.margins: 4
                     icon: "Clipboard"
                     tooltip: Theme.tr("Вставить из буфера", "Paste from clipboard")
-                    onClicked: area.text = App.clipboardText().trim()
+                    onClicked: {
+                        const text = App.clipboardText().trim()
+                        if (text) area.text = text
+                        area.forceActiveFocus()
+                    }
                 }
             }
             PrimaryButton {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Theme.tr("Поехали", "Let's go")
+                width: parent.width
+                text: Theme.tr("Добавить", "Add")
                 enabled: area.text.trim().length > 0
                 onClicked: screen.submitted(area.text)
             }

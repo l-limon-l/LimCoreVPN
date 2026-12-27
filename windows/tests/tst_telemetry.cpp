@@ -218,12 +218,121 @@ private slots:
         QVERIFY(!QFile::exists(queueFile()));
     }
 
+    void transientStatusesAndChangedConsent()
+    {
+        const auto key = QStringLiteral("telemetry_errors");
+        m_settings->set(key, QStringLiteral("ALWAYS"));
+        for (int status : {408, 429, 503, 301, 400}) {
+            m_status = status;
+            m_telemetry->reportError(QString::number(status), {});
+        }
+        m_telemetry->reportCrash(QStringLiteral("requested"), {}, QStringLiteral("native"), true);
+        m_status = 0;
+        m_telemetry->reportCrash(QStringLiteral("manual"), {}, QStringLiteral("native"), true);
+        m_requests.clear();
+        m_status = 503;
+        m_telemetry->flush();
+        QCOMPARE(m_requests.size(), 5);
+        m_requests.clear();
+        m_settings->set(key, QStringLiteral("ASK"));
+        m_telemetry->flush();
+        QCOMPARE(m_requests.size(), 1);
+        QCOMPARE(m_requests.first().body.value(QStringLiteral("stack")).toString(), QStringLiteral("manual"));
+        m_settings->set(key, QStringLiteral("NEVER"));
+        QVERIFY(!QFile::exists(queueFile()));
+        m_telemetry->flush();
+        QCOMPARE(m_requests.size(), 1);
+    }
+
+    void newEventSurvivesFullQueueFlush()
+    {
+        m_settings->set(QStringLiteral("telemetry_errors"), QStringLiteral("ALWAYS"));
+        m_status = 0;
+        for (int n = 0; n < 20; ++n) m_telemetry->reportError(QString::number(n), {});
+        std::function<void(int, const QByteArray &)> first;
+        QStringList delivered;
+        m_telemetry->setTransport([&](const QString &, const QByteArray &data, auto done) {
+            const QString message = QJsonDocument::fromJson(data).object().value(QStringLiteral("message")).toString();
+            if (message == QLatin1String("new") && delivered.isEmpty()) return done(0, {});
+            if (message == QLatin1String("0") && !first) { first = std::move(done); return; }
+            delivered << message;
+            done(204, {});
+        });
+        m_telemetry->flush();
+        QVERIFY(first);
+        m_telemetry->reportError(QStringLiteral("new"), {});
+        m_telemetry->flush();
+        QVERIFY(delivered.isEmpty());
+        first(204, {});
+        QCOMPARE(delivered.size(), 19);
+        QVERIFY(QFile::exists(queueFile()));
+        m_telemetry->flush();
+        QCOMPARE(delivered.size(), 20);
+        QCOMPARE(delivered.last(), QStringLiteral("new"));
+        QVERIFY(!QFile::exists(queueFile()));
+    }
+
+    void confirmationMustMatchTheReceiptFormat()
+    {
+        QList<QByteArray> attempts;
+        bool giveReceipt = true;
+        m_telemetry->setTransport([&](const QString &, const QByteArray &json, auto done) {
+            attempts << json;
+            if (attempts.size() == 1) return done(200, {});
+            if (attempts.size() == 2) return done(408, {});
+            done(200, giveReceipt ? QByteArray(R"({"code":"K7M2-Q9XA"})") : QByteArray(R"({"code":"ok"})"));
+        });
+        QString code, error;
+        auto send = [&] {
+            attempts.clear();
+            m_telemetry->sendLogs(QStringLiteral("x"), {}, [&](const QString &c, const QString &e) { code = c; error = e; });
+            QCOMPARE(attempts.size(), 3);
+            QCOMPARE(attempts.first(), attempts[1]);
+            QCOMPARE(attempts.last(), attempts.first());
+        };
+        send();
+        QCOMPARE(code, QStringLiteral("K7M2-Q9XA"));
+        QVERIFY(error.isEmpty());
+        giveReceipt = false;
+        send();
+        QVERIFY(code.isEmpty());
+        QCOMPARE(error, QStringLiteral("bad answer from the server"));
+    }
+
+    void diagnosticCanBeCancelledBetweenParts()
+    {
+        QString code, error;
+        int finished = 0;
+        auto done = [&](const QString &c, const QString &e) { code = c; error = e; ++finished; };
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")}}, {}, done);
+        QCOMPARE(finished, 1);
+        QCOMPARE(error, QStringLiteral("incomplete diagnostic report"));
+        QVERIFY(m_requests.isEmpty());
+        auto task = std::make_shared<Telemetry::ReportTask>();
+        QList<int> progress;
+        task->progress = [&](int sent, int total) {
+            QVERIFY(total > 1);
+            progress << sent;
+            if (sent == 1) task->cancel();
+        };
+        QString text;
+        QRandomGenerator random(9);
+        for (int i = 0; i < 25000; ++i) text += QChar(u'a' + random.bounded(26));
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")}, {QStringLiteral("app.log"), text}}, {}, done, task);
+        QTRY_COMPARE_WITH_TIMEOUT(finished, 2, 10000);
+        QCOMPARE(progress, (QList<int>{0, 1}));
+        QVERIFY(code.isEmpty());
+        QCOMPARE(error, QStringLiteral("cancelled"));
+        QCOMPARE(m_requests.size(), 1);
+    }
+
     void completeDiagnosticPreservesBothEnds()
     {
         const QString body = QStringLiteral("test message ").repeated(100) + QLatin1Char('\n');
         const QString logs = QStringLiteral("summary sub.example.com\nAuthorization: Bearer abc\n") + body.repeated(1200) + QStringLiteral("last trace");
         QString code;
-        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("system")}, {QStringLiteral("app.log"), logs}}, {}, [&](const QString &c, const QString &) { code = c; });
+        m_telemetry->sendDiagnostic({{QStringLiteral("summary"), QStringLiteral("subscriptions=2 servers=400")}, {QStringLiteral("app.log"), logs},
+                                     {QStringLiteral("unrelated.txt"), QStringLiteral("ignored")}}, {}, [&](const QString &c, const QString &) { code = c; });
         QTRY_COMPARE_WITH_TIMEOUT(code, QStringLiteral("K7M2-Q9XA"), 30000);
         QVERIFY(m_requests.first().body.value(QStringLiteral("diagnostic")).toBool());
         QByteArray archive;
@@ -234,7 +343,10 @@ private slots:
         QBuffer buffer(&archive);
         buffer.open(QIODevice::ReadOnly);
         QZipReader zip(&buffer);
-        QCOMPARE(QJsonDocument::fromJson(zip.fileData(QStringLiteral("summary.json"))).object().value(QStringLiteral("schema")).toInt(), 1);
+        auto summary = QJsonDocument::fromJson(zip.fileData(QStringLiteral("summary.json"))).object();
+        QCOMPARE(summary.value(QStringLiteral("schema")).toInt(), 1);
+        QCOMPARE(summary.value(QStringLiteral("metrics")).toObject().value(QStringLiteral("servers")).toInt(), 400);
+        QVERIFY(zip.fileData(QStringLiteral("unrelated.txt")).isEmpty());
         QCOMPARE(QString::fromUtf8(zip.fileData(QStringLiteral("app.log"))), QStringLiteral("summary <host>\n<redacted>\n") + body.repeated(1200) + QStringLiteral("last trace"));
     }
 
@@ -255,6 +367,7 @@ private slots:
             error = e;
         });
         QCOMPARE(error, QStringLiteral("too many logs sent today"));
+        QCOMPARE(m_requests.size(), 1);
     }
 
     void logsGoInSmallPiecesOnTheirOwn()

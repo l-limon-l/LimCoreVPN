@@ -25,6 +25,7 @@ class TrafficStats(private val file: File) {
     val days: StateFlow<Map<String, TrafficAmount>> = _days.asStateFlow()
     private var dirty = false
 
+    @Synchronized
     fun add(upload: Long, download: Long, date: LocalDate = LocalDate.now()) {
         if (upload <= 0 && download <= 0) return
         val key = date.toString()
@@ -35,12 +36,13 @@ class TrafficStats(private val file: File) {
     @Synchronized
     fun flush() {
         if (!dirty) return
-        dirty = false
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(json.encodeToString(DaysSerializer, _days.value))
         replaceFile(tmp, file)
+        dirty = false
     }
 
+    @Synchronized
     fun reset() {
         _days.value = emptyMap()
         dirty = true

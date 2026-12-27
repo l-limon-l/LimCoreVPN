@@ -212,16 +212,21 @@ func dispatch(req request) (any, error) {
 	case "probeActive":
 		return map[string]any{"result": libcore.ProbeActiveServer(req.URL)}, nil
 	case "stats":
+		// Retain the combined counter for older clients. New ones can
+		// split the traffic without guessing each outbound's upload ratio.
 		outbounds := make(map[string]int64, len(req.Tags))
+		uploaded := make(map[string]int64, len(req.Tags))
 		for _, tag := range req.Tags {
-			outbounds[tag] = libcore.OutboundTotal(tag)
+			uploaded[tag] = libcore.OutboundUplinkTotal(tag)
+			outbounds[tag] = uploaded[tag] + libcore.OutboundDownlinkTotal(tag)
 		}
 		return map[string]any{
-			"running":   libcore.IsRunning(),
-			"uplink":    libcore.UplinkTotal(),
-			"downlink":  libcore.DownlinkTotal(),
-			"outbounds": outbounds,
-			"cpuReport": takeCPUReport(),
+			"running":        libcore.IsRunning(),
+			"uplink":         libcore.UplinkTotal(),
+			"downlink":       libcore.DownlinkTotal(),
+			"outbounds":      outbounds,
+			"outboundUplink": uploaded,
+			"cpuReport":      takeCPUReport(),
 			// A4: DNS queries through the tunnel answered / unanswered since the start.
 			"dnsAnswered": libcore.DNSAnswered(),
 			"dnsFailed":   libcore.DNSFailed(),

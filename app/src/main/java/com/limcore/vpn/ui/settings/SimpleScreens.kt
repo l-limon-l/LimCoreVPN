@@ -1,85 +1,86 @@
 package com.limcore.vpn.ui.settings
 
-import androidx.compose.foundation.selection.selectable
-import com.limcore.vpn.ui.theme.appBackground
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
-import com.limcore.vpn.ui.OrbMorph
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import com.limcore.vpn.data.UpdateChannel
-import com.limcore.vpn.data.MemeFaceColor
-import com.limcore.vpn.meme.MemeColors
-import com.limcore.vpn.meme.MemeRole
-import com.limcore.vpn.ui.ConnectedMeme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.limcore.vpn.R
 import com.limcore.vpn.BuildConfig
-import androidx.compose.ui.text.input.KeyboardType
-import com.limcore.vpn.ui.InputDialog
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import android.widget.Toast
-import androidx.compose.runtime.mutableIntStateOf
-import com.limcore.vpn.data.SwipeAction
-import com.limcore.vpn.ui.swipeActionLabel
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.limcore.vpn.data.DeviceIdentity
-import com.limcore.vpn.data.Subscription
-import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.R
 import com.limcore.vpn.data.AppLanguage
 import com.limcore.vpn.data.AppSettings
-import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.data.DeviceIdentity
 import com.limcore.vpn.data.FontSize
-import com.limcore.vpn.data.PingMode
+import com.limcore.vpn.data.MemeFaceColor
 import com.limcore.vpn.data.PingColorChoice
+import com.limcore.vpn.data.PingMode
 import com.limcore.vpn.data.PingResultChoice
 import com.limcore.vpn.data.PingType
-import kotlin.math.roundToInt
+import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionLinks
+import com.limcore.vpn.data.SwipeAction
+import com.limcore.vpn.data.UpdateChannel
+import com.limcore.vpn.data.UpdateState
+import com.limcore.vpn.data.transferActive
+import com.limcore.vpn.meme.MemeColors
+import com.limcore.vpn.meme.MemeRole
+import com.limcore.vpn.ui.ConnectedMeme
+import com.limcore.vpn.ui.InputDialog
 import com.limcore.vpn.ui.LucideIcons
-import com.limcore.vpn.ui.morph.MorphIcon
+import com.limcore.vpn.ui.OrbMorph
 import com.limcore.vpn.ui.TextInputDialog
+import com.limcore.vpn.ui.morph.MorphIcon
+import com.limcore.vpn.ui.swipeActionLabel
 import com.limcore.vpn.ui.theme.MonoFamily
+import com.limcore.vpn.ui.theme.appBackground
+import kotlin.math.roundToInt
 
 @Composable
 fun LanguageScreen(settings: AppSettings, onBack: () -> Unit, onChanged: () -> Unit) {
@@ -110,26 +111,17 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
     val swipeRight by settings.swipeRight.state.collectAsStateWithLifecycle()
     val swipeLeft by settings.swipeLeft.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.interface_settings), onBack) {
-        SectionTitle(stringResource(R.string.interface_settings))
+        SectionTitle(stringResource(R.string.home_screen))
         SettingsGroup {
             SwitchRow(stringResource(R.string.reduce_home_effects), reduceEffects, stringResource(R.string.reduce_home_effects_hint)) {
                 settings.reduceHomeEffects.set(it)
             }
-            SwitchRow(stringResource(R.string.speed_in_notification), speed) { settings.speedInNotification.set(it) }
-        }
-        HintText(stringResource(R.string.speed_in_notification_hint))
-        Spacer(Modifier.height(12.dp))
-        SettingsGroup {
-            SwitchRow(stringResource(R.string.speed_on_home), speedOnHome) { settings.speedOnHome.set(it) }
-        }
-        HintText(stringResource(R.string.speed_on_home_hint))
-        Spacer(Modifier.height(12.dp))
-        SettingsGroup {
-            SwitchRow(stringResource(R.string.sub_update_messages), updateMessages) { settings.subscriptionUpdateMessages.set(it) }
-        }
-        HintText(stringResource(R.string.sub_update_messages_hint))
-        Spacer(Modifier.height(16.dp))
-        SettingsGroup {
+            SwitchRow(stringResource(R.string.speed_on_home), speedOnHome, stringResource(R.string.speed_on_home_hint)) {
+                settings.speedOnHome.set(it)
+            }
+            SwitchRow(stringResource(R.string.sub_update_messages), updateMessages, stringResource(R.string.sub_update_messages_hint)) {
+                settings.subscriptionUpdateMessages.set(it)
+            }
             ChoiceRow(
                 title = stringResource(R.string.font_size),
                 options = FontSize.entries,
@@ -145,8 +137,17 @@ fun InterfaceSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                 },
                 onSelect = { settings.fontSize.set(it) },
             )
-            SwitchRow(stringResource(R.string.live_updates), liveUpdates, stringResource(R.string.live_updates_hint)) {
-                settings.liveUpdates.set(it)
+        }
+
+        SectionTitle(stringResource(R.string.system_notifications))
+        SettingsGroup {
+            SwitchRow(stringResource(R.string.speed_in_notification), speed, stringResource(R.string.speed_in_notification_hint)) {
+                settings.speedInNotification.set(it)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.BAKLAVA) {
+                SwitchRow(stringResource(R.string.live_updates), liveUpdates, stringResource(R.string.live_updates_hint)) {
+                    settings.liveUpdates.set(it)
+                }
             }
         }
 
@@ -187,28 +188,30 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                 RadioRow(pingTypeLabel(option), option == type) { settings.pingType.set(option) }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        SettingsGroup {
-            ChoiceRow(
-                title = stringResource(R.string.ping_mode),
-                options = PingMode.entries,
-                selected = mode,
-                label = { pingModeLabel(it) },
-                onSelect = { settings.pingMode.set(it) },
-            )
+        val throughProxy = type == PingType.PROXY_GET || type == PingType.PROXY_HEAD
+        ExpandableBlock(throughProxy) {
+            Spacer(Modifier.height(12.dp))
+            SettingsGroup {
+                ChoiceRow(
+                    title = stringResource(R.string.ping_mode),
+                    options = PingMode.entries,
+                    selected = mode,
+                    label = { pingModeLabel(it) },
+                    onSelect = { settings.pingMode.set(it) },
+                )
+            }
+            HintText(stringResource(R.string.ping_mode_hint))
+            SectionTitle(stringResource(R.string.ping_url))
+            SettingsGroup {
+                NavigationRow(url.substringAfter("://"), singleLineTitle = true, onClick = { editUrl = true })
+            }
+            HintText(stringResource(R.string.ping_url_hint))
         }
-        HintText(stringResource(R.string.ping_mode_hint))
 
         SectionTitle(stringResource(R.string.ping_timeout))
         SettingsGroup {
             SecondsSliderRow(timeout, 5..15) { settings.pingTimeoutSeconds.set(it) }
         }
-
-        SectionTitle(stringResource(R.string.ping_url))
-        SettingsGroup {
-            NavigationRow(url.substringAfter("://"), singleLineTitle = true, onClick = { editUrl = true })
-        }
-        HintText(stringResource(R.string.ping_url_hint))
 
         SectionTitle(stringResource(R.string.section_interface))
         SettingsGroup {
@@ -259,26 +262,27 @@ fun PingSettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             onDismiss = { editUrl = false },
             onConfirm = {
                 editUrl = false
-                val value = it.trim()
-                if (value.startsWith("http://") || value.startsWith("https://")) settings.pingUrl.set(value)
+                settings.pingUrl.set(it.trim())
             },
+            validation = { if (SubscriptionLinks.validAddress(it)) null else R.string.ping_url_error },
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
         )
     }
 }
 
 @Composable
 fun pingTypeLabel(type: PingType) = when (type) {
-    PingType.PROXY_GET -> "via Proxy GET"
-    PingType.PROXY_HEAD -> "via Proxy HEAD"
+    PingType.PROXY_GET -> stringResource(R.string.ping_proxy_get)
+    PingType.PROXY_HEAD -> stringResource(R.string.ping_proxy_head)
     PingType.TCP -> "TCP"
     PingType.ICMP -> "ICMP"
 }
 
 @Composable
 fun pingModeLabel(mode: PingMode) = when (mode) {
-    PingMode.SINGLE -> "Default"
-    PingMode.DOUBLE -> "Double"
-    PingMode.KEEP_ALIVE -> "KeepAlive"
+    PingMode.SINGLE -> stringResource(R.string.ping_single)
+    PingMode.DOUBLE -> stringResource(R.string.ping_double)
+    PingMode.KEEP_ALIVE -> stringResource(R.string.ping_keep_alive)
 }
 
 @Composable
@@ -523,14 +527,21 @@ fun AboutScreen(
     val channel by settings.updateChannel.state.collectAsStateWithLifecycle()
 
     SettingsPage(stringResource(R.string.about), onBack) {
-        SectionTitle(stringResource(R.string.about))
+        SectionTitle(stringResource(R.string.app_version_section))
         SettingsGroup {
-            // By hand too: automatic checks may have failed while the site was out of reach.
             NavigationRow(
-                stringResource(R.string.update_check),
-                if (updateState == UpdateState.Checking) stringResource(R.string.update_checking) else BuildConfig.VERSION_NAME,
-                monoValue = updateState != UpdateState.Checking,
-            ) { onCheckUpdates() }
+                title = stringResource(if (updateState.transferActive) R.string.update_progress else R.string.update_check),
+                value = when (updateState) {
+                    UpdateState.Checking -> stringResource(R.string.update_checking)
+                    is UpdateState.Downloading -> if (updateState.apk.size > 0) {
+                        stringResource(R.string.update_downloading, (updateState.progress * 100).toInt())
+                    } else stringResource(R.string.update_wait)
+                    is UpdateState.Installing -> stringResource(R.string.update_installing)
+                    else -> BuildConfig.VERSION_NAME
+                },
+                monoValue = !updateState.transferActive && updateState != UpdateState.Checking,
+                onClick = onCheckUpdates,
+            )
             NavigationRow(stringResource(R.string.xray_version), info.xrayVersion, monoValue = true, quiet = true) {
                 // Nothing shows for the first taps, so nobody stumbles on it.
                 if (advanced) {
@@ -548,8 +559,14 @@ fun AboutScreen(
                     left <= 3 -> Toast.makeText(context, context.getString(R.string.advanced_taps_left, left), Toast.LENGTH_SHORT).show()
                 }
             }
-            // In the same card as the version (its own card sat flush against this one, with no gap).
-            ChoiceRow(
+            if (updateState.transferActive) {
+                NavigationRow(
+                    stringResource(R.string.update_channel),
+                    stringResource(if (channel == UpdateChannel.BETA) R.string.update_channel_beta else R.string.update_channel_stable),
+                    subtitle = stringResource(R.string.update_channel_busy),
+                    onClick = onCheckUpdates,
+                )
+            } else ChoiceRow(
                 title = stringResource(R.string.update_channel),
                 options = UpdateChannel.entries,
                 selected = channel,
@@ -684,17 +701,22 @@ private fun DeviceFieldDialog(
     onSave: (String) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(current) }
-    val valid = DeviceIdentity.isValidValue(text)
+    val invalidAt = DeviceIdentity.invalidPosition(text)
+    val valid = invalidAt == 0
     InputDialog(
         title = title,
         value = text,
         onValueChange = { text = it },
-        onConfirm = { onSave(text.trim()) },
+        onConfirm = { if (valid) onSave(DeviceIdentity.normalizeValue(text)) },
         onDismiss = onDismiss,
         confirmLabel = stringResource(R.string.save),
         cancelLabel = stringResource(R.string.cancel),
         placeholder = real,
-        supportingText = if (valid) stringResource(R.string.device_real, real) else stringResource(R.string.device_invalid),
+        supportingText = when {
+            valid -> stringResource(R.string.device_real, real)
+            text[invalidAt - 1] in '\u0400'..'\u04ff' -> stringResource(R.string.device_cyrillic, text[invalidAt - 1].toString(), invalidAt)
+            else -> stringResource(R.string.device_invalid, invalidAt)
+        },
         isError = !valid,
         confirmEnabled = valid,
         mono = true,

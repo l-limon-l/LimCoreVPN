@@ -27,7 +27,7 @@ import java.net.URI
  * [badge] is the service's logo in its own colors, [mark] the white logo alone for a background
  * from promo.json (res/drawable/promo_*, from the official logos).
  */
-enum class PromoKind(val title: Int, @DrawableRes val badge: Int?, @DrawableRes val mark: Int?) {
+enum class PromoKind(val title: Int, @param:DrawableRes val badge: Int?, @param:DrawableRes val mark: Int?) {
     TELEGRAM(R.string.promo_telegram, R.drawable.promo_telegram, R.drawable.promo_telegram_mark),
     INSTAGRAM(R.string.promo_instagram, R.drawable.promo_instagram, R.drawable.promo_instagram_mark),
     WHATSAPP(R.string.promo_whatsapp, R.drawable.promo_whatsapp, R.drawable.promo_whatsapp_mark),

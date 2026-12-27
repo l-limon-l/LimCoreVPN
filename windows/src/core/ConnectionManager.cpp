@@ -14,6 +14,8 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QPointer>
 #include <QDir>
 #include <QFile>
@@ -33,6 +35,12 @@
 namespace limcore {
 
 namespace {
+
+QString proxyRestoreError()
+{
+    return Lang::t(QStringLiteral("Не удалось восстановить системный прокси. Настройки сохранены. Повторите сброс туннеля."),
+                   QStringLiteral("Couldn’t restore the system proxy. The backup was kept. Try resetting the tunnel again."));
+}
 
 QJsonObject parse(const QString &json) { return QJsonDocument::fromJson(json.toUtf8()).object(); }
 QString compact(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
@@ -108,7 +116,7 @@ bool isIpv4(const QString &value) { return Cidr::parse(value.trimmed() + QString
 
 namespace DesktopConfig {
 
-QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only)
+QString withXrayTun(const QString &configJson, int mtu, const QString &dns, const QString &excludedRoutes, bool ipv4Only)
 {
     QJsonObject config = parse(configJson);
     QList<Cidr> excluded;
@@ -118,7 +126,20 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
         else if (auto cidr6 = Cidr6::parse(line.trimmed())) excluded6 << *cidr6;
     }
     QJsonArray routes;
-    for (const Cidr &route : Ipv4Routes::complement(excluded)) routes << route.toString();
+    // Linux Xray adds routes at metric 1. A default uplink at metric 0 wins, and an
+    // existing metric 1 route can prevent startup. Two /1s win by prefix length and
+    // keep the physical default intact for outbound binding and route monitoring.
+#ifdef Q_OS_LINUX
+    constexpr bool splitDefault = true;
+#else
+    constexpr bool splitDefault = false;
+#endif
+    for (const Cidr &route : Ipv4Routes::complement(excluded)) {
+        if (splitDefault && route.prefix == 0)
+            routes << QStringLiteral("0.0.0.0/1") << QStringLiteral("128.0.0.0/1");
+        else
+            routes << route.toString();
+    }
     // Keep the announced DNS in the tunnel even if an excluded prefix contains it.
     if (config.value(QStringLiteral("limcoreDnsThroughVpn")).toBool()) {
         const auto dnsHost = Cidr::parse(dns);
@@ -126,7 +147,12 @@ QString withWindowsTun(const QString &configJson, int mtu, const QString &dns, c
             routes << dns + QStringLiteral("/32");
     }
     // IPv6 goes into the tunnel too (blackholed there in IPv4 mode), except the excluded IPv6 networks.
-    for (const Cidr6 &route : Ipv6Routes::complement(excluded6)) routes << route.toString();
+    for (const Cidr6 &route : Ipv6Routes::complement(excluded6)) {
+        if (splitDefault && route.prefix == 0)
+            routes << QStringLiteral("::/1") << QStringLiteral("8000::/1");
+        else
+            routes << route.toString();
+    }
     QJsonArray inbounds;
     for (const auto &v : config.value(QStringLiteral("inbounds")).toArray()) {
         QJsonObject inbound = v.toObject();
@@ -605,17 +631,8 @@ void ConnectionManager::dropConnection(const QString &message)
     m_reconnectTimer.stop();
     m_options.setWithoutRouting(false);
     enqueue([this, message](std::function<void()> finished) {
-        stopStats();
-        restoreSystemProxy();
-        // The service may still answer (it stopped only the tunnel): make sure nothing runs.
-        m_core.stop([this, message, finished](const QString &) {
-            m_settings.set(QStringLiteral("was_connected"), false);
-            m_trafficStats.flush();
-            m_runningConfig.clear();
-            m_runningMode.reset();
-            setStatus(State::Disconnected, {}, std::nullopt, 0, message);
-            m_traffic.clear();
-            emit trafficChanged();
+        stopSession([this, message, finished](const QString &problem) {
+            showDisconnected(problem.isEmpty() ? message : problem);
             finished();
         });
     });
@@ -702,46 +719,61 @@ void ConnectionManager::monitor()
     lookupExitIp();
 }
 
-void ConnectionManager::lookupExitIp()
+void ConnectionManager::clearExitIp()
 {
-    const int run = ++m_exitIpRun;
+    if (m_exitNetwork) {
+        m_exitNetwork->deleteLater();
+        m_exitNetwork = nullptr;
+    }
     if (!m_exitIp.isEmpty()) {
         m_exitIp.clear();
         emit exitIpChanged();
     }
-    // Asked only for the main window's statistics: nothing leaves otherwise.
+}
+
+void ConnectionManager::lookupExitIp()
+{
+    clearExitIp();
     if (!m_settings.flag(QStringLiteral("main_stats")) || m_state != State::Connected) return;
     const auto proxy = DesktopConfig::loopbackProxy(m_runningConfig);
     if (!proxy) return;
-    // Through the core, so the answer is the address sites see over this connection (its routing included).
-    auto *network = new QNetworkAccessManager(this);
-    network->setProxy(*proxy);
-    auto ask = std::make_shared<std::function<void(int)>>();
-    *ask = [this, run, network, ask](int attempt) {
-        static const QStringList urls{QStringLiteral("https://www.cloudflare.com/cdn-cgi/trace"), QStringLiteral("https://api.ipify.org")};
-        if (run != m_exitIpRun || attempt >= urls.size()) {
-            network->deleteLater();
-            *ask = nullptr;
-            return;
-        }
-        QNetworkRequest request{QUrl(urls.at(attempt))};
-        request.setTransferTimeout(10'000);
-        QNetworkReply *reply = network->get(request);
-        connect(reply, &QNetworkReply::finished, this, [this, run, reply, ask, attempt] {
-            reply->deleteLater();
-            const QVariantMap found = reply->error() == QNetworkReply::NoError ? DesktopConfig::parseExitIp(reply->readAll()) : QVariantMap{};
-            if (run != m_exitIpRun) return (*ask)(1000);
-            if (found.isEmpty()) return (*ask)(attempt + 1);
-            m_exitIp = found;
-            emit exitIpChanged();
-            (*ask)(1000);
-        });
-    };
-    (*ask)(0);
+    // The lookup belongs to this connection only. Destroying its manager
+    // also cancels the request when the connection or preference changes.
+    m_exitNetwork = new QNetworkAccessManager(this);
+    m_exitNetwork->setProxy(*proxy);
+    requestExitIp(0);
+}
+
+void ConnectionManager::requestExitIp(int attempt)
+{
+    static const QStringList urls{QStringLiteral("https://www.cloudflare.com/cdn-cgi/trace"), QStringLiteral("https://api.ipify.org")};
+    auto *network = m_exitNetwork;
+    QNetworkRequest request{QUrl(urls.at(attempt))};
+    request.setTransferTimeout(10'000);
+    QNetworkReply *reply = network->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, network, reply, attempt] {
+        reply->deleteLater();
+        if (network != m_exitNetwork) return;
+        const auto found = reply->error() == QNetworkReply::NoError ? DesktopConfig::parseExitIp(reply->readAll()) : QVariantMap{};
+        if (found.isEmpty() && attempt + 1 < urls.size()) return requestExitIp(attempt + 1);
+        m_exitNetwork = nullptr;
+        network->deleteLater();
+        if (found.isEmpty()) return;
+        m_exitIp = found;
+        emit exitIpChanged();
+    });
 }
 
 void ConnectionManager::setStatus(State state, const QString &name, std::optional<TunnelMode> mode, qint64 since, const QString &error)
 {
+    // A replacement may be rejected before the new core starts. Keep
+    // startup recovery and the on-screen state in sync on every exit path.
+    if (state == State::Disconnected || state == State::Connected)
+        m_settings.set(QStringLiteral("was_connected"), state == State::Connected);
+    if (state != State::Connected && !m_traffic.isEmpty()) {
+        m_traffic.clear();
+        emit trafficChanged();
+    }
     m_state = state;
     m_profileName = name;
     m_mode = mode;
@@ -759,24 +791,45 @@ void ConnectionManager::toggle()
 
 void ConnectionManager::connectSelected()
 {
+    emit connectionRequested();
     m_portCleanupTried = false;
-    enqueue([this](auto finished) { connectStep(finished); });
+    enqueue([this](auto finished) {
+        // A rejected replacement must not leave the old core and desktop
+        // proxy running behind a disconnected status.
+        if (m_runningMode) restartStep(finished);
+        else connectStep(finished);
+    });
 }
 
-void ConnectionManager::disconnectNow()
+void ConnectionManager::disconnectNow() { requestDisconnect(false, {}); }
+
+void ConnectionManager::resetTunnel(std::function<void(bool)> done) { requestDisconnect(true, std::move(done)); }
+
+void ConnectionManager::requestDisconnect(bool force, std::function<void(bool)> done)
 {
+    emit connectionRequested();
     m_sleep.cancel();
     m_reconnectTimer.stop();
     m_options.setWithoutRouting(false);
-    enqueue([this](auto finished) {
+    enqueue([this, force, done](auto finished) {
+        auto afterStop = [this, done, finished](bool stopped) {
+            auto complete = [done, finished, stopped](bool unlocked) {
+                if (done) done(stopped && unlocked);
+                finished();
+            };
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
-        disconnectStep([this, finished] {
-            if (!m_settings.flag(QStringLiteral("kill_switch_active"))) return finished();
-            lockdown(0, [finished](bool) { finished(); });
-        });
-#else
-        disconnectStep(finished);
+            if (m_settings.flag(QStringLiteral("kill_switch_active"))) return lockdown(0, complete);
 #endif
+            complete(true);
+        };
+        if (!force && m_state == State::Disconnected && !m_systemProxySet && !SystemProxy::hasStaleBackup())
+            return afterStop(true);
+        m_state = State::Disconnecting;
+        emit statusChanged();
+        stopSession([this, afterStop](const QString &problem) {
+            showDisconnected(problem);
+            afterStop(problem.isEmpty());
+        });
     });
 }
 
@@ -794,6 +847,7 @@ void ConnectionManager::clearError()
 
 void ConnectionManager::enqueue(Step step)
 {
+    if (m_shuttingDown) return;
     m_queue.push_back(std::move(step));
     if (!m_running) runNext();
 }
@@ -810,11 +864,38 @@ void ConnectionManager::runNext()
     step([this] { QMetaObject::invokeMethod(this, &ConnectionManager::runNext, Qt::QueuedConnection); });
 }
 
-void ConnectionManager::restoreSystemProxy()
+void ConnectionManager::recoverProxy()
 {
-    if (!m_systemProxySet) return;
-    SystemProxy::restore();
-    m_systemProxySet = false;
+    if (!SystemProxy::hasStaleBackup()) return;
+    enqueue([this](auto finished) {
+        changeProxy(false, [this, finished](bool ok) {
+            if (!ok) setStatus(State::Disconnected, {}, std::nullopt, 0, proxyRestoreError());
+            finished();
+        });
+    });
+}
+
+void ConnectionManager::changeProxy(bool enable, std::function<void(bool)> done)
+{
+    if (m_shuttingDown) return;
+    if (!enable && !m_systemProxySet && !SystemProxy::hasStaleBackup()) return done(true);
+    // Each operation lives inside one connection queue step. No worker
+    // touches the settings map or the manager, even during shutdown.
+    const int port = m_settings.number(QStringLiteral("local_http_port"));
+    const bool bypass = m_settings.flag(QStringLiteral("desktop_bypass_local"));
+    const auto exceptions = m_settings.text(QStringLiteral("desktop_proxy_exceptions"));
+    auto *watcher = new QFutureWatcher<bool>(this);
+    connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher, enable, done] {
+        watcher->deleteLater();
+        if (m_shuttingDown) return;
+        const bool ok = watcher->result();
+        m_systemProxySet = ok ? enable : SystemProxy::hasStaleBackup();
+        done(ok);
+    });
+    m_proxyJob = QtConcurrent::run([enable, port, bypass, exceptions] {
+        return enable ? SystemProxy::enable(port, bypass, exceptions) : SystemProxy::restore();
+    });
+    watcher->setFuture(m_proxyJob);
 }
 
 void ConnectionManager::connectStep(std::function<void()> finished)
@@ -847,7 +928,7 @@ void ConnectionManager::connectStep(std::function<void()> finished)
     }
     // B3: Xray refuses plaintext to public addresses; say why before it does, in words.
     if (const QString plaintext = XrayConfigBuilder::plaintextReason(profile); !plaintext.isEmpty()) {
-        AppLog::e(QStringLiteral("%1: plaintext server, not connecting").arg(profile.name), AppLog::Tag::Core);
+        AppLog::e(QStringLiteral("plaintext server, not connecting"), AppLog::Tag::Core);
         setStatus(State::Disconnected, {}, std::nullopt, 0, plaintext);
         return finished();
     }
@@ -864,7 +945,6 @@ void ConnectionManager::connectStep(std::function<void()> finished)
         return finished();
     }
     stopStats();
-    restoreSystemProxy();
     m_runningConfig.clear();
     m_runningMode.reset();
     setStatus(State::Connecting, profile.name, mode);
@@ -883,10 +963,7 @@ void ConnectionManager::startResolved(const QString &config, const Profile &prof
     ServerResolver::resolve(&m_network, ServerResolver::serverDomains(config), m_settings.text(QStringLiteral("resolve_dns_domain")).trimmed(),
                             m_settings.text(QStringLiteral("resolve_dns_ip")).trimmed(),
                             [this, config, name = profile.name, mode, finished](const QMap<QString, QString> &ips) {
-                                QStringList pairs;
-                                for (auto it = ips.cbegin(); it != ips.cend(); ++it) pairs << it.key() + QStringLiteral(" → ") + it.value();
-                                AppLog::i(QStringLiteral("resolved servers: ") + (pairs.isEmpty() ? QStringLiteral("none") : pairs.join(QStringLiteral(", "))),
-                                          AppLog::Tag::Core);
+                                AppLog::i(QStringLiteral("resolved server addresses: %1").arg(ips.size()), AppLog::Tag::Core);
                                 startCore(ServerResolver::apply(config, ips), name, mode, finished);
                             });
 }
@@ -997,9 +1074,10 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
         last.commit();
     }
     auto started = [this, config, name, mode, finished](const QString &error) {
+        if (m_shuttingDown) return;
         const AppLog::Tag tag = mode.usesTun() ? AppLog::Tag::Tun : AppLog::Tag::Core;
         if (!error.isEmpty()) {
-            AppLog::e(QStringLiteral("connect %1 (%2): %3").arg(name, mode.name(), error), tag);
+            AppLog::e(QStringLiteral("connect (%1): %2").arg(mode.name(), error), tag);
             m_core.stop([](const QString &) {});
             // Windows' "The object already exists": another VPN's adapter holds the address.
             const bool addressTaken = error.contains(QLatin1String("unable to set ips"))
@@ -1050,35 +1128,46 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
             setStatus(State::Disconnected, {}, std::nullopt, 0, message);
             return finished();
         }
-        if (mode.setsSystemProxy()) {
-            SystemProxy::enable(m_settings.number(QStringLiteral("local_http_port")), m_settings.flag(QStringLiteral("desktop_bypass_local")),
-                                m_settings.text(QStringLiteral("desktop_proxy_exceptions")));
-            m_systemProxySet = true;
-        }
-        m_settings.set(QStringLiteral("was_connected"), true);
-        setStatus(State::Connected, name, mode, QDateTime::currentMSecsSinceEpoch());
-        if (m_options.withoutRouting()) emit connectedWithoutRouting(true);
-        AppLog::i(QStringLiteral("connected to %1: %2 via %3").arg(name, mode.name(), m_core.viaService() ? QStringLiteral("service") : QStringLiteral("child process")),
-                  AppLog::Tag::Core);
-        if (mode.usesTun()) {
-            const int routes = int(m_settings.text(QStringLiteral("excluded_routes")).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size());
-            const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
-            AppLog::i(QStringLiteral("adapter %1, DNS %2, MTU %3, %4, excluded routes: %5")
-                          .arg(DesktopConfig::TunName,
-                               m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer(m_repository.selectedProfile()) : QStringLiteral("off"))
-                          .arg(mtu > 0 ? mtu : XrayConfigBuilder::TunMtu)
-                          .arg(m_settings.text(QStringLiteral("ip_mode")))
-                          .arg(routes),
-                      AppLog::Tag::Tun);
-        }
-        m_runningConfig = config;
-        m_runningMode = mode;
-        monitor();
-        if (mode.usesTun()) {
-            const qint64 since = m_since;
-            QTimer::singleShot(5000, this, [this, since] { checkInterception(since); });
-        }
-        finished();
+        auto connected = [this, config, name, mode, finished](bool proxyReady) {
+            if (!proxyReady) {
+                emit connectFailed(QStringLiteral("system proxy unavailable"), mode.name());
+                const auto message = m_systemProxySet ? proxyRestoreError()
+                    : Lang::t(QStringLiteral("Не удалось настроить системный прокси. Проверьте настройки системы или выберите другой режим."),
+                              QStringLiteral("Couldn’t set the system proxy. Check desktop settings or select a different mode."));
+                m_core.stop([this, message, finished](const QString &) {
+                    showDisconnected(message);
+                    finished();
+                });
+                return;
+            }
+            setStatus(State::Connected, name, mode, QDateTime::currentMSecsSinceEpoch());
+            if (m_options.withoutRouting()) emit connectedWithoutRouting(true);
+            AppLog::i(QStringLiteral("connected: %1 via %2").arg(mode.name(), m_core.viaService() ? QStringLiteral("service") : QStringLiteral("child process")),
+                      AppLog::Tag::Core);
+            if (mode.usesTun()) {
+                const int routes = int(m_settings.text(QStringLiteral("excluded_routes")).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size());
+                const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
+                AppLog::i(QStringLiteral("adapter %1, DNS %2, MTU %3, %4, excluded routes: %5")
+                              .arg(DesktopConfig::TunName,
+                                   m_settings.flag(QStringLiteral("desktop_tun_dns")) ? tunDnsServer(m_repository.selectedProfile()) : QStringLiteral("off"))
+                              .arg(mtu > 0 ? mtu : XrayConfigBuilder::TunMtu)
+                              .arg(m_settings.text(QStringLiteral("ip_mode")))
+                              .arg(routes),
+                          AppLog::Tag::Tun);
+            }
+            m_runningConfig = config;
+            m_runningMode = mode;
+            m_lastStats = {};
+            m_sampleTime.start();
+            monitor();
+            if (mode.usesTun()) {
+                const qint64 since = m_since;
+                QTimer::singleShot(5000, this, [this, since] { checkInterception(since); });
+            }
+            finished();
+        };
+        if (mode.setsSystemProxy()) changeProxy(true, connected);
+        else connected(true);
     };
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     const bool guard = m_settings.flag(QStringLiteral("kill_switch")) && mode.usesTun();
@@ -1118,37 +1207,46 @@ void ConnectionManager::restartHungCore(int port)
 
 void ConnectionManager::restartStep(std::function<void()> finished)
 {
-    stopStats();
-    restoreSystemProxy();
-    m_core.stop([this, finished](const QString &error) {
-        if (!error.isEmpty()) AppLog::e(QStringLiteral("stop core before reconnecting: ") + error, AppLog::Tag::Core);
-        connectStep(finished);
-    });
-}
-
-void ConnectionManager::disconnectStep(std::function<void()> finished)
-{
-    if (m_state == State::Disconnected) return finished();
-    m_state = State::Disconnecting;
-    emit statusChanged();
-    stopStats();
-    restoreSystemProxy();
-    m_core.stop([this, finished](const QString &error) {
-        if (!error.isEmpty()) AppLog::e(QStringLiteral("stop core: ") + error, AppLog::Tag::Core);
-        m_settings.set(QStringLiteral("was_connected"), false);
-        m_trafficStats.flush();
-        m_runningConfig.clear();
-        m_runningMode.reset();
-        setStatus(State::Disconnected);
-        m_traffic.clear();
-        emit trafficChanged();
-        AppLog::i(QStringLiteral("disconnected"), AppLog::Tag::Core);
+    setStatus(State::Connecting, m_profileName, m_runningMode);
+    stopSession([this, finished](const QString &problem) {
+        if (problem.isEmpty()) return connectStep(finished);
+        showDisconnected(problem);
         finished();
     });
 }
 
+void ConnectionManager::stopSession(std::function<void(const QString &)> done)
+{
+    stopStats();
+    changeProxy(false, [this, done](bool restored) {
+        // Keep the HTTP inbound alive until the desktop no longer points to it.
+        finalSample([this, restored, done] {
+            if (m_shuttingDown) return;
+            m_core.stop([this, restored, done](const QString &error) {
+                if (!error.isEmpty()) AppLog::e(QStringLiteral("stop core: ") + error, AppLog::Tag::Core);
+                m_trafficStats.flush();
+                m_runningConfig.clear();
+                m_runningMode.reset();
+                done(!restored ? proxyRestoreError() : error.isEmpty() ? QString() : CoreErrors::humanize(error));
+            });
+        });
+    });
+}
+
+void ConnectionManager::showDisconnected(const QString &message)
+{
+    setStatus(State::Disconnected, {}, std::nullopt, 0, message);
+    if (message.isEmpty()) AppLog::i(QStringLiteral("disconnected"), AppLog::Tag::Core);
+}
+
 void ConnectionManager::shutdown()
 {
+    m_shuttingDown = true;
+    m_queue.clear();
+    m_reconnectTimer.stop();
+    // A worker might have committed settings before its completion signal.
+    // Always finish it before the last restore, never after it.
+    if (m_proxyJob.isStarted()) m_proxyJob.waitForFinished();
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     if (m_core.viaService() && m_settings.flag(QStringLiteral("kill_switch_active"))) {
         QEventLoop wait;
@@ -1159,6 +1257,13 @@ void ConnectionManager::shutdown()
     }
 #endif
     stopStats();
+    if (m_runningMode) {
+        QEventLoop wait;
+        QPointer<QEventLoop> loop(&wait);
+        finalSample([loop] { if (loop) loop->quit(); });
+        QTimer::singleShot(750, &wait, &QEventLoop::quit);
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+    }
     m_trafficStats.flush();
     if (m_systemProxySet || SystemProxy::hasStaleBackup()) SystemProxy::restore();
     m_systemProxySet = false;
@@ -1225,7 +1330,7 @@ QString ConnectionManager::buildConfig(const Profile &profile, TunnelMode mode)
         config = DesktopConfig::withTunProvider(config, tun, ipMode == QLatin1String("IPV4"));
     } else if (mode.usesTun()) {
         const int mtu = m_settings.number(QStringLiteral("vpn_mtu"));
-        config = DesktopConfig::withWindowsTun(config, mtu > 0 ? mtu : XrayConfigBuilder::TunMtu,
+        config = DesktopConfig::withXrayTun(config, mtu > 0 ? mtu : XrayConfigBuilder::TunMtu,
                                                (m_settings.flag(QStringLiteral("desktop_tun_dns")) || m_settings.flag(QStringLiteral("dns_through_vpn"))) ? tunDnsServer(&profile) : QString(),
                                                m_settings.text(QStringLiteral("excluded_routes")), ipMode == QLatin1String("IPV4"));
     }
@@ -1308,8 +1413,11 @@ void ConnectionManager::startStats(const QString &config)
         if (protocol != QLatin1String("freedom") && protocol != QLatin1String("blackhole") && protocol != QLatin1String("dns") && !str(o, "tag").isEmpty())
             m_proxyTags << str(o, "tag");
     }
-    m_lastStats.reset();
-    m_lastStatsTime = QDateTime::currentMSecsSinceEpoch();
+    m_proxyTags.removeDuplicates();
+    m_directTags.removeDuplicates();
+    m_allTags = m_proxyTags + m_directTags;
+    // On wake the same core still owns its counters. Only starting a new
+    // core resets the baseline; never count a pre-sleep sample again.
     m_ticks = 0;
     // Only a TUN sees the system's DNS queries; a proxy mode has nothing to judge by.
     m_dnsDecided = !(m_runningMode && m_runningMode->usesTun());
@@ -1318,14 +1426,80 @@ void ConnectionManager::startStats(const QString &config)
 
 void ConnectionManager::stopStats()
 {
-    ++m_exitIpRun;
-    if (!m_exitIp.isEmpty()) {
-        m_exitIp.clear();
-        emit exitIpChanged();
-    }
+    clearExitIp();
     m_watchdog.stop();
     m_statsTimer.stop();
-    m_lastStats.reset();
+    ++m_statsGeneration;
+    m_statsPending = false;
+}
+
+TrafficSample TrafficSample::between(const CoreStats &current, const CoreStats &previous, const QStringList &proxyTags,
+                                     const QStringList &directTags)
+{
+    auto delta = [](qint64 now, qint64 before) { return qMax<qint64>(0, now - before); };
+    const TrafficAmount user{delta(current.uplink, previous.uplink), delta(current.downlink, previous.downlink)};
+    auto byRoute = [&](const QStringList &tags) {
+        TrafficAmount bytes;
+        for (const auto &tag : tags) {
+            const auto now = current.outbounds.value(tag);
+            const auto before = previous.outbounds.value(tag);
+            const auto written = current.outboundUplink.constFind(tag);
+            if (written != current.outboundUplink.cend()) {
+                const auto oldUp = previous.outboundUplink.value(tag);
+                bytes.upload += delta(written.value(), oldUp);
+                bytes.download += delta(now - written.value(), before - oldUp);
+            } else {
+                // Older cores only provide a total for each route. Estimate
+                // its split from the same interval, never the whole session.
+                const auto total = delta(now, before);
+                const auto up = user.total() ? qint64(double(total) * user.upload / user.total()) : 0;
+                bytes.upload += up;
+                bytes.download += total - up;
+            }
+        }
+        return bytes;
+    };
+    return {byRoute(proxyTags), byRoute(directTags), user};
+}
+
+void ConnectionManager::accountTraffic(const CoreStats &stats, bool showSpeed)
+{
+    const auto sample = TrafficSample::between(stats, m_lastStats, m_proxyTags, m_directTags);
+    const auto bytes = stats.outboundUplink.isEmpty() && !sample.user.total() ? sample.proxy + sample.direct : sample.user;
+    m_trafficStats.add(bytes.upload, bytes.download);
+    m_lastStats = stats;
+    if (!showSpeed) return;
+    const auto totals = TrafficSample::between(stats, {}, m_proxyTags, m_directTags);
+    const double seconds = qMax(0.2, m_sampleTime.restart() / 1000.0);
+    m_traffic = {
+        {QStringLiteral("proxyUp"), qint64(sample.proxy.upload / seconds)}, {QStringLiteral("proxyDown"), qint64(sample.proxy.download / seconds)},
+        {QStringLiteral("directUp"), qint64(sample.direct.upload / seconds)}, {QStringLiteral("directDown"), qint64(sample.direct.download / seconds)},
+        {QStringLiteral("proxyUpTotal"), totals.proxy.upload}, {QStringLiteral("proxyDownTotal"), totals.proxy.download},
+        {QStringLiteral("directUpTotal"), totals.direct.upload}, {QStringLiteral("directDownTotal"), totals.direct.download},
+        {QStringLiteral("appMemory"), WindowsSystem::processMemory()}, {QStringLiteral("coreMemory"), stats.memory},
+    };
+    emit trafficChanged();
+}
+
+void ConnectionManager::finalSample(std::function<void()> done)
+{
+    if (!m_runningMode) return done();
+    // Even sessions shorter than the polling interval can carry data. Bound
+    // the wait so an unresponsive service cannot hold up disconnection.
+    auto *timer = new QTimer(this);
+    timer->setSingleShot(true);
+    connect(timer, &QTimer::timeout, this, [timer, done] {
+        timer->deleteLater();
+        done();
+    });
+    timer->start(500);
+    m_core.stats(m_allTags, [this, guard = QPointer<QTimer>(timer), done](const CoreStats &stats, const QString &error) {
+        if (!guard || !guard->isActive()) return;
+        guard->stop();
+        guard->deleteLater();
+        if (error.isEmpty() && stats.running) accountTraffic(stats, false);
+        done();
+    });
 }
 
 void ConnectionManager::pollStats()
@@ -1333,40 +1507,13 @@ void ConnectionManager::pollStats()
     if (m_statsPending) return;
     if (++m_ticks % 60 == 0) m_trafficStats.flush();
     m_statsPending = true;
-    QStringList all = m_directTags + m_proxyTags;
-    all.removeDuplicates();
-    m_core.stats(all, [this](const CoreStats &stats, const QString &error) {
+    m_core.stats(m_allTags, [this, generation = m_statsGeneration](const CoreStats &stats, const QString &error) {
+        if (generation != m_statsGeneration) return;
         m_statsPending = false;
         if (error.isEmpty() && !stats.cpuReport.isEmpty()) emit coreCpuReport(stats.cpuReport);
         if (!error.isEmpty() || !m_statsTimer.isActive()) return;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        const double seconds = qMax(0.2, (now - m_lastStatsTime) / 1000.0);
-        auto sum = [](const std::optional<CoreStats> &s, const QStringList &tags) {
-            qint64 total = 0;
-            if (s)
-                for (const QString &tag : tags) total += s->outbounds.value(tag);
-            return total;
-        };
-        const qint64 proxyNow = sum(stats, m_proxyTags), directNow = sum(stats, m_directTags);
-        const qint64 proxyDelta = qMax<qint64>(0, proxyNow - sum(m_lastStats, m_proxyTags));
-        const qint64 directDelta = qMax<qint64>(0, directNow - sum(m_lastStats, m_directTags));
-        // Outbound counters don't tell directions apart; the inbound's do (for the TUN/SOCKS inbound).
-        const double upShare = stats.uplink + stats.downlink > 0 ? double(stats.uplink) / double(stats.uplink + stats.downlink) : 0.1;
-        auto up = [upShare](qint64 bytes) { return qint64(bytes * upShare); };
-        auto down = [upShare](qint64 bytes) { return bytes - qint64(bytes * upShare); };
-        const qint64 proxySpeed = qint64(proxyDelta / seconds), directSpeed = qint64(directDelta / seconds);
-        m_traffic = {
-            {QStringLiteral("proxyUp"), up(proxySpeed)},       {QStringLiteral("proxyDown"), down(proxySpeed)},
-            {QStringLiteral("directUp"), up(directSpeed)},     {QStringLiteral("directDown"), down(directSpeed)},
-            {QStringLiteral("proxyUpTotal"), up(proxyNow)},    {QStringLiteral("proxyDownTotal"), down(proxyNow)},
-            {QStringLiteral("directUpTotal"), up(directNow)},  {QStringLiteral("directDownTotal"), down(directNow)},
-            // B11: memory of the app and the core (the service's, when it runs the core).
-            {QStringLiteral("appMemory"), WindowsSystem::processMemory()}, {QStringLiteral("coreMemory"), stats.memory},
-        };
-        emit trafficChanged();
-        if (m_lastStats) m_trafficStats.add(up(proxyDelta + directDelta), down(proxyDelta + directDelta));
-        m_lastStats = stats;
-        m_lastStatsTime = now;
+        if (stats.running) accountTraffic(stats, true);
         if (stats.running && !m_dnsDecided && m_state == State::Connected) {
             const int verdict = dnsVerdict(now - m_since, stats.dnsAnswered, stats.dnsFailed);
             if (verdict != 0) m_dnsDecided = true;

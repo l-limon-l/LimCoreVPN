@@ -31,3 +31,9 @@ file, or drop the patch (and its line) once upstream fixes the bug.
 - `proxy/dns/dns.go` (also): `QueryOutcome` learns whether each hijacked A/AAAA query got an answer
   (any answer, an empty one or a server error code counts); libcore's `dnshealth.go` counts them for
   "server dead or DNS blocked" (docs/happ-spec/happ-desktop.md A4). Test: `TestDNSHealthCountsOutcomes`.
+
+- `proxy/socks/temp_udp_listen.go`. Xray creates a dedicated packet socket for SOCKS5
+  UDP ASSOCIATE. Only the TCP control connection contributed to inbound traffic totals.
+  Accepted datagrams and replies now use its counters. This covers local SOCKS5, sing-box
+  and tun2proxy, without counting control probes. See `TestLocalSocksUDPAccounting` in
+  `native/libcore/libcore_test.go`. Remove this patch when upstream accounts for the packets.

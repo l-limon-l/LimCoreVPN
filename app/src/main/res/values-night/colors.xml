@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#FF121212</color>
+    <color name="crash_text">#E6E6E6</color>
+    <color name="crash_secondary">#B8B8B8</color>
+    <color name="crash_panel">#2A2A2A</color>
 </resources>

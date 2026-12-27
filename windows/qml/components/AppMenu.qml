@@ -27,6 +27,24 @@ Popup {
         else if (Date.now() - closedAt > 300) open()
     }
 
+    function move(step) {
+        const choices = []
+        let index = -1
+        let current = -1
+        for (const child of column.children) {
+            if (!(child instanceof MenuEntry) || !child.visible || !child.enabled) continue
+            if (child.activeFocus) index = choices.length
+            if (child.selected === true) current = choices.length
+            choices.push(child)
+        }
+        if (!choices.length) return
+        const next = index < 0 ? Math.max(0, current) : (index + step + choices.length) % choices.length
+        const entry = choices[next]
+        entry.forceActiveFocus(Qt.TabFocusReason)
+        entriesFlick.contentY = Math.max(0, Math.min(entry.y, Math.max(entriesFlick.contentY, entry.y + entry.height - entriesFlick.height)))
+    }
+    onOpened: move(0)
+
     background: Rectangle {
         radius: 14
         color: Theme.surfaceContainerHigh
@@ -34,6 +52,9 @@ Popup {
         border.width: 1
     }
     contentItem: Flickable {
+        id: entriesFlick
+        Keys.onDownPressed: menu.move(1)
+        Keys.onUpPressed: menu.move(-1)
         contentWidth: width
         contentHeight: column.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
@@ -47,7 +68,7 @@ Popup {
     }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 }
-        NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "scale"; from: Theme.reduceMotion ? 1 : 0.97; to: 1; duration: 160; easing.type: Easing.OutCubic }
     }
     exit: Transition {
         NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 100 }

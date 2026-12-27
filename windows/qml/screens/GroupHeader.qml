@@ -29,11 +29,11 @@ Item {
     height: card.height + (entry.hasRows ? 1 : 16)
 
     // "Just updated": the refresh arrows become a tick for a moment.
-    property bool wasRefreshing: false
-    onRefreshingChanged: {
-        if (wasRefreshing && !refreshing) updatedTick.restart()
-        wasRefreshing = refreshing
+    Connections {
+        target: App
+        function onSubscriptionUpdated(id) { if (id === header.groupId) updatedTick.restart() }
     }
+    onRefreshingChanged: if (refreshing) updatedTick.stop()
     Timer { id: updatedTick; interval: 1500 }
 
     // The subscription's card: one rounded block from the header down past its servers (the
@@ -58,30 +58,36 @@ Item {
             width: parent.width
 
             Item {
+                id: heading
                 width: parent.width
-                height: Math.max(52, titles.implicitHeight + 12)
+                readonly property bool compact: width < 410 && header.isSubscription
+                height: compact ? Math.max(chevron.height, titleLine.implicitHeight) + Math.max(buttons.height, updateLine.implicitHeight) + 14
+                                : Math.max(52, titles.implicitHeight + 12)
 
                 // Only the arrow collapses the group, as in Happ.
                 IconButton {
                     id: chevron
+                    visible: App.settings.subscriptions_collapse && !App.servers.filter.trim().length && header.entry.count > 0
                     x: 8
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: heading.compact ? 6 + Math.max(0, (titleLine.height - height) / 2) : (parent.height - height) / 2
                     iconSize: 16
                     icon: header.entry.folded ? "ChevronRight" : "ChevronDown"
-                    tooltip: Theme.tr("Свернуть", "Collapse")
+                    tooltip: header.entry.folded ? Theme.tr("Развернуть", "Expand") : Theme.tr("Свернуть", "Collapse")
                     onClicked: App.servers.toggleGroup(header.groupId)
                 }
                 Column {
                     id: titles
-                    anchors.left: chevron.right
-                    anchors.leftMargin: 4
-                    anchors.right: buttons.left
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: chevron.visible ? chevron.width + 12 : 16
+                    anchors.right: parent.right
+                    anchors.rightMargin: heading.compact ? 16 : buttons.width + 12
+                    y: heading.compact ? 6 : (parent.height - height) / 2
                     spacing: 2
                     Row {
+                        id: titleLine
                         width: parent.width
-                        spacing: 4
+                        height: heading.compact ? Math.max(implicitHeight, chevron.height) : implicitHeight
+                        spacing: 8
                         MorphIcon {
                             visible: header.entry.pinned
                             anchors.verticalCenter: parent.verticalCenter
@@ -90,27 +96,36 @@ Item {
                             color: Theme.inkMuted
                         }
                         LText {
-                            width: Math.min(implicitWidth, parent.width - 40)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(0, Math.min(implicitWidth, parent.width - countLabel.implicitWidth - (header.entry.pinned ? 28 : 8)))
+                            maximumLineCount: 2
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
                             text: header.isSubscription ? header.entry.title : Theme.tr("Мои серверы", "My servers")
                             font.pixelSize: 15
                             font.weight: Font.DemiBold
                         }
                         LText {
-                            visible: !header.isSubscription
+                            id: countLabel
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "  " + header.entry.count
+                            text: header.entry.shown < header.entry.count ? header.entry.shown + "/" + header.entry.count : String(header.entry.count)
                             font.pixelSize: 12
                             color: Theme.inkMuted
                         }
                     }
                     LText {
-                        width: parent.width
+                        id: updateLine
+                        width: Math.max(0, parent.width - (heading.compact ? buttons.width : 0))
                         visible: header.isSubscription && header.entry.updatedAt > 0
-                        text: Format.dateTime(header.entry.updatedAt)
+                        verticalAlignment: Text.AlignVCenter
+                        height: heading.compact ? Math.max(implicitHeight, buttons.height) : implicitHeight
+                        text: visible ? Format.dateTime(header.entry.updatedAt)
                               + (header.entry.autoUpdateHours > 0
-                                 ? " | " + Theme.tr("Автообновление - " + header.entry.autoUpdateHours + "ч.", "Auto update - " + header.entry.autoUpdateHours + "h")
-                                 : "")
-                        font.pixelSize: 11
+                                 ? (heading.compact ? "\n" : " · ") + Theme.tr("Интервал %1\u00a0ч", "Every %1\u00a0h").arg(header.entry.autoUpdateHours)
+                                 : "") : ""
+                        maximumLineCount: 2
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
                         color: Theme.inkMuted
                     }
                 }
@@ -118,7 +133,7 @@ Item {
                     id: buttons
                     anchors.right: parent.right
                     anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: heading.compact ? parent.height - height - 6 : (parent.height - height) / 2
 
                     // Refresh arrows that turn into a spinning ring while downloading, then a tick.
                     IconButton {
@@ -135,7 +150,7 @@ Item {
                             color: updatedTick.running ? Theme.pingGood : Theme.inkMuted
                             Behavior on color { ColorAnimation { duration: 200 } }
                             RotationAnimation on rotation {
-                                running: header.refreshing
+                                running: header.refreshing && !Theme.reduceMotion
                                 loops: Animation.Infinite
                                 from: 0; to: 360
                                 duration: 900
@@ -151,9 +166,9 @@ Item {
                         }
                     }
                     IconButton {
-                        enabled: !header.pinging
-                        tooltip: Theme.tr("Тест пинга", "Ping test")
-                        onClicked: App.pingGroup(header.groupId)
+                        enabled: header.entry.count > 0
+                        tooltip: header.pinging ? Theme.tr("Остановить проверку", "Stop test") : Theme.tr("Проверить пинг", "Test latency")
+                        onClicked: header.pinging ? App.cancelPings(header.groupId) : App.pingGroup(header.groupId)
                         PingIcon {
                             anchors.centerIn: parent
                             width: 20; height: 20
@@ -179,9 +194,14 @@ Item {
                                 onTriggered: { menu.close(); App.refresh(header.groupId) }
                             }
                             MenuEntry {
-                                text: Theme.tr("Тест пинга", "Ping test")
-                                icon: "Gauge"
-                                onTriggered: { menu.close(); App.pingGroup(header.groupId) }
+                                text: header.pinging ? Theme.tr("Остановить проверку", "Stop test") : Theme.tr("Проверить пинг", "Test latency")
+                                icon: header.pinging ? "X" : "Gauge"
+                                enabled: header.entry.count > 0
+                                onTriggered: {
+                                    menu.close()
+                                    if (header.pinging) App.cancelPings(header.groupId)
+                                    else App.pingGroup(header.groupId)
+                                }
                             }
                             MenuEntry {
                                 text: Theme.tr("Маршрутизация", "Routing")

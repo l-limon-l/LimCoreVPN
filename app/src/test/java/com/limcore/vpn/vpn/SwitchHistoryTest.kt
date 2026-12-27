@@ -24,10 +24,17 @@ class SwitchHistoryTest {
     @Test fun scopeAndFailedServerExpiry() {
         val profiles = listOf(current, next, next.copy(id = "c", groupId = null),
             next.copy(id = "d", subscriptionId = "another"),
-            next.copy(id = "e", xrayJson = "{\"balancers\":[]}"))
+            next.copy(id = "e", xrayJson = """{"routing":{"balancers":[{"selector":["proxy"]}]}}"""))
         history.record(next.id, 0)
         assertTrue(history.candidates(current, profiles, 599_999).isEmpty())
         assertEquals(listOf(next), history.candidates(current, profiles, 600_000))
+    }
+
+    @Test fun ordinaryServerWithEmptyBalancerListIsEligible() {
+        val active = current.copy(subscriptionId = "sub")
+        val ordinary = next.copy(subscriptionId = "sub", xrayJson = """{"routing":{"balancers":[]}}""")
+        val pool = ordinary.copy(id = "pool", xrayJson = """{"routing":{"balancers":[{"selector":["proxy"]}]}}""")
+        assertEquals(listOf(ordinary), history.candidates(active, listOf(active, ordinary, pool), 0))
     }
 
     @Test fun boundedSubscriptionBatch() {

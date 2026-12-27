@@ -6,6 +6,9 @@ import "../Format.js" as Format
 // it, and the selected server above the ping button, as in Happ.
 Rectangle {
     id: panel
+    property bool compact: false
+    signal showServers()
+    readonly property real neededHeight: centerArea.y + details.implicitHeight + 112 + selectedBox.implicitHeight + 46
     readonly property var connection: App.connection
     readonly property int state_: connection.state
     readonly property bool connected: state_ === 2
@@ -15,13 +18,24 @@ Rectangle {
     radius: Theme.panelRadius
     color: Theme.panelOnWindow
 
+    IconButton {
+        id: browseServers
+        objectName: "compactShowServers"
+        visible: panel.compact
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        anchors.verticalCenter: transport.verticalCenter
+        icon: "ChevronDown"
+        tooltip: Theme.tr("К списку серверов", "Show server list")
+        onClicked: panel.showServers()
+    }
     TransportDropdown {
         id: transport
         anchors.top: parent.top
-        anchors.topMargin: 22
+        anchors.topMargin: panel.compact ? 12 : 22
         anchors.right: parent.right
         anchors.rightMargin: 24
-        width: Math.min(260, parent.width - 48)
+        width: Math.max(0, Math.min(260, parent.width - (panel.compact ? browseServers.width + 46 : 48)))
     }
     ReconnectHint {
         id: reconnect
@@ -60,7 +74,7 @@ Rectangle {
         anchors.top: unblock.visible ? unblock.bottom : reconnect.visible ? reconnect.bottom : transport.bottom
         anchors.topMargin: 8
         anchors.bottom: selectedBox.top
-        anchors.bottomMargin: 28
+        anchors.bottomMargin: panel.compact ? 18 : 28
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - 32
         clip: true
@@ -76,7 +90,7 @@ Rectangle {
 
             Item {
                 width: parent.width
-                height: Math.max(120, Math.min(260, width, centerArea.height - details.implicitHeight - 12))
+                height: Math.max(panel.compact ? 96 : 120, Math.min(260, width, centerArea.height - details.implicitHeight - 12))
                 PowerButton {
                     anchors.centerIn: parent
                     scale: parent.height / height
@@ -108,13 +122,13 @@ Rectangle {
                     width: parent.width
                     height: panel.connected ? 34 : 0
                     clip: true
-                    Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                    Behavior on height { enabled: !Theme.reduceMotion; NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         spacing: 20
                         opacity: panel.connected ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 260 } }
+                        Behavior on opacity { enabled: !Theme.reduceMotion; NumberAnimation { duration: 260 } }
                         Speed { icon: "ArrowDown"; value: (panel.connection.traffic.proxyDown || 0) + (panel.connection.traffic.directDown || 0) }
                         Speed { icon: "ArrowUp"; value: (panel.connection.traffic.proxyUp || 0) + (panel.connection.traffic.directUp || 0) }
                     }
@@ -128,7 +142,7 @@ Rectangle {
                     width: parent.width
                     height: shown ? stats.implicitHeight + 14 : 0
                     clip: true
-                    Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                    Behavior on height { enabled: !Theme.reduceMotion; NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
                     Column {
                         id: stats
                         width: parent.width
@@ -136,7 +150,7 @@ Rectangle {
                         anchors.bottom: parent.bottom
                         spacing: 4
                         opacity: parent.shown ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 260 } }
+                        Behavior on opacity { enabled: !Theme.reduceMotion; NumberAnimation { duration: 260 } }
                         StatLine {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
@@ -175,14 +189,14 @@ Rectangle {
                     width: parent.width
                     height: panel.error.length > 0 ? errorColumn.implicitHeight + 16 : 0
                     clip: true
-                    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
+                    Behavior on height { enabled: !Theme.reduceMotion; NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
                     Column {
                         id: errorColumn
                         y: 16
                         width: parent.width
                         spacing: 10
                         opacity: panel.error.length > 0 ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                        Behavior on opacity { enabled: !Theme.reduceMotion; NumberAnimation { duration: 200 } }
                         LText {
                             width: Math.min(parent.width, 340)
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -221,24 +235,25 @@ Rectangle {
     // Happ: the selected server's flag and name above the ping button, on a tile.
     Rectangle {
         anchors.fill: selectedBox
-        anchors.margins: -16
+        anchors.margins: panel.compact ? -8 : -16
         radius: Theme.tileRadius
         color: Theme.tile
     }
     Column {
         id: selectedBox
+        objectName: "selectedCard"
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 28
+        anchors.bottomMargin: panel.compact ? 18 : 28
         anchors.horizontalCenter: parent.horizontalCenter
-        width: parent.width - 60
-        spacing: 10
+        width: parent.width - (panel.compact ? 36 : 60)
+        spacing: panel.compact ? 4 : 10
         readonly property string selected: App.selectedId
         readonly property var pingValue: (App.pingRevision, App.pingOf(selected))
         readonly property bool measured: pingValue !== undefined
         readonly property int ping: measured ? pingValue : -1
 
         FlagBadge {
-            visible: parent.selected.length > 0
+            visible: parent.selected.length > 0 && !panel.compact
             anchors.horizontalCenter: parent.horizontalCenter
             code: App.selectedFlag
             size: 34
@@ -249,8 +264,12 @@ Rectangle {
             spacing: 8
             LText {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, Math.min(implicitWidth, selectedBox.width - (pingSlot.visible ? pingSlot.width + 8 : 0)))
+                width: Math.max(0, Math.min(implicitWidth, selectedBox.width - (pingSlot.visible ? pingSlot.width + 8 : 0)
+                                            - (quickPing.visible ? quickPing.width + 8 : 0)))
                 text: App.selectedName
+                maximumLineCount: 2
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
                 font.pixelSize: 14
             }
             Item {
@@ -275,13 +294,24 @@ Rectangle {
                     value: selectedBox.ping
                 }
             }
+            IconButton {
+                id: quickPing
+                objectName: "compactPing"
+                visible: panel.compact
+                enabled: selectedBox.ping !== -2
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "Gauge"
+                tooltip: Theme.tr("Проверить пинг", "Test latency")
+                onClicked: App.pingProfiles([selectedBox.selected])
+            }
         }
-        Item { width: 1; height: 2 }
+        Item { visible: !panel.compact; width: 1; height: 2 }
         PrimaryButton {
+            visible: !panel.compact
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(200, parent.width)
-            text: Theme.tr("Тест пинга", "Ping test")
-            enabled: parent.selected.length > 0
+            text: parent.ping === -2 ? Theme.tr("Проверка…", "Testing…") : Theme.tr("Тест пинга", "Ping test")
+            enabled: parent.selected.length > 0 && parent.ping !== -2
             onClicked: App.pingProfiles([parent.selected])
         }
     }

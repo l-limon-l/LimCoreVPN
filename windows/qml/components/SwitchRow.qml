@@ -17,6 +17,8 @@ SettingRow {
     }
     LSwitch {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        Accessible.name: row.title
+        Accessible.description: row.subtitle
         checked: row.checked
         enabled: row.enabled
         onToggled: (v) => row.toggled(v)

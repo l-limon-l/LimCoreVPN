@@ -7,10 +7,12 @@ Dialog {
     id: dialog
     property string initial
     property string hint
+    property var validate: null
+    property string problem
     signal saved(string text)
     cardWidth: 520
 
-    onAboutToShow: area.text = initial
+    onAboutToShow: { area.text = initial; problem = "" }
 
     LText {
         width: parent.width
@@ -31,6 +33,7 @@ Dialog {
             anchors.margins: 2
             TextArea {
                 id: area
+                onTextChanged: dialog.problem = ""
                 wrapMode: TextArea.Wrap
                 color: Theme.ink
                 selectionColor: Theme.alpha(Theme.primary, 0.35)
@@ -41,6 +44,14 @@ Dialog {
             }
         }
     }
+    LText {
+        width: parent.width
+        visible: dialog.problem.length > 0
+        text: dialog.problem
+        color: Theme.error
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
+    }
     buttons: [
         TextAction {
             text: Theme.tr("Отмена", "Cancel")
@@ -49,6 +60,11 @@ Dialog {
         PrimaryButton {
             text: Theme.tr("Сохранить", "Save")
             onClicked: {
+                dialog.problem = dialog.validate ? dialog.validate(area.text) : ""
+                if (dialog.problem) {
+                    area.forceActiveFocus()
+                    return
+                }
                 dialog.close()
                 dialog.saved(area.text)
             }

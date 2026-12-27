@@ -77,7 +77,8 @@ struct Profile {
     QString transport;
 
     bool isJson() const { return !xrayJson.isEmpty(); }
-    bool isBalancer() const { return xrayJson.contains(QLatin1String("\"balancers\"")); }
+    /** A routing.balancers array with at least one object excludes this profile from failover. */
+    bool isBalancer() const;
     /** "VLESS / TCP / REALITY | JSON", as Happ shows it under the server name. */
     QString summary() const;
 
@@ -132,6 +133,12 @@ struct Subscription {
     std::optional<bool> sendHwid;  // empty: as in Settings
     bool autoUpdate = true;
     int autoUpdateHours = 0;
+    int effectiveIntervalHours(int globalHours) const
+    {
+        if (autoUpdateHours > 0) return autoUpdateHours;
+        if (globalHours > 0) return globalHours;
+        return updateIntervalHours > 0 ? updateIntervalHours : 24;
+    }
     bool updateOnOpen = false;
     std::optional<ServerSort> sort;
     std::optional<int> requestTimeoutSeconds;

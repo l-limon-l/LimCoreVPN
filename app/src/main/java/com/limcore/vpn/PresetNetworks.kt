@@ -10,6 +10,7 @@ import com.limcore.vpn.vpn.LimVpnService
 import com.limcore.vpn.vpn.VpnState
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.SystemClock
 import com.limcore.vpn.data.ConnectionOptions
 import com.limcore.vpn.data.ConnectionPreset
@@ -39,8 +40,9 @@ internal fun LimCoreApp.applyPreset(preset: ConnectionPreset): Boolean {
 @Suppress("DEPRECATION")
 internal fun LimCoreApp.currentSsid(): String? {
     if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+    val unknown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) WifiManager.UNKNOWN_SSID else "<unknown ssid>"
     return runCatching { getSystemService(WifiManager::class.java)?.connectionInfo?.ssid }
-        .getOrNull()?.removeSurrounding("\"")?.takeUnless { it.isBlank() || it == WifiManager.UNKNOWN_SSID }
+        .getOrNull()?.removeSurrounding("\"")?.takeUnless { it.isBlank() || it == unknown }
 }
 
 private fun LimCoreApp.runNetworkChoice(kind: String, ssid: String?): Boolean {

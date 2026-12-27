@@ -3,12 +3,12 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import LimCore
 
-// Per-app proxy (Happ's "Настройки прокси для приложений"). A program is matched by its full
+// Per-app proxy (Happ's "Прокси для приложений"). A program is matched by its full
 // path or only by its file name (Xray's process rules take both); each can be switched in its
 // details, as in Happ.
 Page {
     id: page
-    title: Theme.tr("Настройки прокси для приложений", "Per-app proxy")
+    title: Theme.tr("Прокси для приложений", "Per-app proxy")
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
     readonly property var apps: (s.per_app_packages || []).slice()
@@ -19,7 +19,11 @@ Page {
     readonly property var current: target === "block" ? blocked : apps
 
     function nameOf(entry) { return entry.indexOf("/") >= 0 ? entry.substring(entry.lastIndexOf("/") + 1) : entry }
-    function nativePath(path) { return path.replace(/\//g, "\\") }
+    function nativePath(path) { return Qt.platform.os === "windows" ? path.replace(/\//g, "\\") : path }
+    function sameEntry(a, b) { return Qt.platform.os === "windows" ? a.toLowerCase() === b.toLowerCase() : a === b }
+    function alreadySelected() {
+        App.showMessage(Theme.tr("Это приложение уже есть в списке", "This app is already on the list"))
+    }
     readonly property var assignments: {
         try { return JSON.parse(s.per_app_servers || "{}") || {} } catch (e) { return {} }
     }
@@ -40,14 +44,21 @@ Page {
     }
     function setMode(mode) { s.per_app_mode = mode }
     function add(entry) {
-        if (!entry || current.some((a) => a.toLowerCase() === entry.toLowerCase())) return
+        if (!entry) return
+        if (current.some((a) => sameEntry(a, entry))) return alreadySelected()
         store(current.concat([entry]))
-        if (target === "block") App.showMessage(Theme.tr("Приложение добавлено в Block-лист", "The app is added to the block list"))
+        if (target === "block") App.showMessage(Theme.tr("Приложение заблокировано", "App blocked"))
     }
     function replace(old, entry) {
+        if (old === entry) return true
+        if (current.some((a) => a !== old && sameEntry(a, entry))) {
+            alreadySelected()
+            return false
+        }
         const id = assignments[old]
         store(current.map((a) => a === old ? entry : a))
         if (target === "main" && id) assign(entry, id)
+        return true
     }
     function remove(entry) { store(current.filter((a) => a !== entry)) }
 
@@ -150,6 +161,7 @@ Page {
         // Happ's "Добавить…": a menu at the click with the process list and a file dialog.
         AppRow {
             id: addRow
+            objectName: "addApplication"
             name: Theme.tr("Добавить…", "Add…")
             glyph: "SquarePlus"
             muted: true
@@ -172,7 +184,7 @@ Page {
                        "'By path' matches the full path of the program, 'By name' only its file name wherever it is. Works in every mode; with the system proxy only for apps that use it.")
     }
 
-    SectionLabel { text: Theme.tr("Block-лист", "Block list") }
+    SectionLabel { text: Theme.tr("Заблокированные приложения", "Blocked apps") }
     Group {
         Repeater {
             model: page.blocked
@@ -190,6 +202,7 @@ Page {
         }
         AppRow {
             id: blockAddRow
+            objectName: "addBlockedApplication"
             name: Theme.tr("Добавить…", "Add…")
             glyph: "SquarePlus"
             muted: true
@@ -208,7 +221,7 @@ Page {
         }
     }
     Hint {
-        text: Theme.tr("Соединения программ из Block-листа всегда обрываются, в любом режиме, и через туннель, и напрямую.",
+        text: Theme.tr("Соединения этих приложений блокируются и в туннеле, и при прямом подключении.",
                        "Connections of the programs on the block list always fail, in every mode, through the tunnel or direct.")
     }
 
@@ -221,6 +234,7 @@ Page {
     }
 
     FileDialog {
+        objectName: "importFilePicker"
         id: fileDialog
         title: Theme.tr("Выберите исполняемый файл", "Select an executable")
         nameFilters: Qt.platform.os === "windows" ? [Theme.tr("Исполняемые файлы (*.exe)", "Executable files (*.exe)"), Theme.tr("Все файлы (*)", "All files (*)")]
@@ -242,18 +256,14 @@ Page {
             servers = canAssign ? App.serverEntries() : []
             entry = e
             path = e.indexOf("/") >= 0 ? e : ""
-            if (!path) {
-                // A name only: its path if it's running now, so it can be matched by path again.
-                const found = App.runningProcesses().find((p) => p.name.toLowerCase() === e.toLowerCase() && p.path.length)
-                path = found ? found.path : ""
-            }
             open()
+            if (!path) App.requestRunningProcesses()
         }
         readonly property bool byPath: entry.indexOf("/") >= 0
         Group {
             NavRow { clickable: false; title: Theme.tr("Имя", "Name"); value: page.nameOf(details.entry) }
             RowDivider {}
-            NavRow { clickable: false; title: Theme.tr("Путь", "Path"); value: details.path.length ? details.path : "—" }
+            NavRow { clickable: false; title: Theme.tr("Путь", "Path"); value: details.path.length ? page.nativePath(details.path) : "—" }
             RowDivider {}
             DropdownRow {
                 visible: details.canAssign
@@ -270,6 +280,7 @@ Page {
             }
             RowDivider { visible: details.canAssign }
             DropdownRow {
+                objectName: "matchApplication"
                 title: Theme.tr("Режим сопоставления", "Match mode")
                 options: details.path.length ? ["path", "name"] : ["name"]
                 current: details.byPath ? "path" : "name"
@@ -277,8 +288,7 @@ Page {
                 boxWidth: 160
                 onPicked: (v) => {
                     const next = v === "path" ? details.path : page.nameOf(details.entry)
-                    page.replace(details.entry, next)
-                    details.entry = next
+                    if (page.replace(details.entry, next)) details.entry = next
                 }
             }
         }
@@ -305,21 +315,38 @@ Page {
         ]
     }
 
-    // Happ's "Select App": every running program by name, with its icon and path.
+    Connections {
+        target: App
+        function onRunningProcessesReady(processes) {
+            if (picker.loading) {
+                picker.processes = processes
+                picker.loading = false
+            }
+            if (details.visible && !details.byPath) {
+                const found = processes.find((p) => p.path.length && page.sameEntry(p.name, details.entry))
+                details.path = found ? found.path : ""
+            }
+        }
+    }
+
+    // Only the result is delivered on the UI thread.
     Dialog {
         id: picker
         title: Theme.tr("Выберите приложение", "Select an app")
         cardWidth: 640
         property var processes: []
-        property bool loading: true
+        property bool loading: false
         onAboutToShow: {
             loading = true
             filter.input.text = ""
-            Qt.callLater(() => { processes = App.runningProcesses(); loading = false })
+            processes = []
+            App.requestRunningProcesses()
         }
+        onClosed: loading = false
         onOpened: filter.input.forceActiveFocus()
+        readonly property string searchText: filter.input.text.trim().toLowerCase()
         readonly property var shown: processes.filter((p) => {
-            const q = filter.input.text.trim().toLowerCase()
+            const q = picker.searchText
             return q.length === 0 || p.name.toLowerCase().indexOf(q) >= 0 || p.path.toLowerCase().indexOf(q) >= 0
         })
         InlineField {

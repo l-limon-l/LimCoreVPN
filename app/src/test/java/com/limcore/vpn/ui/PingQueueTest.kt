@@ -49,4 +49,17 @@ class PingQueueTest {
         queue.complete("1", 42)
         assertEquals(42L, queue.mergeInto(current)["1"])
     }
+
+    @Test fun refreshDropsRemovedAndRetargetedProbesButKeepsRenames() {
+        val q = PingQueue()
+        val rows = List(3) { Profile("$it", "server", address = "one.test", port = 443) }
+        val pending = q.markPending(q.add(rows, emptySet()), emptyMap())
+        q.complete(q.next()!!.id, 19L)
+        q.complete(q.next()!!.id, 28L)
+        val stale = q.discardObsolete(listOf(rows[0].copy(name = "new"), rows[1].copy(port = 8443)))
+        assertEquals(setOf("1", "2"), stale)
+        assertTrue(q.isEmpty)
+        assertEquals(mapOf("0" to 19L), q.mergeInto(pending - stale))
+        assertEquals(listOf("1", "2"), q.add(rows.drop(1), emptySet()))
+    }
 }
