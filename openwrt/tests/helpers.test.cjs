@@ -457,6 +457,11 @@ test('getBuiltinFeatures', async () => {
 	assert.deepEqual(result, { core_type: 'full', version: '1.1', with_quic: true });
 	assert.deepEqual(log.files, []);
 	assert.equal(log.declared.singbox_get_features.object, 'luci.limcore');
+	assert.equal(log.declared.singbox_get_features.nobatch, true);
+
+	({ result, log } = await run(async () => ({ core_type: null }), info));
+	assert.equal(result.core_type, null);
+	assert.deepEqual(log.files, []);
 
 	({ result, log } = await run(async () => ({ with_quic: true }), info));
 	assert.deepEqual(result, { with_quic: true, core_type: 'lite', version: '1.2' });

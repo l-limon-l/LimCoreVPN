@@ -11,7 +11,6 @@
 'require rpc';
 'require uci';
 'require ui';
-'require view';
 
 'require limcore';
 'require limcore.node-share as nodeShare';
@@ -19,10 +18,11 @@
 /* The server list and connection pane share the router's saved node, pool and live
  * selection. Statistics uses the same service and core counters. */
 const callServiceList = rpc.declare({
-	object: 'rc',
+	object: 'service',
 	method: 'list',
 	params: ['name'],
-	expect: { '': {} }
+	reject: true,
+	nobatch: true
 });
 
 const callServiceInit = rpc.declare({
@@ -35,7 +35,8 @@ const callServiceInit = rpc.declare({
 const callActiveNode = rpc.declare({
 	object: 'luci.limcore',
 	method: 'clash_active_node',
-	params: ['tag'],
+	params: ['tag', 'passive'],
+	nobatch: true,
 	expect: { '': {} }
 });
 
@@ -163,9 +164,7 @@ function nodeLabel(sid) {
 }
 
 /* "VLESS · Reality", "Trojan · TLS", "VLESS · XHTTP": what the server is, at a glance. */
-function protoLabel(sid) {
-	const n = uci.get('limcore', sid) ? uci.sections('limcore', 'node').find((x) => x['.name'] === sid) : null;
-	if (!n) return '';
+function protoLabel(n) {
 	const parts = [ PROTOCOLS[n.type] || (n.type || '').toUpperCase() ];
 	if (n.type === 'urltest') {
 		const members = L.toArray(n.urltest_nodes).length;
@@ -213,21 +212,10 @@ function pingClass(delay) {
 	return (band === 'dead' || band === 'bad') ? 'bad' : (band === 'fair') ? 'mid' : '';
 }
 
-return view.extend({
-	load() {
-		return Promise.all([
-			uci.load('limcore'),
-			limcore.getBuiltinFeatures(),
-			L.resolveDefault(callServiceList('limcore'), {})
-		]);
-	},
-
-	render([, features, services]) {
-		/* rc list runs the init script to answer, and while LimCore is restarting - a switch
-		 * or a node was just changed - it times out and says nothing. Nothing is not "off":
-		 * an unknown state is shown as such and read again below. */
-		const svc = services?.limcore || null;
-		let running = svc ? !!svc.running : null;
+return limcore.configView({
+	render() {
+		// The saved list needs only UCI. No core version check or init script on entry.
+		let running = null, info = null;
 		const mode = uci.get('limcore', 'config', 'routing_mode') || 'proxy_banned_ru';
 		const rules = uci.sections('limcore', 'proxy_ru_rule').filter((r) => r.enabled !== '0' && r.source);
 		/* The servers inside a provider's auto-select group are its business, not choices of
@@ -286,39 +274,43 @@ return view.extend({
 		};
 
 		let switching = false;
-		const paintPower = (st) => {
-			const on = !!(st && st.running);
+		const paintPower = (pending = false) => {
+			if (switching) return;
+			const on = running === true;
+			const unknown = running == null || (!on && !info);
 			const missing = mode !== 'custom' && mode !== 'custom_json' &&
 				!nodes.some((n) => n['.name'] === mainNode) && mainNode !== 'urltest';
-			powerBtn.disabled = !st || switching || (!on && (!features.core_type || missing));
+			powerBtn.disabled = unknown || (!on && (!info?.installed || missing));
 			powerBtn.classList.toggle('on', on);
-			powerBtn.setAttribute('aria-label', on ? _('Turn the VPN off') : _('Turn the VPN on'));
-			powerBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-			titleEl.textContent = !st ? '…' : on ? _('Connected')
-				: st.enabled ? _('Starting…') : _('Not connected');
+			titleEl.textContent = unknown ? (pending ? _('Checking…') : _('Connection status unavailable'))
+				: on ? _('Connected') : info.enabled ? _('Starting…') : _('Not connected');
+			powerBtn.setAttribute('aria-label', unknown ? titleEl.textContent : on ? _('Turn the VPN off') : _('Turn the VPN on'));
+			if (unknown) powerBtn.removeAttribute('aria-pressed');
+			else powerBtn.setAttribute('aria-pressed', String(on));
 			viaEl.hidden = !nodes.length;
 			howEl.style.display = on ? '' : 'none';
 			offEl.style.display = 'none';
-			if (st && !on) {
-				if (!features.core_type) {
+			if (!unknown && !on) {
+				if (!info.installed) {
 					titleEl.textContent = _('Core not installed');
 					dom.content(offEl, E('a', { href: L.url('admin/vpn/limcore/system/core') }, _('Core and updates')));
 				} else if (missing) {
 					titleEl.textContent = _('Not connected');
 					offEl.textContent = nodes.length ? _('Choose a server to connect.') : _('Add a server to connect.');
-				} else if (st.enabled) {
+				} else if (info.enabled) {
 					dom.content(offEl, E('a', { href: L.url('admin/vpn/limcore/system/diagnostics') }, _('Diagnostics')));
 				} else return;
 				offEl.style.display = '';
 			}
 		};
-		paintPower(svc);
+		paintPower(true);
 
 		powerBtn.addEventListener('click', () => {
 			const on = !powerBtn.classList.contains('on');
 			if (!on && !confirm(_('Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on.')))
 				return;
 			switching = true;
+			markLive();
 			powerBtn.disabled = true;
 			titleEl.textContent = on ? _('Starting…') : _('Stopping…');
 			/* enable/disable as well as start/stop, and first: a switch left off should stay
@@ -330,7 +322,8 @@ return view.extend({
 				.then(() => window.setTimeout(() => location.reload(), 1500))
 				.catch((err) => {
 					switching = false;
-					paintPower(null);
+					running = null;
+					paintPower();
 					ui.addNotification(null, E('p', {}, err.message || _('Check failed')), 'error');
 					return refreshSvc();
 				});
@@ -456,7 +449,7 @@ return view.extend({
 			return row;
 		};
 
-		const nodeRows = nodes.map((n) => makeTile(n['.name'], nodeLabel(n['.name']), protoLabel(n['.name'])));
+		const nodeRows = nodes.map((n) => makeTile(n['.name'], nodeLabel(n['.name']), protoLabel(n)));
 
 		/* The shared pool belongs to all subscriptions, so it lives in the list menu. */
 		const autoTile = makeTile(null, _('Best node'), pool.length
@@ -568,7 +561,9 @@ return view.extend({
 		/* Both checks measure the group on screen. */
 		let matches = null;
 		const shownRows = () => matches || nodeRows;
-		const rowOf = (sid) => nodeRows.find((x) => x.sid === sid);
+		const rowsById = new Map(nodeRows.map(row => [row.sid, row]));
+		const rowOf = (sid) => rowsById.get(sid);
+		const fixedMain = !isPool && !groupMain && rowOf(mainNode) && !['custom', 'custom_json'].includes(mode);
 
 		const sweepMsg = E('span', { 'class': 'lc-progress muted', 'role': 'status', 'style': 'font-size:12px' }, '');
 		let testing = false;
@@ -979,18 +974,26 @@ return view.extend({
 				}
 			}
 		});
+		let readingNode = false;
 		const refreshActive = () => {
-			if (!running) {
+			// A fixed main node is already known. Only a selector or a custom
+			// configuration needs the local API to identify the current member.
+			if (!running || fixedMain) {
 				selectForPing(mainNode);
 				showName(selected ? nodeLabel(mainNode) : isPool ? _('Best node') : _('No active node'));
 				viaPing.textContent = selected?.delay.textContent || '';
 				viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
+				howText = running ? _('Main node') : '';
+				paintHow();
 				for (const row of nodeRows) row.tile.classList.toggle('active', row.sid === mainNode);
 				autoTile.tile.classList.toggle('active', isPool);
 				markLive();
 				return Promise.resolve();
 			}
-			return L.resolveDefault(callActiveNode('main-out'), {}).then((ret) => {
+			if (readingNode || switching) return Promise.resolve();
+			readingNode = true;
+			return L.resolveDefault(callActiveNode('main-out', true), {}).then((ret) => {
+				if (!running || switching) return;
 				if (!ret || ret.error || !ret.node) {
 					showName(_('No active node'));
 					viaPing.textContent = '';
@@ -1006,7 +1009,10 @@ return view.extend({
 					const sid = groupMain ? mainNode : (activeTag.match(/^cfg-(.+)-out$/) || [])[1];
 					selectForPing(sid);
 					showName(groupMain ? nodeLabel(mainNode) : tagLabel(activeTag));
-					if (limcore.delayBand(ret.delay) === 'none') { viaPing.textContent = ''; viaPing.className = 'lc-ov-ping mono'; }
+					if (limcore.delayBand(ret.delay) === 'none') {
+						viaPing.textContent = selected?.delay.textContent || '';
+						viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
+					}
 					else paintPing(viaPing, ret.delay);
 				}
 				/* In the pool the pick is either held on a node or left to URLTest. */
@@ -1019,22 +1025,8 @@ return view.extend({
 					                                              : activeTag === 'cfg-' + row.sid + '-out');
 				autoTile.tile.classList.toggle('active', isPool && !held);
 				markLive();
-			});
+			}).finally(() => { readingNode = false; });
 		};
-
-		/* The last delays measured, kept on the router across checks of other groups and
-		 * the reload after a node is chosen, so the tiles are not blank until someone
-		 * presses Check. While a check runs its own figures are newer. */
-		L.resolveDefault(callNodesProbeStatus(), null).then((st) => {
-			if (!st) return;
-			const last = Object.assign({}, st.last || {});
-			if (st.running)
-				for (const r of (st.results || [])) last[r.section] = r.delay;
-			for (const sid in last) {
-				const row = rowOf(sid);
-				if (row) paint(row, last[sid]);
-			}
-		});
 
 		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
 			E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
@@ -1050,23 +1042,52 @@ return view.extend({
 		]);
 
 		/* --- polling ------------------------------------------------------------------------ */
-		const refreshSvc = () => L.resolveDefault(callServiceList('limcore'), {}).then((res) => {
-			const st = res?.limcore;
-			if (switching)
-				return;
-			if (!st) {
-				running = null;
-				paintPower(null);
-				return;
+		// procd's service.list reads state without running /etc/init.d/limcore.
+		// A failed request must not be mistaken for a stopped service. Do not
+		// queue polls behind a slow reply, or make the two requests wait on one another.
+		let checking = false, readingInfo = false;
+		const refreshInfo = async () => {
+			if (readingInfo || info || switching) return;
+			readingInfo = true;
+			const data = await L.resolveDefault(limcore.callOverviewInfo(), null);
+			readingInfo = false;
+			if (typeof data?.installed === 'boolean' && typeof data.enabled === 'boolean') {
+				info = data;
+				if (!testing) for (const [sid, delay] of Object.entries(info.last || {})) {
+					const row = rowOf(sid);
+					if (row && !row.delay.textContent) paint(row, delay);
+				}
 			}
+			paintPower(checking);
+		};
+		const refreshSvc = async () => {
+			if (checking || switching) return;
+			checking = true;
+			const res = await L.resolveDefault(callServiceList('limcore'), null);
+			checking = false;
+			if (switching) return;
 			const was = running;
-			running = !!st.running;
-			paintPower(st);
-			if (running !== was) refreshActive();
-		});
-		poll.add(() => document.hidden ? Promise.resolve() : refreshSvc(), 5);
+			const instances = res?.limcore?.instances;
+			const live = instances?.limcore?.running;
+			const empty = obj => obj && typeof obj === 'object' && !Array.isArray(obj) && !Object.keys(obj).length;
+			running = typeof live === 'boolean' ? live
+				: empty(res) || empty(res?.limcore) || empty(instances) ? false : null;
+			paintPower(readingInfo);
+			if (running !== was) {
+				markLive();
+				refreshActive();
+			}
+		};
+		const refresh = () => {
+			if (document.hidden) return Promise.resolve();
+			refreshInfo();
+			return refreshSvc();
+		};
 		refreshActive();
-		poll.add(() => document.hidden ? Promise.resolve() : refreshActive(), 10);
+		refresh();
+		poll.add(refresh, 5);
+		poll.add(() => document.hidden || !running || fixedMain
+			? Promise.resolve() : refreshActive(), 10);
 		if (new URLSearchParams(location.search).get('panel') !== 'stats')
 			return E('div', { 'class': 'lc-ov lc-home' }, [ nodesBlock, hero ]);
 

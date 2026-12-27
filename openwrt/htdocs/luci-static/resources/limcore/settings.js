@@ -14,7 +14,6 @@
 'require uci';
 'require ui';
 'require validation';
-'require view';
 'require tools.firewall as fwtool';
 'require tools.widgets as widgets';
 'require limcore';
@@ -55,7 +54,7 @@ const EDNS_SUBNET_TEXT = _('Append a <code>edns0-subnet</code> OPT extra record 
 const callActiveNode = rpc.declare({
 	object: 'luci.limcore',
 	method: 'clash_active_node',
-	params: [ 'tag' ],
+	params: [ 'tag', 'passive' ],
 	expect: { '': {} }
 });
 
@@ -474,7 +473,7 @@ function liveControls(nodes) {
 		},
 
 		/* Always by main-out: without a tag the API may follow GLOBAL to the pool, where no pin lives. */
-		refresh: () => ask(callActiveNode, POOL_TAG).then(showActive),
+		refresh: () => ask(callActiveNode, POOL_TAG, true).then(showActive),
 
 		retest() {
 			say(view.output, _('Testing…'));
@@ -1761,21 +1760,17 @@ return baseclass.extend({
 		if (!PAGES[name])
 			throw new Error('unknown page ' + name);
 
-		return view.extend({
+		return limcore.configView({
 			load() {
 				return Promise.all([
-					uci.load(CONFIG),
-					uci.load('luci'),
 					limcore.getBuiltinFeatures(),
-					network.getHostHints(),
+					L.resolveDefault(network.getHostHints(), {}),
 					name === 'routing' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
 				]);
 			},
 
-			render(data) {
-				const features = data[2] || {};
-				const hosts = data[3];
-				nodeDelays = data[4] || {};
+			render([features, hosts, delays]) {
+				nodeDelays = delays || {};
 				const live = liveControls(nodeChoices('plain'));
 				const { map, section } = buildMap(name, features, hosts, live);
 

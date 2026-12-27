@@ -7,11 +7,14 @@
 'require baseclass';
 'require rpc';
 'require uci';
+'require ui';
+'require view';
 'require limcore.helpers as helpers';
 
-const callNodesProbeStatus = rpc.declare({
+const callOverviewInfo = rpc.declare({
 	object: 'luci.limcore',
-	method: 'nodes_probe_status',
+	method: 'overview_info',
+	nobatch: true,
 	expect: { '': {} }
 });
 
@@ -258,8 +261,117 @@ function mountDesktop(view) {
 }
 
 const desktopView = document.getElementById('view');
-if (desktopView && !desktopView.closest('.lc-desktop'))
+if (desktopView && !desktopView.closest('.lc-desktop')) {
+	if (!/LimCore/i.test(document.title))
+		document.title = [document.title, 'LimCore'].filter(Boolean).join(' | ');
+	// Older menu trees survive a package upgrade in LuCI's session cache.
+	const tabs = document.getElementById('tabmenu');
+	if (tabs) tabs.hidden = true;
+	ui.menu.load().then(tree => {
+		const app = tree?.children?.admin?.children?.vpn?.children?.limcore;
+		if (app?.children?.overview?.title) ui.menu.flushCache?.();
+	}).catch(() => {});
 	mountDesktop(desktopView);
+}
+
+function loadError(message) {
+	return E('section', { 'class': 'lc-load-error', role: 'alert' }, [
+		E('h2', {}, _('Could not open LimCore')),
+		E('p', {}, message),
+		E('button', { type: 'button', 'class': 'btn', click: () => location.reload() }, _('Try again'))
+	]);
+}
+
+const callConfigPage = rpc.declare({
+	object: 'luci.limcore.config', method: 'page', params: ['offset'],
+	reject: true, nobatch: true
+});
+
+// Do not return a partial or mixed configuration to a form. LuCI caches the
+// resolved object and can otherwise treat missing sections as new defaults.
+async function loadConfigPages() {
+	const pieces = [];
+	let offset = 0, revision, total;
+	do {
+		const result = await callConfigPage(offset);
+		if (result?.error === 'missing') throw new Error('Missing LimCore configuration');
+		if (result?.error === 'changed') throw new Error('LimCore configuration changed');
+		if (typeof result?.data !== 'string' || typeof result.revision !== 'string' ||
+		    !Number.isSafeInteger(result.next) || !Number.isSafeInteger(result.total) ||
+		    result.next <= offset || result.next > result.total ||
+		    new TextEncoder().encode(result.data).length !== result.next - offset)
+			throw new Error('Invalid LimCore configuration page');
+		if (offset && (result.revision !== revision || result.total !== total))
+			throw new Error('LimCore configuration changed');
+		revision = result.revision;
+		total = result.total;
+		offset = result.next;
+		pieces.push(result.data);
+		const spinner = document.querySelector('#view .spinning');
+		if (spinner && offset < total)
+			spinner.textContent = _('Loading settings… %d%%').format(Math.floor(offset * 100 / total));
+	} while (offset < total);
+	const values = JSON.parse(pieces.join(''));
+	if (!values || typeof values !== 'object' || Array.isArray(values))
+		throw new Error('Invalid LimCore configuration');
+	if (values.config?.['.name'] !== 'config' || !values.config['.type'])
+		throw new Error('Missing LimCore configuration');
+	return values;
+}
+
+// uci.save() also unloads and re-reads changed packages. Route only LimCore
+// reads through the bounded transport for the lifetime of this view, keeping
+// LuCI's own cache, staging, validation, writes and other packages intact.
+if (desktopView) {
+	const load = uci.callLoad;
+	uci.callLoad = function(name) {
+		return name === 'limcore' ? loadConfigPages() : load.apply(this, arguments);
+	};
+}
+
+// Only retry the initial read, never a save, an init action or a loaded form.
+async function readConfig() {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			await uci.load('limcore');
+			return uci.get('limcore', 'config') ? null : _('The LimCore configuration is missing.');
+		} catch (err) {
+			const reason = String(err?.message || err);
+			if (reason === 'Missing LimCore configuration') return _('The LimCore configuration is missing.');
+			if (/ubus code 6\b|access denied|permission denied|HTTP error 403/i.test(reason))
+				return _('LuCI could not read the LimCore settings. Check your account permissions.');
+			const changed = reason === 'LimCore configuration changed';
+			if (!changed && !/timed? ?out|aborted by browser|No related RPC reply|ubus code 7\b/i.test(reason))
+				return _('LuCI could not read the LimCore settings.');
+			if (attempt || document.hidden)
+				return changed ? _('Settings changed during loading. Please try again.')
+					: _('The router did not respond. Check the connection and try again.');
+			// LuCI caches even a rejected load. No editor exists at this point.
+			uci.unload('limcore');
+			const spinner = document.querySelector('#view .spinning');
+			if (spinner) spinner.textContent = _('Waiting for the router. Retrying…');
+			await new Promise(resolve => setTimeout(resolve, 1200));
+		}
+	}
+}
+
+function configView(page) {
+	return view.extend({
+		...page,
+		async load() {
+			const error = await readConfig();
+			if (error) return { error };
+			return { data: await page.load?.call(this) };
+		},
+		render(result) {
+			if (result.error) {
+				this.handleSave = this.handleSaveApply = this.handleReset = null;
+				return loadError(result.error);
+			}
+			return page.render.call(this, result.data);
+		}
+	});
+}
 
 function renderNodeLabel(value) {
 	const text = String(value == null ? '' : value);
@@ -474,6 +586,8 @@ if (!window.__lcSlide) {
 }
 
 return baseclass.extend({
+	configView,
+	callOverviewInfo,
 	desktopOption,
 	pageHeading,
 	revealField,
@@ -661,7 +775,7 @@ return baseclass.extend({
 	/* The delays the last node checks measured, { sid: ms | null (no answer) }. They are
 	 * kept on the router until it restarts, so every page can show them. */
 	loadNodeDelays() {
-		return L.resolveDefault(callNodesProbeStatus(), {}).then((st) => st?.last || {});
+		return L.resolveDefault(callOverviewInfo(), {}).then((st) => st?.last || {});
 	},
 
 	/* " · 85 ms", " · no answer" or "" for a node never checked, after a name in a list. */

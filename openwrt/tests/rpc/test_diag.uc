@@ -274,9 +274,13 @@ let helpers = {
 };
 const MAIN = { 'main-out': { type: 'URLTest', now: 'cfg-a-out', all: [] }, 'cfg-a-out': PROXIES['cfg-a-out'] };
 io = fakeIo({ run: answers({ 'wget ': sprintf('%J', { proxies: MAIN }) }) });
+const passive = () => call(io, 'clash_active_node', { tag: 'main-out', passive: true }, helpers);
+check('passive: no probe or cache write', [ passive().delay, asked, touched(io) ], [ 20, [], [] ]);
 check('warm delay', node(null, null, helpers, io).delay, 77);
+check('passive: cached answer', [ passive().delay, asked ], [ 77, [ 'cfg-a-out' ] ]);
 check('warm delay again', [ node('main-out', null, helpers, io).delay, asked ], [ 77, [ 'cfg-a-out' ] ]);
 io.sleep(31000);
+check('passive: stale entry does not trigger a new probe', [ passive().delay, asked ], [ 20, [ 'cfg-a-out' ] ]);
 check('warm delay later', [ node('main-out', null, helpers, io).delay, asked ], [ 77, [ 'cfg-a-out', 'cfg-a-out' ] ]);
 check('not main-out', node('cfg-a-out', null, helpers, io).delay, 20);
 check('no warm delay', node('main-out', MAIN, { warm_delay: () => null }).delay, 20);

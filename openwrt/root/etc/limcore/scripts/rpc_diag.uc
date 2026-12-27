@@ -242,7 +242,7 @@ function lastDelay(proxy) {
 }
 
 /* LimCore's own measurement; with `cache_file` its answers are kept there for half a minute. */
-function warmDelay(io, helpers, leaf) {
+function warmDelay(io, helpers, leaf, passive) {
 	if (type(helpers.warm_delay) != 'function')
 		return null;
 	let path = helpers.cache_file, cache = path ? readJson(io.read(path, 65536)) : null;
@@ -251,6 +251,9 @@ function warmDelay(io, helpers, leaf) {
 	let known = cache[leaf], age = io.time() - (int(known?.at) || 0);
 	if (known && age >= 0 && age < WARM_TTL)
 		return known.delay;
+	// Reading a dashboard must not start a network measurement.
+	if (passive)
+		return null;
 	let delay = null;
 	try {
 		delay = helpers.warm_delay(leaf);
@@ -266,7 +269,7 @@ function warmDelay(io, helpers, leaf) {
 	return delay;
 }
 
-function activeNode(io, helpers, tag) {
+function activeNode(io, helpers, tag, passive) {
 	if (tag != null && (type(tag) != 'string' || hasControls(tag) || length(tag) > 1024))
 		return { error: 'no active proxy node' };
 	let answer = io.capture([ 'wget', '-q', '-O', '-', '--timeout=3', API ], 3000, { quiet: true, limit: CONFIG_LIMIT });
@@ -292,7 +295,7 @@ function activeNode(io, helpers, tag) {
 
 	let delay = lastDelay(proxies[leaf]), isGroup = leaf != start;
 	if (leaf == 'main-out' || seen['main-out'])
-		delay = warmDelay(io, helpers, leaf) ?? delay;
+		delay = warmDelay(io, helpers, leaf, passive) ?? delay;
 	return {
 		node: leaf,
 		type: proxies[leaf].type,
@@ -386,8 +389,8 @@ export function diagMethods(io, helpers) {
 		diag_report: { call: guarded(() => report(io)) },
 		diag_nftables: { call: guarded(() => nftCheck(io), NO_FIREWALL) },
 		clash_active_node: {
-			args: { tag: 'tag' },
-			call: guarded((args) => activeNode(io, helpers, args.tag))
+			args: { tag: 'tag', passive: false },
+			call: guarded((args) => activeNode(io, helpers, args.tag, args.passive))
 		}
 	};
 };

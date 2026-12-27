@@ -2,7 +2,7 @@
 	"admin/vpn/limcore": {
 		"title": "LimCore",
 		"order": 10,
-		"action": { "type": "firstchild" },
+		"action": { "type": "view", "path": "limcore/overview" },
 		"depends": {
 			"acl": [ "luci-app-limcore" ],
 			"uci": { "limcore": true }
@@ -10,80 +10,54 @@
 	},
 
 	"admin/vpn/limcore/overview": {
-		"title": "Overview",
-		"order": 10,
 		"action": { "type": "view", "path": "limcore/overview" }
 	},
 
 	"admin/vpn/limcore/settings": {
-		"title": "Settings",
-		"order": 15,
 		"action": { "type": "view", "path": "limcore/preferences" }
 	},
 
 	"admin/vpn/limcore/node": {
-		"title": "Nodes",
-		"order": 20,
 		"action": { "type": "view", "path": "limcore/node" }
 	},
 
 	"admin/vpn/limcore/routing": {
-		"title": "Routing",
-		"order": 30,
 		"action": { "type": "view", "path": "limcore/routing" }
 	},
 
 	"admin/vpn/limcore/dns": {
-		"title": "DNS",
-		"order": 40,
 		"action": { "type": "view", "path": "limcore/dns" }
 	},
 
 	"admin/vpn/limcore/devices": {
-		"title": "Devices",
-		"order": 60,
-		"action": { "type": "firstchild" }
+		"action": { "type": "view", "path": "limcore/devices" }
 	},
 
 	"admin/vpn/limcore/devices/control": {
-		"title": "Device Control",
-		"order": 10,
 		"action": { "type": "view", "path": "limcore/devices" }
 	},
 
 	"admin/vpn/limcore/devices/access": {
-		"title": "Access policies",
-		"order": 20,
 		"action": { "type": "view", "path": "limcore/access" }
 	},
 
 	"admin/vpn/limcore/system": {
-		"title": "System tools",
-		"order": 70,
-		"action": { "type": "firstchild" }
+		"action": { "type": "view", "path": "limcore/status" }
 	},
 
 	"admin/vpn/limcore/system/core": {
-		"title": "Core and updates",
-		"order": 10,
 		"action": { "type": "view", "path": "limcore/status" }
 	},
 
 	"admin/vpn/limcore/system/server": {
-		"title": "Server Settings",
-		"order": 20,
 		"action": { "type": "view", "path": "limcore/server" }
 	},
 
 	"admin/vpn/limcore/system/diagnostics": {
-		"title": "Diagnostics",
-		"order": 30,
 		"action": { "type": "view", "path": "limcore/diagnostics" }
 	},
 
 	"admin/vpn/limcore/system/support": {
-		"title": "Support",
-		"order": 40,
 		"action": { "type": "view", "path": "limcore/support" }
 	},
 

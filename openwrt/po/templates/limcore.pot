@@ -5398,3 +5398,33 @@ msgstr ""
 
 msgid "Uploaded"
 msgstr ""
+
+msgid "Could not open LimCore"
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "The LimCore configuration is missing."
+msgstr ""
+
+msgid "LuCI could not read the LimCore settings. Check your account permissions."
+msgstr ""
+
+msgid "LuCI could not read the LimCore settings."
+msgstr ""
+
+msgid "The router did not respond. Check the connection and try again."
+msgstr ""
+
+msgid "Waiting for the router. Retrying…"
+msgstr ""
+
+msgid "Connection status unavailable"
+msgstr ""
+
+msgid "Loading settings… %d%%"
+msgstr ""
+
+msgid "Settings changed during loading. Please try again."
+msgstr ""

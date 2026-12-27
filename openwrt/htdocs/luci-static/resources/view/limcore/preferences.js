@@ -1,12 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 'use strict';
-'require view';
 'require uci';
 'require limcore';
 
-return view.extend({
-	load() { return uci.load('limcore'); },
-
+return limcore.configView({
 	render() {
 		const row = (label, path, value) => {
 			const [ route, query ] = path.split('?');

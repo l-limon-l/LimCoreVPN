@@ -10,7 +10,6 @@
 'require uci';
 'require ui';
 'require dom';
-'require view';
 'require limcore';
 'require tools.widgets as widgets';
 
@@ -204,16 +203,12 @@ function dependAll(option, list) {
 	list.forEach((dep) => option.depends(dep));
 }
 
-return view.extend({
+return limcore.configView({
 	load() {
-		return Promise.all([
-			uci.load(CONFIG),
-			limcore.getBuiltinFeatures()
-		]);
+		return limcore.getBuiltinFeatures();
 	},
 
-	render(data) {
-		const features = data[1] || {};
+	render(features) {
 		let m, s, o;
 
 		m = new form.Map(CONFIG, _('LimCore Server'));

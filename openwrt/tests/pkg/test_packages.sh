@@ -55,7 +55,7 @@ make_tree() { # <folder> <version>
 		cp "$base/LICENSE" "$tree/"
 		cp "$base/build/build-ipk.sh" "$base/build/normalize-package-modes.sh" "$tree/build/"
 		for file in etc/config/limcore usr/share/limcore/limcore.default \
-			etc/limcore/scripts/migrate_config.uc etc/limcore/scripts/firewall_includes.sh \
+			etc/limcore/scripts/config_page.uc etc/limcore/scripts/migrate_config.uc etc/limcore/scripts/firewall_includes.sh \
 			etc/uci-defaults/luci-app-limcore etc/uci-defaults/luci-app-limcore-migration \
 			usr/share/luci/menu.d/luci-app-limcore.json usr/share/rpcd/acl.d/luci-app-limcore.json; do
 			mkdir -p "$tree/root/$(dirname $file)"
@@ -66,6 +66,15 @@ make_tree() { # <folder> <version>
 echo \"$file \$1\" >> /trace"
 		done
 		put "$tree/root/usr/bin/limcore-update"
+		put "$tree/root/usr/bin/limcore-telemetry" 'ENDPOINT=""'
+		# The builder also produces an independently versioned theme.
+		put "$tree/theme/Makefile" 'PKG_VERSION:=1.0.0
+PKG_RELEASE:=1
+PKG_LICENSE:=GPL-2.0-only'
+		put "$tree/theme/LICENSE"
+		put "$tree/theme/htdocs/luci-static/limcore/main.css"
+		put "$tree/theme/ucode/template/themes/limcore/header.ut"
+		put "$tree/theme/root/etc/uci-defaults/luci-theme-limcore"
 		put "$tree/root/usr/share/limcore/scripts/core_mgmt.uc"
 		put "$tree/root/usr/share/rpcd/ucode/luci.limcore"
 		put "$tree/root/etc/limcore/certs/README"
@@ -101,7 +110,8 @@ done
 
 check 'packages' "$(cd "$tree/build" && ls | grep -v '\.sh$')" "$(for name in luci-app-limcore luci-i18n-limcore-ru; do
 	printf '%s\n' "${name}_1.0.0_all-legacy.ipk" "${name}_1.0.0_all.apk" "${name}_1.0.0_all.ipk"
-done)"
+done
+printf '%s\n' luci-theme-limcore_1.0.0-r1_all-legacy.ipk luci-theme-limcore_1.0.0-r1_all.apk luci-theme-limcore_1.0.0-r1_all.ipk)"
 check 'no leftovers' "$(find "$tree" -name 'IPKG_BUILD*' -o -name CONTROL)" ''
 
 # --- File lists, owners and modes
@@ -110,11 +120,13 @@ FILES='600 etc/config/limcore
 755 etc/init.d/limcore
 755 etc/init.d/limcore-netpause
 644 etc/limcore/certs/README
+755 etc/limcore/scripts/config_page.uc
 755 etc/limcore/scripts/firewall_includes.sh
 755 etc/limcore/scripts/migrate_config.uc
 755 etc/uci-defaults/luci-app-limcore
 755 etc/uci-defaults/luci-app-limcore-migration
 644 lib/upgrade/keep.d/luci-app-limcore
+755 usr/bin/limcore-telemetry
 755 usr/bin/limcore-update
 644 usr/share/limcore/LICENSE
 644 usr/share/limcore/limcore.default
@@ -351,7 +363,8 @@ ucode /etc/limcore/scripts/migrate_config.uc
 rpcd restart'
 check 'apk upgrade: caches' "$(caches "$root")" ''
 check 'apk upgrade: conffile kept' "$(tail -n 1 "$root/etc/config/limcore")" '# settings of the user'
-check 'apk upgrade: files' "$(ls "$root/usr/bin")" limcore-new
+check 'apk upgrade: files' "$(ls "$root/usr/bin")" 'limcore-new
+limcore-telemetry'
 check 'apk upgrade: the crontab' "$(grep -c limcore_appupdate "$root/etc/crontabs/root")" 1
 check 'apk upgrade: web files' "$(cat "$root/www/luci-static/resources/limcore.js")" 'version 1.0.1'
 

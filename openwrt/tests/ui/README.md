@@ -6,12 +6,12 @@ The harness intercepts HTTP requests using Playwright. A synthetic LuCI page pro
 
 ## Run from the repository root
 
-Use Node.js 20 or newer, Google Chrome, a local copy of `playwright-core` and static files from an extracted OpenWrt `luci-base` package. Keep the complete `www/luci-static/resources` directory, including `luci.js`, `cbi.js`, `ui.js`, `form.js`, `rpc.js`, `uci.js` and its subdirectories. Keep external files outside version control.
+Use Node.js 20 or newer, Google Chrome, a local copy of `playwright-core` and static files from OpenWrt. Extract `luci-base`, `luci-app-firewall` (including `tools/firewall.js`) and `luci-theme-bootstrap` into the same directory. Keep the complete `www/luci-static` directory, including `resources` and `bootstrap`. Keep external files outside version control.
 
 By default the runner looks in `.build-env/wrt-check/lab/www/luci-static/resources` and resolves `playwright-core` from the project or `.build-env/wrt-check/node_modules`. No project-wide installation is required.
 
 ```sh
-node --test openwrt/tests/ui/regression.cjs
+node --test openwrt/tests/ui/regression.cjs openwrt/tests/ui/startup.cjs
 ```
 
 For external paths or a separate throwaway Playwright installation, for example on PowerShell, use
@@ -20,7 +20,7 @@ For external paths or a separate throwaway Playwright installation, for example 
 npm install --prefix .build-env/wrt-check --no-save playwright-core@1.66.1
 $env:LIMCORE_LUCI_RESOURCES = 'D:\lab\www\luci-static\resources'
 $env:LIMCORE_PLAYWRIGHT_CORE = '.build-env/wrt-check/node_modules/playwright-core'
-node --test openwrt/tests/ui/regression.cjs
+node --test openwrt/tests/ui/regression.cjs openwrt/tests/ui/startup.cjs
 ```
 
 To run the interaction checks on tabs only, use
@@ -33,6 +33,8 @@ Set `LIMCORE_UI_SHOTS=1` to capture viewport PNGs in `.build-env/wrt-check/regre
 
 ## Coverage
 
+- Entry through Bootstrap and the bundled theme, timeouts and permission errors, safe recovery, and absence of legacy submenus while the view script is still loading.
+- A 1,974-node package, split reads during initial load and Save, changes between pages, truncated replies and editing the last manual node. The server-side byte and session checks are in `tests/rpc/test_config_page.uc`.
 - Desktop through mobile sizes, including the 1024 px LuCI sidebar breakpoint, landscape, portrait and 320 px layouts. The runner checks the document, panel, forms and list areas for unexpected horizontal overflow, rejects duplicate headings and verifies that Save & Apply can be reached by scrolling.
 - Real theme navigation, checkbox label clicks, first-click tab switches with and without reduced motion, nested DNS panels, saved display preferences and older settings links.
 - Server search and expansion, keyboard input, the selected server name and latency, the blank setup screen, device dialogs and diagnostic report actions.

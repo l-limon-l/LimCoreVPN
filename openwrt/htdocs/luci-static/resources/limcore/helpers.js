@@ -17,6 +17,7 @@
 const callGetFeatures = rpc.declare({
 	object: 'luci.limcore',
 	method: 'singbox_get_features',
+	nobatch: true,
 	expect: { '': {} }
 });
 
@@ -256,7 +257,9 @@ async function getBuiltinFeatures() {
 	}
 	catch (err) { }
 
-	if (!features.core_type) {
+	// A successful reply with core_type=null means no binary exists. The
+	// runtime file is a fallback for old or unavailable RPC implementations.
+	if (!features.core_type && features.core_type !== null) {
 		try {
 			const info = JSON.parse(await fs.read_direct(CORE_INFO, 'text'));
 

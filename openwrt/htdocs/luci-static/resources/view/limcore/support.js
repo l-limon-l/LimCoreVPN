@@ -8,7 +8,6 @@
 'require dom';
 'require rpc';
 'require uci';
-'require view';
 'require limcore';
 
 const callComponents = rpc.declare({
@@ -85,11 +84,7 @@ function sendLogsCard() {
 	]);
 }
 
-return view.extend({
-	load: function() {
-		return uci.load('limcore');
-	},
-
+return limcore.configView({
 	render: function() {
 		const beta = uci.get('limcore', 'config', 'update_channel') === 'dev';
 		const installed = E('span', {}, _('Checking…'));

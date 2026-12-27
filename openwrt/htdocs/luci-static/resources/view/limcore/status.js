@@ -10,7 +10,6 @@
 'require rpc';
 'require uci';
 'require ui';
-'require view';
 'require limcore';
 
 const CONFIG = 'limcore';
@@ -646,11 +645,10 @@ function renderLog(title, type) {
 	return panel;
 }
 
-return view.extend({
+return limcore.configView({
 	load() {
 		this.logs = new URLSearchParams(location.search).get('panel') === 'logs';
-		if (this.logs) return uci.load(CONFIG);
-		return Promise.all([ limcore.getBuiltinFeatures(), coreMgmt('info'), uci.load(CONFIG) ]);
+		if (!this.logs) return Promise.all([ limcore.getBuiltinFeatures(), coreMgmt('info') ]);
 	},
 
 	render(data) {

@@ -9,7 +9,6 @@
 'require poll';
 'require rpc';
 'require uci';
-'require view';
 'require limcore';
 
 const CONFIG = 'limcore';
@@ -34,7 +33,7 @@ const callDnsCheck = declare('diag_dns_ru');
 const callNftCheck = declare('diag_nftables');
 const callReport = declare('diag_report');
 const callConnectionCheck = declare('connection_check', ['site']);
-const callActiveNode = declare('clash_active_node', ['tag']);
+const callActiveNode = declare('clash_active_node', ['tag', 'passive']);
 
 /* ---- Common pieces ---- */
 
@@ -269,17 +268,12 @@ function reportFileName(now) {
 		pad(now.getDate()), pad(now.getHours()), pad(now.getMinutes()), pad(now.getSeconds()));
 }
 
-return view.extend({
+return limcore.configView({
 	load() {
-		return Promise.all([
-			L.resolveDefault(Promise.resolve().then(() => limcore.getBuiltinFeatures()), {}),
-			uci.load(CONFIG)
-		]);
+		return limcore.getBuiltinFeatures();
 	},
 
-	render(data) {
-		const features = (data && data[0]) || {};
-
+	render(features) {
 		const tests = [];
 		const test = (label, handler, context) => {
 			const check = action(label, handler, context);
@@ -313,7 +307,7 @@ return view.extend({
 		const watchNode = (label, tag) => {
 			const value = E('span', { 'class': 'diag-gray' }, [ '—' ]);
 
-			poll.add(() => document.hidden ? Promise.resolve() : callActiveNode(tag).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
+			poll.add(() => document.hidden ? Promise.resolve() : callActiveNode(tag, true).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
 			nodeRows.push(diagRow(label, value));
 		};
 

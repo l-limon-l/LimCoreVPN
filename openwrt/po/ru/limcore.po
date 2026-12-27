@@ -5610,3 +5610,33 @@ msgstr "Выберите из списка"
 
 msgid "Could not stop the test."
 msgstr "Не удалось остановить проверку."
+
+msgid "Could not open LimCore"
+msgstr "Не удалось открыть LimCore"
+
+msgid "Try again"
+msgstr "Повторить"
+
+msgid "The LimCore configuration is missing."
+msgstr "Не удалось найти конфигурацию LimCore."
+
+msgid "LuCI could not read the LimCore settings. Check your account permissions."
+msgstr "LuCI не удалось прочитать настройки LimCore. Проверьте права вашей учётной записи."
+
+msgid "LuCI could not read the LimCore settings."
+msgstr "LuCI не удалось прочитать настройки LimCore."
+
+msgid "The router did not respond. Check the connection and try again."
+msgstr "Роутер не ответил. Проверьте соединение и повторите попытку."
+
+msgid "Waiting for the router. Retrying…"
+msgstr "Ждём ответа роутера. Повторяем запрос…"
+
+msgid "Connection status unavailable"
+msgstr "Состояние подключения неизвестно"
+
+msgid "Loading settings… %d%%"
+msgstr "Загружаем настройки… %d%%"
+
+msgid "Settings changed during loading. Please try again."
+msgstr "Настройки изменились во время загрузки. Повторите попытку."

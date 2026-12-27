@@ -1,5 +1,3 @@
-- Refined the LimCore panel in LuCI for desktop and mobile. Connection, router, maintenance and appearance settings now share one page.
-- Removed duplicate actions and separated selecting a server from opening its tools. Search now matches groups and restores their previous state when cleared.
-- Fixed tab navigation, clipped fields and overlapping controls while scrolling. Save and Cancel stay visible in long node and server forms.
-- Edits on adjacent tabs stay in the form while you work on nodes and rules, ready to apply later.
-- Simplified device controls, diagnostics and logs. Empty logs no longer offer a Clear action.
+- Fixed timeouts and lost LuCI sessions with large subscriptions. LimCore reads settings in smaller chunks both on entry and after saving.
+- Made the server list and manual node editor faster to open. The panel displays saved latency results without starting another test.
+- Removed the old row of LuCI tabs. Failed reads now offer a retry and permission errors explain what happened.

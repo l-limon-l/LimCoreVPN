@@ -11,7 +11,6 @@
 'require rpc';
 'require uci';
 'require ui';
-'require view';
 'require limcore';
 'require limcore.node-selection as nodeSelection';
 'require limcore.node-share as nodeShare';
@@ -1271,7 +1270,36 @@ function validateVlessEncryption(sid, value) {
 	return true;
 }
 
-function buildNodeOptions(ss, features, selection) {
+// Only four columns belong to the list. LuCI would otherwise load over a
+// hundred modal fields (including device selectors) for every manual node,
+// even when the user is just opening the Subscriptions tab.
+function buildNodeColumns(ss, selection) {
+	let o;
+
+	o = ss.option(form.DummyValue, '_delay', _('Delay'));
+	o.cfgvalue = () => '–';
+	o.modalonly = false;
+
+	o = ss.option(form.DummyValue, '_speed', _('Speed, Mbit/s'));
+	o.cfgvalue = () => '–';
+	o.modalonly = false;
+
+	o = ss.option(form.Button, '_check', _('Check'));
+	o.editable = true;
+	o.inputstyle = 'action';
+	o.inputtitle = _('Check');
+	o.modalonly = false;
+	o.onclick = (ev, sid) => selection.checkNode(sid);
+
+	/* Last column of the grid. */
+	o = ss.option(form.Button, '_share_node', _('Export node'));
+	o.editable = true;
+	o.inputtitle = _('Link / QR');
+	o.modalonly = false;
+	o.onclick = function(ev, sid) { return nodeShare.show(sid); };
+}
+
+function buildNodeEditor(ss, features) {
 	let o;
 
 	/* General */
@@ -1295,7 +1323,8 @@ function buildNodeOptions(ss, features, selection) {
 	/* A plain field: LuCI's combobox jumped the dialog to its top. */
 	o.renderWidget = function(sid, index, value) {
 		const field = new ui.Textfield(value, {
-			id: this.cbid(sid), placeholder: _('No folder'), optional: true, validate: this.getValidator(sid)
+			id: this.cbid(sid), placeholder: _('No folder'), optional: true,
+			validate: this.getValidator?.(sid) ?? this.validate?.bind(this, sid)
 		}).render();
 		const names = [ ...new Set([ ...ownFolders(ownNode), ...(newFolder ? [ newFolder ] : []) ]) ];
 
@@ -1304,21 +1333,6 @@ function buildNodeOptions(ss, features, selection) {
 
 		return field;
 	};
-
-	o = ss.option(form.DummyValue, '_delay', _('Delay'));
-	o.cfgvalue = () => '–';
-	o.modalonly = false;
-
-	o = ss.option(form.DummyValue, '_speed', _('Speed, Mbit/s'));
-	o.cfgvalue = () => '–';
-	o.modalonly = false;
-
-	o = ss.option(form.Button, '_check', _('Check'));
-	o.editable = true;
-	o.inputstyle = 'action';
-	o.inputtitle = _('Check');
-	o.modalonly = false;
-	o.onclick = (ev, sid) => selection.checkNode(sid);
 
 	o = ss.option(form.ListValue, 'type', _('Type'));
 	o.modalonly = true;
@@ -2053,13 +2067,6 @@ function buildNodeOptions(ss, features, selection) {
 	o.default = '2';
 	o.modalonly = true;
 	o.depends('udp_over_tcp', '1');
-
-	/* Last column of the grid. */
-	o = ss.option(form.Button, '_share_node', _('Export node'));
-	o.editable = true;
-	o.inputtitle = _('Link / QR');
-	o.modalonly = false;
-	o.onclick = function(ev, sid) { return nodeShare.show(sid); };
 }
 
 /* ---- Subscriptions ---- */
@@ -2145,19 +2152,14 @@ return baseclass.extend({
 	page(name) {
 		const builder = this;
 
-		return view.extend({
+		return limcore.configView({
 			page: name,
 
 			load() {
-				return Promise.all([
-					uci.load('limcore'),
-					limcore.getBuiltinFeatures()
-				]);
+				return limcore.getBuiltinFeatures();
 			},
 
-			render(data) {
-				const features = data[1] || {};
-
+			render(features) {
 				/* A link from the overview: open that node's folder, then its dialog. */
 				let editSid = null;
 
@@ -2177,7 +2179,7 @@ return baseclass.extend({
 
 				const grid = builder.buildNodeTab(m, s, features);
 
-				builder.buildSubscriptionTab(m, s, data, features);
+				builder.buildSubscriptionTab(m, s, features);
 				builder.buildPingTab(s);
 
 				return limcore.renderPage(m, s, s.tab_names).then((node) => {
@@ -2256,6 +2258,11 @@ return baseclass.extend({
 		ss.rowcolors = true;
 		ss.sortable = true;
 		ss.nodescriptions = true;
+		// The grid contains only readouts and actions, with no dependencies.
+		// LuCI otherwise rescans the entire DOM for each cell on every change.
+		// The separate editor map keeps its normal validation and dependencies.
+		ss.checkDepends = () => false;
+		ss.addModalOptions = (section) => buildNodeEditor(section, features);
 		limcore.preserveModalEdits(ss);
 		ss.filter = ownNode;
 		ss.modaltitle = (sid) => limcore.loadModalTitle(_('Node'), _('Add a node'), 'limcore', sid);
@@ -2271,12 +2278,12 @@ return baseclass.extend({
 			});
 		};
 
-		buildNodeOptions(ss, features, selection);
+		buildNodeColumns(ss, selection);
 
 		return ss;
 	},
 
-	buildSubscriptionTab(m, s, data, features) {
+	buildSubscriptionTab(m, s, features) {
 		let o;
 
 		o = s.taboption('subscription', form.Flag, 'auto_update', _('Auto update'),
@@ -2334,18 +2341,18 @@ return baseclass.extend({
 		 * count each HWID as a device. A subscription added just now gets its field once saved. */
 		const subHwids = () => {
 			const r = {};
-			for (const e of L.toArray(uci.get(data[0], 'subscription', 'subscription_hwid'))) {
+			for (const e of L.toArray(uci.get('limcore', 'subscription', 'subscription_hwid'))) {
 				const mm = String(e).match(/^([0-9a-f]{32}) +(\S+)/);
 				if (mm) r[mm[1]] = mm[2];
 			}
 			return r;
 		};
 		const subTitles = {};
-		for (const e of L.toArray(uci.get(data[0], 'subscription', 'subscription_title'))) {
+		for (const e of L.toArray(uci.get('limcore', 'subscription', 'subscription_title'))) {
 			const mm = String(e).match(/^([0-9a-f]{32}) (.+)$/);
 			if (mm) subTitles[mm[1]] = mm[2];
 		}
-		const savedSubs = L.toArray(uci.get(data[0], 'subscription', 'subscription_url')).map((url) => {
+		const savedSubs = L.toArray(uci.get('limcore', 'subscription', 'subscription_url')).map((url) => {
 			const hash = limcore.calcStringMD5(url.replace(/#.*$/, ''));
 			let fallback = url;
 			try {
@@ -2359,14 +2366,14 @@ return baseclass.extend({
 			if (value) r[hash] = value; else delete r[hash];
 			const list = savedSubs.filter((sub) => r[sub.hash]).map((sub) => sub.hash + ' ' + r[sub.hash]);
 			if (list.length)
-				uci.set(data[0], 'subscription', 'subscription_hwid', list);
+				uci.set('limcore', 'subscription', 'subscription_hwid', list);
 			else
-				uci.unset(data[0], 'subscription', 'subscription_hwid');
+				uci.unset('limcore', 'subscription', 'subscription_hwid');
 		};
 		for (const sub of savedSubs) {
 			o = s.taboption('subscription', form.Value, '_hwid_' + sub.hash, _('HWID: %s').format(sub.title),
 				_('Sent instead of the common HWID when this subscription is updated. Empty: the common HWID.'));
-			o.placeholder = uci.get(data[0], 'subscription', 'hwid') || automaticHwid;
+			o.placeholder = uci.get('limcore', 'subscription', 'hwid') || automaticHwid;
 			o.load = () => subHwids()[sub.hash] || '';
 			o.write = (_sid, value) => setSubHwid(sub.hash, String(value).trim());
 			o.remove = () => setSubHwid(sub.hash, '');

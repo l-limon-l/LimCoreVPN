@@ -9,7 +9,6 @@
  */
 
 'use strict';
-'require view';
 'require rpc';
 'require ui';
 'require poll';
@@ -77,7 +76,7 @@ function blocked(dev) {
 	return dev.vpn_mode === 'block' || (dev.vpn_mode === 'node' && !isNode(dev.vpn_node));
 }
 
-return view.extend({
+return limcore.configView({
 	/* Guards the poll: a refresh landing mid-click would rebuild the table under
 	   the button being pressed, and an open dialog would lose what was typed. */
 	busy: false,
@@ -85,7 +84,7 @@ return view.extend({
 
 	load: function() {
 		/* rpcd serves one call at a time: during a service reload it may not answer in time */
-		return Promise.all([ L.resolveDefault(callDevices(), []), uci.load('limcore') ]).then(result => result[0]);
+		return L.resolveDefault(callDevices(), []);
 	},
 
 	renderHeader: function() {

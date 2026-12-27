@@ -14,6 +14,7 @@ import { baseMethods } from '/etc/limcore/scripts/rpc_base.uc';
 import { diagMethods } from '/etc/limcore/scripts/rpc_diag.uc';
 import { systemIo } from '/etc/limcore/scripts/system_io.uc';
 import { activeCore, coreVersion } from '/etc/limcore/scripts/core_info.uc';
+import { configPage } from '/etc/limcore/scripts/config_page.uc';
 
 const io = systemIo();
 /* One shell word: in single quotes, each quote inside closed, escaped and reopened */
@@ -510,6 +511,22 @@ function np_core_supports_mac() {
 }
 
 const methods = {
+
+	/* Read-only snapshot for the landing page. In particular, do not run the
+	 * core, an init script, a probe or the probe job cleanup from this call. */
+	overview_info: {
+		call: function() {
+			const last = np_last([]);
+			if (access(NP_RUNNING) || access(NP_DONE))
+				for (let r in np_results())
+					last[r.section] = r.delay;
+			return {
+				installed: !!get_active_core(),
+				enabled: !!length(filter(io.list('/etc/rc.d'), (n) => match(n, /^S[0-9]+limcore$/))),
+				last: last
+			};
+		}
+	},
 
 	/* The order of the overview's node groups (own folders and subscriptions), dragged
 	 * there. Committed by the uci library rather than through LuCI's apply: a commit over
@@ -1595,4 +1612,16 @@ for (let name, method in diagMethods(io, {
 }))
 	methods[name] = method;
 
-return { 'luci.limcore': methods };
+// Give the config reader an explicit ACL, separate from the existing wildcard.
+return {
+	'luci.limcore': methods,
+	'luci.limcore.config': {
+		page: {
+			args: { offset: 0 },
+			call: function(req) {
+				try { return configPage(req.args); }
+				catch (e) { return { error: 'read' }; }
+			}
+		}
+	}
+};
