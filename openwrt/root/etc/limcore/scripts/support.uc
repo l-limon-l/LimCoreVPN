@@ -39,9 +39,9 @@ function keep_domain(token) {
  * [pre] and put back, a [tail] that would continue the token makes the match stay as it was. */
 export function scrub(text) {
 	if (!text) return '';
-	text = replace(text, /[^\r\n]*(authorization|password|secret|token|private[_-]?key)["' \t]*[:=][^\r\n]*/gi, '<redacted>');
-	text = replace(text, /([a-f0-9]{2}[:-]){5}[a-f0-9]{2}/gi, '<mac>');
+	// Remove URLs first so a query parameter like ?token= only hides its URL.
 	text = replace(text, /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^ \t\r\n"'<>]+/g, '<url>');
+	text = replace(text, /(authorization|cookie|set-cookie|password|passwd|secret|access_token|token|private[_-]?key|api[_-]?key)["' \t]*[:=][^\r\n]*/gi, '<redacted>');
 	text = replace(text, /[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+/g, '<email>');
 	text = replace(text, /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, '<uuid>');
 	text = replace(text, /([A-Za-z]:\\Users\\)[^\\\/\r\n"']+/g, (m, prefix) => prefix + '<user>');
@@ -49,6 +49,8 @@ export function scrub(text) {
 	text = replace(text, /([Hh][Ww][Ii][Dd]["']?[ \t]*[:=][ \t]*["']?)[0-9A-Fa-f]{8,64}/g, (m, prefix) => prefix + '<hwid>');
 	text = replace(text, /(^|[^A-Za-z0-9_:.])([0-9A-Fa-f]{0,4}(:[0-9A-Fa-f]{0,4}){2,7})([A-Za-z0-9_:]*)/g, (m, pre, ip, last, tail) =>
 		(tail != '' || ip == '::1' || ip == '::' || (index(ip, '::') < 0 && length(split(ip, ':')) < 6)) ? m : pre + '<ip6>');
+	// The shared IPv6 pass also covers colon-separated MACs. Catch other forms here.
+	text = replace(text, /([a-f0-9]{2}[:-]){5}[a-f0-9]{2}/gi, '<mac>');
 	text = replace(text, /(^|[^A-Za-z0-9_.])([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})([A-Za-z0-9_]*(\.[0-9]+)*)/g, (m, pre, a, b, c, d, tail) => {
 		const o = [ +a, +b, +c, +d ];
 		if (tail != '') return m;

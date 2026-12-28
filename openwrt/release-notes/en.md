@@ -1,1 +1,2 @@
 - On the Servers page in LuCI, paste a regular Happ, Incy or LimCore link into the subscription URL field. LuCI saves the subscription URL without the app prefix. Encrypted links are unsupported.
+- Fixed log redaction before sending diagnostics. LimCore hides Cookie and API-Key values and keeps error messages alongside redacted subscription links.
