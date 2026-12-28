@@ -1,2 +1,2 @@
-- LimCore now opens regular Happ and Incy subscription links. Go to Settings → URL schemes → Default apps and choose LimCore for HAPP or INCY. You can restore the previous app there too.
-- This setting applies to all links for that scheme. If you use encrypted links, keep your current default and import regular links from the clipboard in LimCore.
+- Fixed an issue that caused routing profile updates to fail with “The file is too large”. LimCore now downloads domain and IP address lists up to 256 MiB each.
+- If a list exceeds the limit, the download manager shows the file name and the maximum size.

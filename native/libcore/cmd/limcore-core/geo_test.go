@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/binary"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,9 +71,66 @@ func TestDownloadGeoKeepsTheOldFileWhenTheNewOneIsDamaged(t *testing.T) {
 	}
 }
 
+func TestFetchLargeGeo(t *testing.T) {
+	// A list with a large length-delimited field, streamed without a Content-Length.
+	// Keep the fixture small in memory even though it exceeds the old 64 MiB limit.
+	const size = 65 << 20
+	header := binary.AppendUvarint(append(geoList("RU"), 0x12), size)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(header)
+		block := make([]byte, 64<<10)
+		for i := 0; i < size; i += len(block) {
+			if _, err := w.Write(block); err != nil {
+				return
+			}
+		}
+		_, _ = w.Write(geoList("PRIVATE"))
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "geosite.dat")
+	if err := fetch(server.Client(), server.URL, "", path); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Size() != int64(len(header)+size+len(geoList("PRIVATE"))) {
+		t.Fatalf("incomplete geo list: %v, %v", info, err)
+	}
+}
+
+func TestFetchRefusesOversizeGeoBeforeReadingBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(maxGeoSize+1))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "geoip.dat")
+	if err := os.WriteFile(path, geoList("RU"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := fetch(server.Client(), server.URL, "", path); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("expected size error, got %v", err)
+	}
+	if err := validGeoFile(path); err != nil {
+		t.Fatalf("previous file lost: %v", err)
+	}
+	if _, err := os.Stat(path + ".part"); !os.IsNotExist(err) {
+		t.Fatal("partial file left behind")
+	}
+}
+
 func TestValidGeoFile(t *testing.T) {
 	dir := t.TempDir()
-	for name, data := range map[string][]byte{"good": geoList("RU", "CATEGORY-ADS-ALL"), "truncated": geoList("RU")[:4], "empty": {}, "text": []byte("hello world")} {
+	for name, data := range map[string][]byte{
+		"good":                   geoList("RU", "CATEGORY-ADS-ALL"),
+		"truncated":              geoList("RU")[:4],
+		"empty":                  {},
+		"text":                   []byte("hello world"),
+		"short entry":            {0x0a, 0x05, 0x0a, 0x02, 'R', 'U'},
+		"missing code":           {0x0a, 0x02, 0x12, 0},
+		"crosses entry boundary": append([]byte{0x0a, 0x03, 0x0a, 0x02, 'R'}, geoList("CN")...),
+		"short field":            append(geoList("CN"), 0x12, 0x02, 0),
+		"short varint":           append(geoList("CN"), 0x80),
+	} {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			t.Fatal(err)

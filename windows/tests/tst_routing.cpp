@@ -98,6 +98,11 @@ private slots:
         const QString timeout = RoutingManager::errorText(QStringLiteral("Get \"https://x\": context deadline exceeded"));
         QVERIFY(notGeo != timeout);
         QVERIFY(!notGeo.contains(QStringLiteral("not a geo file")));
+        const auto tooLarge = RoutingManager::errorText(QStringLiteral("geosite.dat: too large (limit 256 MiB)"));
+        QVERIFY(tooLarge.contains(QStringLiteral("geosite.dat")));
+        QVERIFY(tooLarge.contains(QStringLiteral("256")));
+        QVERIFY(!tooLarge.contains(QStringLiteral("too large")));
+        QVERIFY(!RoutingManager::errorText(QStringLiteral("geoip.dat: too large")).contains(QStringLiteral("256")));
         QCOMPARE(RoutingManager::errorText(QStringLiteral("odd")), QStringLiteral("odd"));
     }
     void importsTheRoscomvpnPayloadFromEveryScheme()

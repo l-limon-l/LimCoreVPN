@@ -528,7 +528,7 @@ void RoutingManager::checkDownload(const QString &profileId, const QString &erro
         watcher->deleteLater();
         finishDownload(profileId, watcher->result());
     });
-    // Real lists may be tens of megabytes each. Never parse them on the GUI thread.
+    // Never parse large lists on the GUI thread.
     watcher->setFuture(QtConcurrent::run([dir]() -> QString {
         for (const char *name : {"geoip.dat", "geosite.dat"}) {
             QString why;
@@ -622,7 +622,13 @@ QString RoutingManager::errorText(const QString &error)
         return Lang::t(QStringLiteral("Скачанный файл не является geo-файлом"), QStringLiteral("The downloaded file isn't a geo file"));
     if (lower.contains(QLatin1String("timeout")) || lower.contains(QLatin1String("deadline exceeded")) || lower.contains(QLatin1String("didn't answer in time")))
         return Lang::t(QStringLiteral("Таймаут сети"), QStringLiteral("Network timeout"));
-    if (lower.contains(QLatin1String("too large"))) return Lang::t(QStringLiteral("Файл слишком большой"), QStringLiteral("The file is too large"));
+    if (lower.contains(QLatin1String("too large"))) {
+        static const QRegularExpression limit(QStringLiteral(R"(^(geoip\.dat|geosite\.dat): too large \(limit (\d+) MiB\)$)"));
+        if (const auto m = limit.match(error); m.hasMatch())
+            return Lang::t(QStringLiteral("%1 превышает лимит в %2 МиБ"), QStringLiteral("%1 exceeds the %2 MiB limit")).arg(m.captured(1), m.captured(2));
+        // An older service does not report its limit.
+        return Lang::t(QStringLiteral("Файл слишком большой"), QStringLiteral("The file is too large"));
+    }
     if (lower.contains(QLatin1String("empty"))) return Lang::t(QStringLiteral("Сервер прислал пустой файл"), QStringLiteral("The server sent an empty file"));
     if (lower.contains(QLatin1String("no such host")) || lower.contains(QLatin1String("connection refused")) || lower.contains(QLatin1String("dial tcp"))
         || lower.contains(QLatin1String("reset")))

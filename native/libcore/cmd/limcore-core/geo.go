@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bufio"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -26,7 +29,10 @@ var baseAssetDir string
 // service only uses asset directories under it, never one the app names elsewhere.
 var geoRoot string
 
-const maxGeoSize = 64 << 20
+// Some provider geosite lists exceed 90 MiB. Bound each file after HTTP decompression.
+const maxGeoSize = 256 << 20
+
+var errGeoTooLarge = fmt.Errorf("too large (limit %d MiB)", maxGeoSize>>20)
 
 var profileID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
@@ -165,6 +171,9 @@ func fetch(client *http.Client, address, userAgent, target string) error {
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		return fmt.Errorf("HTTP %d", response.StatusCode)
 	}
+	if response.ContentLength > maxGeoSize {
+		return errGeoTooLarge
+	}
 	tmp := target + ".part"
 	out, err := os.Create(tmp)
 	if err != nil {
@@ -176,7 +185,7 @@ func fetch(client *http.Client, address, userAgent, target string) error {
 		err = closeErr
 	}
 	if err == nil && n > maxGeoSize {
-		err = fmt.Errorf("too large")
+		err = errGeoTooLarge
 	}
 	if err == nil && n == 0 {
 		err = fmt.Errorf("empty")
@@ -215,91 +224,66 @@ func copyAsset(src, dst string) error {
 	return os.Rename(tmp, dst)
 }
 
-// validGeoFile checks that a file is a geoip/geosite list: protobuf entries in field 1, each with
-// its code string in field 1 (the format of v2ray's GeoIPList and GeoSiteList).
+// GeoIPList and GeoSiteList both have repeated entries in field 1, each with its code
+// in field 1. Scan the file without allocating a copy of the list or of a large entry.
 func validGeoFile(path string) error {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	bad := fmt.Errorf("not a geo file")
-	entries := 0
-	for len(data) > 0 {
-		key, n := protoVarint(data)
-		if n == 0 {
-			return bad
+	defer f.Close()
+	return checkGeoMessage(bufio.NewReader(f), false)
+}
+
+var errInvalidGeo = errors.New("not a geo file")
+
+func checkGeoMessage(r *bufio.Reader, entry bool) error {
+	found := false
+	var entryReader bufio.Reader // Reuse the buffer across all entries in the list.
+	for {
+		key, err := binary.ReadUvarint(r)
+		if err == io.EOF && found {
+			return nil
 		}
-		data = data[n:]
-		field, wire := key>>3, key&7
-		body, rest, ok := protoField(data, wire)
-		if !ok {
-			return bad
+		if err != nil || key>>3 == 0 {
+			return errInvalidGeo
 		}
-		data = rest
-		if field != 1 || wire != 2 {
+		var size uint64
+		switch key & 7 {
+		case 0:
+			if _, err := binary.ReadUvarint(r); err != nil {
+				return errInvalidGeo
+			}
 			continue
-		}
-		code := false
-		for len(body) > 0 {
-			k, m := protoVarint(body)
-			if m == 0 {
-				return bad
+		case 1:
+			size = 8
+		case 2:
+			size, err = binary.ReadUvarint(r)
+			if err != nil || size > maxGeoSize {
+				return errInvalidGeo
 			}
-			body = body[m:]
-			value, more, ok := protoField(body, k&7)
-			if !ok {
-				return bad
+			if key>>3 == 1 {
+				if size == 0 {
+					return errInvalidGeo
+				}
+				found = true
+				if !entry {
+					// Limit reads to this entry and reject EOF before its declared end.
+					body := &io.LimitedReader{R: r, N: int64(size)}
+					entryReader.Reset(body)
+					if checkGeoMessage(&entryReader, true) != nil || body.N != 0 {
+						return errInvalidGeo
+					}
+					continue
+				}
 			}
-			body = more
-			if k>>3 == 1 && k&7 == 2 && len(value) > 0 {
-				code = true
-			}
+		case 5:
+			size = 4
+		default:
+			return errInvalidGeo
 		}
-		if !code {
-			return bad
-		}
-		entries++
-	}
-	if entries == 0 {
-		return bad
-	}
-	return nil
-}
-
-func protoVarint(b []byte) (uint64, int) {
-	var v uint64
-	for i := 0; i < len(b) && i < 10; i++ {
-		v |= uint64(b[i]&0x7f) << (7 * i)
-		if b[i]&0x80 == 0 {
-			return v, i + 1
+		if _, err := r.Discard(int(size)); err != nil {
+			return errInvalidGeo
 		}
 	}
-	return 0, 0
-}
-
-// protoField splits off one field of wire type [wire]: its bytes (for length-delimited ones) and the rest.
-func protoField(b []byte, wire uint64) (value, rest []byte, ok bool) {
-	switch wire {
-	case 0:
-		_, n := protoVarint(b)
-		return nil, b[n:], n > 0
-	case 1:
-		if len(b) < 8 {
-			return nil, nil, false
-		}
-		return nil, b[8:], true
-	case 2:
-		length, n := protoVarint(b)
-		if n == 0 || length > uint64(len(b)-n) {
-			return nil, nil, false
-		}
-		end := n + int(length)
-		return b[n:end], b[end:], true
-	case 5:
-		if len(b) < 4 {
-			return nil, nil, false
-		}
-		return nil, b[4:], true
-	}
-	return nil, nil, false
 }

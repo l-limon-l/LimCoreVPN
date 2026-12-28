@@ -19,7 +19,7 @@ std::optional<QStringList> codes(const QByteArray &data, QString *error = nullpt
 std::optional<QStringList> readFile(const QString &path, QString *error = nullptr);
 /**
  * The tags of a file lower-cased, for dropping rules the file lacks; empty if it can't be read.
- * Kept per path while its size and time stay the same (the files are a few megabytes).
+ * Kept per path while its size and time stay the same.
  */
 std::optional<QSet<QString>> tagSet(const QString &path);
 

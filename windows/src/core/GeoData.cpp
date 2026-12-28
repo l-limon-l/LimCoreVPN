@@ -113,6 +113,12 @@ std::optional<QStringList> readFile(const QString &path, QString *error)
         if (error) *error = f.errorString();
         return std::nullopt;
     }
+    // Scan large lists in place. The returned codes own their text and outlive the mapping.
+    const qint64 size = f.size();
+    if (size > 0) {
+        if (const auto *data = f.map(0, size))
+            return codes(QByteArray::fromRawData(reinterpret_cast<const char *>(data), size), error);
+    }
     return codes(f.readAll(), error);
 }
 
