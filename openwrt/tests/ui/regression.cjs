@@ -311,6 +311,39 @@ check('router service actions in the isolated mock', async ({ visit, page, state
 	await page.locator('.lc-selected .lc-node-label').filter({ hasText: 'Финляндия' }).waitFor();
 });
 
+check('after stop, an empty uhttpd service list allows server selection and restart', async ({ visit, page, state }) => {
+	state.service.enabled = state.service.running = true;
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		const [, object, method] = request.params || [];
+		if (object === 'service' && method === 'list' && !state.service.running)
+			reply.result = [0]; // uhttpd omits the empty object returned by procd.
+		return reply;
+	};
+	const on = page.locator('.lc-ov-power[aria-pressed=true]:enabled');
+	const off = page.locator('.lc-ov-power[aria-pressed=false]:enabled');
+	await visit('overview');
+	page.once('dialog', d => d.accept());
+	await on.click();
+	await off.waitFor();
+	assert.equal(await page.locator('.lc-ov-title').innerText(), 'Не подключено');
+	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 6);
+
+	await page.route('**/admin/uci/**', route => route.fulfill({ status: 204 }));
+	await Promise.all([
+		page.waitForRequest('**/admin/uci/**'),
+		page.locator('.lc-ov-select').filter({ hasText: 'Германия №1' }).click()
+	]);
+	assert.equal(state.config.config.main_node, 'n1');
+	assert.equal(state.service.running, false);
+	await off.click();
+	await on.waitFor();
+	await page.locator('.lc-selected .lc-node-label').filter({ hasText: 'Германия №1' }).waitFor();
+	assert.deepEqual(state.calls.filter(c => c.method === 'init').map(c => c.args.action),
+		['disable', 'stop', 'enable', 'start']);
+});
+
 check('settings remain reachable from the navigation and browser-local choices persist', async ({ page, visit, ready }) => {
 	await visit('');
 	await page.locator('.lc-nav-settings').click();

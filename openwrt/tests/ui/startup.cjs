@@ -208,6 +208,14 @@ check('a delayed procd response leaves the list available and toggles disabled u
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 6);
 });
 
+check('a denied service list is not mistaken for a stopped VPN', async ({ page, visit, inject }) => {
+	inject(batch => batch.includes('service.list') ? [6] : null);
+	await visit('');
+	await page.locator('.lc-ov-title').filter({ hasText: 'неизвестно' }).waitFor();
+	assert(await page.locator('.lc-ov-power').isDisabled());
+	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 0);
+});
+
 check('unavailable optional info does not claim that the core is missing', async ({ visit, page, inject }) => {
 	inject(batch => batch.includes('luci.limcore.overview_info') ? [3] : null);
 	await visit('');

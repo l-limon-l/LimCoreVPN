@@ -1188,8 +1188,10 @@ return limcore.configView({
 			const instances = res?.limcore?.instances;
 			const live = instances?.limcore?.running;
 			const empty = obj => obj && typeof obj === 'object' && !Array.isArray(obj) && !Object.keys(obj).length;
+			// After stop, uhttpd sends [0] for procd's empty list. LuCI returns 0
+			// for that success, while rejected calls above resolve to null.
 			running = typeof live === 'boolean' ? live
-				: empty(res) || empty(res?.limcore) || empty(instances) ? false : null;
+				: res === 0 || empty(res) || empty(res?.limcore) || empty(instances) ? false : null;
 			paintPower(readingInfo);
 			if (running !== was) {
 				markLive();

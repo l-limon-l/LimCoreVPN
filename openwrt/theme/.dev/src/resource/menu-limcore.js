@@ -83,17 +83,13 @@ return baseclass.extend({
       };
 
       const dismissStatusToast = () => {
-        if (!statusToast || !statusToast.parentNode) return;
-        statusToast.classList.add("toast-exit");
-        statusToast.addEventListener(
-          "animationend",
-          () => statusToast.remove(),
-          { once: true },
-        );
-        setTimeout(() => {
-          if (statusToast?.parentNode) statusToast.remove();
-        }, 400);
+        const toast = statusToast;
         statusToast = null;
+        if (!toast?.parentNode) return;
+        const remove = () => toast.remove();
+        toast.classList.add("toast-exit");
+        toast.addEventListener("animationend", remove, { once: true });
+        setTimeout(remove, 400);
       };
 
       ui.changes.displayStatus = function (type, content) {
