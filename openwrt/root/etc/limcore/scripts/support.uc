@@ -41,7 +41,7 @@ export function scrub(text) {
 	if (!text) return '';
 	// Remove URLs first so a query parameter like ?token= only hides its URL.
 	text = replace(text, /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^ \t\r\n"'<>]+/g, '<url>');
-	text = replace(text, /(authorization|cookie|set-cookie|password|passwd|secret|access_token|token|private[_-]?key|api[_-]?key)["' \t]*[:=][^\r\n]*/gi, '<redacted>');
+	text = replace(text, /(authorization|cookie|set-cookie|password|passwd|secret|access_token|token|(private|secret|public|pre[_-]?shared|header[_-]?protection|api)[_-]?key|psk([_-]?key)?|client_priv_key|server_pub_key|last_config)["' \t]*[:=][^\r\n]*/gi, '<redacted>');
 	text = replace(text, /[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+/g, '<email>');
 	text = replace(text, /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, '<uuid>');
 	text = replace(text, /([A-Za-z]:\\Users\\)[^\\\/\r\n"']+/g, (m, prefix) => prefix + '<user>');
