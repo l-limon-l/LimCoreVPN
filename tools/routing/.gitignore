@@ -1,5 +1,6 @@
 google_ai/domain.json
 aws/ip.json
 dist/
+dist-dev/
 .tools/
 spotify/ip.json

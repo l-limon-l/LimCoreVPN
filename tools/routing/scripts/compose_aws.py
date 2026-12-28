@@ -11,6 +11,7 @@ Amazon публикует свои диапазоны в ip-ranges.json и ча�
 import ipaddress
 import json
 import pathlib
+import sys
 import urllib.request
 
 UPSTREAM = "https://ip-ranges.amazonaws.com/ip-ranges.json"
@@ -30,7 +31,7 @@ if len(v4) < 500:
 cidrs = [str(n) for n in ipaddress.collapse_addresses(v4)] + \
         [str(n) for n in ipaddress.collapse_addresses(v6)]
 
-out = ROOT / "aws" / "ip.json"
+out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "aws" / "ip.json"
 out.write_text(json.dumps({"version": 1, "rules": [{"ip_cidr": cidrs}]},
                           indent=2) + "\n", "utf-8")
 print(f"aws: {len(cidrs)} подсетей (IPv4 {len(v4)}, IPv6 {len(v6)} до слияния)")

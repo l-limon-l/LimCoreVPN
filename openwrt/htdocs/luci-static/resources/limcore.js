@@ -301,6 +301,55 @@ const callConfigPage = rpc.declare({
 	reject: true, nobatch: true
 });
 
+const callConfigChanges = rpc.declare({
+	object: 'uci', method: 'changes', params: ['config'], reject: true, nobatch: true
+});
+const callConfigSection = rpc.declare({
+	object: 'uci', method: 'get', params: ['config', 'section'], reject: true
+});
+
+// rpcd can keep pending edits in a private directory unrelated to the session ID.
+// Read them through LuCI's own UCI API. Only fetch sections whose contents changed,
+// so large node lists never need to fit in one ubus response.
+async function stagedConfig(values) {
+	const { changes } = await callConfigChanges('limcore');
+	if (!Array.isArray(changes)) throw new Error('Invalid LimCore change list');
+	if (!changes.length) return values;
+
+	const names = Object.keys(values).sort((a, b) => values[a]['.index'] - values[b]['.index']);
+	const dirty = new Set();
+	for (const change of changes) {
+		const [action, sid, arg] = change;
+		const at = names.indexOf(sid);
+		if (action === 'remove' && change.length === 2) {
+			if (at >= 0) names.splice(at, 1);
+			dirty.delete(sid);
+		} else if (action === 'order') {
+			if (at >= 0) {
+				names.splice(at, 1);
+				names.splice(arg, 0, sid);
+			}
+		} else if (action === 'rename' && change.length === 3) {
+			if (at >= 0) names.splice(at, 1, arg);
+			dirty.delete(sid);
+			dirty.add(arg);
+		} else {
+			if (at < 0) names.push(sid);
+			dirty.add(sid);
+		}
+	}
+	const changed = [...dirty];
+	for (let i = 0; i < changed.length; i += 8) {
+		await Promise.all(changed.slice(i, i + 8).map(async sid => {
+			const section = (await callConfigSection('limcore', sid))?.values;
+			if (section?.['.name'] !== sid || !section['.type'])
+				throw new Error('LimCore configuration changed');
+			values[sid] = section;
+		}));
+	}
+	return Object.fromEntries(names.map((sid, i) => [sid, { ...values[sid], '.index': i }]));
+}
+
 // Do not return a partial or mixed configuration to a form. LuCI caches the
 // resolved object and can otherwise treat missing sections as new defaults.
 async function loadConfigPages() {
@@ -325,9 +374,10 @@ async function loadConfigPages() {
 		if (spinner && offset < total)
 			spinner.textContent = _('Loading settings… %d%%').format(Math.floor(offset * 100 / total));
 	} while (offset < total);
-	const values = JSON.parse(pieces.join(''));
-	if (!values || typeof values !== 'object' || Array.isArray(values))
+	const base = JSON.parse(pieces.join(''));
+	if (!base || typeof base !== 'object' || Array.isArray(base))
 		throw new Error('Invalid LimCore configuration');
+	const values = await stagedConfig(base);
 	if (values.config?.['.name'] !== 'config' || !values.config['.type'])
 		throw new Error('Missing LimCore configuration');
 	return values;

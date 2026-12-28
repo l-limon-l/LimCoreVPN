@@ -10,6 +10,7 @@ itdoginfo продолжают приезжать сами, а наши прав
 
 import json
 import pathlib
+import sys
 import urllib.request
 
 UPSTREAM = ("https://raw.githubusercontent.com/itdoginfo/allow-domains"
@@ -33,7 +34,7 @@ merged = sorted(set(upstream) | set(extra))
 if not upstream:
     raise SystemExit("апстрим вернул пустой список — сборка остановлена")
 
-out = ROOT / "google_ai" / "domain.json"
+out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "google_ai" / "domain.json"
 out.write_text(json.dumps({"version": 1, "rules": [{"domain_suffix": merged}]},
                           ensure_ascii=False, indent=2) + "\n", "utf-8")
 

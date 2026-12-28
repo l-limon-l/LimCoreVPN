@@ -178,13 +178,246 @@ for (const bootstrap of [false, true]) {
 	}, { bootstrap, friendlyWrt: bootstrap, subscriptions: true, reducedMotion: 'reduce' });
 }
 
+for (const bootstrap of [false, true]) {
+	check('used sources are locked in the grid and rule dialogs, bootstrap=' + bootstrap, async ({ visit, page, state }) => {
+		for (const [index, source] of ['ai.chatgpt', 'ai.claude', 'github'].entries()) {
+			const name = 'rule' + index;
+			state.config[name] = { '.type': 'proxy_ru_rule', '.name': name, '.index': 140 + index,
+				'.anonymous': true, enabled: index === 1 ? '0' : '1', source, node: 'main-out' };
+		}
+		await visit('routing?tab=ru_rules');
+		const grid = page.locator('.lc-rules:visible');
+		const fields = grid.locator('[data-name=source] .lc-sources');
+		const first = fields.first();
+		const select = first.locator('select');
+		const option = (field, key) => field.locator('option[value="' + key + '"]');
+		assert.equal(await option(first, 'ai.chatgpt').isDisabled(), false);
+		assert(await option(first, 'ai.claude').isDisabled());
+		assert.match(await option(first, 'github').getAttribute('label'), /№3$/);
+		if (!bootstrap) {
+			await first.locator('.outline-select-trigger').click();
+			const search = first.locator('input[type=search]');
+			await search.fill('claude');
+			const used = first.locator('.outline-select-option[data-value="ai.claude"]');
+			assert.equal(await used.getAttribute('aria-disabled'), 'true');
+			assert.match(await used.getAttribute('data-used'), /№2$/);
+			await used.click({ force: true });
+			assert.equal(await select.inputValue(), 'ai.chatgpt');
+			await search.press('Enter');
+			assert.equal(await select.inputValue(), 'ai.chatgpt');
+			await search.press('Escape');
+			await first.locator('.outline-select').press('ArrowDown');
+			assert.equal(await select.inputValue(), 'ai.grok');
+		} else {
+			await select.selectOption('ai.grok');
+		}
+		assert.equal(await option(fields.nth(1), 'ai.chatgpt').isDisabled(), false);
+		assert(await option(fields.nth(1), 'ai.grok').isDisabled());
+		const dialog = page.locator('#modal_overlay .lc-sources');
+		await grid.locator('.cbi-button-edit').nth(1).click();
+		await dialog.waitFor();
+		assert.equal(await option(dialog, 'ai.claude').isDisabled(), false);
+		assert(await option(dialog, 'ai.grok').isDisabled());
+		assert.equal(await option(dialog, 'ai.chatgpt').isDisabled(), false);
+		await page.locator('#modal_overlay .btn').filter({ hasText: 'Отмена' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await grid.locator('.cbi-button-add').first().click();
+		await dialog.waitFor();
+		assert.deepEqual(await dialog.locator('option:disabled').evaluateAll(list => list.map(el => el.value).sort()),
+			['ai.claude', 'ai.grok', 'github']);
+		assert.equal(await dialog.locator('select').inputValue(), '');
+		if (bootstrap) {
+			await dialog.locator('select').selectOption('ai.chatgpt');
+		} else {
+			await dialog.locator('.outline-select-trigger').click();
+			await dialog.locator('.outline-select-option[data-value="ai.chatgpt"]').click();
+		}
+		await page.locator('#modal_overlay .btn').filter({ hasText: 'Сохранить' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await fields.nth(3).waitFor();
+		assert.equal(await select.inputValue(), 'ai.grok');
+		assert(await option(first, 'ai.chatgpt').isDisabled());
+		assert(await option(fields.last(), 'ai.grok').isDisabled());
+	}, { bootstrap, reducedMotion: 'reduce' });
+
+	check('deleting Claude survives the staged reload and apply, bootstrap=' + bootstrap, async ({ visit, page, state }) => {
+		for (const [index, source] of ['ai.chatgpt', 'ai.claude'].entries()) {
+			const name = 'rule' + index;
+			state.config[name] = { '.type': 'proxy_ru_rule', '.name': name, '.index': 140 + index,
+				'.anonymous': true, enabled: '1', source, node: 'main-out', urltest_nodes: ['n0', 'n1'] };
+		}
+		// rpcd stores staged edits separately. The paginated base still has both rows until Apply.
+		const rpc = state.rpc;
+		let removed = false;
+		state.rpc = request => {
+			const reply = rpc(request);
+			const [, object, method, args] = request.params || [];
+			if (object !== 'uci') return reply;
+			if (method === 'delete' && args.section === 'rule1' && !args.options) removed = true;
+			if (method === 'changes') {
+				const ops = removed ? [['remove', 'rule1']] : [];
+				reply.result[1] = { changes: args?.config ? ops : removed ? { limcore: ops } : {} };
+			}
+			return reply;
+		};
+		const applyPath = '/cgi-bin/luci/admin/uci/apply_rollback';
+		await page.route('**' + applyPath + '*', async route => {
+			if (removed) delete state.config.rule1;
+			removed = false;
+			await route.fulfill({ json: { token: 'test-apply' } });
+		});
+		await page.route('**/admin/uci/confirm*', route => route.fulfill({ status: 200, body: '' }));
+		const rows = page.locator('.lc-rules:visible [data-name=source] select');
+		await visit('routing?tab=ru_rules');
+		const claude = rows.first().locator('option[value="ai.claude"]');
+		assert(await claude.isDisabled());
+		await page.locator('.lc-rules:visible .cbi-button-remove').last().click();
+		await rows.nth(1).waitFor({ state: 'detached' });
+		assert.equal(await claude.isDisabled(), false);
+		assert(removed);
+		assert.equal(state.config.rule1.source, 'ai.claude');
+		assert.equal(await rows.first().inputValue(), 'ai.chatgpt');
+		await visit('routing?tab=ru_rules');
+		assert.equal(await rows.count(), 1);
+		assert.equal(await claude.isDisabled(), false);
+		await Promise.all([
+			page.waitForEvent('framenavigated', frame => frame === page.mainFrame()),
+			page.waitForResponse(r => new URL(r.url()).pathname === applyPath && r.request().method() === 'POST'),
+			page.locator('.cbi-page-actions .cbi-button-apply:visible').first().click()
+		]);
+		await rows.first().waitFor({ state: 'attached' });
+		assert.equal(await rows.count(), 1);
+		assert.equal(await rows.first().inputValue(), 'ai.chatgpt');
+		assert.equal(state.config.rule1, undefined);
+		assert.equal(state.calls.filter(c => c.method === 'delete' && c.args.section === 'rule1').length, 1);
+	}, { bootstrap, reducedMotion: 'reduce' });
+
+	check('AI services are independent and searchable on dev, bootstrap=' + bootstrap, async ({ visit, state, page }) => {
+		for (const [index, source] of ['ai', 'ai.claude', 'google_ai', 'ai.gemini'].entries()) {
+			const name = 'rule' + index;
+			state.config[name] = { '.type': 'proxy_ru_rule', '.name': name, '.index': 140 + index,
+				enabled: '1', source, node: 'main-out' };
+		}
+		await visit('routing?tab=ru_rules');
+		const rows = page.locator('.lc-rules:visible [data-name=source] select');
+		await rows.first().waitFor({ state: 'attached' });
+		assert.deepEqual(await rows.evaluateAll(rr => rr.map(r => r.value)), ['ai', 'ai.claude', 'google_ai', 'ai.gemini']);
+		const source = rows.nth(1);
+		assert.equal(await source.locator('option[value=ai], option[value=google_ai]').count(), 0);
+		const keys = await source.locator('option[value^="ai."]').evaluateAll(oo => oo.map(o => o.value.slice(3)));
+		const services = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../tools/routing/dev/ai.json')));
+		assert.deepEqual(keys.sort(), Object.keys(services).sort());
+		assert.equal(await source.locator('optgroup').count(), 10);
+		await page.setViewportSize({ width: 360, height: 760 });
+		assert.deepEqual(await auditLayout(page, 'ai-' + bootstrap), []);
+		if (bootstrap) {
+			await source.selectOption('ai.chatgpt');
+		} else {
+			const field = page.locator('.lc-rules:visible [data-name=source] .lc-sources').nth(1);
+			await field.locator('.outline-select-trigger').click();
+			const filter = field.locator('input[type=search]');
+			await filter.fill('google');
+			assert(await field.locator('.outline-select-option[data-value="ai.notebooklm"]').isVisible());
+			await filter.fill('unmatched service');
+			assert(await field.locator('.lc-source-empty').isVisible());
+			await filter.fill('ChAtGpT');
+			assert.equal(await field.locator('.outline-select-option:visible').count(), 1);
+			await field.locator('.outline-select-option:visible').click();
+		}
+		assert.equal(await source.inputValue(), 'ai.chatgpt');
+		assert.equal(await rows.nth(3).inputValue(), 'ai.gemini');
+		await Promise.all([
+			page.waitForResponse(r => new URL(r.url()).pathname === '/ubus' && state.config.rule1.source === 'ai.chatgpt'),
+			page.locator('.cbi-page-actions .cbi-button-save').click()
+		]);
+		assert.equal(state.config.rule0.source, 'ai');
+		assert.equal(state.config.rule2.source, 'google_ai');
+		assert.equal(state.config.rule3.source, 'ai.gemini');
+	}, { bootstrap, reducedMotion: 'reduce' });
+}
+
+check('scrolling services keeps the search and its margins clear of clickable rows', async ({ visit, page, state }) => {
+	state.config.rule0 = { '.type': 'proxy_ru_rule', '.name': 'rule0', '.index': 140,
+		'.anonymous': true, enabled: '1', source: 'ai.chatgpt', node: 'main-out' };
+	await visit('routing?tab=ru_rules');
+	const field = page.locator('.lc-rules:visible [data-name=source] .lc-sources').first();
+	await field.locator('.outline-select-trigger').click();
+	const panel = field.locator('.outline-select-panel');
+	const list = panel.locator('.lc-source-list');
+	await list.waitFor();
+	await settle(page);
+	const search = panel.getByRole('searchbox');
+	const header = await search.boundingBox();
+	await list.evaluate(el => { el.scrollTop = 84; });
+	assert(await list.evaluate(el => el.scrollTop > 0));
+	assert.deepEqual(await search.boundingBox(), header);
+	const box = await list.boundingBox();
+	assert(box.y > header.y + header.height);
+	const overlap = await panel.evaluate(el => {
+		const { top, left, width } = el.getBoundingClientRect();
+		const end = el.querySelector('.lc-source-list').getBoundingClientRect().top;
+		for (let y = top + 1; y < end; y++)
+			if (document.elementFromPoint(left + width / 2, y)?.closest('.outline-select-option,.lc-source-heading')) return true;
+		return false;
+	});
+	assert(!overlap, 'The popup header must not select a service');
+	await page.mouse.click(header.x + 20, header.y - 2);
+	assert(await panel.isVisible());
+	assert.equal(await field.locator('select').inputValue(), 'ai.chatgpt');
+	await search.fill('ai');
+	assert.equal(await list.evaluate(el => el.scrollTop), 0);
+	await search.fill('claude');
+	await search.press('Enter');
+	assert.equal(await field.locator('select').inputValue(), 'ai.claude');
+}, { reducedMotion: 'reduce' });
+
+check('pending edits, additions and reordering use individual UCI reads', async ({ visit, page, state }) => {
+	const rule = (name, source, index) => ({ '.type': 'proxy_ru_rule', '.name': name, '.index': index,
+		'.anonymous': true, enabled: '1', source, node: 'main-out' });
+	state.config.first = rule('first', 'ai.claude', 140);
+	state.config.last = rule('last', 'ai.gemini', 141);
+	const pending = { first: rule('first', 'ai.chatgpt'), extra: rule('extra', 'ai.grok') };
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		const [, object, method, args] = request.params || [];
+		if (object === 'uci' && args?.config === 'limcore') {
+			if (method === 'changes') reply.result[1] = { changes: [
+				['set', 'first', 'source', 'ai.chatgpt'], ['add', 'extra', 'proxy_ru_rule'],
+				['set', 'extra', 'source', 'ai.grok'], ['order', 'extra', 0],
+				['set', 'last', 'enabled', '0'], ['remove', 'last']
+			] };
+			if (method === 'get') reply.result[1] = { values: pending[args.section] };
+		}
+		return reply;
+	};
+	await visit('routing?tab=ru_rules');
+	const rows = page.locator('.lc-rules:visible [data-name=source] select');
+	assert.deepEqual(await rows.evaluateAll(rr => rr.map(r => r.value)), ['ai.grok', 'ai.chatgpt']);
+	assert.deepEqual(state.calls.filter(c => c.method === 'get' && c.args.config === 'limcore')
+		.map(c => c.args.section).sort(), ['extra', 'first']);
+	assert(!state.calls.some(c => c.method === 'set' || c.method === 'delete' || c.method === 'apply'));
+});
+
+check('release keeps the original routing catalog', async ({ visit, page, state }) => {
+	delete state.config.config.update_channel;
+	state.config.rule = { '.type': 'proxy_ru_rule', '.name': 'rule', '.index': 140,
+		enabled: '1', source: 'google_ai', node: 'main-out' };
+	await visit('routing?tab=ru_rules');
+	const source = page.locator('.lc-rules:visible [data-name=source] select').first();
+	assert.equal(await source.inputValue(), 'google_ai');
+	assert.equal(await source.locator('option[value=ai]').count(), 1);
+	assert.equal(await source.locator('option[value^="ai."]').count(), 0);
+	assert(!state.calls.some(c => c.method === 'set'));
+});
+
 check('proxy shortcut offers supported modes and never applies pending changes', async ({ visit, state, page }) => {
 	const rpc = state.rpc;
 	let pending = true;
 	state.rpc = request => {
 		const reply = rpc(request);
 		if (request.params?.[2] === 'overview_info') reply.result[1].lc_has_tun = false;
-		if (pending && request.params?.[2] === 'changes')
+		if (pending && request.params?.[2] === 'changes' && !request.params?.[3]?.config)
 			reply.result[1] = { changes: { network: [['set', 'lan', 'example', '1']] } };
 		return reply;
 	};
@@ -328,6 +561,50 @@ check('server sorting uses fresh measurements and leaves missing results last', 
 	assert.deepEqual(await auditLayout(page, 'mobile-server-sort'), []);
 }, { bootstrap: true, width: 320, height: 640 });
 
+check('toolbar speed test includes collapsed groups and respects the server search', async ({ visit, page, state }) => {
+	const rpc = state.rpc;
+	let targets = [];
+	state.rpc = request => {
+		const reply = rpc(request);
+		switch (request.params?.[2]) {
+		case 'speedtest_start':
+			targets = request.params[3].targets.split(' ');
+			reply.result[1] = { result: true };
+			break;
+		case 'speedtest_status':
+			reply.result[1] = { running: false, results: targets.map(section => ({
+				section, state: 'done', download: 12500000, upload: 2500000
+			})) };
+			break;
+		}
+		return reply;
+	};
+	await visit();
+	const speed = page.locator('.lc-toolbar').getByRole('button', { name: /проверить скорость/i });
+	const search = page.locator('.lc-search');
+	const stop = page.locator('.lc-ov-btn.stop');
+	await page.locator('.lc-group').filter({ hasText: 'Финляндия' }).locator('.lc-group-title').click();
+	await speed.press('Enter');
+	await stop.waitFor();
+	assert.deepEqual(targets.slice().sort(), ['n0', 'n1', 'n2', 'n3', 'n4', 'n5']);
+	assert(await speed.isDisabled());
+	assert(await page.locator('.lc-server-actions').isHidden());
+	await stop.waitFor({ state: 'hidden' });
+	assert.equal(await page.locator('.lc-list .lc-ov-node .s.good').count(), 6);
+	await search.fill('Германия');
+	await speed.click();
+	await stop.waitFor();
+	assert.deepEqual(targets.slice().sort(), ['n1', 'n2']);
+	await search.fill('no matches');
+	await stop.waitFor({ state: 'hidden' });
+	assert(await speed.isDisabled());
+	await search.fill('Финляндия');
+	assert(await speed.isEnabled());
+	assert.match(await page.locator('.lc-list .lc-ov-node:visible .s').innerText(), /100.*20.*Мбит/);
+	assert(!state.calls.some(c => ['set', 'apply', 'clash_select_node'].includes(c.method)));
+	assert.deepEqual(await auditLayout(page, 'toolbar-speed'), []);
+}, { width: 320, height: 640 });
+
 check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
 	await visit('');
 	await page.locator('.lc-nav-overview[aria-current=page]').waitFor();
@@ -345,9 +622,10 @@ check('server search, group disclosure, keyboard actions and a single-node ping'
 	const own = page.locator('.lc-group').filter({ hasText: 'Швеция' });
 	await search.fill(await own.locator('.lc-group-title .lc-node-label').innerText());
 	assert.equal(await rows.count(), 1, 'Search must match the group name shown to users');
-	assert(await page.locator('.lc-toolbar .lc-ov-btn').isHidden(), 'No batch test for a single result');
+	const pingAll = page.locator('.lc-toolbar').getByRole('button', { name: /пинг всех/i, includeHidden: true });
+	assert(await pingAll.isHidden(), 'No batch ping for a single result');
 	await search.clear();
-	assert(await page.locator('.lc-toolbar .lc-ov-btn').isVisible());
+	assert(await pingAll.isVisible());
 	await disclosure.click();
 	assert.equal(await rows.count(), 1);
 	await search.fill('геРМАНИЯ');

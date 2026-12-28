@@ -1,0 +1,240 @@
+{
+  "gemini": {
+    "domain_suffix": ["bard.google.com", "gemini.google", "gemini.google.com"],
+    "domain": [
+      "aida.googleapis.com",
+      "appsgenaiserver-pa.clients.google.com",
+      "appsgenaiserver-pa.clients6.google.com",
+      "appsgenaiserver-pa.googleapis.com",
+      "assistant-s3-pa.googleapis.com",
+      "clientservices.googleapis.com",
+      "geller-pa.googleapis.com",
+      "gemini.gstatic.com",
+      "geminiweb-pa.clients.google.com",
+      "geminiweb-pa.clients6.google.com",
+      "generativelanguage.googleapis.com",
+      "ogs.google.com",
+      "optimizationguide-pa.googleapis.com",
+      "people-pa.clients6.google.com",
+      "proactivebackend-pa.googleapis.com",
+      "robinfrontend-pa.googleapis.com",
+      "signaler-pa.clients6.google.com",
+      "speechs3proto2-pa.googleapis.com",
+      "taskassist-pa.googleapis.com",
+      "waa-pa.clients6.google.com"
+    ]
+  },
+  "aistudio": {
+    "domain_suffix": [
+      "ai.google.dev",
+      "ai.studio",
+      "aistudio.google.com",
+      "generativeai.google",
+      "makersuite.google.com"
+    ],
+    "domain": [
+      "alkalicore-pa.clients.google.com",
+      "alkalicore-pa.clients6.google.com",
+      "alkalimakersuite-pa.clients.google.com",
+      "alkalimakersuite-pa.clients6.google.com",
+      "webchannel-alkalimakersuite-pa.clients.google.com",
+      "webchannel-alkalimakersuite-pa.clients6.google.com"
+    ]
+  },
+  "notebooklm": {
+    "domain_suffix": [
+      "notebook.google",
+      "notebook.google.com",
+      "notebooklm.google",
+      "notebooklm.google.com"
+    ],
+    "domain": [
+      "labstailwind.pa.googleapis.com",
+      "notebook-pa.googleapis.com",
+      "notebooklm-pa.googleapis.com",
+      "notebooklm.googleapis.com"
+    ]
+  },
+  "antigravity": {
+    "domain_suffix": ["antigravity-unleash.goog", "antigravity.google", "antigravity.google.com"],
+    "domain": [
+      "aicode.googleapis.com",
+      "antigravity-pa.googleapis.com",
+      "antigravity.googleapis.com",
+      "antigravity.static.usercontent.goog",
+      "businessaicode.eu.rep.googleapis.com",
+      "businessaicode.googleapis.com",
+      "businessaicode.mtls.googleapis.com",
+      "businessaicode.us.rep.googleapis.com",
+      "cloudaicompanion.googleapis.com",
+      "cloudcode-pa.googleapis.com",
+      "daily-cloudcode-pa.googleapis.com",
+      "jetski-webchannel.googleapis.com"
+    ]
+  },
+  "jules": {
+    "domain_suffix": ["jules.google", "jules.google.com"]
+  },
+  "labs": {
+    "domain_suffix": ["aitestkitchen.withgoogle.com", "labs.google", "labs.google.com"]
+  },
+  "flow": {
+    "domain_suffix": ["flow.google", "flow.google.com", "flowmusic.app"],
+    "domain": ["aisandbox-pa.googleapis.com"]
+  },
+  "opal": {
+    "domain_suffix": ["opal.google", "opal.google.com", "opal.withgoogle.com"]
+  },
+  "stitch": {
+    "domain_suffix": ["stitch.google.com", "stitch.withgoogle.com"],
+    "domain": ["stitch.googleapis.com"]
+  },
+  "deepmind": {
+    "domain_suffix": ["deepmind.com", "deepmind.google"]
+  },
+  "chatgpt": {
+    "domain_suffix": [
+      "chat.com",
+      "chatgpt.com",
+      "chatgpt.livekit.cloud",
+      "chatgpt.site",
+      "oaistatic.com",
+      "oaistatsig.com",
+      "oaiusercontent.com",
+      "openai.com",
+      "openai.org",
+      "sora.com"
+    ],
+    "domain": [
+      "cdn.openaimerge.com",
+      "host.livekit.cloud",
+      "openai.com.cdn.cloudflare.net",
+      "openaiapi-site.azureedge.net",
+      "openaiassets.blob.core.windows.net",
+      "openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net",
+      "openaicom.imgix.net",
+      "openaicomproductionae4b.blob.core.windows.net",
+      "production-openaicom-storage.azureedge.net",
+      "turn.livekit.cloud"
+    ]
+  },
+  "claude": {
+    "domain_suffix": [
+      "anthropic.com",
+      "clau.de",
+      "claude.ai",
+      "claude.app",
+      "claude.com",
+      "claude.dev",
+      "claudemcpclient.com",
+      "claudemcpcontent.com",
+      "claudeusercontent.com"
+    ]
+  },
+  "grok": {
+    "domain_suffix": ["grok.com", "x.ai"],
+    "domain": ["grok.x.com"]
+  },
+  "github_copilot": {
+    "domain_suffix": ["githubcopilot.com"],
+    "domain": [
+      "copilot-proxy.githubusercontent.com",
+      "copilot-reports.github.com",
+      "origin-tracker.githubusercontent.com"
+    ]
+  },
+  "microsoft_copilot": {
+    "domain_suffix": ["copilot.microsoft.com"],
+    "domain": ["edgeservices.bing.com", "sydney.bing.com"]
+  },
+  "designer": {
+    "domain_suffix": ["designer.microsoft.com"],
+    "domain": ["designerapp.officeapps.live.com"]
+  },
+  "cursor": {
+    "domain_suffix": [
+      "cursor-cdn.com",
+      "cursor.com",
+      "cursor.sh",
+      "cursorapi.com",
+      "cursorvm.com"
+    ]
+  },
+  "windsurf": {
+    "domain_suffix": ["codeium.com", "windsurf.com"]
+  },
+  "trae": {
+    "domain_suffix": ["trae.ai"],
+    "domain": ["api16-normal-alisg.mchost.guru", "trae-api-sg.mchost.guru"]
+  },
+  "jetbrains": {
+    "domain_suffix": ["jetbrains.ai", "grazie.ai"],
+    "domain": ["api.app.prod.grazie.aws.intellij.net", "api.ai.jetbrains.com.cn"]
+  },
+  "opencode": {
+    "domain_suffix": ["opencode.ai"]
+  },
+  "openrouter": {
+    "domain_suffix": ["openrouter.ai"]
+  },
+  "cerebras": {
+    "domain_suffix": ["cerebras.ai"]
+  },
+  "groq": {
+    "domain_suffix": ["groq.com"]
+  },
+  "nvidia": {
+    "domain": ["build.nvidia.com", "integrate.api.nvidia.com"]
+  },
+  "camel": {
+    "domain_suffix": ["camelai.com"]
+  },
+  "manus": {
+    "domain_suffix": ["manus.im"],
+    "domain": ["files.manuscdn.com"]
+  },
+  "meta": {
+    "domain_suffix": ["meta.ai"]
+  },
+  "dola": {
+    "domain_suffix": ["cici.com", "dola.com"]
+  },
+  "hume": {
+    "domain_suffix": ["hume.ai"]
+  },
+  "monica": {
+    "domain_suffix": ["monica.im"]
+  },
+  "firefly": {
+    "domain": [
+      "clio-assets.adobe.com",
+      "firefly-ai.adobe.io",
+      "firefly-api.adobe.io",
+      "firefly-balancer.adobe.io",
+      "firefly-cliov2.adobe.com",
+      "firefly-cliov2.adobe.io",
+      "firefly-md.adobe.io",
+      "firefly-ps.adobe.io",
+      "firefly-st.adobe.io",
+      "firefly.adobe.com",
+      "firefly.adobe.io",
+      "pre-signed-firefly-prod.s3-accelerate.amazonaws.com",
+      "pre-signed-firefly-prod.s3.amazonaws.com"
+    ]
+  },
+  "deepseek": {
+    "domain_suffix": ["deepseek.com"]
+  },
+  "elevenlabs": {
+    "domain_suffix": ["elevenlabs.io", "elevenmusic.io", "elevenreader.io"]
+  },
+  "mistral": {
+    "domain_suffix": ["mistral.ai"]
+  },
+  "perplexity": {
+    "domain_suffix": ["perplexity.ai", "pplx.ai"]
+  },
+  "reve": {
+    "domain_suffix": ["reve.art", "reve.com"]
+  }
+}

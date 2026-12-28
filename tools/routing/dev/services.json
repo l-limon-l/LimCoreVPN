@@ -1,0 +1,49 @@
+{
+  "spotify": {
+    "domain_suffix": ["spotify.link", "spotifycodes.com"],
+    "domain": [
+      "audio-ak-spotify-com.akamaized.net",
+      "audio4-ak-spotify-com.akamaized.net",
+      "heads-ak-spotify-com.akamaized.net",
+      "heads4-ak-spotify-com.akamaized.net"
+    ]
+  },
+  "github": {
+    "domain_suffix": ["githubpreview.dev", "githubsupport.com", "octocaptcha.com"],
+    "domain": [
+      "github-api.arkoselabs.com",
+      "github-production-repository-image-32fea6.s3.amazonaws.com",
+      "github-production-upload-manifest-file-7fdce7.s3.amazonaws.com"
+    ]
+  },
+  "epicgames": {
+    "domain": ["egdownload.fastly-edge.com", "fortnite-vod.akamaized.net"],
+    "domain_regex": ["^epicgames-download[0-9]\\.akamaized\\.net$"]
+  },
+  "itdoginfo/discord": {
+    "domain_suffix": ["discordstatus.com"]
+  },
+  "itdoginfo/roblox": {
+    "domain": ["roblox-api.arkoselabs.com"]
+  },
+  "itdoginfo/tiktok": {
+    "domain_suffix": [
+      "tiktok-row.net",
+      "tiktokeu-cdn.com",
+      "tiktokrow-cdn.com",
+      "tiktokstaticb.com",
+      "tiktokvapp.com",
+      "tiktokw.eu",
+      "ttcdn-us.com",
+      "ttlivecdn.com"
+    ],
+    "domain": [
+      "tiktokcdn-us.com.edgesuite.net",
+      "tiktokcdn.com.akamaized.net",
+      "tiktokcdn.com.edgesuite.net",
+      "tiktokv.com.edgekey.net",
+      "tiktokv.com.edgesuite.net",
+      "p16-tiktokcdn-com.akamaized.net"
+    ]
+  }
+}

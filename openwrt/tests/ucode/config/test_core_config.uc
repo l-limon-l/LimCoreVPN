@@ -9,7 +9,7 @@
 import { readfile } from 'fs';
 import { coreConfig, nodeEnv, speedtestTarget } from 'core_config';
 import { probeConfig, speedtestConfig } from 'node_outbound';
-import { service } from 'routing_lists';
+import { AI_SERVICES, GOOGLE_AI, service } from 'routing_lists';
 import { goRegex, portRange, cidr, host, filePath, duration, httpUrl, urlPath } from 'option_values';
 import { ok, eq, has, byTag, done, problemsOf, HOSTILE } from 'gen_lib';
 
@@ -264,6 +264,72 @@ for (let source, files in {
 }
 for (let source in [ 'Upper', 'a/b', '../x', 'a b', 'a\nb', 'é', '', null, 'a.b', [] ])
 	eq(service(source), null, `no source ${source}`);
+
+/* Built-in sets follow the app channel, including every DNS and routing reference. */
+{
+	const dev = { config: { main_node: 'a', update_channel: 'dev' } };
+	const base = 'https://limcore.cc/updates/routing-dev/';
+	const ai = ru('ai1', 'ai', { node: 'b' });
+	const entries = [
+		ru('1', 'refilter'), ru('2', 'aws'), ru('3', 'russia-inside'), ai,
+		ru('4', 'news'), ru('5', 'cloudflare'), ru('6', 'spotify'), ru('7', 'google_meet')
+	];
+	const all = config(dev, entries);
+	eq(map(all.route.rule_set, (s) => s.url), map([
+		'ai/chatgpt', 'ai/claude', 'ai/claude_ip', 'spotify', 'spotify_ip', 'itdoginfo/google_meet', 'aws', 'aws_ip', 'itdoginfo/news',
+		'itdoginfo/cloudflare', 'itdoginfo/russia_inside', 'refilter/ruleset-domain-refilter_domains', 'refilter/ruleset-ip-refilter_ipsum'
+	], (file) => base + file + '.srs'), 'dev: services before clouds and categories, then Russia Inside and Re-filter');
+	const aiTags = [ 'lc-dev-ru-ai_chatgpt', 'lc-dev-ru-ai_claude' ], claudeIp = 'lc-dev-ru-ai_claude-ip';
+	const others = [
+		'lc-dev-ru-spotify', 'lc-dev-ru-google_meet', 'lc-dev-ru-aws', 'lc-dev-ru-news',
+		'lc-dev-ru-cloudflare', 'lc-dev-ru-russia-inside', 'lc-dev-ru-refilter-domain'
+	];
+	const routeOrder = (made) => map(filter(rules(made), (r) => r.rule_set && r.action == 'route'), (r) => r.rule_set[0]);
+	eq(routeOrder(all), [ aiTags[0], ...others ], 'dev: route order');
+	has(all.dns.rules, { rule_set: [ ...aiTags, ...others ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' }, 'dev: FakeIP order');
+	has(all.dns.rules, { rule_set: aiTags, action: 'route', server: 'lc-ru-ai-dns' }, 'dev: legacy AI resolver');
+	has(rules(all), { rule_set: [ ...aiTags, claudeIp ], action: 'route', outbound: 'lc-ru-ai-out' }, 'dev: legacy AI node');
+	has(rules(all), { network: [ 'udp' ], rule_set: [ 'lc-dev-ru-spotify-ip' ], action: 'reject' }, 'dev: Spotify rejects UDP');
+
+	eq(length(AI_SERVICES), 37, 'dev: individual AI services');
+	const services = map(AI_SERVICES, (slug) => ru('r_' + slug, 'ai.' + slug));
+	const individual = config(dev, [ ru('gh', 'github'), ru('x', 'twitter'), ...services ]);
+	const bySlug = (slug) => 'lc-dev-ru-ai_' + slug;
+	eq(routeOrder(individual), [ ...map(AI_SERVICES, bySlug), 'lc-dev-ru-github', 'lc-dev-ru-twitter' ],
+		'dev: every individual AI rule precedes GitHub and Twitter, preserving order within groups');
+	for (let slug in AI_SERVICES) {
+		eq(byTag(individual.route.rule_set, bySlug(slug)).url, base + 'ai/' + slug + '.srs', 'dev: AI URL for ' + slug);
+		eq(service('ai.' + slug, 'release'), null, 'release: no dev service ' + slug);
+	}
+	eq(length(individual.route.rule_set), length(AI_SERVICES) + 4, 'dev: IP sets only for Claude and GitHub');
+	for (let source in [ 'ai.unknown', 'ai.', 'ai.Claude', 'ai.claude_ip', 'ai.claude/x', 'ai_claude', 'ai.claude\n' ])
+		eq(service(source, 'dev'), null, 'dev: invalid service ' + source);
+
+	const google = ru('g', [ 'google_ai' ], { node: 'urltest', urltest_nodes: [ 'a', 'b' ] });
+	const group = config(dev, [ google, ru('gem', 'ai.gemini', { node: 'c' }), ru('labs', 'ai.labs', { enabled: '0' }) ]);
+	const googleTags = map(filter(GOOGLE_AI, (slug) => !(slug in [ 'gemini', 'labs' ])), bySlug);
+	eq(length(googleTags), 8, 'dev: legacy Google services minus two explicit choices');
+	eq(tags(group.route.rule_set), [ ...googleTags, bySlug('gemini') ], 'dev: one list per Google service, none for disabled Labs');
+	eq(tags(filter(group.outbounds, (s) => s.type == 'urltest')), [ 'lc-ru-google_ai-out' ], 'dev: one pool for the legacy Google rule');
+	has(rules(group), { rule_set: googleTags, action: 'route', outbound: 'lc-ru-google_ai-out' }, 'dev: existing Google pool');
+	has(group.dns.rules, { rule_set: googleTags, action: 'route', server: 'lc-ru-google_ai-dns' }, 'dev: existing Google resolver');
+	has(rules(group), { rule_set: [ bySlug('gemini') ], action: 'route', outbound: 'lc-ru-ai.gemini-out' }, 'dev: own Gemini node');
+	eq(config(dev, [ ai, ...services, google ]), config(dev, services), 'dev: fully overridden legacy rules leave no sets, pools or resolvers');
+	for (let enabled in [ '0', '1' ]) {
+		const separate = config(dev, [ ai, ru('cl', 'ai.claude', { enabled, node: 'c' }) ]);
+		eq(tags(separate.route.rule_set), enabled == '1' ? [ ...aiTags, claudeIp ] : [ aiTags[0] ], 'dev: no duplicated or disabled Claude IP');
+		has(rules(separate), { rule_set: [ aiTags[0] ], action: 'route', outbound: 'lc-ru-ai-out' }, 'dev: only ChatGPT on old node');
+		if (enabled == '1')
+			has(rules(separate), { rule_set: [ aiTags[1], claudeIp ], action: 'route', outbound: 'lc-ru-ai.claude-out' }, 'dev: own Claude node');
+	}
+	const stable = config({ config: { main_node: 'a' } }, entries);
+	eq(tags(stable.route.rule_set), [
+		'lc-ru-aws', 'lc-ru-aws-ip', 'lc-ru-ai', 'lc-ru-ai-ip', 'lc-ru-news', 'lc-ru-cloudflare', 'lc-ru-spotify',
+		'lc-ru-spotify-ip', 'lc-ru-google_meet', 'lc-ru-russia-inside', 'lc-ru-refilter-domain', 'lc-ru-refilter-ip'
+	], 'stable: original cache tags and order');
+	for (let channel in [ 'release', 'beta', 'dev/', [ 'dev' ] ])
+		eq(config({ config: { main_node: 'a', update_channel: channel } }, [ ...entries, ...services ]), stable, 'only dev opts in');
+}
 
 /* own ways */
 made = config({ config: { main_node: 'a' } }, [
@@ -732,6 +798,13 @@ eq(dns({
 }), [ {
 	domain: [ 'a' ], action: 'predefined', rcode: 'NXDOMAIN', answer: [ 'a.b. IN A 1.2.3.4', 'a.b. 60 IN AAAA ::1' ], ns: [ 'a.b. IN NS c.d.' ], extra: [ 'a.b. IN TXT "x y"' ]
 } ], 'predefined');
+let txt255 = sprintf('%0255d', 1);
+eq(length(txt255), 255, 'TXT fixture length');
+eq(dns({ domain: 'a', action: 'predefined', predefined_answer: [
+	'a.b TXT ""', 'a.b TXT ' + txt255, 'a.b TXT "' + txt255 + '"',
+	'a.b TXT ' + txt255 + 'x', 'a.b TXT "' + txt255 + 'x"', 'a.b TXT "x\\y"', 'a.b TXT "x"y"'
+] })[0].answer, [ 'a.b. IN TXT ""', 'a.b. IN TXT ' + txt255, 'a.b. IN TXT "' + txt255 + '"' ],
+'TXT accepts up to 255 bytes excluding quotes');
 eq(dns({ domain: 'a', outbound: 'any-out', server: 'd2' }), null, 'a rule by outbound');
 eq(dns({ ...every, ip_cidr: null, ip_is_private: '0', server: 'd2' })[0].port, [ 53, 0 ], 'every field of a DNS rule');
 

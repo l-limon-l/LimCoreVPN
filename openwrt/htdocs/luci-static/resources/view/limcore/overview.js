@@ -14,6 +14,7 @@
 
 'require limcore';
 'require limcore.node-share as nodeShare';
+'require limcore.service-catalog as serviceCatalog';
 
 /* The server list and connection pane share the router's saved node, pool and live
  * selection. Statistics uses the same service and core counters. */
@@ -671,7 +672,7 @@ return limcore.configView({
 			testing = busy;
 			updateSortCheck();
 			ping.disabled = busy || !selected;
-			sweepBtn.disabled = speedBtn.disabled = busy || !shownRows().length;
+			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = busy || !shownRows().length;
 			for (const g of groups) if (g.test) g.test.disabled = busy;
 			for (const row of nodeRows) row.delayButton.disabled = row.speedButton.disabled = busy;
 		};
@@ -841,10 +842,15 @@ return limcore.configView({
 			});
 		};
 
+		const checkSpeed = () => runSpeed(shownRows());
+		const speedShortcut = E('button', {
+			'class': 'lc-ov-btn lc-speed-all', type: 'button', click: checkSpeed,
+			title: _('Check speed for all visible servers'), 'aria-label': _('Check speed for all visible servers')
+		}, svgIcon('gauge', 20));
 		const speedBtn = E('button', {
 			'class': 'lc-ov-btn', 'type': 'button',
 			'disabled': nodes.length ? null : '',
-			'click': () => runSpeed(shownRows()),
+			'click': checkSpeed,
 			'title': _('Check speed'), 'aria-label': _('Check speed')
 		}, _('Check speed'));
 
@@ -993,7 +999,7 @@ return limcore.configView({
 			]);
 		};
 
-		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Search servers'), 'aria-label': _('Search servers') });
+		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Search'), 'aria-label': _('Search servers') });
 		const groupUrl = L.url('admin/vpn/limcore/node');
 		const hours = uci.get('limcore', 'subscription', 'auto_update') === '1' && uci.get('limcore', 'subscription', 'auto_update_interval');
 		let dragFrom = null;
@@ -1096,7 +1102,7 @@ return limcore.configView({
 				}
 			}
 			updateSortCheck();
-			sweepBtn.disabled = speedBtn.disabled = testing || !visible.size;
+			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = testing || !visible.size;
 			if (!testing) sweepMsg.textContent = '';
 			nothing.hidden = !term || !!visible.size;
 			gridEl.hidden = !nothing.hidden;
@@ -1218,7 +1224,7 @@ return limcore.configView({
 			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [
 				E('label', { 'class': 'lc-find' }, [ search, svgIcon('search', 16) ]),
 				nodes.length > 1 ? sortControl : '',
-				nodes.length > 1 ? sweepBtn : '', mini('more', _('Actions'), actions)
+				nodes.length > 1 ? sweepBtn : '', speedShortcut, mini('more', _('Actions'), actions)
 			]) : '',
 			sortCheck,
 			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
@@ -1305,7 +1311,7 @@ return limcore.configView({
 			]);
 		};
 		const rules = uci.sections('limcore', 'proxy_ru_rule').filter((r) => r.enabled !== '0' && r.source);
-		const listNames = rules.map((r) => SOURCES[r.source] || r.source);
+		const listNames = rules.map((r) => SOURCES[r.source] || serviceCatalog.names[r.source]?.split(' · ')[0] || r.source);
 		const listsVal = (mode === 'proxy_banned_ru' && !rules.length)
 			? E('span', { 'class': 'val warn' }, _('none: everything goes direct'))
 			: E('span', { 'class': 'val' }, listNames.length ? listNames.slice(0, 3).join(', ') + (listNames.length > 3 ? ' +%d'.format(listNames.length - 3) : '') : '—');

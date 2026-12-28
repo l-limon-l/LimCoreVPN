@@ -1610,6 +1610,31 @@ body.lc-ui #view #cbi-limcore.lc-server .cbi-section-actions .cbi-button { paddi
  * area. The bundled theme supplies its own wrapping trigger instead. */
 body.lc-ui :is(#view,#modal_overlay) .lc-rule-choice { position:relative; min-width:0; width:100% }
 body.lc-ui :is(#view,#modal_overlay) .lc-rule-choice .outline-select { width:100% }
+body.lc-ui .lc-sources .outline-select.open .outline-select-panel {
+	display:flex; flex-direction:column; gap:6px; max-height:min(65vh,440px);
+	max-width:min(100vw - 16px,440px); overflow:hidden; overscroll-behavior:contain;
+}
+body.lc-ui .lc-source-list {
+	min-height:0; min-width:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+}
+body.lc-ui .lc-sources .outline-select-panel [hidden] { display:none !important }
+body.lc-ui .lc-sources .outline-select-option { white-space:normal; overflow-wrap:anywhere }
+body.lc-ui .lc-sources option:disabled { color:GrayText }
+body.lc-ui .lc-sources .outline-select-option[aria-disabled="true"] {
+	color:var(--lc-muted); background:transparent; cursor:not-allowed;
+	color:color-mix(in srgb,var(--lc-muted) 85%,transparent);
+}
+body.lc-ui .lc-sources .outline-select-option[data-used]::after {
+	content:attr(data-used); flex:none; margin-inline-start:auto; font-size:11px; font-variant-numeric:tabular-nums;
+	white-space:nowrap; padding:2px 6px; border-radius:5px; background:var(--lc-control); color:var(--lc-muted);
+}
+body.lc-ui .lc-sources .lc-source-heading, body.lc-ui .lc-sources .lc-source-empty {
+	color:var(--lc-muted); padding:12px 10px 4px; font-size:12px; font-weight:600; line-height:18px;
+}
+body.lc-ui .lc-sources input.lc-source-search {
+	flex:none; width:100%; min-width:0; margin:0; background:var(--lc-control);
+	border:1px solid var(--lc-line); border-radius:8px; padding:8px 10px; line-height:20px; color:var(--lc-ink);
+}
 body.lc-ui :is(#view,#modal_overlay) .lc-rule-choice .outline-select-trigger {
 	display:flex; align-items:center; justify-content:space-between; gap:8px;
 	width:100%; min-height:38px; height:auto; padding-inline:10px;

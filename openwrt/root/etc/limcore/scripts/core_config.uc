@@ -11,7 +11,7 @@ import {
 	ip, prefix, cidr, host, iface, urlPath, httpUrl, filePath, headers, portRange, goRegex, fields, sameNames, compact
 } from 'option_values';
 import { nodeTag, groupMembers, nodeEntries } from 'node_outbound';
-import { service, serviceRank } from 'routing_lists';
+import { explicitAi, service, serviceRank, serviceTag } from 'routing_lists';
 import { serverInbound } from 'server_inbound';
 import { protect_dns } from 'dns_policy';
 import { device_routes } from 'device_routes';
@@ -20,7 +20,8 @@ const HEX_MARK = /^0x[0-9A-Fa-f]{1,8}$/;
 const HOST_PORT = /^(.*):([0-9]{1,5})$/;
 const LABEL = /^[A-Za-z0-9_*-]{1,63}$/;
 const RECORD = /^([A-Za-z0-9_.*-]+)([ \t]+[0-9]{1,9})?([ \t]+IN)?[ \t]+([A-Z]+)[ \t]+([^ \t].*)$/;
-const RECORD_TEXT = /^("[^"\\]{0,255}"|[A-Za-z0-9_=:.+\/-]{1,255})$/;
+/* musl expands bounded repetitions while compiling the module. Check the TXT byte limit separately. */
+const RECORD_TEXT = /^("[^"\\]*"|[A-Za-z0-9_=:.+\/-]+)$/;
 const SCHEME = /^([a-z0-9]+):\/\//;
 
 const MODES = [ 'proxy_banned_ru', 'global', 'custom' ];
@@ -559,7 +560,7 @@ function record(v) {
 	else if (kind in [ 'CNAME', 'NS', 'PTR' ])
 		good = (data = fullName(data)) != null;
 	else if (kind == 'TXT')
-		good = match(data, RECORD_TEXT);
+		good = length(data) <= (substr(data, 0, 1) == '"' ? 257 : 255) && match(data, RECORD_TEXT);
 	return (owner && good) ? `${owner}${m[2] ? ' ' + trim(m[2]) : ''} IN ${kind} ${data}` : null;
 }
 
@@ -694,7 +695,7 @@ function baseServers(c) {
 }
 
 function byList(tag, server, extra) {
-	return { rule_set: [ tag ], action: 'route', server: server, ...(extra ?? {}) };
+	return { rule_set: type(tag) == 'array' ? [ ...tag ] : [ tag ], action: 'route', server: server, ...(extra ?? {}) };
 }
 
 function russiaDns(c, services) {
@@ -711,7 +712,9 @@ function russiaDns(c, services) {
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'russia-dns'));
 	push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
-	let proxied = [ ...(c.sets['proxy-domain'] ? [ 'proxy-domain' ] : []), ...map(services, (item) => item.domain) ];
+	let proxied = c.sets['proxy-domain'] ? [ 'proxy-domain' ] : [];
+	for (let item in services)
+		push(proxied, ...item.domains);
 	push(servers, compact({ type: 'fakeip', tag: 'fakeip-dns', inet4_range: FAKEIP_V4, inet6_range: c.ipv6 ? FAKEIP_V6 : null }));
 	for (let match_ in [ { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }, length(proxied) ? { rule_set: proxied } : null ])
 		if (match_)
@@ -725,14 +728,14 @@ function russiaDns(c, services) {
 	for (let item in services) {
 		if (item.way == 'main-out') {
 			if (secure)
-				push(secure.rule_set, item.domain);
+				push(secure.rule_set, ...item.domains);
 			else
-				push(rules, secure = byList(item.domain, 'secure-dns'));
+				push(rules, secure = byList(item.domains, 'secure-dns'));
 			continue;
 		}
 		let tag = `lc-ru-${item.source}-dns`;
 		push(servers, dnsServer(c, tag, 'secure_dns_server', SECURE_DNS, item.way, 'russia-dns'));
-		push(rules, byList(item.domain, tag));
+		push(rules, byList(item.domains, tag));
 		secure = null;
 	}
 	return { servers: servers, rules: rules, final: 'russia-dns' };
@@ -825,21 +828,22 @@ function customDns(c, resolvers) {
 
 /* ---- service rules ---- */
 
-/* [ { source, domain, sets, way } ] in the order of the rules; the ways and the rule-sets are written here. */
+/* [ { source, domains, sets, way } ] in the order of the rules; the ways and the rule-sets are written here. */
 function addServices(c) {
-	let found = [ [], [], [] ], seen = {}, out = [];
+	let found = [ [], [], [], [], [] ], seen = {}, out = [], channel = c.config.update_channel;
+	let explicit = explicitAi(sections(c, 'proxy_ru_rule'), channel);
 	for (let section in enabled(c, 'proxy_ru_rule')) {
-		let item = service(first(section.source)), owner = `service rule ${section['.name']}`;
+		let item = service(first(section.source), channel, explicit), owner = `service rule ${section['.name']}`;
 		if (!item) {
 			c.log(`${owner}: no such source`);
 			continue;
 		}
-		if (seen[item.source])
+		if (!length(item.sets) || seen[item.source])
 			continue;
 		seen[item.source] = true;
-		push(found[serviceRank(item.source)], { ...item, section: section, owner: owner });
+		push(found[serviceRank(item.source, channel)], { ...item, section: section, owner: owner });
 	}
-	for (let item in [ ...found[0], ...found[1], ...found[2] ]) {
+	for (let item in [ ...found[0], ...found[1], ...found[2], ...found[3], ...found[4] ]) {
 		let section = item.section, name = text(section.node), tag = `lc-ru-${item.source}-out`, way = null;
 		if (length(filter(item.sets, (entry) => c.sets[entry.tag]))) {
 			c.log(`${item.owner}: its lists have the names of another's`);
@@ -894,8 +898,9 @@ function routeRules(c, services, advanced) {
 			to('direct-out', { protocol: [ 'bittorrent' ] }),
 			to('direct-out', { port_range: [ '6881:6889', '51413:51413' ] }));
 	/* Spotify's QUIC breaks in tproxy, its TCP works */
-	if (c.sets['lc-ru-spotify-ip'])
-		push(rules, { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' });
+	let spotifyIp = serviceTag('spotify', c.config.update_channel) + '-ip';
+	if (c.sets[spotifyIp])
+		push(rules, { network: [ 'udp' ], rule_set: [ spotifyIp ], action: 'reject' });
 	if (c.russia)
 		push(rules, to('direct-out', { domain_suffix: GAME_DOMAINS }));
 	push(rules, to('main-out', { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }));

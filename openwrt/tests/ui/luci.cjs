@@ -104,7 +104,8 @@ function router(config) {
 		calls.push({ object, method, args });
 		switch (object + '.' + method) {
 		case 'session.access': return { access: true };
-		case 'uci.get': return { values: args.config === 'limcore' ? config : {} };
+		case 'uci.get': return { values: args.config === 'limcore' ? (args.section ? config[args.section] : config) : {} };
+		case 'uci.changes': return { changes: args.config ? [] : {} };
 		case 'luci.limcore.config.maintenance_info':
 			return config.config ? {
 				channel: config.config.update_channel || 'release', custom_core_path: config.config.custom_core_path || '',
@@ -116,6 +117,14 @@ function router(config) {
 			while (end < buf.length && (buf[end] & 0xc0) === 0x80) end--;
 			return { data: buf.toString('utf8', args.offset, end), next: end, total: buf.length,
 				revision: crypto.createHash('sha256').update(buf).digest('hex') };
+		}
+		case 'uci.add': {
+			if (args.config !== 'limcore') return {};
+			const index = Math.max(...Object.values(config).map(row => row['.index'] || 0)) + 1;
+			const section = args.name || 'cfg' + index;
+			config[section] = { '.name': section, '.type': args.type, '.index': index,
+				'.anonymous': !args.name, ...args.values };
+			return { section };
 		}
 		case 'uci.set':
 			if (args.config === 'limcore' && config[args.section]) Object.assign(config[args.section], args.values);

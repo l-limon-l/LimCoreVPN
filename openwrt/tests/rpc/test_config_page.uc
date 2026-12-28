@@ -12,7 +12,7 @@ function open(dir, delta) {
 const sid = '0123456789abcdef0123456789abcdef';
 const page = (offset) => configPage({ offset: offset, ubus_rpc_session: sid }, open);
 check('small config', json(page(0).data), data);
-check('stage directory', opened, [ '/var/run/rpcd/uci-' + sid ]);
+check('base page never guesses the private rpcd directory', opened, [ '/tmp/.uci' ]);
 check('invalid stage', configPage({ ubus_rpc_session: '../../bad' }, open).error, 'session');
 check('negative offset', page(-1).error, 'offset');
 check('wrong offset type', page('10').error, 'offset');
@@ -59,7 +59,7 @@ const summary = () => maintenanceInfo({ ubus_rpc_session: sid }, openMain);
 check('maintenance reads only config', summary(), {
 	channel: 'release', custom_core_path: '', log_level: 'debug', ping_type: 'get'
 });
-check('maintenance staging', opened[-1], '/var/run/rpcd/uci-' + sid);
+check('maintenance reads the base configuration', opened[-1], '/tmp/.uci');
 data.config = { ...data.config, update_channel: 'dev', custom_core_path: '/mnt/sb', log_level: 'warn', ping_type: 'head', password: 'example' };
 check('maintenance exposes only allowlisted options', summary(), {
 	channel: 'dev', custom_core_path: '/mnt/sb', log_level: 'warn', ping_type: 'head'

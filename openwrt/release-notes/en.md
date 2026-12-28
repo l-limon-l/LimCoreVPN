@@ -1,3 +1,3 @@
-- On the Servers page, use the sort icon next to search to show the lowest ping or highest download speed first, or sort by name or protocol. Sorting applies within each subscription and folder. Choose Original order to reset it.
-- The list updates after each ping or speed check. Servers without results stay at the bottom. Your browser remembers the sort order.
-- Fixed a missing dependency for TCP ping. OpenWrt 24.10 and later now install the required module with LimCore.
+- On the Servers page, click the speedometer next to the ping button to test download and upload speeds for all nodes. Enter a search term to test only matching servers.
+- In the beta channel, open Routing → Proxy rules to choose a separate node for each of 37 AI services. Existing groups still work. Adding an individual rule removes that service from its previous group even if you disable the rule.
+- In the LimCore theme, the service search field stays in place as you scroll. Rows no longer show through behind it or respond to clicks along its edges.

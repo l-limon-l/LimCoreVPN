@@ -18,7 +18,8 @@ import time
 import urllib.error
 import urllib.request
 
-DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dist')
+DIST = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dist')
+DEV = len(sys.argv) > 3 and sys.argv[3] == 'dev'
 SOURCES = {'itdoginfo': 'itdoginfo/allow-domains', 'refilter': '1andrevich/Re-filter-lists'}
 IPV6 = 'https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Subnets/IPv6/{}.lst'
 SING_BOX = sys.argv[1] if len(sys.argv) > 1 else None
@@ -30,8 +31,10 @@ def fetch(url):
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 return resp.read()
-        except urllib.error.HTTPError:
-            raise
+        except urllib.error.HTTPError as error:
+            if attempt == 2 or error.code not in (429, 500, 502, 503, 504):
+                raise
+            time.sleep(5)
         except OSError:
             if attempt == 2:
                 raise
@@ -59,6 +62,8 @@ def add_ipv6(path, name):
     try:
         v6 = ipv6_list(name)
     except Exception as e:
+        if DEV:
+            raise
         print(f'  {name}: IPv6 list unavailable ({e}), copied as it is')
         return
     if not v6:
@@ -85,11 +90,15 @@ def add_ipv6(path, name):
 
 for folder, repo in SOURCES.items():
     release = json.loads(fetch(f'https://api.github.com/repos/{repo}/releases/latest'))
-    assets = [a for a in release['assets'] if a['name'].endswith('.srs')]
+    # The dev channel uses only the individual Google service lists.
+    assets = [a for a in release['assets'] if a['name'].endswith('.srs')
+              and not (DEV and folder == 'itdoginfo' and a['name'] == 'google_ai.srs')]
     if not assets:
         sys.exit(f'{repo}: no .srs in {release["tag_name"]}')
     os.makedirs(os.path.join(DIST, folder), exist_ok=True)
     for a in assets:
+        if not a['name'].isascii() or not a['name'][:-4].replace('-', '').replace('_', '').isalnum():
+            sys.exit(f'{repo}: unexpected rule-set name')
         data = fetch(a['browser_download_url'])
         if len(data) != a['size'] or not data.startswith(b'SRS'):
             sys.exit(f'{repo}: {a["name"]} came back damaged')

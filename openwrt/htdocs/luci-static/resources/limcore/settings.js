@@ -17,6 +17,7 @@
 'require tools.firewall as fwtool';
 'require tools.widgets as widgets';
 'require limcore';
+'require limcore.service-catalog as serviceCatalog';
 
 /* The Routing, DNS and Access policies pages. They are one form: see buildMap(). */
 
@@ -898,6 +899,7 @@ function prepareRuleGrid(grid) {
 }
 
 function buildProxyRulesTab(s) {
+	const dev = uci.get(CONFIG, 'config', 'update_channel') === 'dev';
 	const nodes = nodeChoices();
 	const nodeList = nodeChoices('grouped');
 	let o;
@@ -908,7 +910,9 @@ function buildProxyRulesTab(s) {
 	const ss = o.subsection;
 	prepareRuleGrid(ss);
 	ss.anonymous = true;
-	ss.description = proxyRulesDescription();
+	ss.description = dev
+		? _('Each service can use its own VPN node. An individual AI rule overrides its previous group, even when disabled.<br>Priority goes to AI, then other services, categories and hosting, Russia Inside, and finally Re:filter. Within each group, the first match wins. Other traffic goes direct.')
+		: proxyRulesDescription();
 	ss.addbtntitle = _('New rule');
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
@@ -926,8 +930,21 @@ function buildProxyRulesTab(s) {
 	o = ss.option(RuleChoice, 'source', _('Source'));
 	/* The grid can appear before the new mode is saved. Include all sources
 	   even when loaded in global mode and keep new rows empty. */
-	setChoices(o, [ [ '', _('— not selected —') ] ]
-		.concat(RUSSIA_SOURCES, SERVICE_SOURCES));
+	const choices = dev ? Object.entries({ ...serviceCatalog.names, ...serviceCatalog.previous })
+		: RUSSIA_SOURCES.concat(SERVICE_SOURCES);
+	setChoices(o, [ [ '', _('— not selected —') ], ...choices ]);
+	// A modal has its own map with just one row. Read edits in the original grid too.
+	const sourceField = o;
+	const selectedSources = () => uci.sections(CONFIG, 'proxy_ru_rule').map((rule, index) => ({
+		sid: rule['.name'], number: index + 1,
+		source: sourceField.formvalue(rule['.name']) ?? rule.source
+	}));
+	if (dev) {
+		const render = o.renderWidget;
+		o.renderWidget = function(...args) {
+			return serviceCatalog.arrange(render.apply(this, args), args[0], selectedSources);
+		};
+	}
 	o.rmempty = false;
 	o.editable = true;
 	o.validate = function(sid, value) {
@@ -938,14 +955,7 @@ function buildProxyRulesTab(s) {
 			return _('Pick a service for this rule, or delete the rule');
 
 		/* Against the other rows as they are in the form: two new rows can clash too. */
-		const clash = uci.sections(CONFIG, 'proxy_ru_rule').some((other) => {
-			if (other['.name'] == sid)
-				return false;
-
-			const shown = this.formvalue(other['.name']);
-
-			return (shown != null ? shown : other.source) == value;
-		});
+		const clash = selectedSources().some(other => other.sid !== sid && other.source === value);
 
 		return clash ? _('Duplicate source — only the first rule will take effect') : true;
 	};
