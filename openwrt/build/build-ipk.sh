@@ -188,11 +188,18 @@ block postinst > "$work/postinst"
 block prerm > "$work/prerm"
 sh "$out/normalize-package-modes.sh" "$main"
 
-case "$format$legacy" in
-apk) depends='libc curl firewall4 ucode-mod-digest' ;;
-ipk) depends='libc, curl, firewall4, kmod-nft-tproxy, ucode-mod-digest' ;;
-ipk-legacy) depends='libc, curl, firewall4, kmod-nft-tproxy' ;;
-esac
+# Use the same dependencies as the LuCI build, except for the APK kernel
+# module policy and the two ucode modules missing from the 23.05 feeds.
+depends=libc
+separator=' '
+[ "$format" != ipk ] || separator=', '
+packages=$(setting LUCI_DEPENDS)
+for package in $packages; do
+	case "$format$legacy:$package" in
+	apk:+kmod-nft-tproxy|ipk-legacy:+ucode-mod-digest|ipk-legacy:+ucode-mod-socket) continue ;;
+	esac
+	depends="$depends$separator${package#+}"
+done
 "pack_$format" "$APP" "$title" "$depends" "$main"
 
 # Translations have no settings, uci-defaults or rpcd methods: LuCI's caches are all they touch

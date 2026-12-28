@@ -232,6 +232,102 @@ check('context help leaves the toggle alone and respects explicit hint preferenc
 	}
 });
 
+// Read the actual keyboard order, independent of the language, flags and label text.
+const serverIds = root => root.locator('.lc-list .lc-ov-node:visible .lc-ov-tools')
+	.evaluateAll(tools => tools.map(el => el.id.slice('lc-tools-'.length)));
+
+check('server sorting keeps subscriptions, search, manual order and active node intact', async ({ visit, page, state }) => {
+	const { config } = state;
+	config.n1.label = '🇨🇦 Север 10';
+	config.n2.label = '🇺🇸 север 2';
+	config.n2.type = 'trojan';
+	config.n3.type = 'hysteria2';
+	config.n6 = { ...config.n5, '.name': 'n6', '.index': config.n5['.index'] + 1, label: '🇿🇦 Африка' };
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		if (request.params?.[2] === 'overview_info')
+			reply.result[1].last = { n0: 120, n1: 65535, n2: 20, n3: 20, n4: null, n5: 83, n6: 5 };
+		return reply;
+	};
+	await visit();
+	const sort = page.getByRole('combobox', { name: 'Сортировка серверов' });
+	const original = ['n5', 'n6', 'n0', 'n1', 'n2', 'n3', 'n4'];
+	const byPing = ['n6', 'n5', 'n2', 'n3', 'n0', 'n1', 'n4'];
+	await page.locator('.lc-ov-node.active .lc-ov-ping').filter({ hasText: '120' }).waitFor();
+	assert.deepEqual(await serverIds(page), original);
+	await sort.press('ArrowDown');
+	assert.equal(await sort.inputValue(), 'ping');
+	assert.deepEqual(await serverIds(page), byPing);
+	const search = page.locator('.lc-search');
+	await search.fill('север');
+	assert.deepEqual(await serverIds(page), ['n2', 'n1']);
+	await sort.selectOption('original');
+	assert.deepEqual(await serverIds(page), ['n1', 'n2']);
+	await sort.selectOption('name');
+	assert.deepEqual(await serverIds(page), ['n2', 'n1']);
+	await search.clear();
+	assert.deepEqual(await serverIds(page), ['n6', 'n5', 'n3', 'n4', 'n2', 'n1', 'n0']);
+	await sort.selectOption('protocol');
+	assert.deepEqual(await serverIds(page), ['n5', 'n6', 'n3', 'n2', 'n0', 'n1', 'n4']);
+	await sort.selectOption('ping');
+	await visit();
+	await page.locator('.lc-ov-node.active .lc-ov-ping').filter({ hasText: '120' }).waitFor();
+	assert.equal(await sort.inputValue(), 'ping');
+	assert.deepEqual(await serverIds(page), byPing);
+	assert.equal(await page.locator('.lc-ov-node.active #lc-tools-n0').count(), 1);
+	await sort.selectOption('original');
+	assert.deepEqual(await serverIds(page), original);
+	assert(!state.calls.some(c => ['set', 'apply', 'clash_select_node', 'group_order_set', 'nodes_probe_start', 'speedtest_start'].includes(c.method)));
+});
+
+check('server sorting uses fresh measurements and leaves missing results last', async ({ visit, page, state }) => {
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		switch (request.params?.[2]) {
+		case 'overview_info': reply.result[1].last = {}; break;
+		case 'nodes_probe_status':
+			reply.result[1] = { running: false, results: [
+				{ section: 'n1', delay: 0 }, { section: 'n3', delay: 30 }, { section: 'n0', delay: null },
+				{ section: 'n4', delay: 9 }
+			] };
+			break;
+		case 'speedtest_start': reply.result[1] = { result: true }; break;
+		case 'speedtest_status':
+			reply.result[1] = { running: false, results: [
+				{ section: 'n0', state: 'error', download: 9000000 },
+				{ section: 'n1', state: 'done', download: 900000, upload: 6000000 },
+				{ section: 'n2', state: 'done', download: 2500000, upload: 500000 },
+				{ section: 'n3', state: 'done', download: 0 }
+			] };
+			break;
+		}
+		return reply;
+	};
+	await visit();
+	const sort = page.locator('.lc-sort-select');
+	const measure = page.locator('.lc-sort-check');
+	await sort.selectOption('ping');
+	assert.equal(await measure.innerText(), 'Проверить пинг');
+	assert(!state.calls.some(c => c.method === 'nodes_probe_start'));
+	await measure.click();
+	await page.locator('.lc-ov-node .lc-ov-ping').filter({ hasText: '30' }).waitFor();
+	assert.equal(await page.locator('.lc-ov-node .lc-ov-ping.bad').count(), 2);
+	assert.deepEqual(await serverIds(page), ['n5', 'n4', 'n3', 'n0', 'n1', 'n2']);
+	assert(await measure.isHidden());
+	await sort.selectOption('speed');
+	assert.equal(await measure.innerText(), 'Проверить скорость');
+	assert(!state.calls.some(c => c.method === 'speedtest_start'));
+	await measure.click();
+	await page.locator('.lc-ov-node .s.mid').waitFor();
+	assert.deepEqual(await serverIds(page), ['n5', 'n2', 'n1', 'n3', 'n0', 'n4']);
+	assert(await measure.isHidden());
+	await sort.selectOption('ping');
+	assert.deepEqual(await serverIds(page), ['n5', 'n4', 'n3', 'n0', 'n1', 'n2']);
+	assert.deepEqual(await auditLayout(page, 'mobile-server-sort'), []);
+}, { bootstrap: true, width: 320, height: 640 });
+
 check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
 	await visit('');
 	await page.locator('.lc-nav-overview[aria-current=page]').waitFor();

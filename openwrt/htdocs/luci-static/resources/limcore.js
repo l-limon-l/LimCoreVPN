@@ -43,7 +43,8 @@ const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"
 const localOptions = {
 	accent: [ 'neutral', 'blue', 'green', 'orange', 'violet', 'rose' ],
 	density: [ 'standard', 'compact' ],
-	hints: [ 'auto', 'show', 'hide' ]
+	hints: [ 'auto', 'show', 'hide' ],
+	'server-sort': [ 'original', 'ping', 'speed', 'name', 'protocol' ]
 };
 
 function desktopOption(key, value) {

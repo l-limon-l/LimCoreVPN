@@ -40,6 +40,7 @@ Set `LIMCORE_UI_SHOTS=1` to capture viewport PNGs in `.build-env/wrt-check/regre
 - Desktop through mobile sizes, including the 1024 px LuCI sidebar breakpoint, landscape, portrait and 320 px layouts. The runner checks the document, panel, forms and list areas for unexpected horizontal overflow, rejects duplicate headings and verifies that Save & Apply can be reached by scrolling.
 - Real theme navigation, checkbox label clicks, first-click tab switches with and without reduced motion, nested DNS panels, saved display preferences and older settings links.
 - Server search and expansion, keyboard input, the selected server name and latency, the blank setup screen, device dialogs and diagnostic report actions.
+- Server order within each folder and subscription, saved sorting preferences, fresh and cached measurements, missing results, and restoring the original order.
 - Mock service action order, live server selection and LuCI writes after folding edited fields. The fixture does not implement full UCI transactions or applying configuration.
 - Sticky heading coverage while scrolling a long URLTest pool with the navigation expanded. The test checks hit targets across the full top edge of the panel.
 - Failed ping requests and stopped speed checks, including cleanup of pending results and the availability of controls after cancellation.

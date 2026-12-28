@@ -1488,12 +1488,27 @@ body.lc-ui #view #cbi-limcore.lc-server .cbi-section-actions .cbi-button { paddi
 	display:flex; container:servers / inline-size; gap:12px; padding-top:18px;
 }
 #view .lc-home .lc-ov-main > .lc-toolbar { margin-inline:var(--pad) !important }
+#view .lc-sort {
+	position:relative; flex:none; display:flex; align-items:center; justify-content:center;
+	gap:5px; height:36px; border-radius:10px; padding:0 10px;
+	color:var(--lc-sub); font:500 13px/18px var(--lc-font);
+}
+#view .lc-sort.active { background:var(--lc-selected); color:var(--lc-ink) }
+#view .lc-sort:hover { background:var(--lc-control); color:var(--lc-ink) }
+@container servers (max-width:420px) {
+	#view .lc-sort { padding:0; width:34px }
+	#view .lc-sort-caption { display:none }
+}
+@container servers (max-width:310px) {
+	#view .lc-find .lc-search { font-size:12px; padding-inline:28px 4px }
+	#view .lc-find > span { left:8px }
+}
 #view .lc-server-heading, #view .lc-server-links, #view .lc-group-actions, #view .lc-group-name {
 	display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0;
 }
 #view .lc-server-heading { justify-content:space-between }
 #view .lc-server-heading h2.lc-ov-h { margin:0 }
-#view .lc-home a.lc-add, #view .lc-home .lc-server-links > *, #view .lc-home .lc-group-best {
+#view .lc-home a.lc-add, #view .lc-home .lc-server-links > *, #view .lc-home .lc-group-best, #view .lc-home .lc-sort-check {
 	display:inline-flex; justify-content:center; align-items:center; gap:4px; cursor:pointer;
 	border:0; border-radius:10px; padding:7px 10px; min-height:34px;
 	font:500 13px/18px var(--lc-font); background:var(--lc-control); color:var(--lc-ink);
@@ -1541,12 +1556,12 @@ body.lc-ui #view #cbi-limcore.lc-server .cbi-section-actions .cbi-button { paddi
 	white-space:normal; overflow-wrap:anywhere; min-width:0;
 }
 #view .lc-home .lc-mode span:nth-child(2)::before { content:none }
-#view .lc-home .lc-quick-mode .lc-mode-select {
+#view .lc-home .lc-quick-mode .lc-mode-select, #view .lc-home .lc-sort .lc-sort-select {
 	display:block !important; position:absolute; inset:0; width:100%; height:100%; opacity:0;
 	border:0; margin:0; padding:0; min-width:0; max-width:100%; cursor:pointer;
 }
-#view .lc-quick-mode .lc-mode-select + .outline-select { display:none !important }
-#view .lc-quick-mode:has(:focus-visible) { outline:2px solid var(--lc-focus); outline-offset:2px }
+#view .lc-quick-mode .lc-mode-select + .outline-select, #view .lc-sort .lc-sort-select + .outline-select { display:none !important }
+#view :is(.lc-quick-mode,.lc-sort):has(:focus-visible) { outline:2px solid var(--lc-focus); outline-offset:2px }
 #view .lc-quick-mode:has(select:disabled) { color:var(--lc-sub) }
 #view .lc-quick-mode:has(select:disabled) :is(select,span) { cursor:default }
 #view .lc-quick-mode:has(select:disabled) span:nth-child(2), #view .lc-mode-warning:empty { display:none }
@@ -1557,7 +1572,7 @@ body.lc-ui #view #cbi-limcore.lc-server .cbi-section-actions .cbi-button { paddi
 #view .lc-home .lc-ov-meter svg { height:20px; margin:6px 0 }
 #view .lc-home .lc-meter-total { gap:2px 6px; padding-top:6px }
 @media (hover:hover) {
-	#view .lc-home :is(.lc-server-links > *,.lc-group-best,.lc-quick-mode:has(:enabled)):hover { background:var(--lc-selected) }
+	#view .lc-home :is(.lc-server-links > *,.lc-group-best,.lc-sort-check,.lc-quick-mode:has(:enabled)):hover { background:var(--lc-selected) }
 	#view .lc-home a.lc-add:hover { opacity:.88 }
 }
 #view .lc-home :is(.lc-add,.lc-server-links > *,.lc-group-best,.lc-quick-mode:has(:enabled)):active { opacity:.72 }

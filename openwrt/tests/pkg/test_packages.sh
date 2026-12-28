@@ -176,11 +176,12 @@ check 'apk info' "$(apk adbdump "$apk" | sed -n '/^info:/,/^paths:/p' | grep -v 
   arch: noarch
   maintainer: l_limon_l
   url: https://limcore.cc
-  depends: # 4 items
+  depends: # 5 items
     - curl
     - firewall4
     - libc
-    - ucode-mod-digest"
+    - ucode-mod-digest
+    - ucode-mod-socket"
 check 'apk scripts' "$(apk adbdump "$apk" | sed -n '/^scripts:/,$s/^  \([a-z-]*\):.*/\1/p' | sort)" "$(printf 'post-install\npost-upgrade\npre-deinstall')"
 check 'conffile kept as it is' "$(cmp "$scratch/apk/etc/config/limcore" "$base/root/etc/config/limcore" 2>&1)" ''
 check 'licence' "$(cmp "$scratch/apk/usr/share/limcore/LICENSE" "$base/LICENSE" 2>&1)" ''
@@ -198,11 +199,11 @@ for kind in '' -legacy; do
 755 postinst-pkg
 755 prerm'
 	check "ipk$kind conffiles" "$(cat "$at/control/conffiles")" /etc/config/limcore
-	extra=', ucode-mod-digest'
+	extra=', ucode-mod-digest, ucode-mod-socket'
 	[ -z "$kind" ] || extra=
 	check "ipk$kind control" "$(sed 's/^\(Installed-Size: \)[1-9][0-9]*$/\1N/' "$at/control/control")" "Package: luci-app-limcore
 Version: 1.0.0
-Depends: libc, curl, firewall4, kmod-nft-tproxy$extra
+Depends: libc, firewall4, curl, kmod-nft-tproxy$extra
 Section: luci
 Architecture: all
 Installed-Size: N
@@ -329,10 +330,12 @@ in_root() { apk --root "$root" --no-network --allow-untrusted --arch noarch --re
 root=$scratch/apk-root
 make_root "$root" 1
 in_root --initdb add > /dev/null 2>&1
-for name in libc curl firewall4 ucode-mod-digest; do
+for name in libc curl firewall4 ucode-mod-digest ucode-mod-socket; do
 	apk mkpkg --info "name:$name" --info version:1 --info arch:noarch --output "$scratch/$name.apk"
 done
 in_root add "$scratch/libc.apk" "$scratch/curl.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" > /dev/null
+refuses 'apk requires the TCP ping module' in_root add "$apk"
+in_root add "$scratch/ucode-mod-socket.apk" > /dev/null
 before=$(cd "$root" && find . -path ./lib/apk -prune -o -print | sort)
 
 ok 'apk add' in_root add "$apk"
@@ -383,7 +386,7 @@ check 'apk del: own files' "$(cd "$root" && ls lib/apk/packages 2> /dev/null)" '
 root=$scratch/bare-root
 make_root "$root" 0
 in_root --initdb add > /dev/null 2>&1
-ok 'apk add without functions.sh' in_root add "$scratch/libc.apk" "$scratch/curl.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" "$apk"
+ok 'apk add without functions.sh' in_root add "$scratch/libc.apk" "$scratch/curl.apk" "$scratch/firewall4.apk" "$scratch/ucode-mod-digest.apk" "$scratch/ucode-mod-socket.apk" "$apk"
 check 'apk add without functions.sh: calls' "$(trace "$root" 4)" 'limcore-netpause enable
 limcore-netpause start
 ucode /etc/limcore/scripts/migrate_config.uc

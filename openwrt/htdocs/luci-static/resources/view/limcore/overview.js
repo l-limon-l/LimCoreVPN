@@ -117,6 +117,7 @@ const ICONS = {
 	refresh: '<path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5m5 5a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/>',
 	down: '<path d="m6 9 6 6 6-6"/>',
 	search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+	sort: '<path d="M3 6h12M3 12h8M3 18h4M17 10v11m-4-4 4 4 4-4"/>',
 	spark: '<path d="M13 2 4 14h7l-1 8 10-13h-8Z"/>',
 	route: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/>',
 	shield: '<path d="M12 2 3.5 5.5V12q0 6 8.5 10 8.5-4 8.5-10V5.5Z"/><path d="m8 12 3 3 5-6"/>',
@@ -522,7 +523,7 @@ return limcore.configView({
 				delay
 			]);
 			const tile = E('div', { 'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'title': label }, [ select, more, tools ]);
-			const row = { sid, delay, speed, proto, tile, select };
+			const row = { sid, delay, speed, proto, tile, select, name: name.textContent.trim(), protocol: sub };
 			select.addEventListener('click', () => choose(tile, sid));
 			/* One node's delay or speed on its own, without choosing it: the click stops here. */
 			if (sid) {
@@ -558,7 +559,7 @@ return limcore.configView({
 			// Start at the requested group. Preselect it only for a new pool.
 			const ordered = first ? [first, ...groups.filter(g => g !== first)] : groups;
 			const body = ordered.filter((g) => g.rows.length).map((g) => {
-				const picks = g.rows.map((r) => {
+				const picks = orderedRows(g.rows).map((r) => {
 					const checked = pool.length ? pool.includes(r.sid) : g === first;
 					const cb = E('input', { 'type': 'checkbox', 'checked': checked ? '' : null });
 					checks[r.sid] = cb;
@@ -611,19 +612,20 @@ return limcore.configView({
 
 		const paintPing = (el, delay) => {
 			el.classList.remove('mid', 'bad');
-			if (delay == null || limcore.delayBand(delay) === 'dead') {
+			if (!Number.isFinite(delay) || delay <= 0 || limcore.delayBand(delay) === 'dead') {
 				el.textContent = _('No answer');
 				el.classList.add('bad');
 				el.title = '';
-				return;
+				return null;
 			}
 			el.textContent = _('%d ms').format(delay);
 			el.title = '';
 			const cls = pingClass(delay);
 			if (cls) el.classList.add(cls);
+			return delay;
 		};
 		const paint = (row, delay) => {
-			paintPing(row.delay, delay);
+			row.pingMs = paintPing(row.delay, delay);
 			if (selected === row) paintPing(viaPing, delay);
 		};
 
@@ -631,6 +633,7 @@ return limcore.configView({
 		 * the node pings. Grey until final. */
 		const paintSpeed = (row, r) => {
 			const el = row.speed;
+			row.download = r.state === 'done' && Number.isFinite(r.download) && r.download >= 0 ? r.download : null;
 			el.title = '';
 			el.style.opacity = '';
 			el.classList.remove('good', 'mid', 'bad');
@@ -666,6 +669,7 @@ return limcore.configView({
 		let testing = false;
 		const setTesting = (busy) => {
 			testing = busy;
+			updateSortCheck();
 			ping.disabled = busy || !selected;
 			sweepBtn.disabled = speedBtn.disabled = busy || !shownRows().length;
 			for (const g of groups) if (g.test) g.test.disabled = busy;
@@ -674,7 +678,7 @@ return limcore.configView({
 		const runDelay = (rows) => {
 			if (testing || !rows.length) return Promise.resolve();
 			setTesting(true);
-			const previous = rows.map(({ delay }) => [delay, delay.textContent, delay.className, delay.title]);
+			const previous = rows.map(row => [row, row.delay.textContent, row.delay.className, row.delay.title]);
 			for (const r of rows) { r.delay.textContent = '…'; r.delay.title = ''; r.delay.classList.remove('mid', 'bad'); }
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Testing…');
@@ -707,13 +711,18 @@ return limcore.configView({
 				return step();
 			}).catch((e) => { sweepMsg.style.color = 'var(--lc-err)'; sweepMsg.textContent = e.message || _('Test failed'); })
 				.finally(() => {
-					setTesting(false);
-					for (const [delay, text, cls, title] of previous)
-						if (delay.textContent === '…') {
-							delay.textContent = text;
-							delay.className = cls;
-							delay.title = title;
+					for (const [row, text, cls, title] of previous) {
+						if (row.delay.textContent !== '…') continue;
+						// The initial snapshot may have arrived while this check was running.
+						if (!text && info?.last && row.sid in info.last) paint(row, info.last[row.sid]);
+						else {
+							row.delay.textContent = text;
+							row.delay.className = cls;
+							row.delay.title = title;
 						}
+					}
+					setTesting(false);
+					if (sort.value === 'ping') applyOrder();
 				});
 		};
 		const sweepBtn = E('button', {
@@ -772,6 +781,7 @@ return limcore.configView({
 						sweepMsg.textContent = _('Queued — these nodes are measured once the running test finishes.');
 					for (const r of rows) {
 						unfinished.add(r);
+						r.download = null;
 						r.speed.textContent = '…';
 						r.speed.classList.remove('good', 'mid', 'bad');
 						r.speed.title = '';
@@ -827,6 +837,7 @@ return limcore.configView({
 					row.speed.textContent = '';
 					row.speed.style.opacity = '';
 				}
+				if (sort.value === 'speed') applyOrder();
 			});
 		};
 
@@ -881,7 +892,65 @@ return limcore.configView({
 			groups.sort((a, b) => rank(a) - rank(b));
 		}
 
+		// Sort copies so ties and the original order always follow the subscription
+		// or manual order. UCI, the selection and the pool keep their original IDs.
+		const orders = {
+			original: _('Original order'), ping: _('By ping'), speed: _('By download speed'),
+			name: _('By name'), protocol: _('By protocol')
+		};
+		const sort = E('select', { 'class': 'lc-sort-select', 'aria-label': _('Sort servers') },
+			Object.entries(orders).map(([value, label]) => E('option', { value }, label)));
+		sort.value = limcore.desktopOption('server-sort');
+		const sortCaption = E('span', { 'class': 'lc-sort-caption', 'aria-hidden': 'true' });
+		const sortControl = E('div', { 'class': 'lc-sort' }, [ svgIcon('sort', 18), sortCaption, sort ]);
+		const showOrder = () => {
+			const active = sort.value !== 'original';
+			sortControl.classList.toggle('active', active);
+			sortControl.title = _('Sort servers') + ' · ' + orders[sort.value];
+			sortCaption.textContent = !active ? _('Sort') : sort.value === 'speed' ? _('By speed') : orders[sort.value];
+		};
+		showOrder();
+		const collator = new Intl.Collator(document.documentElement.lang.replace(/_/g, '-') || undefined,
+			{ numeric: true, sensitivity: 'base' });
+		const comparisons = {
+			ping: (a, b) => (a.pingMs ?? Number.MAX_SAFE_INTEGER) - (b.pingMs ?? Number.MAX_SAFE_INTEGER),
+			speed: (a, b) => (b.download ?? -1) - (a.download ?? -1),
+			name: (a, b) => collator.compare(a.name, b.name),
+			protocol: (a, b) => collator.compare(a.protocol, b.protocol)
+		};
+		const orderedRows = rows => sort.value === 'original' ? rows : rows.slice().sort(comparisons[sort.value]);
+		// Move only rows that changed position, once per completed check.
+		const applyOrder = () => {
+			for (const g of groups) {
+				if (g.rows.length < 2) continue;
+				let next = g.list.firstElementChild;
+				for (const row of orderedRows(g.rows)) {
+					if (row.tile === next) next = next.nextElementSibling;
+					else if (g.list.moveBefore) g.list.moveBefore(row.tile, next);
+					else g.list.insertBefore(row.tile, next);
+				}
+			}
+		};
+		const sortCheck = E('button', {
+			'class': 'lc-sort-check', type: 'button', hidden: '',
+			click: () => (sort.value === 'ping' ? runDelay : runSpeed)(shownRows())
+		});
+		const updateSortCheck = () => {
+			const rows = shownRows();
+			const key = sort.value === 'ping' ? 'pingMs' : sort.value === 'speed' ? 'download' : null;
+			sortCheck.hidden = !key || testing || rows.length < 2 || rows.some(row => row[key] != null);
+			if (!sortCheck.hidden) sortCheck.textContent = key === 'pingMs' ? _('Check ping') : _('Check speed');
+			sweepBtn.hidden = rows.length < 2 || (!sortCheck.hidden && key === 'pingMs');
+		};
 		const gridEl = E('div', { 'class': 'lc-ov-grid', 'aria-label': _('Servers') });
+		sort.addEventListener('change', () => {
+			limcore.desktopOption('server-sort', sort.value);
+			showOrder();
+			applyOrder();
+			updateSortCheck();
+			gridEl.scrollTop = 0;
+		});
+		updateSortCheck();
 		let restoreGroup;
 		try {
 			restoreGroup = sessionStorage.getItem('limcore-ov-group');
@@ -987,10 +1056,9 @@ return limcore.configView({
 					mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node&focus=folders'))
 				])
 			]);
+			g.list = g.rows.length ? E('div', { 'class': 'lc-list' }, orderedRows(g.rows).map(row => row.tile)) : null;
 			g.card = E('section', { 'class': 'lc-group' }, [
-				header, quotaEl(g.info), g.rows.length
-					? E('div', { 'class': 'lc-list' }, g.rows.map((row) => row.tile))
-					: E('p', { 'class': 'lc-group-empty' }, _('No servers in this subscription yet.'))
+				header, quotaEl(g.info), g.list || E('p', { 'class': 'lc-group-empty' }, _('No servers in this subscription yet.'))
 			]);
 			gridEl.appendChild(g.card);
 			if (restoreGroup && restoreGroup === g.hash)
@@ -1027,7 +1095,7 @@ return limcore.configView({
 					if (!term) g.wasClosed = null;
 				}
 			}
-			sweepBtn.hidden = visible.size < 2;
+			updateSortCheck();
 			sweepBtn.disabled = speedBtn.disabled = testing || !visible.size;
 			if (!testing) sweepMsg.textContent = '';
 			nothing.hidden = !term || !!visible.size;
@@ -1149,8 +1217,10 @@ return limcore.configView({
 			]),
 			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [
 				E('label', { 'class': 'lc-find' }, [ search, svgIcon('search', 16) ]),
+				nodes.length > 1 ? sortControl : '',
 				nodes.length > 1 ? sweepBtn : '', mini('more', _('Actions'), actions)
 			]) : '',
+			sortCheck,
 			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
 			groups.length ? gridEl : '',
 			nodes.length ? '' : E('div', { 'class': 'lc-empty' }, [
@@ -1171,9 +1241,13 @@ return limcore.configView({
 			if (typeof data?.installed === 'boolean' && typeof data.enabled === 'boolean') {
 				info = data;
 				picker.update(info);
-				if (!testing) for (const [sid, delay] of Object.entries(info.last || {})) {
+				for (const [sid, delay] of Object.entries(info.last || {})) {
 					const row = rowOf(sid);
 					if (row && !row.delay.textContent) paint(row, delay);
+				}
+				if (sort.value === 'ping') {
+					applyOrder();
+					updateSortCheck();
 				}
 			}
 			paintPower(checking);

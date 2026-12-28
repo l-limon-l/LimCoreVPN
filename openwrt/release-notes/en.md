@@ -1,2 +1,3 @@
-- Fixed restarting the VPN and selecting a server on the Servers page after stopping the service.
-- Fixed dismissing the notification after saving settings in the LimCore theme.
+- On the Servers page, use the sort icon next to search to show the lowest ping or highest download speed first, or sort by name or protocol. Sorting applies within each subscription and folder. Choose Original order to reset it.
+- The list updates after each ping or speed check. Servers without results stay at the bottom. Your browser remembers the sort order.
+- Fixed a missing dependency for TCP ping. OpenWrt 24.10 and later now install the required module with LimCore.
