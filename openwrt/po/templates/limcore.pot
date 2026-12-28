@@ -5468,3 +5468,9 @@ msgstr ""
 
 msgid "-- Please choose --"
 msgstr ""
+
+msgid "Header ranges %s and %s overlap."
+msgstr ""
+
+msgid "Additional peers (read-only)"
+msgstr ""

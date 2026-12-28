@@ -1,1 +1,3 @@
-- The Servers page now has a single Best node button at the top. We removed duplicate buttons from subscription and folder cards. You can still select all servers in a subscription with one click in the Best node dialog.
+- Expanded AmneziaWG support. Go to Servers → Add → Import share links and paste an awg://, amneziawg:// or vpn:// link, or paste the configuration text. To load a file from your device, choose Import .conf file.
+- WireGuard and AmneziaWG imports and exports now preserve all peers, their allowed IPs and keepalive intervals. You can edit the first peer and view the addresses of the others.
+- Subscriptions now recognize AmneziaWG links and configurations with AWG settings. Compressed vpn:// links in subscriptions require the ucode-mod-zlib package. You can still import them manually without it.

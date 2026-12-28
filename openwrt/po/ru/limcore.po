@@ -5513,3 +5513,9 @@ msgstr "Неизвестный режим VPN."
 
 msgid "Could not apply the device block."
 msgstr "Не удалось заблокировать устройство."
+
+msgid "Header ranges %s and %s overlap."
+msgstr "Диапазоны заголовков %s и %s пересекаются."
+
+msgid "Additional peers (read-only)"
+msgstr "Дополнительные пиры (только чтение)"

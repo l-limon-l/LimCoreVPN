@@ -43,7 +43,12 @@ const NODES = [
 	node('tuic', 'tuic', { uuid: UUID, password: 'p', tls: '1' }),
 	node('wg', 'wireguard', { address: '1.2.3.4', wireguard_private_key: KEY, wireguard_peer_public_key: KEY, wireguard_local_address: [ '10.0.0.2/32', 'fd00::2' ] }),
 	node('awg', 'amneziawg', {
-		wireguard_private_key: KEY, wireguard_peer_public_key: KEY, wireguard_local_address: '10.0.0.3', jc: '3', jmin: '10', jmax: '20', random_trailers: '1'
+		wireguard_private_key: KEY, wireguard_peer_public_key: KEY, wireguard_local_address: '10.0.0.3',
+		amnezia_jc: '3', amnezia_jmin: '10', amnezia_jmax: '20', amnezia_random_trailers: '1',
+		amnezia_h1: '1000-1100', amnezia_h2: '1200', amnezia_h3: '1300', amnezia_h4: '1400', amnezia_i1: '<b 0xc7><r 16>',
+		wireguard_allowed_ips: [ '0.0.0.0/0', '::/0' ], wireguard_persistent_keepalive_interval: '25',
+		wireguard_extra_peers: [ sprintf('%J', { address: '2001:db8::1', port: '51820', wireguard_peer_public_key: sprintf('%043d=', 1),
+			wireguard_allowed_ips: [ 'fd12:3456::/64' ] }) ]
 	}),
 	node('odd', 'nonsense', {}),
 	node('badwg', 'wireguard', {}),

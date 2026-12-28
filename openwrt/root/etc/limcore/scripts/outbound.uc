@@ -4,6 +4,7 @@
 'use strict';
 
 import { parseLink, decodeBase64, vlessEncryption, xhttpOptionsFromCore, applyXhttpExtra } from 'link';
+import { amneziaOptions, isWgConf, parseConf, peerOptions, wgKey } from './wgconf.uc';
 
 /* ---- values: every reader takes whatever the JSON holds ---- */
 
@@ -152,6 +153,46 @@ function finish(node, label, env) {
 	return node;
 }
 
+/* LimCore/Xray settings, sing-box endpoints and legacy WireGuard outbounds. */
+const WG_TYPES = [ 'wireguard', 'amneziawg', 'awg' ];
+
+function wireguardJson(settings, kind, label, env, xray) {
+	let awg = amneziaOptions(obj(settings.amnezia ?? settings));
+	if (awg.error || ((kind != 'wireguard' || settings.amnezia != null) && !length(awg.options)))
+		return report(env, label, 'invalid AmneziaWG options');
+	let key = wgKey(settings.secretKey ?? settings.private_key), peers = [];
+	if (!key)
+		return report(env, label, 'missing or invalid WireGuard key');
+	for (let raw in settings.peers ?? [ {} ]) {
+		let peer = obj(raw), address = text(peer.address ?? settings.server), port = text(peer.port ?? settings.server_port);
+		let fields = peerOptions({
+			endpoint: xray ? text(peer.endpoint) : (address && port ? address + ':' + port : null),
+			publickey: text(peer.publicKey ?? peer.public_key ?? settings.peer_public_key),
+			presharedkey: text(peer.preSharedKey ?? peer.pre_shared_key ?? settings.pre_shared_key),
+			allowedips: list(peer.allowedIPs ?? peer.allowed_ips ?? settings.allowed_ips),
+			persistentkeepalive: text(peer.keepAlive ?? peer.persistentKeepalive ?? peer.persistent_keepalive_interval ??
+				settings.persistent_keepalive_interval)
+		});
+		if (fields.error)
+			return report(env, label, fields.error);
+		let reserved = list(peer.reserved ?? settings.reserved);
+		if (length(reserved))
+			fields.wireguard_reserved = reserved;
+		push(peers, fields);
+	}
+	if (!length(peers))
+		return report(env, label, 'missing WireGuard peer');
+	return finish({
+		type: awg.marked ? 'amneziawg' : 'wireguard',
+		...peers[0],
+		wireguard_extra_peers: map(slice(peers, 1), (p) => sprintf('%J', p)),
+		wireguard_private_key: key,
+		wireguard_local_address: list(settings.address ?? settings.local_address),
+		wireguard_mtu: text(settings.mtu),
+		...awg.options
+	}, label, env);
+}
+
 /* ---- Xray outbounds ---- */
 
 function xrayTls(stream, env) {
@@ -284,6 +325,8 @@ function readXray(outbound, label, env) {
 	let server = obj(arr(settings.vnext)[0] ?? arr(settings.servers)[0] ?? settings);
 	let target = { address: text(server.address), port: text(server.port) };
 
+	if (protocol in WG_TYPES)
+		return wireguardJson(settings, protocol, label, env, true);
 	if (protocol == 'hysteria') {
 		let node = xrayHysteria(server, stream, env);
 		return node.error ? report(env, label, node.error) : finish({ ...node, ...target }, label, env);
@@ -377,8 +420,8 @@ function balancerMembers(config, outbounds) {
 export function serverOutbounds(config) {
 	try {
 		config = obj(config);
-		let real = filter(arr(config.outbounds), (o) => type(o) == 'object' && type(o.tag) == 'string' &&
-			length(o.tag) > 0 && index(o.tag, 'upstream') < 0 && text(o.protocol) != null && !(o.protocol in HELPERS));
+		let real = filter(arr(config.outbounds), (o) => type(o) == 'object' && text(o.protocol) != null && !(o.protocol in HELPERS) &&
+			((type(o.tag) == 'string' && length(o.tag) > 0 && index(o.tag, 'upstream') < 0) || (o.tag == null && o.protocol in WG_TYPES)));
 		let members = balancerMembers(config, real);
 		if (length(members))
 			return members;
@@ -508,14 +551,6 @@ const CORE_TYPES = {
 		hysteria_obfs_type: text(obj(o.obfs).type),
 		hysteria_obfs_password: text(obj(o.obfs).password)
 	}),
-	wireguard: (o) => ({
-		wireguard_private_key: text(o.private_key),
-		wireguard_peer_public_key: text(o.peer_public_key),
-		wireguard_pre_shared_key: text(o.pre_shared_key),
-		wireguard_local_address: list(o.local_address),
-		wireguard_mtu: text(o.mtu),
-		wireguard_reserved: list(o.reserved)
-	}),
 	ssh: (o) => ({
 		ssh_priv_key: text(o.private_key),
 		ssh_priv_key_pp: text(o.private_key_passphrase),
@@ -538,6 +573,8 @@ function readCore(o, companions, env) {
 	let kind = text(o.type), tag = cleanText(o.tag);
 	if (index(tag, HIDDEN) >= 0)
 		return null;
+	if (kind in WG_TYPES)
+		return wireguardJson(o, kind, tag, env, false);
 	if (!CORE_TYPES[kind])
 		return report(env, tag, 'unsupported type ' + nameForLog(kind));
 
@@ -595,7 +632,10 @@ export function fromSip008(server, env) {
 const CORE_SERVICE = [ 'direct', 'block', 'dns', 'selector', 'urltest' ];
 
 function coreNodes(data, env) {
-	let companions = {}, outbounds = filter(data.outbounds, (o) => type(o) == 'object');
+	let companions = {}, outbounds = filter(arr(data.outbounds), (o) => type(o) == 'object');
+	for (let endpoint in arr(data.endpoints))
+		if (obj(endpoint).type in WG_TYPES)
+			push(outbounds, endpoint);
 	for (let o in outbounds)
 		if (index(text(o.tag) ?? '', HIDDEN) >= 0)
 			companions[o.tag] ??= o;
@@ -624,8 +664,18 @@ function isSip008(servers) {
 }
 
 function linkNodes(body, env) {
-	if (index(body, '://') < 0)
+	if (index(body, '://') < 0 && index(body, '[') < 0)
 		body = decodeBase64(body) ?? '';
+	if (substr(body, 0, 3) == '\uFEFF')
+		body = substr(body, 3);
+	if (isWgConf(body)) {
+		let parsed = parseConf(body);
+		if (parsed.error)
+			return [ report(env, 'WireGuard', parsed.error) ];
+		for (let warning in parsed.warnings ?? [])
+			report(env, 'WireGuard', warning);
+		return [ parsed.node ];
+	}
 	let nodes = [];
 	for (let line in split(body, '\n')) {
 		line = trim(line);
@@ -649,7 +699,9 @@ function bodyNodes(body, env) {
 	if (substr(body, 0, 1) == '<')
 		return [ 'html', [] ];
 	let data = (substr(body, 0, 1) in [ '{', '[' ]) ? readJson(body) : null;
-	if (type(data) == 'object' && type(data.outbounds) == 'array')
+	if (type(data) == 'object' && length(filter(arr(data.outbounds), (o) => obj(o).protocol in WG_TYPES)))
+		return [ 'xray', xrayNodes([ data ], env) ];
+	if (type(data) == 'object' && (type(data.outbounds) == 'array' || type(data.endpoints) == 'array'))
 		return [ 'core', coreNodes(data, env) ];
 	if (isXrayConfigs(data))
 		return [ 'xray', xrayNodes(data, env) ];

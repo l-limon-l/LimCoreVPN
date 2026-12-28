@@ -301,6 +301,24 @@ some('wg://example.com:1?privatekey=a+b', { wireguard_private_key: 'a+b' });
 some('wg://k@example.com:1?privateKey=other', { wireguard_private_key: 'k' });
 error('wg://example.com:1', { error: 'malformed' });
 
+const PRIVATE = sprintf('%043d=', 1), PUBLIC = sprintf('%043d=', 2);
+for (let scheme in [ 'awg', 'amneziawg', 'wg', 'wireguard' ])
+	node(scheme + '://' + PRIVATE + '@example.com:51820?public_key=' + PUBLIC +
+		'&ip=10.10.0.2/32&Jc=4&Jmin=35&Jmax=80&s1=9&H4=3000000000-4000000000&i1=%3Cb+0x03%3E' +
+		'&header_protection_key=' + PRIVATE + '&RekeyAfterTime=55-90&disable_cookies=on&allowedIPs=10.0.0.0/8,fd00::/8&persistentKeepalive=25',
+		'amneziawg', '51820', {
+			wireguard_private_key: PRIVATE, wireguard_peer_public_key: PUBLIC, wireguard_local_address: [ '10.10.0.2/32' ],
+			wireguard_allowed_ips: [ '10.0.0.0/8', 'fd00::/8' ], wireguard_persistent_keepalive_interval: '25',
+			amnezia_jc: '4', amnezia_jmin: '35', amnezia_jmax: '80', amnezia_s1: '9', amnezia_h4: '3000000000-4000000000',
+			amnezia_i1: '<b 0x03>', amnezia_header_protection_key: PRIVATE, amnezia_rekey_after_time: '55-90', amnezia_disable_cookies: '1'
+		});
+some('wg://example.com:1?secretKey=a+b&peer_public_key=c+d&psk=e+f&reserved=AQID',
+	{ wireguard_private_key: 'a+b', wireguard_peer_public_key: 'c+d', wireguard_pre_shared_key: 'e+f', wireguard_reserved: [ '1', '2', '3' ] });
+error('awg://a@example.com:1?publicKey=b', { error: 'malformed' });
+error('amneziawg://a@example.com:1?Jc=2', { error: 'malformed' });
+error('wg://a@example.com:1?publicKey=b&Jc=oops', { error: 'malformed' });
+error('awg://a@example.com:1?publicKey=b&I1=%3Ct%3E%0A', { error: 'malformed' });
+
 /* ---- vless, trojan ---- */
 
 node('vless://id@example.com', 'vless', '443', { uuid: 'id', tls: '0', tls_reality: '0' });
@@ -512,7 +530,8 @@ error(vmess({ port: 0 }), { error: 'bad-port' });
 
 /* ---- errors ---- */
 
-for (let s in [ 'foo://u@example.com:1', 'socsk5://example.com:1080', 'vpn://abc', 'constructor://x' ])
+error('vpn://abc', { error: 'malformed' });
+for (let s in [ 'foo://u@example.com:1', 'socsk5://example.com:1080', 'constructor://x' ])
 	error(s, { error: 'unknown-scheme' });
 for (let s in [ '', '   ', 'hello', 'vless:', 'vless:/id@example.com', '://x', 'a b://c', null, 5, true, {}, [], 1.5 ])
 	error(s, { error: 'malformed' });
@@ -578,7 +597,7 @@ function survives(name, s) {
 
 const ALL_SCHEMES = [
 	'anytls', 'http', 'https', 'hysteria', 'hysteria2', 'hy2', 'mieru', 'naive', 'naive+http', 'naive+https', 'socks', 'socks4',
-	'socks4a', 'socks5', 'socks5h', 'ss', 'shadowtls', 'ssh', 'trojan', 'tuic', 'vless', 'vmess', 'wg', 'wireguard'
+	'socks4a', 'socks5', 'socks5h', 'ss', 'shadowtls', 'ssh', 'trojan', 'tuic', 'vless', 'vmess', 'wg', 'wireguard', 'awg', 'amneziawg', 'vpn'
 ];
 const TAILS = [
 	'', '#', '?', '/', '@', ':', '@:', ':@', '[', ']', '[]', '@[', '@]:', '%', '%%%', '?=', '?&&=&', '#%', '@#?', '??##@@', '\x00',

@@ -105,7 +105,8 @@ for (let t in [
 
 for (let t in [
 	[ 'kcp', vless({ network: 'kcp' }) ],
-	[ 'unknown protocol', { protocol: 'wireguard', settings: AT } ],
+	[ 'unknown protocol', { protocol: 'madeup', settings: AT } ],
+	[ 'wireguard without peer', { protocol: 'wireguard', settings: AT } ],
 	[ 'no port', { protocol: 'trojan', settings: { servers: [ { address: 's.example.com', password: 'p' } ] } } ],
 	[ 'port too big', { protocol: 'trojan', settings: { servers: [ { address: 's.example.com', port: 70000, password: 'p' } ] } } ],
 	[ 'bad host', { protocol: 'trojan', settings: { servers: [ { address: 'a b', port: 443, password: 'p' } ] } } ],
@@ -156,9 +157,9 @@ for (let t in [
 	[ { type: 'hysteria2', password: 'p', up_mbps: 10, down_mbps: 20, obfs: { type: 'salamander', password: 'o' } },
 		{ password: 'p', hysteria_up_mbps: '10', hysteria_down_mbps: '20', hysteria_obfs_type: 'salamander',
 		  hysteria_obfs_password: 'o' } ],
-	[ { type: 'wireguard', private_key: 'PK', peer_public_key: 'PP', pre_shared_key: 'PS',
+	[ { type: 'wireguard', private_key: sprintf('%043d=', 1), peer_public_key: sprintf('%043d=', 2), pre_shared_key: sprintf('%043d=', 3),
 		local_address: [ '192.0.2.2/32', '2001:db8::2/128' ], mtu: 1280, reserved: [ 1, 2, 3 ] },
-		{ wireguard_private_key: 'PK', wireguard_peer_public_key: 'PP', wireguard_pre_shared_key: 'PS',
+		{ wireguard_private_key: sprintf('%043d=', 1), wireguard_peer_public_key: sprintf('%043d=', 2), wireguard_pre_shared_key: sprintf('%043d=', 3),
 		  wireguard_local_address: [ '192.0.2.2/32', '2001:db8::2/128' ], wireguard_mtu: '1280',
 		  wireguard_reserved: [ '1', '2', '3' ] } ],
 	[ { type: 'ssh', user: 'root', private_key: 'K', private_key_passphrase: 'pp', host_key: [ 'h1', 'h2' ] },

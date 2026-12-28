@@ -25,6 +25,11 @@
   {"in": "user API-Key: test123", "out": "user <redacted>"},
   {"in": "Authorization: Bearer qa-only\nCookie: x\r\nok", "out": "<redacted>\n<redacted>\r\nok"},
   {"in": "password=demo\naccess_token: test\nPRIVATE_KEY : sample", "out": "<redacted>\n<redacted>\n<redacted>"},
+  {"in": "import awg://demo@example.org:51820?psk=x amneziawg://demo vpn://demo", "out": "import <url> <url> <url>"},
+  {"in": "[Interface]\nPrivateKey=/abc\nHeaderProtectionKey = xyz\n[Peer]\nPublicKey=foo\nPresharedKey=bar", "out": "[Interface]\n<redacted>\n<redacted>\n[Peer]\n<redacted>\n<redacted>"},
+  {"in": "\"secretKey\":\"/sample\"\n\"preSharedKey\": \"abc\"\n\"header_protection_key\":\"demo\"", "out": "\"<redacted>\n\"<redacted>\n\"<redacted>"},
+  {"in": "client_priv_key=abc\nserver_pub_key: xyz\npsk_key = sample\nPSK=test\npre_shared_key=demo", "out": "<redacted>\n<redacted>\n<redacted>\n<redacted>\n<redacted>"},
+  {"in": "{\"last_config\":\"{\\\"client_priv_key\\\":\\\"abc\\\"}\"}", "out": "{\"<redacted>"},
   {"in": "token count ok. https://lab.example/path?token=x failed", "out": "token count ok. <url> failed"},
   {"in": "{\"token\": \"test\"}", "out": "{\"<redacted>"},
   {"in": "token\n: another line", "out": "token\n: another line"}

@@ -9,7 +9,11 @@ function base64(text) {
 	return btoa(Array.from(new TextEncoder().encode(text), byte => String.fromCharCode(byte)).join(''));
 }
 
-function amneziaConf(node) {
+function usesConf(node) {
+	return node.type === 'amneziawg' || (node.type === 'wireguard' && node.wireguard_extra_peers?.length);
+}
+
+function wireGuardConf(node) {
 	const lines = ['[Interface]'];
 	const add = (key, value) => {
 		if (value == null || value === '') return;
@@ -23,15 +27,29 @@ function amneziaConf(node) {
 		HeaderProtectionKey: 'header_protection_key', ContentPaddingAddition: 'content_padding_addition',
 		RekeyAfterTime: 'rekey_after_time', RekeyTimeout: 'rekey_timeout', RejectAfterTime: 'reject_after_time',
 		KeepaliveTimeout: 'keepalive_timeout', MaxHandshakeAttempts: 'max_handshake_attempts' };
-	Object.keys(fields).forEach(key => add(key, node['amnezia_' + fields[key]]));
-	if (node.amnezia_random_trailers === '1') add('RandomTrailers', 'on');
-	if (node.amnezia_disable_cookies === '1') add('DisableCookies', 'on');
-	lines.push('', '[Peer]');
-	add('PublicKey', node.wireguard_peer_public_key); add('PresharedKey', node.wireguard_pre_shared_key);
-	add('AllowedIPs', '0.0.0.0/0, ::/0');
-	const host = node.address.replace(/^\[|\]$/g, '');
-	add('Endpoint', (host.includes(':') ? '[' + host + ']' : host) + ':' + node.port);
-	add('PersistentKeepalive', node.wireguard_persistent_keepalive_interval);
+	if (node.type === 'amneziawg') {
+		Object.keys(fields).forEach(key => add(key, node['amnezia_' + fields[key]]));
+		if (node.amnezia_random_trailers === '1') add('RandomTrailers', 'on');
+		if (node.amnezia_disable_cookies === '1') add('DisableCookies', 'on');
+	}
+	const addPeer = peer => {
+		if (typeof peer?.address !== 'string' || !peer.address || !peer.port || !peer.wireguard_peer_public_key)
+			throw new Error(_('This node has no exportable connection.'));
+		lines.push('', '[Peer]');
+		add('PublicKey', peer.wireguard_peer_public_key); add('PresharedKey', peer.wireguard_pre_shared_key);
+		add('AllowedIPs', peer.wireguard_allowed_ips?.length ? peer.wireguard_allowed_ips : '0.0.0.0/0, ::/0');
+		const host = peer.address.replace(/^\[|\]$/g, '');
+		add('Endpoint', (host.includes(':') ? '[' + host + ']' : host) + ':' + peer.port);
+		add('PersistentKeepalive', peer.wireguard_persistent_keepalive_interval);
+		add('Reserved', peer.wireguard_reserved);
+	};
+	addPeer(node);
+	for (const text of [].concat(node.wireguard_extra_peers || [])) {
+		let peer;
+		try { peer = JSON.parse(text); }
+		catch (err) { throw new Error(_('This node has no exportable connection.')); }
+		addPeer(peer);
+	}
 	return lines.join('\n') + '\n';
 }
 
@@ -43,7 +61,7 @@ function encodeNode(node) {
 		throw new Error(_('The node has no authentication data.'));
 	if (['wireguard', 'amneziawg'].includes(node.type) && (!node.wireguard_private_key || !node.wireguard_peer_public_key))
 		throw new Error(_('The node has no authentication data.'));
-	if (node.type === 'amneziawg') return amneziaConf(node);
+	if (usesConf(node)) return wireGuardConf(node);
 	const host = node.address.replace(/^\[|\]$/g, '');
 	const endpoint = (host.includes(':') ? '[' + host + ']' : host) + ':' + node.port;
 	const label = '#' + encodeURIComponent(node.label || node.address);
@@ -133,6 +151,7 @@ function encodeNode(node) {
 	case 'wireguard':
 		set('publicKey', node.wireguard_peer_public_key); set('presharedKey', node.wireguard_pre_shared_key);
 		set('address', node.wireguard_local_address); set('mtu', node.wireguard_mtu); set('reserved', node.wireguard_reserved);
+		set('allowedIPs', node.wireguard_allowed_ips); set('persistentKeepalive', node.wireguard_persistent_keepalive_interval);
 		return uri('wireguard', encodeURIComponent(node.wireguard_private_key || ''));
 	default:
 		throw new Error(_('This node type has no supported share-link format.'));
@@ -160,7 +179,7 @@ function showNodeShare(sid) {
 	let link;
 	try { link = encodeNode(node); }
 	catch (e) { return ui.addNotification(null, E('p', e.message)); }
-	const conf = node.type === 'amneziawg';
+	const conf = usesConf(node);
 	const field = E('textarea', { readonly: '', rows: 4, style: 'width:100%;overflow-wrap:anywhere', 'aria-label': conf ? _('Configuration') : _('Share link') }, link);
 	let qr;
 	try { qr = qrSvg(link); }

@@ -28,7 +28,8 @@ const cases = [
   { ...common, type: 'shadowsocks', password: 'пароль+/', shadowsocks_encrypt_method: 'aes-128-gcm' },
   { ...common, type: 'hysteria2', password: 'test-password', tls: '1', tls_sni: 'example.com', hysteria_obfs_type: 'salamander', hysteria_obfs_password: 'test-obfs' },
   { ...common, type: 'tuic', uuid: '33333333-3333-4333-8333-333333333333', password: 'test-password', tls: '1', tls_sni: 'example.com', tuic_congestion_control: 'bbr' },
-  { ...common, type: 'wireguard', wireguard_private_key: 'test-private+/=', wireguard_peer_public_key: 'test-public+/=', wireguard_local_address: ['10.0.0.2/32'], wireguard_mtu: '1420' }
+  { ...common, type: 'wireguard', wireguard_private_key: Buffer.alloc(32, 255).toString('base64'), wireguard_peer_public_key: Buffer.alloc(32, 254).toString('base64'), wireguard_local_address: ['10.0.0.2/32'], wireguard_mtu: '1420',
+    wireguard_allowed_ips: ['192.0.2.0/24', '2001:db8::/32'], wireguard_persistent_keepalive_interval: '25' }
 ];
 for (const node of cases) test(node.type + ' link preserves connection values after reimport', () => {
   const encoded = share.encode(node);
@@ -41,13 +42,25 @@ for (const node of cases) test(node.type + ' link preserves connection values af
   }
 });
 test('AmneziaWG exports a configuration retaining extended fields', () => {
-  const text = share.encode({ ...common, type: 'amneziawg', wireguard_private_key: 'dummy-private', wireguard_peer_public_key: 'dummy-public', wireguard_local_address: ['10.0.0.2/32'], amnezia_s3: '15', amnezia_h1: '123', amnezia_random_trailers: '1' });
+  const text = share.encode({ ...cases.at(-1), type: 'amneziawg', wireguard_allowed_ips: undefined, amnezia_s3: '15', amnezia_h1: '123', amnezia_random_trailers: '1' });
   assert.ok(text.includes('[Interface]\n')); assert.ok(text.includes('S3 = 15\n'));
   assert.ok(text.includes('RandomTrailers = on\n')); assert.ok(text.includes('Endpoint = [2001:db8::1]:443'));
+  assert.ok(text.includes('AllowedIPs = 0.0.0.0/0, ::/0\n'));
+});
+test('AmneziaWG config keeps restricted AllowedIPs, MTU and keepalive', () => {
+  const text = share.encode({ ...cases.at(-1), type: 'amneziawg', amnezia_h2: '456-789', amnezia_i1: '<r 23>' });
+  assert.ok(text.includes('AllowedIPs = 192.0.2.0/24, 2001:db8::/32\n'));
+  assert.ok(!text.includes('0.0.0.0/0'));
+  assert.ok(text.includes('PersistentKeepalive = 25\n'));
+  assert.ok(text.includes('MTU = 1420\n'));
+  assert.ok(text.includes('H2 = 456-789\n'));
+  assert.ok(text.includes('I1 = <r 23>\n'));
 });
 test('unsupported node formats fail explicitly rather than exporting a partial link', () => {
   assert.throws(() => share.encode({ ...common, type: 'urltest' }));
   assert.throws(() => share.encode({ ...common, type: 'shadowsocks', shadowtls_enabled: '1' }));
+  assert.throws(() => share.encode({ ...cases.at(-1), wireguard_extra_peers: ['broken'] }), /no exportable connection/);
+  assert.throws(() => share.encode({ ...cases.at(-1), wireguard_extra_peers: ['{}'] }), /no exportable connection/);
 });
 test('QR encoder accepts multilingual node links locally', () => {
   const link = share.encode(cases[0]);

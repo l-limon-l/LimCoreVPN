@@ -12,7 +12,7 @@ function conf(iface, peer) {
 	return '[Interface]\nPrivateKey = ' + K1 + '\n' + (iface ?? '') + '\n[Peer]\nPublicKey = ' + K2 + '\n' + (peer ?? 'Endpoint = 1.2.3.4:51820\n');
 }
 const BASE = {
-	label: 'WireGuard', type: 'wireguard', address: '1.2.3.4', port: '51820', wireguard_private_key: K1, wireguard_peer_public_key: K2
+	label: 'WireGuard', type: 'wireguard', address: '1.2.3.4', port: '51820', wireguard_peer_public_key: K2, wireguard_private_key: K1
 };
 const AWG = { ...BASE, label: 'AmneziaWG', type: 'amneziawg' };
 
@@ -30,18 +30,21 @@ for (let row in [
 		'PresharedKey = ' + K3 + '\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:443\nPersistentKeepalive = 25-35\n'),
 		{ ...BASE, address: 'vpn.example.org', port: '443', wireguard_pre_shared_key: K3,
 			wireguard_local_address: [ '10.0.0.2/32', 'fd00::2/128', '10.1.0.2' ], wireguard_mtu: '1420',
-			wireguard_persistent_keepalive_interval: '25' } ],
+			wireguard_allowed_ips: [ '0.0.0.0/0' ], wireguard_persistent_keepalive_interval: '25' } ],
 	[ 'keepalive off', conf('', 'Endpoint = 1.2.3.4:51820\nPersistentKeepalive = off\n'), BASE ],
 	[ 'IPv6', conf('', 'Endpoint = [2001:db8::1]:51820\n'), { ...BASE, address: '2001:db8::1' } ],
 	[ 'IPv6 bare', conf('', 'Endpoint = 2001:db8::1:51820\n'), { ...BASE, address: '2001:db8::1' } ],
-	[ 'S only is WireGuard', conf('S1 = 5\n'), BASE ],
+	[ 'S only', conf('S1 = 5\n'), { ...AWG, amnezia_s1: '5' } ],
+	[ 'I only', conf('I3 = <b 0xDEADBEEF>\n'), { ...AWG, amnezia_i3: '<b 0xDEADBEEF>' } ],
+	[ 'repeated routes', conf('H2 = 55-95\n', 'Endpoint = 1.2.3.4:51820\nAllowedIPs = 10.1.0.0/16, fd01::/64\nAllowedIPs = 10.2.0.0/16'),
+		{ ...AWG, amnezia_h2: '55-95', wireguard_allowed_ips: [ '10.1.0.0/16', 'fd01::/64', '10.2.0.0/16' ] } ],
 	[ 'amnezia', conf('Jc = 4\nJmin = 40\nJmax = 70\nS1 = 1\nS2 = 2\nS3 = 3\nS4 = 4\nH1 = 1-5\nH2 = 6\nH3 = 7\nH4 = 8\nI1 = <b 0xc7><r 16>\nI5 = <t>\n'),
 		{ ...AWG, amnezia_jc: '4', amnezia_jmin: '40', amnezia_jmax: '70', amnezia_s1: '1', amnezia_s2: '2', amnezia_s3: '3',
 			amnezia_s4: '4', amnezia_h1: '1-5', amnezia_h2: '6', amnezia_h3: '7', amnezia_h4: '8', amnezia_i1: '<b 0xc7><r 16>',
 			amnezia_i5: '<t>' } ],
-	[ 'amnezia 3', conf('HeaderProtectionKey = abc\nContentPaddingAddition = 1-9\nRekeyAfterTime = 1\nRekeyTimeout = 2\nRejectAfterTime = 3\n' +
+	[ 'amnezia 3', conf('HeaderProtectionKey = ' + K3 + '\nContentPaddingAddition = 1-9\nRekeyAfterTime = 1\nRekeyTimeout = 2\nRejectAfterTime = 3\n' +
 		'KeepaliveTimeout = 4\nMaxHandshakeAttempts = 5\nRandomTrailers = On\nDisableCookies = yes\n'),
-		{ ...AWG, amnezia_header_protection_key: 'abc', amnezia_content_padding_addition: '1-9', amnezia_rekey_after_time: '1',
+		{ ...AWG, amnezia_header_protection_key: K3, amnezia_content_padding_addition: '1-9', amnezia_rekey_after_time: '1',
 			amnezia_rekey_timeout: '2', amnezia_reject_after_time: '3', amnezia_keepalive_timeout: '4',
 			amnezia_max_handshake_attempts: '5', amnezia_random_trailers: '1', amnezia_disable_cookies: '1' } ],
 	[ 'switch off', conf('RandomTrailers = off\n'), AWG ],
@@ -54,7 +57,9 @@ for (let row in [
 		check('conf ' + row[0] + ' ' + option, got.node?.[option], v);
 }
 check('label', parseConf(conf(), ' Home ').node.label, 'Home');
-check('two peers', parseConf(conf() + '[Peer]\nPublicKey = x\n'), { node: BASE, warnings: [ 'the config has 2 peers, only the first is used' ] });
+check('second peer incomplete', parseConf(conf() + '[Peer]\nPublicKey = x\n'), { error: 'no Endpoint' });
+check('second peer', json(parseConf(conf() + '[Peer]\nPublicKey = ' + K3 + '\nEndpoint = example.org:443\nAllowedIPs = 10.1.0.0/16').node.wireguard_extra_peers[0]),
+	{ address: 'example.org', port: '443', wireguard_peer_public_key: K3, wireguard_allowed_ips: [ '10.1.0.0/16' ] });
 check('bad MTU', parseConf(conf('MTU = auto\n')), { node: BASE, warnings: [ 'MTU is not a number and was left out' ] });
 check('bad Address', parseConf(conf('Address = $(id)\n')), { node: BASE, warnings: [ 'an Address that is not one was left out' ] });
 for (let row in [
