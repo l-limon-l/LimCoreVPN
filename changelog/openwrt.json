@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.5.24",
+    "date": "2026-12-28",
+    "ru": "- В LuCI на странице «Серверы» вставьте обычную ссылку Happ, Incy или LimCore в поле URL подписки. LuCI сохранит адрес подписки без префикса приложения. Зашифрованные ссылки не поддерживаются.\n- Исправили очистку журналов перед отправкой диагностики. LimCore скрывает значения Cookie и API-Key и сохраняет текст ошибки рядом со ссылкой на подписку.\n- Обновили панель LimCore в LuCI для компьютера и телефона. Поиск находит серверы даже в свёрнутых подписках. При подключении видны скорость, время работы и расход трафика.\n- Вынесли маршрутизацию, DNS и устройства в главное меню. Обновления и отправка журналов доступны в разделе «О программе».\n- Исправили зависания и потерю сеанса LuCI при больших подписках. Список серверов открывается быстрее и показывает сохранённые результаты пинга.",
+    "en": "- On the Servers page in LuCI, paste a regular Happ, Incy or LimCore link into the subscription URL field. LuCI saves the subscription URL without the app prefix. Encrypted links are unsupported.\n- Fixed log redaction before sending diagnostics. LimCore hides Cookie and API-Key values and keeps error messages alongside redacted subscription links.\n- Redesigned the LimCore panel in LuCI for desktop and mobile. Search finds servers even in collapsed subscriptions. When connected, you can see speed, uptime and data usage.\n- Moved Routing, DNS and Devices to the main menu. You can now check for updates and send logs from About.\n- Fixed freezes and lost LuCI sessions with large subscriptions. The server list opens faster and shows saved ping results."
+  },
+  {
     "version": "2.5.16",
     "date": "2026-12-26",
     "ru": "- В настройках подписок появился редактор данных устройства: HWID, ОС, версия ОС и модель. Пустые поля используют профиль Android и стабильный HWID из 16 шестнадцатеричных символов.\n- Обновления, документация и телеметрия переехали на limcore.cc.",
