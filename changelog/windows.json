@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.8.7",
+    "date": "2026-12-28",
+    "ru": "- Теперь LimCore открывает обычные ссылки на подписки Happ и Incy. В «Настройки → URL-схемы → Приложения по умолчанию» выберите LimCore для HAPP или INCY. Там же можно вернуть прежнее приложение.\n- Выбор действует на всю схему. Если пользуетесь зашифрованными ссылками, оставьте прежнее приложение и вставляйте обычные ссылки в LimCore через «Из буфера».",
+    "en": "- LimCore now opens regular Happ and Incy subscription links. Go to Settings → URL schemes → Default apps and choose LimCore for HAPP or INCY. You can restore the previous app there too.\n- This setting applies to all links for that scheme. If you use encrypted links, keep your current default and import regular links from the clipboard in LimCore."
+  },
+  {
     "version": "2.8.6",
     "date": "2026-12-28",
     "ru": "- Исправили отправку больших журналов через «Настройки → Отправить диагностику». Теперь можно отправить полный отчёт до 512 МиБ без очистки журналов.\n- При кратком обрыве связи приложение повторяет отправку неподтверждённой части. После получения всех частей сервер выдаёт один код для поддержки.\n- В сводке диагностики теперь видны режим прокси для приложений, настройка драйвера и число выбранных программ. Их названия в сводку не попадают.",
