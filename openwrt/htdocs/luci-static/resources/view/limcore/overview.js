@@ -554,15 +554,12 @@ return limcore.configView({
 		}
 
 		/* Which nodes the pool measures and picks from, grouped the way the tiles are. */
-		const editPool = (first) => {
+		const editPool = () => {
 			const checks = {};
 			const err = E('p', { 'class': 'lc-pool-error', role: 'alert' }, '');
-			// Start at the requested group. Preselect it only for a new pool.
-			const ordered = first ? [first, ...groups.filter(g => g !== first)] : groups;
-			const body = ordered.filter((g) => g.rows.length).map((g) => {
+			const body = groups.filter((g) => g.rows.length).map((g) => {
 				const picks = orderedRows(g.rows).map((r) => {
-					const checked = pool.length ? pool.includes(r.sid) : g === first;
-					const cb = E('input', { 'type': 'checkbox', 'checked': checked ? '' : null });
+					const cb = E('input', { 'type': 'checkbox', 'checked': pool.includes(r.sid) ? '' : null });
 					checks[r.sid] = cb;
 					return E('label', { 'class': 'lc-ov-pick' }, [ cb, ' ', limcore.renderNodeLabel(nodeLabel(r.sid)) ]);
 				});
@@ -1053,10 +1050,6 @@ return limcore.configView({
 			}, [
 				toggle,
 				E('div', { 'class': 'lc-group-actions' }, [
-					g.rows.length > 1 ? E('button', {
-						type: 'button', 'class': 'lc-group-best', 'aria-label': _('Best node') + ' · ' + title,
-						click: () => editPool(g)
-					}, [ svgIcon('spark', 14), _('Best node') ]) : '',
 					g.hash ? mini('refresh', _('Update subscription'), (ev) => updateSub(g, ev.currentTarget)) : '',
 					g.test || '',
 					mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node&focus=folders'))
@@ -1218,7 +1211,7 @@ return limcore.configView({
 			E('div', { 'class': 'lc-server-links' }, [
 				E('a', { href: groupUrl + '?tab=subscription' }, _('Subscriptions')),
 				E('a', { href: groupUrl + '?tab=node&focus=folders' }, _('Own nodes and folders')),
-				nodes.length ? E('button', { type: 'button', 'class': 'lc-best', click: () => editPool() },
+				nodes.length ? E('button', { type: 'button', 'class': 'lc-best', click: editPool },
 					[ svgIcon('spark', 15), _('Best node') ]) : ''
 			]),
 			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [

@@ -1,3 +1,1 @@
-- On the Servers page, click the speedometer next to the ping button to test download and upload speeds for all nodes. Enter a search term to test only matching servers.
-- In the beta channel, open Routing → Proxy rules to choose a separate node for each of 37 AI services. Existing groups still work. Adding an individual rule removes that service from its previous group even if you disable the rule.
-- In the LimCore theme, the service search field stays in place as you scroll. Rows no longer show through behind it or respond to clicks along its edges.
+- The Servers page now has a single Best node button at the top. We removed duplicate buttons from subscription and folder cards. You can still select all servers in a subscription with one click in the Best node dialog.

@@ -153,8 +153,16 @@ for (const bootstrap of [false, true]) {
 		assert.equal(await page.locator('.lc-list .lc-ov-node').count(), 128);
 		assert.equal(await group.locator('.lc-ov-ping.bad').filter({ hasText: 'Нет ответа' }).count(), 2);
 		await page.locator('.lc-ov-hero .lc-ov-meters:visible .lc-meter-total').first().filter({ hasText: /[0-9]/ }).waitFor();
-		await group.locator('.lc-group-best').click();
-		assert.equal(await page.locator('#modal_overlay .lc-ov-pick input:checked').count(), 17);
+		assert.equal(await page.locator('.lc-ov-main').getByRole('button', { name: /^Лучший узел/ }).count(), 1);
+		assert.equal(await page.locator('.lc-group-actions [aria-label="Обновить подписку"]').count(), 6);
+		assert.equal(await page.locator('.lc-group-actions [aria-label="Настроить подписки"]').count(), 6);
+		assert(await group.getByRole('button', { name: 'Проверить пинг в группе' }).isVisible());
+		await page.locator('.lc-server-links').getByRole('button', { name: 'Лучший узел' }).click();
+		const picker = page.locator('#modal_overlay .lc-pool-list');
+		assert.equal(await picker.locator('.lc-ov-pick input').count(), 128);
+		assert.equal(await picker.locator('input:checked').count(), 0);
+		await picker.locator('.lc-ov-poolgrp').filter({ hasText: '❌ VPN' }).locator('.lc-pool-toggle').click();
+		assert.equal(await picker.locator('input:checked').count(), 17);
 		await page.locator('#modal_overlay .right .btn').first().click();
 		const failures = [];
 		for (const screen of ['overview', 'node?tab=node&focus=folders', 'node?tab=subscription', 'routing?tab=ru_rules']) {
