@@ -1156,6 +1156,23 @@ void SelfTest::run()
         if (!input->hasActiveFocus() && !input->isVisible() && input->property("text").toString().isEmpty())
             pass(where, QStringLiteral("the dismissed import clears its text and focus"));
         else fail(where, QStringLiteral("the hidden field kept text or keyboard focus"));
+        go(QStringLiteral("settings"), QStringLiteral("urlSchemes"));
+#ifdef Q_OS_WIN
+        // Test mode reports the URL instead of opening the user's Windows Settings.
+        auto *defaults = find("NavRow").value(0);
+        if (click(defaults) && m_app->message().contains(QLatin1String("ms-settings:defaultapps")))
+            pass(where, QStringLiteral("the URL schemes page opens Windows Default Apps"));
+        else fail(where, QStringLiteral("missing Windows Default Apps action"));
+#endif
+        m_window->hide();
+        // The confirmation keeps this local. A provider link must surface even from the tray.
+        m_app->handleDeepLink(QStringLiteral("incy://import/https%3A%2F%2Fexample.invalid%2Fsub%3Freset-app%3D1"));
+        settle(500);
+        if (m_window->isVisible() && m_window->property("section").toString() == QLatin1String("servers")
+            && buttonWithText(QStringLiteral("Сбросить и добавить")) && m_app->refreshing().isEmpty())
+            pass(where, QStringLiteral("an incoming subscription shows the server list and waits for confirmation"));
+        else fail(where, QStringLiteral("incoming subscription did not surface the reset confirmation"));
+        closePopups();
         return finish();
     }
     if (qEnvironmentVariableIsSet("LIMCORE_SELFTEST_FORMS_ONLY")) {

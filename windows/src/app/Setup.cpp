@@ -24,6 +24,7 @@
 #include <shobjidl.h>
 #include <tlhelp32.h>
 #include <wrl/client.h>
+#include "system/UrlAssociations.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -354,7 +355,7 @@ QString Setup::removal()
 
     if (QDir(dir).exists())
         return t(QStringLiteral("Не все файлы удалось удалить: %1"), QStringLiteral("Some files couldn't be removed: %1")).arg(dir);
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
+    UrlAssociations::unregisterApp((dir + QStringLiteral("\\LimCore.exe")).toStdWString());
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
 
     if (m_removeData) {
@@ -408,12 +409,8 @@ QString Setup::work()
     if (m_desktopShortcut) makeShortcut(desktop, exe);
     else QFile::remove(desktop);
 
-    // limcore:// links open LimCore; the "Apps" entry, with the choices for next time.
-    const QString command = QStringLiteral("\"%1\" \"%2\"").arg(exe, QStringLiteral("%1"));
-    writeString(L"Software\\Classes\\limcore", nullptr, QStringLiteral("URL:LimCore"));
-    writeString(L"Software\\Classes\\limcore", L"URL Protocol", QString());
-    writeString(L"Software\\Classes\\limcore\\DefaultIcon", nullptr, exe + QStringLiteral(",0"));
-    writeString(L"Software\\Classes\\limcore\\shell\\open\\command", nullptr, command);
+    // URL associations and the "Apps" entry with the choices for next time.
+    UrlAssociations::registerApp(HKEY_LOCAL_MACHINE, exe.toStdWString());
     const QString uninstaller = QStringLiteral("\"%1\\Uninstall.exe\"").arg(target);
     qint64 bytes = 0;
     for (QDirIterator it(target, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) bytes += it.nextFileInfo().size();

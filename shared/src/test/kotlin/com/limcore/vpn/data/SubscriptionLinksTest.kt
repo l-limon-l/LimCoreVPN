@@ -24,6 +24,21 @@ class SubscriptionLinksTest {
     }
 
     @Test
+    fun `provider links in the clipboard and editor expose only subscription URLs before the reset check`() {
+        val url = "https://sub.example.com/a+b?sig=%2F&reset-app=1#name"
+        for (prefix in listOf("happ://add/", "incy://add/", "incy://import/")) {
+            val decoded = SubscriptionLinks.decoded(" $prefix$url ")
+            assertEquals(url, decoded)
+            assertEquals("https://sub.example.com/a+b?sig=%2F#name", SubscriptionLinks.resetDemand(decoded))
+        }
+        for (text in listOf("incy://connect", "happ://close", "incy://routing/off", "other://add/$url",
+            "happ://add/incy://import/$url", "incy://import/https%253A%252F%252Fexample.com",
+            "happ://add/https://a/%zz", "incy://add/$url\n$url", "incy://import/file:///example")) {
+            assertEquals(text, SubscriptionLinks.decoded(text))
+        }
+    }
+
+    @Test
     fun `other text stays as it is`() {
         for (text in listOf("https://sub.example.com/x", "hello", Base64.getEncoder().encodeToString("vless://a@b:1".toByteArray()), "")) {
             assertEquals(text, SubscriptionLinks.decoded(text))

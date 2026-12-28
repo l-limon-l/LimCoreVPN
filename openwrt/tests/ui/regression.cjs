@@ -370,6 +370,39 @@ check('subscription depends(), folding and changing server tabs preserve input',
 	assert(await interval.isVisible());
 });
 
+check('subscription list saves only HTTP URLs from pasted provider links', async ({ visit, page, state }) => {
+	await visit('node?tab=subscription');
+	const list = page.locator('[data-name=subscription_url]');
+	const input = list.locator('.add-item input');
+	const add = list.locator('.cbi-button-add');
+	const original = state.config.subscription.subscription_url[0];
+	const url = 'https://provider.invalid/a+b?sig=%2F&x=1+2#My%20VPN';
+	const other = 'http://[::1]:8080/sub?a=%26#Test';
+	for (const bad of ['happ://crypt4/example', 'incy://connect', 'limcore://add/file:///tmp/demo',
+		'ftp://provider.invalid/', 'incy://import/happ://add/' + url, 'happ://add/https:///missing-host',
+		'incy://add/https://a/%zz', 'incy://import/' + encodeURIComponent(encodeURIComponent(url))]) {
+		await input.fill(bad);
+		await input.press('Enter');
+		await add.click();
+		assert.equal(await input.inputValue(), bad);
+		assert.equal(await list.locator('.item').count(), 1);
+	}
+	await input.fill('HAPP://add/' + url);
+	await add.click();
+	await input.fill('incy://add/' + encodeURIComponent(url));
+	await input.press('Enter');
+	await input.fill('limcore://add/' + other);
+	await add.click();
+	await input.fill('https://plain.invalid/sub');
+	await add.click();
+	await input.fill('incy://import/' + encodeURIComponent(url + '2'));
+	await Promise.all([
+		page.waitForResponse(r => new URL(r.url()).pathname === '/ubus' && state.config.subscription.subscription_url.length > 1),
+		page.locator('.cbi-page-actions .cbi-button-save').click()
+	]);
+	assert.deepEqual(state.config.subscription.subscription_url, [original, url, other, 'https://plain.invalid/sub', url + '2']);
+});
+
 check('ping settings keep native keyboard selection and the inactive fields', async ({ visit, page, state }) => {
 	state.config.config.ping_url = 'https://test.invalid/ping';
 	await visit('settings');

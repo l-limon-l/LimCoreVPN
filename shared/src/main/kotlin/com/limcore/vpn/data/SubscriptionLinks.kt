@@ -1,5 +1,6 @@
 package com.limcore.vpn.data
 
+import com.limcore.vpn.DeepLink
 import java.net.URI
 import java.util.Base64
 
@@ -27,12 +28,17 @@ object SubscriptionLinks {
     }
 
     /**
-     * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
-     * becomes the link itself; any other text comes back unchanged.
+     * Unwrap a single provider link or a base64-encoded URL (standard or URL-safe, padding optional).
+     * Only accept HTTP(S) subscriptions here. Pasting a command never dispatches it.
      */
     fun decoded(text: String): String {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || "://" in trimmed || trimmed.length > 8192 || !base64Chars.matches(trimmed)) return text
+        if (trimmed.isEmpty() || trimmed.length > 8192) return text
+        if ("://" in trimmed) {
+            val link = DeepLink.parse(trimmed) as? DeepLink.Add
+            return link?.payload?.takeIf(::validAddress) ?: text
+        }
+        if (!base64Chars.matches(trimmed)) return text
         val urlSafe = '-' in trimmed || '_' in trimmed
         val bytes = try {
             val unpadded = trimmed.trimEnd('=')

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "data/DeepLink.h"
 #include "data/Models.h"
 
 #include <QStringList>
@@ -16,13 +17,19 @@ inline bool isWebAddress(const QUrl &url)
 }
 
 /**
- * B12: a subscription link pasted base64-encoded (standard or URL-safe alphabet, padding optional)
- * becomes the link itself; any other text comes back unchanged.
+ * A subscription URL may be wrapped in an app link or base64-encoded (standard or URL-safe,
+ * padding optional). Leave commands, single-server links and other data to their own parsers.
  */
 inline QString decodedSubscriptionLink(const QString &text)
 {
     const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty() || trimmed.contains(QStringLiteral("://")) || trimmed.size() > 8192) return text;
+    if (trimmed.isEmpty() || trimmed.size() > 8192) return text;
+    if (trimmed.contains(QStringLiteral("://"))) {
+        const auto link = DeepLink::parse(trimmed);
+        if (link && link->kind == DeepLink::Kind::Add && isWebAddress(QUrl(link->payload, QUrl::StrictMode)))
+            return link->payload;
+        return text;
+    }
     for (const QChar c : trimmed)
         if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != QLatin1Char('+') && c != QLatin1Char('/') && c != QLatin1Char('-') && c != QLatin1Char('_') && c != QLatin1Char('='))
             return text;

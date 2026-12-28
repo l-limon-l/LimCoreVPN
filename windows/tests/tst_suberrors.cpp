@@ -150,6 +150,36 @@ private slots:
         QVERIFY(repo.data().subscriptions.isEmpty());
     }
 
+    void providerAliasesSaveOneRefreshableSubscription()
+    {
+        QTemporaryDir dir;
+        ProfileRepository repo(dir.filePath(QStringLiteral("profiles.json")), {});
+        FakeHttp http;
+        const QString path = QStringLiteral("/sub/a%2Fb?sig=c+d%2Be&n=2");
+        http.byPath.insert(path.toLatin1(), ok(Link));
+        const auto url = http.url(path) + QStringLiteral("#name");
+        int completed = 0;
+        auto done = [&](int added, const QString &error) {
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            QCOMPARE(added, 1);
+            ++completed;
+        };
+        repo.import(QStringLiteral("happ://add/") + url, done);
+        repo.import(QStringLiteral("incy://add/") + url, done);
+        repo.import(QStringLiteral("incy://import/") + QString::fromLatin1(QUrl::toPercentEncoding(url)), done);
+        QTRY_COMPARE(completed, 3);
+        QCOMPARE(http.requests, 1);
+        QCOMPARE(repo.data().subscriptions.size(), 1);
+        QCOMPARE(repo.data().subscriptions.first().url, url);
+        repo.refresh(repo.data().subscriptions.first().id, [&](const QString &error) {
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            ++completed;
+        });
+        QTRY_COMPARE(completed, 4);
+        QCOMPARE(http.requests, 2);
+        QCOMPARE(repo.data().profiles.size(), 1);
+    }
+
     void equalUrlsShareOneDownloadAndKeepAllCallbacks()
     {
         QTemporaryDir dir;

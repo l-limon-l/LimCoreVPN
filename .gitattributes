@@ -3,7 +3,7 @@
 
 *.sh text eol=lf
 linux/AppRun text eol=lf
-linux/limcore.desktop text eol=lf
+linux/**/limcore.desktop text eol=lf
 native/xray-patch/** text eol=lf
 *.py text eol=lf
 *.md text eol=lf

@@ -1,10 +1,11 @@
 package com.limcore.vpn
 
-import java.net.URLDecoder
+import com.limcore.vpn.parser.ShareUrl
 
 /**
  * App links in Happ's format, accepted as happ://…, limcore://… and incy://… (from provider pages,
- * QR codes, automation apps): add/<subscription or config>, routing/add|onadd/<profile>, routing/off,
+ * QR codes, automation apps): add/<subscription or config>, incy://import/<subscription>,
+ * routing/add|onadd/<profile>, routing/off,
  * connect, disconnect, toggle (each also *_without_ui), open, close; and v2RayTun's
  * v2raytun://import_route/<routing> (read as routing/add).
  */
@@ -42,14 +43,20 @@ sealed interface DeepLink {
             val scheme = text.substringBefore("://", "").lowercase()
             if (scheme !in SCHEMES) return null
             val rest = text.substringAfter("://")
-            val host = rest.substringBefore('/').substringBefore('?').lowercase()
+            val authority = rest.substringBefore('/').lowercase()
+            val host = authority.substringBefore('?')
             val payload = rest.substringAfter('/', "")
             val withUi = !host.endsWith("_without_ui")
             if (scheme == "v2raytun") {
                 return payload.takeIf { host == "import_route" && it.isNotBlank() }?.let { AddRouting(decodeIfEncoded(it), activate = false) }
             }
+            if (authority == "add" || authority == "add_without_ui" || (scheme == "incy" && authority == "import")) {
+                if (payload.isBlank()) return null
+                val data = decodeIfEncoded(payload)
+                if (data.substringBefore("://", "").lowercase() in SCHEMES) return null
+                return Add(data)
+            }
             return when (host.removeSuffix("_without_ui")) {
-                "add" -> payload.takeIf { it.isNotBlank() }?.let { Add(decodeIfEncoded(it)) }
                 "routing" -> {
                     val action = payload.substringBefore('/').lowercase()
                     val data = decodeIfEncoded(payload.substringAfter('/', ""))
@@ -73,8 +80,8 @@ sealed interface DeepLink {
 
         /** "https%3A%2F%2F…" is decoded; an already plain URL keeps its own %-escapes. */
         private fun decodeIfEncoded(value: String): String =
-            if ("://" !in value && "%3A" in value.uppercase()) {
-                runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+            if ("://" !in value && value.contains("%3A", ignoreCase = true)) {
+                ShareUrl.decode(value)
             } else {
                 value
             }

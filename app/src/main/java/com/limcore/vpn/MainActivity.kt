@@ -61,6 +61,7 @@ import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.RoutingStore
 import com.limcore.vpn.data.ServerSort
 import com.limcore.vpn.data.Subscription
+import com.limcore.vpn.data.SubscriptionLinks
 import com.limcore.vpn.data.SubscriptionUpdater
 import com.limcore.vpn.data.UpdateState
 import com.limcore.vpn.parser.ShareLinkEncoder
@@ -728,7 +729,9 @@ class MainActivity : ComponentActivity() {
         when (dialog) {
             Dialog.ADD_SUBSCRIPTION -> SubscriptionEditSheet(
                 initial = null,
-                initialUrl = remember { clipboardText()?.trim()?.takeIf { it.startsWith("http") && '\n' !in it }.orEmpty() },
+                initialUrl = remember {
+                    clipboardText()?.trim()?.let(SubscriptionLinks::decoded)?.takeIf(SubscriptionLinks::validAddress).orEmpty()
+                },
                 onSave = { url, options ->
                     dialog = null
                     viewModel.addSubscription(url, options)

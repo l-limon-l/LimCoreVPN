@@ -2109,6 +2109,22 @@ function removeSubscriptionNodes() {
 	return removed;
 }
 
+/* Only unwrap one subscription link. Keep an unencoded URL verbatim, including +, % escapes and #. */
+function subscriptionUrl(value) {
+	const text = String(value).trim();
+	const prefix = text.match(/^(?:(?:limcore|happ|incy):\/\/add|incy:\/\/import)\//i);
+	let url = prefix ? text.slice(prefix[0].length) : text;
+	try {
+		if (prefix && !/^https?:\/\//i.test(url))
+			url = decodeURIComponent(url);
+		if (!/^https?:\/\/[^/?#]/i.test(url) || /[\s\\\x00-\x1f\x7f]|%(?![0-9a-f]{2})/i.test(url))
+			return null;
+		const parsed = new URL(url);
+		return parsed.hostname && parsed.port !== '0' ? url : null;
+	}
+	catch (err) { return null; }
+}
+
 function addSubscription() {
 	const field = document.querySelector('#view [data-name="subscription_url"] .add-item input');
 	const pane = field?.closest('[data-tab="subscription"]');
@@ -2319,17 +2335,19 @@ return baseclass.extend({
 
 		o = s.taboption('subscription', form.DynamicList, 'subscription_url', _('Subscription URL-s'),
 			_('Support Hysteria, Shadowsocks, Trojan, v2rayN (VMess), and XTLS (VLESS) online configuration delivery standard.'));
-		o.validate = function(sid, value) {
-			if (!value)
-				return true;
-
-			try {
-				if (new URL(value).host)
-					return true;
-			}
-			catch (err) { }
-
-			return expecting(_('valid URL'));
+		o.validate = (_sid, value) => !value || subscriptionUrl(value) ? true : expecting(_('an http:// or https:// address'));
+		o.renderWidget = function(sid, ...args) {
+			const widget = form.DynamicList.prototype.renderWidget.call(this, sid, ...args);
+			// Pasting followed by Enter adds the row before LuCI's first keyup or blur.
+			ui.addValidator(widget.querySelector('.add-item input'), 'string', true, this.validate.bind(this, sid), 'input');
+			return widget;
+		};
+		o.write = function(sid, values) {
+			// DynamicList returns both committed rows and the pending input.
+			const urls = L.toArray(values).map(subscriptionUrl);
+			if (urls.includes(null))
+				return Promise.reject(new TypeError(expecting(_('an http:// or https:// address'))));
+			return form.DynamicList.prototype.write.call(this, sid, Array.from(new Set(urls)));
 		};
 
 		o = s.taboption('subscription', form.Value, 'user_agent', _('User-Agent'),

@@ -180,11 +180,11 @@ public:
     Q_INVOKABLE void stopInterceptors();
     Q_INVOKABLE void consumeMessage();
 
-    /** Pasted text: a subscription URL, share links, Xray JSON or a limcore:// / happ:// link. */
+    /** Pasted text: a subscription URL, share links, Xray JSON or an app link. */
     Q_INVOKABLE void importText(const QString &text);
-    /** limcore://, happ:// links (from the clipboard or a second launch); true if it was one. */
+    /** limcore://, happ:// and incy:// links (from the clipboard or a second launch). */
     Q_INVOKABLE bool handleDeepLink(const QString &text);
-    /** B12: the subscription link [text] holds (a base64-encoded one decoded), trimmed. */
+    /** Unwrap a provider link or base64 subscription URL for the subscription editor. */
     Q_INVOKABLE QString subscriptionLinkOf(const QString &text) const { return decodedSubscriptionLink(text.trimmed()).trimmed(); }
     Q_INVOKABLE void addSubscription(const QString &url, const QString &name, bool hideSettings, bool allowInsecure);
     /** B4: the user agreed: everything is wiped (as «Сбросить всё»), then the subscription is added. */
@@ -355,6 +355,7 @@ public:
     Q_INVOKABLE QString qrFromFile(const QUrl &file);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void openUrl(const QString &url);
+    Q_INVOKABLE void openDefaultApps();
     /** About → Check for updates; a newer version then installs as the automatic check would. */
     Q_INVOKABLE void checkUpdates();
     /** The last part of a log: "app", "core", "access", "service", "console". */
@@ -435,6 +436,7 @@ signals:
     void hasDataChanged();
     void profileSaved(const QString &profileId, const QString &error);
     void showRequested();
+    void showServersRequested();
     void editRequested(const QString &profileId);
     void subscriptionRequested(const QString &id, const QString &what);
     void quitRequested();

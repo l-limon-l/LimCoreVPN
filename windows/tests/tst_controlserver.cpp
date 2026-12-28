@@ -8,6 +8,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -38,6 +39,23 @@ private slots:
     }
 
     void cleanup() { m_app->settings()->reset(); }
+
+    void subscriptionLinksBringUpTheWindowAndRespectResetConfirmation()
+    {
+        QSignalSpy shown(m_app.get(), &AppController::showServersRequested);
+        QSignalSpy reset(m_app.get(), &AppController::subscriptionResetRequested);
+        const auto url = QStringLiteral("https://sub.example.com/a+b?sig=c%2Fd&reset-app=1#test");
+        for (const auto &prefix : {QStringLiteral("happ://add/"), QStringLiteral("incy://add/"), QStringLiteral("incy://import/")}) {
+            const auto arg = prefix + QString::fromLatin1(QUrl::toPercentEncoding(url));
+            QCOMPARE(m_app->subscriptionLinkOf(arg), url);
+            QVERIFY(m_app->handleDeepLink(arg));
+            QCOMPARE(shown.count(), 1);
+            shown.clear();
+            QCOMPARE(reset.count(), 1);
+            QCOMPARE(reset.takeFirst().first().toString(), QStringLiteral("https://sub.example.com/a+b?sig=c%2Fd#test"));
+            QVERIFY(m_app->refreshing().isEmpty());
+        }
+    }
 
     // C8: the subscription header's «Автообновление — N ч.»: its own interval, else the app-wide
     // one, else the provider's; nothing when auto update is off.

@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <psapi.h>
+#include "system/UrlAssociations.h"
 
 namespace limcore::WindowsSystem {
 
@@ -116,10 +117,8 @@ void setLaunchAtLogin(bool enabled)
 void registerUrlScheme()
 {
     if (!isPackaged()) return;
-    const QString root = QStringLiteral("Software\\Classes\\limcore");
-    const bool ok = writeString(root, {}, QStringLiteral("URL:LimCore")) && writeString(root, QStringLiteral("URL Protocol"), {})
-        && writeString(root + QStringLiteral("\\shell\\open\\command"), {}, QLatin1Char('"') + selfExe() + QStringLiteral("\" \"%1\""));
-    if (!ok) AppLog::e(QStringLiteral("url scheme: can't register limcore://"), AppLog::Tag::Init);
+    if (!UrlAssociations::registerApp(HKEY_CURRENT_USER, w(selfExe())))
+        AppLog::e(QStringLiteral("url schemes: registration failed"), AppLog::Tag::Init);
 }
 
 QString machineId()

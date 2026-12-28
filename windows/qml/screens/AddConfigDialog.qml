@@ -16,7 +16,7 @@ Popup {
     property string editId
     property var editInfo: ({})
     readonly property bool editing: editId.length > 0
-    // B12: a base64-encoded link counts as the link it holds.
+    // App links and base64-encoded links count as the subscription URL they hold.
     readonly property string url: App.subscriptionLinkOf(urlField.input.text)
     readonly property bool urlValid: (url.startsWith("https://") || url.startsWith("http://")) && url.length > 10
     readonly property bool canAdd: type === "subscription" ? (editing && editInfo.encrypted) || urlValid
@@ -68,7 +68,7 @@ Popup {
     function useQr(text) {
         text = text.trim()
         if (!text.length) return
-        const first = text.split("\n")[0].trim()
+        const first = App.subscriptionLinkOf(text.split("\n")[0])
         if (first.startsWith("https://") || first.startsWith("http://")) {
             type = "subscription"
             urlField.input.text = first
@@ -86,7 +86,7 @@ Popup {
             App.addManualServer(manual)
             return
         }
-        if (editing) App.editSubscription(editId, nameField.input.text, urlField.input.text, hideSwitch.checked, encryptedSwitch.checked, insecureSwitch.checked, editInfo.hwidInCookie === true)
+        if (editing) App.editSubscription(editId, nameField.input.text, url, hideSwitch.checked, encryptedSwitch.checked, insecureSwitch.checked, editInfo.hwidInCookie === true)
         else if (type === "subscription") addSubscription(url, nameField.input.text.trim(), hideSwitch.checked, insecureSwitch.checked)
         else addConfig((type === "json" ? jsonArea.text : configArea.text).trim())
         close()

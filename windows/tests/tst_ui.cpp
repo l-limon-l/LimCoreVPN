@@ -111,6 +111,28 @@ private slots:
         QVERIFY(!DeepLink::parse(QStringLiteral("happ://add/")));
     }
 
+    void subscriptionAliasesDecodeOnce()
+    {
+        const QString url = QStringLiteral("https://sub.example.com/a+b%2Fc?sig=d+e%2Bf&k=v#name");
+        const QString encoded = QStringLiteral("https%3a%2f%2fsub.example.com%2Fa+b%252Fc%3Fsig%3Dd%2Be%252Bf%26k%3Dv%23name");
+        for (const QString &prefix : {QStringLiteral("happ://add/"), QStringLiteral("incy://add/"), QStringLiteral("INCY://import/")}) {
+            for (const auto &payload : {url, encoded}) {
+                const auto link = DeepLink::parse(prefix + payload);
+                QVERIFY(link && link->kind == DeepLink::Kind::Add && link->withUi);
+                QCOMPARE(link->payload, url);
+            }
+            QVERIFY(!DeepLink::parse(prefix));
+        }
+        QVERIFY(!DeepLink::parse(QStringLiteral("other://add/") + url));
+        QVERIFY(!DeepLink::parse(QStringLiteral("happ://import/") + url));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://import?x=/") + url));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://import/happ://add/") + url));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://add/limcore%3A%2F%2Ftoggle")));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://disconnect_without_ui")));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://connect")));
+        QVERIFY(!DeepLink::parse(QStringLiteral("incy://close")));
+    }
+
     void vpnActionsWithAndWithoutUi()
     {
         auto link = DeepLink::parse(QStringLiteral("limcore://toggle"));

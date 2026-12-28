@@ -1,5 +1,2 @@
-- Speeded up latency checks and search in large subscriptions. Servers with the same latency keep their order.
-- Incomplete downloads no longer replace the saved server list. Refreshing a subscription preserves your selection when several servers share a name.
-- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.
-- Fixed reconnecting after a quick VPN stop and improved traffic accounting on disconnect.
-- Improved the server list and forms on small screens and at larger font sizes. Rotating the screen no longer sends a crash report twice.
+- You can now open regular Happ and Incy subscription links in LimCore. Tap a link and choose LimCore in Android.
+- If another app opens automatically, copy the link and import it from the clipboard in LimCore. Encrypted links are unsupported.

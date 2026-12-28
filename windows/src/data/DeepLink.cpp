@@ -23,18 +23,26 @@ std::optional<DeepLink> DeepLink::parse(const QString &link)
     const QString text = link.trimmed();
     if (!text.contains(QLatin1String("://"))) return std::nullopt;
     const QString scheme = before(text, QStringLiteral("://")).toLower();
-    if (scheme != QLatin1String("happ") && scheme != QLatin1String("limcore")) return std::nullopt;
+    const bool incy = scheme == QLatin1String("incy");
+    if (!incy && scheme != QLatin1String("happ") && scheme != QLatin1String("limcore")) return std::nullopt;
     const QString rest = after(text, QStringLiteral("://"));
-    const QString host = before(before(rest, QStringLiteral("/")), QStringLiteral("?")).toLower();
-    const QString payload = rest.contains(QLatin1Char('/')) ? after(rest, QStringLiteral("/")) : QString();
+    const QString authority = before(rest, QStringLiteral("/")).toLower();
+    const QString payload = after(rest, QStringLiteral("/"));
+    if (authority == QLatin1String("add") || (incy ? authority == QLatin1String("import") : authority == QLatin1String("add_without_ui"))) {
+        const QString data = decodeIfEncoded(payload).trimmed();
+        if (data.isEmpty()) return std::nullopt;
+        // Only unwrap one link. Commands and nested imports are not subscription data.
+        for (const char *prefix : {"happ://", "incy://", "limcore://", "v2raytun://"})
+            if (data.startsWith(QLatin1String(prefix), Qt::CaseInsensitive)) return std::nullopt;
+        return DeepLink{Kind::Add, data, false, authority != QLatin1String("add_without_ui")};
+    }
+    // Incy routing is handled separately by RoutingImport. Don't alias VPN control commands.
+    if (incy) return std::nullopt;
+    const QString host = before(authority, QStringLiteral("?"));
     const bool withUi = !host.endsWith(QLatin1String("_without_ui"));
     QString action = host;
     if (!withUi) action.chop(int(QStringLiteral("_without_ui").size()));
 
-    if (action == QLatin1String("add")) {
-        if (payload.trimmed().isEmpty()) return std::nullopt;
-        return DeepLink{Kind::Add, decodeIfEncoded(payload)};
-    }
     if (action == QLatin1String("routing")) {
         const QString what = before(payload, QStringLiteral("/")).toLower();
         const QString data = decodeIfEncoded(payload.contains(QLatin1Char('/')) ? after(payload, QStringLiteral("/")) : QString());

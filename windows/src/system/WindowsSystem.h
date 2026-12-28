@@ -20,7 +20,7 @@ bool relaunchAsAdmin(const QStringList &extraArgs = {});
 
 bool launchAtLogin();
 void setLaunchAtLogin(bool enabled);
-/** Registers limcore:// links for the current user so they open this app. */
+/** Advertises the supported URL schemes while preserving other apps' default handlers. */
 void registerUrlScheme();
 
 /** Stable id of this Windows installation (MachineGuid; Linux: /etc/machine-id). */

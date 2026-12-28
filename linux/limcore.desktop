@@ -8,5 +8,5 @@ Exec=limcore %u
 Icon=limcore
 Terminal=false
 Categories=Network;
-MimeType=x-scheme-handler/limcore;
+MimeType=x-scheme-handler/limcore;x-scheme-handler/happ;x-scheme-handler/incy;
 StartupWMClass=limcore

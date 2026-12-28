@@ -697,16 +697,18 @@ bool AppController::handleDeepLink(const QString &text)
     const auto link = DeepLink::parse(text);
     if (!link) return false;
     switch (link->kind) {
-    case DeepLink::Kind::Add:
-        if (const auto clean = resetDemand(decodedSubscriptionLink(link->payload))) {
-            emit showRequested();
+    case DeepLink::Kind::Add: {
+        const auto clean = resetDemand(decodedSubscriptionLink(link->payload));
+        if (link->withUi || clean) emit showServersRequested();
+        if (clean) {
             emit subscriptionResetRequested(*clean, {}, false, false);
             break;
         }
         m_repository->import(link->payload, [this](int added, const QString &error) {
             showMessage(error.isEmpty() ? Lang::t(QStringLiteral("Добавлено серверов: %1"), QStringLiteral("Servers added: %1")).arg(added) : error);
-        });
+        }, [this](const QString &id) { if (!groupPinging(id)) pingGroup(id); });
         break;
+    }
     case DeepLink::Kind::Connect: m_connection->connectSelected(); break;
     case DeepLink::Kind::Disconnect:
     case DeepLink::Kind::Close: m_connection->disconnectNow(); break;
@@ -2090,6 +2092,19 @@ void AppController::openUrl(const QString &url)
 {
     if (m_testMode) return showMessage(QStringLiteral("self-test: would open ") + url);
     QDesktopServices::openUrl(QUrl(url));
+}
+
+void AppController::openDefaultApps()
+{
+#ifdef Q_OS_WIN
+    // Windows 11 can open this app's page directly. Older versions show the default apps list.
+    const QString key = QStringLiteral("Software\\RegisteredApplications");
+    const QString name = QStringLiteral("LimCore");
+    QString url = QStringLiteral("ms-settings:defaultapps");
+    if (WindowsSystem::readString(true, key, name)) url += QStringLiteral("?registeredAppMachine=LimCore");
+    else if (WindowsSystem::readString(false, key, name)) url += QStringLiteral("?registeredAppUser=LimCore");
+    openUrl(url);
+#endif
 }
 
 QString AppController::readLog(const QString &which) const

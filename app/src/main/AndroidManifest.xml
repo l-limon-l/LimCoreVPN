@@ -102,11 +102,13 @@
                 <data android:scheme="limcore" />
                 <data android:scheme="happ" />
             </intent-filter>
-            <!-- Routing profiles in INCY's and v2RayTun's links (incy://routing/…, v2raytun://import_route/…). -->
+            <!-- INCY subscriptions and routing profiles. Leave unrelated INCY commands to INCY. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="incy" android:host="add" />
+                <data android:scheme="incy" android:host="import" />
                 <data android:scheme="incy" android:host="routing" />
             </intent-filter>
             <intent-filter>

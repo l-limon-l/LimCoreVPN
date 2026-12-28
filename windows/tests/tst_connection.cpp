@@ -219,6 +219,13 @@ private slots:
         QCOMPARE(decodedSubscriptionLink(QString::fromLatin1(link.toUtf8().toBase64())), link);
         QCOMPARE(decodedSubscriptionLink(QString::fromLatin1(link.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals))), link);
         QCOMPARE(decodedSubscriptionLink(link), link);
+        for (const auto &prefix : {QStringLiteral("limcore://add/"), QStringLiteral("happ://add/"), QStringLiteral("incy://add/"), QStringLiteral("incy://import/")}) {
+            QCOMPARE(decodedSubscriptionLink(prefix + link), link);
+            const auto reset = decodedSubscriptionLink(prefix + QString::fromLatin1(QUrl::toPercentEncoding(link + QStringLiteral("&reset-app=1"))));
+            QCOMPARE(resetDemand(reset).value_or(QString()), link);
+            for (const auto &payload : {QStringLiteral("vless://id@h:443#A"), QStringLiteral("limcore://connect"), QStringLiteral("https://"), QStringLiteral("https://a/b\nhttps://c/d")})
+                QCOMPARE(decodedSubscriptionLink(prefix + payload), prefix + payload);
+        }
         // A base64 list of server links is a subscription body, left to the parser.
         const QString body = QString::fromLatin1(QByteArrayLiteral("vless://id@h:443#A\nvless://id@h:444#B").toBase64());
         QCOMPARE(decodedSubscriptionLink(body), body);

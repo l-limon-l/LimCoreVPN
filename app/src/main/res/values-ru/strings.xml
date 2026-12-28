@@ -159,7 +159,7 @@
     <string name="reset_settings_confirm">Сбросить настройки?</string>
     <string name="reset_settings_hint">Подписки и серверы останутся.</string>
     <string name="url_schemes">Схемы URL-адресов</string>
-    <string name="url_schemes_hint">Ссылки, которыми сайты и приложения управляют LimCore. Ссылки happ:// тоже работают, кроме зашифрованных.</string>
+    <string name="url_schemes_hint">Ссылки, которыми сайты и приложения управляют LimCore. Для добавления подписки также подходят happ://add/, incy://add/ и incy://import/. Зашифрованные ссылки Happ не поддерживаются.</string>
     <string name="scheme_add">Добавить подписку, ссылку на сервер или Xray JSON</string>
     <string name="scheme_connect">Подключиться к выбранному серверу</string>
     <string name="scheme_disconnect">Отключиться</string>

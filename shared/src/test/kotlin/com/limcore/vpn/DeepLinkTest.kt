@@ -20,6 +20,21 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `provider imports decode once and keep literal plus signs and escaped URL components`() {
+        val url = "https://sub.example.com/a+b%2Fc?sig=d+e%2Bf&k=v#name"
+        val encoded = "https%3a%2f%2fsub.example.com%2Fa+b%252Fc%3Fsig%3Dd%2Be%252Bf%26k%3Dv%23name"
+        for (prefix in listOf("happ://add/", "incy://add/", "INCY://import/")) {
+            assertEquals(DeepLink.Add(url), DeepLink.parse(prefix + url))
+            assertEquals(DeepLink.Add(url), DeepLink.parse(prefix + encoded))
+            assertNull(DeepLink.parse(prefix))
+        }
+        assertNull(DeepLink.parse("happ://import/$url"))
+        assertNull(DeepLink.parse("other://add/$url"))
+        assertNull(DeepLink.parse("incy://import?x=/$url"))
+        assertNull(DeepLink.parse("incy://import/happ://add/$url"))
+    }
+
+    @Test
     fun `vpn actions with and without ui`() {
         assertEquals(DeepLink.Vpn(DeepLink.VpnAction.TOGGLE, withUi = true), DeepLink.parse("limcore://toggle"))
         assertEquals(DeepLink.Vpn(DeepLink.VpnAction.CONNECT, withUi = false), DeepLink.parse("happ://connect_without_ui"))

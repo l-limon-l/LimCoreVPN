@@ -81,6 +81,17 @@ class SubscriptionRefreshTest {
         assertEquals(StoredData(), repo.data.value)
     }
 
+    @Test fun pastedIncyLinkStoresTheInnerUrlForRefresh() = runBlocking {
+        val address = "$url?sig=demo+value%2F"
+        val encoded = java.net.URLEncoder.encode(address, "UTF-8")
+        assertEquals(2, repo.import("incy://import/$encoded"))
+        val subscription = repo.data.value.subscriptions.single()
+        assertEquals(address, subscription.url)
+        body = first
+        repo.refresh(subscription.id)
+        assertEquals(1, repo.data.value.profiles.size)
+    }
+
     @Test fun reorderAndInsertionKeepSelectedNamesakeAndItsId() = runBlocking {
         val sub = repo.addSubscription(url)
         val old = repo.data.value.profiles

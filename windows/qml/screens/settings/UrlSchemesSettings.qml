@@ -6,12 +6,22 @@ Page {
     title: Theme.tr("URL-схемы", "URL schemes")
     parentTitle: Theme.tr("Настройки", "Settings")
 
+    Group {
+        visible: Qt.platform.os === "windows"
+        NavRow {
+            title: Theme.tr("Приложения по умолчанию", "Default apps")
+            subtitle: Theme.tr("В Windows можно выбрать LimCore для всех ссылок HAPP или INCY. Зашифрованные ссылки в LimCore не откроются.",
+                               "Windows can send all HAPP or INCY links to LimCore. Encrypted links won’t open in LimCore.")
+            onClicked: App.openDefaultApps()
+        }
+    }
+
     Repeater {
         model: [
+            [Theme.tr("Добавить подписку или сервер", "Add a subscription or server"), ["limcore://add/{url}", "happ://add/{url}", "incy://add/{url}", "incy://import/{url}"]],
             [Theme.tr("Запустить VPN-туннель", "Start the tunnel"), ["limcore://connect", "limcore://open"]],
             [Theme.tr("Остановить VPN-туннель", "Stop the tunnel"), ["limcore://disconnect", "limcore://close"]],
             [Theme.tr("Переключить VPN-туннель", "Toggle the tunnel"), ["limcore://toggle"]],
-            [Theme.tr("Добавить сервер", "Add a server"), ["limcore://add/{url}"]],
             [Theme.tr("Маршрутизация", "Routing"), ["limcore://routing/add/{profile}", "limcore://routing/onadd/{profile}", "limcore://routing/off"]],
         ]
         Column {
@@ -39,5 +49,6 @@ Page {
             }
         }
     }
-    Hint { text: Theme.tr("Щелчок копирует ссылку. Ссылки happ:// тоже открываются в LimCore.", "Click to copy. happ:// links open in LimCore as well.") }
+    Hint { text: Theme.tr("Нажмите на ссылку, чтобы скопировать её. Для импорта подходят обычные ссылки на подписку без шифрования.",
+                          "Click a link to copy it. Only unencrypted subscription links can be imported.") }
 }

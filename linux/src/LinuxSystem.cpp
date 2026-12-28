@@ -77,6 +77,8 @@ QString execQuoted(const QString &path)
 /** The icon as a file: Plasma's desktop doesn't find a theme name in the user's own icons. */
 QString iconPath() { return dataHome() + QStringLiteral("/icons/hicolor/256x256/apps/limcore.png"); }
 
+const QString LinkTypes = QStringLiteral("MimeType=x-scheme-handler/limcore;x-scheme-handler/happ;x-scheme-handler/incy;\n");
+
 QString entry(const QString &appImage, const QString &extraArgs, bool withActions)
 {
     QString text = QStringLiteral(
@@ -95,8 +97,8 @@ QString entry(const QString &appImage, const QString &extraArgs, bool withAction
                        "StartupWMClass=limcore\n")
                        .arg(execQuoted(appImage), extraArgs, iconPath());
     if (withActions) {
-        text += QStringLiteral("MimeType=x-scheme-handler/limcore;\n"
-                               "Actions=Uninstall;\n\n"
+        text += LinkTypes;
+        text += QStringLiteral("Actions=Uninstall;\n\n"
                                "[Desktop Action Uninstall]\n"
                                "Name=Uninstall LimCore\n"
                                "Name[ru]=Удалить LimCore\n"
@@ -104,6 +106,16 @@ QString entry(const QString &appImage, const QString &extraArgs, bool withAction
                     .arg(execQuoted(appImage));
     }
     return text;
+}
+
+bool saveDesktopEntry(const QString &text)
+{
+    if (!writeText(desktopEntryPath(), text, true)) {
+        AppLog::e(QStringLiteral("url scheme: can't write ") + desktopEntryPath(), AppLog::Tag::Init);
+        return false;
+    }
+    QProcess::startDetached(QStringLiteral("update-desktop-database"), {QFileInfo(desktopEntryPath()).absolutePath()});
+    return true;
 }
 
 }  // namespace
@@ -134,10 +146,9 @@ bool writeDesktopEntry(const QString &image)
     QFile::remove(icon);
     QFile::copy(QStringLiteral(":/qt/qml/LimCore/resources/limcore.png"), icon);
     QFile::setPermissions(icon, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther);
-    if (!writeText(desktopEntryPath(), entry(image, QStringLiteral("%u"), true), true)) return false;
-    // limcore:// links open LimCore; the menus pick the entry up.
+    if (!saveDesktopEntry(entry(image, QStringLiteral("%u"), true))) return false;
+    // Advertise Happ and Incy as alternatives, leaving their defaults to the user.
     QProcess::startDetached(QStringLiteral("xdg-mime"), {QStringLiteral("default"), QStringLiteral("limcore.desktop"), QStringLiteral("x-scheme-handler/limcore")});
-    QProcess::startDetached(QStringLiteral("update-desktop-database"), {QFileInfo(desktopEntryPath()).absolutePath()});
     return true;
 }
 
@@ -179,8 +190,16 @@ void registerUrlScheme()
     // A package brings its own in /usr/share/applications.
     if (!isPackaged() || !systemPackage().isEmpty()) return;
     QFile f(desktopEntryPath());
-    if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).contains(execQuoted(installedAppImage()))) return;
-    if (!writeDesktopEntry(installedAppImage())) AppLog::e(QStringLiteral("url scheme: can't write ") + desktopEntryPath(), AppLog::Tag::Init);
+    if (f.open(QIODevice::ReadOnly)) {
+        QString text = QString::fromUtf8(f.readAll());
+        if (text.contains(execQuoted(installedAppImage()))) {
+            // In-place AppImage updates skip Setup. Preserve custom menu fields and default apps.
+            const QString previous = QStringLiteral("MimeType=x-scheme-handler/limcore;\n");
+            if (text.contains(previous)) saveDesktopEntry(text.replace(previous, LinkTypes));
+            return;
+        }
+    }
+    writeDesktopEntry(installedAppImage());
 }
 
 QString machineId()

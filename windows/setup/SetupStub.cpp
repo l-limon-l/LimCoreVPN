@@ -31,6 +31,7 @@ namespace Gdiplus { using std::min; using std::max; }
 #include <string>
 #include <thread>
 #include <vector>
+#include "../src/system/UrlAssociations.h"
 
 namespace fs = std::filesystem;
 using namespace limcore;
@@ -586,7 +587,7 @@ int uninstall(HINSTANCE instance, int argc, wchar_t **argv)
         deleteSelfLater(self);
         return 1;
     }
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Classes\\limcore");
+    UrlAssociations::unregisterApp((dir / L"LimCore.exe").wstring());
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, kUninstallKey);
 
     // The user's data stays unless they say otherwise (No by default, kept when silent).

@@ -48,7 +48,8 @@ ApplicationWindow {
         settingsRoute = route
     }
     function showWindow() {
-        window.show()
+        if (window.visibility === Window.Minimized) window.showNormal()
+        else window.show()
         window.raise()
         window.requestActivate()
     }
@@ -87,6 +88,10 @@ ApplicationWindow {
     Connections {
         target: App
         function onShowRequested() { window.showWindow() }
+        function onShowServersRequested() {
+            window.go("servers")
+            window.showWindow()
+        }
     }
     // The edit menu of text fields, in whichever window the field is.
     Component { id: textEditMenu; TextEditMenu {} }

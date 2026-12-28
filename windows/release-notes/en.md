@@ -1,3 +1,2 @@
-- Fixed large uploads in Settings → Send diagnostics. You can now send a complete report of up to 512 MiB without clearing your logs.
-- After a brief connection loss, the app retries the unconfirmed part. Support gets one code for the complete report.
-- The diagnostic summary now includes the per-app proxy mode, driver setting and number of selected apps. It omits their names.
+- LimCore now opens regular Happ and Incy subscription links. Go to Settings → URL schemes → Default apps and choose LimCore for HAPP or INCY. You can restore the previous app there too.
+- This setting applies to all links for that scheme. If you use encrypted links, keep your current default and import regular links from the clipboard in LimCore.

@@ -1,5 +1,1 @@
-- Added Routing, DNS and Devices to the main menu. Access policies are under Devices. Existing bookmarks still work.
-- Add nodes, manage subscriptions and folders, set up Best node and switch supported proxy modes on the Servers screen. The connected view shows the active group, speed, uptime and traffic totals.
-- About now includes versions, updates, the update channel, core builds and an option to send logs. About, Settings and Logs open without downloading the node list.
-- Fixed clipped tabs, buttons and routing rules. Folders and subscription URLs use the full width. Updated the ping selector and added a clear “No answer” status.
-- Long descriptions open on demand by default. Existing display preferences are preserved and important warnings stay visible.
+- On the Servers page in LuCI, paste a regular Happ, Incy or LimCore link into the subscription URL field. LuCI saves the subscription URL without the app prefix. Encrypted links are unsupported.

@@ -1,6 +1,2 @@
-- Fixed Xray TUN routing on Linux systems where the VPN could fail to start or leave some traffic outside the tunnel.
-- Improved search and sorting in large lists. Server order now updates as latency results arrive.
-- Incomplete subscription downloads no longer replace the saved list. Refreshing a subscription preserves your selection when several servers share a name.
-- Fixed automatic failover for individual servers when a provider sends an empty list of load balancers.
-- Fixed traffic accounting for HTTP and SOCKS, including UDP, and improved system proxy restoration on disconnect.
-- Improved keyboard navigation, field labels and validation messages in small windows. Retrying after a lost server acknowledgement no longer creates a second report.
+- In desktop mode, open a regular Happ or Incy subscription link and choose LimCore. If another app opens automatically, copy the link and import it from the clipboard in LimCore. Encrypted links are unsupported.
+- Settings → Send diagnostics now supports complete reports up to 512 MiB. LimCore retries unconfirmed parts after a brief connection loss.

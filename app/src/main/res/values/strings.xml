@@ -155,7 +155,7 @@
     <string name="reset_settings_confirm">Reset settings?</string>
     <string name="reset_settings_hint">Subscriptions and servers are kept.</string>
     <string name="url_schemes">URL schemes</string>
-    <string name="url_schemes_hint">Links websites and apps can use to control LimCore. happ:// links work too, except encrypted ones.</string>
+    <string name="url_schemes_hint">Links websites and apps can use to control LimCore. You can also add subscriptions with happ://add/, incy://add/ and incy://import/. Encrypted Happ links are unsupported.</string>
     <string name="scheme_add">Add a subscription, server link or Xray JSON</string>
     <string name="scheme_connect">Connect to the selected server</string>
     <string name="scheme_disconnect">Disconnect</string>
