@@ -10,6 +10,33 @@ using namespace limcore;
 class LogArchiveTest : public QObject {
     Q_OBJECT
 private slots:
+    void wireGuardCredentialsStayOutOfLogs()
+    {
+        const QByteArray config = R"({"outbounds":[
+            {"tag":"app-1-proxy","protocol":"wireguard","settings":{"secretKey":"private","mtu":1280,
+             "peers":[{"preSharedKey":"psk"}],"amnezia":{"header_protection_key":"header","i1":"<b 0x12>"}}},
+            {"tag":"proxy","protocol":"wireguard","settings":{"secretKey":"second"}},
+            {"tag":"direct","protocol":"freedom"}]})";
+        const auto safe = configForLog(config);
+        for (const char *s : {"private", "psk", "header", "0x12", "second"}) QVERIFY(!safe.contains(s));
+        for (const char *s : {"app-1-proxy", "amnezia", "1280", "freedom"}) QVERIFY(safe.contains(s));
+        QCOMPARE(configForLog(safe), safe);
+        QVERIFY(!configForLog(R"({"Outbounds":[{"Protocol":"WireGuard","Settings":{"SecretKey":"private"}}]})").contains("private"));
+        QCOMPARE(configForLog("{\"secretKey\":\"unfinished"), QByteArray("{}"));
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QFile old(root.filePath(QStringLiteral("last-config.json")));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        QCOMPARE(old.write(config), config.size());
+        old.close();
+        QTemporaryDir out;
+        QVERIFY(out.isValid());
+        const auto file = out.filePath(QStringLiteral("report.zip"));
+        QVERIFY(writeLogArchive(file, {}, {{QStringLiteral("app"), root.path()}}));
+        QZipReader zip(file);
+        QCOMPARE(zip.fileData(QStringLiteral("app/last-config.json")), safe);
+    }
+
     void werIncludesOnlyCrashSignature()
     {
         const QByteArray report = "EventType=APPCRASH\r\nSig[0].Value=LimCore.exe\r\nSig[1].Value=2.8.1.0\n"

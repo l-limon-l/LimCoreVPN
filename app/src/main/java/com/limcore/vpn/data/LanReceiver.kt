@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
 
 /**
  * "Send from phone" (Happ's sharing to a TV): a tiny web page on the local network where a
- * phone pastes a subscription link, share links or JSON. The address carries a random token,
+ * phone pastes a subscription link, share links, a WG/AWG profile or JSON. The address carries a random token,
  * shown only in the QR code on this screen, so other devices on the network can't post to it.
  * Plain HTTP on the LAN, as in Happ; it runs only while the screen is open.
  */
@@ -88,8 +88,10 @@ class LanReceiver(private val onText: (String) -> Unit) {
         <h2>LimCore</h2>
         ${if (sent) "<p>✓ Sent / Отправлено</p>" else ""}
         <form method="post">
-        <p>Subscription link, share links or JSON / Ссылка на подписку, ссылки или JSON</p>
-        <textarea name="text" autofocus></textarea>
+        <p>Paste a link, Xray JSON or a WireGuard / AmneziaWG .conf file’s contents.<br>
+        Вставьте ссылку, Xray JSON или текст файла .conf для WireGuard или AmneziaWG.</p>
+        <p>Use a trusted network. This page uses HTTP.<br>Используйте доверенную сеть. Данные передаются по HTTP.</p>
+        <textarea name="text" autocomplete="off" spellcheck="false" autocapitalize="off" autofocus></textarea>
         <button type="submit">Send / Отправить</button>
         </form></body></html>
     """.trimIndent()

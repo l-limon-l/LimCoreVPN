@@ -1,6 +1,8 @@
 #include "parser/ManualLinks.h"
 
+#include "parser/AmneziaVpn.h"
 #include "parser/ShareUrl.h"
+#include "parser/WireGuard.h"
 
 #include <QJsonArray>
 #include <QStringList>
@@ -14,6 +16,7 @@ QString schemeOf(const QString &line) { return line.contains(QLatin1String("://"
 bool isHysteria(const QString &scheme) { return scheme == QLatin1String("hysteria2") || scheme == QLatin1String("hy2"); }
 bool isSocks(const QString &scheme) { return scheme == QLatin1String("socks") || scheme == QLatin1String("socks5"); }
 bool isWireGuard(const QString &scheme) { return scheme == QLatin1String("wireguard") || scheme == QLatin1String("wg"); }
+bool isAmnezia(const QString &scheme) { return scheme == QLatin1String("amneziawg") || scheme == QLatin1String("awg"); }
 
 /** The parts of scheme://[userinfo@]host:port[/][?query][#name]; ports are left as text. */
 struct Parts {
@@ -76,12 +79,12 @@ QJsonArray list(const QString &text)
 }
 
 /** One proxy outbound plus direct and block, as ManualServer.toConfig writes it. */
-QJsonObject config(const QString &name, const QString &address, int port, const QJsonObject &outbound)
+QJsonObject config(const QString &name, const QJsonObject &outbound)
 {
     QJsonObject proxy = outbound;
     proxy.insert(QStringLiteral("tag"), QStringLiteral("proxy"));
     return QJsonObject{
-        {QStringLiteral("remarks"), orElse(name.trimmed(), address + QLatin1Char(':') + QString::number(port))},
+        {QStringLiteral("remarks"), name},
         {QStringLiteral("outbounds"), QJsonArray{
             proxy,
             QJsonObject{{QStringLiteral("tag"), QStringLiteral("direct")}, {QStringLiteral("protocol"), QStringLiteral("freedom")}},
@@ -145,7 +148,7 @@ std::optional<QJsonObject> hysteria(const QString &link)
         {QStringLiteral("settings"), QJsonObject{{QStringLiteral("version"), 2}, {QStringLiteral("address"), p.host}, {QStringLiteral("port"), port}}},
         {QStringLiteral("streamSettings"), stream},
     };
-    return config(p.name, p.host, port, outbound);
+    return config(orElse(p.name.trimmed(), p.host + QLatin1Char(':') + QString::number(port)), outbound);
 }
 
 /**
@@ -182,76 +185,57 @@ std::optional<QJsonObject> socks(const QString &link)
         {QStringLiteral("settings"), QJsonObject{{QStringLiteral("servers"), QJsonArray{server}}}},
         {QStringLiteral("streamSettings"), QJsonObject{{QStringLiteral("network"), QStringLiteral("tcp")}, {QStringLiteral("security"), QStringLiteral("none")}}},
     };
-    return config(p.name, p.host, port, outbound);
+    return config(orElse(p.name.trimmed(), p.host + QLatin1Char(':') + QString::number(port)), outbound);
 }
 
-/** "1,2,3", or the three bytes as base64 (Cloudflare WARP's client_id). Empty if neither. */
-std::optional<QJsonArray> reserved(const QString &value)
+/** The same settings as manual entry, preserving each [Peer] from a .conf file. */
+std::optional<QJsonObject> wireGuardConfig(const WireGuard &profile, const QString &name)
 {
-    QJsonArray result;
-    if (value.isEmpty()) return result;
-    bool numbers = true;
-    for (const QString &part : value.split(QLatin1Char(','))) {
-        bool ok = false;
-        const int n = part.trimmed().toInt(&ok);
-        if (!ok) {
-            numbers = false;
-            break;
-        }
-        if (n < 0 || n > 255) return std::nullopt;
-        result << n;
-    }
-    if (numbers) return result;
-    result = {};
-    const QByteArray bytes = QByteArray::fromBase64(value.trimmed().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-    if (bytes.isEmpty()) return QJsonArray{};
-    for (const char b : bytes) result << int(uchar(b));
-    return result;
+    QJsonObject settings;
+    if (profile.settings(settings) != ManualServer::Problem::None) return std::nullopt;
+    const QJsonObject outbound{{QStringLiteral("protocol"), QStringLiteral("wireguard")}, {QStringLiteral("settings"), settings}};
+    return config(orElse(name.trimmed(), profile.peers.first().endpoint), outbound);
 }
 
-/**
- * wireguard://privateKey@host:port?publickey=…&address=10.0.0.2/32,fd00::2/128&reserved=1,2,3&mtu=1280
- * &presharedkey=…&allowedips=…#name (the v2rayN / sing-box form; a few spellings of each key).
- */
-std::optional<QJsonObject> wireGuard(const QString &link)
+/** AWG uses WireGuard's share link layout, plus the [Interface] parameters in the query. */
+std::optional<QJsonObject> wireGuard(const QString &link, bool amnezia)
 {
     const Parts p = split(link);
     const int port = portNumber(p.ports);
     if (p.host.trimmed().isEmpty() || !port) return std::nullopt;
-    const QString secretKey = orElse(ShareUrl::decode(p.userInfo).trimmed(), param(p, {"privatekey", "private_key", "secretkey"}));
-    const QString publicKey = param(p, {"publickey", "public_key", "peer_public_key", "peerpublickey", "pbk"});
-    if (secretKey.isEmpty() || publicKey.isEmpty()) return std::nullopt;
-    const auto reservedBytes = reserved(param(p, {"reserved"}));
-    if (!reservedBytes) return std::nullopt;
-
-    QJsonObject peer{{QStringLiteral("publicKey"), publicKey}};
-    const QString psk = param(p, {"presharedkey", "pre_shared_key", "psk"});
-    if (!psk.isEmpty()) peer.insert(QStringLiteral("preSharedKey"), psk);
-    // An IPv6 endpoint needs brackets around the address.
-    const QString host = p.host.contains(QLatin1Char(':')) ? QLatin1Char('[') + p.host + QLatin1Char(']') : p.host;
-    peer.insert(QStringLiteral("endpoint"), host + QLatin1Char(':') + QString::number(port));
-    peer.insert(QStringLiteral("allowedIPs"), list(orElse(param(p, {"allowedips", "allowed_ips"}), QStringLiteral("0.0.0.0/0, ::/0"))));
-
-    QJsonObject settings{
-        {QStringLiteral("secretKey"), secretKey},
-        {QStringLiteral("address"), list(orElse(param(p, {"address", "ip", "local_address", "localaddress"}), QStringLiteral("10.0.0.2/32")))},
-        {QStringLiteral("peers"), QJsonArray{peer}},
-    };
-    bool mtuOk = false;
-    const int mtu = orElse(param(p, {"mtu"}), QStringLiteral("1420")).toInt(&mtuOk);
-    if (!mtuOk) return std::nullopt;
-    settings.insert(QStringLiteral("mtu"), mtu);
-    if (!reservedBytes->isEmpty()) settings.insert(QStringLiteral("reserved"), *reservedBytes);
-    const QJsonObject outbound{{QStringLiteral("protocol"), QStringLiteral("wireguard")}, {QStringLiteral("settings"), settings}};
-    return config(p.name, p.host, port, outbound);
+    WireGuard profile;
+    profile.requireAmnezia = amnezia;
+    profile.strictKeys = false; // Preserve legacy WG links; AWG keys are always checked.
+    profile.secretKey = orElse(ShareUrl::decode(p.userInfo).trimmed(), param(p, {"privatekey", "private_key", "secretkey"}));
+    profile.address = orElse(param(p, {"address", "ip", "local_address", "localaddress"}), QStringLiteral("10.0.0.2/32"));
+    profile.mtu = orElse(param(p, {"mtu"}), QStringLiteral("1420"));
+    profile.dns = param(p, {"dns"});
+    profile.reserved = param(p, {"reserved"});
+    profile.readQuery(p.query);
+    profile.peers.append(WireGuard::Peer{
+        WireGuard::endpoint(p.host, port),
+        param(p, {"publickey", "public_key", "peer_public_key", "peerpublickey", "pbk"}),
+        param(p, {"presharedkey", "pre_shared_key", "psk"}),
+        orElse(param(p, {"allowedips", "allowed_ips"}), QStringLiteral("0.0.0.0/0, ::/0")),
+        param(p, {"persistentkeepalive", "persistent_keepalive", "persistent_keep_alive", "keepalive", "keep_alive"}),
+    });
+    return wireGuardConfig(profile, p.name);
 }
 
 }  // namespace
 
+std::optional<QJsonObject> parseWireGuardConfig(const QString &text, const QMap<QString, QString> &ifaceDefaults,
+                                               const QMap<QString, QString> &peerDefaults)
+{
+    const auto profile = WireGuard::fromConf(text, ifaceDefaults, peerDefaults);
+    if (!profile) return std::nullopt;
+    return wireGuardConfig(*profile, {});
+}
+
 bool isLink(const QString &line)
 {
     const QString scheme = schemeOf(line.trimmed());
-    return isHysteria(scheme) || isSocks(scheme) || isWireGuard(scheme);
+    return isHysteria(scheme) || isSocks(scheme) || isWireGuard(scheme) || isAmnezia(scheme) || scheme == QLatin1String("vpn");
 }
 
 std::optional<QJsonObject> parse(const QString &link)
@@ -260,7 +244,8 @@ std::optional<QJsonObject> parse(const QString &link)
     const QString scheme = schemeOf(text);
     if (isHysteria(scheme)) return hysteria(text);
     if (isSocks(scheme)) return socks(text);
-    if (isWireGuard(scheme)) return wireGuard(text);
+    if (isWireGuard(scheme) || isAmnezia(scheme)) return wireGuard(text, isAmnezia(scheme));
+    if (scheme == QLatin1String("vpn")) return AmneziaVpn::parse(text);
     return std::nullopt;
 }
 

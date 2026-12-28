@@ -1,2 +1,3 @@
-- In desktop mode, open a regular Happ or Incy subscription link and choose LimCore. If another app opens automatically, copy the link and import it from the clipboard in LimCore. Encrypted links are unsupported.
-- Settings → Send diagnostics now supports complete reports up to 512 MiB. LimCore retries unconfirmed parts after a brief connection loss.
+- Added AmneziaWG support. Open “Add configuration → File or QR code” and select a .conf profile or a QR code image. You can also paste a vpn://, awg:// or amneziawg:// link in the Configuration tab.
+- On Steam Deck, add the profile in LimCore in Desktop Mode. Return to Gaming Mode and select the server in the LimCore plugin for Decky.
+- Fixed the “File is too large” error when updating routing profiles. Domain and IP address lists can now be up to 256 MiB each.

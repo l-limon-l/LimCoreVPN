@@ -120,6 +120,7 @@ Page {
             model: [
                 "LimCore — GPL-3.0 (github.com/l-limon-l/LimCoreVPN)",
                 "Xray-core — Mozilla Public License 2.0 (github.com/XTLS/Xray-core)",
+                "wireguard-go (AmneziaWG) — MIT (github.com/shtorm-7/wireguard-go)",
                 "sing, sing-shadowsocks — GPL-3.0 (github.com/SagerNet/sing)",
                 "sing-box — GPL-3.0 (github.com/SagerNet/sing-box)",
                 "tun2proxy — MIT (github.com/tun2proxy/tun2proxy)",

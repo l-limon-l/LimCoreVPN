@@ -173,6 +173,14 @@ class ManualServerTest {
                 secretKey = "QOEsZdEJw2h+Y2u5Qc/poYf+xGlbhg3rrgcdP9IZS9g=",
                 peerPublicKey = "ZCYnyTNzkylF3ToREpTbzV3OJYrN8oYzRuVs9GOXDtw=", reserved = "1, 2, 3",
             ),
+            "amneziawg" to ManualServer(
+                protocol = ManualServer.AMNEZIAWG, address = "203.0.113.16", port = "51820",
+                secretKey = "QOEsZdEJw2h+Y2u5Qc/poYf+xGlbhg3rrgcdP9IZS9g=",
+                peerPublicKey = "ZCYnyTNzkylF3ToREpTbzV3OJYrN8oYzRuVs9GOXDtw=",
+                wgMtu = "1280", wgKeepAlive = "25",
+                wgAmnezia = "Jc = 4\nJmin = 15\nJmax = 80\nS1 = 24\nS2 = 30\nS3 = 40\nS4 = 50\n" +
+                    "H1 = 3000000000-3000000010\nH2 = 125\nH3 = 675\nH4 = 900\nI1 = <b 0x1234><r 20>",
+            ),
             "hysteria" to ManualServer(
                 protocol = ManualServer.HYSTERIA, address = "203.0.113.17", secret = "secret", sni = "example.com",
             ),

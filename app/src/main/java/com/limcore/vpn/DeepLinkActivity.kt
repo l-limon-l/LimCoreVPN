@@ -8,7 +8,7 @@ import com.limcore.vpn.vpn.VpnController
 import com.limcore.vpn.vpn.VpnState
 
 /**
- * Entry point of happ:// and limcore:// links, like Happ's deeplink interceptor.
+ * Entry point of provider commands and WireGuard / AmneziaWG links.
  * connect/disconnect/toggle "_without_ui" run here without opening the app (unless the
  * VPN permission still has to be granted); everything else goes to [MainActivity].
  */
@@ -24,11 +24,13 @@ class DeepLinkActivity : Activity() {
             finish()
             return
         }
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .setData(intent?.data)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
+        val main = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // A profile URI contains a private key. Keep it out of the main task's data URI.
+        val uri = (link as? DeepLink.Add)?.payload ?: intent?.dataString
+        if (uri != null && isWireGuardLink(uri)) main.putExtra(EXTRA_WIREGUARD, uri)
+        else main.data = intent?.data
+        startActivity(main)
         finish()
     }
 

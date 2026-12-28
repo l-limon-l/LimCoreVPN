@@ -26,7 +26,14 @@ object ServerResolver {
     fun serverDomains(configJson: String): Set<String> {
         val config = Json.parseToJsonElement(configJson).jsonObject
         return (config["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            .flatMap { outbound -> serverObjects(outbound).mapNotNull { (it["address"] as? JsonPrimitive)?.contentOrNull } }
+            .flatMap { outbound ->
+                if (isWireGuard(outbound)) {
+                    val peers = (outbound["settings"] as? JsonObject)?.get("peers") as? JsonArray
+                    peers.orEmpty().filterIsInstance<JsonObject>().mapNotNull { peerEndpoint(it)?.first }
+                } else {
+                    serverObjects(outbound).mapNotNull { (it["address"] as? JsonPrimitive)?.contentOrNull }
+                }
+            }
             .filter { isDomain(it) }
             .toSet()
     }
@@ -38,6 +45,17 @@ object ServerResolver {
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { element ->
             val outbound = element as? JsonObject ?: return@map element
             val settings = outbound["settings"] as? JsonObject ?: return@map outbound
+            // WG/AWG stores the interface IPs in "address". Only peer endpoints are remote.
+            if (isWireGuard(outbound)) {
+                val peers = settings["peers"] as? JsonArray ?: return@map outbound
+                val resolved = mapObjects(peers) { peer ->
+                    val (domain, port) = peerEndpoint(peer) ?: return@mapObjects peer
+                    val ip = ips[domain]?.takeIf(WireGuard::ipLiteral) ?: return@mapObjects peer
+                    val host = if (':' in ip) "[$ip]" else ip
+                    JsonObject(peer + ("endpoint" to JsonPrimitive("$host:$port")))
+                }
+                return@map JsonObject(outbound + ("settings" to JsonObject(settings + ("peers" to resolved))))
+            }
             var domain: String? = null
             fun replaceIn(server: JsonObject): JsonObject {
                 val address = (server["address"] as? JsonPrimitive)?.contentOrNull ?: return server
@@ -83,6 +101,15 @@ object ServerResolver {
 
     private fun mapObjects(array: JsonElement, change: (JsonObject) -> JsonObject) =
         JsonArray(array.jsonArray.map { if (it is JsonObject) change(it) else it })
+
+    private fun isWireGuard(outbound: JsonObject) = (outbound["protocol"] as? JsonPrimitive)?.contentOrNull == "wireguard"
+
+    private fun peerEndpoint(peer: JsonObject): Pair<String, String>? {
+        val endpoint = (peer["endpoint"] as? JsonPrimitive)?.contentOrNull ?: return null
+        if (!WireGuard.validEndpoint(endpoint)) return null
+        val domain = endpoint.substringBeforeLast(':').takeIf(::isDomain) ?: return null
+        return domain to endpoint.substringAfterLast(':')
+    }
 
     private fun serverObjects(outbound: JsonObject): List<JsonObject> {
         val settings = outbound["settings"] as? JsonObject ?: return emptyList()

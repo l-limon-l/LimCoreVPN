@@ -12,6 +12,7 @@ import com.limcore.vpn.data.ProfileProblem
 import com.limcore.vpn.data.Subscription
 import com.limcore.vpn.data.SubscriptionLinks
 import com.limcore.vpn.data.SubscriptionUpdater
+import com.limcore.vpn.parser.ImportedServer
 import com.limcore.vpn.telemetry.ReportProblem
 import com.limcore.vpn.telemetry.TelemetryException
 import com.limcore.vpn.vpn.AppLog
@@ -270,6 +271,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             errorText(e)
         }
+    }
+
+    // Keep an external profile in memory while the user confirms the new endpoint.
+    private val _wireGuardOffer = MutableStateFlow<ImportedServer.XrayJson?>(null)
+    val wireGuardOffer = _wireGuardOffer.asStateFlow()
+
+    fun offerWireGuard(server: ImportedServer.XrayJson?) {
+        _wireGuardOffer.value = server
     }
 
     fun import(text: String) = launchWithErrors {

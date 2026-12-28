@@ -444,6 +444,8 @@ fun UrlSchemesScreen(onBack: () -> Unit) {
         SettingsGroup {
             listOf(
                 "limcore://add/<url>" to R.string.scheme_add,
+                "awg:// · amneziawg:// · vpn://" to R.string.scheme_awg,
+                "wg:// · wireguard://" to R.string.scheme_wireguard,
                 "limcore://connect" to R.string.scheme_connect,
                 "limcore://disconnect" to R.string.scheme_disconnect,
                 "limcore://toggle" to R.string.scheme_toggle,
@@ -489,6 +491,7 @@ private const val ADVANCED_TAPS = 7
 private val THIRD_PARTY = listOf(
     "LimCore — GPL-3.0 (github.com/l-limon-l/LimCoreVPN)",
     "Xray-core — Mozilla Public License 2.0 (github.com/XTLS/Xray-core)",
+    "AmneziaWG / wireguard-go — MIT (github.com/shtorm-7/wireguard-go)",
     "sing, sing-shadowsocks — GPL-3.0 (github.com/SagerNet/sing)",
     "hev-socks5-tunnel — MIT (github.com/heiher/hev-socks5-tunnel)",
     "Kotlin, Jetpack Compose, AndroidX — Apache 2.0",

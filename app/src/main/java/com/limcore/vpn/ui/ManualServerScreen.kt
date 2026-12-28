@@ -37,6 +37,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +67,7 @@ fun ManualServerScreen(onBack: () -> Unit, onSave: suspend (String) -> String?, 
     var server by rememberSaveable(stateSaver = ManualServerSaver) { mutableStateOf(ManualServer()) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val problems = ManualServer.Problem.entries.associateWith { problemText(it) }
+    val problems = ManualServer.Problem.entries.associateWith { problemText(it, server.protocol) }
     val added = stringResource(R.string.manual_added)
     fun update(change: (ManualServer) -> ManualServer) {
         server = change(server)
@@ -118,7 +120,9 @@ fun ManualServerScreen(onBack: () -> Unit, onSave: suspend (String) -> String?, 
                     options = ManualServer.PROTOCOLS,
                     selected = server.protocol,
                     label = { ManualServer.label(it) },
-                    onSelect = { protocol -> update { it.copy(protocol = protocol, encryption = "") } },
+                    onSelect = { protocol ->
+                        update { it.copy(protocol = protocol, encryption = "", reserved = if (protocol == ManualServer.AMNEZIAWG) "" else it.reserved) }
+                    },
                 )
             }
             if (server.protocol == ManualServer.CUSTOM) {
@@ -181,18 +185,24 @@ private fun ProtocolFields(server: ManualServer, update: ((ManualServer) -> Manu
                 FieldRow(stringResource(R.string.manual_user), server.user, ascii = true) { v -> update { it.copy(user = v) } }
                 FieldRow(stringResource(R.string.password), server.secret, ascii = true) { v -> update { it.copy(secret = v) } }
             }
-            ManualServer.WIREGUARD -> {
-                FieldRow(stringResource(R.string.manual_secret_key), server.secretKey, ascii = true) { v -> update { it.copy(secretKey = v) } }
+            ManualServer.WIREGUARD, ManualServer.AMNEZIAWG -> {
+                FieldRow(stringResource(R.string.manual_secret_key), server.secretKey, secret = true) { v -> update { it.copy(secretKey = v) } }
                 FieldRow(stringResource(R.string.manual_local_address), server.localAddress, ascii = true) { v ->
                     update { it.copy(localAddress = v) }
                 }
                 FieldRow(stringResource(R.string.manual_peer_public_key), server.peerPublicKey, ascii = true) { v ->
                     update { it.copy(peerPublicKey = v) }
                 }
-                FieldRow("Pre-shared key", server.preSharedKey, ascii = true) { v -> update { it.copy(preSharedKey = v) } }
-                FieldRow("Reserved", server.reserved, placeholder = "0, 0, 0", ascii = true) { v -> update { it.copy(reserved = v) } }
+                FieldRow("Pre-shared key", server.preSharedKey, secret = true) { v -> update { it.copy(preSharedKey = v) } }
+                if (server.protocol == ManualServer.WIREGUARD) {
+                    FieldRow("Reserved", server.reserved, placeholder = "0, 0, 0", ascii = true) { v -> update { it.copy(reserved = v) } }
+                }
                 FieldRow("MTU", server.wgMtu, number = true) { v -> update { it.copy(wgMtu = v) } }
+                FieldRow("DNS", server.wgDns, placeholder = "10.0.0.1", ascii = true) { v -> update { it.copy(wgDns = v) } }
                 FieldRow("Allowed IPs", server.allowedIps, ascii = true) { v -> update { it.copy(allowedIps = v) } }
+                FieldRow(stringResource(R.string.manual_keepalive), server.wgKeepAlive, placeholder = "0", number = true) { v ->
+                    update { it.copy(wgKeepAlive = v) }
+                }
             }
             ManualServer.HYSTERIA -> {
                 FieldRow(stringResource(R.string.password), server.secret, ascii = true) { v -> update { it.copy(secret = v) } }
@@ -203,6 +213,15 @@ private fun ProtocolFields(server: ManualServer, update: ((ManualServer) -> Manu
                 FieldRow(stringResource(R.string.manual_udp_idle_timeout), server.udpIdleTimeout, placeholder = "2–600", number = true) { v -> update { it.copy(udpIdleTimeout = v) } }
             }
         }
+    }
+    if (server.protocol == ManualServer.AMNEZIAWG) {
+        SectionTitle(stringResource(R.string.manual_awg))
+        SettingsGroup {
+            MultilineField(stringResource(R.string.manual_awg_fields), server.wgAmnezia, placeholder = "Jc = 4\nJmin = 15\nJmax = 80") { v ->
+                update { it.copy(wgAmnezia = v) }
+            }
+        }
+        HintText(stringResource(R.string.manual_awg_hint))
     }
 }
 
@@ -263,7 +282,7 @@ private fun TransportFields(server: ManualServer, update: ((ManualServer) -> Man
                     label = { it },
                     onSelect = { v -> update { it.copy(xhttpMode = v) } },
                 )
-                JsonField("Extra (JSON)", server.xhttpExtra) { v -> update { it.copy(xhttpExtra = v) } }
+                MultilineField("Extra (JSON)", server.xhttpExtra) { v -> update { it.copy(xhttpExtra = v) } }
             }
             "grpc" -> {
                 FieldRow("serviceName", server.serviceName, ascii = true) { v -> update { it.copy(serviceName = v) } }
@@ -271,7 +290,7 @@ private fun TransportFields(server: ManualServer, update: ((ManualServer) -> Man
                 SwitchRow("Multi mode", server.multiMode) { v -> update { it.copy(multiMode = v) } }
             }
         }
-        JsonField(stringResource(R.string.manual_final_mask), server.finalMask, placeholder = "{ FinalMaskObject }") { v ->
+        MultilineField(stringResource(R.string.manual_final_mask), server.finalMask, placeholder = "{ FinalMaskObject }") { v ->
             update { it.copy(finalMask = v) }
         }
     }
@@ -333,7 +352,7 @@ private fun CustomFields(server: ManualServer, update: ((ManualServer) -> Manual
     SectionTitle(stringResource(R.string.manual_protocol_settings))
     SettingsGroup {
         FieldRow(stringResource(R.string.name), server.name) { v -> update { it.copy(name = v) } }
-        JsonField(stringResource(R.string.manual_custom_json), server.customJson, placeholder = "{ OutboundObject }") { v ->
+        MultilineField(stringResource(R.string.manual_custom_json), server.customJson, placeholder = "{ OutboundObject }") { v ->
             update { it.copy(customJson = v) }
         }
     }
@@ -349,6 +368,7 @@ private fun FieldRow(
     placeholder: String = title,
     number: Boolean = false,
     ascii: Boolean = false,
+    secret: Boolean = false,
     onChange: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -369,12 +389,14 @@ private fun FieldRow(
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface, textAlign = TextAlign.End),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = !ascii && !number,
+                autoCorrectEnabled = !secret && !ascii && !number,
                 keyboardType = when {
+                    secret -> KeyboardType.Password
                     number -> KeyboardType.Number
                     ascii -> KeyboardType.Ascii
                     else -> KeyboardType.Text
@@ -393,9 +415,9 @@ private fun FieldRow(
     }
 }
 
-/** A multi-line JSON field under its title. */
+/** A multi-line configuration field under its title. */
 @Composable
-private fun JsonField(title: String, value: String, placeholder: String = "{ }", onChange: (String) -> Unit) {
+private fun MultilineField(title: String, value: String, placeholder: String = "{ }", onChange: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier
@@ -431,12 +453,15 @@ private fun JsonField(title: String, value: String, placeholder: String = "{ }",
 }
 
 @Composable
-private fun problemText(problem: ManualServer.Problem) = stringResource(
+private fun problemText(problem: ManualServer.Problem, protocol: String) = stringResource(
     when (problem) {
-        ManualServer.Problem.ADDRESS -> R.string.manual_error_address
+        ManualServer.Problem.ADDRESS -> if (protocol == ManualServer.WIREGUARD || protocol == ManualServer.AMNEZIAWG) {
+            R.string.manual_error_wg_address
+        } else R.string.manual_error_address
         ManualServer.Problem.PORT -> R.string.manual_error_port
         ManualServer.Problem.SECRET -> R.string.manual_error_secret
         ManualServer.Problem.KEYS -> R.string.manual_error_keys
+        ManualServer.Problem.AMNEZIA -> R.string.manual_error_awg
         ManualServer.Problem.NUMBER -> R.string.manual_error_number
         ManualServer.Problem.JSON -> R.string.manual_error_json
     },

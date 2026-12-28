@@ -4,7 +4,7 @@
 # ../linux/src (Linux), picked below.
 cmake_minimum_required(VERSION 3.24)
 
-project(LimCore VERSION 2.8.8 LANGUAGES C CXX)
+project(LimCore VERSION 2.8.9 LANGUAGES C CXX)
 
 # On Russian MSVC, CMake can decode UTF-8 /showIncludes output as OEM 866.
 # Ninja then misses header dependencies and mixes incompatible object layouts.
@@ -39,6 +39,8 @@ add_library(limcore_logic STATIC
     src/parser/ShareUrl.h src/parser/ShareUrl.cpp
     src/parser/ShareLinkParser.h src/parser/ShareLinkParser.cpp
     src/parser/ManualLinks.h src/parser/ManualLinks.cpp
+    src/parser/WireGuard.h src/parser/WireGuard.cpp
+    src/parser/AmneziaVpn.h src/parser/AmneziaVpn.cpp
     src/parser/SubscriptionParser.h src/parser/SubscriptionParser.cpp
     src/xray/XrayConfigBuilder.h src/xray/XrayConfigBuilder.cpp
     src/xray/ServerResolver.h src/xray/ServerResolver.cpp
@@ -91,6 +93,13 @@ endif()
 target_include_directories(limcore_logic PUBLIC src)
 target_link_libraries(limcore_logic PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
 target_link_libraries(limcore_logic PRIVATE Qt6::CorePrivate PUBLIC Qt6::Concurrent)
+# Bounded decompression of qCompress payloads in Amnezia share links.
+if(TARGET Qt6::ZlibPrivate)
+    target_link_libraries(limcore_logic PRIVATE Qt6::ZlibPrivate)
+else()
+    find_package(ZLIB REQUIRED)
+    target_link_libraries(limcore_logic PRIVATE ZLIB::ZLIB)
+endif()
 
 # quirc (ISC, github.com/dlbeer/quirc): reads QR codes from pictures (core/QrReader), pinned by SHA-256.
 include(FetchContent)

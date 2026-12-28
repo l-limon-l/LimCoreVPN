@@ -118,6 +118,11 @@ private slots:
                                  "socks://x", "trojan://x", "[1, 2", "{\"bad\": ", "hello world"})
             reasons.insert(I::reason(QString::fromLatin1(text)));
         QCOMPARE(reasons.size(), 11);
+        for (const char *text : {"awg://x", "amneziawg://x", "vpn://x", "[Interface]\nPrivateKey = secret"}) {
+            const auto reason = I::reason(QString::fromLatin1(text));
+            QVERIFY(reason.contains(QStringLiteral("AmneziaWG")));
+            QVERIFY(!reason.contains(QStringLiteral("secret")));
+        }
         QVERIFY(I::reason(QStringLiteral("vless://x")).contains(QStringLiteral("VLESS")));
         QVERIFY(I::reason(QStringLiteral("trojan://x\nvless://y")).contains(QStringLiteral("Trojan")));  // by the first link
     }

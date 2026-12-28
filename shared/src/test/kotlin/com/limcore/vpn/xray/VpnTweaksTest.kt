@@ -102,6 +102,30 @@ class VpnTweaksTest {
     }
 
     @Test
+    fun `wireguard and awg resolve each peer without changing keys interface addresses ports or streams`() {
+        val config = """
+            {"outbounds":[
+              {"protocol":"wireguard","settings":{
+                "secretKey":"first.example.org","address":["10.1.1.2/32"],"amnezia":{"jc":3,"jmax":80},
+                "peers":[{"publicKey":"key","endpoint":"first.example.org:00443","keepAlive":25},
+                         {"publicKey":"second.example.org","endpoint":"second.example.org:51820","allowedIPs":["10.0.0.0/8"]},
+                         {"endpoint":"[2001:db8::1]:443"},{"endpoint":"192.0.2.1:123"},
+                         {"endpoint":"bad.example.org"},{"endpoint":"bad.example.org:65536"},{"endpoint":"single:80"}]}},
+              {"protocol":"wireguard","settings":{"peers":[{"endpoint":"first.example.org:5000"},{"endpoint":"offline.example.org:80"}]}},
+              {"protocol":"other","settings":{"peers":[{"endpoint":"unrelated.example.org:80"}]}}
+            ]}
+        """.trimIndent()
+        assertEquals(setOf("first.example.org", "second.example.org", "offline.example.org"), ServerResolver.serverDomains(config))
+        val resolved = ServerResolver.apply(config, mapOf(
+            "first.example.org" to "192.0.2.8", "second.example.org" to "2001:db8::2",
+            "192.0.2.1" to "192.0.2.10", "2001:db8::1" to "192.0.2.10", "bad.example.org" to "192.0.2.10",
+        ))
+        val expected = config.replace("first.example.org:", "192.0.2.8:").replace("second.example.org:", "[2001:db8::2]:")
+        assertEquals(parse(expected), parse(resolved))
+        assertEquals(setOf("offline.example.org"), ServerResolver.serverDomains(resolved))
+    }
+
+    @Test
     fun `a server name set by the config keeps an empty host empty`() {
         // Xray takes the Host from the SNI: pinning it to the address's name would change it.
         val config = XrayConfigBuilder.fromOutbound(ws.copy(sni = "front.example.net", host = ""))

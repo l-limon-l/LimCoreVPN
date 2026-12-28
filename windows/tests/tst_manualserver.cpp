@@ -73,6 +73,15 @@ QHash<QString, ManualServer> samples()
     w.reserved = QStringLiteral("1, 2, 3");
     s.insert(QStringLiteral("wireguard"), w);
 
+    ManualServer awg = w;
+    awg.protocol = QStringLiteral("amneziawg");
+    awg.reserved.clear();
+    awg.wgMtu = QStringLiteral("1280");
+    awg.wgKeepAlive = QStringLiteral("25");
+    awg.awgOptions = QStringLiteral("Jc = 4\nJmin = 15\nJmax = 80\nS1 = 24\nS2 = 30\nS3 = 40\nS4 = 50\n"
+                                    "H1 = 3000000000-3000000010\nH2 = 125\nH3 = 675\nH4 = 900\nI1 = <b 0x1234><r 20>");
+    s.insert(QStringLiteral("amneziawg"), awg);
+
     ManualServer h;
     h.protocol = QStringLiteral("hysteria"); h.address = QStringLiteral("203.0.113.17"); h.secret = QStringLiteral("secret"); h.sni = QStringLiteral("example.com");
     s.insert(QStringLiteral("hysteria"), h);
@@ -131,6 +140,40 @@ private slots:
         w.address = QStringLiteral("a.b");
         QCOMPARE(problem(w), P::Keys);
         QVERIFY(!ManualServer::problemText(P::Keys).isEmpty());
+    }
+
+    void manualAmneziaWireGuard()
+    {
+        const QString protocol = QStringLiteral("amneziawg");
+        QVERIFY(ManualServer::Protocols.contains(protocol));
+        QCOMPARE(ManualServer::label(protocol), QStringLiteral("AmneziaWG"));
+        const auto wg = samples().value(QStringLiteral("wireguard"));
+        auto server = ManualServer::fromMap({
+            {QStringLiteral("protocol"), protocol}, {QStringLiteral("address"), QStringLiteral("2001:db8::1")},
+            {QStringLiteral("port"), QStringLiteral("51234")}, {QStringLiteral("secretKey"), wg.secretKey},
+            {QStringLiteral("peerPublicKey"), wg.peerPublicKey}, {QStringLiteral("wgKeepAlive"), QStringLiteral("15")},
+            {QStringLiteral("wgDns"), QStringLiteral("10.55.0.1, fd00::53")},
+            {QStringLiteral("awgOptions"), QStringLiteral("Jc = 5\nJmin = 15\nJmax = 90\nH1 = 2199087623-2199087734\nI1 = <r 10>")},
+        });
+        QVERIFY(!server.hasSecurity());
+        QVERIFY(!server.hasTransport());
+        ManualServer::Problem error;
+        const auto proxy = proxyOf(server.toConfig(&error));
+        QCOMPARE(error, ManualServer::Problem::None);
+        QCOMPARE(proxy.value(QStringLiteral("protocol")).toString(), QStringLiteral("wireguard"));
+        QVERIFY(!proxy.contains(QStringLiteral("streamSettings")));
+        const auto settings = proxy.value(QStringLiteral("settings"));
+        QCOMPARE(settings[QStringLiteral("peers")][0][QStringLiteral("endpoint")].toString(), QStringLiteral("[2001:db8::1]:51234"));
+        QCOMPARE(settings[QStringLiteral("peers")][0][QStringLiteral("keepAlive")].toInt(), 15);
+        QCOMPARE(settings[QStringLiteral("remoteDNS")].toArray(), (QJsonArray{QStringLiteral("10.55.0.1"), QStringLiteral("fd00::53")}));
+        QCOMPARE(settings[QStringLiteral("amnezia")][QStringLiteral("jc")].toInt(), 5);
+        QCOMPARE(settings[QStringLiteral("amnezia")][QStringLiteral("h1")].toString(), QStringLiteral("2199087623-2199087734"));
+        QVERIFY(settings[QStringLiteral("noKernelTun")].toBool());
+        for (const char *bad : {"", "foo=42", "Jc=4\nJc=2", "H1=4294967296", "[Interface]\nJc=4", "S2=1501"}) {
+            server.awgOptions = QString::fromLatin1(bad);
+            QVERIFY(server.toConfig(&error).isEmpty());
+            QCOMPARE(error, ManualServer::Problem::Amnezia);
+        }
     }
 
     void shadowsocksUdpOverTcp()

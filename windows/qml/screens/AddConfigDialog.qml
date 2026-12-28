@@ -4,7 +4,7 @@ import QtQuick.Dialogs
 import LimCore
 
 // Happ's "Добавить конфигурацию" window, opened by the rail's plus and "Добавить URL": a
-// subscription (name, URL and its options), share links one per line, or an Xray JSON config.
+// subscription, share links, a WireGuard/AmneziaWG .conf file, or an Xray JSON config.
 // The same window edits a subscription ("Редактирование подписки"). It floats over the dimmed app.
 Popup {
     id: dialog
@@ -21,7 +21,7 @@ Popup {
     readonly property bool urlValid: (url.startsWith("https://") || url.startsWith("http://")) && url.length > 10
     readonly property bool canAdd: type === "subscription" ? (editing && editInfo.encrypted) || urlValid
                                  : type === "manual" ? !manualBusy && (manual.protocol === "custom" ? manual.customJson.trim().length > 0 : manual.address.trim().length > 0)
-                                 : type === "json" ? jsonArea.text.trim().length > 0 && !jsonIsLink : configArea.text.trim().length > 0
+                                 : type === "json" ? jsonArea.text.trim().length > 0 && !jsonIsLink : type === "config" && configArea.text.trim().length > 0
     // Part D (Happ 4.8.3): a subscription link in the JSON field isn't added as a subscription from there.
     readonly property bool jsonIsLink: /^https?:\/\//i.test(jsonArea.text.trim())
 
@@ -29,6 +29,7 @@ Popup {
     readonly property var manualDefaults: ({
         protocol: "vless", name: "", address: "", port: "443", secret: "", flow: "", encryption: "", user: "", uot: false,
         secretKey: "", localAddress: "10.0.0.2/32", peerPublicKey: "", preSharedKey: "", reserved: "", wgMtu: "1420", allowedIps: "0.0.0.0/0, ::/0",
+        wgKeepAlive: "", wgDns: "", awgOptions: "",
         obfsPassword: "", hopPorts: "", hopInterval: "30", udpIdleTimeout: "",
         network: "tcp", headerType: "none", host: "", path: "", xhttpMode: "auto", xhttpExtra: "", serviceName: "", authority: "", multiMode: false,
         security: "none", sni: "", fingerprint: "", alpn: "", allowInsecure: false, pinnedPeerCertSha256: "", publicKey: "", shortId: "", spiderX: "",
@@ -73,7 +74,8 @@ Popup {
             type = "subscription"
             urlField.input.text = first
         } else {
-            type = text.startsWith("{") || text.startsWith("[") ? "json" : "config"
+            // A .conf starts with [Interface], while a JSON subscription is an object or array of objects.
+            type = text.startsWith("{") || /^\[\s*[{\]]/.test(text) ? "json" : "config"
             if (type === "json") jsonArea.text = text
             else configArea.text = text
         }
@@ -113,6 +115,11 @@ Popup {
         encryptedSwitch.checked = editing && editInfo.encrypted === true
         insecureSwitch.checked = editing && editInfo.allowInsecure === true
         nameField.input.forceActiveFocus()
+    }
+    onClosed: {
+        configArea.clear()
+        jsonArea.clear()
+        manual = manualDefaults
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
@@ -178,7 +185,7 @@ Popup {
                 options: ["subscription", "config", "json", "qr", "manual"]
                 current: dialog.type
                 labelOf: (v) => v === "subscription" ? Theme.tr("Подписка", "Subscription") : v === "config" ? Theme.tr("Конфигурация", "Configuration")
-                                                     : v === "qr" ? Theme.tr("QR-код", "QR code") : v === "manual" ? Theme.tr("Вручную", "Manual entry") : "JSON"
+                                                     : v === "qr" ? Theme.tr("Файл или QR-код", "File or QR code") : v === "manual" ? Theme.tr("Вручную", "Manual entry") : "JSON"
                 onPicked: (v) => dialog.type = v
             }
 
@@ -251,6 +258,8 @@ Popup {
                         anchors.rightMargin: 40
                         TextArea {
                             id: configArea
+                            objectName: "configPreview"
+                            textFormat: TextEdit.PlainText
                             wrapMode: TextArea.WrapAnywhere
                             color: Theme.ink
                             selectionColor: Theme.alpha(Theme.primary, 0.35)
@@ -267,6 +276,15 @@ Popup {
                         tooltip: Theme.tr("Вставить из буфера", "Paste")
                         onClicked: configArea.text = App.clipboardText().trim()
                     }
+                    IconButton {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.rightMargin: 2
+                        anchors.topMargin: 40
+                        icon: "FileText"
+                        tooltip: Theme.tr("Открыть файл", "Open file")
+                        onClicked: qrPicker.open()
+                    }
                 }
                 LText {
                     width: parent.width
@@ -274,8 +292,8 @@ Popup {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     color: Theme.inkMuted
-                    text: Theme.tr("Вставьте одну или несколько ссылок vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard://, по одной на строку. Пустые строки пропускаются.",
-                                   "Paste one or more vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard:// links, one per line. Empty lines are skipped.")
+                    text: Theme.tr("Откройте или вставьте один файл .conf для AmneziaWG или WireGuard. Ссылки vpn:// (AmneziaWG), awg://, amneziawg://, wg://, wireguard://, vless://, vmess://, trojan://, ss://, hysteria2:// и socks:// вставляйте по одной на строку.",
+                                   "Open or paste one AmneziaWG or WireGuard .conf file. Paste vpn:// (AmneziaWG), awg://, amneziawg://, wg://, wireguard://, vless://, vmess://, trojan://, ss://, hysteria2:// and socks:// links one per line.")
                 }
             }
             Column {
@@ -292,6 +310,7 @@ Popup {
                         anchors.rightMargin: 40
                         TextArea {
                             id: jsonArea
+                            textFormat: TextEdit.PlainText
                             wrapMode: TextArea.NoWrap
                             color: Theme.ink
                             selectionColor: Theme.alpha(Theme.primary, 0.35)
@@ -346,31 +365,10 @@ Popup {
                 }
                 ManualField { key: "name"; label: Theme.tr("Имя", "Name") }
                 // Custom: an outbound object or a whole config.
-                Column {
-                    width: parent.width
+                ManualText {
                     visible: parent.m.protocol === "custom"
-                    FieldLabel { text: Theme.tr("Outbound или конфигурация Xray (JSON)", "An outbound or an Xray config (JSON)") }
-                    Rectangle {
-                        width: parent.width
-                        height: 200
-                        radius: Theme.controlRadius
-                        color: Theme.surfaceContainerLowest
-                        border.color: customArea.activeFocus ? Theme.alpha(Theme.primary, 0.6) : Theme.outlineVariant
-                        ScrollView {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            TextArea {
-                                id: customArea
-                                text: dialog.manual.customJson
-                                onTextChanged: if (text !== dialog.manual.customJson) dialog.setManual("customJson", text)
-                                wrapMode: TextArea.Wrap
-                                color: Theme.ink
-                                font.family: Theme.mono
-                                font.pixelSize: 13
-                                background: null
-                            }
-                        }
-                    }
+                    key: "customJson"
+                    label: Theme.tr("Outbound или конфигурация Xray (JSON)", "An outbound or an Xray config (JSON)")
                 }
                 Column {
                     width: parent.width
@@ -389,14 +387,39 @@ Popup {
                     ManualChoice { visible: parent.p === "shadowsocks"; key: "encryption"; label: Theme.tr("Метод", "Method"); options: parent.o.ssMethods; fallback: parent.o.ssMethods[0] }
                     ManualSwitch { visible: parent.p === "shadowsocks"; key: "uot"; label: Theme.tr("UDP через TCP", "UDP over TCP") }
                     ManualField { visible: parent.p === "socks"; key: "user"; label: Theme.tr("Пользователь", "User") }
-                    // WireGuard.
-                    ManualField { visible: parent.p === "wireguard"; key: "secretKey"; label: Theme.tr("Секретный ключ", "Secret key") }
-                    ManualField { visible: parent.p === "wireguard"; key: "localAddress"; label: Theme.tr("Локальный адрес", "Local address") }
-                    ManualField { visible: parent.p === "wireguard"; key: "peerPublicKey"; label: Theme.tr("Публичный ключ пира", "Peer public key") }
-                    ManualField { visible: parent.p === "wireguard"; key: "preSharedKey"; label: Theme.tr("Общий ключ (необязательно)", "Pre-shared key (optional)") }
-                    ManualField { visible: parent.p === "wireguard"; key: "reserved"; label: "Reserved"; placeholder: "0, 0, 0" }
-                    ManualField { visible: parent.p === "wireguard"; key: "wgMtu"; label: "MTU" }
-                    ManualField { visible: parent.p === "wireguard"; key: "allowedIps"; label: "Allowed IPs" }
+                    Column {
+                        width: parent.width
+                        visible: parent.p === "wireguard" || parent.p === "amneziawg"
+                        ManualField { key: "secretKey"; secret: true; label: Theme.tr("Секретный ключ", "Secret key") }
+                        ManualField { key: "localAddress"; label: Theme.tr("Локальный адрес", "Local address") }
+                        ManualField {
+                            key: "wgDns"
+                            label: Theme.tr("DNS (IP-адреса через запятую)", "DNS (comma-separated IP addresses)")
+                            placeholder: "10.0.0.1, fd00::1"
+                        }
+                        ManualField { key: "peerPublicKey"; label: Theme.tr("Публичный ключ пира", "Peer public key") }
+                        ManualField { key: "preSharedKey"; secret: true; label: Theme.tr("Общий ключ (необязательно)", "Pre-shared key (optional)") }
+                        ManualField { visible: dialog.manual.protocol === "wireguard"; key: "reserved"; label: "Reserved"; placeholder: "0, 0, 0" }
+                        ManualField { key: "wgMtu"; label: "MTU" }
+                        ManualField { key: "allowedIps"; label: "Allowed IPs" }
+                        ManualField { key: "wgKeepAlive"; label: Theme.tr("PersistentKeepalive, с", "PersistentKeepalive, s"); placeholder: "0" }
+                        ManualText {
+                            visible: dialog.manual.protocol === "amneziawg"
+                            key: "awgOptions"
+                            label: Theme.tr("Параметры AmneziaWG из [Interface]", "AmneziaWG options from [Interface]")
+                            placeholder: "Jc = 4\nJmin = 40\nJmax = 70\nS1 = 56\nS2 = 82"
+                        }
+                        LText {
+                            visible: dialog.manual.protocol === "amneziawg"
+                            width: parent.width
+                            topPadding: 8
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            color: Theme.inkMuted
+                            text: Theme.tr("Вставьте параметры из профиля AmneziaWG по одному на строку, например Jc, Jmin, Jmax, S1–S4, H1–H4 и I1–I5. Весь файл .conf можно открыть в разделе «Файл или QR-код».",
+                                           "Paste the options from your AmneziaWG profile one per line, such as Jc, Jmin, Jmax, S1–S4, H1–H4 and I1–I5. To import the entire .conf, choose File or QR code.")
+                        }
+                    }
                     // Hysteria2.
                     ManualField { visible: parent.p === "hysteria"; key: "obfsPassword"; label: Theme.tr("Пароль obfs (Salamander)", "Obfs password (Salamander)") }
                     ManualField { visible: parent.p === "hysteria"; key: "hopPorts"; label: Theme.tr("Порты для прыжков", "Port hopping"); placeholder: "20000-50000" }
@@ -452,7 +475,7 @@ Popup {
                 Item { width: 1; height: 6 }
                 SecondaryButton {
                     width: Math.min(implicitWidth, parent.width)
-                    text: Theme.tr("Выбрать файл: QR-код, .json или .txt", "Select a file: QR code, .json or .txt")
+                    text: Theme.tr("Выбрать файл", "Choose file")
                     icon: "Image"
                     onClicked: qrPicker.open()
                 }
@@ -471,8 +494,8 @@ Popup {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     color: Theme.inkMuted
-                    text: Theme.tr("Код может быть на снимке экрана целиком: его найдёт сам LimCore. Ссылка на подписку откроется в форме подписки, ссылки серверов — в конфигурации, JSON — в JSON.",
-                                   "The code may be anywhere in a screenshot: LimCore finds it. A subscription link opens in the subscription form, server links in the configuration, JSON in JSON.")
+                    text: Theme.tr("Выберите .conf для AmneziaWG или WireGuard, файл .json, .txt или изображение с QR-кодом. LimCore найдёт код даже на снимке всего экрана.",
+                                   "Choose an AmneziaWG or WireGuard .conf, a .json or .txt file, or a QR code image. LimCore can also find a QR code in a full screenshot.")
                 }
             }
         }
@@ -499,9 +522,10 @@ Popup {
         objectName: "importFilePicker"
         id: qrPicker
         title: Theme.tr("Выберите файл с QR-кодом или конфигурацией", "Select a file with a QR code or a configuration")
-        nameFilters: [Theme.tr("QR-коды и конфигурации (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)", "QR codes and configurations (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt)"),
+        nameFilters: [Theme.tr("QR-коды и конфигурации (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt *.conf)", "QR codes and configurations (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.json *.txt *.conf)"),
+                      "AmneziaWG / WireGuard (*.conf)",
                       Theme.tr("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"),
-                      Theme.tr("Конфигурации (*.json *.txt)", "Configurations (*.json *.txt)"), Theme.tr("Все файлы (*)", "All files (*)")]
+                      Theme.tr("Конфигурации (*.json *.txt *.conf)", "Configurations (*.json *.txt *.conf)"), Theme.tr("Все файлы (*)", "All files (*)")]
         onAccepted: dialog.useQr(App.importFile(selectedFile))
     }
 
@@ -509,14 +533,51 @@ Popup {
         property string key
         property string label
         property string placeholder
+        property bool secret: false
         width: parent ? parent.width : 0
         FieldLabel { text: parent.label }
         InlineField {
             width: parent.width
             height: 38
             placeholder: parent.placeholder
+            fieldLabel: parent.label
+            echoMode: parent.secret ? TextInput.Password : TextInput.Normal
             text: dialog.manual[parent.key] ?? ""
             onEdited: (v) => dialog.setManual(parent.key, v)
+        }
+    }
+    component ManualText: Column {
+        id: field
+        property string key
+        property string label
+        property string placeholder
+        width: parent ? parent.width : 0
+        FieldLabel { width: parent.width; text: field.label; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Rectangle {
+            width: parent.width
+            height: 200
+            radius: Theme.controlRadius
+            color: Theme.surfaceContainerLowest
+            border.color: area.activeFocus ? Theme.alpha(Theme.primary, 0.6) : Theme.outlineVariant
+            ScrollView {
+                anchors.fill: parent
+                anchors.margins: 2
+                TextArea {
+                    id: area
+                    objectName: field.key + "Editor"
+                    text: dialog.manual[field.key] ?? ""
+                    onTextChanged: if (text !== (dialog.manual[field.key] ?? "")) dialog.setManual(field.key, text)
+                    textFormat: TextEdit.PlainText
+                    placeholderText: field.placeholder
+                    placeholderTextColor: Theme.inkMuted
+                    Accessible.name: field.label
+                    wrapMode: TextArea.WrapAnywhere
+                    color: Theme.ink
+                    font.family: Theme.mono
+                    font.pixelSize: 13
+                    background: null
+                }
+            }
         }
     }
     component ManualChoice: Column {

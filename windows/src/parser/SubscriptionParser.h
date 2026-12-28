@@ -77,7 +77,7 @@ Body parseBody(const QString &body);
 
 /**
  * Parses a subscription body or pasted text: a JSON array/object of Xray configs, base64 of
- * share links, or share links one per line.
+ * share links, share links one per line, or a WireGuard / AmneziaWG .conf.
  */
 QList<ImportedServer> parse(const QString &body);
 

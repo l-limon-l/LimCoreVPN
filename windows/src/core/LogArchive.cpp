@@ -8,9 +8,53 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QtCore/private/qzipwriter_p.h>
 
 namespace limcore {
+
+QByteArray configForLog(const QByteArray &config)
+{
+    const auto doc = QJsonDocument::fromJson(config);
+    if (!doc.isObject()) return "{}";
+    auto root = doc.object();
+    bool changed = false;
+    // Go's JSON decoder also accepts mixed-case field names in manually supplied configs.
+    for (const auto &section : root.keys()) {
+        if (section.compare(QLatin1String("outbounds"), Qt::CaseInsensitive) && section.compare(QLatin1String("inbounds"), Qt::CaseInsensitive)) continue;
+        auto entries = root.value(section).toArray();
+        bool replaced = false;
+        for (qsizetype i = 0; i < entries.size(); ++i) {
+            auto entry = entries.at(i).toObject();
+            bool wg = false;
+            for (auto it = entry.constBegin(); it != entry.constEnd(); ++it) {
+                if (it.key().compare(QLatin1String("protocol"), Qt::CaseInsensitive)) continue;
+                const auto protocol = it.value().toString().toLower();
+                if (protocol == QLatin1String("wireguard") || protocol == QLatin1String("amneziawg") || protocol == QLatin1String("awg")) wg = true;
+            }
+            if (!wg) continue;
+            // Preserve tags, routing and the protocol variant. Omit private keys, peer
+            // credentials, AWG header keys and user-supplied packet contents together.
+            for (auto it = entry.begin(); it != entry.end(); ++it) {
+                if (it.key().compare(QLatin1String("settings"), Qt::CaseInsensitive)) continue;
+                const auto settings = it.value().toObject();
+                QJsonObject safe{{QStringLiteral("redacted"), true}};
+                if (settings.contains(QStringLiteral("amnezia"))) safe.insert(QStringLiteral("amnezia"), true);
+                if (settings.value(QStringLiteral("mtu")).isDouble()) safe.insert(QStringLiteral("mtu"), settings.value(QStringLiteral("mtu")));
+                it.value() = safe;
+            }
+            entries.replace(i, entry);
+            replaced = true;
+        }
+        if (replaced) {
+            root.insert(section, entries);
+            changed = true;
+        }
+    }
+    return changed ? QJsonDocument(root).toJson(QJsonDocument::Compact) : config;
+}
 
 // Report.wer can contain account names, full paths and a list of loaded modules.
 // Extract only bounded APPCRASH signature fields for the two LimCore executables.
@@ -83,7 +127,12 @@ bool writeLogArchive(const QString &path, const QString &summary,
                     ok = false;
                     break;
                 }
-                zip.addFile(source.key() + QLatin1Char('/') + root.relativeFilePath(file.fileName()), &file);
+                const auto name = source.key() + QLatin1Char('/') + root.relativeFilePath(file.fileName());
+                // Logs from older builds can still hold an unredacted configuration.
+                if (files.fileName().compare(QLatin1String("last-config.json"), Qt::CaseInsensitive) == 0)
+                    zip.addFile(name, configForLog(file.readAll()));
+                else
+                    zip.addFile(name, &file);
                 if (zip.status() != QZipWriter::NoError) { ok = false; break; }
             }
         }

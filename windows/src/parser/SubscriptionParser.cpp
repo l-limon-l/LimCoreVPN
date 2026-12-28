@@ -26,6 +26,9 @@ QString transportOf(const QJsonObject &outbound)
 {
     const QJsonObject stream = outbound.value(QLatin1String("streamSettings")).toObject();
     const QString protocol = str(outbound, "protocol");
+    if (protocol == QLatin1String("wireguard"))
+        return outbound.value(QStringLiteral("settings")).toObject().value(QStringLiteral("amnezia")).isObject()
+            ? QStringLiteral("AMNEZIAWG / UDP") : QStringLiteral("WIREGUARD / UDP");
     const bool hysteria = protocol == QLatin1String("hysteria");
     QStringList parts;
     // Hysteria is its own transport: "HYSTERIA2 / TLS", not "HYSTERIA / HYSTERIA / TLS".
@@ -123,6 +126,12 @@ Body parseBody(const QString &body)
     if (!text.contains(QLatin1Char(':')) && !text.startsWith(QLatin1Char('[')) && !text.startsWith(QLatin1Char('{')))
         if (auto decoded = decodeBase64(text)) text = clean(*decoded);
     Body result;
+    if (ManualLinks::isWireGuardConfig(text)) {
+        if (const auto config = ManualLinks::parseWireGuardConfig(text))
+            if (const auto servers = parseXrayJson(QString::fromUtf8(QJsonDocument(*config).toJson(QJsonDocument::Compact))))
+                result.servers = *servers;
+        return result;
+    }
     if (text.startsWith(QLatin1Char('[')) || text.startsWith(QLatin1Char('{'))) {
         if (auto servers = parseXrayJson(text)) {
             result.servers = std::move(*servers);

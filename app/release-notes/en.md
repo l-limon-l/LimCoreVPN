@@ -1,2 +1,2 @@
-- You can now open regular Happ and Incy subscription links in LimCore. Tap a link and choose LimCore in Android.
-- If another app opens automatically, copy the link and import it from the clipboard in LimCore. Encrypted links are unsupported.
+- Added AmneziaWG support. Tap “+ → Choose file” and open a .conf profile. You can also scan a QR code or copy a vpn://, awg:// or amneziawg:// link and tap “From clipboard”.
+- On Android TV, select “Send from phone”. Scan the on-screen code with your phone and paste the link or profile text. Use a trusted Wi-Fi network.

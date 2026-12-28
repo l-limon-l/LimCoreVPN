@@ -97,6 +97,25 @@ func TestResolveServersForTun(t *testing.T) {
 	}
 }
 
+func TestResolveAmneziaPeersForTun(t *testing.T) {
+	stubLookups(t)
+	const raw = `{"outbounds":[{"tag":"awg","protocol":"wireguard","settings":{
+	    "address":["10.14.0.2/32"],"amnezia":{"h1":"100-199"},
+	    "peers":[{"endpoint":"a.example.com:51820"},{"endpoint":"b.example.com:443"},
+	             {"endpoint":"[2001:db8::1]:51820"},{"endpoint":"dead.example.com:51000"}]}}]}`
+	out := outboundByTag(t, resolveServersForTun(raw, true), "awg")
+	s := out["settings"].(map[string]any)
+	if out["streamSettings"] != nil || s["address"].([]any)[0] != "10.14.0.2/32" ||
+		s["amnezia"].(map[string]any)["h1"] != "100-199" {
+		t.Fatal("resolving peers must preserve the WireGuard interface and AWG options")
+	}
+	for i, want := range []string{"198.51.100.1:51820", "198.51.100.2:443", "[2001:db8::1]:51820", "dead.example.com:51000"} {
+		if got := s["peers"].([]any)[i].(map[string]any)["endpoint"]; got != want {
+			t.Errorf("peer %d: got %v, want %s", i, got, want)
+		}
+	}
+}
+
 func TestResolveServersOnlyForTunnels(t *testing.T) {
 	stops := stubLookups(t)
 	proxyOnly := `{"inbounds":[{"tag":"socks","protocol":"socks","port":10808}],"outbounds":[{"tag":"p","protocol":"vless","settings":{"vnext":[{"address":"a.example.com","port":443}]}}]}`

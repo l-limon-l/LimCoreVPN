@@ -6,6 +6,7 @@ function(limcore_test name)
 endfunction()
 
 limcore_test(tst_sharelinks)
+limcore_test(tst_amneziavpn)
 limcore_test(tst_subscriptions)
 limcore_test(tst_configbuilder)
 limcore_test(tst_routing)

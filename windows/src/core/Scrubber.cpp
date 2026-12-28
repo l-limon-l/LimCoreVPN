@@ -80,7 +80,7 @@ bool keepDomain(const QString &token)
 QString scrub(const QString &text)
 {
     if (text.isEmpty()) return text;
-    static const auto Credential = rx(R"((?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?[ \t]*[:=][^\r\n]*)");
+    static const auto Credential = rx(R"((?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|(?:private|secret|public|pre[_-]?shared|header[_-]?protection|api)[_-]?key|psk(?:[_-]?key)?|client_priv_key|server_pub_key|last_config)["']?[ \t]*[:=][^\r\n]*)");
     static const auto Url = rx(R"([A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s"'<>]+)");
     static const auto Email = rx(R"([\w.+-]{1,64}@[\w-]+(?:\.[\w-]+){1,10})");
     static const auto Uuid = rx(R"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");

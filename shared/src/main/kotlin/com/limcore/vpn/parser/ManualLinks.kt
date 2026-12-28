@@ -1,17 +1,19 @@
 package com.limcore.vpn.parser
 
 import com.limcore.vpn.xray.ManualServer
+import com.limcore.vpn.xray.WireGuard
 import java.net.URLDecoder
 
 /**
  * Share links of protocols [com.limcore.vpn.data.Outbound] doesn't model: hysteria2:// / hy2://
- * ([Hysteria2Link]), socks:// / socks5:// and wireguard:// / wg://. Each becomes a [ManualServer]
+ * ([Hysteria2Link]), socks:// / socks5://, wireguard:// / wg:// and amneziawg:// / awg://. Each becomes a [ManualServer]
  * and is stored as its Xray JSON, like a server typed in by hand.
  */
 object ManualLinks {
 
     private val SOCKS = setOf("socks", "socks5")
-    private val WIREGUARD = setOf("wireguard", "wg")
+    private val AMNEZIA = setOf("amneziawg", "awg")
+    private val WIREGUARD = setOf("wireguard", "wg") + AMNEZIA
 
     fun isLink(line: String): Boolean {
         val scheme = line.trim().substringBefore("://", "").lowercase()
@@ -26,7 +28,7 @@ object ManualLinks {
             when {
                 Hysteria2Link.isLink(text) -> Hysteria2Link.parse(text)
                 scheme in SOCKS -> socks(text)
-                scheme in WIREGUARD -> wireGuard(text)
+                scheme in WIREGUARD -> wireGuard(text, scheme in AMNEZIA)
                 else -> null
             }
         } catch (_: RuntimeException) {
@@ -48,7 +50,7 @@ object ManualLinks {
         val userInfo = if ('@' in rest) rest.substringBeforeLast('@') else null
         val hostPort = rest.substringAfterLast('@')
         val (host, port) = when {
-            hostPort.startsWith("[") -> hostPort.substringAfter('[').substringBefore(']') to hostPort.substringAfter("]", "").removePrefix(":")
+            hostPort.startsWith("[") -> hostPort.substringAfter('[').substringBefore(']') to hostPort.substringAfter("]:", "")
             hostPort.count { it == ':' } == 1 -> hostPort.substringBefore(':') to hostPort.substringAfter(':')
             else -> hostPort to ""
         }
@@ -87,33 +89,39 @@ object ManualLinks {
      * wireguard://privateKey@host:port?publickey=…&address=10.0.0.2/32,fd00::2/128&reserved=1,2,3&mtu=1280
      * &presharedkey=…&allowedips=…#name (the v2rayN / sing-box form; a few spellings of each key).
      */
-    private fun wireGuard(link: String): ManualServer? {
+    private fun wireGuard(link: String, forceAmnezia: Boolean): ManualServer? {
         val parts = split(link) ?: return null
         fun param(vararg names: String) = names.firstNotNullOfOrNull { parts.query[it]?.takeIf(String::isNotBlank) }.orEmpty()
         val secretKey = decode(parts.userInfo.orEmpty()).ifEmpty { param("privatekey", "private_key", "secretkey") }
         val publicKey = param("publickey", "public_key", "peer_public_key", "peerpublickey", "pbk")
         if (secretKey.isBlank() || publicKey.isBlank()) return null
+        val options = parts.query.mapNotNull { (key, value) ->
+            val option = WireGuard.optionName(key) ?: return@mapNotNull null
+            if (value.any(Char::isISOControl)) return null
+            "$option=$value"
+        }
+        val awg = forceAmnezia || options.isNotEmpty()
+        val preSharedKey = param("presharedkey", "pre_shared_key", "psk")
+        val reserved = WireGuard.reserved(param("reserved")) ?: return null
+        if (awg && (options.isEmpty() || !WireGuard.validKey(secretKey) || !WireGuard.validKey(publicKey) ||
+                preSharedKey.isNotEmpty() && !WireGuard.validKey(preSharedKey) || reserved.any { it != 0 })) return null
         val defaults = ManualServer()
         return ManualServer(
-            protocol = ManualServer.WIREGUARD,
+            protocol = if (awg) ManualServer.AMNEZIAWG else ManualServer.WIREGUARD,
             name = parts.name,
             address = parts.host,
             port = parts.port,
             secretKey = secretKey,
             peerPublicKey = publicKey,
-            preSharedKey = param("presharedkey", "pre_shared_key", "psk"),
+            preSharedKey = preSharedKey,
             localAddress = param("address", "ip", "local_address", "localaddress").ifEmpty { defaults.localAddress },
-            reserved = reserved(param("reserved")),
+            reserved = reserved.joinToString(","),
             wgMtu = param("mtu").ifEmpty { defaults.wgMtu },
             allowedIps = param("allowedips", "allowed_ips").ifEmpty { defaults.allowedIps },
+            wgKeepAlive = param("persistentkeepalive", "persistent_keepalive", "persistent_keep_alive", "keepalive", "keep_alive"),
+            wgDns = param("dns"),
+            wgAmnezia = options.joinToString("\n"),
         )
-    }
-
-    /** "1,2,3", or the three bytes as base64 (Cloudflare WARP's client_id). */
-    private fun reserved(value: String): String {
-        if (value.isBlank() || value.split(',').all { it.trim().toIntOrNull() != null }) return value
-        val bytes = runCatching { java.util.Base64.getDecoder().decode(value.trim()) }.getOrNull() ?: return ""
-        return bytes.joinToString(",") { (it.toInt() and 0xFF).toString() }
     }
 
     /** Percent-decoding that keeps '+' (base64 keys carry it). */

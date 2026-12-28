@@ -510,6 +510,32 @@ private slots:
         QCOMPARE(s(obj(stream[QStringLiteral("wsSettings")])[QStringLiteral("host")]), QStringLiteral("srv.example.com"));
     }
 
+    void resolvedWireGuardPeersKeepPortsKeysAndIpLiterals()
+    {
+        const QString config = QStringLiteral(R"({"outbounds":[
+            {"protocol":"wireguard","settings":{"secretKey":"private.test","address":["10.4.0.2/32"],
+                "amnezia":{"jc":3,"jmax":75,"h1":"100-120"},"peers":[
+                    {"endpoint":"first.test:51820","publicKey":"first.test","preSharedKey":"psk","allowedIPs":["0.0.0.0/0"]},
+                    {"endpoint":"next.test:00443","publicKey":"peer2"},
+                    {"endpoint":"unresolved.test:5000"},{"endpoint":"192.0.2.1:51820"},{"endpoint":"[2001:db8::1]:51820"},
+                    {"endpoint":"missing.port"},{"endpoint":"invalid.test:65536"}]}},
+            {"protocol":"wireguard","settings":{"peers":[{"endpoint":"first.test:51821"}]},"streamSettings":{"sockopt":{"mark":1}}},
+            {"protocol":"freedom","settings":{"peers":[{"endpoint":"not.wireguard:443"}]}}
+        ]})");
+        QCOMPARE(ServerResolver::serverDomains(config),
+                 (QSet<QString>{QStringLiteral("first.test"), QStringLiteral("next.test"), QStringLiteral("unresolved.test")}));
+        const auto resolved = ServerResolver::apply(config, {{QStringLiteral("first.test"), QStringLiteral("203.0.113.1")},
+                                                            {QStringLiteral("next.test"), QStringLiteral("2001:db8::2")},
+                                                            {QStringLiteral("unresolved.test"), QStringLiteral("999.9.9.9")},
+                                                            {QStringLiteral("192.0.2.1"), QStringLiteral("203.0.113.3")},
+                                                            {QStringLiteral("[2001:db8::1]"), QStringLiteral("203.0.113.4")}});
+        QString expected = config;
+        expected.replace(QStringLiteral("first.test:"), QStringLiteral("203.0.113.1:"));
+        expected.replace(QStringLiteral("next.test:00443"), QStringLiteral("[2001:db8::2]:00443"));
+        QCOMPARE(parse(resolved), parse(expected));
+        QCOMPARE(ServerResolver::serverDomains(resolved), QSet<QString>{QStringLiteral("unresolved.test")});
+    }
+
     void serverNameSetByTheConfigKeepsAnEmptyHostEmpty()
     {
         // Xray takes the Host from the SNI: pinning it to the address's name would change it.
@@ -538,6 +564,9 @@ private slots:
             QStringLiteral("infra/conf: failed to parse ID > invalid UUID length"),
             QStringLiteral("transport/internet/reality: REALITY: publicKey == nil"),
             QStringLiteral("infra/conf: failed to parse json config > invalid character '}' looking for beginning of value"),
+            QStringLiteral("proxy/wireguard: AmneziaWG header ranges overlap"),
+            QStringLiteral("proxy/wireguard: invalid AmneziaWG junk packet sizes"),
+            QStringLiteral("proxy/wireguard: invalid AmneziaWG peer key"),
         };
         QSet<QString> texts;
         for (const QString &e : errors) {

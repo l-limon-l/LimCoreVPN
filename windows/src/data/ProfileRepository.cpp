@@ -4,6 +4,7 @@
 #include "core/AppLog.h"
 #include "core/Lang.h"
 #include "data/SubscriptionChoices.h"
+#include "parser/ManualLinks.h"
 #include "parser/ShareUrl.h"
 
 #include <QCryptographicHash>
@@ -182,6 +183,12 @@ QString reason(const QString &text)
     const QString lower = first.toLower();
     if (lower.startsWith(QLatin1String("http://")) || lower.startsWith(QLatin1String("https://")))
         return Lang::t(QStringLiteral("Неверная ссылка на подписку"), QStringLiteral("Invalid subscription link"));
+    if (ManualLinks::isWireGuardConfig(trimmed))
+        return Lang::t(QStringLiteral("Неверный файл .conf для AmneziaWG или WireGuard. Проверьте разделы [Interface] и [Peer], адреса, ключи и параметры протокола."),
+                       QStringLiteral("Invalid AmneziaWG or WireGuard .conf file. Check the [Interface] and [Peer] sections, addresses, keys and protocol settings."));
+    if (lower.startsWith(QLatin1String("vpn://")))
+        return Lang::t(QStringLiteral("Проверьте ссылку vpn://. Поддерживаются конфигурации AmneziaWG из приложения AmneziaVPN."),
+                       QStringLiteral("Check your vpn:// link. LimCore supports AmneziaWG profiles from AmneziaVPN."));
     for (const char *scheme : {"limcore://", "happ://", "incy://", "v2raytun://"}) {
         if (!lower.startsWith(QLatin1String(scheme))) continue;
         if (lower.contains(QLatin1String("routing")) || lower.contains(QLatin1String("import_route")))
@@ -194,6 +201,7 @@ QString reason(const QString &text)
         {QStringLiteral("socks5://"), QStringLiteral("SOCKS")},  {QStringLiteral("trojan://"), QStringLiteral("Trojan")},
         {QStringLiteral("hysteria2://"), QStringLiteral("Hysteria2")}, {QStringLiteral("hy2://"), QStringLiteral("Hysteria2")},
         {QStringLiteral("wireguard://"), QStringLiteral("WireGuard")}, {QStringLiteral("wg://"), QStringLiteral("WireGuard")},
+        {QStringLiteral("amneziawg://"), QStringLiteral("AmneziaWG")}, {QStringLiteral("awg://"), QStringLiteral("AmneziaWG")},
     };
     for (const auto &[scheme, name] : protocols)
         if (lower.startsWith(scheme)) return Lang::t(QStringLiteral("Неверная конфигурация %1"), QStringLiteral("Invalid %1 configuration")).arg(name);

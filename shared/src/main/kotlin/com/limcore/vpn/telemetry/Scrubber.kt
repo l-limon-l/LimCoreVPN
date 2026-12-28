@@ -20,7 +20,7 @@ object Scrubber {
         "md", "html", "css", "uc", "lua", "jar", "aar", "dmp", "ps1", "bat", "cmd", "mo", "qm",
     )
 
-    private val CREDENTIAL = Regex("""(?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|privatekey|private_key|api[_-]?key)["']?[ \t]*[:=][^\r\n]*""")
+    private val CREDENTIAL = Regex("""(?i)\b(?:authorization|cookie|set-cookie|password|passwd|token|access_token|(?:private|secret|public|pre[_-]?shared|header[_-]?protection|api)[_-]?key|psk(?:[_-]?key)?|client_priv_key|server_pub_key|last_config)["']?[ \t]*[:=][^\r\n]*""")
     private val URL = Regex("""[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s"'<>]+""")
     private val EMAIL = Regex("""[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+){1,10}""")
     private val UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
@@ -34,10 +34,12 @@ object Scrubber {
 
     fun diagnosticLine(text: String) = scrub(text)
 
+    /** Hide links and named secrets before writing a local error. Use [scrub] for uploads. */
+    fun scrubCredentials(text: String): String = CREDENTIAL.replace(URL.replace(text, "<url>"), "<redacted>")
+
     fun scrub(text: String): String {
         if (text.isEmpty()) return text
-        var out = URL.replace(text, "<url>")
-        out = CREDENTIAL.replace(out, "<redacted>")
+        var out = scrubCredentials(text)
         out = EMAIL.replace(out, "<email>")
         out = UUID.replace(out, "<uuid>")
         out = WIN_USER.replace(out) { it.groupValues[1] + "<user>" }

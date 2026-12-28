@@ -2,11 +2,35 @@ package com.limcore.vpn
 
 import android.content.Context
 import android.net.Uri
+import com.limcore.vpn.parser.ImportedServer
+import com.limcore.vpn.parser.SubscriptionParser
+import com.limcore.vpn.parser.WireGuardConf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 
 internal const val MAX_IMPORT_FILE = 8 * 1024 * 1024
+internal const val EXTRA_WIREGUARD = "com.limcore.vpn.WIREGUARD"
+
+private val wireGuardSchemes = setOf("awg", "amneziawg", "wireguard", "wg", "vpn")
+
+internal fun isWireGuardLink(text: String) = text.substringBefore("://", "").lowercase() in wireGuardSchemes
+
+/** External .conf and VPN links only open one local profile. No commands or URL fetch as a fallback. */
+internal fun externalWireGuard(text: String, fromFile: Boolean): ImportedServer.XrayJson? {
+    return try {
+        val config = if (fromFile) {
+            WireGuardConf.parse(text) ?: return null
+        } else {
+            if (!isWireGuardLink(text) || '\r' in text || '\n' in text) return null
+            text
+        }
+        SubscriptionParser.parse(config).singleOrNull() as? ImportedServer.XrayJson
+    } catch (_: Exception) {
+        // Never log a parser exception containing part of the original profile.
+        null
+    }
+}
 
 /** Both file pickers use the same size limit, error messages and background reader. */
 internal suspend fun Context.readImportText(uri: Uri, onError: (String) -> Unit): String? {

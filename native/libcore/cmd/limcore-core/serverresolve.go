@@ -76,7 +76,11 @@ func serverObjects(outbound map[string]any) []map[string]any {
 		return nil
 	}
 	var result []map[string]any
-	for _, key := range []string{"vnext", "servers"} {
+	keys := []string{"vnext", "servers"}
+	if outbound["protocol"] == "wireguard" {
+		keys = []string{"peers"}
+	}
+	for _, key := range keys {
 		list, _ := settings[key].([]any)
 		for _, v := range list {
 			if server, ok := v.(map[string]any); ok {
@@ -92,6 +96,21 @@ func serverObjects(outbound map[string]any) []map[string]any {
 	return result
 }
 
+// WireGuard and AmneziaWG store each remote address in peers[].endpoint.
+// The top-level address array belongs to the local interface.
+func serverAddress(outbound, server map[string]any) (host, port string) {
+	if outbound["protocol"] == "wireguard" {
+		endpoint, _ := server["endpoint"].(string)
+		host, port, err := net.SplitHostPort(endpoint)
+		if err != nil || port == "" {
+			return "", ""
+		}
+		return host, port
+	}
+	host, _ = server["address"].(string)
+	return host, ""
+}
+
 func isServerName(address string) bool {
 	return address != "" && net.ParseIP(address) == nil && strings.Contains(address, ".") &&
 		!strings.ContainsAny(address, ":/") && address != "localhost"
@@ -103,7 +122,7 @@ func serverNames(config map[string]any) []string {
 	for _, v := range outbounds {
 		outbound, _ := v.(map[string]any)
 		for _, server := range serverObjects(outbound) {
-			if address, _ := server["address"].(string); isServerName(address) {
+			if address, _ := serverAddress(outbound, server); isServerName(address) {
 				seen[address] = true
 			}
 		}
@@ -151,8 +170,12 @@ func applyServerAddresses(config map[string]any, ips map[string]string) {
 		outbound, _ := v.(map[string]any)
 		name := ""
 		for _, server := range serverObjects(outbound) {
-			address, _ := server["address"].(string)
+			address, port := serverAddress(outbound, server)
 			if ip, ok := ips[address]; ok {
+				if port != "" {
+					server["endpoint"] = net.JoinHostPort(ip, port)
+					continue
+				}
 				if name == "" {
 					name = address
 				}
