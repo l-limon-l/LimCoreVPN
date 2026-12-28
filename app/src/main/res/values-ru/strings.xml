@@ -22,7 +22,7 @@
     <string name="add_subscription">Добавить подписку</string>
     <string name="paste_clipboard">Вставить из буфера обмена</string>
     <string name="manual_input">Ручной ввод</string>
-    <string name="manual_input_hint">Ссылки vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard:// или Xray JSON</string>
+    <string name="manual_input_hint">Вставьте текст .conf для WireGuard или AmneziaWG, Xray JSON или ссылки на серверы, например awg://, vpn:// или vless://.</string>
     <string name="from_clipboard">Из буфера</string>
     <string name="clipboard_empty">Буфер обмена пуст</string>
     <plurals name="imported">
@@ -35,7 +35,7 @@
     <string name="subscriptions">Подписки</string>
     <string name="my_servers">Мои серверы</string>
     <string name="receive_from_phone">Отправить с телефона</string>
-    <string name="receive_hint">Отсканируйте код телефоном в той же сети Wi-Fi или откройте %1$s и вставьте туда ссылку на подписку.</string>
+    <string name="receive_hint">В той же доверенной сети Wi-Fi отсканируйте код телефоном или откройте %1$s. Вставьте ссылку или текст файла .conf.</string>
     <string name="receive_no_network">Сначала подключите устройство к Wi-Fi или Ethernet.</string>
     <string name="create_group">Создать группу конфигов</string>
     <string name="group_name">Название группы</string>
@@ -161,6 +161,8 @@
     <string name="url_schemes">Схемы URL-адресов</string>
     <string name="url_schemes_hint">Ссылки, которыми сайты и приложения управляют LimCore. Для добавления подписки также подходят happ://add/, incy://add/ и incy://import/. Зашифрованные ссылки Happ не поддерживаются.</string>
     <string name="scheme_add">Добавить подписку, ссылку на сервер или Xray JSON</string>
+    <string name="scheme_awg">Импортировать профиль AmneziaWG</string>
+    <string name="scheme_wireguard">Импортировать профиль WireGuard или AmneziaWG</string>
     <string name="scheme_connect">Подключиться к выбранному серверу</string>
     <string name="scheme_disconnect">Отключиться</string>
     <string name="scheme_toggle">Подключиться или отключиться</string>
@@ -412,7 +414,7 @@
     <string name="device_invalid">Проверьте символ №%1$d. Подходят латинские буквы, цифры, пробелы и знаки с английской клавиатуры.</string>
     <string name="device_cyrillic">«%1$s» на позиции %2$d — кириллица. Введите латинскую букву.</string>
     <string name="device_hint">Уходит провайдеру при обновлении подписок. Другие значения — другое устройство для панели. Пусто — настоящее.</string>
-    <string name="paste_config">Вставить JSON</string>
+    <string name="paste_config">Вставить JSON или .conf</string>
     <string name="manual_protocol">Протокол</string>
     <string name="manual_protocol_settings">Настройки протокола</string>
     <string name="manual_other">Другие параметры</string>
@@ -427,6 +429,10 @@
     <string name="manual_secret_key">Приватный ключ</string>
     <string name="manual_local_address">Локальные адреса</string>
     <string name="manual_peer_public_key">Публичный ключ пира</string>
+    <string name="manual_keepalive">PersistentKeepalive, с</string>
+    <string name="manual_awg">Параметры AmneziaWG</string>
+    <string name="manual_awg_fields">Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5</string>
+    <string name="manual_awg_hint">Скопируйте параметры AmneziaWG из раздела [Interface] по одному на строку. Чтобы импортировать файл .conf целиком, нажмите «Выбрать файл» в меню добавления.</string>
     <string name="manual_network">Сеть</string>
     <string name="manual_header_type">Тип заголовка</string>
     <string name="manual_path">Путь</string>
@@ -448,8 +454,12 @@
     <string name="manual_error_address">Укажите адрес сервера</string>
     <string name="manual_error_port">Порт — число от 1 до 65535</string>
     <string name="manual_error_secret">Заполните UUID, пароль или публичный ключ</string>
-    <string name="manual_error_keys">Для WireGuard нужны приватный ключ и публичный ключ пира</string>
-    <string name="manual_error_number">В числовом поле не число</string>
+    <string name="manual_error_keys">Проверьте приватный ключ, публичный ключ пира и общий ключ, если он задан.</string>
+    <string name="manual_error_wg_address">Проверьте адрес сервера, локальные адреса и Allowed IPs.</string>
+    <string name="manual_error_awg">Проверьте параметры AmneziaWG. Укажите по одному параметру в строке, например Jc = 4.</string>
+    <string name="manual_error_number">Проверьте числа и допустимые диапазоны.</string>
+    <string name="confirm_wireguard">Добавить этот VPN-сервер?</string>
+    <string name="import_wireguard_error">Не удалось прочитать профиль WireGuard или AmneziaWG. Проверьте ссылку или файл .conf.</string>
     <string name="manual_error_json">Некорректный JSON</string>
     <string name="update_title">Обновление %1$s</string>
     <string name="update_downloading">Загрузка… %1$d%%</string>

@@ -146,6 +146,34 @@ private slots:
         QCOMPARE(arr(config[QStringLiteral("inbounds")]).size(), 0);
     }
 
+    void amneziaWireGuardIsTheProxyForRulesDnsAndDelayTests()
+    {
+        const auto profile = jsonProfile(QStringLiteral(R"({"outbounds":[
+            {"tag":"direct","protocol":"freedom"},
+            {"tag":"awg","protocol":"wireguard","settings":{"peers":[{"endpoint":"[2001:db8::1]:51820"}],"amnezia":{"jc":3}}},
+            {"tag":"other","protocol":"socks","settings":{"servers":[{"address":"other.example","port":1080}]}}
+        ]})"));
+        QVERIFY(X::isUdpServer(profile));
+        QCOMPARE(X::serverOf(profile), qMakePair(QStringLiteral("2001:db8::1"), 51820));
+        const auto delay = parse(X::buildForDelayTest(profile));
+        const auto key = QStringLiteral("outboundTag");
+        QCOMPARE(tags(delay[QStringLiteral("routing")][QStringLiteral("rules")].toArray(), key), QStringList{QStringLiteral("awg")});
+
+        ConfigTweaks tweaks;
+        tweaks.fragment.enabled = true;
+        tweaks.mux.enabled = true;
+        tweaks.routing.emplace();
+        tweaks.routing->globalProxy = false;
+        tweaks.routing->proxyDomains << QStringLiteral("domain:example.org");
+        tweaks.routing->remoteDnsIp = QStringLiteral("1.1.1.1");
+        const auto config = parse(X::applyTweaks(X::build(profile), tweaks));
+        QCOMPARE(tags(config[QStringLiteral("routing")][QStringLiteral("rules")].toArray(), key),
+                 (QStringList{QStringLiteral("awg"), QStringLiteral("awg"), X::RoutingDirectTag}));
+        const auto outbounds = arr(config[QStringLiteral("outbounds")]);
+        QCOMPARE(outbounds.at(1), parse(profile.xrayJson)[QStringLiteral("outbounds")][1]);
+        QVERIFY(outbounds.at(2)[QStringLiteral("mux")][QStringLiteral("enabled")].toBool());
+    }
+
     void socksInboundForHevRequiresTheGeneratedCredentials()
     {
         const QString original = QStringLiteral(R"({"inbounds": [{"tag": "socks", "protocol": "socks", "port": 10808, "settings": {"userLevel": 8}}],

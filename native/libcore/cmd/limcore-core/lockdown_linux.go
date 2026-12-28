@@ -62,7 +62,7 @@ func lockdownAddresses(config string) ([]netip.Addr, error) {
 	for _, v := range outbounds {
 		outbound, _ := v.(map[string]any)
 		for _, server := range serverObjects(outbound) {
-			address, _ := server["address"].(string)
+			address, _ := serverAddress(outbound, server)
 			ip, err := netip.ParseAddr(address)
 			if err != nil || ip.Zone() != "" || !ip.IsGlobalUnicast() {
 				return nil, errors.New("lockdown requires resolved server IPs on this kernel")

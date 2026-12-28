@@ -1156,6 +1156,28 @@ void SelfTest::run()
         if (!input->hasActiveFocus() && !input->isVisible() && input->property("text").toString().isEmpty())
             pass(where, QStringLiteral("the dismissed import clears its text and focus"));
         else fail(where, QStringLiteral("the hidden field kept text or keyboard focus"));
+        // The same preview handles a file and decoded QR text. AWG signatures can contain angle brackets.
+        if (auto *dialog = m_window->findChild<QObject *>(QStringLiteral("addConfigDialog"))) {
+            QMetaObject::invokeMethod(dialog, "openAdd");
+            settle(400);
+            const auto options = QStringLiteral("Jc = 4\nI1 = <b 0x0102><r 4>");
+            const auto conf = QStringLiteral("[Interface]\n") + options + QStringLiteral("\n[Peer]");
+            QMetaObject::invokeMethod(dialog, "useQr", Q_ARG(QVariant, conf));
+            auto *preview = dialog->findChild<QQuickItem *>(QStringLiteral("configPreview"));
+            if (dialog->property("type").toString() == QLatin1String("config") && preview && preview->property("text").toString() == conf)
+                pass(where, QStringLiteral("the .conf preview preserves AWG parameters"));
+            else fail(where, QStringLiteral("the .conf preview treated the profile as JSON or changed its text"));
+            dialog->setProperty("type", QStringLiteral("manual"));
+            const auto protocol = QStringLiteral("amneziawg");
+            QMetaObject::invokeMethod(dialog, "setManual", Q_ARG(QVariant, QStringLiteral("protocol")), Q_ARG(QVariant, protocol));
+            auto *editor = dialog->findChild<QQuickItem *>(QStringLiteral("awgOptionsEditor"));
+            if (editor) editor->setProperty("text", options);
+            if (editor && editor->isVisible() && m_app->manualOptions().value(QStringLiteral("protocols")).toStringList().contains(protocol)
+                && dialog->property("manual").value<QJSValue>().property(QStringLiteral("awgOptions")).toString() == options)
+                pass(where, QStringLiteral("the AmneziaWG form accepts multiline options"));
+            else fail(where, QStringLiteral("missing AmneziaWG protocol or options"));
+            closePopups();
+        } else fail(where, QStringLiteral("missing import dialog"));
         go(QStringLiteral("settings"), QStringLiteral("urlSchemes"));
 #ifdef Q_OS_WIN
         // Test mode reports the URL instead of opening the user's Windows Settings.

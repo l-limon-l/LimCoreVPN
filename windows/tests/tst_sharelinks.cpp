@@ -11,6 +11,29 @@
 
 using namespace limcore;
 
+namespace {
+
+QString wgKey(char byte) { return QString::fromLatin1(QByteArray(32, byte).toBase64()); }
+
+QString wgConf()
+{
+    return QStringLiteral("[Interface]\nPrivateKey = %1\nAddress = 10.77.0.2/24\nAddress = fd00::2/128\n"
+                          "DNS = 10.77.0.1, corp.example, 2001:db8::53\nMTU = 1280\n"
+                          "[Peer]\nPublicKey = %2\nPresharedKey = %3\nEndpoint = [2001:db8::8]:51820\n"
+                          "AllowedIPs = 0.0.0.0/0\nAllowedIPs = ::/0\nPersistentKeepalive = 25-35\n")
+        .arg(wgKey('a'), wgKey('b'), wgKey('c'));
+}
+
+QString awgUri()
+{
+    // Both + and / are legal in an unescaped base64 key.
+    return QStringLiteral("awg://%1@vpn.example:51820?public_key=%2&Jc=4&JMin=20&Jmax=80&h1=3021000000-3021999999"
+                          "&I2=%3&persistent_keep_alive=20&address=10.4.0.5/32&psk=%4")
+        .arg(wgKey(char(0xfb)), wgKey('b'), QStringLiteral("%3Cr%2010%3E"), wgKey('c'));
+}
+
+}  // namespace
+
 class ShareLinks : public QObject {
     Q_OBJECT
 
@@ -246,6 +269,107 @@ private slots:
         QCOMPARE(peer.value(QStringLiteral("preSharedKey")).toString(), QStringLiteral("psk"));
         QCOMPARE(peer.value(QStringLiteral("endpoint")).toString(), QStringLiteral("162.159.192.1:2408"));
         QVERIFY(!ManualLinks::parse(QStringLiteral("wireguard://key@h.example.com:51820")));  // no public key
+    }
+
+    void importsAmneziaConf()
+    {
+        const auto text = QStringLiteral("\ufeff# shared client\n; comment\n") +
+            wgConf().replace(QStringLiteral("[Interface]"), QStringLiteral(
+                "[INTERFACE] # comment\nJc = 4\nJmin = 8\nJmax = 64\nS1 = 24\nS2 = 30\nS3 = 36\nS4 = 20\n"
+                "H1 = 3141592653-3141592660\nH2 = 4294967295\nI1 = <r 10><t>\nI5 = <b 0xaaff>\n"
+                "RandomTrailers = yes\nDisableCookies = off\nHeaderProtectionKey = %1\nRekeyAfterTime = 90-120\n"
+                "ContentPaddingAddition = 42\nPostUp = ignored").arg(wgKey('h')));
+        for (const QString &input : {text, QString::fromLatin1(text.toUtf8().toBase64())}) {
+            const auto body = SubscriptionParser::parseBody(input);
+            QCOMPARE(body.servers.size(), 1);
+            QVERIFY(body.parameters.isEmpty());
+            const auto &server = body.servers.first();
+            QCOMPARE(server.address, QStringLiteral("2001:db8::8"));
+            QCOMPARE(server.port, 51820);
+            QCOMPARE(server.transport, QStringLiteral("AMNEZIAWG / UDP"));
+            QVERIFY(!server.json.contains(QLatin1String("ignored")));
+            const auto proxy = QJsonDocument::fromJson(server.json.toUtf8()).object().value(QStringLiteral("outbounds"))[0];
+            QCOMPARE(proxy[QStringLiteral("protocol")].toString(), QStringLiteral("wireguard"));
+            QVERIFY(!proxy.toObject().contains(QStringLiteral("streamSettings")));
+            const auto settings = proxy[QStringLiteral("settings")];
+            QVERIFY(settings[QStringLiteral("noKernelTun")].toBool());
+            QCOMPARE(settings[QStringLiteral("mtu")].toInt(), 1280);
+            QCOMPARE(settings[QStringLiteral("secretKey")].toString(), wgKey('a'));
+            QCOMPARE(settings[QStringLiteral("address")].toArray(), (QJsonArray{QStringLiteral("10.77.0.2/24"), QStringLiteral("fd00::2/128")}));
+            QCOMPARE(settings[QStringLiteral("remoteDNS")].toArray(), (QJsonArray{QStringLiteral("10.77.0.1"), QStringLiteral("2001:db8::53")}));
+            const auto peer = settings[QStringLiteral("peers")][0];
+            QCOMPARE(peer[QStringLiteral("allowedIPs")].toArray(), (QJsonArray{QStringLiteral("0.0.0.0/0"), QStringLiteral("::/0")}));
+            QCOMPARE(peer[QStringLiteral("preSharedKey")].toString(), wgKey('c'));
+            QCOMPARE(peer[QStringLiteral("keepAlive")].toInt(), 25);
+            const auto awg = settings[QStringLiteral("amnezia")];
+            QCOMPARE(awg[QStringLiteral("jc")].toInt(), 4);
+            QCOMPARE(awg[QStringLiteral("s4")].toInt(), 20);
+            QCOMPARE(awg[QStringLiteral("h1")].toString(), QStringLiteral("3141592653-3141592660"));
+            QCOMPARE(awg[QStringLiteral("h2")].toString(), QStringLiteral("4294967295"));
+            QCOMPARE(awg[QStringLiteral("i1")].toString(), QStringLiteral("<r 10><t>"));
+            QCOMPARE(awg[QStringLiteral("i5")].toString(), QStringLiteral("<b 0xaaff>"));
+            QCOMPARE(awg[QStringLiteral("header_protection_key")].toString(), wgKey('h'));
+            QCOMPARE(awg[QStringLiteral("rekey_after_time")].toString(), QStringLiteral("90-120"));
+            QCOMPARE(awg[QStringLiteral("content_padding_addition")].toString(), QStringLiteral("42"));
+            QVERIFY(awg[QStringLiteral("random_trailers")].toBool());
+            QVERIFY(!awg[QStringLiteral("disable_cookies")].toBool(true));
+        }
+    }
+
+    void wireGuardConfKeepsAllPeers()
+    {
+        const auto second = QStringLiteral("[Peer]\nPublicKey=%1\nEndpoint=example.com:4141\nAllowedIPs=10.77.0.3\nPersistentKeepalive=off").arg(wgKey('d'));
+        const auto servers = SubscriptionParser::parse(wgConf() + second);
+        QCOMPARE(servers.size(), 1);
+        QCOMPARE(servers.first().transport, QStringLiteral("WIREGUARD / UDP"));
+        const auto settings = QJsonDocument::fromJson(servers.first().json.toUtf8()).object().value(QStringLiteral("outbounds"))[0][QStringLiteral("settings")];
+        QVERIFY(settings[QStringLiteral("amnezia")].isUndefined());
+        const auto peers = settings[QStringLiteral("peers")].toArray();
+        QCOMPARE(peers.size(), 2);
+        QCOMPARE(peers[1][QStringLiteral("allowedIPs")][0].toString(), QStringLiteral("10.77.0.3/32"));
+        QCOMPARE(peers[1][QStringLiteral("keepAlive")].toInt(-1), 0);
+        QVERIFY(SubscriptionParser::parse(wgConf() + QStringLiteral("[Peer]\nEndpoint=bad.example:1234")).isEmpty());
+    }
+
+    void amneziaShareLinks()
+    {
+        QStringList links;
+        for (const char *scheme : {"awg", "amneziawg", "wireguard", "wg"}) {
+            const auto link = awgUri().replace(QStringLiteral("awg://"), QString::fromLatin1(scheme) + QStringLiteral("://")) + QStringLiteral("#Test");
+            QVERIFY(ManualLinks::isLink(link));
+            links << link;
+        }
+        const auto servers = SubscriptionParser::parse(QString::fromLatin1(links.join(QLatin1Char('\n')).toUtf8().toBase64()));
+        QCOMPARE(servers.size(), 4);
+        for (const auto &s : servers) {
+            QCOMPARE(s.name, QStringLiteral("Test"));
+            QCOMPARE(s.transport, QStringLiteral("AMNEZIAWG / UDP"));
+            Profile profile;
+            profile.xrayJson = s.json;
+            QVERIFY(XrayConfigBuilder::isUdpServer(profile));
+            QCOMPARE(XrayConfigBuilder::serverOf(profile), qMakePair(QStringLiteral("vpn.example"), 51820));
+            const auto settings = QJsonDocument::fromJson(s.json.toUtf8()).object().value(QStringLiteral("outbounds"))[0][QStringLiteral("settings")];
+            QCOMPARE(settings[QStringLiteral("secretKey")].toString(), wgKey(char(0xfb)));
+            QCOMPARE(settings[QStringLiteral("amnezia")][QStringLiteral("h1")].toString(), QStringLiteral("3021000000-3021999999"));
+            QCOMPARE(settings[QStringLiteral("amnezia")][QStringLiteral("i2")].toString(), QStringLiteral("<r 10>"));
+            QCOMPARE(settings[QStringLiteral("peers")][0][QStringLiteral("keepAlive")].toInt(), 20);
+        }
+    }
+
+    void malformedAmneziaIsNeverPlainWireGuard()
+    {
+        const auto withoutOptions = awgUri().section(QStringLiteral("&Jc"), 0, 0);
+        QVERIFY(!ManualLinks::parse(withoutOptions));
+        for (const char *query : {"jc=129", "jmin=45&jmax=40", "S1=-8", "h3=4294967296", "H1=33-20", "I1=bad%0Afield",
+                                  "H1=1-3", "H2=85-95&H3=90", "I1=missing-brackets",
+                                  "s3=1501", "S2=4&reserved=1,2,3", "S2=4&mtu=1901", "S2=4&keepalive=65536", "DisableCookies=maybe",
+                                  "header_protection_key=broken", "S2=4&address=10.0.0.1/44", "jc=4", "S4=100&mtu=1890", "ContentPaddingAddition=1501"})
+            QVERIFY(!ManualLinks::parse(withoutOptions + QLatin1Char('&') + QString::fromLatin1(query)));
+        QVERIFY(!ManualLinks::parse(awgUri().replace(wgKey('b'), QStringLiteral("broken"))));
+        QVERIFY(SubscriptionParser::parse(wgConf().replace(QStringLiteral("[Peer]"), QStringLiteral("H1 = 1x\n[Peer]"))).isEmpty());
+        QVERIFY(SubscriptionParser::parse(wgConf() + QStringLiteral("Jc = 4")).isEmpty());
+        QVERIFY(SubscriptionParser::parse(wgConf().replace(QStringLiteral("[2001:db8::8]:51820"), QStringLiteral("bad host:1"))).isEmpty());
+        QVERIFY(SubscriptionParser::parse(wgConf().replace(wgKey('a'), QStringLiteral("broken"))).isEmpty());
     }
 
     void subscriptionsKeepManualLinksAsJson()

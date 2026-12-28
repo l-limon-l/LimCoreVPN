@@ -102,6 +102,9 @@ object SubscriptionParser {
     /** Decode and walk a download once, even when it also carries settings and routes. */
     internal fun parseBody(body: String): Body {
         val text = unpack(body)
+        if (WireGuardConf.looksLike(text)) {
+            return Body(WireGuardConf.parse(text)?.let(::parseXrayJson).orEmpty())
+        }
         if (text.startsWith("[") || text.startsWith("{")) {
             parseXrayJson(text)?.let { return Body(it) }
         }
@@ -114,6 +117,9 @@ object SubscriptionParser {
                 line.isEmpty() -> continue
                 line.startsWith('#') -> BODY_PARAM.matchEntire(line)?.let {
                     parameters[it.groupValues[1].lowercase()] = it.groupValues[2].trim()
+                }
+                line.startsWith("vpn://", ignoreCase = true) -> {
+                    AmneziaLink.parse(line)?.let(::parseXrayJson)?.let { servers.addAll(it) }
                 }
                 isLink(line) -> {
                     val server = if (ManualLinks.isLink(line)) manualLink(line)
@@ -138,7 +144,7 @@ object SubscriptionParser {
 
     fun routingLinks(body: String): List<String> = parseBody(body).routingLinks
 
-    /** A JSON config or array, a list of share links, or its base64 representation. */
+    /** A JSON config or array, a wg-quick file, a list of share links, or its base64 representation. */
     fun parse(body: String): List<ImportedServer> = parseBody(body).servers
 
     private fun isLink(line: String) = ShareLinkParser.isShareLink(line) || ManualLinks.isLink(line)
@@ -183,6 +189,10 @@ object SubscriptionParser {
     private fun transportOf(outbound: JsonObject): String {
         val stream = outbound["streamSettings"] as? JsonObject
         val protocol = outbound.string("protocol")
+        if (protocol == "wireguard") {
+            val settings = outbound["settings"] as? JsonObject
+            return if (settings?.get("amnezia") is JsonObject) "AMNEZIAWG / UDP" else "WIREGUARD / UDP"
+        }
         return listOfNotNull(
             // Hysteria is its own transport: "HYSTERIA2 / TLS", not "HYSTERIA / HYSTERIA / TLS".
             if (protocol == "hysteria") "HYSTERIA2" else protocol?.uppercase(),

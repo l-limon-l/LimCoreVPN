@@ -34,6 +34,12 @@ struct ManualServer {
     QString reserved;
     QString wgMtu = QStringLiteral("1420");
     QString allowedIps = QStringLiteral("0.0.0.0/0, ::/0");
+    /** PersistentKeepalive in seconds. Empty leaves it off. */
+    QString wgKeepAlive;
+    /** DNS server IP addresses for the WireGuard outbound, separated by commas. */
+    QString wgDns;
+    /** AmneziaWG [Interface] options only, one Key = Value per line. */
+    QString awgOptions;
     // Hysteria2.
     QString obfsPassword;
     QString hopPorts;
@@ -68,7 +74,7 @@ struct ManualServer {
     QString customJson;
 
     /** What's wrong with a field; the form names it. */
-    enum class Problem { None, Address, Port, Secret, Keys, Number, Json };
+    enum class Problem { None, Address, Port, Secret, Keys, Number, Json, Amnezia };
 
     /** The Xray config (as text); empty with [problem] set when a field is wrong. */
     QString toConfig(Problem *problem = nullptr) const;

@@ -1,2 +1,2 @@
-- Fixed an issue that caused routing profile updates to fail with “The file is too large”. LimCore now downloads domain and IP address lists up to 256 MiB each.
-- If a list exceeds the limit, the download manager shows the file name and the maximum size.
+- Added AmneziaWG support. Open “Add configuration → File or QR code” and select a .conf profile or a QR code image. You can also paste a vpn://, awg:// or amneziawg:// link in the Configuration tab.
+- To set up a server manually, choose “Manual entry → AmneziaWG”. Enter the keys in their own fields and paste the AmneziaWG options from [Interface], one per line.

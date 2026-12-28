@@ -3,6 +3,10 @@
 Controls the installed LimCore Linux client from Steam Deck Game Mode. The plugin
 contains no VPN core: install LimCore and its service once in Desktop Mode first.
 
+For AmneziaWG, import the .conf file or share link in LimCore in Desktop Mode.
+In Game Mode, select the saved server in the VPN tab and turn on VPN. The plugin
+uses the saved server ID. The Linux client handles the tunnel and its keys.
+
 Controller-friendly tabs:
 
 - **VPN**: connection, servers, pings and subscription refresh.

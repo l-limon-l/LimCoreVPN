@@ -3,6 +3,7 @@
 #include "core/AppLog.h"
 #include "core/CoreErrors.h"
 #include "core/Lang.h"
+#include "core/LogArchive.h"
 #include "core/AppPaths.h"
 #include "system/Interception.h"
 #include "system/PortOwner.h"
@@ -1070,7 +1071,7 @@ void ConnectionManager::startCore(const QString &config, const QString &name, Tu
 {
     QSaveFile last(AppPaths::logsDir() + QStringLiteral("/last-config.json"));
     if (last.open(QIODevice::WriteOnly)) {
-        last.write(config.toUtf8());
+        last.write(configForLog(config.toUtf8()));
         last.commit();
     }
     auto started = [this, config, name, mode, finished](const QString &error) {

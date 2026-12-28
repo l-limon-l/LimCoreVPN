@@ -40,6 +40,12 @@ data class ManualServer(
     val reserved: String = "",
     val wgMtu: String = "1420",
     val allowedIps: String = "0.0.0.0/0, ::/0",
+    val wgKeepAlive: String = "",
+    val wgDns: String = "",
+    /** AmneziaWG [Interface] options, one key = value per line. */
+    val wgAmnezia: String = "",
+    /** Additional peers from a .conf file share the same interface and AWG options. */
+    val wgExtraPeers: List<WireGuardPeer> = emptyList(),
     // Hysteria2: Salamander obfuscation, port hopping ("20000-50000", "443,8443") every [hopInterval]
     // seconds ("30" or "25-35"), how long an idle UDP session lives (2…600 s).
     val obfsPassword: String = "",
@@ -78,7 +84,7 @@ data class ManualServer(
     val customJson: String = "",
 ) {
     /** What's wrong with a field; the form shows a message for it. */
-    enum class Problem { ADDRESS, PORT, SECRET, KEYS, NUMBER, JSON }
+    enum class Problem { ADDRESS, PORT, SECRET, KEYS, NUMBER, JSON, AMNEZIA }
 
     class InvalidException(val problem: Problem) : IllegalArgumentException(problem.name)
 
@@ -109,7 +115,7 @@ data class ManualServer(
     private fun outbound(port: Int): JsonObject = buildJsonObject {
         val address = address.trim()
         put("tag", "proxy")
-        put("protocol", protocol)
+        put("protocol", if (protocol == AMNEZIAWG) WIREGUARD else protocol)
         putJsonObject("settings") {
             when (protocol) {
                 VLESS -> putJsonArray("vnext") {
@@ -167,7 +173,7 @@ data class ManualServer(
                         }
                     }
                 }
-                WIREGUARD -> wireGuard(address, port)
+                WIREGUARD, AMNEZIAWG -> wireGuard(address, port)
                 HYSTERIA -> {
                     put("version", 2)
                     put("address", address)
@@ -175,25 +181,36 @@ data class ManualServer(
                 }
             }
         }
-        if (protocol != WIREGUARD) put("streamSettings", streamSettings())
+        if (protocol != WIREGUARD && protocol != AMNEZIAWG) put("streamSettings", streamSettings())
     }
 
     private fun JsonObjectBuilder.wireGuard(address: String, port: Int) {
-        if (secretKey.isBlank() || peerPublicKey.isBlank()) fail(Problem.KEYS)
+        val awg = protocol == AMNEZIAWG
+        if (secretKey.isBlank() || awg && !WireGuard.validKey(secretKey.trim())) fail(Problem.KEYS)
         put("secretKey", secretKey.trim())
-        putJsonArray("address") { list(localAddress).forEach { add(it) } }
+        val addresses = list(localAddress)
+        if (addresses.isEmpty() || !addresses.all(WireGuard::validAddress)) fail(Problem.ADDRESS)
+        putJsonArray("address") { addresses.forEach { add(it) } }
+        val dns = list(wgDns).filter(WireGuard::ipLiteral)
+        if (dns.isNotEmpty()) putJsonArray("remoteDNS") { dns.forEach { add(it) } }
+        val endpoint = if (':' in address && !address.startsWith("[")) "[$address]:$port" else "$address:$port"
         putJsonArray("peers") {
-            addJsonObject {
-                put("publicKey", peerPublicKey.trim())
-                if (preSharedKey.isNotBlank()) put("preSharedKey", preSharedKey.trim())
-                // An IPv6 endpoint needs brackets around the address.
-                put("endpoint", if (':' in address && !address.startsWith("[")) "[$address]:$port" else "$address:$port")
-                putJsonArray("allowedIPs") { list(allowedIps).forEach { add(it) } }
-            }
+            add(WireGuardPeer(endpoint, peerPublicKey.trim(), preSharedKey.trim(), allowedIps, wgKeepAlive).toJson(awg))
+            wgExtraPeers.forEach { add(it.toJson(strict = true)) }
         }
-        number(wgMtu)?.let { put("mtu", it) }
+        val mtu = number(wgMtu)
+        mtu?.let {
+            if (it !in 576..(if (awg) 1900 else 65535)) fail(Problem.NUMBER)
+            put("mtu", it)
+        }
         if (reserved.isNotBlank()) {
-            putJsonArray("reserved") { list(reserved).forEach { add(it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: fail(Problem.NUMBER)) } }
+            val bytes = WireGuard.reserved(reserved.trim()) ?: fail(Problem.NUMBER)
+            if (awg && bytes.any { it != 0 }) fail(Problem.AMNEZIA)
+            if (!awg) putJsonArray("reserved") { bytes.forEach { add(it) } }
+        }
+        if (awg) {
+            put("noKernelTun", true)
+            put("amnezia", WireGuard.amnezia(wgAmnezia, mtu ?: 1420))
         }
     }
 
@@ -338,11 +355,12 @@ data class ManualServer(
         const val SHADOWSOCKS = "shadowsocks"
         const val SOCKS = "socks"
         const val WIREGUARD = "wireguard"
+        const val AMNEZIAWG = "amneziawg"
         const val HYSTERIA = "hysteria"
         const val CUSTOM = "custom"
 
         /** In Happ's menu order. */
-        val PROTOCOLS = listOf(VLESS, VMESS, TROJAN, SHADOWSOCKS, SOCKS, WIREGUARD, HYSTERIA, CUSTOM)
+        val PROTOCOLS = listOf(VLESS, VMESS, TROJAN, SHADOWSOCKS, SOCKS, WIREGUARD, AMNEZIAWG, HYSTERIA, CUSTOM)
         private val TRANSPORT_PROTOCOLS = setOf(VLESS, VMESS, TROJAN, SHADOWSOCKS, SOCKS)
 
         val FLOWS = listOf("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")
@@ -366,6 +384,7 @@ data class ManualServer(
             SHADOWSOCKS -> "Shadowsocks"
             SOCKS -> "Socks"
             WIREGUARD -> "WireGuard"
+            AMNEZIAWG -> "AmneziaWG"
             HYSTERIA -> "Hysteria2"
             else -> "Custom"
         }

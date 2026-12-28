@@ -1,6 +1,7 @@
 #include "xray/ManualServer.h"
 
 #include "core/Lang.h"
+#include "parser/WireGuard.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -9,7 +10,8 @@
 namespace limcore {
 
 const QStringList ManualServer::Protocols{QStringLiteral("vless"),  QStringLiteral("vmess"),     QStringLiteral("trojan"),   QStringLiteral("shadowsocks"),
-                                          QStringLiteral("socks"),  QStringLiteral("wireguard"), QStringLiteral("hysteria"), QStringLiteral("custom")};
+                                          QStringLiteral("socks"),  QStringLiteral("wireguard"), QStringLiteral("amneziawg"),
+                                          QStringLiteral("hysteria"), QStringLiteral("custom")};
 const QStringList ManualServer::Flows{QString(), QStringLiteral("xtls-rprx-vision"), QStringLiteral("xtls-rprx-vision-udp443")};
 const QStringList ManualServer::VmessSecurity{QStringLiteral("auto"), QStringLiteral("aes-128-gcm"), QStringLiteral("chacha20-poly1305"), QStringLiteral("none"),
                                               QStringLiteral("zero")};
@@ -88,7 +90,7 @@ QString ManualServer::label(const QString &protocol)
     static const QHash<QString, QString> labels{{QStringLiteral("vless"), QStringLiteral("VLESS")},          {QStringLiteral("vmess"), QStringLiteral("VMess")},
                                                 {QStringLiteral("trojan"), QStringLiteral("Trojan")},        {QStringLiteral("shadowsocks"), QStringLiteral("Shadowsocks")},
                                                 {QStringLiteral("socks"), QStringLiteral("Socks")},          {QStringLiteral("wireguard"), QStringLiteral("WireGuard")},
-                                                {QStringLiteral("hysteria"), QStringLiteral("Hysteria2")}};
+                                                {QStringLiteral("amneziawg"), QStringLiteral("AmneziaWG")}, {QStringLiteral("hysteria"), QStringLiteral("Hysteria2")}};
     return labels.value(protocol, QStringLiteral("Custom"));
 }
 
@@ -98,7 +100,9 @@ QString ManualServer::problemText(Problem problem)
     case Problem::Address: return Lang::t(QStringLiteral("Укажите адрес сервера"), QStringLiteral("Enter the server's address"));
     case Problem::Port: return Lang::t(QStringLiteral("Порт — число от 1 до 65535"), QStringLiteral("The port is a number from 1 to 65535"));
     case Problem::Secret: return Lang::t(QStringLiteral("Заполните обязательное поле (UUID, пароль или ключ)"), QStringLiteral("Fill in the required field (UUID, password or key)"));
-    case Problem::Keys: return Lang::t(QStringLiteral("Укажите секретный ключ и публичный ключ пира WireGuard"), QStringLiteral("Enter the WireGuard secret key and the peer's public key"));
+    case Problem::Keys: return Lang::t(QStringLiteral("Проверьте ключи WireGuard или AmneziaWG"), QStringLiteral("Check the WireGuard or AmneziaWG keys"));
+    case Problem::Amnezia: return Lang::t(QStringLiteral("Проверьте параметры AmneziaWG. Введите по одному параметру в строке. При Jc больше нуля укажите Jmax."),
+                                          QStringLiteral("Check the AmneziaWG options. Enter one per line. A positive Jc requires Jmax."));
     case Problem::Number: return Lang::t(QStringLiteral("В числовом поле не число"), QStringLiteral("A number field holds something else"));
     case Problem::Json: return Lang::t(QStringLiteral("Неверный JSON"), QStringLiteral("Invalid JSON"));
     case Problem::None: break;
@@ -119,6 +123,7 @@ ManualServer ManualServer::fromMap(const QVariantMap &m)
     text("flow", s.flow); text("encryption", s.encryption); text("user", s.user); flag("uot", s.uot);
     text("secretKey", s.secretKey); text("localAddress", s.localAddress); text("peerPublicKey", s.peerPublicKey); text("preSharedKey", s.preSharedKey);
     text("reserved", s.reserved); text("wgMtu", s.wgMtu); text("allowedIps", s.allowedIps);
+    text("wgKeepAlive", s.wgKeepAlive); text("wgDns", s.wgDns); text("awgOptions", s.awgOptions);
     text("obfsPassword", s.obfsPassword); text("hopPorts", s.hopPorts); text("hopInterval", s.hopInterval); text("udpIdleTimeout", s.udpIdleTimeout);
     text("network", s.network); text("headerType", s.headerType); text("host", s.host); text("path", s.path); text("xhttpMode", s.xhttpMode);
     text("xhttpExtra", s.xhttpExtra); text("serviceName", s.serviceName); text("authority", s.authority); flag("multiMode", s.multiMode);
@@ -164,6 +169,8 @@ QString ManualServer::toConfig(Problem *problem) const
         const int portNumber = port.trimmed().toInt(&ok);
         if (!ok || portNumber < 1 || portNumber > 65535) fail(Problem::Port);
 
+        const bool amnezia = protocol == QLatin1String("amneziawg");
+        const bool wg = amnezia || protocol == QLatin1String("wireguard");
         QJsonObject settings;
         if (protocol == QLatin1String("vless")) {
             QJsonObject user{{QStringLiteral("id"), required(secret)}, {QStringLiteral("encryption"), orDefault(encryption, QStringLiteral("none"))}};
@@ -184,37 +191,29 @@ QString ManualServer::toConfig(Problem *problem) const
             if (!user.trimmed().isEmpty())
                 server.insert(QStringLiteral("users"), QJsonArray{QJsonObject{{QStringLiteral("user"), user.trimmed()}, {QStringLiteral("pass"), secret.trimmed()}}});
             settings.insert(QStringLiteral("servers"), QJsonArray{server});
-        } else if (protocol == QLatin1String("wireguard")) {
-            if (secretKey.trimmed().isEmpty() || peerPublicKey.trimmed().isEmpty()) fail(Problem::Keys);
-            settings.insert(QStringLiteral("secretKey"), secretKey.trimmed());
-            settings.insert(QStringLiteral("address"), QJsonArray::fromStringList(list(localAddress)));
-            QJsonObject peer{{QStringLiteral("publicKey"), peerPublicKey.trimmed()}};
-            if (!preSharedKey.trimmed().isEmpty()) peer.insert(QStringLiteral("preSharedKey"), preSharedKey.trimmed());
-            // An IPv6 endpoint needs brackets around the address.
-            peer.insert(QStringLiteral("endpoint"), addr.contains(QLatin1Char(':')) && !addr.startsWith(QLatin1Char('['))
-                                                        ? QStringLiteral("[%1]:%2").arg(addr).arg(portNumber)
-                                                        : QStringLiteral("%1:%2").arg(addr).arg(portNumber));
-            peer.insert(QStringLiteral("allowedIPs"), QJsonArray::fromStringList(list(allowedIps)));
-            settings.insert(QStringLiteral("peers"), QJsonArray{peer});
-            if (const auto mtu = number(wgMtu)) settings.insert(QStringLiteral("mtu"), *mtu);
-            if (!reserved.trimmed().isEmpty()) {
-                QJsonArray bytes;
-                for (const QString &b : list(reserved)) {
-                    bool okByte = false;
-                    const int n = b.toInt(&okByte);
-                    if (!okByte || n < 0 || n > 255) fail(Problem::Number);
-                    bytes << n;
-                }
-                settings.insert(QStringLiteral("reserved"), bytes);
+        } else if (wg) {
+            WireGuard profile;
+            profile.secretKey = secretKey.trimmed();
+            profile.address = localAddress;
+            profile.dns = wgDns;
+            profile.mtu = wgMtu.trimmed();
+            profile.requireAmnezia = amnezia;
+            profile.strictKeys = amnezia;
+            if (amnezia) {
+                if (!profile.readOptions(awgOptions)) fail(Problem::Amnezia);
+            } else {
+                profile.reserved = reserved.trimmed();
             }
+            profile.peers.append(WireGuard::Peer{WireGuard::endpoint(addr, portNumber), peerPublicKey.trimmed(), preSharedKey.trimmed(), allowedIps, wgKeepAlive.trimmed()});
+            if (const auto p = profile.settings(settings); p != Problem::None) fail(p);
         } else if (protocol == QLatin1String("hysteria")) {
             settings.insert(QStringLiteral("version"), 2);
             settings.insert(QStringLiteral("address"), addr);
             settings.insert(QStringLiteral("port"), portNumber);
         }
-        QJsonObject outbound{{QStringLiteral("tag"), QStringLiteral("proxy")}, {QStringLiteral("protocol"), protocol}, {QStringLiteral("settings"), settings}};
+        QJsonObject outbound{{QStringLiteral("tag"), QStringLiteral("proxy")}, {QStringLiteral("protocol"), wg ? QStringLiteral("wireguard") : protocol}, {QStringLiteral("settings"), settings}};
 
-        if (protocol != QLatin1String("wireguard")) {
+        if (!wg) {
             const bool hysteria = protocol == QLatin1String("hysteria");
             const QString net = hysteria ? QStringLiteral("hysteria") : network;
             const QString sec = hysteria ? QStringLiteral("tls") : security;

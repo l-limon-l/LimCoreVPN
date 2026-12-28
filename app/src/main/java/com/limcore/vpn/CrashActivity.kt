@@ -257,7 +257,7 @@ object CrashReporter {
                     appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.DISPLAY}")
                     appendLine("Thread: ${thread.name}")
                     appendLine()
-                    append(error.stackTraceToString())
+                    append(Scrubber.scrubCredentials(error.stackTraceToString()))
                 }
                 file(context).writeText(report)
                 pending(context).writeText(report)

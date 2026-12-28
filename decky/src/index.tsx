@@ -227,8 +227,8 @@ function Content() {
             <Field
               description={tr(
                 state,
-                "Серверов нет: добавьте подписку в LimCore в режиме рабочего стола.",
-                "No servers: add a subscription in LimCore in Desktop Mode.",
+                "Откройте LimCore в режиме рабочего стола и добавьте подписку или файл .conf для AmneziaWG или WireGuard.",
+                "Open LimCore in Desktop Mode and add a subscription or import an AmneziaWG or WireGuard .conf file.",
               )}
               focusable={false}
             />

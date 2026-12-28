@@ -22,7 +22,7 @@
     <string name="add_subscription">Add subscription</string>
     <string name="paste_clipboard">Paste from clipboard</string>
     <string name="manual_input">Manual input</string>
-    <string name="manual_input_hint">vless://, vmess://, trojan://, ss://, hysteria2://, socks://, wireguard:// links or Xray JSON</string>
+    <string name="manual_input_hint">Paste a WireGuard or AmneziaWG .conf profile, Xray JSON or server links such as awg://, vpn:// or vless://.</string>
     <string name="from_clipboard">From clipboard</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <plurals name="imported">
@@ -33,7 +33,7 @@
     <string name="subscriptions">Subscriptions</string>
     <string name="my_servers">My servers</string>
     <string name="receive_from_phone">Send from phone</string>
-    <string name="receive_hint">Scan the code with a phone on the same Wi-Fi, or open %1$s, and paste a subscription link there.</string>
+    <string name="receive_hint">On the same trusted Wi-Fi, scan this code or open %1$s on your phone. Paste a link or the contents of a .conf file.</string>
     <string name="receive_no_network">Connect this device to Wi-Fi or Ethernet first.</string>
     <string name="create_group">Create config group</string>
     <string name="group_name">Group name</string>
@@ -157,6 +157,8 @@
     <string name="url_schemes">URL schemes</string>
     <string name="url_schemes_hint">Links websites and apps can use to control LimCore. You can also add subscriptions with happ://add/, incy://add/ and incy://import/. Encrypted Happ links are unsupported.</string>
     <string name="scheme_add">Add a subscription, server link or Xray JSON</string>
+    <string name="scheme_awg">Import an AmneziaWG profile</string>
+    <string name="scheme_wireguard">Import a WireGuard or AmneziaWG profile</string>
     <string name="scheme_connect">Connect to the selected server</string>
     <string name="scheme_disconnect">Disconnect</string>
     <string name="scheme_toggle">Connect or disconnect</string>
@@ -406,7 +408,7 @@
     <string name="device_invalid">Check character %1$d. Use Latin letters, digits, spaces and punctuation from an English keyboard.</string>
     <string name="device_cyrillic">“%1$s” at position %2$d is Cyrillic. Type a Latin letter.</string>
     <string name="device_hint">Sent to the provider with subscription updates. Other values make the panel see another device. Empty: the real value.</string>
-    <string name="paste_config">Paste JSON</string>
+    <string name="paste_config">Paste JSON or .conf</string>
     <string name="manual_protocol">Protocol</string>
     <string name="manual_protocol_settings">Protocol settings</string>
     <string name="manual_other">Other parameters</string>
@@ -421,6 +423,10 @@
     <string name="manual_secret_key">Secret key</string>
     <string name="manual_local_address">Local addresses</string>
     <string name="manual_peer_public_key">Peer public key</string>
+    <string name="manual_keepalive">PersistentKeepalive, s</string>
+    <string name="manual_awg">AmneziaWG settings</string>
+    <string name="manual_awg_fields">Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5</string>
+    <string name="manual_awg_hint">Copy the AmneziaWG parameters from [Interface], one per line. To import the whole .conf file, use “Choose file” in the add menu.</string>
     <string name="manual_network">Network</string>
     <string name="manual_header_type">Header type</string>
     <string name="manual_path">Path</string>
@@ -442,8 +448,12 @@
     <string name="manual_error_address">Enter the server address</string>
     <string name="manual_error_port">The port is a number from 1 to 65535</string>
     <string name="manual_error_secret">Fill in the UUID, password or public key</string>
-    <string name="manual_error_keys">WireGuard needs the secret key and the peer\'s public key</string>
-    <string name="manual_error_number">A numeric field contains something else</string>
+    <string name="manual_error_keys">Check the private key, peer public key and optional pre-shared key.</string>
+    <string name="manual_error_wg_address">Check the server address, local addresses and Allowed IPs.</string>
+    <string name="manual_error_awg">Check the AmneziaWG parameters. Enter one per line, for example Jc = 4.</string>
+    <string name="manual_error_number">Check the numbers and their allowed ranges.</string>
+    <string name="confirm_wireguard">Add this VPN server?</string>
+    <string name="import_wireguard_error">Cannot read this WireGuard or AmneziaWG profile. Check the link or .conf file.</string>
     <string name="manual_error_json">Invalid JSON</string>
     <string name="update_title">Update %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>

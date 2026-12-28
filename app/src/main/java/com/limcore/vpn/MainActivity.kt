@@ -2,6 +2,7 @@ package com.limcore.vpn
 
 import android.Manifest
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.service.quicksettings.TileService
 import android.view.KeyEvent
 import android.widget.Toast
@@ -274,6 +276,21 @@ class MainActivity : ComponentActivity() {
         // Routing dialogs (owner picker, name, replace, copy) over any screen; an import from a link
         // opens the new profile in Settings → Routing rules.
         RoutingDialogs(routingUi)
+        val wireGuardOffer by viewModel.wireGuardOffer.collectAsStateWithLifecycle()
+        wireGuardOffer?.let { server ->
+            val host = if (':' in server.address) "[${server.address}]" else server.address
+            ConfirmDialog(
+                title = stringResource(R.string.confirm_wireguard),
+                text = "${server.transport}\n$host:${server.port}",
+                confirmLabel = R.string.add,
+                onConfirm = {
+                    viewModel.offerWireGuard(null)
+                    viewModel.import(server.json)
+                    openHome.value = true
+                },
+                onDismiss = { viewModel.offerWireGuard(null) },
+            )
+        }
         LaunchedEffect(routingUi.openRequest) {
             if (routingUi.openRequest != null && routingUi.pagesShown == 0) {
                 pageValue = null
@@ -940,14 +957,29 @@ class MainActivity : ComponentActivity() {
 
     /** Links forwarded by [DeepLinkActivity] (and launcher intents carrying one). */
     private fun handleDeepLink(intent: Intent?) {
-        if (intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+        if (intent == null) return
+        if (intent.action == TileService.ACTION_QS_TILE_PREFERENCES) {
             openHome.value = true
             return
         }
-        val link = intent?.dataString ?: return
+        val profile = intent.getStringExtra(EXTRA_WIREGUARD)
+        if (profile != null) intent.removeExtra(EXTRA_WIREGUARD)
+        val link = profile ?: intent.dataString ?: return
+        val file = intent.data?.takeIf { it.scheme == "content" }
+        if (file != null) {
+            if (intent.action != Intent.ACTION_VIEW || file.lastPathSegment?.endsWith(".conf", true) != true) return
+            if (file.authority?.substringAfterLast('@') == "$packageName.reports") return
+        }
         lifecycleScope.launch {
             app.profilesReady.first { it }
-            handleText(link)
+            if (file != null || profile != null || isWireGuardLink(link)) {
+                val text = if (file != null) readImportText(file, ::toast) ?: return@launch else link
+                val server = withContext(Dispatchers.Default) { externalWireGuard(text, fromFile = file != null) }
+                if (server != null) viewModel.offerWireGuard(server)
+                else toast(getString(R.string.import_wireguard_error))
+            } else {
+                handleText(link)
+            }
         }
     }
 
@@ -1048,7 +1080,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun copyToClipboard(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LimCore", text))
+        val clip = ClipData.newPlainText("LimCore", text)
+        // Server JSON and links may carry keys. Hide them from Android's clipboard preview.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         toast(getString(R.string.copied))
     }
 

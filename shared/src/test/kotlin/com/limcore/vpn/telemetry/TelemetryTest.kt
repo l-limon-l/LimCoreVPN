@@ -67,6 +67,13 @@ class TelemetryTest {
         }
     }
 
+    @Test
+    fun localErrorsDropAwgCredentialsBeforeUpload() {
+        val local = Scrubber.scrubCredentials("203.0.113.1 awg://demo@example.org:51820\nPrivateKey=abc\npreSharedKey=/def")
+        assertEquals("203.0.113.1 <url>\n<redacted>\n<redacted>", local)
+        assertEquals("<ip> <url>\n<redacted>\n<redacted>", Scrubber.scrub(local))
+    }
+
     /** Logs go up to 1 MB: no rule may backtrack quadratically on long runs without spaces. */
     @Test(timeout = 5_000)
     fun scrubIsFastOnLongRuns() {

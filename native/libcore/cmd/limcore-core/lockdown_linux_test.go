@@ -44,6 +44,18 @@ func TestLockdownNetns(t *testing.T) {
 	}
 }
 
+func TestLockdownAmneziaPeers(t *testing.T) {
+	const config = `{"outbounds":[{"protocol":"wireguard","settings":{"address":["10.0.0.7/32"],
+		"amnezia":{"s1":12},"peers":[{"endpoint":"192.0.2.1:321"},{"endpoint":"[2001:db8::1]:777"}]}}]}`
+	ips, err := lockdownAddresses(config)
+	if err != nil || len(ips) != 2 || ips[0].String() != "192.0.2.1" || ips[1].String() != "2001:db8::1" {
+		t.Fatalf("expected only remote peer IPs, got %v (%v)", ips, err)
+	}
+	if _, err := lockdownAddresses(strings.Replace(config, "192.0.2.1", "host.example", 1)); err == nil {
+		t.Fatal("unresolved peer in lockdown")
+	}
+}
+
 func TestLockdownRejectsUnresolvedOrScopedAddresses(t *testing.T) {
 	for _, address := range []string{"example.org", "::1", "fe80::1%eth0", "1.2.3.4; flush ruleset"} {
 		if _, err := lockdownAddresses(`{"outbounds":[{"settings":{"servers":[{"address":"` + address + `"}]}}]}`); err == nil {

@@ -21,7 +21,10 @@ Dialog {
         }
     }
     onOpened: closeTimer.restart()
-    onClosed: closeTimer.stop()
+    onClosed: {
+        closeTimer.stop()
+        pasted = ""
+    }
 
     Timer {
         id: closeTimer
@@ -71,6 +74,7 @@ Dialog {
                 TextArea {
                     id: pastedArea
                     text: dialog.pasted
+                    textFormat: TextEdit.PlainText
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextArea.WrapAnywhere

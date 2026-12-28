@@ -32,7 +32,7 @@ export DEBIAN_FRONTEND=noninteractive
 common=(ca-certificates git curl unzip zip python3 python3-venv build-essential)
 case "$PROFILE" in
     android) common+=(openjdk-21-jdk-headless) ;;
-    linux) common+=(cmake ninja-build patchelf file desktop-file-utils libgl1-mesa-dev libegl1
+    linux) common+=(cmake ninja-build patchelf file desktop-file-utils libgl1-mesa-dev libegl1 zlib1g-dev
         libxkbcommon-x11-0 libxkbcommon-dev libfontconfig1 libdbus-1-3 libxcb-cursor0
         libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0
         libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 libwayland-client0

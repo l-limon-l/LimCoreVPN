@@ -1,5 +1,6 @@
 #include "xray/ServerResolver.h"
 
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,6 +21,17 @@ bool isIpv4(const QString &s)
 }
 
 bool isDomain(const QString &address) { return !isIpv4(address) && !address.contains(QLatin1Char(':')) && address.contains(QLatin1Char('.')); }
+
+/** Only send the hostname of a well-formed WireGuard endpoint to DoH. */
+QString peerDomain(const QString &endpoint)
+{
+    static const QRegularExpression pattern(QStringLiteral(R"(\A([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+\.?):([0-9]{1,5})\z)"));
+    const auto match = pattern.match(endpoint);
+    if (!match.hasMatch()) return {};
+    const int port = match.captured(2).toInt();
+    const auto host = match.captured(1);
+    return port > 0 && port <= 65535 && host.size() <= 253 && isDomain(host) ? host : QString();
+}
 
 QList<QJsonObject> serverObjects(const QJsonObject &outbound)
 {
@@ -85,11 +97,20 @@ QSet<QString> serverDomains(const QString &configJson)
 {
     QSet<QString> result;
     const QJsonArray outbounds = QJsonDocument::fromJson(configJson.toUtf8()).object().value(QStringLiteral("outbounds")).toArray();
-    for (const auto &o : outbounds)
-        for (const auto &server : serverObjects(o.toObject())) {
+    for (const auto &o : outbounds) {
+        const auto outbound = o.toObject();
+        if (outbound.value(QStringLiteral("protocol")).toString() == QLatin1String("wireguard")) {
+            for (const auto &peer : outbound.value(QStringLiteral("settings"))[QStringLiteral("peers")].toArray()) {
+                const auto domain = peerDomain(peer.toObject().value(QStringLiteral("endpoint")).toString());
+                if (!domain.isEmpty()) result.insert(domain);
+            }
+            continue;
+        }
+        for (const auto &server : serverObjects(outbound)) {
             const QString address = server.value(QStringLiteral("address")).toString();
             if (isDomain(address)) result.insert(address);
         }
+    }
     return result;
 }
 
@@ -105,6 +126,28 @@ QString apply(const QString &configJson, const QMap<QString, QString> &ips)
             continue;
         }
         QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
+        if (outbound.value(QStringLiteral("protocol")).toString() == QLatin1String("wireguard")) {
+            // Both WG and AWG store the endpoint on each peer. They have no SNI or Host to pin.
+            auto peers = settings.value(QStringLiteral("peers")).toArray();
+            for (qsizetype i = 0; i < peers.size(); ++i) {
+                auto peer = peers.at(i).toObject();
+                const auto endpoint = peer.value(QStringLiteral("endpoint")).toString();
+                const auto domain = peerDomain(endpoint);
+                if (domain.isEmpty()) continue;
+                const auto ip = ips.value(domain);
+                const QHostAddress address(ip);
+                if (address.isNull() || !address.scopeId().isEmpty()) continue;
+                const bool ipv6 = address.protocol() == QAbstractSocket::IPv6Protocol;
+                if (!ipv6 && address.toString() != ip) continue;
+                const auto host = ipv6 ? QLatin1Char('[') + address.toString() + QLatin1Char(']') : ip;
+                peer.insert(QStringLiteral("endpoint"), host + endpoint.mid(domain.size()));
+                peers[i] = peer;
+            }
+            if (!peers.isEmpty()) settings.insert(QStringLiteral("peers"), peers);
+            outbound.insert(QStringLiteral("settings"), settings);
+            outbounds << outbound;
+            continue;
+        }
         QString domain;
         auto replaceIn = [&](QJsonObject server) {
             const QString address = server.value(QStringLiteral("address")).toString();

@@ -100,7 +100,7 @@ object XrayConfigBuilder {
     }
 
     /** Outbound protocols that talk to a proxy server (as opposed to freedom, dns, …). */
-    private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "socks", "http")
+    private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria", "socks", "http", "wireguard")
 
     const val FRAGMENT_TAG = "fragment"
 
@@ -117,7 +117,9 @@ object XrayConfigBuilder {
         val config = Json.parseToJsonElement(configJson).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().map { it as? JsonObject ?: return configJson }
         val tweaked = outbounds.map { outbound ->
-            if (outbound.string("protocol") !in PROXY_PROTOCOLS) return@map outbound
+            // WireGuard and AmneziaWG route traffic as proxies but cannot use TCP fragmentation or mux.
+            val protocol = outbound.string("protocol")
+            if (protocol !in PROXY_PROTOCOLS || protocol == "wireguard") return@map outbound
             var result = outbound
             if (tweaks.fragment.active) {
                 result = withDialerProxy(result, FRAGMENT_TAG)
@@ -744,9 +746,9 @@ object XrayConfigBuilder {
         profile.outbound?.let { return PingTarget(it.address, it.port, false) }
         val config = Json.parseToJsonElement(profile.xrayJson ?: return null).jsonObject
         val outbounds = (config["outbounds"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val outbound = outbounds.firstOrNull { tag == null && it.string("protocol") in PROXY_PROTOCOLS || it.string("tag") == tag }
-            ?: outbounds.firstOrNull { tag == null && it.string("protocol") == "wireguard" }
-            ?: return null
+        val outbound = outbounds.firstOrNull {
+            if (tag == null) it.string("protocol") in PROXY_PROTOCOLS else it.string("tag") == tag
+        } ?: return null
         val udpOnly = outbound.string("protocol") in UDP_PROTOCOLS
         val settings = outbound["settings"] as? JsonObject ?: return null
         wireGuardEndpoint(settings)?.let { return PingTarget(it.first, it.second, udpOnly) }

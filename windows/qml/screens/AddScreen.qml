@@ -39,8 +39,8 @@ Rectangle {
             }
             LText {
                 width: parent.width
-                text: Theme.tr("Вставьте ссылку на подписку, ссылки на серверы или конфигурацию Xray в формате JSON.",
-                               "Paste a subscription URL, server links or an Xray JSON configuration.")
+                text: Theme.tr("Вставьте ссылку на подписку, ссылки на серверы, JSON для Xray или текст .conf для AmneziaWG и WireGuard.",
+                               "Paste a subscription URL, server links, Xray JSON or the contents of an AmneziaWG or WireGuard .conf file.")
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 color: Theme.inkMuted
@@ -62,6 +62,7 @@ Rectangle {
                     TextArea {
                         id: area
                         objectName: "welcomeInput"
+                        textFormat: TextEdit.PlainText
                         wrapMode: TextArea.WrapAnywhere
                         placeholderText: Theme.tr("Ссылка или конфигурация", "Link or configuration")
                         Accessible.name: placeholderText

@@ -23,7 +23,7 @@ const QStringList PrivateNetworks{
 /** Outbound protocols that talk to a proxy server (as opposed to freedom, dns, …). */
 const QSet<QString> ProxyProtocols{
     QStringLiteral("vless"), QStringLiteral("vmess"), QStringLiteral("trojan"), QStringLiteral("shadowsocks"),
-    QStringLiteral("hysteria"), QStringLiteral("socks"), QStringLiteral("http"),
+    QStringLiteral("hysteria"), QStringLiteral("socks"), QStringLiteral("http"), QStringLiteral("wireguard"),
 };
 
 const QString DnsOutTag = QStringLiteral("limcore-dns-out");
@@ -794,7 +794,9 @@ QString applyTweaks(const QString &configJson, const ConfigTweaks &tweaks)
     for (const auto &v : outbounds) {
         QJsonObject result = v.toObject();
         hasFragment = hasFragment || str(result, QStringLiteral("tag")) == FragmentTag;
-        if (ProxyProtocols.contains(str(result, QStringLiteral("protocol")))) {
+        const QString protocol = str(result, QStringLiteral("protocol"));
+        // WireGuard and AmneziaWG own their UDP transport. Neither Xray mux nor fragmentation applies.
+        if (ProxyProtocols.contains(protocol) && protocol != QLatin1String("wireguard")) {
             if (tweaks.fragment.active()) result = withDialerProxy(result, FragmentTag);
             if (tweaks.mux.enabled && muxCompatible(result)) {
                 result.insert(QStringLiteral("mux"), QJsonObject{
@@ -917,7 +919,7 @@ bool isUdpServer(const Profile &profile, const QString &tag)
         const QString protocol = str(o, QStringLiteral("protocol"));
         const bool udp = protocol == QLatin1String("hysteria") || protocol == QLatin1String("wireguard");
         if (!tag.isEmpty() && str(o, QStringLiteral("tag")) == tag) return udp;
-        if (tag.isEmpty() && (ProxyProtocols.contains(protocol) || udp)) return udp;
+        if (tag.isEmpty() && ProxyProtocols.contains(protocol)) return udp;
     }
     return false;
 }
@@ -937,14 +939,6 @@ std::optional<QPair<QString, int>> serverOf(const Profile &profile, const QStrin
             break;
         }
     }
-    // A WireGuard-only config (wireguard:// links).
-    if (!found && tag.isEmpty())
-        for (const auto &v : objects(config, QStringLiteral("outbounds")))
-            if (str(v.toObject(), QStringLiteral("protocol")) == QLatin1String("wireguard")) {
-                outbound = v.toObject();
-                found = true;
-                break;
-            }
     if (!found || !outbound.value(QStringLiteral("settings")).isObject()) return std::nullopt;
     const QJsonObject settings = outbound.value(QStringLiteral("settings")).toObject();
     if (const auto wg = wireGuardEndpoint(settings)) return wg;

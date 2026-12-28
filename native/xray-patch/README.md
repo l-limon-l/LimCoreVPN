@@ -37,3 +37,18 @@ file, or drop the patch (and its line) once upstream fixes the bug.
   Accepted datagrams and replies now use its counters. This covers local SOCKS5, sing-box
   and tun2proxy, without counting control probes. See `TestLocalSocksUDPAccounting` in
   `native/libcore/libcore_test.go`. Remove this patch when upstream accounts for the packets.
+
+- `infra/conf/wireguard.go`, `proxy/wireguard/{config.proto,config.pb.go,client.go,bind.go}`
+  add the optional WireGuard outbound field `settings.amnezia`. The protobuf stores the options
+  with each device. `native/libcore/awg` validates them and connects the AmneziaWG device to
+  Xray's userspace TUN and protected packet socket. AWG needs all bytes of an incoming packet.
+  Only the stock WireGuard device clears the three reserved bytes. The socket and AWG share
+  Xray's resolution of the peer address. Keep the Go dependency pinned in `native/libcore/go.mod`.
+  The backend is [wireguard-go](https://github.com/shtorm-7/wireguard-go)
+  ([MIT](../libcore/awg/LICENSE-wireguard-go)), also used in the OpenWrt core.
+
+  After editing the protobuf, regenerate the Go file from the repository root with
+  `protoc -I native/xray-patch -I native/build/xray-core --go_out=paths=source_relative:native/xray-patch proxy/wireguard/config.proto`.
+  `TestAmneziaWGEndToEnd` uses loopback sockets and two in-memory network stacks. It exercises
+  TCP and UDP over WireGuard, AWG 1, 2 and 3.1. The Qt and Go tests also read the Kotlin fixture
+  `native/libcore/testdata/manual-amneziawg.json`.

@@ -2,6 +2,7 @@ package com.limcore.vpn.vpn
 
 import android.content.Context
 import com.limcore.vpn.data.LogArchive
+import com.limcore.vpn.telemetry.Scrubber
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -50,7 +51,8 @@ object AppLog {
     private fun write(level: String, message: String) = bestEffort {
         val log = appLog
         if (log.length() > APP_LOG_LIMIT) keepTail(log, APP_LOG_LIMIT / 2)
-        log.appendText("${time.format(Date())} $level $message\n")
+        // The local support archive includes this file verbatim, even for failed imports.
+        log.appendText("${time.format(Date())} $level ${Scrubber.scrubCredentials(message)}\n")
     }
 
     /** Storage pressure must not turn a logging failure into a disconnect or a crash. */
