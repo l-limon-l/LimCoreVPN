@@ -95,7 +95,7 @@ bool applyAppSettings(Settings &settings, const QMap<QString, QString> &headers)
 
     // subscriptions-collapse is ignored: how subscriptions fold is the user's choice. ping-result
     // is the subscription's own (Subscription::pingResult), below the user's choice in Settings.
-    update("ping_type", choice("ping-type", {{"proxy", "PROXY_GET"}, {"proxy-head", "PROXY_HEAD"}, {"tcp", "TCP"}, {"icmp", "ICMP"}}), false);
+    // Ignore ping-type on import and refresh. Only the user chooses the test method.
     update("ping_mode", choice("proxy-ping-mode", {{"default", "SINGLE"}, {"double", "DOUBLE"}, {"keepalive", "KEEP_ALIVE"}}), false);
     update("ping_url", textVariant(text("check-url-via-proxy")), false);
     if (const auto timeout = text("proxy-ping-timeout")) {

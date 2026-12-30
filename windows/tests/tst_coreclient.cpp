@@ -377,7 +377,7 @@ private slots:
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(repository.data().profiles.size(), batch.size());
         QCOMPARE(provider.methods, QList<QByteArray>{"GET"});
-        QCOMPARE(settings.text(QStringLiteral("ping_type")), QStringLiteral("PROXY_HEAD"));
+        QCOMPARE(settings.text(QStringLiteral("ping_type_user")), QStringLiteral("PROXY_GET"));
         QCOMPARE(settings.text(QStringLiteral("ping_mode")), QStringLiteral("SINGLE"));
         QCOMPARE(settings.text(QStringLiteral("ping_url")), target.url());
 
@@ -401,7 +401,7 @@ private slots:
         QVERIFY2(errors.isEmpty(), qPrintable(errors.join(QLatin1Char('\n'))));
         QCOMPARE(answered, batch.size());
         QCOMPARE(target.methods.size(), batch.size());
-        for (const auto &method : std::as_const(target.methods)) QCOMPARE(method, QByteArray("HEAD"));
+        for (const auto &method : std::as_const(target.methods)) QCOMPARE(method, QByteArray("GET"));
     }
 
     void nativeDelayQueueCancelsSelectively()
@@ -410,7 +410,7 @@ private slots:
         QVERIFY(responder.listen(QHostAddress::LocalHost));
         QTemporaryDir temp;
         Settings settings(temp.filePath(QStringLiteral("settings.json")));
-        settings.set(QStringLiteral("ping_type"), QStringLiteral("PROXY_HEAD"));
+        settings.set(QStringLiteral("ping_type_user"), QStringLiteral("PROXY_HEAD"));
         settings.set(QStringLiteral("ping_mode"), QStringLiteral("SINGLE"));
         settings.set(QStringLiteral("ping_url"), responder.url());
         settings.set(QStringLiteral("ping_concurrency"), 1);
@@ -440,7 +440,7 @@ private slots:
         QVERIFY(responder.listen(QHostAddress::LocalHost));
         QTemporaryDir temp;
         Settings settings(temp.filePath(QStringLiteral("settings.json")));
-        settings.set(QStringLiteral("ping_type"), QStringLiteral("TCP"));
+        settings.set(QStringLiteral("ping_type_user"), QStringLiteral("TCP"));
         settings.set(QStringLiteral("ping_concurrency"), 10);
         ProfileRepository repository(temp.filePath(QStringLiteral("profiles.json")), {});
         ConnectionOptions options(settings, repository);

@@ -104,7 +104,7 @@ void Pinger::probe(const Profile &profile, std::function<void(qint64)> done)
 void Pinger::measure(const Profile &profile, const QString &member, std::function<void(qint64)> done, bool probe)
 {
     const int timeoutMs = m_settings.number(QStringLiteral("ping_timeout")) * 1000;
-    const QString type = probe ? QStringLiteral("PROXY_GET") : m_settings.text(QStringLiteral("ping_type"));
+    const QString type = probe ? QStringLiteral("PROXY_GET") : m_settings.text(QStringLiteral("ping_type_user"));
     // A bulk test can span thousands of servers. Avoid a file write and a
     // model insertion for every handshake, and keep endpoint names out of logs.
     auto report = [type, probe, done](qint64 ms, const QString &error) {

@@ -603,25 +603,6 @@
  ],
  "app": [
   {
-   "header": "ping-type",
-   "value": "tcp",
-   "expect": {
-    "ping_type": "TCP"
-   },
-   "platforms": [
-    "android",
-    "desktop"
-   ],
-   "ru": {
-    "values": "proxy / proxy-head / tcp / icmp",
-    "text": "Способ проверки пинга."
-   },
-   "en": {
-    "values": "proxy / proxy-head / tcp / icmp",
-    "text": "How ping is measured."
-   }
-  },
-  {
    "header": "proxy-ping-mode",
    "value": "keepalive",
    "expect": {
@@ -1755,6 +1736,12 @@
   }
  ],
  "unsupported": [
+  {
+   "header": "ping-type",
+   "value": "tcp",
+   "ru": "тип пинга выбирает пользователь в настройках. По умолчанию используется GET через прокси",
+   "en": "users choose the ping method in Settings. The default is GET through the proxy"
+  },
   {
    "header": "custom-tunnel-config",
    "value": "{}",

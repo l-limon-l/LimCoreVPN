@@ -98,6 +98,23 @@ class ProviderHeadersContractTest {
     }
 
     @Test
+    fun `ping method defaults to GET after upgrade and stays under user control`() {
+        val store = MemoryStore().apply { values["ping_type"] = "TCP" }
+        val settings = AppSettings(store)
+        assertEquals(PingType.PROXY_GET, settings.pingType.value)
+        for (choice in PingType.entries) {
+            settings.pingType.set(choice)
+            val reopened = AppSettings(store)
+            for (provider in listOf("tcp", "proxy-head", "icmp", "proxy")) {
+                val headers = SubscriptionParser.parseMeta(mapOf("ping-type" to provider)).headers
+                ProviderHeaders.applyAppSettings(reopened, headers)
+                assertEquals(choice, reopened.pingType.value)
+            }
+            assertEquals(choice, AppSettings(store).pingType.value)
+        }
+    }
+
+    @Test
     fun `unsupported headers change nothing`() {
         for (entry in spec.getValue("unsupported").jsonArray.map { it.jsonObject }) {
             val headers = entry.headers()

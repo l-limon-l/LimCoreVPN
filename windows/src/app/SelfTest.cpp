@@ -1094,7 +1094,7 @@ void SelfTest::run()
         settle(150);
         if (s->text(urlKey) == updated) pass(where, QStringLiteral("Enter commits a valid URL"));
         else fail(where, QStringLiteral("valid URL was not committed"));
-        s->set(QStringLiteral("ping_type"), QStringLiteral("TCP"));
+        s->set(QStringLiteral("ping_type_user"), QStringLiteral("TCP"));
         settle(400);
         if (!shown(urlRow)) pass(where, QStringLiteral("TCP hides proxy options"));
         else fail(where, QStringLiteral("TCP still shows proxy options"));

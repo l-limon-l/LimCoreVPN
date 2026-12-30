@@ -304,7 +304,9 @@ class AppSettings(private val prefs: KeyValueStore, geoUserAgentDefault: String 
         },
     )
 
-    val pingType = enumPref("ping_type", PingType.PROXY_GET)
+    // The old ping_type could have been set by any subscription. Start at GET
+    // and remember only explicit choices made in the app from now on.
+    val pingType = enumPref("ping_type_user", PingType.PROXY_GET)
     val pingMode = enumPref("ping_mode", PingMode.SINGLE)
     /** Before [pingResultChoice]: one value shared by the user and providers. Read once, by [migratePingResult]. */
     private val pingResult = enumPref("ping_result", PingResult.TIME)

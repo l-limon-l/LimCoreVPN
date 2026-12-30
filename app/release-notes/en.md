@@ -1,3 +1,4 @@
+- Subscriptions can no longer change the ping method. This update resets it to GET through the proxy once. You can choose another method in Ping settings.
 - If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
 - Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
 - Restored “Send diagnostics” and “Error reports” under Settings → Other settings. A build issue hid both options in beta 2.8.9.

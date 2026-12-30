@@ -146,7 +146,7 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         static const QStringList logged{
             QStringLiteral("profile-title"), QStringLiteral("subscription-userinfo"), QStringLiteral("profile-update-interval"),
             QStringLiteral("support-url"), QStringLiteral("profile-web-page-url"), QStringLiteral("announce"), QStringLiteral("routing"),
-            QStringLiteral("hide-settings"), QStringLiteral("ping-type"), QStringLiteral("fragmentation-enable"), QStringLiteral("mux-enable"),
+            QStringLiteral("hide-settings"), QStringLiteral("fragmentation-enable"), QStringLiteral("mux-enable"),
             QStringLiteral("new-url"), QStringLiteral("fallback-url"),
         };
         QStringList known;
@@ -2190,7 +2190,7 @@ QString AppController::reportSummary(bool includeNames) const
     lines << QStringLiteral("Routing profile: %1, excluded routes: %2")
                  .arg(routing.isEmpty() ? QStringLiteral("none") : includeNames ? routing : QStringLiteral("active"))
                  .arg(s.text(QStringLiteral("excluded_routes")).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size());
-    lines << QStringLiteral("Ping: %1 %2, timeout %3 s").arg(s.text(QStringLiteral("ping_type")), s.text(QStringLiteral("ping_mode"))).arg(s.number(QStringLiteral("ping_timeout")));
+    lines << QStringLiteral("Ping: %1 %2, timeout %3 s").arg(s.text(QStringLiteral("ping_type_user")), s.text(QStringLiteral("ping_mode"))).arg(s.number(QStringLiteral("ping_timeout")));
     lines << QStringLiteral("Subscriptions: %1, servers: %2").arg(data.subscriptions.size()).arg(data.profiles.size());
     if (!includeNames) {
         int pending = 0;

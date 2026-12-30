@@ -168,7 +168,8 @@ QVariantMap defaults()
         {QStringLiteral("auto_http_password"), QString()},
         {QStringLiteral("allow_lan"), false},
         // Ping
-        {QStringLiteral("ping_type"), QStringLiteral("PROXY_GET")},
+        // Legacy ping_type mixed provider and manual choices. Start at GET.
+        {QStringLiteral("ping_type_user"), QStringLiteral("PROXY_GET")},
         {QStringLiteral("ping_mode"), QStringLiteral("SINGLE")},
         // Before ping_result_user: one value shared by the user and providers; read once below.
         {QStringLiteral("ping_result"), QStringLiteral("TIME")},

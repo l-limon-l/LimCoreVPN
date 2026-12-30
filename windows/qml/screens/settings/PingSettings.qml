@@ -6,7 +6,7 @@ Page {
     title: Theme.tr("Пинг", "Ping")
     parentTitle: Theme.tr("Настройки", "Settings")
     readonly property var s: App.settings
-    readonly property bool viaProxy: s.ping_type === "PROXY_GET" || s.ping_type === "PROXY_HEAD"
+    readonly property bool viaProxy: s.ping_type_user === "PROXY_GET" || s.ping_type_user === "PROXY_HEAD"
 
     SectionLabel { text: Theme.tr("Способ проверки", "Test method") }
     Group {
@@ -19,7 +19,7 @@ Page {
                 required property int index
                 width: parent ? parent.width : 0
                 RowDivider { visible: index > 0 }
-                RadioRow { title: modelData[1]; selected: page.s.ping_type === modelData[0]; onClicked: page.s.ping_type = modelData[0] }
+                RadioRow { title: modelData[1]; selected: page.s.ping_type_user === modelData[0]; onClicked: page.s.ping_type_user = modelData[0] }
             }
         }
         Unfold {
@@ -44,7 +44,7 @@ Page {
     }
     Hint {
         text: !page.viaProxy
-            ? (page.s.ping_type === "TCP"
+            ? (page.s.ping_type_user === "TCP"
                 ? Theme.tr("Проверяет соединение с портом сервера напрямую.", "Opens a direct connection to the server port.")
                 : Theme.tr("Проверяет доступность адреса. Некоторые серверы не отвечают на ICMP.", "Checks whether the address responds. Some servers block ICMP."))
             : page.s.ping_mode === "SINGLE"

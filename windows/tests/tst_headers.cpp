@@ -175,6 +175,28 @@ private slots:
         QCOMPARE(settings.number(QStringLiteral("local_socks_port")), socks);
     }
 
+    void pingMethodBelongsToTheUser()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(QStringLiteral("settings.json"));
+        QFile legacy(path);
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        legacy.write(R"({"ping_type":"TCP"})");
+        legacy.close();
+        const auto key = QStringLiteral("ping_type_user");
+        Settings settings(path);
+        QCOMPARE(settings.text(key), QStringLiteral("PROXY_GET"));
+        for (const char *choice : {"PROXY_GET", "PROXY_HEAD", "TCP", "ICMP"}) {
+            settings.set(key, QString::fromLatin1(choice));
+            Settings reopened(path);
+            for (const char *provider : {"tcp", "proxy-head", "icmp", "proxy"}) {
+                ProviderHeaders::applyAppSettings(reopened, {{QStringLiteral("ping-type"), QString::fromLatin1(provider)}});
+                QCOMPARE(reopened.text(key), QString::fromLatin1(choice));
+            }
+            QCOMPARE(Settings(path).text(key), QString::fromLatin1(choice));
+        }
+    }
+
     void unsupportedHeadersChangeNothing()
     {
         for (const auto &v : spec().value(QLatin1String("unsupported")).toArray()) {

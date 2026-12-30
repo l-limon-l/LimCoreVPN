@@ -62,7 +62,7 @@ object ProviderHeaders {
     }
 
     /**
-     * App-wide settings a provider may set (ping display and type, fragmentation, noise,
+     * App-wide settings a provider may set (ping URL, timing, fragmentation, noise,
      * mux, tunnel, autostart, per-app proxy, excluded routes, auto update, inbound authorization).
      * Returns true if something changed that a running tunnel should pick up.
      */
@@ -78,15 +78,7 @@ object ProviderHeaders {
 
         // subscriptions-collapse is ignored (also per subscription): how subscriptions fold is the user's choice. ping-result
         // is the subscription's own (Subscription.pingResult), below the user's choice in Settings.
-        settings.pingType.update(
-            when (text("ping-type")) {
-                "proxy" -> PingType.PROXY_GET
-                "proxy-head" -> PingType.PROXY_HEAD
-                "tcp" -> PingType.TCP
-                "icmp" -> PingType.ICMP
-                else -> null
-            },
-        )
+        // Ignore ping-type on import and refresh. Only the user chooses the test method.
         settings.pingMode.update(
             when (text("proxy-ping-mode")) {
                 "default" -> PingMode.SINGLE
