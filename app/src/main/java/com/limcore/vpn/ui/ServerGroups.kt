@@ -14,6 +14,16 @@ internal fun StoredData.groupProfiles(id: String): List<Profile> {
     return profiles.filter { it.groupKey(configIds) == id }
 }
 
+/** A stop while subscriptions were downloading overrides the delayed ping-on-open request. */
+internal fun StoredData.pingsOnOpen(all: Boolean, cancelled: Set<String>): List<Profile> {
+    val requested = subscriptions.filter { it.pingOnOpen }.mapTo(hashSetOf()) { it.id }
+    if (!all && requested.isEmpty()) return emptyList()
+    val configIds = groups.mapTo(hashSetOf()) { it.id }
+    return profiles.filter {
+        (all || it.subscriptionId in requested) && it.groupKey(configIds) !in cancelled
+    }
+}
+
 internal fun StoredData.autoConnectGroup(): String? {
     subscriptions.firstOrNull { it.autoConnect }?.let { return it.id }
     val selected = profiles.firstOrNull { it.id == selectedProfileId }

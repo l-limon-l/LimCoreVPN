@@ -28,12 +28,19 @@ internal class PingScheduler(
     private val interactiveIds = mutableSetOf<String>()
     private val queue = PingQueue()
     private var flushJob: Job? = null
+    private val sweeps = mutableSetOf<String>()
+    private var refreshing = emptySet<String>()
 
     /** Completion means every id is registered, including ones already being measured. */
-    fun enqueue(profiles: List<Profile>) = scope.launch {
-        val added = queue.add(profiles, jobs.keys)
+    fun enqueue(profiles: List<Profile>, onlyMissing: Boolean = false) = scope.launch {
+        // Opening the app and choosing the fastest server can follow a manual sweep.
+        // A published result (including a timeout) already belongs to this session.
+        val current = values.value
+        val requested = if (onlyMissing) profiles.filterNot { it.id in current } else profiles
+        val added = queue.add(requested, jobs.keys)
+        requested.mapNotNullTo(sweeps) { it.subscriptionId }
         if (added.isEmpty()) return@launch
-        values.value = queue.markPending(added, values.value)
+        values.value = queue.markPending(added, current)
         pump()
     }
 
@@ -46,18 +53,38 @@ internal class PingScheduler(
         pump()
     }
 
-    fun cancel(ids: List<String>) = scope.launch {
+    fun cancel(groupId: String, ids: List<String>) = scope.launch {
+        sweeps.remove(groupId)
         ids.forEach(::detach)
         values.value = queue.cancel(ids, values.value)
         pump()
     }
 
-    fun discardObsolete(profiles: List<Profile>) = scope.launch {
+    fun discardObsolete(profiles: List<Profile>, updating: Set<String> = emptySet()) = scope.launch {
+        refreshing = updating
         val stale = queue.discardObsolete(profiles)
-        if (stale.isEmpty()) return@launch
         stale.forEach(::detach)
-        values.value = values.value - stale
+        val kept = if (stale.isEmpty()) values.value else values.value - stale
+        // Match against the new snapshot before publishing. A reused id must
+        // never inherit a different endpoint's latency, even on cancellation.
+        val missing = if (sweeps.isEmpty()) emptyList() else profiles.filter {
+            it.subscriptionId in sweeps && it.id !in kept
+        }
+        val added = queue.add(missing, jobs.keys)
+        values.value = if (added.isEmpty()) kept else queue.markPending(added, kept)
+        finishSweeps()
         pump()
+    }
+
+    // A slow refresh may outlive every probe in the old list. Only group tests
+    // follow it, never an individual swipe or a sweep the user has stopped.
+    private fun finishSweeps() {
+        if (sweeps.isEmpty() || refreshing.containsAll(sweeps)) return
+        val finished = (sweeps - refreshing).toMutableSet()
+        for ((id, ms) in values.value) {
+            if (ms == null && finished.remove(queue.subscriptionOf(id)) && finished.isEmpty()) return
+        }
+        sweeps.removeAll(finished)
     }
 
     private fun detach(id: String) {
@@ -75,6 +102,7 @@ internal class PingScheduler(
     private fun publish() {
         flushJob = null
         values.value = queue.mergeInto(values.value)
+        finishSweeps()
     }
 
     private fun start(profile: Profile, interactive: Boolean) {

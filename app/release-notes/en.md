@@ -1,2 +1,3 @@
-- Added AmneziaWG support. Tap “+ → Choose file” and open a .conf profile. You can also scan a QR code or copy a vpn://, awg:// or amneziawg:// link and tap “From clipboard”.
-- On Android TV, select “Send from phone”. Scan the on-screen code with your phone and paste the link or profile text. Use a trusted Wi-Fi network.
+- If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
+- Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
+- Restored “Send diagnostics” and “Error reports” under Settings → Other settings. A build issue hid both options in beta 2.8.9.

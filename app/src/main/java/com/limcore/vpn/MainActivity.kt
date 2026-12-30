@@ -671,7 +671,11 @@ class MainActivity : ComponentActivity() {
         val baseGroups = remember(data.subscriptions, data.groups, data.profiles, subscriptionSort) {
             data.serverGroups(subscriptionSort)
         }
-        var groups by remember(baseGroups, subscriptionSort) { mutableStateOf(baseGroups) }
+        // A refresh replaces the group objects even when only the traffic counters
+        // changed. Keep the measured order on the very first frame of that snapshot.
+        var groups by remember(baseGroups, subscriptionSort) {
+            mutableStateOf(baseGroups.sortedByLatency(subscriptionSort, viewModel.pings.value))
+        }
         LaunchedEffect(baseGroups, subscriptionSort) {
             val sortByPing = baseGroups.any { group ->
                 group.subscription?.let { (it.sort ?: subscriptionSort) == ServerSort.PING } == true

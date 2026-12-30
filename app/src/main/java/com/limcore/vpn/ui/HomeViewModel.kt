@@ -108,6 +108,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _refreshing = MutableStateFlow<Set<String>>(emptySet())
     val refreshing: StateFlow<Set<String>> = _refreshing.asStateFlow()
+    private val pingCancellations = mutableMapOf<String, Int>()
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -144,7 +145,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             AutoConnectType.LAST_USED -> profiles.firstOrNull { it.id == data.value.selectedProfileId } ?: profiles.first()
             AutoConnectType.RANDOM -> profiles.random()
             AutoConnectType.LOWEST_DELAY -> {
-                scheduler.enqueue(profiles).join()
+                if (cancellations != 0) return
+                scheduler.enqueue(profiles, onlyMissing = true).join()
                 // Delays may already be measuring (ping on open); wait for those too.
                 val pings = scheduler.pings.first { map -> profiles.none { map.containsKey(it.id) && map[it.id] == null } }
                 profiles.filter { (pings[it.id] ?: -1) >= 0 }.minByOrNull { pings[it.id]!! } ?: profiles.first()
@@ -291,11 +293,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh(subscriptionId: String) = launchWithErrors {
-        _refreshing.update { it + subscriptionId }
+        setRefreshing(_refreshing.value + subscriptionId)
         val updated = try {
             repository.refresh(subscriptionId)
         } finally {
-            _refreshing.update { it - subscriptionId }
+            setRefreshing(_refreshing.value - subscriptionId)
         }
         announceUpdated(listOf(updated))
         _justUpdated.update { it + subscriptionId }
@@ -331,6 +333,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun moveToGroup(profileId: String, groupId: String?) = repository.moveToGroup(profileId, groupId)
 
+    private fun setRefreshing(ids: Set<String>) {
+        _refreshing.value = ids
+        scheduler.discardObsolete(data.value.profiles, ids)
+    }
+
     init {
         viewModelScope.launch {
             application.app.expandRequests.collect { id -> _collapsed.update { it - id } }
@@ -340,7 +347,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             data.collect { snapshot ->
                 if (previous === snapshot.profiles) return@collect
                 previous = snapshot.profiles
-                scheduler.discardObsolete(snapshot.profiles)
+                scheduler.discardObsolete(snapshot.profiles, _refreshing.value)
             }
         }
         // Folded groups stay folded after the app is closed (only groups that still exist are kept).
@@ -353,19 +360,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val everyOnOpen = application.app.settings.subscriptionUpdateOnStart.value
             val onOpen = data.value.subscriptions.filter { everyOnOpen || it.updateOnOpen }.map { it.id }.toSet()
             if (onOpen.isNotEmpty()) {
-                _refreshing.value = onOpen
+                setRefreshing(_refreshing.value + onOpen)
                 try {
                     announceUpdated(SubscriptionUpdater.updateDue(application) { it.id in onOpen })
                 } finally {
-                    _refreshing.update { it - onOpen }
+                    setRefreshing(_refreshing.value - onOpen)
                 }
             }
             // Providers can ask for fresh delays whenever the app is opened.
             val pingAll = application.app.settings.pingOnOpen.value
-            val onOpenIds = data.value.subscriptions.filter { it.pingOnOpen }.mapTo(hashSetOf()) { it.id }
-            if (pingAll || onOpenIds.isNotEmpty()) {
-                scheduler.enqueue(data.value.profiles.filter { pingAll || it.subscriptionId in onOpenIds })
-            }
+            val requested = data.value.pingsOnOpen(pingAll, pingCancellations.keys)
+            if (requested.isNotEmpty()) scheduler.enqueue(requested, onlyMissing = true)
             autoConnect()
             SubscriptionUpdater.notifyExpiring(application)
         }
@@ -381,12 +386,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // A group can also be cancelled from its menu while the header is visible.
-    private val pingCancellations = mutableMapOf<String, Int>()
     fun pingCancellationCount(groupId: String) = pingCancellations[groupId] ?: 0
 
     fun cancelPing(groupId: String) {
         pingCancellations[groupId] = pingCancellationCount(groupId) + 1
-        scheduler.cancel(data.value.groupProfiles(groupId).map { it.id })
+        scheduler.cancel(groupId, data.value.groupProfiles(groupId).map { it.id })
     }
 
     private fun errorText(error: Exception): String {

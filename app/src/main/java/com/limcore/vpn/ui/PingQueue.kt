@@ -10,6 +10,8 @@ internal class PingQueue {
     private val targets = mutableMapOf<String, Profile>()
     val isEmpty get() = waiting.isEmpty()
 
+    fun subscriptionOf(id: String) = targets[id]?.subscriptionId
+
     fun add(profiles: List<Profile>, running: Set<String>): List<String> = buildList {
         for (profile in profiles) {
             val id = profile.id
@@ -36,7 +38,8 @@ internal class PingQueue {
         val stale = targets.keys.toMutableSet()
         for (profile in profiles) {
             val old = targets[profile.id] ?: continue
-            if (old.outbound == profile.outbound && old.xrayJson == profile.xrayJson &&
+            if (old.subscriptionId == profile.subscriptionId &&
+                old.outbound == profile.outbound && old.xrayJson == profile.xrayJson &&
                 old.address == profile.address && old.port == profile.port) {
                 stale.remove(profile.id)
                 targets[profile.id] = profile

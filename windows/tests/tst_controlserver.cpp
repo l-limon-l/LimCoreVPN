@@ -9,6 +9,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -39,6 +41,61 @@ private slots:
     }
 
     void cleanup() { m_app->settings()->reset(); }
+
+    void subscriptionRefreshFinishingAfterPingOnlyTestsMissingServers()
+    {
+        QTcpServer http;
+        QVERIFY(http.listen(QHostAddress::LocalHost));
+        const auto url = QStringLiteral("http://127.0.0.1:%1/sub").arg(http.serverPort());
+        auto reply = [&](const QByteArray &body) {
+            QTRY_VERIFY(http.hasPendingConnections());
+            auto *socket = http.nextPendingConnection();
+            QTRY_VERIFY(socket->bytesAvailable() > 0);
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+            QTRY_VERIFY(m_app->refreshing().isEmpty());
+        };
+        const QByteArray kept = "trojan://demo@one.invalid:443#One";
+        const QByteArray old = "trojan://demo@two.invalid:443#Two";
+        const QByteArray changed = "trojan://demo@two.invalid:8443#Two";
+        const QByteArray added = "trojan://demo@three.invalid:443#Three";
+        m_app->addSubscription(url, {}, false, false);
+        reply(kept + "\n" + old);
+        QTRY_VERIFY(!m_app->anyPinging());
+        QCOMPARE(m_app->serverGroups().size(), 1);
+        const auto group = m_app->serverGroups().first().toMap().value(QStringLiteral("id")).toString();
+        const auto first = m_app->selectedId();
+        QVERIFY(!group.isEmpty() && !first.isEmpty());
+
+        m_app->refresh(group);
+        m_app->pingGroup(group);
+        QTRY_VERIFY(!m_app->anyPinging());
+        QCOMPARE(m_app->pings().size(), 2);
+        // In test mode the core is absent. Even its failure is a completed
+        // measurement and must not be cleared or reset to pending on refresh.
+        QCOMPARE(m_app->pingOf(first).toInt(), -1);
+        bool restarted = false;
+        const auto connection = connect(m_app.get(), &AppController::pingsChanged, this, [&] {
+            if (m_app->pingOf(first).toInt() != -1) restarted = true;
+        });
+        reply(added + "\n" + changed + "\n" + kept);
+        disconnect(connection);
+        QVERIFY(!restarted);
+        QTRY_VERIFY(!m_app->anyPinging());
+        QCOMPARE(m_app->pings().size(), 3);
+        QCOMPARE(m_app->selectedId(), first);
+
+        m_app->refresh(group);
+        m_app->pingAll();
+        m_app->cancelPings(group);
+        reply(kept + "\n" + old + "\n" + added + "\ntrojan://demo@four.invalid:443#Four");
+        QCOMPARE(m_app->serverEntries(group).size(), 4);
+        QVERIFY(!m_app->anyPinging());
+        QVERIFY(m_app->pings().size() <= 2);
+        m_app->deleteSubscription(group);
+        QVERIFY(m_app->pings().isEmpty());
+    }
 
     void subscriptionLinksBringUpTheWindowAndRespectResetConfirmation()
     {

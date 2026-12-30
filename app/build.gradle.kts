@@ -1,4 +1,5 @@
 import java.net.URI
+import java.security.KeyStore
 import java.security.MessageDigest
 import javax.inject.Inject
 
@@ -7,6 +8,18 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Check the public certificate in the selected keystore, including external signing
+// via LIMCORE_KEYSTORE. A fork using its own key must not report to LimCore.
+fun isLimCoreSigner(file: File, password: String, alias: String): Boolean {
+    if (!file.isFile) return false
+    val store = KeyStore.getInstance(file, password.toCharArray())
+    if (!store.isKeyEntry(alias)) return false
+    val certificate = store.getCertificate(alias) ?: return false
+    val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+    return digest.joinToString("") { "%02x".format(it) } ==
+        "85fbf682100cba35718544eb9a236f46c37635857fd445b2c15cf7cf97e62fbd"
 }
 
 android {
@@ -20,12 +33,10 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.cc/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 99
-        versionName = "2.8.9"
+        versionCode = 100
+        versionName = "2.8.10"
 
-        // An official build is made where LimCore's signing key is (not in the public repository);
-        // only such builds send telemetry (data/AppTelemetry).
-        buildConfigField("boolean", "OFFICIAL", rootProject.file("signing/limcore.keystore").exists().toString())
+        buildConfigField("boolean", "OFFICIAL", "false")
 
         // One APK containing all supported architectures; no per-ABI outputs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
@@ -64,9 +75,11 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(
-                if (signingConfigs.getByName("release").storeFile?.exists() == true) "release" else "debug"
-            )
+            val signer = signingConfigs.getByName("release")
+            val store = requireNotNull(signer.storeFile)
+            signingConfig = if (store.isFile) signer else signingConfigs.getByName("debug")
+            val official = isLimCoreSigner(store, requireNotNull(signer.storePassword), requireNotNull(signer.keyAlias))
+            buildConfigField("boolean", "OFFICIAL", official.toString())
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

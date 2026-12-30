@@ -452,11 +452,13 @@ private:
     /** "Connect on open": the server Settings → Subscriptions → "Connect to" picks, then connect. */
     void autoConnect();
     /** Connects the server with the lowest delay among [ids]. */
-    void connectFastest(const QStringList &ids);
+    void connectFastest(const QStringList &ids, bool onOpen = false);
     void finishFastest();
     void cancelStartupChoice();
     void prunePings();
-    void discardPings(const QSet<QString> &ids);
+    void discardPings(const QSet<QString> &ids, const QStringList &replacements = {});
+    void pingSweep(const QString &groupId, bool onOpen = false);
+    void finishPing(const QString &group);
     void backgroundUpdates();
     /** After a wake: subscription updates that fell due in sleep run once the network is back (A1.3). */
     void updatesAfterWake();
@@ -534,6 +536,7 @@ private:
     QTimer m_pingSortTimer;
     QTimer m_pingNotifyTimer;
     QHash<QString, int> m_pendingByGroup;
+    QSet<QString> m_pingSweeps;
     struct PendingPing { QString group; quint64 token = 0; };
     QHash<QString, PendingPing> m_runningPings;
     QList<Profile> m_pingSnapshot;

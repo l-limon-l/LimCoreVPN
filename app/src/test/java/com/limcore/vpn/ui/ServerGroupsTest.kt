@@ -10,6 +10,19 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ServerGroupsTest {
+    @Test fun delayedPingOnOpenRespectsStoppedSubscriptionsAndManualGroups() {
+        val data = StoredData(
+            subscriptions = listOf(Subscription("a", "", "A", pingOnOpen = true),
+                Subscription("b", "", "B", pingOnOpen = true), Subscription("c", "", "C")),
+            profiles = listOf(Profile("1", "A", "a"), Profile("2", "B", "b"), Profile("3", "C", "c"),
+                Profile("4", "Orphan", groupId = "gone"), Profile("5", "Local", groupId = "g")),
+            groups = listOf(ConfigGroup("g", "Group")),
+        )
+        val stopped = setOf("a", HomeViewModel.MANUAL_GROUP)
+        assertEquals(listOf("2"), data.pingsOnOpen(false, stopped).map { it.id })
+        assertEquals(listOf("2", "3", "5"), data.pingsOnOpen(true, stopped).map { it.id })
+    }
+
     @Test fun resultsReorderRowsWhileOtherTestsArePending() {
         val data = StoredData(
             listOf(Subscription("s", "", "S", sort = ServerSort.PING)),

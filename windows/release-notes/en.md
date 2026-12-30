@@ -1,2 +1,2 @@
-- Added AmneziaWG support. Open “Add configuration → File or QR code” and select a .conf profile or a QR code image. You can also paste a vpn://, awg:// or amneziawg:// link in the Configuration tab.
-- To set up a server manually, choose “Manual entry → AmneziaWG”. Enter the keys in their own fields and paste the AmneziaWG options from [Interface], one per line.
+- If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
+- Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.

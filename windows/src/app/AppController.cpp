@@ -126,6 +126,8 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         return configs;
     });
     m_promo =std::make_unique<Promo>(data + QStringLiteral("/promo"));
+    // Reconcile the measurements before the list sorts the refreshed rows.
+    connect(m_repository.get(), &ProfileRepository::dataChanged, this, &AppController::prunePings);
     m_servers = std::make_unique<ServerListModel>(*m_repository, *m_settings);
     m_pendingCrash = CrashGuard::install(data, version());
     m_telemetry = std::make_unique<Telemetry>(*m_settings, data + QStringLiteral("/telemetry-queue.json"), [this] {
@@ -222,7 +224,6 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
     };
 
     connect(m_repository.get(), &ProfileRepository::dataChanged, this, [this] {
-        prunePings();
         ++m_dataRevision;
         emit dataRevisionChanged();
         emit selectionChanged();
@@ -232,7 +233,11 @@ AppController::AppController(bool autostarted, QObject *parent) : QObject(parent
         ++m_routingRevision;
         emit routingChanged();
     });
-    connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, &AppController::refreshingChanged);
+    connect(m_repository.get(), &ProfileRepository::refreshingChanged, this, [this] {
+        const auto refreshing = m_repository->refreshing();
+        m_pingSweeps.removeIf([&](const QString &id) { return !groupPinging(id) && !refreshing.contains(id); });
+        emit refreshingChanged();
+    });
     connect(m_repository.get(), &ProfileRepository::serverClock, this, &AppController::onServerClock);
     connect(m_service.get(), &ServiceManager::busyChanged, this, &AppController::serviceBusyChanged);
     connect(m_traffic.get(), &TrafficStats::changed, this, &AppController::trafficSummaryChanged);
@@ -408,10 +413,10 @@ void AppController::start()
                     m_routing->checkGeoFiles();
                     if (!m_testMode) checkInterceptors(ConflictNotice::Reason::NewConnection);
                     // The global switch, or a subscription's own (its provider's subscription-ping-onopen-enabled).
-                    if (m_settings->flag(QStringLiteral("ping_on_open"))) pingAll();
+                    if (m_settings->flag(QStringLiteral("ping_on_open"))) pingSweep({}, true);
                     else
                         for (const Subscription &s : m_repository->data().subscriptions)
-                            if (s.pingOnOpen) pingGroup(s.id);
+                            if (s.pingOnOpen) pingSweep(s.id, true);
                     const bool resume = m_settings->flag(QStringLiteral("resume_after_update"));
                     m_settings->set(QStringLiteral("resume_after_update"), false);
                     const bool reconnect = resume || (m_autostarted && m_settings->flag(QStringLiteral("autostart")) && m_settings->flag(QStringLiteral("was_connected")));
@@ -1007,7 +1012,7 @@ void AppController::pingProfiles(const QStringList &ids)
             if (m_runningPings.value(id).token != token) return;
             m_runningPings.remove(id);
             m_pings.insert(id, ms);
-            if (--m_pendingByGroup[group] == 0) m_pendingByGroup.remove(group);
+            finishPing(group);
             // Bound UI work during bursts, but publish the last result promptly.
             // Restarting the sort timer on every sample could postpone sorting forever.
             if (!anyPinging()) m_pingNotifyTimer.start(0);
@@ -1020,8 +1025,18 @@ void AppController::pingProfiles(const QStringList &ids)
     }
 }
 
+void AppController::finishPing(const QString &group)
+{
+    if (--m_pendingByGroup[group] != 0) return;
+    m_pendingByGroup.remove(group);
+    // The last probe can finish before a slow subscription download.
+    if (!m_repository->refreshing().contains(group)) m_pingSweeps.remove(group);
+}
+
 void AppController::cancelPings(const QString &groupId)
 {
+    if (groupId.isEmpty()) m_pingSweeps.clear();
+    else m_pingSweeps.remove(groupId);
     QSet<QString> ids;
     for (auto it = m_runningPings.cbegin(); it != m_runningPings.cend(); ++it) {
         if (groupId.isEmpty() || it->group == groupId) ids.insert(it.key());
@@ -1029,9 +1044,9 @@ void AppController::cancelPings(const QString &groupId)
     discardPings(ids);
 }
 
-void AppController::discardPings(const QSet<QString> &ids)
+void AppController::discardPings(const QSet<QString> &ids, const QStringList &replacements)
 {
-    if (ids.isEmpty()) return;
+    if (ids.isEmpty()) return pingProfiles(replacements);
     for (const auto &id : std::as_const(m_fastestIds)) {
         if (ids.contains(id)) { cancelStartupChoice(); break; }
     }
@@ -1039,10 +1054,12 @@ void AppController::discardPings(const QSet<QString> &ids)
     for (const auto &id : ids) {
         m_pings.remove(id);
         const auto pending = m_runningPings.take(id);
-        if (!pending.group.isEmpty() && --m_pendingByGroup[pending.group] == 0) m_pendingByGroup.remove(pending.group);
+        if (!pending.group.isEmpty()) finishPing(pending.group);
     }
     if (m_pings.isEmpty()) m_pingSnapshot.clear();
     if (!anyPinging()) m_pingNotifyTimer.stop();
+    // Register the replacements and notify the UI once, without an idle frame.
+    if (!replacements.isEmpty()) return pingProfiles(replacements);
     ++m_pingRevision;
     emit pingsChanged();
     if (m_servers->sortedByPing()) m_pingSortTimer.start(0);
@@ -1051,7 +1068,7 @@ void AppController::discardPings(const QSet<QString> &ids)
 void AppController::prunePings()
 {
     const auto &current = m_repository->data().profiles;
-    if (m_pings.isEmpty() || current.isSharedWith(m_pingSnapshot)) return;
+    if ((m_pings.isEmpty() && m_pingSweeps.isEmpty()) || current.isSharedWith(m_pingSnapshot)) return;
     QHash<QString, const Profile *> live;
     live.reserve(current.size());
     for (const auto &p : current) live.insert(p.id, &p);
@@ -1064,24 +1081,33 @@ void AppController::prunePings()
             now->xrayJson != p.xrayJson || now->address != p.address || now->port != p.port)
             removed.insert(p.id);
     }
+    QStringList missing;
+    if (!m_pingSweeps.isEmpty()) {
+        for (const auto &p : current) {
+            if (m_pingSweeps.contains(p.subscriptionId) && (removed.contains(p.id) || !m_pings.contains(p.id)))
+                missing << p.id;
+        }
+    }
     m_pingSnapshot = current;
-    discardPings(removed);
+    discardPings(removed, missing);
 }
 
-void AppController::pingGroup(const QString &groupId)
+void AppController::pingSweep(const QString &groupId, bool onOpen)
 {
     QStringList ids;
-    for (const auto &p : m_repository->data().profiles)
-        if ((p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId) == groupId) ids << p.id;
+    for (const auto &p : m_repository->data().profiles) {
+        const auto group = p.subscriptionId.isEmpty() ? ServerListModel::ManualGroup : p.subscriptionId;
+        if (!groupId.isEmpty() && group != groupId) continue;
+        if (onOpen && m_pings.contains(p.id)) continue;
+        if (!p.subscriptionId.isEmpty()) m_pingSweeps.insert(p.subscriptionId);
+        ids << p.id;
+    }
     pingProfiles(ids);
 }
 
-void AppController::pingAll()
-{
-    QStringList ids;
-    for (const auto &p : m_repository->data().profiles) ids << p.id;
-    pingProfiles(ids);
-}
+void AppController::pingGroup(const QString &groupId) { pingSweep(groupId); }
+
+void AppController::pingAll() { pingSweep({}); }
 
 bool AppController::groupPinging(const QString &groupId) const
 {
@@ -1374,7 +1400,7 @@ void AppController::autoConnect()
         return m_connection->connectSelected();
     case AutoConnectType::LowestDelay:
         // Every server is measured first.
-        return connectFastest(plan->ids);
+        return connectFastest(plan->ids, true);
     }
 }
 
@@ -1407,11 +1433,15 @@ void AppController::connectFastestExcept(const QString &excludeId)
     connectFastest(ids);
 }
 
-void AppController::connectFastest(const QStringList &ids)
+void AppController::connectFastest(const QStringList &ids, bool onOpen)
 {
     m_fastestIds.clear();
     if (ids.isEmpty()) return;
-    pingProfiles(ids);
+    // Reuse a manual or automatic startup sweep, but keep "try fastest"
+    // after a connection failure an explicit fresh test.
+    auto requested = ids;
+    if (onOpen) requested.removeIf([this](const QString &id) { return m_pings.contains(id); });
+    pingProfiles(requested);
     m_fastestIds = ids;
     finishFastest();
 }
