@@ -34,7 +34,7 @@ const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az b
 /* LimCore's look (limcore/ui.css) on every LimCore page, over whatever theme LuCI uses.
  * Every LimCore view loads this module, so this is the one place to put it. */
 if (!document.getElementById('lc-ui-css')) {
-	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + resourceQuery }));
+	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic5' }));
 	document.body.classList.add('lc-ui');
 }
 
@@ -42,6 +42,7 @@ const LOGO = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"
 
 const localOptions = {
 	accent: [ 'neutral', 'blue', 'green', 'orange', 'violet', 'rose' ],
+	layout: [ 'classic', 'desktop' ],
 	density: [ 'standard', 'compact' ],
 	hints: [ 'auto', 'show', 'hide' ],
 	'server-sort': [ 'original', 'ping', 'speed', 'name', 'protocol' ]
@@ -56,6 +57,14 @@ function desktopOption(key, value) {
 	} catch (e) {}
 	const current = choices.includes(value) ? value : choices.includes(stored) ? stored : choices[0];
 	document.body.setAttribute('data-lc-' + key, current);
+	if (key === 'layout' && value) {
+		const overview = document.querySelector('.lc-rail .lc-nav-overview');
+		if (overview) {
+			const label = current === 'classic' ? _('Overview') : _('Servers');
+			overview.title = overview.lastElementChild.textContent = label;
+			overview.setAttribute('aria-label', label);
+		}
+	}
 	return current;
 }
 
@@ -209,7 +218,7 @@ function mountDesktop(view) {
 	const toggle = item('menu', _('Navigation'), null);
 	const rail = E('nav', { 'class': 'lc-rail', 'aria-label': 'LimCore' }, [
 		toggle,
-		item('overview', _('Servers'), url('overview')),
+		item('overview', document.body.dataset.lcLayout === 'classic' ? _('Overview') : _('Servers'), url('overview')),
 		item('routing', _('Routing'), url('routing') + '?tab=routing'),
 		item('dns', _('DNS'), url('dns') + '?tab=dns_main'),
 		item('devices', _('Devices'), url('devices/control')),
@@ -235,6 +244,30 @@ function mountDesktop(view) {
 	const panel = E('div', { 'class': 'lc-panel' }, [bar, shell]);
 	view.before(panel);
 	shell.appendChild(view);
+
+	// LuCI themes vary in header height, breadcrumbs and wrapping. Measure
+	// the document offset, so wheel scrolling cannot resize the panel itself.
+	let layoutFrame;
+	const measure = () => {
+		layoutFrame = 0;
+		if (document.body.dataset.lcLayout !== 'classic') return;
+		const top = Math.ceil(view.getBoundingClientRect().top + window.scrollY);
+		const footer = panel.closest('.docs-content') && document.querySelector('#maincontent + footer');
+		const bottom = footer && window.innerWidth >= 1024 && window.innerHeight >= 640
+			? Math.ceil(footer.getBoundingClientRect().height) + 10 : 18;
+		const room = window.innerHeight - top - bottom;
+		shell.style.setProperty('--lc-room', Math.max(0, room) + 'px');
+		shell.classList.toggle('lc-bounded', panel.clientWidth > 740 && room >= 380);
+	};
+	const scheduleLayout = () => {
+		if (!layoutFrame) layoutFrame = requestAnimationFrame(measure);
+	};
+	const layoutObserver = new ResizeObserver(scheduleLayout);
+	for (const part of [bar, rail, document.querySelector('body > header'), document.querySelector('body > footer')])
+		if (part) layoutObserver.observe(part);
+	window.addEventListener('resize', scheduleLayout);
+	document.getElementById('lc-ui-css')?.addEventListener('load', scheduleLayout);
+	measure();
 	// Older menu-limcore themes defer a tab click until animationend on the
 	// first active pane in the whole map. That can be a hidden, nested tab
 	// which will never animate. Use the theme's own opt-out for our forms.
@@ -813,13 +846,14 @@ return baseclass.extend({
 				const requested = previous || params.get('tab');
 				const field = params.get('field');
 				if (!previous && requested === 'routing' && onPage.includes(requested) && ['proxy_mode', 'ipv6_support'].includes(field)) {
-					requestAnimationFrame(() => {
+					// Let the theme finish replacing selects and sizing the scroll area.
+					requestAnimationFrame(() => requestAnimationFrame(() => {
 						const target = document.querySelector('#view [data-tab="routing"] [data-name="' + field + '"]');
 						if (!target) return;
 						revealField(target);
 						target.classList.add('lc-highlight');
 						setTimeout(() => target.classList.remove('lc-highlight'), 2200);
-					});
+					}));
 				}
 				if (requested && onPage.includes(requested)) {
 					const target = Array.from(menu.children).find((li) => li.getAttribute('data-tab') === requested);

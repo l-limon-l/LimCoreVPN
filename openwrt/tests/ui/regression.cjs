@@ -146,7 +146,7 @@ for (const bootstrap of [false, true]) {
 			enabled: '1', source: 'russia-inside', node: 'main-out' };
 		await visit('overview');
 		assert.deepEqual(await page.locator('.lc-rail a').evaluateAll(a => a.map(i => i.title)),
-			['Серверы', 'Маршрутизация', 'DNS', 'Устройства', 'Статистика', 'Настройки', 'О программе']);
+			['Обзор', 'Маршрутизация', 'DNS', 'Устройства', 'Статистика', 'Настройки', 'О программе']);
 		await page.locator('.lc-in-use:visible').waitFor();
 		const group = page.locator('.lc-group:has(.lc-in-use:visible)');
 		assert.match(await group.locator('.lc-group-title').innerText(), /❌ VPN.*Используется/s);
@@ -614,6 +614,7 @@ check('toolbar speed test includes collapsed groups and respects the server sear
 }, { width: 320, height: 640 });
 
 check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
+	await page.addInitScript(() => localStorage.setItem('lc-ui-layout', 'desktop'));
 	await visit('');
 	await page.locator('.lc-nav-overview[aria-current=page]').waitFor();
 	const menu = page.locator('.lc-nav-menu');
@@ -731,6 +732,7 @@ check('settings remain reachable from the navigation and browser-local choices p
 	await page.locator('.lc-nav-settings').click();
 	await ready();
 	for (const value of ['compact', 'hide']) {
+		await settle(page); // The theme replaces native selects after rendering.
 		const choice = page.locator('#view label').filter({ has: page.locator('option[value=' + value + ']') });
 		if (await choice.locator('select').isVisible()) await choice.locator('select').selectOption(value);
 		else {
@@ -952,7 +954,10 @@ check('the routing heading covers the top of the scroller with an expanded rail 
 	Object.assign(state.config.config, {
 		main_node: 'urltest', main_urltest_nodes: ['n0', 'n1', 'n2', 'n3', 'n4']
 	});
-	await page.addInitScript(() => localStorage.setItem('lc-rail', '1'));
+	await page.addInitScript(() => {
+		localStorage.setItem('lc-ui-layout', 'desktop');
+		localStorage.setItem('lc-rail', '1');
+	});
 	await visit('routing?tab=routing');
 	await page.locator('.lc-desktop.expanded [data-name=main_urltest_nodes] .item').first().waitFor();
 	await settle(page);
@@ -1049,4 +1054,215 @@ check('failed and stopped measurements restore the controls and leave no unfinis
 	assert.match(await row.locator('.s').innerText(), /100.*20.*Мбит/);
 	assert(!await stop.isVisible());
 	assert(!state.calls.some(c => c.object === 'uci' && c.method === 'set'));
+});
+
+check('classic overview filters subscriptions, search and checks updates on demand', async ({ visit, page, state }) => {
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		if (request.params?.[2] === 'speedtest_start') reply.result[1] = { result: true };
+		if (request.params?.[2] === 'speedtest_status') reply.result[1] = { running: false, results: [] };
+		return reply;
+	};
+	await visit('overview');
+	const tabs = page.locator('.lc-group-tabs button');
+	const rows = page.locator('.lc-list .lc-ov-node:visible');
+	assert.equal(await tabs.count(), 3);
+	await tabs.last().click();
+	assert.equal(await rows.count(), 5);
+	await page.locator('.lc-toolbar').getByRole('button', { name: /проверить скорость/i }).click();
+	await page.locator('.lc-ov-btn.stop').waitFor();
+	await page.locator('.lc-ov-btn.stop').waitFor({ state: 'hidden' });
+	assert.deepEqual(state.calls.find(c => c.method === 'speedtest_start').args.targets.split(' ').sort(),
+		['n0', 'n1', 'n2', 'n3', 'n4']);
+	await page.locator('.lc-search').fill('Швеция');
+	assert.equal(await rows.count(), 0);
+	await tabs.first().click();
+	assert.equal(await rows.count(), 1);
+	assert(!state.calls.some(c => c.method === 'check_all_updates'));
+	await page.locator('.lc-check-updates').click();
+	await page.locator('.lc-overview-side .lc-ov-row').filter({ hasText: 'LimCore' }).waitFor();
+	await visit('settings');
+	await page.locator('select:has(option[value=desktop])').selectOption('desktop', { force: true });
+	await visit('overview');
+	assert.equal(await page.locator('.lc-overview-side').count(), 0);
+	assert(await page.locator('.lc-nav-menu').isVisible());
+});
+
+check('classic overview keeps the wheel inside the viewport and releases it on small screens', async ({ page, visit }) => {
+	await visit('overview');
+	await settle(page);
+	const view = page.locator('#view');
+	const rail = page.locator('.lc-rail');
+	const top = (await rail.boundingBox()).y;
+	const box = await view.boundingBox();
+	assert(box.y + box.height <= 855);
+	assert(await view.evaluate(e => e.scrollHeight > e.clientHeight && getComputedStyle(e).overscrollBehaviorY === 'contain'));
+	await page.mouse.move(box.x + 160, box.y + box.height - 80);
+	await page.mouse.wheel(0, 30000);
+	await page.waitForFunction(() => {
+		const e = document.getElementById('view');
+		return e.scrollTop + e.clientHeight >= e.scrollHeight - 1;
+	});
+	await page.mouse.wheel(0, 800);
+	await settle(page);
+	assert.equal((await rail.boundingBox()).y, top);
+	assert.equal(await page.evaluate(() => window.scrollY), 0);
+	assert(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1));
+	await page.locator('.lc-search').fill('Сервер');
+	await settle(page);
+	const first = await page.locator('.lc-list .lc-ov-node:visible').first().boundingBox();
+	const toolbar = await page.locator('.lc-toolbar').boundingBox();
+	assert(first.y >= toolbar.y + toolbar.height && first.y < 855);
+	for (const [width, height] of [[844,390], [390,844], [320,640]]) {
+		await page.setViewportSize({ width, height });
+		await settle(page);
+		assert(await view.evaluate(e => [e, e.querySelector('.lc-ov-grid')].every(x =>
+			getComputedStyle(x).overflowY === 'visible' && x.scrollWidth <= x.clientWidth + 1)));
+	}
+}, { width: 1920, height: 855, subscriptions: true });
+
+check('routing shortcut fills the card and the entire field opens the selector', async ({ visit, page }) => {
+	await visit('overview');
+	await page.locator('.lc-mode-select:enabled').waitFor();
+	for (const [width,height] of sizes) {
+		await page.setViewportSize({ width,height });
+		await settle(page);
+		const bounds = await page.locator('.lc-overview-side .lc-quick-mode').evaluate(el => {
+			const box = el.getBoundingClientRect();
+			const rows = el.closest('.lc-ov-block').querySelector('.lc-ov-rows').getBoundingClientRect();
+			const select = el.querySelector('select').getBoundingClientRect();
+			return [box.left-rows.left, box.right-rows.right, select.left-box.left, select.right-box.right,
+				select.top-box.top, select.bottom-box.bottom, el.scrollWidth-el.clientWidth];
+		});
+		assert(bounds.every(n => Math.abs(n) <= 1), width + 'px: ' + bounds);
+	}
+});
+
+check('quota labels fit, uncapped subscriptions have no empty meter and DNS values wrap', async ({ page, visit, state }) => {
+	const hash = state.config.subscription.subscription_info[0].split(' ')[0];
+	for (const [total, fraction] of [[0,null],[10000000,.25],[2000000,1]]) {
+		state.config.subscription.subscription_info = [hash + ' 500000 2000000 ' + total + ' 2000000000'];
+		await visit('overview');
+		const quota = page.locator('.lc-quota');
+		await quota.waitFor();
+		assert.match(await quota.innerText(), /Использовано/);
+		assert.equal(await quota.locator('.lc-usage-bar').count(), fraction == null ? 0 : 1);
+		for (const width of [1920, 320]) {
+			await page.setViewportSize({ width, height: 855 });
+			await settle(page);
+			assert(await quota.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+			if (fraction != null) {
+				const ratio = await quota.locator('.lc-usage-bar').evaluate(el =>
+					parseFloat(getComputedStyle(el, '::before').width) / el.clientWidth);
+				assert(Math.abs(ratio - fraction) < .01);
+			}
+		}
+		await quota.locator('..').locator('.lc-group-title').click();
+		assert(await quota.isHidden());
+	}
+	state.config.config.russia_dns_server = 'wan';
+	await visit('dns');
+	for (const width of [320, 844, 1920]) {
+		await page.setViewportSize({ width, height: 855 });
+		await settle(page);
+		const dropdown = page.locator('[data-name=russia_dns_server] .cbi-dropdown');
+		assert(await dropdown.evaluate(el => [el, ...el.querySelectorAll('ul,li')].every(e =>
+			!e.clientWidth || (e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1))));
+	}
+});
+
+check('main server and pool saves leave unrelated pending LuCI changes alone', async ({ visit, state, page }) => {
+	const rpc = state.rpc;
+	state.rpc = req => {
+		const reply = rpc(req);
+		if (req.params?.[2] === 'changes' && !req.params[3]?.config)
+			reply.result[1] = { changes: { network: [['set','lan','example','1']] } };
+		return reply;
+	};
+	await visit('overview');
+	await page.locator('.lc-ov-select').filter({ hasText:'Германия №1' }).click();
+	await page.getByText(/Сначала примените или отмените/).waitFor();
+	await page.locator('.lc-best').click();
+	const panel = page.locator('.modal:has(.lc-pool-list)');
+	await panel.locator('.lc-ov-pick').first().click();
+	await panel.locator('.cbi-button-action').click();
+	await panel.locator('.lc-pool-error').filter({ hasText:/Сначала примените или отмените/ }).waitFor();
+	assert.equal(await panel.locator('input:checked').count(), 1);
+	assert(!state.calls.some(c => ['set','apply','commit','init'].includes(c.method)));
+});
+
+check('active subscription and server remain reachable after a search without changing the VPN', async ({ page, state, visit }) => {
+	state.service.running = true;
+	await visit('overview');
+	const live = page.locator('.lc-group-tabs .lc-live');
+	await live.waitFor();
+	const group = page.locator('.lc-group:has(.lc-ov-node.active)');
+	await group.locator('.lc-group-title').click();
+	const search = page.locator('.lc-search');
+	await search.fill('Германия');
+	await live.click();
+	assert.match(await group.locator('small').first().innerText(), /2 \/ 5/);
+	await search.clear();
+	assert.equal((await serverIds(page)).length, 5);
+	await page.locator('.lc-group-tabs button').nth(1).click();
+	await search.fill('Швеция');
+	await page.locator('.lc-locate').click();
+	await page.locator('.lc-ov-node.active:focus').waitFor();
+	assert.equal(await search.inputValue(), '');
+	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
+});
+
+check('failed component check can be retried without refreshing the page', async ({ page, state, visit }) => {
+	let attempts = 0;
+	const rpc = state.rpc;
+	state.rpc = req => {
+		const reply = rpc(req);
+		if (req.params?.[2] === 'check_all_updates' && ++attempts === 1)
+			reply.result[1] = { components: [] };
+		return reply;
+	};
+	await visit('overview');
+	await page.locator('.lc-check-updates').click();
+	await page.locator('.lc-check-updates').filter({ hasText:'Повторить' }).click();
+	await page.locator('.lc-overview-side .lc-ov-row').filter({ hasText:'LimCore' }).waitFor();
+	assert.equal(attempts, 2);
+});
+
+check('failed folder reorder preserves both header and filter order', async ({ page, state, visit }) => {
+	await visit('overview');
+	const heads = page.locator('.lc-group-head');
+	const before = await heads.allTextContents();
+	const buttons = page.locator('.lc-group-tabs button');
+	const labels = await buttons.allTextContents();
+	await heads.first().dragTo(heads.last());
+	await page.waitForFunction(() => !document.querySelector('.lc-group.dragging'));
+	await settle(page);
+	assert(state.calls.some(c => c.method === 'group_order_set'));
+	assert.deepEqual(await heads.allTextContents(), before);
+	assert.deepEqual(await buttons.allTextContents(), labels);
+}, { height:1200 });
+
+check('provider aliases share tiles and manually grouped nodes retain their order', async ({ page, state, visit }) => {
+	const sub = state.config.subscription;
+	sub.subscription_url.push(sub.subscription_url[0] + '#alias');
+	state.config.n5.folder = 'Work';
+	state.config.n6 = { ...state.config.n5, '.name': 'n6', '.index': 220, folder: '', label: 'Home' };
+	await visit('overview');
+	assert.equal(await page.locator('.lc-group').count(), 3);
+	assert.deepEqual(await serverIds(page), ['n6', 'n5', 'n0', 'n1', 'n2', 'n3', 'n4']);
+	await page.locator('.lc-search').fill('Work');
+	assert.deepEqual(await serverIds(page), ['n5']);
+});
+
+check('pool save applies the exact selection once with a clean LuCI queue', async ({ page, state, visit }) => {
+	await visit('overview');
+	await page.route('**/admin/uci/**', route => route.fulfill({ status: 204 }));
+	await page.locator('.lc-best').click();
+	const panel = page.locator('.modal:has(.lc-pool-list)');
+	await panel.locator('.lc-ov-pick').filter({ hasText:'Германия №1' }).click();
+	await Promise.all([page.waitForRequest('**/admin/uci/**'), panel.locator('.cbi-button-action').click()]);
+	assert.equal(state.config.config.main_node, 'urltest');
+	assert.deepEqual(state.config.config.main_urltest_nodes, ['n1']);
+	assert.equal(state.calls.filter(c => c.method === 'set').length, 1);
 });

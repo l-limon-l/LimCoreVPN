@@ -5474,3 +5474,24 @@ msgstr ""
 
 msgid "Additional peers (read-only)"
 msgstr ""
+
+msgid "Layout"
+msgstr ""
+
+msgid "Classic"
+msgstr ""
+
+msgid "Desktop"
+msgstr ""
+
+msgid "Summary"
+msgstr ""
+
+msgid "Overview"
+msgstr ""
+
+msgid "%s used"
+msgstr ""
+
+msgid "Show in server list"
+msgstr ""

@@ -296,6 +296,7 @@ return limcore.configView({
 	render() {
 		// The saved list needs only UCI. No core version check or init script on entry.
 		let running = null, info = null;
+		const classic = limcore.desktopOption('layout') === 'classic';
 		const statsOnly = new URLSearchParams(location.search).get('panel') === 'stats';
 		const mode = uci.get('limcore', 'config', 'routing_mode') || 'proxy_banned_ru';
 		/* The servers inside a provider's auto-select group are its business, not choices of
@@ -320,7 +321,11 @@ return limcore.configView({
 			dom.content(viaName, name);
 		};
 		const viaPing = E('span', { 'class': 'lc-ov-ping mono' }, '');
-		const viaEl = E('div', { 'class': 'lc-ov-via' }, [ viaName, viaPing ]);
+		const jump = classic && !statsOnly ? E('button', {
+			type: 'button', 'class': 'lc-locate', disabled: '',
+			title: _('Show in server list'), 'aria-label': _('Show in server list')
+		}, [ viaName, svgIcon('chevron', 14) ]) : null;
+		const viaEl = E('div', { 'class': 'lc-ov-via' }, [ jump || viaName, viaPing ]);
 		const howEl = E('div', { 'class': 'muted', 'style': 'font-size:12px' }, '');
 		const offEl = E('div', { 'class': 'muted lc-state-detail', 'style': 'display:none' }, '');
 		let howText = '', uptimeText = '';
@@ -443,8 +448,12 @@ return limcore.configView({
 				drawMeter(downM, null); drawMeter(upM, null);
 				return;
 			}
-			const now = Date.now();
-			if (lastStats && st.down >= lastStats.down && st.up >= lastStats.up && now > lastStats.at) {
+			// A background tab can miss many polls. Don't turn a long gap or a
+			// restarted core into a misleading instantaneous speed.
+			const now = performance.now();
+			if (lastStats && now - lastStats.at <= 10000 &&
+				(uptime == null || lastStats.uptime == null || uptime >= lastStats.uptime) &&
+				st.down >= lastStats.down && st.up >= lastStats.up && now > lastStats.at) {
 				const dt = (now - lastStats.at) / 1000;
 				drawMeter(downM, (st.down - lastStats.down) / dt);
 				drawMeter(upM, (st.up - lastStats.up) / dt);
@@ -454,7 +463,7 @@ return limcore.configView({
 			}
 			downM.total.textContent = fmtBytes(st.down);
 			upM.total.textContent = fmtBytes(st.up);
-			lastStats = { at: now, down: st.down, up: st.up };
+			lastStats = { at: now, uptime, down: st.down, up: st.up };
 		};
 
 		/* --- nodes, in the order the subscriptions give them ------------------------------ */
@@ -467,8 +476,32 @@ return limcore.configView({
 		const pool = statsOnly ? [] : L.toArray(uci.get('limcore', 'config', 'main_urltest_nodes'))
 			.filter(sid => nodeIds.has(sid));
 
+		// Saving a main node or a URLTest pool applies the entire LuCI queue.
+		// Keep a second click from starting a competing save during the check.
+		let savingNode = false;
+		const saveNode = async (values, report, stillEditing = () => true) => {
+			if (savingNode) return;
+			savingNode = true;
+			try {
+				if (await limcore.hasPendingChanges()) {
+					report(_('Apply or revert the pending LuCI changes first.'));
+					return;
+				}
+				if (!stillEditing()) return;
+				for (const [key, value] of Object.entries(values))
+					uci.set('limcore', 'config', key, value);
+				await uci.save();
+				await ui.changes.apply(true);
+				return true;
+			} catch (error) {
+				report(_('Could not save: %s').format(error?.message || _('RPC error')));
+			} finally {
+				savingNode = false;
+			}
+		};
+
 		const choose = (tile, sid) => {
-			if (running == null || tile.classList.contains?.('busy'))
+			if (savingNode || running == null || tile.classList.contains?.('busy'))
 				return;
 			/* Turning on a pool that has no members yet means choosing them first. */
 			if (sid === null && !pool.length)
@@ -490,8 +523,8 @@ return limcore.configView({
 			if (running && !confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target)))
 				return;
 			tile.classList.add('busy');
-			uci.set('limcore', 'config', 'main_node', sid || 'urltest');
-			return uci.save().then(() => ui.changes.apply(true))
+			return saveNode({ main_node: sid || 'urltest' },
+				message => ui.addNotification(null, E('p', {}, message), 'warning'))
 				.finally(() => tile.classList.remove('busy'));
 		};
 
@@ -503,6 +536,7 @@ return limcore.configView({
 
 		const liveHashes = subscriptions.map(url => limcore.calcStringMD5(url.replace(/#.*$/, '')));
 
+		const subscriptionIds = new Set(liveHashes);
 		const makeTile = (sid, label, sub) => {
 			const delay = E('span', { 'class': 'lc-ov-ping mono' }, '');
 			const speed = E('span', { 'class': 's mono' }, '');
@@ -524,11 +558,12 @@ return limcore.configView({
 				delay
 			]);
 			const tile = E('div', { 'class': 'lc-ov-node' + (sid ? '' : ' auto'), 'title': label }, [ select, more, tools ]);
-			const row = { sid, delay, speed, proto, tile, select, name: name.textContent.trim(), protocol: sub };
+			const row = { sid, delay, speed, proto, tile, select, name: name.textContent.trim(), protocol: sub,
+				searchText: (label + ' ' + sub).toLowerCase() };
 			select.addEventListener('click', () => choose(tile, sid));
 			/* One node's delay or speed on its own, without choosing it: the click stops here. */
 			if (sid) {
-				if (!liveHashes.includes(uci.get('limcore', sid, 'grouphash')))
+				if (!subscriptionIds.has(uci.get('limcore', sid, 'grouphash')))
 					tools.appendChild(mini('pencil', _('Edit node'), null,
 						L.url('admin/vpn/limcore/node') + '?edit=' + encodeURIComponent(sid), _('Edit')));
 				tools.appendChild(mini('share', _('Export node'), () => nodeShare.show(sid), null, _('Export')));
@@ -583,24 +618,25 @@ return limcore.configView({
 					E('div', { 'class': 'lc-ov-picks', change: update }, picks)
 				]);
 			});
-			const save = (turnOn) => {
+			let cancelled = false;
+			const save = async (turnOn) => {
 				const chosen = nodeRows.filter((r) => checks[r.sid]?.checked).map((r) => r.sid);
 				if (!chosen.length) {
 					err.textContent = _('Pick at least one node.');
 					return;
 				}
-				uci.set('limcore', 'config', 'main_urltest_nodes', chosen);
-				if (turnOn)
-					uci.set('limcore', 'config', 'main_node', 'urltest');
-				ui.hideModal();
-				return uci.save().then(() => ui.changes.apply(true));
+				const values = { main_urltest_nodes: chosen };
+				if (turnOn) values.main_node = 'urltest';
+				const editing = () => err.isConnected && !!err.closest('.modal') && !cancelled;
+				if (await saveNode(values, message => { err.textContent = message; }, editing) && editing())
+					ui.hideModal();
 			};
 			ui.showModal(_('Best node'), [
 				E('p', {}, _('Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore.')),
 				E('div', { 'class': 'lc-pool-list' }, body),
 				err,
 				E('div', { 'class': 'right' }, [
-					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ',
+					E('button', { 'class': 'btn', 'click': () => { cancelled = true; ui.hideModal(); } }, _('Cancel')), ' ',
 					isPool
 						? E('button', { 'class': 'btn cbi-button-action', 'click': () => save(false) }, _('Save'))
 						: E('button', { 'class': 'btn cbi-button-action', 'click': () => save(true) }, _('Save and turn on'))
@@ -657,7 +693,7 @@ return limcore.configView({
 		};
 
 		/* Both checks measure the group on screen. */
-		let matches = null;
+		let matches = null, selectedGroup = null;
 		const shownRows = () => matches || nodeRows;
 		const rowsById = new Map(nodeRows.map(row => [row.sid, row]));
 		const rowOf = (sid) => rowsById.get(sid);
@@ -864,27 +900,34 @@ return limcore.configView({
 		};
 		const titles = byHash('subscription_title');
 		const infos = byHash('subscription_info');
-		const groups = subscriptions.map((url, index) => {
+		// A fragment only names the subscription. Each provider owns one
+		// list of tiles, even when the same URL has several display names.
+		const providers = new Map(), folders = new Map();
+		subscriptions.forEach((url, index) => {
 			const hash = liveHashes[index];
-			let fallback = url;
+			if (providers.has(hash)) return;
+			let fallback = _('Subscriptions');
 			try {
 				const u = new URL(url);
-				fallback = u.hash ? decodeURIComponent(u.hash.slice(1)) : u.hostname;
+				fallback = u.hostname || fallback;
+				if (u.hash) fallback = decodeURIComponent(u.hash.slice(1)) || fallback;
 			} catch (e) {}
-			return { hash, title: titles[hash] || fallback, info: infos[hash] || null };
+			providers.set(hash, { hash, title: titles[hash] || fallback, info: infos[hash] || null, rows: [] });
 		});
-		const known = groups.map((g) => g.hash);
-		const isOwn = (sid) => !known.includes(uci.get('limcore', sid, 'grouphash'));
-		const folderOf = (sid) => String(uci.get('limcore', sid, 'folder') || '').trim();
-		const folders = [...new Set(nodes.filter((n) => isOwn(n['.name']) && folderOf(n['.name']))
-			.map((n) => folderOf(n['.name'])))].sort((a, b) => a.localeCompare(b));
-		for (const f of folders.reverse())
-			groups.unshift({ hash: null, folder: f, title: f });
-		if (nodes.some((n) => isOwn(n['.name']) && !folderOf(n['.name'])))
-			groups.unshift({ hash: null, folder: '', title: _('My servers') });
-		for (const g of groups)
-			g.rows = nodeRows.filter((r) => g.hash ? uci.get('limcore', r.sid, 'grouphash') === g.hash
-			                                       : isOwn(r.sid) && folderOf(r.sid) === g.folder);
+		// Index once rather than scanning every node for every subscription.
+		for (const row of nodeRows) {
+			let group = providers.get(uci.get('limcore', row.sid, 'grouphash'));
+			if (!group) {
+				const folder = String(uci.get('limcore', row.sid, 'folder') || '').trim();
+				if (!folders.has(folder))
+					folders.set(folder, { hash: null, folder, title: folder || _('My servers'), rows: [] });
+				group = folders.get(folder);
+			}
+			group.rows.push(row);
+			row.group = group;
+		}
+		const groups = [...folders.values()].sort((a, b) => a.folder.localeCompare(b.folder));
+		groups.push(...providers.values());
 		/* The order the tabs were dragged into; a group it does not name keeps its place
 		 * behind the ones it does. */
 		const groupKey = (g) => g.hash || ('folder:' + g.folder);
@@ -946,12 +989,26 @@ return limcore.configView({
 			sweepBtn.hidden = rows.length < 2 || (!sortCheck.hidden && key === 'pingMs');
 		};
 		const gridEl = E('div', { 'class': 'lc-ov-grid', 'aria-label': _('Servers') });
+		const resetResults = () => {
+			if (!classic) {
+				gridEl.scrollTop = 0;
+				return;
+			}
+			// Keep a pinned search in place, but never start partway through
+			// the new matches. On phones the search scrolls with the page.
+			const view = gridEl.closest('.lc-bounded > #view');
+			if (!view || !view.scrollTop) return;
+			const links = view.querySelector('.lc-server-links');
+			if (!links) return;
+			const delta = links.getBoundingClientRect().bottom - view.getBoundingClientRect().top;
+			if (delta < 0) view.scrollTop += delta;
+		};
 		sort.addEventListener('change', () => {
 			limcore.desktopOption('server-sort', sort.value);
 			showOrder();
 			applyOrder();
 			updateSortCheck();
-			gridEl.scrollTop = 0;
+			resetResults();
 		});
 		updateSortCheck();
 		let restoreGroup;
@@ -987,10 +1044,22 @@ return limcore.configView({
 			const [ up, down, total, expire ] = info.split(' ').map((x) => +x || 0);
 			const used = up + down;
 			const usedText = fmtBytes(used) + ' / ' + (total ? fmtBytes(total) : '∞');
-			const width = total ? Math.min(100, Math.round(used * 100 / total)) : 0;
+			const width = total > 0 ? Math.max(0, Math.min(100, used * 100 / total)) : 0;
 			const days = Math.ceil((expire * 1000 - Date.now()) / 86400000);
 			const until = !expire ? '' : days > 0 ? _('Expires in %d days').format(days)
 				: _('until %s').format(new Date(expire * 1000).toLocaleDateString(document.documentElement.lang || undefined));
+			if (classic) {
+				// A provider reporting no cap has no percentage to draw.
+				const label = _('%s used').format(usedText);
+				return E('div', { 'class': 'lc-quota' }, [
+					E('span', { 'class': 'lc-usage' }, label),
+					until ? E('span', { 'class': 'lc-expiry' }, until) : '',
+					total > 0 ? E('div', {
+						'class': 'lc-usage-bar', 'style': '--used:' + width + '%',
+						'aria-hidden': 'true'
+					}) : ''
+				]);
+			}
 			return E('div', { 'class': 'lc-quota' }, [
 				E('span', { 'class': 'lc-track', style: '--used:' + width + '%' }, usedText), until
 			]);
@@ -999,25 +1068,39 @@ return limcore.configView({
 		const search = E('input', { type: 'search', 'class': 'lc-search', placeholder: _('Search'), 'aria-label': _('Search servers') });
 		const groupUrl = L.url('admin/vpn/limcore/node');
 		const hours = uci.get('limcore', 'subscription', 'auto_update') === '1' && uci.get('limcore', 'subscription', 'auto_update_interval');
-		let dragFrom = null;
+		let dragFrom = null, ordering = false;
 		const clearDrop = () => groups.forEach((g) => g.card.classList.remove('drop', 'dragging'));
 		const moveGroup = (target) => {
 			const from = groups.indexOf(dragFrom), to = groups.indexOf(target);
 			dragFrom = null;
 			clearDrop();
-			if (from < 0 || from === to) return;
-			groups.splice(to, 0, groups.splice(from, 1)[0]);
-			gridEl.replaceChildren(...groups.map((g) => g.card));
-			return L.resolveDefault(callGroupOrderSet(groups.map(groupKey)), {}).then((res) => {
-				if (res?.result !== true)
+			if (ordering || from < 0 || to < 0 || from === to) return;
+			const next = groups.slice();
+			next.splice(to, 0, next.splice(from, 1)[0]);
+			ordering = true;
+			return L.resolveDefault(callGroupOrderSet(next.map(groupKey)), {}).then((res) => {
+				if (res?.result !== true) {
 					ui.addNotification(null, E('p', _('Could not save the order of the groups.')));
-			});
+					return;
+				}
+				// Only reflect the new order once the router has accepted it.
+				groups.splice(0, groups.length, ...next);
+				gridEl.replaceChildren(...groups.map(g => g.card));
+				if (tabs) {
+					const buttons = Array.from(tabs.children);
+					buttons.splice(to + 1, 0, buttons.splice(from + 1, 1)[0]);
+					tabs.replaceChildren(...buttons);
+				}
+			}).finally(() => { ordering = false; });
 		};
 		const multiple = groups.filter((g) => g.rows.length).length > 1;
 		for (const g of groups) {
 			const title = g.title;
+			g.searchTitle = title.toLowerCase();
 			const detail = [ _('%d servers').format(g.rows.length) ];
 			if (hours && g.hash) detail.push(_('Auto update') + ' ' + hours + ' ' + _('hours'));
+			g.detailText = detail.join(' · ');
+			g.detail = E('small', {}, g.detailText);
 			g.inUse = E('span', { 'class': 'lc-in-use', hidden: '' }, _('In use'));
 			const toggle = E('button', {
 				'class': 'lc-group-title', type: 'button', 'aria-expanded': 'true', title,
@@ -1027,7 +1110,7 @@ return limcore.configView({
 				}
 			}, [ svgIcon('down', 16), E('span', { 'class': 'lc-meta' }, [
 				E('span', { 'class': 'lc-group-name' }, [ limcore.renderNodeLabel(title), g.inUse ]),
-				E('small', {}, detail.join(' · '))
+				g.detail
 			]) ]);
 			g.toggle = toggle;
 			g.test = multiple && g.rows.length > 1 ? mini('timer', _('Check delay in this group'),
@@ -1035,6 +1118,7 @@ return limcore.configView({
 			const header = E('div', {
 				'class': 'lc-group-head', draggable: String(groups.length > 1), title: groups.length > 1 ? _('Drag to change the order') : null,
 				dragstart: (ev) => {
+					if (ordering) { ev.preventDefault(); return; }
 					dragFrom = g;
 					ev.dataTransfer.setData('text/plain', groupKey(g));
 					g.card.classList.add('dragging');
@@ -1061,7 +1145,10 @@ return limcore.configView({
 			]);
 			gridEl.appendChild(g.card);
 			if (restoreGroup && restoreGroup === g.hash)
-				requestAnimationFrame(() => { gridEl.scrollTop = g.card.offsetTop; });
+				requestAnimationFrame(() => {
+					if (classic) g.card.scrollIntoView({ block: 'start' });
+					else gridEl.scrollTop = g.card.offsetTop;
+				});
 		}
 		const nothing = E('div', { 'class': 'lc-empty', hidden: '' }, [
 			E('span', { role: 'status' }, _('No matching servers')),
@@ -1069,23 +1156,21 @@ return limcore.configView({
 		]);
 		const filter = () => {
 			const term = search.value.trim().toLowerCase();
-			matches = term ? [] : null;
+			matches = term || selectedGroup ? [] : null;
 			for (const g of groups) {
-				if (term) {
-					const inGroup = g.title.toLowerCase().includes(term);
-					matches.push(...g.rows.filter((row) => inGroup || (row.tile.title + ' ' + row.proto.textContent).toLowerCase().includes(term)));
-				}
-			}
-			const visible = new Set(shownRows());
-			for (const g of groups) {
+				const included = !selectedGroup || selectedGroup === g;
+				const wholeGroup = !term || g.searchTitle.includes(term);
 				let count = 0;
 				for (const row of g.rows) {
-					row.tile.hidden = !visible.has(row);
-					if (!row.tile.hidden) count++;
+					const show = included && (wholeGroup || row.searchText.includes(term));
+					if (show === row.tile.hidden) row.tile.hidden = !show;
+					if (!show) continue;
+					count++;
+					if (matches) matches.push(row);
 				}
-				g.card.hidden = !!term && !count;
-				// Don't offer a batch operation for one node, or the same batch twice.
-				if (g.test) g.test.hidden = count < 2 || count === visible.size;
+				g.count = count;
+				g.card.hidden = !included || (!!term && !count);
+				g.detail.textContent = term ? _('%d servers').format(count) + ' / ' + g.rows.length : g.detailText;
 				if (term && g.wasClosed == null) g.wasClosed = g.card.classList.contains('closed');
 				if (term || g.wasClosed != null) {
 					const closed = !term && g.wasClosed;
@@ -1094,17 +1179,44 @@ return limcore.configView({
 					if (!term) g.wasClosed = null;
 				}
 			}
+			const count = shownRows().length;
+			for (const g of groups)
+				if (g.test) g.test.hidden = g.count < 2 || g.count === count;
 			updateSortCheck();
-			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = testing || !visible.size;
+			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = testing || !count;
 			if (!testing) sweepMsg.textContent = '';
-			nothing.hidden = !term || !!visible.size;
+			nothing.hidden = !term || !!count;
 			gridEl.hidden = !nothing.hidden;
-			gridEl.scrollTop = 0;
+			resetResults();
 		};
 		search.addEventListener('input', filter);
+		const tabs = classic && groups.length > 1 ? E('div', {
+			'class': 'lc-group-tabs', role: 'group', 'aria-label': _('Servers')
+		}, [ null, ...groups ].map(group => E('button', {
+			type: 'button', 'aria-pressed': String(!group),
+			click: event => {
+				selectedGroup = group;
+				for (const tab of tabs.children)
+					tab.setAttribute('aria-pressed', String(tab === event.currentTarget));
+				if (group) {
+					if (group.wasClosed != null) group.wasClosed = false;
+					group.card.classList.remove('closed');
+					group.toggle.setAttribute('aria-expanded', 'true');
+				}
+				filter();
+			}
+		}, group ? [ limcore.renderNodeLabel(group.title), ' · ' + group.rows.length ] : _('All')))) : null;
 		const markLive = () => {
-			for (const g of groups)
-				g.inUse.hidden = !running || !g.rows.some((r) => r.tile.classList.contains('active'));
+			for (const [index, g] of groups.entries()) {
+				const live = !!running && selected?.group === g;
+				g.inUse.hidden = !live;
+				if (tabs) {
+					const tab = tabs.children[index + 1];
+					tab.classList.toggle('lc-live', !!live);
+					tab.title = live ? g.title + ' · ' + _('In use') : g.title;
+					tab.setAttribute('aria-label', tab.title + ' · ' + g.rows.length);
+				}
+			}
 			for (const row of [ ...nodeRows, autoTile ]) {
 				row.select.setAttribute('aria-pressed', String(row.tile.classList.contains('active')));
 				row.select.disabled = running == null || switching;
@@ -1122,6 +1234,22 @@ return limcore.configView({
 		/* Asked of the core after the page is up: the name, protocol and delay of the node
 		 * the traffic is on. */
 		let activeTag = null, selected = null;
+		if (jump) jump.addEventListener('click', () => {
+			if (!selected) return;
+			const tile = selected.tile;
+			const group = selected.group;
+			if (!group) return;
+			if (tile.hidden || group.card.hidden) {
+				search.value = '';
+				if (tabs) tabs.firstElementChild.click();
+				else filter();
+			}
+			if (group.card.classList.contains('closed')) group.toggle.click();
+			// Focus the tile itself. Enter must not reselect a node or restart VPN.
+			tile.tabIndex = -1;
+			tile.focus({ preventScroll: true });
+			tile.scrollIntoView({ block: 'center', behavior: 'instant' });
+		});
 		const selectForPing = (sid) => {
 			const next = rowOf(sid);
 			if (selected !== next) {
@@ -1131,6 +1259,7 @@ return limcore.configView({
 				selected = next;
 				if (selected) selected.delayButton.hidden = true;
 			}
+			if (jump) jump.disabled = !selected;
 			ping.hidden = !selected;
 			ping.disabled = testing || !selected;
 		};
@@ -1221,6 +1350,7 @@ return limcore.configView({
 			]) : '',
 			sortCheck,
 			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
+			tabs || '',
 			groups.length ? gridEl : '',
 			nodes.length ? '' : E('div', { 'class': 'lc-empty' }, [
 				_('No nodes configured.'), E('a', { href: groupUrl + '?tab=subscription' }, _('Add a subscription'))
@@ -1290,7 +1420,7 @@ return limcore.configView({
 		poll.add(() => document.hidden || !running || fixedMain
 			? Promise.resolve() : refreshActive(), 10);
 		poll.add(refreshStats, 3);
-		if (!statsOnly)
+		if (!statsOnly && !classic)
 			return E('div', { 'class': 'lc-ov lc-home' }, [ nodesBlock, hero ]);
 
 		/* --- routing, devices --------------------------------------------------------------- */
@@ -1308,8 +1438,8 @@ return limcore.configView({
 		const listsVal = (mode === 'proxy_banned_ru' && !rules.length)
 			? E('span', { 'class': 'val warn' }, _('none: everything goes direct'))
 			: E('span', { 'class': 'val' }, listNames.length ? listNames.slice(0, 3).join(', ') + (listNames.length > 3 ? ' +%d'.format(listNames.length - 3) : '') : '—');
-		const devicesVal = E('span', { 'class': 'val mono' }, '…');
-		L.resolveDefault(callDevices(), null).then((ret) => {
+		const devicesVal = E('span', { 'class': 'val mono' }, statsOnly ? '…' : '');
+		if (statsOnly) L.resolveDefault(callDevices(), null).then((ret) => {
 			const list = ret?.devices || [];
 			const online = list.filter((d) => d.online).length;
 			const paused = list.filter((d) => d.paused).length;
@@ -1329,6 +1459,7 @@ return limcore.configView({
 		/* --- updates and channel -------------------------------------------------------- */
 		const updRows = E('div', { 'class': 'lc-ov-rows' }, E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Collecting data...'))));
 		const showUpdates = (ret, tries) => {
+			if (!updRows.isConnected && tries > 0) return;
 			if (ret && (ret.pending || ret.refreshing) && tries < 30)
 				window.setTimeout(() => L.resolveDefault(callCheckAll(''), null)
 					.then((next) => showUpdates(next, tries + 1)), 3000);
@@ -1336,22 +1467,44 @@ return limcore.configView({
 				return;
 			/* "1.14.3-extended-2.7.3-lite" is sing-box-extended 2.7.3: the part people compare. */
 			const short = (v) => v ? String(v).replace(/^.*-extended-/, '').replace(/-lite$/, '') : v;
-			const rows = (!ret || !ret.components)
-				? [ E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Could not check components'))) ]
-				: ret.components.map((c) => {
-					let text, warn = false;
-					if (c.latest === null) text = (short(c.installed) || '?') + ' · ' + _('could not check');
-					else if (c.update_available) { text = '%s → %s'.format(short(c.installed), short(c.latest)); warn = true; }
-					else if (!c.installed) text = '—';
-					else text = short(c.installed) + ' · ' + _('latest');
-					const name = (c.name === 'LimCore App') ? 'LimCore'
-						: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
-					if (c.name === 'LimCore App' && channel === 'dev') text += ' · ' + _('beta');
-					return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
-				});
+			if (!Array.isArray(ret?.components) || !ret.components.length || ret.pending) {
+				const error = E('div', { 'class': 'lc-ov-row', role: 'status' }, [
+					E('span', { 'class': 'k muted' }, _('Could not check components'))
+				]);
+				if (!ret?.refreshing || tries >= 30) {
+					check.disabled = false;
+					check.textContent = _('Try again');
+					error.appendChild(check);
+				}
+				updRows.replaceChildren(error);
+				return;
+			}
+			const rows = ret.components.map((c) => {
+				let text, warn = false;
+				if (c.latest === null) text = (short(c.installed) || '?') + ' · ' + _('could not check');
+				else if (c.update_available) { text = '%s → %s'.format(short(c.installed), short(c.latest)); warn = true; }
+				else if (!c.installed) text = '—';
+				else text = short(c.installed) + ' · ' + _('latest');
+				const name = (c.name === 'LimCore App') ? 'LimCore'
+					: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
+				if (c.name === 'LimCore App' && channel === 'dev') text += ' · ' + _('beta');
+				return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
+			});
 			dom.content(updRows, rows);
 		};
-		L.resolveDefault(callCheckAll(''), null).then((ret) => showUpdates(ret, 0));
+		const checkUpdates = () => L.resolveDefault(callCheckAll(''), null).then(ret => showUpdates(ret, 0));
+		const check = E('button', {
+			type: 'button', 'class': 'lc-check-updates',
+			click: () => {
+				if (check.disabled) return;
+				check.disabled = true;
+				check.textContent = _('Collecting data...');
+				updRows.replaceChildren(check);
+				checkUpdates();
+			}
+		}, _('Check update'));
+		if (statsOnly) checkUpdates();
+		else updRows.replaceChildren(check);
 
 		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
@@ -1360,6 +1513,23 @@ return limcore.configView({
 			]),
 			updRows
 		]);
+
+		if (!statsOnly) {
+			const shortcut = picker.el.querySelector('.lc-mode') || picker.el;
+			const route = routingBlock.querySelector('.lc-ov-row');
+			route.href = shortcut.href;
+			route.classList.add('lc-mode');
+			if (shortcut !== picker.el) {
+				shortcut.remove();
+				routingBlock.querySelector('.lc-ov-bar').after(picker.el);
+			}
+			const selected = hero.querySelector('.lc-selected');
+			if (selected) titleEl.after(selected);
+			return E('div', { 'class': 'lc-ov lc-home' }, [
+				hero, nodesBlock,
+				E('aside', { 'class': 'lc-overview-side', 'aria-label': _('Summary') }, [ routingBlock, updatesBlock ])
+			]);
+		}
 
 		return E('div', { 'class': 'lc-ov lc-stats' }, [
 			limcore.pageHeading(_('Statistics')),

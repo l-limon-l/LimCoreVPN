@@ -1,1 +1,4 @@
-- Torrent websites follow the usual VPN rules again. “Do not proxify torrents” keeps detected peer traffic and known tracker connections direct even when the website is on the proxy list.
+- Restored the classic overview layout. You can switch layouts in Settings.
+- Fixed scrolling, traffic quota display and the routing mode selector on narrow screens.
+- Click the active server name at the top to locate its card. Search now shows the match count.
+- Server selection and automatic pool setup now pause and warn you when LuCI has pending changes.

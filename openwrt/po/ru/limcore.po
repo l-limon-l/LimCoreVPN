@@ -5519,3 +5519,24 @@ msgstr "Диапазоны заголовков %s и %s пересекаютс�
 
 msgid "Additional peers (read-only)"
 msgstr "Дополнительные пиры (только чтение)"
+
+msgid "Layout"
+msgstr "Вид панели"
+
+msgid "Classic"
+msgstr "Классический"
+
+msgid "Desktop"
+msgstr "Как на ПК"
+
+msgid "Summary"
+msgstr "Сводка"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "%s used"
+msgstr "Использовано %s"
+
+msgid "Show in server list"
+msgstr "Показать в списке серверов"
