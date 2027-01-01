@@ -613,7 +613,7 @@ function paintSpeed(section_id, row) {
 	 * still on its way up is not read as the answer. */
 	const running = (row.state !== 'done');
 	if (running && row.download == null) {
-		el.textContent = speedtestStageText(row.state);
+		el.textContent = limcore.speedtestStageText(row.state);
 		el.style.color = 'var(--lc-muted)';
 		return;
 	}
@@ -760,17 +760,6 @@ function fmtMbit(mbit) {
 	return (mbit >= 100) ? mbit.toFixed(0) : mbit.toFixed(1);
 }
 
-function speedtestStageText(state) {
-	switch (state) {
-		case 'core':      return _('starting…');
-		case 'servers':   return _('server…');
-		case 'measuring': return _('response…');
-		case 'download':  return _('download…');
-		case 'upload':    return _('upload…');
-		default:          return _('testing…');
-	}
-}
-
 /* A speed test, next to the reachability sweep, because latency alone answers the wrong
  * question. A node fronted by a CDN pings from the nearest edge and can still stall real
  * transfers — which is how a pool ends up parked on its "fastest" node while media loads
@@ -815,13 +804,7 @@ function runSpeedtestSweep(msgEl, sections) {
 			startCells(sections, speedCell);
 
 		const total = sections.length;
-		/* A minute a node, and never less than two: a deadline tied to the node count is
-		 * the only one that neither cuts a long list off part way nor leaves the button
-		 * dead for ten minutes over a list of two. A sweep we queued behind or joined has
-		 * an unknown number of nodes in front of it, so it gets the run's own ceiling. */
-		const deadline = Date.now() + ((queued || attached)
-			? 1800000
-			: Math.max(120000, total * 60000));
+		const timedOut = limcore.speedtestTimeout(queued || attached);
 
 		/* Rows for other tabs are painted too — that is how a sweep fills in the tabs
 		 * nobody is looking at — but the progress line counts only what this press asked
@@ -856,7 +839,7 @@ function runSpeedtestSweep(msgEl, sections) {
 				else
 					msgEl.textContent = _('Testing… %d of %d').format(ours.length, total);
 
-				if (Date.now() > deadline) {
+				if (timedOut(results)) {
 					msgEl.style.color = 'var(--lc-err)';
 					msgEl.textContent = _('Test timed out.');
 					return;
@@ -920,6 +903,8 @@ function addFolderBar(s, tabname, belongs, onChange) {
 	const o = s.taboption(tabname, form.DummyValue, '_node_folders', _('Folders'));
 	o.cfgvalue = function() {
 		const bar = E('div', { 'class': 'lc-folders' });
+		const order = limcore.nodeGroups(false, true).map(group => group.key);
+		let saved = order.filter(key => key.startsWith('folder:'));
 		const draw = () => {
 			const folders = ownFolders(belongs);
 			/* One made here stays on screen while empty, so nodes can be put into it. */
@@ -950,8 +935,19 @@ function addFolderBar(s, tabname, belongs, onChange) {
 			const items = [];
 			if (folders.length) {
 				items.push(btn(null, _('All')));
-				if (count('') > 0) items.push(btn('', _('No folder')));
-				for (const f of folders) items.push(btn(f, f));
+				if (count('') > 0) folders.unshift('');
+				const names = new Set(folders);
+				const keys = saved.filter(key => names.has(key.slice(7)));
+				const reorder = limcore.groupReorder(keys, next => {
+					saved = next;
+					draw();
+				}, order);
+				const sorted = keys.map(key => key.slice(7));
+				for (const f of sorted.concat(folders.filter(f => !sorted.includes(f)))) {
+					const button = btn(f, f || _('No folder'));
+					if (!s.map.readonly) reorder(button, 'folder:' + f);
+					items.push(button);
+				}
 			}
 			const addEl = E('button', {
 				type: 'button', 'class': 'lc-folder add', disabled: s.map.readonly || null,

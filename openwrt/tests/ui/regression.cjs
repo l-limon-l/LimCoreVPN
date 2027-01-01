@@ -156,6 +156,8 @@ for (const bootstrap of [false, true]) {
 		assert.equal(await page.locator('.lc-ov-main').getByRole('button', { name: /^Лучший узел/ }).count(), 1);
 		assert.equal(await page.locator('.lc-group-actions [aria-label="Обновить подписку"]').count(), 6);
 		assert.equal(await page.locator('.lc-group-actions [aria-label="Настроить подписки"]').count(), 6);
+		assert.equal(await page.locator('.lc-list .lc-ov-node:visible').count(), 17);
+		await page.locator('.lc-group-tabs button').first().click();
 		assert(await group.getByRole('button', { name: 'Проверить пинг в группе' }).isVisible());
 		await page.locator('.lc-server-links').getByRole('button', { name: 'Лучший узел' }).click();
 		const picker = page.locator('#modal_overlay .lc-pool-list');
@@ -497,6 +499,7 @@ check('server sorting keeps subscriptions, search, manual order and active node 
 	const sort = page.getByRole('combobox', { name: 'Сортировка серверов' });
 	const original = ['n5', 'n6', 'n0', 'n1', 'n2', 'n3', 'n4'];
 	const byPing = ['n6', 'n5', 'n2', 'n3', 'n0', 'n1', 'n4'];
+	await page.locator('.lc-group-tabs button').first().click();
 	await page.locator('.lc-ov-node.active .lc-ov-ping').filter({ hasText: '120' }).waitFor();
 	assert.deepEqual(await serverIds(page), original);
 	await sort.press('ArrowDown');
@@ -515,6 +518,7 @@ check('server sorting keeps subscriptions, search, manual order and active node 
 	assert.deepEqual(await serverIds(page), ['n5', 'n6', 'n3', 'n2', 'n0', 'n1', 'n4']);
 	await sort.selectOption('ping');
 	await visit();
+	await page.locator('.lc-group-tabs button').first().click();
 	await page.locator('.lc-ov-node.active .lc-ov-ping').filter({ hasText: '120' }).waitFor();
 	assert.equal(await sort.inputValue(), 'ping');
 	assert.deepEqual(await serverIds(page), byPing);
@@ -551,6 +555,7 @@ check('server sorting uses fresh measurements and leaves missing results last', 
 	await visit();
 	const sort = page.locator('.lc-sort-select');
 	const measure = page.locator('.lc-sort-check');
+	await page.locator('.lc-group-tabs button').first().click();
 	await sort.selectOption('ping');
 	assert.equal(await measure.innerText(), 'Проверить пинг');
 	assert(!state.calls.some(c => c.method === 'nodes_probe_start'));
@@ -591,6 +596,7 @@ check('toolbar speed test includes collapsed groups and respects the server sear
 	};
 	await visit();
 	const speed = page.locator('.lc-toolbar').getByRole('button', { name: /проверить скорость/i });
+	await page.locator('.lc-group-tabs button').first().click();
 	const search = page.locator('.lc-search');
 	const stop = page.locator('.lc-ov-btn.stop');
 	await page.locator('.lc-group').filter({ hasText: 'Финляндия' }).locator('.lc-group-title').click();
@@ -1198,6 +1204,19 @@ check('a running VPN asks locally before changing the main server', async ({ vis
 	assert.equal(state.config.config.main_node, 'n1');
 }, { width:390, height:844 });
 
+check('a cached translation catalogue still offers a localised server confirmation', async ({ page, state, visit }) => {
+	state.service.running = true;
+	await visit('overview');
+	await page.evaluate(() => {
+		const translate = window._;
+		window._ = text => text === 'Switch server' ? text : translate(text);
+	});
+	await page.locator('.lc-ov-select').filter({hasText:'Германия №1'}).click();
+	await page.locator('#lc-confirm .lc-accept').filter({hasText:'Сохранить и применить'}).waitFor();
+	await page.keyboard.press('Escape');
+	assert(!state.calls.some(c => ['set', 'apply', 'init'].includes(c.method)));
+});
+
 check('main server and pool saves leave unrelated pending LuCI changes alone', async ({ visit, state, page }) => {
 	const rpc = state.rpc;
 	state.rpc = req => {
@@ -1255,14 +1274,147 @@ check('failed component check can be retried without refreshing the page', async
 	assert.equal(attempts, 2);
 });
 
+check('classic overview opens the configured folder when offline, restores updates and shows device totals', async ({ visit, page, state }) => {
+	state.config.n5.folder = 'Travel';
+	state.config.config.main_node = 'n5';
+	await visit('overview');
+	const active = page.locator('.lc-group-tabs [aria-pressed=true]');
+	assert.match(await active.innerText(), /Travel/);
+	assert.deepEqual(await serverIds(page), ['n5']);
+	await page.locator('.lc-overview-side a[href$="devices/control"] .val').filter({ hasText:'1 в сети из 2' }).waitFor();
+	await page.evaluate(hash => sessionStorage.setItem('limcore-ov-group', hash), state.config.n0.grouphash);
+	await visit('overview');
+	assert.match(await active.innerText(), /VPN/);
+	await visit('overview');
+	assert.match(await active.innerText(), /Travel/);
+	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
+}, { bootstrap:true });
+
+check('dragging filters and local folders preserves selection, provider slots and order after reload', async ({ visit, page, state }) => {
+	const { config } = state;
+	config.n5.folder = 'A';
+	config.n6 = { ...config.n5, '.name':'n6', '.index':201, folder:'B', label:'Local' };
+	const hash = config.n0.grouphash;
+	const rpc = state.rpc;
+	state.rpc = q => {
+		const result = rpc(q);
+		if (q.params?.[2] === 'group_order_set') {
+			config.config.group_order = q.params[3].order;
+			result.result[1] = { result:true };
+		}
+		return result;
+	};
+	await visit('overview');
+	const tabs = page.locator('.lc-group-tabs button');
+	assert.equal(await tabs.first().getAttribute('draggable'), null);
+	await tabs.nth(3).dragTo(tabs.nth(2));
+	await page.locator('.lc-group-tabs button:nth-child(3)[aria-pressed=true]').waitFor();
+	assert.deepEqual(config.config.group_order, ['folder:A', hash, 'folder:B']);
+	assert.deepEqual(await serverIds(page), ['n0','n1','n2','n3','n4']);
+	await visit('node?tab=node&focus=folders');
+	const folders = page.locator('.lc-folder[draggable=true]');
+	await folders.first().dragTo(folders.last());
+	await folders.first().filter({hasText:'B'}).waitFor();
+	assert.deepEqual(config.config.group_order, ['folder:B', hash, 'folder:A']);
+	await visit('overview');
+	assert.match(await tabs.nth(1).innerText(), /B/);
+	assert.match(await tabs.nth(3).innerText(), /A/);
+	assert.equal(await tabs.nth(2).getAttribute('aria-pressed'), 'true');
+	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
+});
+
+check('actions on a classic server are reachable without moving adjacent cards or switching the server', async ({ page, state, visit }) => {
+	state.service.running = true;
+	await visit('overview');
+	const tile = page.locator('.lc-list .lc-ov-node:visible').nth(1);
+	const next = page.locator('.lc-list .lc-ov-node:visible').last();
+	await tile.scrollIntoViewIfNeeded();
+	const top = () => next.evaluate(el => el.offsetTop);
+	const before = await top();
+	await tile.hover();
+	const ping = tile.getByRole('button', { name:/Проверить задержку этого узла/ });
+	await ping.waitFor();
+	assert((await ping.boundingBox()).height >= 40);
+	assert.equal(await top(), before);
+	await tile.locator('.lc-ov-more').click();
+	await page.mouse.move(0,0);
+	assert.equal(await top(), before);
+	await ping.click();
+	await tile.locator('.lc-ov-ping').filter({hasText:'55'}).waitFor();
+	assert.equal(state.calls.find(c => c.method === 'nodes_probe_start').args.targets, 'n1');
+	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
+	assert.equal(await page.locator('#lc-confirm').count(), 0);
+}, { bootstrap:true, width:1440, height:1000 });
+
+check('speed check reports its phase, a failed node and the next result', async ({ page, state, visit }) => {
+	const rpc = state.rpc;
+	let phase = 0;
+	state.rpc = request => {
+		const result = rpc(request);
+		if (request.params?.[2] === 'speedtest_start') result.result[1] = { result:true };
+		if (request.params?.[2] === 'speedtest_status') {
+			phase++;
+			result.result[1] = phase === 1 ? { running:true, results:[{section:'n0',state:'servers'}] }
+				: { running:false, results:[{section:'n0',state:'error'}, {section:'n1',state:'done',download:12500000,upload:2500000}] };
+		}
+		return result;
+	};
+	await visit('overview');
+	await page.locator('.lc-speed-all').click();
+	const first = page.locator('.lc-ov-node:has(#lc-tools-n0) .s');
+	await first.filter({hasText:'сервер…'}).waitFor();
+	await first.filter({hasText:'Нет ответа'}).waitFor();
+	await page.locator('.lc-ov-node:has(#lc-tools-n1) .s.good').filter({hasText:/100.*20/}).waitFor();
+	assert(await page.locator('.lc-speed-all').isEnabled());
+});
+
+check('device picker distinguishes good, slow and unreachable nodes', async ({ page, state, visit }) => {
+	const rpc = state.rpc;
+	state.rpc = q => {
+		const result = rpc(q);
+		if (q.params?.[2] === 'overview_info') result.result[1].last = {n0:36,n1:147,n2:null,n3:65535};
+		return result;
+	};
+	await visit('devices/control');
+	await page.locator('[data-action=handleVpnNode]').first().click();
+	await page.locator('.lc-dev-mode input[value=node]').click();
+	const colors = await page.locator('.lc-dev-delay').evaluateAll(items => items.map(el => getComputedStyle(el).color));
+	assert.equal(colors.length, 4);
+	assert.equal(new Set(colors).size, 3);
+	assert.equal(colors[2], colors[3]);
+}, { bootstrap:true });
+
+for (const layout of ['classic','desktop']) {
+	check('open DNS server menus fit the Bootstrap panel in ' + layout, async ({ page, visit }) => {
+		await page.addInitScript(value => localStorage.setItem('lc-ui-layout',value), layout);
+		await visit('dns');
+		for (const width of [1440, 390, 320]) {
+			await page.setViewportSize({width,height:880});
+			for (const option of ['russia_dns_server','secure_dns_server']) {
+				const box = page.locator('[data-name=' + option + '] .cbi-dropdown').first();
+				await box.click();
+				const list = box.locator('ul.dropdown');
+				await list.waitFor();
+				const bounds = await list.boundingBox();
+				const view = await page.locator('#view').boundingBox();
+				assert(bounds.x >= view.x - 1 && bounds.x + bounds.width <= view.x + view.width + 1, JSON.stringify({width,option,bounds,view}));
+				assert(await page.locator('#view').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+				await list.locator('li').first().press('Escape');
+				await list.waitFor({state:'hidden'});
+			}
+		}
+	}, {bootstrap:true});
+}
+
 check('failed folder reorder preserves both header and filter order', async ({ page, state, visit }) => {
 	await visit('overview');
+	await page.locator('.lc-group-tabs button').first().click();
 	const heads = page.locator('.lc-group-head');
 	const before = await heads.allTextContents();
 	const buttons = page.locator('.lc-group-tabs button');
 	const labels = await buttons.allTextContents();
 	await heads.first().dragTo(heads.last());
-	await page.waitForFunction(() => !document.querySelector('.lc-group.dragging'));
+	await page.waitForFunction(() => !document.querySelector('.lc-group-head.dragging'));
 	await settle(page);
 	assert(state.calls.some(c => c.method === 'group_order_set'));
 	assert.deepEqual(await heads.allTextContents(), before);
@@ -1276,6 +1428,7 @@ check('provider aliases share tiles and manually grouped nodes retain their orde
 	state.config.n6 = { ...state.config.n5, '.name': 'n6', '.index': 220, folder: '', label: 'Home' };
 	await visit('overview');
 	assert.equal(await page.locator('.lc-group').count(), 3);
+	await page.locator('.lc-group-tabs button').first().click();
 	assert.deepEqual(await serverIds(page), ['n6', 'n5', 'n0', 'n1', 'n2', 'n3', 'n4']);
 	await page.locator('.lc-search').fill('Work');
 	assert.deepEqual(await serverIds(page), ['n5']);

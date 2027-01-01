@@ -555,8 +555,7 @@ const methods = {
 				uci.set('limcore', 'config', 'group_order', order);
 			else
 				uci.delete('limcore', 'config', 'group_order');
-			uci.commit('limcore');
-			return { result: true };
+			return { result: !!uci.commit('limcore') };
 		}
 	},
 

@@ -153,7 +153,7 @@ check('repeated dashboard visits never execute the init script, core version che
 		if (batch.includes(config)) assert.deepEqual(batch, [config]);
 		for (const method of batch)
 			if (method.startsWith('luci.limcore.') || method.startsWith('rc.'))
-				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats'].includes(method));
+				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats', 'luci.limcore.devices'].includes(method));
 	}
 }, { bootstrap: true });
 
@@ -202,9 +202,11 @@ check('a delayed procd response leaves the list available and toggles disabled u
 	await page.locator('.lc-ov-title').filter({ hasText: 'неизвестно' }).waitFor();
 	assert(await page.locator('.lc-ov-power').isDisabled());
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 0);
+	await page.locator('.lc-group-tabs button').first().click();
 	await page.locator('.lc-search').fill('Швеция');
 	assert.equal(await page.locator('.lc-ov-node:visible').count(), 1);
 	await page.locator('.lc-ov-power[aria-pressed=true]:enabled').waitFor({ timeout: 8000 });
+	assert.equal(await page.locator('.lc-ov-node:visible').count(), 1);
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 6);
 });
 

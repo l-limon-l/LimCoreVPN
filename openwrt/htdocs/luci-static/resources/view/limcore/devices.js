@@ -262,7 +262,10 @@ return limcore.configView({
 							}
 						}, [ limcore.renderNodeLabel(nodeName(sid)),
 							uci.get('limcore', sid, 'type') === 'urltest' ? E('small', {}, _('auto-select')) : '',
-							delays && sid in delays ? E('small', {}, limcore.delaySuffix(delays, sid)) : ''
+							delays && sid in delays ? E('small', {
+								'class': 'lc-dev-delay',
+								style: 'color:' + limcore.delayColor(delays[sid] ?? 65535)
+							}, limcore.delaySuffix(delays, sid)) : ''
 						]));
 					});
 				});

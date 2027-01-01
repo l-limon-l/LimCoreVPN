@@ -1,1 +1,4 @@
-- Fixed ambiguous LuCI translations for switching servers, modes, update channels and core builds.
+- Classic overview opens the active server’s folder or subscription and shows the number of online devices. Drag folder and subscription tabs to reorder them.
+- A green highlight marks the active server. Ping and speed controls are larger, classic card actions stay in place, and the device picker shows colour-coded latency.
+- DNS menus fit inside the LuCI form, scrollbars are easier to see, and the server confirmation can use an older translation catalogue.
+- Speed checks show their current stage and move on sooner when a server does not respond.

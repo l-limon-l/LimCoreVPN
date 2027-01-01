@@ -20,6 +20,75 @@ const callOverviewInfo = rpc.declare({
 	expect: { '': {} }
 });
 
+const callGroupOrderSet = rpc.declare({
+	object: 'luci.limcore', method: 'group_order_set', params: ['order'], expect: { '': {} }
+});
+
+// Headers and tabs use the same keys. A filtered view must keep the slots of
+// groups it doesn't display (e.g. subscriptions between two local folders).
+function groupReorder(keys, onSaved, fullOrder = keys) {
+	let source, saving = false;
+	const clear = () => {
+		source?.classList.remove('dragging');
+		source = null;
+		document.querySelectorAll('.lc-group-head.drop,.lc-group-tabs .drop,.lc-folder.drop')
+			.forEach(el => el.classList.remove('drop'));
+	};
+	async function move(from, to) {
+		if (saving || from < 0 || to < 0 || to >= keys.length || from === to) return;
+		const next = keys.slice();
+		next.splice(to, 0, next.splice(from, 1)[0]);
+		saving = true;
+		try {
+			let index = 0;
+			const order = fullOrder.map(key => keys.includes(key) ? next[index++] : key);
+			const result = await L.resolveDefault(callGroupOrderSet(order), {});
+			if (result?.result !== true) {
+				ui.addNotification(null, E('p', _('Could not save the order of the groups.')), 'error');
+				return;
+			}
+			keys = next;
+			fullOrder = order;
+			onSaved(next);
+		} finally {
+			saving = false;
+		}
+	}
+	return (el, key) => {
+		if (keys.length < 2 || !keys.includes(key)) return;
+		el.draggable = true;
+		el.dataset.groupKey = key;
+		el.title = _('Drag to change the order');
+		el.addEventListener('dragstart', ev => {
+			if (saving) { ev.preventDefault(); return; }
+			source = el;
+			ev.dataTransfer.effectAllowed = 'move';
+			ev.dataTransfer.setData('text/plain', key);
+			el.classList.add('dragging');
+		});
+		el.addEventListener('dragover', ev => {
+			if (!source || source.dataset.groupKey === key) return;
+			ev.preventDefault();
+			el.classList.add('drop');
+		});
+		el.addEventListener('dragleave', () => el.classList.remove('drop'));
+		el.addEventListener('dragend', clear);
+		el.addEventListener('drop', ev => {
+			if (!source) return;
+			ev.preventDefault();
+			const from = keys.indexOf(source.dataset.groupKey);
+			clear();
+			move(from, keys.indexOf(key));
+		});
+		el.addEventListener('keydown', ev => {
+			if (!ev.altKey || !['ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+			ev.preventDefault();
+			const from = keys.indexOf(key);
+			move(from, from + (ev.key === 'ArrowLeft' ? -1 : 1));
+		});
+	};
+}
+
 // Applying one option in LuCI applies all staged packages. Fail closed if
 // the list cannot be read, even when LuCI's own indicator hides the error.
 const callPendingChanges = rpc.declare({
@@ -893,6 +962,31 @@ function ask(message, action) {
 
 return baseclass.extend({
 	ask,
+	groupReorder,
+	speedtestStageText(state) {
+		switch (state) {
+			case 'core':      return _('starting…');
+			case 'servers':   return _('server…');
+			case 'measuring': return _('response…');
+			case 'download':  return _('download…');
+			case 'upload':    return _('upload…');
+			default:          return _('testing…');
+		}
+	},
+	// The worker publishes one row per node, with its current phase in the
+	// last row. Time out a stuck phase, never an advancing serial sweep.
+	speedtestTimeout(joined) {
+		let deadline = Date.now() + (joined ? 1800000 : 120000), previous;
+		return results => {
+			const last = results[results.length - 1];
+			const progress = last && last.section + ':' + last.state;
+			if (progress && progress !== previous) {
+				previous = progress;
+				deadline = Date.now() + 60000;
+			}
+			return Date.now() > deadline;
+		};
+	},
 	configView, appView, pagePoll,
 	setSharedRoute(fn) { sharedRoute = fn; },
 	loadError,
@@ -1056,7 +1150,7 @@ return baseclass.extend({
 	 * under its profile-title (or the URL's fragment or host), sorted as the overview's
 	 * tabs were dragged. [{ key, title, nodes: [sid…] }], empty groups left out. Servers
 	 * inside a provider's auto-select group (member_of) are left out unless `members`. */
-	nodeGroups(members) {
+	nodeGroups(members, includeEmpty = false) {
 		const byHash = (option) => {
 			const out = {};
 			for (const e of L.toArray(uci.get('limcore', 'subscription', option))) {
@@ -1077,7 +1171,7 @@ return baseclass.extend({
 		});
 		const byKey = {};
 		for (const g of subs) byKey[g.key] = g;
-		const folders = {};
+		const folders = Object.create(null);
 		for (const n of uci.sections('limcore', 'node')) {
 			if (n.member_of && !members) continue;
 			const g = byKey[n.grouphash];
@@ -1089,7 +1183,7 @@ return baseclass.extend({
 			.map((f) => ({ key: 'folder:' + f, title: f || _('Own nodes'), nodes: folders[f] }));
 		/* The overview puts the unnamed folder first. */
 		own.sort((a, b) => (a.key === 'folder:' ? -1 : b.key === 'folder:' ? 1 : 0));
-		const groups = own.concat(subs).filter((g) => g.nodes.length);
+		const groups = own.concat(Object.values(byKey)).filter((g) => includeEmpty || g.nodes.length);
 		const saved = L.toArray(uci.get('limcore', 'config', 'group_order'));
 		if (saved.length) {
 			const at = new Map(groups.map((g, i) => [ g, i ]));
