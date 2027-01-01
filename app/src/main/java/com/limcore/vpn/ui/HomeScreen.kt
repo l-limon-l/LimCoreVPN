@@ -445,7 +445,7 @@ private fun HomeServerList(
     CompositionLocalProvider(LocalReducedEffects provides reduced, LocalSwipes provides (swipeRight to swipeLeft)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().softEdges(listState, height = 24.dp),
             contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         ) {
@@ -640,7 +640,7 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (picture != null) {
-            Image(picture, null, Modifier.size(40.dp), contentScale = ContentScale.Fit)
+            Image(picture, null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
             val fill = when (card.colors.size) {
                 0 -> null

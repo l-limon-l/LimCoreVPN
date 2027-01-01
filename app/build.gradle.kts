@@ -33,8 +33,8 @@ android {
         targetSdk = 36
         // Bump both for every release published to limcore.cc/updates/android
         // (tools/publish-release.sh); the in-app updater compares versionCode.
-        versionCode = 101
-        versionName = "2.8.11"
+        versionCode = 102
+        versionName = "2.8.12"
 
         buildConfigField("boolean", "OFFICIAL", "false")
 

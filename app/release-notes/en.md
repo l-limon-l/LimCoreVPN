@@ -1,3 +1,2 @@
-- Removed the server search field from the home screen. Search is still available when choosing a server for a widget.
-- The banner above the servers wraps long text, shows the full image and scrolls with the list.
-- With torrent bypass enabled, Xray now recognizes DHT queries and replies and UDP tracker connections on nonstandard ports.
+- Restored the round icon on the promo card above the servers.
+- Server rows fade at the edges of the list as you scroll.
