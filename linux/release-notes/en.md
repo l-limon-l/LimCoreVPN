@@ -5,3 +5,6 @@
 - If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
 - Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
 - When torrent bypass is enabled, Xray detects DHT and UDP tracker traffic on nonstandard ports.
+- Long text in the banner above the servers now wraps, and the round icon is fully visible.
+- Updated gradient background rendering. Ping indicators redraw less often and their animation pauses when the window is minimized.
+- When the server list is empty, Decky 1.1.16 explains how to import AmneziaWG and WireGuard .conf files in Desktop Mode.
