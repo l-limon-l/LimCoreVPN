@@ -2100,3 +2100,22 @@ body.lc-ui #lc-confirm {
 #lc-confirm button.lc-accept { background:var(--lc-button); color:var(--lc-button-text) }
 #lc-confirm button:hover { opacity:.85 }
 #lc-confirm button:focus-visible { outline:2px solid var(--lc-focus); outline-offset:2px }
+
+/* Public promo cards scroll with the servers in either layout. */
+#view .lc-home .lc-promo-strip:not([hidden]) {
+	display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x proximity; margin-bottom:12px;
+}
+#view .lc-home .lc-ov-main > .lc-promo-strip { margin:0 var(--pad) }
+#view .lc-home .lc-promo {
+	display:flex; flex:1 0 min(100%,310px); align-items:center; gap:12px; min-width:0;
+	box-sizing:border-box; padding:12px 14px; border-radius:16px; background:var(--lc-card);
+	color:var(--lc-ink); text-decoration:none; scroll-snap-align:start; font:500 14px/1.35 var(--lc-font);
+}
+#view .lc-home .lc-promo:is(:hover,:focus-visible) { background:var(--lc-selected); outline-offset:-2px }
+#view .lc-promo-icon {
+	display:grid; place-items:center; flex:none; width:44px; height:44px; overflow:hidden;
+	border-radius:50%; background:var(--lc-control); font-size:20px;
+}
+#view .lc-promo-icon img { width:44px; height:44px; object-fit:cover; border-radius:50% }
+#view .lc-promo-copy { display:grid; flex:1; min-width:0; gap:2px; white-space:normal; overflow-wrap:anywhere }
+#view .lc-promo-copy > span { font-size:13px; font-weight:400; color:var(--lc-sub) }

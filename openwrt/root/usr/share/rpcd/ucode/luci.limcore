@@ -1207,6 +1207,29 @@ ${workers}
 		}
 	},
 
+	/* Keep the WAN request out of rpcd's event loop. The browser only reads
+	 * the public feed, never supplies a destination or controls the command. */
+	promo: {
+		call: function() {
+			const cache = '/tmp/limcore-promo.json';
+			const running = '/tmp/limcore-promo.running';
+			const age = time() - (lstat(cache)?.mtime || 0);
+			if (age >= 0 && age < 900) {
+				let data;
+				try { data = json(readfile(cache) || ''); } catch(e) {}
+				if (type(data) === 'object' && type(data.cards) === 'array')
+					return { show: data.show ?? true, cards: data.cards };
+				if (age < 60) return { cards: [] };
+			}
+			const elapsed = time() - (lstat(running)?.mtime || 0);
+			if (elapsed < 0 || elapsed >= 20) {
+				writefile(running, '');
+				system(`(umask 077; wget -qO- --timeout=8 https://limcore.cc/updates/promo/promo.json | head -c 16384 > ${cache}.tmp && mv -f ${cache}.tmp ${cache}; rm -f ${running}) </dev/null >/dev/null 2>&1 &`);
+			}
+			return { pending: true };
+		}
+	},
+
 	app_check_update: {
 		call: function() {
 			const installed = app_version() ?? packageVersion(io, packageManager(io), 'luci-app-limcore', 5000);

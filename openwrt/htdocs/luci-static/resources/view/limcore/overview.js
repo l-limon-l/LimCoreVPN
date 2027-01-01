@@ -18,6 +18,57 @@
 
 /* The server list and connection pane share the router's saved node, pool and live
  * selection. Statistics uses the same service and core counters. */
+const callPromo = rpc.declare({ object: 'luci.limcore', method: 'promo', nobatch: true, expect: { '': {} } });
+
+function promoStrip() {
+	const strip = E('div', { 'class': 'lc-promo-strip' });
+	strip.hidden = true;
+	const lang = (document.documentElement.lang || navigator.language || 'en').split(/[-_]/)[0].toLowerCase();
+	const text = value => {
+		const str = typeof value === 'string' ? value : value?.[lang] || value?.en || value?.ru;
+		return typeof str === 'string' ? str.trim() : '';
+	};
+	const visible = obj => obj && obj.show !== false && obj.show !== 0;
+	function card(item) {
+		if (!visible(item) || (Array.isArray(item.platforms) && item.platforms.length && !item.platforms.includes('openwrt'))) return null;
+		let url;
+		try { url = new URL(item.url); } catch (_) { return null; }
+		if (url.protocol !== 'https:' || url.username || url.password) return null;
+		const link = E('a', { 'class': 'lc-promo', href: url.href, target: '_blank', rel: 'noopener noreferrer' });
+		const icon = E('span', { 'class': 'lc-promo-icon' });
+		const title = text(item.title) || url.hostname;
+		icon.textContent = Array.from(title)[0].toUpperCase();
+		const src = text(item.icon);
+		if (/^icons\/[\w.-]+$/.test(src) || /^https:\/\/limcore\.cc\/updates\/promo\/icons\/[\w.-]+$/.test(src)) {
+			const img = E('img', { alt: '', referrerpolicy: 'no-referrer' });
+			img.onload = () => icon.replaceChildren(img);
+			img.src = new URL(src, 'https://limcore.cc/updates/promo/').href;
+		}
+		const copy = E('span', { 'class': 'lc-promo-copy' });
+		const name = E('strong'), description = E('span');
+		name.textContent = title;
+		description.textContent = text(item.subtitle) || url.hostname;
+		copy.append(name, description);
+		link.append(icon, copy, E('span', { 'aria-hidden': 'true' }, '↗'));
+		return link;
+	}
+	async function refresh(attempt = 0) {
+		if (!strip.isConnected || document.hidden) return;
+		const data = await L.resolveDefault(callPromo(), null);
+		if (!strip.isConnected) return;
+		if (data?.pending && attempt < 5) {
+			setTimeout(() => refresh(attempt + 1), [500, 1000, 2000, 3000, 4000][attempt]);
+			return;
+		}
+		const cards = visible(data) && Array.isArray(data.cards) ? data.cards.map(card).filter(Boolean) : [];
+		strip.replaceChildren(...cards);
+		strip.hidden = !cards.length;
+	}
+	setTimeout(() => refresh(), 0);
+	limcore.pagePoll(() => refresh(), 900);
+	return strip;
+}
+
 const callServiceList = rpc.declare({
 	object: 'service',
 	method: 'list',
@@ -984,6 +1035,7 @@ return limcore.configView({
 			sortCheck.hidden = !key || testing || rows.length < 2 || rows.some(row => row[key] != null);
 			if (!sortCheck.hidden) sortCheck.textContent = key === 'pingMs' ? _('Check ping') : _('Check speed');
 		};
+		const promo = statsOnly ? null : promoStrip();
 		const gridEl = E('div', { 'class': 'lc-ov-grid', 'aria-label': _('Servers') });
 		const resetResults = () => {
 			if (!classic) gridEl.scrollTop = 0;
@@ -1056,7 +1108,7 @@ return limcore.configView({
 		const reorder = limcore.groupReorder(groups.map(groupKey), order => {
 			const focused = document.activeElement;
 			groups.sort((a, b) => order.indexOf(groupKey(a)) - order.indexOf(groupKey(b)));
-			gridEl.replaceChildren(...groups.map(g => g.card));
+			gridEl.replaceChildren(...(promo ? [promo] : []), ...groups.map(g => g.card));
 			if (tabs) tabs.replaceChildren(tabs.firstElementChild, ...groups.map(g => g.tab));
 			if (gridEl.contains(focused) || tabs?.contains(focused)) focused.focus({ preventScroll:true });
 		});
@@ -1304,6 +1356,7 @@ return limcore.configView({
 			}).finally(() => { readingNode = false; });
 		};
 
+		if (promo && groups.length) gridEl.prepend(promo);
 		const nodesBlock = E('section', { 'class': 'lc-ov-main', 'aria-label': _('Servers') }, [
 			E('div', { 'class': 'lc-server-heading' }, [
 				E('h2', { 'class': 'lc-ov-h' }, _('Servers')),
@@ -1323,7 +1376,7 @@ return limcore.configView({
 			sortCheck,
 			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
 			tabs || '',
-			groups.length ? gridEl : '',
+			groups.length ? gridEl : (promo || ''),
 			nodes.length ? '' : E('div', { 'class': 'lc-empty' }, [
 				_('No nodes configured.'), E('a', { href: groupUrl + '?tab=subscription' }, _('Add a subscription'))
 			])

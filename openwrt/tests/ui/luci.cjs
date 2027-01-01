@@ -93,7 +93,7 @@ function subscriptionConfig() {
 	return config;
 }
 
-function router(config) {
+function router(config, promo) {
 	const calls = [];
 	const service = { enabled: false, running: false };
 	let selected = 'cfg-n0-out';
@@ -154,6 +154,7 @@ function router(config) {
 			{ mac: '02:00:00:00:00:12', display: 'Телефон', ip: '192.0.2.16', online: false }
 		] };
 		case 'luci.limcore.diag_report': return { report: 'Synthetic diagnostics report' };
+		case 'luci.limcore.promo': return promo?.() || {};
 		case 'luci.limcore.app_check_update': return { installed: '2.5.23', latest: '2.5.24' };
 		case 'luci.limcore.check_all_updates': return { components: [{ name: 'LimCore App', installed: '2.5.23', latest: '2.5.23' }] };
 		default: return {};
@@ -217,7 +218,7 @@ function html(pathname, locale, dark, { bootstrap, rpcTimeout, friendlyWrt }) {
 async function fixture(browser, options = {}) {
 	const { locale = 'ru', dark = true, width = 1440, height = 900, reducedMotion = 'no-preference', empty = false } = options;
 	const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion, colorScheme: dark ? 'dark' : 'light' });
-	const page = await context.newPage(), state = router(empty ? defaults() : options.subscriptions ? subscriptionConfig() : exampleConfig()), errors = [];
+	const page = await context.newPage(), state = router(empty ? defaults() : options.subscriptions ? subscriptionConfig() : exampleConfig(), options.promo), errors = [];
 	const navigation = options.friendlyWrt ? friendlyWrtMenu() : menu;
 	page.setDefaultTimeout(4500);
 	page.on('pageerror', e => errors.push(e.message));
