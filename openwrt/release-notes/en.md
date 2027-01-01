@@ -1,3 +1,2 @@
-- Navigate the LimCore menu and Settings links without reloading the page. Browser Back and Forward work across sections.
-- Routing and DNS share a form. Switching between them preserves edits, and saving applies to both sections.
-- The classic layout follows the selected LuCI theme. Removed the tab blur and the extra outline around the overview.
+- Confirmation dialogs now open inside LimCore and follow your LuCI theme when you switch servers, turn off the VPN, update a subscription or perform other actions.
+- Each button names its action. Choose Cancel or press Esc to close the dialog without making changes.

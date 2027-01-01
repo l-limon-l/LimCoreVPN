@@ -108,7 +108,7 @@ function renderLog(title, type, logLevel) {
 	}
 
 	const clean = button(_('Clean log'), 'negative', async () => {
-		if (!confirm(_('Clean log') + ' — ' + title + '?')) return;
+		if (!await limcore.ask(_('Clean log') + ' — ' + title + '?', _('Clean log'))) return;
 		clean.disabled = true;
 		try {
 			const reply = await L.resolveDefault(callLogClean(type), {});

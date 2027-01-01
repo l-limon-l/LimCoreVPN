@@ -268,7 +268,7 @@ function modePicker(mode) {
 		const next = select.value;
 		select.value = saved;
 		if (select.disabled || next === saved || !available.has(next)) return;
-		if (!confirm(_('Switch to %s? The VPN connection may drop for a few seconds.').format(label(next)))) return;
+		if (!await limcore.ask(_('Switch to %s? The VPN connection may drop for a few seconds.').format(label(next)), _('Switch'))) return;
 		select.disabled = true;
 		try {
 			// LuCI applies all pending packages. Never include unrelated changes
@@ -394,9 +394,9 @@ return limcore.configView({
 		};
 		paintPower(true);
 
-		powerBtn.addEventListener('click', () => {
+		powerBtn.addEventListener('click', async () => {
 			const on = !powerBtn.classList.contains('on');
-			if (!on && !confirm(_('Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on.')))
+			if (!on && !await limcore.ask(_('Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on.'), _('Disable')))
 				return;
 			switching = true;
 			markLive();
@@ -500,7 +500,7 @@ return limcore.configView({
 			}
 		};
 
-		const choose = (tile, sid) => {
+		const choose = async (tile, sid) => {
 			if (savingNode || running == null || tile.classList.contains?.('busy'))
 				return;
 			/* Turning on a pool that has no members yet means choosing them first. */
@@ -520,7 +520,7 @@ return limcore.configView({
 			if (mainNode === (sid || 'urltest') && !(running && isPool))
 				return;
 			const target = sid ? nodeLabel(sid) : _('Best node');
-			if (running && !confirm(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target)))
+			if (running && !await limcore.ask(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target), _('Switch')))
 				return;
 			tile.classList.add('busy');
 			return saveNode({ main_node: sid || 'urltest' },
@@ -1017,8 +1017,8 @@ return limcore.configView({
 			sessionStorage.removeItem('limcore-ov-group');
 		} catch (e) {}
 
-		const updateSub = (g, btn) => {
-			if (!confirm(_('Update subscription %s? If the provider changed anything, the core restarts at the end and the connection drops for a moment.').format(g.title)))
+		const updateSub = async (g, btn) => {
+			if (!await limcore.ask(_('Update subscription %s? If the provider changed anything, the core restarts at the end and the connection drops for a moment.').format(g.title), _('Update')))
 				return;
 			btn.disabled = true;
 			dom.content(btn, '…');

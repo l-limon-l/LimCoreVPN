@@ -436,14 +436,16 @@ check('proxy shortcut offers supported modes and never applies pending changes',
 		['redirect', 'redirect_tproxy']);
 	await mode.selectOption('redirect');
 	assert.equal(await mode.inputValue(), 'redirect_tproxy');
-	page.on('dialog', d => d.accept());
+	await page.locator('#lc-confirm button[autofocus]').click();
+	assert(!state.calls.some(c => c.method === 'set'));
 	await mode.selectOption('redirect');
+	await page.locator('#lc-confirm .lc-accept').click();
 	await page.getByText(/Сначала примените или отмените/).waitFor();
 	assert(!state.calls.some(c => c.method === 'set'));
 	pending = false;
 	await page.route('**/admin/uci/**', route => route.fulfill({ status: 204 }));
 	await Promise.all([
-		page.waitForRequest('**/admin/uci/**'), mode.selectOption('redirect')
+		page.waitForRequest('**/admin/uci/**'), mode.selectOption('redirect').then(() => page.locator('#lc-confirm .lc-accept').click())
 	]);
 	assert.deepEqual(state.calls.filter(c => c.method === 'set').map(c => c.args),
 		[{ config: 'limcore', section: 'config', values: { proxy_mode: 'redirect' } }]);
@@ -707,8 +709,13 @@ check('after stop, an empty uhttpd service list allows server selection and rest
 	const on = page.locator('.lc-ov-power[aria-pressed=true]:enabled');
 	const off = page.locator('.lc-ov-power[aria-pressed=false]:enabled');
 	await visit('overview');
-	page.once('dialog', d => d.accept());
 	await on.click();
+	await page.locator('#lc-confirm').waitFor();
+	await page.keyboard.press('Escape');
+	await page.locator('#lc-confirm').waitFor({ state:'detached' });
+	assert(!state.calls.some(c => c.method === 'init'));
+	await on.click();
+	await page.locator('#lc-confirm .lc-accept').click();
 	await off.waitFor();
 	assert.equal(await page.locator('.lc-ov-title').innerText(), 'Не подключено');
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 6);
@@ -1171,6 +1178,25 @@ check('quota labels fit, uncapped subscriptions have no empty meter and DNS valu
 			!e.clientWidth || (e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1))));
 	}
 });
+
+check('a running VPN asks locally before changing the main server', async ({ visit, state, page }) => {
+	state.service.enabled = state.service.running = true;
+	await visit('overview');
+	const other = page.locator('.lc-ov-select').filter({ hasText:'Германия №1' });
+	await other.click();
+	const question = page.locator('#lc-confirm');
+	assert.match(await question.innerText(), /Германия №1/);
+	await question.getByRole('button', { name:'Отмена' }).click();
+	assert.equal(state.config.config.main_node, 'n0');
+	assert(!state.calls.some(c => c.method === 'set'));
+	await other.click();
+	await page.route('**/admin/uci/**', route => route.fulfill({ status:204 }));
+	await Promise.all([
+		page.waitForRequest('**/admin/uci/**'),
+		question.getByRole('button', { name:'Сменить' }).click()
+	]);
+	assert.equal(state.config.config.main_node, 'n1');
+}, { width:390, height:844 });
 
 check('main server and pool saves leave unrelated pending LuCI changes alone', async ({ visit, state, page }) => {
 	const rpc = state.rpc;

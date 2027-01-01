@@ -1015,8 +1015,8 @@ function setDescription(sid, option, html) {
 }
 
 /* A flag that lowers TLS checks asks first; declined, the box is unchecked again. */
-function confirmInsecure(ev, sid, value) {
-	if (value === '1' && !confirm(_('Are you sure to allow insecure?'))) {
+async function confirmInsecure(ev, sid, value) {
+	if (value === '1' && !await limcore.ask(_('Are you sure to allow insecure?'), _('Enable'))) {
 		const box = checkboxOf(sid, this.option);
 
 		if (box)

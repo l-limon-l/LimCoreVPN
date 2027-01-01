@@ -36,7 +36,7 @@ const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az b
 /* LimCore's look (limcore/ui.css) on every LimCore page, over whatever theme LuCI uses.
  * Every LimCore view loads this module, so this is the one place to put it. */
 if (!document.getElementById('lc-ui-css')) {
-	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic7' }));
+	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic8' }));
 	document.body.classList.add('lc-ui');
 }
 
@@ -862,7 +862,37 @@ if (!window.__lcSlide) {
 	refresh();
 }
 
+/* Keep LuCI's current modal (e.g. a node editor) intact underneath the question. */
+function ask(message, action) {
+	if (document.getElementById('lc-confirm')) return Promise.resolve(false);
+	return new Promise(resolve => {
+		const cancel = E('button', { type:'button', autofocus:'' }, [ _('Cancel') ]);
+		const accept = E('button', { type:'button', class:'lc-accept' }, [ action ]);
+		const dialog = E('dialog', {
+			id:'lc-confirm', 'aria-labelledby':'lc-question'
+		}, [
+			E('strong', {}, [ 'LimCore' ]),
+			E('p', { id:'lc-question' }, [ message ]),
+			E('div', {}, [ cancel, accept ])
+		]);
+		function finish(accepted) {
+			window.removeEventListener('popstate', dismiss);
+			dialog.close();
+			dialog.remove();
+			resolve(accepted);
+		}
+		const dismiss = () => finish(false);
+		cancel.onclick = dismiss;
+		accept.onclick = () => finish(true);
+		dialog.addEventListener('cancel', dismiss);
+		document.body.appendChild(dialog);
+		window.addEventListener('popstate', dismiss);
+		dialog.showModal();
+	});
+}
+
 return baseclass.extend({
+	ask,
 	configView, appView, pagePoll,
 	setSharedRoute(fn) { sharedRoute = fn; },
 	loadError,
