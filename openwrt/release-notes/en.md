@@ -1,2 +1,1 @@
-- Confirmation dialogs now open inside LimCore and follow your LuCI theme when you switch servers, turn off the VPN, update a subscription or perform other actions.
-- Each button names its action. Choose Cancel or press Esc to close the dialog without making changes.
+- Fixed ambiguous LuCI translations for switching servers, modes, update channels and core builds.

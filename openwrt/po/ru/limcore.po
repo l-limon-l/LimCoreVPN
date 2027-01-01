@@ -313,9 +313,21 @@ msgstr "Удалить"
 msgid "Install"
 msgstr "Установить"
 
+#: htdocs/luci-static/resources/view/limcore/overview.js:271
+msgid "Switch mode"
+msgstr "Сменить режим"
+
+#: htdocs/luci-static/resources/view/limcore/overview.js:523
+msgid "Switch server"
+msgstr "Сменить сервер"
+
+#: htdocs/luci-static/resources/limcore/about.js:202
+msgid "Switch channel"
+msgstr "Сменить канал"
+
 #: htdocs/luci-static/resources/limcore/about.js:272
-msgid "Switch"
-msgstr "Сменить"
+msgid "Switch build"
+msgstr "Сменить сборку"
 
 #: htdocs/luci-static/resources/limcore/about.js:273
 msgid "Update"

@@ -1193,7 +1193,7 @@ check('a running VPN asks locally before changing the main server', async ({ vis
 	await page.route('**/admin/uci/**', route => route.fulfill({ status:204 }));
 	await Promise.all([
 		page.waitForRequest('**/admin/uci/**'),
-		question.getByRole('button', { name:'Сменить' }).click()
+		question.getByRole('button', { name:'Сменить сервер', exact:true }).click()
 	]);
 	assert.equal(state.config.config.main_node, 'n1');
 }, { width:390, height:844 });

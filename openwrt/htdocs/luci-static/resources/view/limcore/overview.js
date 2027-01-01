@@ -268,7 +268,7 @@ function modePicker(mode) {
 		const next = select.value;
 		select.value = saved;
 		if (select.disabled || next === saved || !available.has(next)) return;
-		if (!await limcore.ask(_('Switch to %s? The VPN connection may drop for a few seconds.').format(label(next)), _('Switch'))) return;
+		if (!await limcore.ask(_('Switch to %s? The VPN connection may drop for a few seconds.').format(label(next)), _('Switch mode'))) return;
 		select.disabled = true;
 		try {
 			// LuCI applies all pending packages. Never include unrelated changes
@@ -520,7 +520,7 @@ return limcore.configView({
 			if (mainNode === (sid || 'urltest') && !(running && isPool))
 				return;
 			const target = sid ? nodeLabel(sid) : _('Best node');
-			if (running && !await limcore.ask(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target), _('Switch')))
+			if (running && !await limcore.ask(_('Make %s the main node? LimCore restarts and the connection drops for a few seconds.').format(target), _('Switch server')))
 				return;
 			tile.classList.add('busy');
 			return saveNode({ main_node: sid || 'urltest' },

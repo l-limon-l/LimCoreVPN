@@ -199,7 +199,7 @@ function renderLimcoreCard(info, lock, subscribe) {
 			? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
 			: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
 
-		if (!await limcore.ask(question, _('Switch'))) {
+		if (!await limcore.ask(question, _('Switch channel'))) {
 			restoreChoice(channelSelect, channel);
 			return Promise.resolve();
 		}
@@ -269,7 +269,7 @@ function renderCoreCard(info, lock, subscribe, onInstalled) {
 		if (!state.installed)
 			return _('Install');
 		if (state.variant && state.variant !== state.selected)
-			return _('Switch');
+			return _('Switch build');
 		return current ? _('Reinstall') : _('Update');
 	}
 
