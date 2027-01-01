@@ -209,12 +209,6 @@ function fmtUptime(s) {
 	return _('%d min').format(m);
 }
 
-/* The band names limcore.delayBand gives, as the ping pill's class. */
-function pingClass(delay) {
-	const band = limcore.delayBand(delay);
-	return (band === 'fair' || band === 'bad') ? 'mid' : '';
-}
-
 // Show the saved setting immediately. The overview snapshot reports the kernel
 // modules without launching sing-box to inspect its build tags.
 function modePicker(mode) {
@@ -288,7 +282,7 @@ function modePicker(mode) {
 
 return limcore.configView({
 	render() {
-		// The saved list needs only UCI. No core version check or init script on entry.
+		// The list renders from UCI without waiting for the background checks.
 		let running = null, info = null;
 		const classic = limcore.desktopOption('layout') === 'classic';
 		const statsOnly = new URLSearchParams(location.search).get('panel') === 'stats';
@@ -647,7 +641,7 @@ return limcore.configView({
 		};
 
 		const paintPing = (el, delay, tcp) => {
-			el.classList.remove('mid', 'bad');
+			el.classList.remove('good', 'mid', 'bad');
 			if (!Number.isFinite(delay) || delay <= 0 || limcore.delayBand(delay) === 'dead') {
 				const reached = Number.isFinite(tcp) && tcp > 0 && tcp < 65535;
 				el.textContent = reached ? 'TCP ' + _('%d ms').format(tcp) : _('No answer');
@@ -657,8 +651,7 @@ return limcore.configView({
 			}
 			el.textContent = _('%d ms').format(delay);
 			el.title = '';
-			const cls = pingClass(delay);
-			if (cls) el.classList.add(cls);
+			el.classList.add(limcore.delayBand(delay) === 'good' ? 'good' : 'mid');
 			return delay;
 		};
 		const paint = (row, delay, tcp) => {
@@ -709,14 +702,15 @@ return limcore.configView({
 			updateSortCheck();
 			ping.disabled = busy || !selected;
 			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = busy || !shownRows().length;
-			for (const g of groups) if (g.test) g.test.disabled = busy;
+			for (const g of groups)
+				for (const button of g.tests) button.disabled = busy;
 			for (const row of nodeRows) row.delayButton.disabled = row.speedButton.disabled = busy;
 		};
 		const runDelay = (rows) => {
 			if (testing || !rows.length) return Promise.resolve();
 			setTesting(true);
 			const previous = rows.map(row => [row, row.delay.textContent, row.delay.className, row.delay.title]);
-			for (const r of rows) { r.delay.textContent = '…'; r.delay.title = ''; r.delay.classList.remove('mid', 'bad'); }
+			for (const r of rows) { r.delay.textContent = '…'; r.delay.title = ''; r.delay.classList.remove('good', 'mid', 'bad'); }
 			sweepMsg.style.color = '';
 			sweepMsg.textContent = _('Testing…');
 			return callNodesProbeStart(rows.map((r) => r.sid).join(' ')).then((res) => {
@@ -989,22 +983,10 @@ return limcore.configView({
 			const key = sort.value === 'ping' ? 'pingMs' : sort.value === 'speed' ? 'download' : null;
 			sortCheck.hidden = !key || testing || rows.length < 2 || rows.some(row => row[key] != null);
 			if (!sortCheck.hidden) sortCheck.textContent = key === 'pingMs' ? _('Check ping') : _('Check speed');
-			sweepBtn.hidden = rows.length < 2 || (!sortCheck.hidden && key === 'pingMs');
 		};
 		const gridEl = E('div', { 'class': 'lc-ov-grid', 'aria-label': _('Servers') });
 		const resetResults = () => {
-			if (!classic) {
-				gridEl.scrollTop = 0;
-				return;
-			}
-			// Keep a pinned search in place, but never start partway through
-			// the new matches. On phones the search scrolls with the page.
-			const view = gridEl.closest('.lc-bounded > #view');
-			if (!view || !view.scrollTop) return;
-			const links = view.querySelector('.lc-server-links');
-			if (!links) return;
-			const delta = links.getBoundingClientRect().bottom - view.getBoundingClientRect().top;
-			if (delta < 0) view.scrollTop += delta;
+			if (!classic) gridEl.scrollTop = 0;
 		};
 		sort.addEventListener('change', () => {
 			limcore.desktopOption('server-sort', sort.value);
@@ -1078,7 +1060,6 @@ return limcore.configView({
 			if (tabs) tabs.replaceChildren(tabs.firstElementChild, ...groups.map(g => g.tab));
 			if (gridEl.contains(focused) || tabs?.contains(focused)) focused.focus({ preventScroll:true });
 		});
-		const multiple = groups.filter((g) => g.rows.length).length > 1;
 		for (const g of groups) {
 			const title = g.title;
 			g.searchTitle = title.toLowerCase();
@@ -1098,13 +1079,17 @@ return limcore.configView({
 				g.detail
 			]) ]);
 			g.toggle = toggle;
-			g.test = multiple && g.rows.length > 1 ? mini('timer', _('Check delay in this group'),
-				() => runDelay(g.rows.filter((row) => !row.tile.hidden))) : null;
+			// A collapsed group still includes every server matching the search.
+			const targets = () => g.rows.filter(row => !row.tile.hidden);
+			g.tests = g.rows.length ? [
+				mini('timer', _('Check delay in this group'), () => runDelay(targets())),
+				mini('gauge', _('Check speed in this group'), () => runSpeed(targets()))
+			] : [];
 			const header = E('div', { 'class': 'lc-group-head' }, [
 				toggle,
 				E('div', { 'class': 'lc-group-actions' }, [
 					g.hash ? mini('refresh', _('Update subscription'), (ev) => updateSub(g, ev.currentTarget)) : '',
-					g.test || '',
+					...g.tests,
 					mini('gear', g.hash ? _('Edit subscription settings') : _('View local nodes'), null, groupUrl + (g.hash ? '?tab=subscription' : '?tab=node&focus=folders'))
 				])
 			]);
@@ -1138,7 +1123,6 @@ return limcore.configView({
 					count++;
 					if (matches) matches.push(row);
 				}
-				g.count = count;
 				g.card.hidden = !included || (!!term && !count);
 				g.detail.textContent = term ? _('%d servers').format(count) + ' / ' + g.rows.length : g.detailText;
 				if (term && g.wasClosed == null) g.wasClosed = g.card.classList.contains('closed');
@@ -1150,8 +1134,6 @@ return limcore.configView({
 				}
 			}
 			const count = shownRows().length;
-			for (const g of groups)
-				if (g.test) g.test.hidden = g.count < 2 || g.count === count;
 			updateSortCheck();
 			sweepBtn.disabled = speedBtn.disabled = speedShortcut.disabled = testing || !count;
 			if (!testing) sweepMsg.textContent = '';
@@ -1253,6 +1235,8 @@ return limcore.configView({
 			if (!selected || testing) return;
 			const row = selected;
 			ping.disabled = true;
+			viaPing.classList.remove('good', 'mid', 'bad');
+			viaPing.title = '';
 			viaPing.textContent = '…';
 			try { await runDelay([ row ]); }
 			finally {
@@ -1334,7 +1318,7 @@ return limcore.configView({
 			nodes.length ? E('div', { 'class': 'lc-toolbar' }, [
 				E('label', { 'class': 'lc-find' }, [ search, svgIcon('search', 16) ]),
 				nodes.length > 1 ? sortControl : '',
-				nodes.length > 1 ? sweepBtn : '', speedShortcut, mini('more', _('Actions'), actions)
+				sweepBtn, speedShortcut, mini('more', _('Actions'), actions)
 			]) : '',
 			sortCheck,
 			E('div', { 'class': 'lc-progress-line' }, [sweepMsg, stopBtn]), nothing,
@@ -1453,58 +1437,49 @@ return limcore.configView({
 		]);
 
 		/* --- updates and channel -------------------------------------------------------- */
-		const updRows = E('div', { 'class': 'lc-ov-rows' }, E('div', { 'class': 'lc-ov-row' }, E('span', { 'class': 'k muted' }, _('Collecting data...'))));
-		const showUpdates = (ret, tries) => {
-			if (!updRows.isConnected && tries > 0) return;
-			if (ret && (ret.pending || ret.refreshing) && tries < 30)
-				window.setTimeout(() => L.resolveDefault(callCheckAll(''), null)
-					.then((next) => showUpdates(next, tries + 1)), 3000);
-			if (ret && ret.pending && tries < 30)
-				return;
+		const loading = E('div', { 'class': 'lc-ov-row muted' }, _('Collecting data...'));
+		const updRows = E('div', { 'class': 'lc-ov-rows', 'role': 'status' }, loading);
+		const checkUpdates = async (tries = 0) => {
+			// Use the router's cached versions while it refreshes them in the background.
+			const ret = await L.resolveDefault(callCheckAll(''), null);
+			if (!updRows.isConnected) return;
+			if ((ret?.pending || ret?.refreshing) && tries < 30) {
+				window.setTimeout(() => {
+					if (updRows.isConnected) checkUpdates(tries + 1);
+				}, 3000);
+				if (ret.pending || !ret.components?.length) return;
+			}
 			/* "1.14.3-extended-2.7.3-lite" is sing-box-extended 2.7.3: the part people compare. */
 			const short = (v) => v ? String(v).replace(/^.*-extended-/, '').replace(/-lite$/, '') : v;
 			if (!Array.isArray(ret?.components) || !ret.components.length || ret.pending) {
-				const error = E('div', { 'class': 'lc-ov-row', role: 'status' }, [
-					E('span', { 'class': 'k muted' }, _('Could not check components'))
-				]);
-				if (!ret?.refreshing || tries >= 30) {
-					check.disabled = false;
-					check.textContent = _('Try again');
-					error.appendChild(check);
-				}
-				updRows.replaceChildren(error);
+				updRows.replaceChildren(E('div', { 'class': 'lc-ov-row' }, [
+					E('span', { 'class': 'k muted' }, _('Could not check components')),
+					E('button', {
+						type: 'button', 'class': 'lc-check-updates',
+						click: () => { updRows.replaceChildren(loading); checkUpdates(); }
+					}, _('Try again'))
+				]));
 				return;
 			}
 			const rows = ret.components.map((c) => {
 				let text, warn = false;
-				if (c.latest === null) text = (short(c.installed) || '?') + ' · ' + _('could not check');
+				if (!c.latest) text = (short(c.installed) || '?') + ' · ' + _('could not check');
 				else if (c.update_available) { text = '%s → %s'.format(short(c.installed), short(c.latest)); warn = true; }
 				else if (!c.installed) text = '—';
 				else text = short(c.installed) + ' · ' + _('latest');
 				const name = (c.name === 'LimCore App') ? 'LimCore'
 					: /lite/.test(c.name) ? _('Core (lite)') : _('Core');
 				if (c.name === 'LimCore App' && channel === 'dev') text += ' · ' + _('beta');
-				return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + (warn ? ' warn' : (c.latest !== null ? ' ok' : '')) }, text) ]);
+				const tone = warn ? ' warn' : c.installed && c.latest ? ' ok' : '';
+				return E('div', { 'class': 'lc-ov-row' }, [ E('span', { 'class': 'k' }, name), E('span', { 'class': 'val mono' + tone }, text) ]);
 			});
 			dom.content(updRows, rows);
 		};
-		const checkUpdates = () => L.resolveDefault(callCheckAll(''), null).then(ret => showUpdates(ret, 0));
-		const check = E('button', {
-			type: 'button', 'class': 'lc-check-updates',
-			click: () => {
-				if (check.disabled) return;
-				check.disabled = true;
-				check.textContent = _('Collecting data...');
-				updRows.replaceChildren(check);
-				checkUpdates();
-			}
-		}, _('Check update'));
-		if (statsOnly) checkUpdates();
-		else updRows.replaceChildren(check);
+		checkUpdates();
 
 		const updatesBlock = E('div', { 'class': 'lc-ov-block' }, [
 			E('div', { 'class': 'lc-ov-bar' }, [
-				E('h2', { 'class': 'lc-ov-h' }, E('a', { 'href': L.url('admin/vpn/limcore/system/core') },
+				E('h2', { 'class': 'lc-ov-h' }, E('a', { 'href': L.url('admin/vpn/limcore/system/support') },
 					[ _('Core and updates'), svgIcon('chevron', 16) ]))
 			]),
 			updRows

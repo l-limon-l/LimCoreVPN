@@ -1,2 +1,5 @@
-- If the default ping check times out or returns an error, LimCore tries another test site through the same server. This helps when only the test site is unreachable.
-- VLESS XHTTP cards show the TCP connection time separately when the VPN check fails. TCP-only results do not affect best-server selection.
+- In the classic layout, server lists and proxy rules scroll with the LuCI page. The desktop layout keeps its scrollable panels.
+- Run ping and speed tests for any folder or subscription, even one with a single server. When searching, only matching nodes are tested.
+- Low latency values appear in white on a brighter green background in both light and dark themes.
+- Overview shows the LimCore and core versions immediately. The arrow opens About for manual update checks.
+- The device VPN dialog uses compact cards again, with a green border around the selected mode.

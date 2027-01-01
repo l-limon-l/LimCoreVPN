@@ -621,6 +621,56 @@ check('toolbar speed test includes collapsed groups and respects the server sear
 	assert.deepEqual(await auditLayout(page, 'toolbar-speed'), []);
 }, { width: 320, height: 640 });
 
+for (const layout of ['classic', 'desktop']) {
+	check('folder and subscription checks respect the current search in ' + layout, async ({ page, state, visit }) => {
+		await page.addInitScript(value => localStorage.setItem('lc-ui-layout', value), layout);
+		state.config.n5.folder = 'SWORKL_TEST';
+		state.config.config.main_node = 'n5';
+		const rpc = state.rpc;
+		let targets = [];
+		state.rpc = request => {
+			const reply = rpc(request);
+			if (request.params?.[2] === 'speedtest_start') {
+				targets = request.params[3].targets.split(' ');
+				reply.result[1] = { result:true };
+			}
+			if (request.params?.[2] === 'speedtest_status') reply.result[1] = {
+				running:false, results:targets.map(section => ({ section, state:'done', download:12500000, upload:2500000 }))
+			};
+			return reply;
+		};
+		await visit('overview');
+		const folder = page.locator('.lc-group').filter({ hasText:'SWORKL_TEST' });
+		const subscription = page.locator('.lc-group').filter({ hasText:'Финляндия' });
+		const toolbar = page.locator('.lc-toolbar');
+		const pingAll = toolbar.getByRole('button', { name:/пинг всех/i });
+		const speedAll = toolbar.getByRole('button', { name:/скорость всех/i });
+		const measure = async (group, ping, expected) => {
+			const button = group.getByRole('button', { name:ping ? /пинг в группе/i : /скорость в группе/i });
+			await button.click();
+			assert(await pingAll.isDisabled() && await speedAll.isDisabled());
+			assert(await group.locator('.lc-group-actions button[aria-label$="в группе"]').evaluateAll(
+				buttons => buttons.length === 2 && buttons.every(b => b.disabled)));
+			await page.locator('.lc-toolbar .lc-ov-btn:enabled').first().waitFor();
+			const method = ping ? 'nodes_probe_start' : 'speedtest_start';
+			assert.deepEqual(state.calls.filter(c => c.method === method).at(-1).args.targets.split(' ').sort(), expected);
+		};
+		assert(await pingAll.isVisible() && await speedAll.isVisible());
+		await measure(folder, true, ['n5']);
+		await measure(folder, false, ['n5']);
+		assert.match(await folder.locator('.lc-ov-ping').innerText(), /40/);
+		assert.match(await folder.locator('.s.good').innerText(), /100/);
+		if (layout === 'classic') await page.locator('.lc-group-tabs button').first().click();
+		await subscription.locator('.lc-group-title').click();
+		await measure(subscription, true, ['n0', 'n1', 'n2', 'n3', 'n4']);
+		assert(await subscription.locator('.lc-list').isHidden());
+		await page.locator('.lc-search').fill('Германия');
+		await measure(subscription, false, ['n1', 'n2']);
+		assert.equal(await subscription.locator('.s.good').count(), 2);
+		assert(!state.calls.some(c => ['set', 'apply', 'clash_select_node'].includes(c.method)));
+	}, { bootstrap:true });
+}
+
 check('server search, group disclosure, keyboard actions and a single-node ping', async ({ visit, page, state }) => {
 	await page.addInitScript(() => localStorage.setItem('lc-ui-layout', 'desktop'));
 	await visit('');
@@ -634,22 +684,23 @@ check('server search, group disclosure, keyboard actions and a single-node ping'
 	const group = page.locator('.lc-group').filter({ hasText: 'Финляндия' });
 	const disclosure = group.locator('.lc-group-title');
 	const groupTests = page.locator('.lc-group-head').getByRole('button', { name: /пинг в группе/i });
-	assert.equal(await groupTests.count(), 1, 'A group with one server already offers a ping on the server row');
+	assert.equal(await groupTests.count(), 2, 'One-server folders have the same actions as subscriptions');
 	assert.equal(await rows.count(), 6);
 	const own = page.locator('.lc-group').filter({ hasText: 'Швеция' });
 	await search.fill(await own.locator('.lc-group-title .lc-node-label').innerText());
 	assert.equal(await rows.count(), 1, 'Search must match the group name shown to users');
 	const pingAll = page.locator('.lc-toolbar').getByRole('button', { name: /пинг всех/i, includeHidden: true });
-	assert(await pingAll.isHidden(), 'No batch ping for a single result');
+	assert(await pingAll.isVisible() && await pingAll.isEnabled(), 'Ping is still available for one match');
 	await search.clear();
 	assert(await pingAll.isVisible());
 	await disclosure.click();
 	assert.equal(await rows.count(), 1);
 	await search.fill('геРМАНИЯ');
 	assert.equal(await rows.count(), 2);
-	assert.equal(await groupTests.count(), 0, 'Only the global latency action is needed with one matching group');
+	assert.equal(await groupTests.count(), 1, 'A matching group keeps its own latency action');
 	await search.fill('does-not-exist');
 	assert.equal(await rows.count(), 0);
+	assert(await pingAll.isDisabled());
 	await page.locator('.lc-empty button').click();
 	assert(await search.evaluate(el => el.value === '' && document.activeElement === el));
 	assert.equal(await rows.count(), 1, 'Clearing search must preserve collapsed groups');
@@ -669,6 +720,43 @@ check('server search, group disclosure, keyboard actions and a single-node ping'
 	await group.locator('.lc-group-head a[href*="tab=subscription"]').click();
 	await page.locator('[data-name=subscription_url]:visible').waitFor();
 });
+
+check('the only folder and toolbar both offer ping and speed for one server', async ({ visit, page, state }) => {
+	for (let i = 0; i < 5; i++) delete state.config['n' + i];
+	state.config.subscription.subscription_url = [];
+	state.config.config.main_node = 'n5';
+	await visit('overview');
+	assert.equal(await page.locator('.lc-ov-node').count(), 1);
+	assert.equal(await page.locator('.lc-group-actions button:enabled').count(), 2);
+	assert.equal(await page.locator('.lc-toolbar .lc-ov-btn:enabled').count(), 2);
+	await page.locator('.lc-toolbar').getByRole('button', { name:/пинг всех/i }).click();
+	await page.locator('.lc-ov-node .lc-ov-ping.good').filter({ hasText:'40' }).waitFor();
+	assert.equal(state.calls.find(c => c.method === 'nodes_probe_start').args.targets, 'n5');
+}, { bootstrap:true, width:320, height:640 });
+
+for (const dark of [false,true]) {
+	check('green latency badges use white text on a solid green background, dark=' + dark, async ({ visit, page, state }) => {
+		const rpc = state.rpc;
+		state.rpc = q => {
+			const reply = rpc(q);
+			if (q.params?.[2] === 'overview_info') reply.result[1].last = { n0:52, n1:96, n2:100, n3:null };
+			return reply;
+		};
+		await visit('overview');
+		await page.locator('.lc-selected .lc-ov-ping.good').waitFor();
+		const colors = await page.locator('.lc-ov-ping.good').evaluateAll(badges =>
+			badges.map(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]));
+		assert.equal(colors.length, 3);
+		for (const [ink, fill] of colors) {
+			assert.equal(ink, 'rgb(255, 255, 255)');
+			assert.match(fill, /^rgb\(/);
+			const [r,g,b] = fill.match(/\d+/g).map(Number);
+			assert(g > r && g > b);
+		}
+		assert.equal(await page.locator('.lc-ov-ping.mid').count(), 1);
+		assert.equal(await page.locator('.lc-ov-ping.bad').count(), 1);
+	}, { dark, bootstrap:true });
+}
 
 check('choosing a server in the active pool does not restart LimCore', async ({ visit, page, state }) => {
 	state.service.running = true;
@@ -912,8 +1000,11 @@ check('node creation supports Escape and the subscription shortcut focuses its U
 	assert.equal(await page.evaluate(() => window.scrollY), offset);
 });
 
-check('the mode shortcut scrolls inside the panel without hiding the LuCI return link', async ({ visit, page }) => {
-	await page.addInitScript(() => localStorage.setItem('lc-ui-hints', 'show'));
+check('the desktop mode shortcut scrolls inside the panel without hiding the LuCI return link', async ({ visit, page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('lc-ui-layout', 'desktop');
+		localStorage.setItem('lc-ui-hints', 'show');
+	});
 	await visit('overview');
 	await page.locator('.lc-mode').click();
 	await page.locator('[data-name=proxy_mode].lc-highlight').waitFor();
@@ -950,6 +1041,43 @@ check('device dialog filters nodes and Cancel leaves the route unchanged', async
 	await dialog.waitFor({ state: 'hidden' });
 	assert(!state.calls.some(c => c.method === 'set_device_node'));
 }, { width: 390, height: 844 });
+
+check('device VPN cards and actions remain reachable with a long server list', async ({ visit, page, state }) => {
+	const rpc = state.rpc;
+	state.rpc = q => {
+		const reply = rpc(q);
+		if (q.params?.[2] === 'set_device_node') reply.result[1] = { success:true, applied:true };
+		return reply;
+	};
+	await visit('devices/control');
+	await page.locator('[data-action=handleVpnNode]').first().click();
+	const dialog = page.locator('.lc-dev-vpn');
+	await dialog.waitFor();
+	const cards = dialog.locator('.lc-dev-mode');
+	assert.equal(await cards.locator('.lc-dev-help:visible').count(), 4);
+	assert(await cards.evaluateAll(items => items.every(e => getComputedStyle(e).borderTopStyle === 'solid')));
+	assert.equal(await dialog.locator('.lc-dev-mode:has(:checked)').count(), 1);
+	await dialog.locator('input[value=node]').click();
+	for (const [width,height] of [[1706,840],[844,390],[320,640]]) {
+		await page.setViewportSize({ width, height });
+		await settle(page);
+		assert(await dialog.evaluate(el => {
+			const body = el.querySelector('.lc-dev-body').getBoundingClientRect();
+			const footer = el.querySelector('.right').getBoundingClientRect();
+			return el.scrollWidth <= el.clientWidth + 1 && body.bottom <= footer.top &&
+				footer.bottom <= innerHeight && el.getBoundingClientRect().top >= 0;
+		}), 'Device picker overflows at ' + width);
+	}
+	await dialog.locator('input[type=search]').fill('Сервер №128');
+	await dialog.locator('.lc-dev-node').click();
+	await dialog.locator('.cbi-button-action').click();
+	await dialog.waitFor({state:'hidden'});
+	assert.deepEqual(state.calls.filter(c => c.method === 'set_device_node').map(c => c.args),
+		[{ mac:'02:00:00:00:00:11', mode:'node', node:'n127' }]);
+	await page.locator('[data-action=handleEdit]').first().click();
+	await page.locator('.lc-dev-field').first().waitFor();
+	assert.equal(await dialog.count(), 0);
+}, { bootstrap:true, subscriptions:true, dark:false });
 
 check('diagnostic report actions require a generated result', async ({ visit, page }) => {
 	await visit('system/diagnostics');
@@ -1069,12 +1197,15 @@ check('failed and stopped measurements restore the controls and leave no unfinis
 	assert(!state.calls.some(c => c.object === 'uci' && c.method === 'set'));
 });
 
-check('classic overview filters subscriptions, search and checks updates on demand', async ({ visit, page, state }) => {
+check('classic overview filters subscriptions and shows both versions automatically', async ({ visit, page, state }) => {
 	const rpc = state.rpc;
 	state.rpc = request => {
 		const reply = rpc(request);
 		if (request.params?.[2] === 'speedtest_start') reply.result[1] = { result: true };
 		if (request.params?.[2] === 'speedtest_status') reply.result[1] = { running: false, results: [] };
+		if (request.params?.[2] === 'check_all_updates') reply.result[1].components.push({
+			name: 'sing-box-extended (lite)', installed: '1.14.3-extended-2.7.6-lite', latest: '1.14.3-extended-2.7.6-lite'
+		});
 		return reply;
 	};
 	await visit('overview');
@@ -1092,9 +1223,15 @@ check('classic overview filters subscriptions, search and checks updates on dema
 	assert.equal(await rows.count(), 0);
 	await tabs.first().click();
 	assert.equal(await rows.count(), 1);
-	assert(!state.calls.some(c => c.method === 'check_all_updates'));
-	await page.locator('.lc-check-updates').click();
-	await page.locator('.lc-overview-side .lc-ov-row').filter({ hasText: 'LimCore' }).waitFor();
+	assert.equal(state.calls.filter(c => c.method === 'check_all_updates').length, 1);
+	assert.equal(await page.locator('.lc-check-updates').count(), 0);
+	assert.deepEqual(await page.locator('.lc-overview-side .val.ok').allTextContents(), [
+		'2.5.23 · последняя · бета', '2.7.6 · последняя'
+	]);
+	await page.locator('.lc-overview-side .lc-ov-h a').click();
+	await page.locator('.lc-maintenance').waitFor();
+	assert(await page.locator('.lc-nav-support[aria-current]').isVisible());
+	assert(await page.locator('.lc-maintenance').getByRole('button', { name:'Проверить обновления', exact:true }).isVisible());
 	await visit('settings');
 	await page.locator('select:has(option[value=desktop])').selectOption('desktop', { force: true });
 	await visit('overview');
@@ -1102,38 +1239,33 @@ check('classic overview filters subscriptions, search and checks updates on dema
 	assert(await page.locator('.lc-nav-menu').isVisible());
 });
 
-check('classic overview keeps the wheel inside the viewport and releases it on small screens', async ({ page, visit }) => {
-	await visit('overview');
-	await settle(page);
-	const view = page.locator('#view');
-	const rail = page.locator('.lc-rail');
-	const top = (await rail.boundingBox()).y;
-	const box = await view.boundingBox();
-	assert(box.y + box.height <= 855);
-	assert(await view.evaluate(e => e.scrollHeight > e.clientHeight && getComputedStyle(e).overscrollBehaviorY === 'contain'));
-	await page.mouse.move(box.x + 160, box.y + box.height - 80);
-	await page.mouse.wheel(0, 30000);
-	await page.waitForFunction(() => {
-		const e = document.getElementById('view');
-		return e.scrollTop + e.clientHeight >= e.scrollHeight - 1;
-	});
-	await page.mouse.wheel(0, 800);
-	await settle(page);
-	assert.equal((await rail.boundingBox()).y, top);
-	assert.equal(await page.evaluate(() => window.scrollY), 0);
-	assert(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1));
-	await page.locator('.lc-search').fill('Сервер');
-	await settle(page);
-	const first = await page.locator('.lc-list .lc-ov-node:visible').first().boundingBox();
-	const toolbar = await page.locator('.lc-toolbar').boundingBox();
-	assert(first.y >= toolbar.y + toolbar.height && first.y < 855);
-	for (const [width, height] of [[844,390], [390,844], [320,640]]) {
-		await page.setViewportSize({ width, height });
-		await settle(page);
-		assert(await view.evaluate(e => [e, e.querySelector('.lc-ov-grid')].every(x =>
-			getComputedStyle(x).overflowY === 'visible' && x.scrollWidth <= x.clientWidth + 1)));
-	}
-}, { width: 1920, height: 855, subscriptions: true });
+for (const bootstrap of [true, false]) {
+	check('classic server list and proxy rules scroll with the document, bootstrap=' + bootstrap, async ({ page, visit, state }) => {
+		for (let i = 0; i < 24; i++)
+			state.config['r' + i] = { '.type': 'proxy_ru_rule', '.name': 'r' + i, '.index': 200 + i,
+				enabled: '1', source: 'ai', node: 'main-out' };
+		for (const route of ['overview', 'routing?tab=ru_rules']) {
+			await visit(route);
+			if (route === 'overview') await page.locator('.lc-group-tabs button').first().click();
+			else await page.locator('.lc-rules:visible').first().waitFor();
+			for (const [width, height] of [[1920,855], [844,390], [390,844], [320,640]]) {
+				await page.setViewportSize({ width, height });
+				await settle(page);
+				assert(await page.locator('#view,.lc-ov-main,.lc-ov-grid,.lc-rules:visible').evaluateAll(items =>
+					items.every(x => getComputedStyle(x).overflowY === 'visible' && x.scrollWidth <= x.clientWidth + 1)));
+				assert(await page.evaluate(() => document.scrollingElement.scrollHeight > innerHeight));
+			}
+			await page.setViewportSize({ width:1920, height:855 });
+			await settle(page);
+			await page.evaluate(() => window.scrollTo(0, 0));
+			const box = await page.locator('#view').boundingBox();
+			await page.mouse.move(box.x + 160, box.y + 300);
+			await page.mouse.wheel(0, 480);
+			await page.waitForFunction(() => window.scrollY > 0);
+			assert.equal(await page.locator('#view').evaluate(view => view.scrollTop), 0);
+		}
+	}, { bootstrap, friendlyWrt:bootstrap, subscriptions:true });
+}
 
 check('routing shortcut fills the card and the entire field opens the selector', async ({ visit, page }) => {
 	await visit('overview');
@@ -1268,7 +1400,6 @@ check('failed component check can be retried without refreshing the page', async
 		return reply;
 	};
 	await visit('overview');
-	await page.locator('.lc-check-updates').click();
 	await page.locator('.lc-check-updates').filter({ hasText:'Повторить' }).click();
 	await page.locator('.lc-overview-side .lc-ov-row').filter({ hasText:'LimCore' }).waitFor();
 	assert.equal(attempts, 2);

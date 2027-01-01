@@ -6,193 +6,193 @@ msgid "Could not save the order of the groups."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore.js:61
-#: htdocs/luci-static/resources/view/limcore/overview.js:1201
+#: htdocs/luci-static/resources/view/limcore/overview.js:1183
 msgid "Drag to change the order"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore.js:134
-#: htdocs/luci-static/resources/limcore.js:296
+#: htdocs/luci-static/resources/limcore.js:295
 msgid "Overview"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore.js:134
-#: htdocs/luci-static/resources/limcore.js:243
-#: htdocs/luci-static/resources/limcore.js:296
-#: htdocs/luci-static/resources/view/limcore/overview.js:994
-#: htdocs/luci-static/resources/view/limcore/overview.js:1180
+#: htdocs/luci-static/resources/limcore.js:242
+#: htdocs/luci-static/resources/limcore.js:295
+#: htdocs/luci-static/resources/view/limcore/overview.js:987
+#: htdocs/luci-static/resources/view/limcore/overview.js:1162
 msgid "Servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:218
-#: htdocs/luci-static/resources/view/limcore/overview.js:519
-#: htdocs/luci-static/resources/view/limcore/overview.js:583
-#: htdocs/luci-static/resources/view/limcore/overview.js:636
-#: htdocs/luci-static/resources/view/limcore/overview.js:1273
+#: htdocs/luci-static/resources/limcore.js:217
+#: htdocs/luci-static/resources/view/limcore/overview.js:513
+#: htdocs/luci-static/resources/view/limcore/overview.js:577
+#: htdocs/luci-static/resources/view/limcore/overview.js:630
+#: htdocs/luci-static/resources/view/limcore/overview.js:1257
 msgid "Best node"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:218
+#: htdocs/luci-static/resources/limcore.js:217
 msgid "UDP traffic"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:218
+#: htdocs/luci-static/resources/limcore.js:217
 msgid "General settings"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:218
+#: htdocs/luci-static/resources/limcore.js:217
 msgid "Tunnel"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:219
+#: htdocs/luci-static/resources/limcore.js:218
 msgid "Update schedule"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:219
+#: htdocs/luci-static/resources/limcore.js:218
 msgid "Sources"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:219
+#: htdocs/luci-static/resources/limcore.js:218
 msgid "Connection"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:219
+#: htdocs/luci-static/resources/limcore.js:218
 #: htdocs/luci-static/resources/view/limcore/devices.js:92
-#: htdocs/luci-static/resources/view/limcore/overview.js:1215
-#: htdocs/luci-static/resources/view/limcore/overview.js:1337
+#: htdocs/luci-static/resources/view/limcore/overview.js:1197
+#: htdocs/luci-static/resources/view/limcore/overview.js:1321
 msgid "Actions"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:220
+#: htdocs/luci-static/resources/limcore.js:219
 #: htdocs/luci-static/resources/limcore/settings.js:1794
 msgid "Resolvers"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:220
+#: htdocs/luci-static/resources/limcore.js:219
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:222
 msgid "Secure DNS"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:240
+#: htdocs/luci-static/resources/limcore.js:239
 #: htdocs/luci-static/resources/limcore/nodes.js:2674
 #: htdocs/luci-static/resources/view/limcore/preferences.js:53
 msgid "Ping settings"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:240
-#: htdocs/luci-static/resources/limcore.js:253
-#: htdocs/luci-static/resources/limcore.js:301
+#: htdocs/luci-static/resources/limcore.js:239
+#: htdocs/luci-static/resources/limcore.js:252
+#: htdocs/luci-static/resources/limcore.js:300
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:377
 #: htdocs/luci-static/resources/view/limcore/preferences.js:45
 msgid "Settings"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:241
-#: htdocs/luci-static/resources/limcore.js:299
-#: htdocs/luci-static/resources/view/limcore/devices.js:383
-#: htdocs/luci-static/resources/view/limcore/devices.js:396
-#: htdocs/luci-static/resources/view/limcore/overview.js:1451
+#: htdocs/luci-static/resources/limcore.js:240
+#: htdocs/luci-static/resources/limcore.js:298
+#: htdocs/luci-static/resources/view/limcore/devices.js:386
+#: htdocs/luci-static/resources/view/limcore/devices.js:399
+#: htdocs/luci-static/resources/view/limcore/overview.js:1435
 msgid "Devices"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:242
+#: htdocs/luci-static/resources/limcore.js:241
 #: htdocs/luci-static/resources/limcore/nodes.js:2385
-#: htdocs/luci-static/resources/view/limcore/overview.js:912
-#: htdocs/luci-static/resources/view/limcore/overview.js:1329
+#: htdocs/luci-static/resources/view/limcore/overview.js:906
+#: htdocs/luci-static/resources/view/limcore/overview.js:1313
 msgid "Subscriptions"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:243
-#: htdocs/luci-static/resources/view/limcore/overview.js:1330
+#: htdocs/luci-static/resources/limcore.js:242
+#: htdocs/luci-static/resources/view/limcore/overview.js:1314
 msgid "Own nodes and folders"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:293
+#: htdocs/luci-static/resources/limcore.js:292
 msgid "Navigation"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:297
+#: htdocs/luci-static/resources/limcore.js:296
 #: htdocs/luci-static/resources/limcore/settings.js:28
-#: htdocs/luci-static/resources/view/limcore/overview.js:223
-#: htdocs/luci-static/resources/view/limcore/overview.js:1447
+#: htdocs/luci-static/resources/view/limcore/overview.js:217
+#: htdocs/luci-static/resources/view/limcore/overview.js:1431
 msgid "Routing"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:298
+#: htdocs/luci-static/resources/limcore.js:297
 #: htdocs/luci-static/resources/limcore/settings.js:32
 #: htdocs/luci-static/resources/limcore/settings.js:1125
 msgid "DNS"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:300
-#: htdocs/luci-static/resources/view/limcore/overview.js:1531
+#: htdocs/luci-static/resources/limcore.js:299
+#: htdocs/luci-static/resources/view/limcore/overview.js:1506
 msgid "Statistics"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:302
+#: htdocs/luci-static/resources/limcore.js:301
 #: htdocs/luci-static/resources/limcore/about.js:637
 msgid "About"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:326
+#: htdocs/luci-static/resources/limcore.js:325
 msgid "Back to LuCI"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:411
+#: htdocs/luci-static/resources/limcore.js:387
 msgid "Could not open LimCore"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:413
+#: htdocs/luci-static/resources/limcore.js:389
 #: htdocs/luci-static/resources/limcore/about.js:615
-#: htdocs/luci-static/resources/view/limcore/overview.js:1472
+#: htdocs/luci-static/resources/view/limcore/overview.js:1460
 msgid "Try again"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:493
+#: htdocs/luci-static/resources/limcore.js:469
 msgid "Loading settings… %d%%"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:519
-#: htdocs/luci-static/resources/limcore.js:522
+#: htdocs/luci-static/resources/limcore.js:495
+#: htdocs/luci-static/resources/limcore.js:498
 #: htdocs/luci-static/resources/limcore/maintenance.js:45
 msgid "The LimCore configuration is missing."
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:524
+#: htdocs/luci-static/resources/limcore.js:500
 #: htdocs/luci-static/resources/limcore/maintenance.js:49
 msgid "LuCI could not read the LimCore settings. Check your account permissions."
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:527
-#: htdocs/luci-static/resources/limcore.js:616
+#: htdocs/luci-static/resources/limcore.js:503
+#: htdocs/luci-static/resources/limcore.js:592
 #: htdocs/luci-static/resources/limcore/maintenance.js:51
 msgid "LuCI could not read the LimCore settings."
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:529
+#: htdocs/luci-static/resources/limcore.js:505
 msgid "Settings changed during loading. Please try again."
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:530
+#: htdocs/luci-static/resources/limcore.js:506
 msgid "The router did not respond. Check the connection and try again."
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:534
+#: htdocs/luci-static/resources/limcore.js:510
 msgid "Waiting for the router. Retrying…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:576
+#: htdocs/luci-static/resources/limcore.js:552
 msgid "Loading view…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:758
+#: htdocs/luci-static/resources/limcore.js:734
 msgid "Help for %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:758
+#: htdocs/luci-static/resources/limcore.js:734
 msgid "More information"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:938
+#: htdocs/luci-static/resources/limcore.js:914
 #: htdocs/luci-static/resources/limcore/node-selection.js:107
 #: htdocs/luci-static/resources/limcore/node-selection.js:124
 #: htdocs/luci-static/resources/limcore/nodes.js:978
@@ -200,49 +200,48 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:968
+#: htdocs/luci-static/resources/limcore.js:944
 msgid "starting…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:969
+#: htdocs/luci-static/resources/limcore.js:945
 msgid "server…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:970
+#: htdocs/luci-static/resources/limcore.js:946
 msgid "response…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:971
+#: htdocs/luci-static/resources/limcore.js:947
 msgid "download…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:972
+#: htdocs/luci-static/resources/limcore.js:948
 msgid "upload…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:973
+#: htdocs/luci-static/resources/limcore.js:949
 msgid "testing…"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:1183
+#: htdocs/luci-static/resources/limcore.js:1159
 #: htdocs/luci-static/resources/limcore/node-selection.js:54
 msgid "Own nodes"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:1207
+#: htdocs/luci-static/resources/limcore.js:1183
 msgid "no answer"
 msgstr ""
 
-#: htdocs/luci-static/resources/limcore.js:1207
+#: htdocs/luci-static/resources/limcore.js:1183
 #: htdocs/luci-static/resources/limcore/nodes.js:575
 #: htdocs/luci-static/resources/limcore/nodes.js:581
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:106
-#: htdocs/luci-static/resources/view/limcore/overview.js:653
+#: htdocs/luci-static/resources/view/limcore/overview.js:647
 msgid "%d ms"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/about.js:96
-#: htdocs/luci-static/resources/view/limcore/overview.js:1501
 msgid "Check update"
 msgstr ""
 
@@ -268,7 +267,7 @@ msgstr ""
 #: htdocs/luci-static/resources/limcore/about.js:103
 #: htdocs/luci-static/resources/limcore/about.js:310
 #: htdocs/luci-static/resources/limcore/about.js:611
-#: htdocs/luci-static/resources/view/limcore/overview.js:368
+#: htdocs/luci-static/resources/view/limcore/overview.js:362
 msgid "Checking…"
 msgstr ""
 
@@ -282,7 +281,7 @@ msgstr ""
 #: htdocs/luci-static/resources/limcore/about.js:315
 #: htdocs/luci-static/resources/limcore/about.js:342
 #: htdocs/luci-static/resources/limcore/about.js:614
-#: htdocs/luci-static/resources/view/limcore/overview.js:410
+#: htdocs/luci-static/resources/view/limcore/overview.js:404
 msgid "Check failed"
 msgstr ""
 
@@ -378,7 +377,7 @@ msgid "Switch build"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/about.js:273
-#: htdocs/luci-static/resources/view/limcore/overview.js:1024
+#: htdocs/luci-static/resources/view/limcore/overview.js:1006
 msgid "Update"
 msgstr ""
 
@@ -577,8 +576,8 @@ msgid "LimCore's logs from the router go to the developer. Server addresses, key
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/about.js:585
-#: htdocs/luci-static/resources/view/limcore/overview.js:379
-#: htdocs/luci-static/resources/view/limcore/overview.js:1508
+#: htdocs/luci-static/resources/view/limcore/overview.js:373
+#: htdocs/luci-static/resources/view/limcore/overview.js:1483
 #: htdocs/luci-static/resources/view/limcore/preferences.js:55
 msgid "Core and updates"
 msgstr ""
@@ -589,7 +588,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/limcore/about.js:594
 #: htdocs/luci-static/resources/limcore/about.js:614
-#: htdocs/luci-static/resources/view/limcore/overview.js:1485
+#: htdocs/luci-static/resources/view/limcore/overview.js:1471
 msgid "Core"
 msgstr ""
 
@@ -631,8 +630,8 @@ msgid "unique UCI identifier"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/helpers.js:226
-#: htdocs/luci-static/resources/view/limcore/devices.js:331
-#: htdocs/luci-static/resources/view/limcore/devices.js:344
+#: htdocs/luci-static/resources/view/limcore/devices.js:334
+#: htdocs/luci-static/resources/view/limcore/devices.js:347
 #: htdocs/luci-static/resources/view/limcore/server.js:69
 msgid "unknown error"
 msgstr ""
@@ -701,7 +700,7 @@ msgstr ""
 #: htdocs/luci-static/resources/limcore/node-selection.js:14
 #: htdocs/luci-static/resources/limcore/nodes.js:2554
 #: htdocs/luci-static/resources/limcore/settings.js:886
-#: htdocs/luci-static/resources/view/limcore/overview.js:570
+#: htdocs/luci-static/resources/view/limcore/overview.js:564
 msgid "Edit"
 msgstr ""
 
@@ -767,10 +766,10 @@ msgid "Check delay"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/node-selection.js:194
-#: htdocs/luci-static/resources/view/limcore/overview.js:890
-#: htdocs/luci-static/resources/view/limcore/overview.js:890
-#: htdocs/luci-static/resources/view/limcore/overview.js:891
-#: htdocs/luci-static/resources/view/limcore/overview.js:991
+#: htdocs/luci-static/resources/view/limcore/overview.js:884
+#: htdocs/luci-static/resources/view/limcore/overview.js:884
+#: htdocs/luci-static/resources/view/limcore/overview.js:885
+#: htdocs/luci-static/resources/view/limcore/overview.js:985
 msgid "Check speed"
 msgstr ""
 
@@ -834,7 +833,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/limcore/node-share.js:197
 #: htdocs/luci-static/resources/limcore/nodes.js:1458
-#: htdocs/luci-static/resources/view/limcore/overview.js:571
+#: htdocs/luci-static/resources/view/limcore/overview.js:565
 msgid "Export node"
 msgstr ""
 
@@ -859,20 +858,20 @@ msgid "Download link"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/node-share.js:204
-#: htdocs/luci-static/resources/view/limcore/overview.js:1212
+#: htdocs/luci-static/resources/view/limcore/overview.js:1194
 msgid "Close"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:575
 #: htdocs/luci-static/resources/limcore/settings.js:385
 #: htdocs/luci-static/resources/limcore/settings.js:440
-#: htdocs/luci-static/resources/view/limcore/overview.js:653
-#: htdocs/luci-static/resources/view/limcore/overview.js:678
+#: htdocs/luci-static/resources/view/limcore/overview.js:647
+#: htdocs/luci-static/resources/view/limcore/overview.js:671
 msgid "No answer"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:576
-#: htdocs/luci-static/resources/view/limcore/overview.js:655
+#: htdocs/luci-static/resources/view/limcore/overview.js:649
 msgid "TCP connection only. The VPN test did not respond."
 msgstr ""
 
@@ -884,84 +883,84 @@ msgstr ""
 #: htdocs/luci-static/resources/limcore/settings.js:480
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:57
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:253
-#: htdocs/luci-static/resources/view/limcore/overview.js:721
+#: htdocs/luci-static/resources/view/limcore/overview.js:715
 msgid "Testing…"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:667
 #: htdocs/luci-static/resources/limcore/nodes.js:798
-#: htdocs/luci-static/resources/view/limcore/overview.js:724
-#: htdocs/luci-static/resources/view/limcore/overview.js:811
+#: htdocs/luci-static/resources/view/limcore/overview.js:718
+#: htdocs/luci-static/resources/view/limcore/overview.js:805
 msgid "could not start the test"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:682
 #: htdocs/luci-static/resources/limcore/nodes.js:833
-#: htdocs/luci-static/resources/view/limcore/overview.js:738
-#: htdocs/luci-static/resources/view/limcore/overview.js:850
+#: htdocs/luci-static/resources/view/limcore/overview.js:732
+#: htdocs/luci-static/resources/view/limcore/overview.js:844
 msgid "Tested %d of %d nodes."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:686
 #: htdocs/luci-static/resources/limcore/nodes.js:843
-#: htdocs/luci-static/resources/view/limcore/overview.js:741
-#: htdocs/luci-static/resources/view/limcore/overview.js:857
+#: htdocs/luci-static/resources/view/limcore/overview.js:735
+#: htdocs/luci-static/resources/view/limcore/overview.js:851
 msgid "Testing… %d of %d"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:693
 #: htdocs/luci-static/resources/limcore/nodes.js:847
-#: htdocs/luci-static/resources/view/limcore/overview.js:743
-#: htdocs/luci-static/resources/view/limcore/overview.js:861
+#: htdocs/luci-static/resources/view/limcore/overview.js:737
+#: htdocs/luci-static/resources/view/limcore/overview.js:855
 msgid "Test timed out."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:702
 #: htdocs/luci-static/resources/limcore/nodes.js:856
 #: htdocs/luci-static/resources/limcore/settings.js:430
-#: htdocs/luci-static/resources/view/limcore/overview.js:749
-#: htdocs/luci-static/resources/view/limcore/overview.js:869
+#: htdocs/luci-static/resources/view/limcore/overview.js:743
+#: htdocs/luci-static/resources/view/limcore/overview.js:863
 msgid "Test failed"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:739
-#: htdocs/luci-static/resources/view/limcore/overview.js:398
-#: htdocs/luci-static/resources/view/limcore/overview.js:781
+#: htdocs/luci-static/resources/view/limcore/overview.js:392
+#: htdocs/luci-static/resources/view/limcore/overview.js:775
 msgid "Stopping…"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:742
 #: htdocs/luci-static/resources/limcore/nodes.js:753
-#: htdocs/luci-static/resources/view/limcore/overview.js:786
-#: htdocs/luci-static/resources/view/limcore/overview.js:790
-#: htdocs/luci-static/resources/view/limcore/overview.js:793
+#: htdocs/luci-static/resources/view/limcore/overview.js:780
+#: htdocs/luci-static/resources/view/limcore/overview.js:784
+#: htdocs/luci-static/resources/view/limcore/overview.js:787
 msgid "Stop"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:780
-#: htdocs/luci-static/resources/view/limcore/overview.js:369
-#: htdocs/luci-static/resources/view/limcore/overview.js:398
-#: htdocs/luci-static/resources/view/limcore/overview.js:805
+#: htdocs/luci-static/resources/view/limcore/overview.js:363
+#: htdocs/luci-static/resources/view/limcore/overview.js:392
+#: htdocs/luci-static/resources/view/limcore/overview.js:799
 msgid "Starting…"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:801
-#: htdocs/luci-static/resources/view/limcore/overview.js:815
+#: htdocs/luci-static/resources/view/limcore/overview.js:809
 msgid "A test was already running — showing it."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:803
-#: htdocs/luci-static/resources/view/limcore/overview.js:818
+#: htdocs/luci-static/resources/view/limcore/overview.js:812
 msgid "Queued — these nodes are measured once the running test finishes."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:832
-#: htdocs/luci-static/resources/view/limcore/overview.js:849
+#: htdocs/luci-static/resources/view/limcore/overview.js:843
 msgid "Stopped — %d of %d nodes measured."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:841
-#: htdocs/luci-static/resources/view/limcore/overview.js:856
+#: htdocs/luci-static/resources/view/limcore/overview.js:850
 msgid "Queued — %d nodes waiting for the running test."
 msgstr ""
 
@@ -970,7 +969,7 @@ msgid "Folders"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:940
-#: htdocs/luci-static/resources/view/limcore/overview.js:1184
+#: htdocs/luci-static/resources/view/limcore/overview.js:1166
 msgid "All"
 msgstr ""
 
@@ -980,7 +979,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:967
 #: htdocs/luci-static/resources/limcore/nodes.js:2384
-#: htdocs/luci-static/resources/view/limcore/overview.js:1326
+#: htdocs/luci-static/resources/view/limcore/overview.js:1310
 msgid "Add"
 msgstr ""
 
@@ -1065,7 +1064,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:1181
 #: htdocs/luci-static/resources/view/limcore/devices.js:183
-#: htdocs/luci-static/resources/view/limcore/overview.js:643
+#: htdocs/luci-static/resources/view/limcore/overview.js:637
 msgid "Save"
 msgstr ""
 
@@ -2409,7 +2408,7 @@ msgid "Node ID"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2463
-#: htdocs/luci-static/resources/view/limcore/overview.js:1344
+#: htdocs/luci-static/resources/view/limcore/overview.js:1328
 msgid "Add a subscription"
 msgstr ""
 
@@ -2420,7 +2419,7 @@ msgid "Node"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2506
-#: htdocs/luci-static/resources/view/limcore/overview.js:1086
+#: htdocs/luci-static/resources/view/limcore/overview.js:1067
 msgid "Auto update"
 msgstr ""
 
@@ -2524,12 +2523,12 @@ msgid "Fetching nodes, please wait..."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2632
-#: htdocs/luci-static/resources/view/limcore/overview.js:1031
+#: htdocs/luci-static/resources/view/limcore/overview.js:1013
 msgid "the update did not finish, the LimCore log has the details"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/nodes.js:2637
-#: htdocs/luci-static/resources/view/limcore/overview.js:1039
+#: htdocs/luci-static/resources/view/limcore/overview.js:1021
 msgid "An error occurred during updating subscriptions: %s"
 msgstr ""
 
@@ -2673,7 +2672,7 @@ msgid "No matching services"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:36
-#: htdocs/luci-static/resources/view/limcore/devices.js:398
+#: htdocs/luci-static/resources/view/limcore/devices.js:401
 #: htdocs/luci-static/resources/view/limcore/preferences.js:52
 msgid "Access policies"
 msgstr ""
@@ -2728,8 +2727,8 @@ msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:392
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:98
+#: htdocs/luci-static/resources/view/limcore/overview.js:1257
 #: htdocs/luci-static/resources/view/limcore/overview.js:1273
-#: htdocs/luci-static/resources/view/limcore/overview.js:1289
 msgid "No active node"
 msgstr ""
 
@@ -2746,7 +2745,7 @@ msgid "Traffic is held on this node."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:422
-#: htdocs/luci-static/resources/view/limcore/overview.js:512
+#: htdocs/luci-static/resources/view/limcore/overview.js:506
 msgid "Could not switch"
 msgstr ""
 
@@ -2763,8 +2762,8 @@ msgid "Test now"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:528
-#: htdocs/luci-static/resources/view/limcore/overview.js:1277
-#: htdocs/luci-static/resources/view/limcore/overview.js:1313
+#: htdocs/luci-static/resources/view/limcore/overview.js:1261
+#: htdocs/luci-static/resources/view/limcore/overview.js:1297
 msgid "Main node"
 msgstr ""
 
@@ -2968,32 +2967,32 @@ msgid "Common ports + media on Cloudflare (2053, 2083, 2087, 2096)"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:673
-#: htdocs/luci-static/resources/view/limcore/overview.js:235
+#: htdocs/luci-static/resources/view/limcore/overview.js:229
 msgid "Proxy mode"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:682
-#: htdocs/luci-static/resources/view/limcore/overview.js:229
+#: htdocs/luci-static/resources/view/limcore/overview.js:223
 msgid "Redirect TCP"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:683
-#: htdocs/luci-static/resources/view/limcore/overview.js:229
+#: htdocs/luci-static/resources/view/limcore/overview.js:223
 msgid "Redirect TCP + TProxy UDP"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:684
-#: htdocs/luci-static/resources/view/limcore/overview.js:230
+#: htdocs/luci-static/resources/view/limcore/overview.js:224
 msgid "Redirect TCP + Tun UDP"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:685
-#: htdocs/luci-static/resources/view/limcore/overview.js:230
+#: htdocs/luci-static/resources/view/limcore/overview.js:224
 msgid "Tun TCP/UDP"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:688
-#: htdocs/luci-static/resources/view/limcore/overview.js:245
+#: htdocs/luci-static/resources/view/limcore/overview.js:239
 msgid "LimCore RPC did not report kernel modules. The saved mode is shown. Reload the page to retry."
 msgstr ""
 
@@ -4258,7 +4257,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/devices.js:92
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:219
-#: htdocs/luci-static/resources/view/limcore/overview.js:421
+#: htdocs/luci-static/resources/view/limcore/overview.js:415
 msgid "Status"
 msgstr ""
 
@@ -4311,120 +4310,120 @@ msgid "Offline"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/devices.js:140
-#: htdocs/luci-static/resources/view/limcore/devices.js:239
+#: htdocs/luci-static/resources/view/limcore/devices.js:240
 msgid "Missing node (traffic blocked)"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/devices.js:195
-#: htdocs/luci-static/resources/view/limcore/devices.js:367
+#: htdocs/luci-static/resources/view/limcore/devices.js:370
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:66
-#: htdocs/luci-static/resources/view/limcore/overview.js:281
-#: htdocs/luci-static/resources/view/limcore/overview.js:494
+#: htdocs/luci-static/resources/view/limcore/overview.js:275
+#: htdocs/luci-static/resources/view/limcore/overview.js:488
 msgid "RPC error"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:231
-#: htdocs/luci-static/resources/view/limcore/devices.js:231
+#: htdocs/luci-static/resources/view/limcore/devices.js:232
+#: htdocs/luci-static/resources/view/limcore/devices.js:232
 msgid "Search by name or address"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:237
+#: htdocs/luci-static/resources/view/limcore/devices.js:238
 msgid "Node:"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:240
+#: htdocs/luci-static/resources/view/limcore/devices.js:241
 msgid "Pick a node in the list."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:264
+#: htdocs/luci-static/resources/view/limcore/devices.js:265
 msgid "auto-select"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:272
+#: htdocs/luci-static/resources/view/limcore/devices.js:273
 msgid "No nodes found."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:289
+#: htdocs/luci-static/resources/view/limcore/devices.js:291
 msgid "VPN for device"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:293
+#: htdocs/luci-static/resources/view/limcore/devices.js:295
 msgid "The choice follows the device's MAC address when its IP changes."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:298
+#: htdocs/luci-static/resources/view/limcore/devices.js:300
 msgid "Could not save the device route."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:300
+#: htdocs/luci-static/resources/view/limcore/devices.js:302
 msgid "Device route saved. It will apply when LimCore starts."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:305
+#: htdocs/luci-static/resources/view/limcore/devices.js:308
 msgid "Could not load VPN nodes."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:319
+#: htdocs/luci-static/resources/view/limcore/devices.js:322
 msgid "account, owner, specs…"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:324
+#: htdocs/luci-static/resources/view/limcore/devices.js:327
 msgid "Rename device"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:325
+#: htdocs/luci-static/resources/view/limcore/devices.js:328
 msgid "Display name"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:325
+#: htdocs/luci-static/resources/view/limcore/devices.js:328
 msgid "Leave empty to fall back to the name the router sees."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:326
+#: htdocs/luci-static/resources/view/limcore/devices.js:329
 msgid "Note"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:326
+#: htdocs/luci-static/resources/view/limcore/devices.js:329
 msgid "Shown in brackets after the name — an account, an owner, a spec."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:327
+#: htdocs/luci-static/resources/view/limcore/devices.js:330
 msgid "MAC address"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:331
-#: htdocs/luci-static/resources/view/limcore/overview.js:281
-#: htdocs/luci-static/resources/view/limcore/overview.js:494
+#: htdocs/luci-static/resources/view/limcore/devices.js:334
+#: htdocs/luci-static/resources/view/limcore/overview.js:275
+#: htdocs/luci-static/resources/view/limcore/overview.js:488
 #: htdocs/luci-static/resources/view/limcore/status.js:100
 msgid "Could not save: %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:344
+#: htdocs/luci-static/resources/view/limcore/devices.js:347
 msgid "Could not change %s: %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:349
+#: htdocs/luci-static/resources/view/limcore/devices.js:352
 msgid "Internet restored for %s."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:350
+#: htdocs/luci-static/resources/view/limcore/devices.js:353
 msgid "Internet paused for %s."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:353
-#: htdocs/luci-static/resources/view/limcore/devices.js:371
+#: htdocs/luci-static/resources/view/limcore/devices.js:356
+#: htdocs/luci-static/resources/view/limcore/devices.js:374
 msgid "Request failed: %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:369
+#: htdocs/luci-static/resources/view/limcore/devices.js:372
 msgid "Resumed %d device(s)."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:391
+#: htdocs/luci-static/resources/view/limcore/devices.js:394
 msgid "Resume all"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/devices.js:401
+#: htdocs/luci-static/resources/view/limcore/devices.js:404
 msgid "Pause or restore internet access for any device on the network.<br>A paused device stays connected and still reaches the router, but nothing of it goes out to the internet.<br>The VPN button chooses how a device goes online: as the router, through a selected node, directly or not at all."
 msgstr ""
 
@@ -4596,7 +4595,7 @@ msgid "DNS Tests"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:315
-#: htdocs/luci-static/resources/view/limcore/overview.js:1533
+#: htdocs/luci-static/resources/view/limcore/overview.js:1508
 msgid "Active Node"
 msgstr ""
 
@@ -4626,7 +4625,7 @@ msgid "Download"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/diagnostics.js:377
-#: htdocs/luci-static/resources/view/limcore/overview.js:384
+#: htdocs/luci-static/resources/view/limcore/overview.js:378
 #: htdocs/luci-static/resources/view/limcore/preferences.js:56
 msgid "Diagnostics"
 msgstr ""
@@ -4699,7 +4698,7 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/limcore/overview.js:200
 #: htdocs/luci-static/resources/view/limcore/overview.js:201
-#: htdocs/luci-static/resources/view/limcore/overview.js:692
+#: htdocs/luci-static/resources/view/limcore/overview.js:685
 msgid "%s Mbit/s"
 msgstr ""
 
@@ -4719,354 +4718,357 @@ msgstr ""
 msgid "%d min"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:252
+#: htdocs/luci-static/resources/view/limcore/overview.js:246
 msgid "The saved mode is unavailable on this router."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:265
+#: htdocs/luci-static/resources/view/limcore/overview.js:259
 msgid "Switch to %s? The VPN connection may drop for a few seconds."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:265
+#: htdocs/luci-static/resources/view/limcore/overview.js:259
 msgid "Switch mode"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:271
-#: htdocs/luci-static/resources/view/limcore/overview.js:484
+#: htdocs/luci-static/resources/view/limcore/overview.js:265
+#: htdocs/luci-static/resources/view/limcore/overview.js:478
 #: htdocs/luci-static/resources/view/limcore/status.js:90
 msgid "Apply or revert the pending LuCI changes first."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:320
-#: htdocs/luci-static/resources/view/limcore/overview.js:320
+#: htdocs/luci-static/resources/view/limcore/overview.js:314
+#: htdocs/luci-static/resources/view/limcore/overview.js:314
 msgid "Show in server list"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:348
+#: htdocs/luci-static/resources/view/limcore/overview.js:342
 msgid "Download speed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:348
+#: htdocs/luci-static/resources/view/limcore/overview.js:342
 msgid "Downloaded"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:348
+#: htdocs/luci-static/resources/view/limcore/overview.js:342
 msgid "Upload speed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:348
+#: htdocs/luci-static/resources/view/limcore/overview.js:342
 msgid "Uploaded"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:368
+#: htdocs/luci-static/resources/view/limcore/overview.js:362
 msgid "Connection status unavailable"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:369
+#: htdocs/luci-static/resources/view/limcore/overview.js:363
 msgid "Connected"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:369
-#: htdocs/luci-static/resources/view/limcore/overview.js:381
+#: htdocs/luci-static/resources/view/limcore/overview.js:363
+#: htdocs/luci-static/resources/view/limcore/overview.js:375
 msgid "Not connected"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:370
+#: htdocs/luci-static/resources/view/limcore/overview.js:364
 msgid "Turn the VPN off"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:370
+#: htdocs/luci-static/resources/view/limcore/overview.js:364
 msgid "Turn the VPN on"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:378
+#: htdocs/luci-static/resources/view/limcore/overview.js:372
 msgid "Core not installed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:382
+#: htdocs/luci-static/resources/view/limcore/overview.js:376
 msgid "Choose a server to connect."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:382
+#: htdocs/luci-static/resources/view/limcore/overview.js:376
 msgid "Add a server to connect."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:393
+#: htdocs/luci-static/resources/view/limcore/overview.js:387
 msgid "Turn the VPN off? Traffic will go directly, without the VPN, until it is switched back on."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:417
+#: htdocs/luci-static/resources/view/limcore/overview.js:411
 msgid "Only traffic handled by the main LimCore process is counted. Direct traffic bypassing it and separate server tests are excluded."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:419
+#: htdocs/luci-static/resources/view/limcore/overview.js:413
 msgid "Ping test"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:440
+#: htdocs/luci-static/resources/view/limcore/overview.js:434
 msgid "running for %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:522
+#: htdocs/luci-static/resources/view/limcore/overview.js:516
 msgid "Switch server"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:523
-#: htdocs/luci-static/resources/view/limcore/overview.js:523
+#: htdocs/luci-static/resources/view/limcore/overview.js:517
+#: htdocs/luci-static/resources/view/limcore/overview.js:517
 msgid "Save & Apply"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:524
+#: htdocs/luci-static/resources/view/limcore/overview.js:518
 msgid "Make %s the main node? LimCore restarts and the connection drops for a few seconds."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:548
-#: htdocs/luci-static/resources/view/limcore/overview.js:548
+#: htdocs/luci-static/resources/view/limcore/overview.js:542
+#: htdocs/luci-static/resources/view/limcore/overview.js:542
 msgid "Show server actions"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:569
+#: htdocs/luci-static/resources/view/limcore/overview.js:563
 msgid "Edit node"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:571
+#: htdocs/luci-static/resources/view/limcore/overview.js:565
 msgid "Export"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:572
+#: htdocs/luci-static/resources/view/limcore/overview.js:566
 msgid "Check the delay of this node"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:572
-#: htdocs/luci-static/resources/view/limcore/overview.js:770
+#: htdocs/luci-static/resources/view/limcore/overview.js:566
+#: htdocs/luci-static/resources/view/limcore/overview.js:764
 msgid "Ping"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:574
+#: htdocs/luci-static/resources/view/limcore/overview.js:568
 msgid "Check the speed of this node"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:574
-#: htdocs/luci-static/resources/view/limcore/overview.js:885
+#: htdocs/luci-static/resources/view/limcore/overview.js:568
+#: htdocs/luci-static/resources/view/limcore/overview.js:879
 msgid "Speed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:584
+#: htdocs/luci-static/resources/view/limcore/overview.js:578
 msgid "Picks the fastest of %d and leaves a node that stops answering"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:585
+#: htdocs/luci-static/resources/view/limcore/overview.js:579
 msgid "Choose servers for automatic selection"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:588
+#: htdocs/luci-static/resources/view/limcore/overview.js:582
 msgid "Pick the nodes"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:607
+#: htdocs/luci-static/resources/view/limcore/overview.js:601
 msgid "Uncheck all"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:607
+#: htdocs/luci-static/resources/view/limcore/overview.js:601
 msgid "Check all"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:627
+#: htdocs/luci-static/resources/view/limcore/overview.js:621
 msgid "Pick at least one node."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:637
+#: htdocs/luci-static/resources/view/limcore/overview.js:631
 msgid "Best node measures these nodes and keeps traffic on the fastest one, leaving a node that stops answering.<br>Nodes from different subscriptions can be mixed.<br>Saving restarts LimCore."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:644
+#: htdocs/luci-static/resources/view/limcore/overview.js:638
 msgid "Save and turn on"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:769
-#: htdocs/luci-static/resources/view/limcore/overview.js:769
+#: htdocs/luci-static/resources/view/limcore/overview.js:763
+#: htdocs/luci-static/resources/view/limcore/overview.js:763
 msgid "Check delay for all visible servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:787
+#: htdocs/luci-static/resources/view/limcore/overview.js:781
 msgid "Could not stop the test."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:884
-#: htdocs/luci-static/resources/view/limcore/overview.js:884
+#: htdocs/luci-static/resources/view/limcore/overview.js:878
+#: htdocs/luci-static/resources/view/limcore/overview.js:878
 msgid "Check speed for all visible servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:926
+#: htdocs/luci-static/resources/view/limcore/overview.js:920
 msgid "My servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:947
+#: htdocs/luci-static/resources/view/limcore/overview.js:941
 msgid "Original order"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:947
+#: htdocs/luci-static/resources/view/limcore/overview.js:941
 msgid "By ping"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:947
+#: htdocs/luci-static/resources/view/limcore/overview.js:941
 msgid "By download speed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:948
+#: htdocs/luci-static/resources/view/limcore/overview.js:942
 msgid "By name"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:948
+#: htdocs/luci-static/resources/view/limcore/overview.js:942
 msgid "By protocol"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:950
-#: htdocs/luci-static/resources/view/limcore/overview.js:958
+#: htdocs/luci-static/resources/view/limcore/overview.js:944
+#: htdocs/luci-static/resources/view/limcore/overview.js:952
 msgid "Sort servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:959
+#: htdocs/luci-static/resources/view/limcore/overview.js:953
 msgid "Sort"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:959
+#: htdocs/luci-static/resources/view/limcore/overview.js:953
 msgid "By speed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:991
+#: htdocs/luci-static/resources/view/limcore/overview.js:985
 msgid "Check ping"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1024
+#: htdocs/luci-static/resources/view/limcore/overview.js:1006
 msgid "Update subscription %s? If the provider changed anything, the core restarts at the end and the connection drops for a moment."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1052
+#: htdocs/luci-static/resources/view/limcore/overview.js:1034
 msgid "Expires in %d days"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1053
+#: htdocs/luci-static/resources/view/limcore/overview.js:1035
 msgid "until %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1056
+#: htdocs/luci-static/resources/view/limcore/overview.js:1038
 msgid "%s used"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1071
+#: htdocs/luci-static/resources/view/limcore/overview.js:1053
 msgid "Search"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1071
+#: htdocs/luci-static/resources/view/limcore/overview.js:1053
 msgid "Search servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1085
-#: htdocs/luci-static/resources/view/limcore/overview.js:1143
+#: htdocs/luci-static/resources/view/limcore/overview.js:1066
+#: htdocs/luci-static/resources/view/limcore/overview.js:1127
 msgid "%d servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1086
+#: htdocs/luci-static/resources/view/limcore/overview.js:1067
 msgid "hours"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1089
-#: htdocs/luci-static/resources/view/limcore/overview.js:1200
+#: htdocs/luci-static/resources/view/limcore/overview.js:1070
+#: htdocs/luci-static/resources/view/limcore/overview.js:1182
 msgid "In use"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1101
+#: htdocs/luci-static/resources/view/limcore/overview.js:1085
 msgid "Check delay in this group"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1106
+#: htdocs/luci-static/resources/view/limcore/overview.js:1086
+msgid "Check speed in this group"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/limcore/overview.js:1091
 msgid "Update subscription"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1108
+#: htdocs/luci-static/resources/view/limcore/overview.js:1093
 msgid "Edit subscription settings"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1108
+#: htdocs/luci-static/resources/view/limcore/overview.js:1093
 msgid "View local nodes"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1114
+#: htdocs/luci-static/resources/view/limcore/overview.js:1099
 msgid "No servers in this subscription yet."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1124
+#: htdocs/luci-static/resources/view/limcore/overview.js:1109
 msgid "No matching servers"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1125
+#: htdocs/luci-static/resources/view/limcore/overview.js:1110
 msgid "Clear search"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1312
+#: htdocs/luci-static/resources/view/limcore/overview.js:1296
 msgid "Held on this node by hand"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1312
+#: htdocs/luci-static/resources/view/limcore/overview.js:1296
 msgid "Best node picked it"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1313
+#: htdocs/luci-static/resources/view/limcore/overview.js:1297
 msgid "The provider's group picks the server"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1344
+#: htdocs/luci-static/resources/view/limcore/overview.js:1328
 msgid "No nodes configured."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1427
+#: htdocs/luci-static/resources/view/limcore/overview.js:1411
 msgid "none: everything goes direct"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1441
+#: htdocs/luci-static/resources/view/limcore/overview.js:1425
 msgid "%d online · %d paused"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1442
+#: htdocs/luci-static/resources/view/limcore/overview.js:1426
 msgid "%d online of %d"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1450
+#: htdocs/luci-static/resources/view/limcore/overview.js:1434
 msgid "Lists"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1456
-#: htdocs/luci-static/resources/view/limcore/overview.js:1497
+#: htdocs/luci-static/resources/view/limcore/overview.js:1440
 #: htdocs/luci-static/resources/view/limcore/status.js:28
 msgid "Collecting data..."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1468
+#: htdocs/luci-static/resources/view/limcore/overview.js:1456
 msgid "Could not check components"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1480
+#: htdocs/luci-static/resources/view/limcore/overview.js:1466
 msgid "could not check"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1483
+#: htdocs/luci-static/resources/view/limcore/overview.js:1469
 msgid "latest"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1485
+#: htdocs/luci-static/resources/view/limcore/overview.js:1471
 msgid "Core (lite)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1486
+#: htdocs/luci-static/resources/view/limcore/overview.js:1472
 msgid "beta"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1526
+#: htdocs/luci-static/resources/view/limcore/overview.js:1501
 msgid "Summary"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/limcore/overview.js:1534
+#: htdocs/luci-static/resources/view/limcore/overview.js:1509
 msgid "Connection time"
 msgstr ""
 

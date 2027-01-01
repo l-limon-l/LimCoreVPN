@@ -105,7 +105,7 @@ const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az b
 /* LimCore's look (limcore/ui.css) on every LimCore page, over whatever theme LuCI uses.
  * Every LimCore view loads this module, so this is the one place to put it. */
 if (!document.getElementById('lc-ui-css')) {
-	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic8' }));
+	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic9' }));
 	document.body.classList.add('lc-ui');
 }
 
@@ -148,12 +148,11 @@ function pageHeading(title, parent, path) {
 	return E('h2', { 'class': 'lc-page-heading' }, children);
 }
 
-// A deep link should scroll the app, leaving the router header and the
-// "Back to LuCI" link in place. Narrow layouts use the document scroller.
+// Classic and narrow layouts use the document scroller. Desktop has its own panel.
 function revealField(field) {
 	const view = field.closest('.lc-desktop > #view');
 	if (!view || getComputedStyle(view).overflowY === 'visible') {
-		field.scrollIntoView({ block: 'center' });
+		field.scrollIntoView({ block: 'nearest' });
 		return;
 	}
 	const box = field.getBoundingClientRect();
@@ -330,29 +329,6 @@ function mountDesktop(view) {
 	view.before(panel);
 	shell.appendChild(view);
 
-	// LuCI themes vary in header height, breadcrumbs and wrapping. Measure
-	// the document offset, so wheel scrolling cannot resize the panel itself.
-	let layoutFrame;
-	const measure = () => {
-		layoutFrame = 0;
-		if (document.body.dataset.lcLayout !== 'classic') return;
-		const top = Math.ceil(view.getBoundingClientRect().top + window.scrollY);
-		const footer = panel.closest('.docs-content') && document.querySelector('#maincontent + footer');
-		const bottom = footer && window.innerWidth >= 1024 && window.innerHeight >= 640
-			? Math.ceil(footer.getBoundingClientRect().height) + 10 : 18;
-		const room = window.innerHeight - top - bottom;
-		shell.style.setProperty('--lc-room', Math.max(0, room) + 'px');
-		shell.classList.toggle('lc-bounded', panel.clientWidth > 740 && room >= 380);
-	};
-	const scheduleLayout = () => {
-		if (!layoutFrame) layoutFrame = requestAnimationFrame(measure);
-	};
-	const layoutObserver = new ResizeObserver(scheduleLayout);
-	for (const part of [bar, rail, document.querySelector('body > header'), document.querySelector('body > footer')])
-		if (part) layoutObserver.observe(part);
-	window.addEventListener('resize', scheduleLayout);
-	document.getElementById('lc-ui-css')?.addEventListener('load', scheduleLayout);
-	measure();
 	// Older menu-limcore themes defer a tab click until animationend on the
 	// first active pane in the whole map. That can be a hidden, nested tab
 	// which will never animate. Use the theme's own opt-out for our forms.
