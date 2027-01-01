@@ -46,7 +46,7 @@ const DOH_DOMAINS = [
 const ADDRESS_QUERIES = [ 1, 28 ];
 const HINT_QUERIES = [ 64, 65 ];
 
-// HTTPS announces and tracker sites do not send a peer handshake. Match
+// HTTPS announces and DHT bootstrap requests do not send a peer handshake. Match
 // DNS labels, never arbitrary "tracker" substrings or shared CDN addresses.
 // Public announce hosts: https://github.com/ngosang/trackerslist
 const TORRENT_DOMAINS = [
@@ -72,10 +72,17 @@ const TORRENT_DOMAINS = [
 	'tracker.t-rb.org', 'tracker.tamersunion.org', 'tracker.theoks.net', 'tracker.torrent.eu.org',
 	'tracker.torrents.observer', 'tracker.torrenttracker.nl', 'tracker.tryhackx.org', 'tracker.wildkat.net',
 	'tracker.zhuqiy.com', 'tracker.zhuqiy.dgj055.icu', 'tracker2.dler.org', 'whybother.torrentonline.cc',
-	'rutracker.org', 'rutracker.net', 'rutracker.cc', 't-ru.org', 'rutor.info', 'rutor.is',
-	'rutor.org', 'nnmclub.to', 'nnm-club.me', 'kinozal.tv', 'kinozal.me',
-	'thepiratebay.org', '1337x.to', 'nyaa.si', 'torrentgalaxy.to', 'yts.mx'
+	'bt.rutor.info', 'bt.rutor.is', 'bt.rutor.org', 'bt.t-ru.org'
 ];
+// A site and its announce service can share a parent domain. Leave the
+// website (including www, forum and CDN hosts) to the normal proxy rules.
+const TORRENT_HOSTS = {
+	domain_suffix: TORRENT_DOMAINS,
+	domain_regex: [
+		'^(bt|tr|tracker|announce)[0-9]*[.](t-ru[.]org|rutor[.](info|is|org)|rutracker[.](org|net|cc))$',
+		'^(bt|tr|tracker|announce)[0-9]*[.](nnmclub[.]to|nnm-club[.]me|kinozal[.](tv|me)|nyaa[.]si)$'
+	]
+};
 
 /* ---- the snapshot ---- */
 
@@ -755,7 +762,7 @@ function russiaDns(c, services) {
 	// Keep FakeIP for intercepted names so even UDP retains its domain.
 	// Other queries use the direct resolver unless DNS protection wraps it.
 	if (flag(c.config.no_proxy_torrents))
-		push(rules, { domain_suffix: TORRENT_DOMAINS, action: 'route', server: 'russia-dns' });
+		push(rules, { ...TORRENT_HOSTS, action: 'route', server: 'russia-dns' });
 	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
 	if (c.sets['proxy-domain'])
 		push(rules, byList('proxy-domain', 'secure-dns'));
@@ -783,7 +790,7 @@ function globalDns(c) {
 		dnsServer(c, 'main-dns', 'dns_server', wanDns(c), 'main-out', 'default-dns')
 	];
 	if (flag(c.config.no_proxy_torrents))
-		push(rules, { domain_suffix: TORRENT_DOMAINS, action: 'route', server: 'default-dns' });
+		push(rules, { ...TORRENT_HOSTS, action: 'route', server: 'default-dns' });
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'default-dns'));
 	if (c.sets['proxy-domain'])
@@ -918,7 +925,7 @@ function resolveAction(c) {
 const TORRENT_MATCHES = [
 	{ protocol: [ 'bittorrent' ] },
 	{ port_range: [ '6881:6889', '51413:51413' ] },
-	{ domain_suffix: TORRENT_DOMAINS }
+	TORRENT_HOSTS
 ];
 
 function denyMatch(rule) {

@@ -2835,8 +2835,8 @@ msgid "Do not proxify torrents"
 msgstr "Торренты не через прокси"
 
 #: htdocs/luci-static/resources/limcore/settings.js:608
-msgid "Detected BitTorrent, common peer ports, known trackers and torrent sites go direct and can see your ISP address. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed."
-msgstr "Распознанный BitTorrent, стандартные порты пиров, известные трекеры и торрент-сайты идут напрямую. Пиры и сайты видят ваш IP от провайдера. Перехваченные пакеты DHT блокируются. Зашифрованные соединения на случайных портах могут остаться нераспознанными."
+msgid "Torrent websites follow normal routing rules. Detected BitTorrent, common peer ports and known tracker connections go direct. Peers and trackers see your ISP address. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed."
+msgstr "Торрент-сайты открываются по обычным правилам маршрутизации. Распознанный BitTorrent, стандартные порты пиров и обращения к известным трекерам идут напрямую. Пиры и трекеры видят ваш IP от провайдера. Перехваченные пакеты DHT блокируются. Зашифрованные соединения на случайных портах могут остаться нераспознанными."
 
 #: htdocs/luci-static/resources/limcore/settings.js:613
 msgid "Advanced custom rules"

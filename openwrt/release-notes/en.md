@@ -1,2 +1,1 @@
-- With “Do not proxify torrents” enabled, known torrent sites, trackers and their subdomains go direct. Sites and peers can see your ISP address. The DNS over VPN setting is respected.
-- The installer reports when apk keeps a locally modified routing module instead of the update.
+- Torrent websites follow the usual VPN rules again. “Do not proxify torrents” keeps detected peer traffic and known tracker connections direct even when the website is on the proxy list.

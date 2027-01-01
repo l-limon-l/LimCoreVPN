@@ -238,8 +238,18 @@ for (let bypass in [ '0', '1' ]) {
 		[], { proxyList: 'rutor.info' });
 	let rr = rules(c);
 	let proxy = index(rr, filter(rr, (r) => r.rule_set?.[0] == 'proxy-domain')[0]);
-	let tracker = index(rr, filter(rr, (r) => 'rutor.info' in (r.domain_suffix ?? []))[0]);
+	let tracker = index(rr, filter(rr, (r) => 'bt.rutor.info' in (r.domain_suffix ?? []))[0]);
 	ok(proxy > 0 && (bypass == '1' ? tracker >= 0 && tracker < proxy : tracker < 0), 'bt.rutor.info vs proxy keyword');
+	if (bypass == '1') {
+		let hostRule = rr[tracker];
+		for (let host in [ 'bt.rutor.info', 'bt2.t-ru.org', 'bt4.rutracker.cc', 'tracker2.kinozal.tv' ])
+			ok(length(filter(hostRule.domain_regex, (p) => match(host, regexp(p)))), host + ' announces direct');
+		for (let host in [ 'rutor.info', 'www.rutor.info', 'rutracker.org', 'forum.rutracker.org',
+				'kinozal.tv', 'bt.rutor.info.example.org', 'notbt.rutor.info', 'tracker.example.org' ]) {
+			ok(!(host in hostRule.domain_suffix) && !length(filter(hostRule.domain_regex, (p) => match(host, regexp(p)))),
+				host + ' keeps its normal route');
+		}
+	}
 	ok(length(filter(c.dns.rules, (r) => r.server == 'fakeip-dns' && 'proxy-domain' in (r.rule_set ?? []))), 'FakeIP for UDP announces');
 }
 
@@ -861,11 +871,11 @@ for (let mode in [ 'proxy_banned_ru', 'global' ]) {
 		ok(sniff > 3 && bt > sniff && device > bt + 2, `${mode} ${mechanism}: device cannot capture torrents`);
 		let names = rr[bt + 2].domain_suffix;
 		ok('router.bittorrent.com' in names && 'tracker.opentrackr.org' in names, 'DHT and announce names');
-		ok('t-ru.org' in names && 'rutracker.org' in names && 'rutor.info' in names, 'tracker subdomains and sites');
+		ok('bt.t-ru.org' in names && !('rutracker.org' in names) && !('rutor.info' in names), 'websites stay on their normal route');
 		eq(rr[bt + 2].outbound, 'direct-out', 'tracker host before device and proxy lists');
 		let resolver = mode == 'global' ? 'default-dns' : 'russia-dns';
-		let dns = filter(client.dns.rules, (r) => 't-ru.org' in (r.domain_suffix ?? []))[0];
-		eq(dns, { domain_suffix: names, action: 'route', server: resolver }, 'same tracker list in DNS');
+		let dns = filter(client.dns.rules, (r) => 'bt.t-ru.org' in (r.domain_suffix ?? []))[0];
+		eq(dns, { domain_suffix: names, domain_regex: rr[bt + 2].domain_regex, action: 'route', server: resolver }, 'same tracker list in DNS');
 		eq(byTag(client.dns.servers, resolver).type, 'fallback', 'DNS protection stays on');
 		if (mode == 'global')
 			ok(pos((r) => r.outbound == 'main-udp-out') > device, 'separate UDP comes last');
@@ -878,7 +888,7 @@ for (let mode in [ 'proxy_banned_ru', 'global' ]) {
 		}
 		let disabled = config({ config: { ...base, no_proxy_torrents: '0' } }, extras);
 		let off = rules(disabled);
-		eq(length(filter([ ...off, ...(disabled.dns.rules ?? []) ], (r) => 't-ru.org' in (r.domain_suffix ?? []))), 0, 'no tracker overrides when off');
+		eq(length(filter([ ...off, ...(disabled.dns.rules ?? []) ], (r) => 'bt.t-ru.org' in (r.domain_suffix ?? []))), 0, 'no tracker overrides when off');
 		eq(length(filter(off, (r) => r.sniffer || r.protocol?.[0] == 'bittorrent' || r.port_range)), 0, 'disabled');
 	}
 }

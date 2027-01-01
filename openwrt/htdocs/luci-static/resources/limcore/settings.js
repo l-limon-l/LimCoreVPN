@@ -605,7 +605,7 @@ function buildRoutingTab(s, features, live) {
 	o.depends('main_udp_node', 'urltest');
 
 	o = s.taboption('routing', form.Flag, 'no_proxy_torrents', _('Do not proxify torrents'),
-		_('Detected BitTorrent, common peer ports, known trackers and torrent sites go direct and can see your ISP address. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed.'));
+		_('Torrent websites follow normal routing rules. Detected BitTorrent, common peer ports and known tracker connections go direct. Peers and trackers see your ISP address. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed.'));
 	o.default = '1';
 	o.rmempty = false;
 	o.retain = true;
