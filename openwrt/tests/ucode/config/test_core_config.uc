@@ -231,6 +231,18 @@ eq(rules(made)[8], { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], actio
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: 'nil' } }).ntp, null, 'ntp off');
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: '' } }).ntp.server, 'time.apple.com', 'an empty ntp server is absent');
 
+// A proxy keyword for the website also captures its UDP announce hostname.
+// FakeIP keeps the original name visible until the earlier direct rule runs.
+for (let bypass in [ '0', '1' ]) {
+	let c = config({ config: { main_node: 'a', routing_mode: 'proxy_banned_ru', no_proxy_torrents: bypass } },
+		[], { proxyList: 'rutor.info' });
+	let rr = rules(c);
+	let proxy = index(rr, filter(rr, (r) => r.rule_set?.[0] == 'proxy-domain')[0]);
+	let tracker = index(rr, filter(rr, (r) => 'rutor.info' in (r.domain_suffix ?? []))[0]);
+	ok(proxy > 0 && (bypass == '1' ? tracker >= 0 && tracker < proxy : tracker < 0), 'bt.rutor.info vs proxy keyword');
+	ok(length(filter(c.dns.rules, (r) => r.server == 'fakeip-dns' && 'proxy-domain' in (r.rule_set ?? []))), 'FakeIP for UDP announces');
+}
+
 /* defaults of infra: for what is absent in silence, for what is invalid with a warning */
 let bad = {
 	redirect_port: 'x', tproxy_port: '0', dns_port: '65536', mixed_port: '-1', tun_name: 'a name', tun_addr4: '172.19.0.1/32', tun_addr6: '1.2.3.4/24', tun_mtu: '1'
@@ -839,14 +851,22 @@ for (let mode in [ 'proxy_banned_ru', 'global' ]) {
 			dns_through_vpn: '1', show_advanced_rules: '1', no_proxy_torrents: '1' };
 		let extras = [ ...devices, rule('proxy', { network: [ 'tcp', 'udp' ], outbound: 'main-out' }),
 			rule('deny', { action: 'reject', port: '6881' }) ];
-		let rr = rules(config({ config: base }, extras, LISTS));
+		let client = config({ config: base }, extras, LISTS);
+		let rr = rules(client);
 		let pos = (test) => index(rr, filter(rr, test)[0]);
 		let sniff = pos((r) => r.action == 'sniff'), bt = pos((r) => r.protocol?.[0] == 'bittorrent');
 		let device = pos((r) => r.source_mac_address && r.action == 'route');
 		eq([rr[0].action, rr[1].action, rr[2].action, rr[3].action],
 			[ 'hijack-dns', 'hijack-dns', 'reject', 'reject' ], 'DNS and lost devices stay protected');
 		ok(sniff > 3 && bt > sniff && device > bt + 2, `${mode} ${mechanism}: device cannot capture torrents`);
-		ok('router.bittorrent.com' in rr[bt + 2].domain, 'DHT bootstrap');
+		let names = rr[bt + 2].domain_suffix;
+		ok('router.bittorrent.com' in names && 'tracker.opentrackr.org' in names, 'DHT and announce names');
+		ok('t-ru.org' in names && 'rutracker.org' in names && 'rutor.info' in names, 'tracker subdomains and sites');
+		eq(rr[bt + 2].outbound, 'direct-out', 'tracker host before device and proxy lists');
+		let resolver = mode == 'global' ? 'default-dns' : 'russia-dns';
+		let dns = filter(client.dns.rules, (r) => 't-ru.org' in (r.domain_suffix ?? []))[0];
+		eq(dns, { domain_suffix: names, action: 'route', server: resolver }, 'same tracker list in DNS');
+		eq(byTag(client.dns.servers, resolver).type, 'fallback', 'DNS protection stays on');
 		if (mode == 'global')
 			ok(pos((r) => r.outbound == 'main-udp-out') > device, 'separate UDP comes last');
 		else {
@@ -856,7 +876,9 @@ for (let mode in [ 'proxy_banned_ru', 'global' ]) {
 			let proxy = pos((r) => r.network?.[0] == 'tcp' && r.outbound == 'main-out');
 			ok(proxy > device && pos((r) => r.port?.[0] == 6881) > proxy, 'original advanced rule order retained');
 		}
-		let off = rules(config({ config: { ...base, no_proxy_torrents: '0' } }, extras));
+		let disabled = config({ config: { ...base, no_proxy_torrents: '0' } }, extras);
+		let off = rules(disabled);
+		eq(length(filter([ ...off, ...(disabled.dns.rules ?? []) ], (r) => 't-ru.org' in (r.domain_suffix ?? []))), 0, 'no tracker overrides when off');
 		eq(length(filter(off, (r) => r.sniffer || r.protocol?.[0] == 'bittorrent' || r.port_range)), 0, 'disabled');
 	}
 }

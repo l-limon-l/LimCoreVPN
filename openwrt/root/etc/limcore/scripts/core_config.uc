@@ -46,6 +46,37 @@ const DOH_DOMAINS = [
 const ADDRESS_QUERIES = [ 1, 28 ];
 const HINT_QUERIES = [ 64, 65 ];
 
+// HTTPS announces and tracker sites do not send a peer handshake. Match
+// DNS labels, never arbitrary "tracker" substrings or shared CDN addresses.
+// Public announce hosts: https://github.com/ngosang/trackerslist
+const TORRENT_DOMAINS = [
+	'router.bittorrent.com', 'router.utorrent.com', 'dht.transmissionbt.com', 'dht.libtorrent.org',
+	'004430.xyz', '1337.abcvg.info', 'anime-tracker.aruku.kro.kr', 'announce.opensharing.org',
+	'announce.opensharing.ru', 'archive.torrentonline.cc', 'bittorrent-tracker.e-n-c-r-y-p-t.net',
+	'bt.inteleca.ru', 'bt2.new-team.info', 'exodus.desync.com', 'explodie.org', 'ht.therarbg.to',
+	'ipv4announce.sktorrent.eu', 'open.demonii.com', 'open.ftorrent.com', 'open.stealth.si',
+	'open.tracker.cl', 'opentracker.lain.moscow', 'retracker.local', 'retracker01-msk-virt.corbina.net',
+	't.213891.xyz', 't.overflow.biz', 't1.hloli.org', 't1.itrus.su', 't2.itrus.su', 'tr.highstar.shop',
+	'tr.nyacat.pw', 'tr4ck3r.duckdns.org', 'track3r.site', 'tracker-udp.gbitt.info', 'tracker.004430.xyz',
+	'tracker.23794.top', 'tracker.2550505.my', 'tracker.7471.top', 'tracker.aburaya.live',
+	'tracker.bitsearch.to', 'tracker.bittor.pw', 'tracker.bluefrog.pw', 'tracker.bunk.im',
+	'tracker.cn.nyaa.net', 'tracker.corpscorp.online', 'tracker.dhitechnical.com', 'tracker.dler.com',
+	'tracker.dler.org', 'tracker.ducks.party', 'tracker.edkj.club', 'tracker.evergarden.uk',
+	'tracker.farted.net', 'tracker.filemail.com', 'tracker.foreverpirates.co', 'tracker.gbitt.info',
+	'tracker.gcrenwp.top', 'tracker.gmi.gd', 'tracker.grepler.com', 'tracker.ilibr.org',
+	'tracker.ixuexi.click', 'tracker.k.vu', 'tracker.kagami.blog', 'tracker.leechers-paradise.org',
+	'tracker.moeking.me', 'tracker.mywaifu.best', 'tracker.nekomi.cn', 'tracker.nyaa.net', 'tracker.nyaa.vc',
+	'tracker.okade.pro', 'tracker.openbittorrent.com', 'tracker.opentrackr.com', 'tracker.opentrackr.org',
+	'tracker.peerfect.org', 'tracker.playground.ru', 'tracker.pmman.tech', 'tracker.publicbt.com',
+	'tracker.qu.ax', 'tracker.renfei.net', 'tracker.skynetcloud.site', 'tracker.startwork.cv',
+	'tracker.t-rb.org', 'tracker.tamersunion.org', 'tracker.theoks.net', 'tracker.torrent.eu.org',
+	'tracker.torrents.observer', 'tracker.torrenttracker.nl', 'tracker.tryhackx.org', 'tracker.wildkat.net',
+	'tracker.zhuqiy.com', 'tracker.zhuqiy.dgj055.icu', 'tracker2.dler.org', 'whybother.torrentonline.cc',
+	'rutracker.org', 'rutracker.net', 'rutracker.cc', 't-ru.org', 'rutor.info', 'rutor.is',
+	'rutor.org', 'nnmclub.to', 'nnm-club.me', 'kinozal.tv', 'kinozal.me',
+	'thepiratebay.org', '1337x.to', 'nyaa.si', 'torrentgalaxy.to', 'yts.mx'
+];
+
 /* ---- the snapshot ---- */
 
 function selfMark(infra, proxyMode) {
@@ -721,6 +752,10 @@ function russiaDns(c, services) {
 			push(rules,
 				{ ...match_, query_type: ADDRESS_QUERIES, action: 'route', server: 'fakeip-dns' },
 				{ ...match_, query_type: HINT_QUERIES, action: 'reject' });
+	// Keep FakeIP for intercepted names so even UDP retains its domain.
+	// Other queries use the direct resolver unless DNS protection wraps it.
+	if (flag(c.config.no_proxy_torrents))
+		push(rules, { domain_suffix: TORRENT_DOMAINS, action: 'route', server: 'russia-dns' });
 	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
 	if (c.sets['proxy-domain'])
 		push(rules, byList('proxy-domain', 'secure-dns'));
@@ -747,6 +782,8 @@ function globalDns(c) {
 		...baseServers(c),
 		dnsServer(c, 'main-dns', 'dns_server', wanDns(c), 'main-out', 'default-dns')
 	];
+	if (flag(c.config.no_proxy_torrents))
+		push(rules, { domain_suffix: TORRENT_DOMAINS, action: 'route', server: 'default-dns' });
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'default-dns'));
 	if (c.sets['proxy-domain'])
@@ -878,15 +915,10 @@ function resolveAction(c) {
 	return compact({ action: 'resolve', strategy: c.ipv6 ? null : 'ipv4_only' });
 }
 
-// HTTPS trackers and DHT bootstrap nodes do not send a peer handshake.
 const TORRENT_MATCHES = [
 	{ protocol: [ 'bittorrent' ] },
 	{ port_range: [ '6881:6889', '51413:51413' ] },
-	{ domain: [
-		'router.bittorrent.com', 'router.utorrent.com', 'dht.transmissionbt.com', 'dht.libtorrent.org',
-		'tracker.opentrackr.org', 'tracker.openbittorrent.com', 'tracker.torrent.eu.org',
-		'open.tracker.cl', 'open.stealth.si', 'tracker.tamersunion.org'
-	] }
+	{ domain_suffix: TORRENT_DOMAINS }
 ];
 
 function denyMatch(rule) {

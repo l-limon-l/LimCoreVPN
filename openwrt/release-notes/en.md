@@ -1,3 +1,2 @@
-- “Do not proxify torrents” now works in Global mode too. Detected BitTorrent, common peer ports and known trackers go direct even with a dedicated device or UDP exit.
-- Intercepted DHT packets on arbitrary UDP ports are dropped before they enter the tunnel. Explicit blocks remain in force.
-- Direct connections expose your ISP address to peers. Encrypted connections on arbitrary ports may go undetected.
+- With “Do not proxify torrents” enabled, known torrent sites, trackers and their subdomains go direct. Sites and peers can see your ISP address. The DNS over VPN setting is respected.
+- The installer reports when apk keeps a locally modified routing module instead of the update.
