@@ -415,7 +415,9 @@ ApplicationWindow {
             if (step >= steps.length) {
                 stop()
                 if (theme0.length) App.settings.theme = theme0
-                Qt.callLater(App.quit)
+                // App.quit is deliberately inert in test mode. End the
+                // screenshot run after the final frame has been saved.
+                Qt.callLater(Qt.quit)
                 return
             }
             const [section, route] = steps[step]

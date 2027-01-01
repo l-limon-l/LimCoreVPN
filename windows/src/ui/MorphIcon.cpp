@@ -51,7 +51,9 @@ MorphIcon::MorphIcon(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     setAntialiasing(true);
     connect(this, &QQuickPaintedItem::textureSizeChanged, this, [this] { update(); });
-    m_timer.setInterval(16);
+    // Every ping indicator invalidates the whole list layer. Share the same
+    // 30 Hz cadence as the connection waves instead of redrawing at 60 Hz.
+    m_timer.setInterval(33);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &MorphIcon::tick);
     rebuildOrb();

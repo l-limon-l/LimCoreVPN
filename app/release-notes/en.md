@@ -1,4 +1,3 @@
-- Subscriptions can no longer change the ping method. This update resets it to GET through the proxy once. You can choose another method in Ping settings.
-- If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
-- Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
-- Restored “Send diagnostics” and “Error reports” under Settings → Other settings. A build issue hid both options in beta 2.8.9.
+- Removed the server search field from the home screen. Search is still available when choosing a server for a widget.
+- The banner above the servers wraps long text, shows the full image and scrolls with the list.
+- With torrent bypass enabled, Xray now recognizes DHT queries and replies and UDP tracker connections on nonstandard ports.

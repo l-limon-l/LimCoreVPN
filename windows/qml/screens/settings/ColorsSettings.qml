@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import LimCore
 import "../../Palette.js" as Palette
 
@@ -351,18 +350,13 @@ Page {
                     width: 32; height: 32
                     radius: 16
                     clip: true
-                    Shape {
-                        id: angleShape
+                    Rectangle {
                         anchors.fill: parent
-                        readonly property var line: Palette.gradientLine(page.edited.backgroundAngle, 32, 32)
-                        ShapePath {
-                            strokeWidth: -1
-                            fillGradient: LinearGradient {
-                                x1: angleShape.line.x1; y1: angleShape.line.y1; x2: angleShape.line.x2; y2: angleShape.line.y2
-                                GradientStop { position: 0; color: page.scheme.PRIMARY }
-                                GradientStop { position: 1; color: page.scheme.TERTIARY }
-                            }
-                            PathRectangle { width: 32; height: 32; radius: 16 }
+                        radius: width / 2
+                        rotation: page.edited.backgroundAngle - 180
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: page.scheme.PRIMARY }
+                            GradientStop { position: 1; color: page.scheme.TERTIARY }
                         }
                     }
                     MorphIcon {

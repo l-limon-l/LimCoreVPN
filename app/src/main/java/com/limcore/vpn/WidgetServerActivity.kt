@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +45,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.limcore.vpn.data.Profile
 import com.limcore.vpn.data.StoredData
+import com.limcore.vpn.ui.LimTextField
 import com.limcore.vpn.ui.LucideIcons
-import com.limcore.vpn.ui.ServerSearch
-import com.limcore.vpn.ui.rememberServerMatches
+import com.limcore.vpn.ui.matchingServerIds
 import com.limcore.vpn.ui.theme.LimCoreTheme
 import com.limcore.vpn.vpn.VpnController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A searchable picker on top of the launcher. No main window or automatic refresh on entry. */
 class WidgetServerActivity : ComponentActivity() {
@@ -123,7 +128,7 @@ private fun WidgetPicker(data: StoredData, onClose: () -> Unit, onOpen: () -> Un
                     }
                     return@Column
                 }
-                if (data.profiles.size > 1 || query.isNotEmpty()) ServerSearch(query, framed = true) { query = it }
+                if (data.profiles.size > 1 || query.isNotEmpty()) ServerSearch(query) { query = it }
                 if (profiles.isEmpty() && matches != null) {
                     Text(stringResource(R.string.server_no_matches), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 }
@@ -155,4 +160,39 @@ private fun WidgetPicker(data: StoredData, onClose: () -> Unit, onOpen: () -> Un
             }
         }
     }
+}
+
+@Composable
+private fun rememberServerMatches(profiles: List<Profile>, term: String): Set<String>? {
+    var matchingIds by remember(profiles, term) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(profiles, term) {
+        if (term.isNotEmpty()) {
+            matchingIds = withContext(Dispatchers.Default) { profiles.matchingServerIds(term) }
+        }
+    }
+    return matchingIds
+}
+
+@Composable
+private fun ServerSearch(
+    query: String,
+    onQuery: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    LimTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 12.dp),
+        placeholder = stringResource(R.string.server_search_short),
+        minHeight = 48.dp,
+        leading = {
+            Icon(LucideIcons.Search, stringResource(R.string.search),
+                Modifier.padding(start = 6.dp, end = 10.dp).size(20.dp), colors.onSurfaceVariant)
+        },
+        trailing = if (query.isEmpty()) null else ({
+            IconButton(onClick = { onQuery("") }) {
+                Icon(LucideIcons.X, stringResource(R.string.clear), Modifier.size(18.dp))
+            }
+        }),
+    )
 }

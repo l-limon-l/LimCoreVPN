@@ -548,6 +548,30 @@ private slots:
         QCOMPARE(Telemetry::classify(QStringLiteral("core watchdog restart")), QStringLiteral("watchdog"));
     }
 
+    void graphicsRecoveryOnlyForRenderFaults()
+    {
+        QTemporaryDir dir;
+        QVERIFY(!CrashGuard::graphicsCrash(dir.path()));
+        QFile marker(dir.filePath(QStringLiteral("running.txt")));
+        const QByteArray frames = "#8 Qt6Quick.dll+0x1\n#9 Qt6Quick.dll+0x2\n#10 Qt6Quick.dll+0x3\n#11 Qt6Quick.dll+0x4\n";
+        auto check = [&](QByteArray module, QByteArray stack, bool recover) {
+            const QByteArray data = "LimCore 2.8.10 on Windows\nexception 0xC0000005 at " + module + "+0x123\n" + stack;
+            QVERIFY(marker.open(QIODevice::WriteOnly));
+            QCOMPARE(marker.write(data), data.size());
+            marker.close();
+            QCOMPARE(CrashGuard::graphicsCrash(dir.path()), recover);
+            QVERIFY(marker.open(QIODevice::ReadOnly));
+            QCOMPARE(marker.readAll(), data);
+            marker.close();
+        };
+        check("Qt6Gui.dll", frames, true);
+        check("Qt6Quick.dll", frames, true);
+        check("nvwgf2umx.dll", {}, true);
+        check("FPS-MON64.DLL", {}, true);
+        check("Qt6Gui.dll", {}, false);
+        check("LimCore.exe", frames, false);
+    }
+
     void crashGuardTellsAKillFromACrash()
     {
         QTemporaryDir dir;

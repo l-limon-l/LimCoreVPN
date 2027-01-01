@@ -10,6 +10,11 @@ before `go test`/`go vet` in a fresh checkout.
 cmd/xray-patch stops when one of them changed: port the change marked `LimCore patch` to the new
 file, or drop the patch (and its line) once upstream fixes the bug.
 
+- `common/protocol/bittorrent/bittorrent.go` recognises UDP tracker connect requests
+  and BitTorrent DHT queries and replies on arbitrary ports. The existing protocol
+  rule can then route them with uTP. Covered by `TestTorrentDatagrams` and
+  `TestTorrentDatagramRouting` in native/libcore.
+
 - `common/buf/writer.go`, `proxy/dns/dns.go`: the dns outbound answers hijacked A/AAAA queries from
   a goroutine each and wrote them into one `BufferToBytesWriter` at once; they shared its buffer
   cache, one answer was lost and its goroutine spun forever on writes of 0 bytes, a whole CPU core

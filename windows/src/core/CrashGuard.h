@@ -13,6 +13,9 @@ namespace limcore {
  */
 namespace CrashGuard {
 
+/** Read without consuming the report. The automatic backend can then recover before Qt starts. */
+bool graphicsCrash(const QString &dataDir);
+
 /** Returns the previous run's crash report (empty if it ended cleanly), then arms the marker for this run. */
 QString install(const QString &dataDir, const QString &version);
 void cleanExit();

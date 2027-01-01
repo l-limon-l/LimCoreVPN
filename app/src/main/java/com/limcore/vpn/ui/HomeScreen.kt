@@ -17,10 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limcore.vpn.app
 import com.limcore.vpn.data.MEMES_ENABLED
 import com.limcore.vpn.data.SubscriptionUpdater
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.SolidColor
@@ -53,11 +51,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -87,8 +83,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -257,14 +251,9 @@ fun HomeScreen(
 ) {
     // Hoist scrolling above the layout branch so rotation keeps the same server in view.
     val listState = rememberLazyListState()
-    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val term = query.trim()
-    val matchingIds = rememberServerMatches(profiles, term)
-    LaunchedEffect(groups.isEmpty()) { if (groups.isEmpty()) query = "" }
     val serverList: @Composable (Boolean) -> Unit = { framed ->
         HomeServerList(groups, selected?.id, pings, pingResult, pingColor, swipeRight, swipeLeft,
-            collapsible, collapsed, refreshing, justUpdated, listState, actions, framed,
-            query, { query = it }, matchingIds)
+            collapsible, collapsed, refreshing, justUpdated, listState, actions, framed, promo)
     }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -306,9 +295,8 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                if (term.isEmpty()) CollapseAllButton(groups, collapsible, collapsed, actions)
+                                CollapseAllButton(groups, collapsible, collapsed, actions)
                             }
-                            HomePromos(promo)
                             Box(Modifier.weight(1f)) { serverList(true) }
                         }
                     }
@@ -316,28 +304,24 @@ fun HomeScreen(
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                    if (!typing || this@BoxWithConstraints.maxHeight >= 220.dp) TopBar(actions, status, selected)
-                    if (!typing) {
-                        if (profiles.isNotEmpty() || status.state != VpnState.DISCONNECTED) {
-                            val scale = LocalDensity.current.fontScale
-                            val diameter = phonePowerSize(this@BoxWithConstraints.maxHeight.value, scale).dp
-                            // Keep the side buttons away from the ring, even in narrow multi-window mode.
-                            val ringSize = diameter.coerceAtMost((this@BoxWithConstraints.maxWidth - 112.dp).coerceAtLeast(64.dp))
-                            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
-                                PowerButton(status.state, actions.onToggleVpn, ringSize)
-                                Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
-                                    if (term.isEmpty()) CollapseAllButton(groups, collapsible, collapsed, actions)
-                                }
-                                Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
-                                    AppTrafficButton(actions)
-                                }
+                    TopBar(actions, status, selected)
+                    if (profiles.isNotEmpty() || status.state != VpnState.DISCONNECTED) {
+                        val scale = LocalDensity.current.fontScale
+                        val diameter = phonePowerSize(this@BoxWithConstraints.maxHeight.value, scale).dp
+                        // Keep the side buttons away from the ring, even in narrow multi-window mode.
+                        val ringSize = diameter.coerceAtMost((this@BoxWithConstraints.maxWidth - 112.dp).coerceAtLeast(64.dp))
+                        Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                            PowerButton(status.state, actions.onToggleVpn, ringSize)
+                            Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) {
+                                CollapseAllButton(groups, collapsible, collapsed, actions)
                             }
-                            if (speedOnHome && status.state == VpnState.CONNECTED) {
-                                LiveSpeed(true, Modifier.padding(horizontal = 12.dp), stableColumns = true)
+                            Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) {
+                                AppTrafficButton(actions)
                             }
                         }
-                        HomePromos(promo)
+                        if (speedOnHome && status.state == VpnState.CONNECTED) {
+                            LiveSpeed(true, Modifier.padding(horizontal = 12.dp), stableColumns = true)
+                        }
                     }
                     Box(Modifier.weight(1f)) { serverList(false) }
                 }
@@ -427,13 +411,6 @@ private fun ConnectionDetails(status: VpnStatus, selected: Profile?, modifier: M
     }
 }
 
-@Composable
-private fun HomePromos(promo: List<PromoCard>) {
-    AnimatedVisibility(promo.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        PromoRow(promo, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-    }
-}
-
 /** Opens App traffic (Android 10+, where apps can be told apart), connected or not. */
 @Composable
 private fun AppTrafficButton(actions: HomeActions) {
@@ -462,116 +439,52 @@ private fun HomeServerList(
     swipeRight: SwipeAction, swipeLeft: SwipeAction, collapsible: Boolean,
     collapsed: Set<String>, refreshing: Set<String>, justUpdated: Set<String>,
     listState: androidx.compose.foundation.lazy.LazyListState, actions: HomeActions, framed: Boolean,
-    query: String, onQuery: (String) -> Unit, matchingIds: Set<String>?,
+    promo: List<PromoCard>,
 ) {
     val reduced = reducedHomeMotion()
-    val filtering = query.isNotBlank()
-    var previousQuery by remember { mutableStateOf(query) }
-    LaunchedEffect(query) {
-        if (previousQuery != query) {
-            previousQuery = query
-            listState.scrollToItem(0)
-        }
-    }
-    val visible = remember(groups, filtering, matchingIds) {
-        if (filtering && matchingIds == null) emptyList() else groups.mapNotNull { group ->
-            val rows = if (matchingIds == null) group.profiles else group.profiles.filter { it.id in matchingIds }
-            if (filtering && rows.isEmpty()) null else group to rows
-        }
-    }
     CompositionLocalProvider(LocalReducedEffects provides reduced, LocalSwipes provides (swipeRight to swipeLeft)) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            if (groups.isNotEmpty()) {
-                ServerSearch(query, framed, onQuery)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        ) {
+            // Scroll the banner with the servers so large type cannot crowd out the list.
+            if (promo.isNotEmpty()) item(key = "promo", contentType = "promo") {
+                PromoRow(promo, Modifier.padding(bottom = 12.dp))
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = if (framed) PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    else PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-            ) {
-                if (groups.isEmpty()) item { EmptyState(actions) }
-                if (matchingIds != null && visible.isEmpty()) item {
-                    Text(
-                        stringResource(R.string.server_no_matches),
-                        Modifier.fillMaxWidth().padding(24.dp),
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (groups.isEmpty()) item { EmptyState(actions) }
+            groups.forEachIndexed { index, group ->
+                val rows = group.profiles
+                val folded = collapsible && group.id in collapsed
+                val hasRows = !folded && rows.isNotEmpty()
+                item(key = "header:${group.id}", contentType = "header") {
+                    if (index > 0) Spacer(Modifier.height(12.dp))
+                    GroupHeader(group, collapsible, folded, group.id in refreshing,
+                        group.id in justUpdated, pings, actions)
                 }
-                visible.forEachIndexed { index, (group, rows) ->
-                    val folded = !filtering && collapsible && group.id in collapsed
-                    val hasRows = !folded && rows.isNotEmpty()
-                    item(key = "header:${group.id}", contentType = "header") {
-                        if (index > 0) Spacer(Modifier.height(12.dp))
-                        if (filtering) {
-                            SearchGroupHeader(group, rows.size, actions)
-                        } else {
-                            GroupHeader(group, collapsible, folded, group.id in refreshing,
-                                group.id in justUpdated, pings, actions)
-                        }
-                    }
-                    if (hasRows) {
-                        val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
-                        val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
-                        val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
-                        items(
-                            count = rows.size,
-                            key = { "server:${rows[it].id}" },
-                            contentType = { "server" },
-                        ) { row ->
-                            val profile = rows[row]
-                            CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
-                                val measurement by pingFor(pings, profile.id)
-                                GroupServer(profile, row == 0, row == rows.lastIndex,
-                                    group.subscription?.settingsHidden == true, profile.id == selectedId,
-                                    measurement.first, measurement.second, actions)
-                            }
+                if (hasRows) {
+                    val owner = group.subscription ?: Subscription(id = "", url = "", name = "")
+                    val asIcon = owner.pingResultFor(pingResult) == PingResult.ICON
+                    val byAvailability = owner.pingColorFor(pingColor) == PingColor.AVAILABILITY
+                    items(
+                        count = rows.size,
+                        key = { "server:${rows[it].id}" },
+                        contentType = { "server" },
+                    ) { row ->
+                        val profile = rows[row]
+                        CompositionLocalProvider(LocalPingAsIcon provides asIcon, LocalPingByAvailability provides byAvailability) {
+                            val measurement by pingFor(pings, profile.id)
+                            GroupServer(profile, row == 0, row == rows.lastIndex,
+                                group.subscription?.settingsHidden == true, profile.id == selectedId,
+                                measurement.first, measurement.second, actions)
                         }
                     }
                 }
-                item { Spacer(Modifier.navigationBarsPadding()) }
             }
+            item { Spacer(Modifier.navigationBarsPadding()) }
         }
     }
-}
-
-@Composable
-internal fun rememberServerMatches(profiles: List<Profile>, term: String): Set<String>? {
-    var matchingIds by remember(profiles, term) { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(profiles, term) {
-        if (term.isNotEmpty()) {
-            matchingIds = withContext(Dispatchers.Default) { profiles.matchingServerIds(term) }
-        }
-    }
-    return matchingIds
-}
-
-@Composable
-internal fun ServerSearch(
-    query: String,
-    framed: Boolean,
-    onQuery: (String) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    LimTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = if (framed) 8.dp else 12.dp).padding(bottom = 12.dp),
-        placeholder = stringResource(
-            if (LocalDensity.current.fontScale > 1.25f || framed) R.string.server_search_short else R.string.server_filter,
-        ),
-        minHeight = 48.dp,
-        leading = {
-            Icon(LucideIcons.Search, stringResource(R.string.search),
-                Modifier.padding(start = 6.dp, end = 10.dp).size(20.dp), colors.onSurfaceVariant)
-        },
-        trailing = if (query.isEmpty()) null else ({
-            IconButton(onClick = { onQuery("") }) {
-                Icon(LucideIcons.X, stringResource(R.string.clear), Modifier.size(18.dp))
-            }
-        }),
-    )
 }
 
 @Composable
@@ -727,7 +640,7 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (picture != null) {
-            Image(picture, null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            Image(picture, null, Modifier.size(40.dp), contentScale = ContentScale.Fit)
         } else {
             val fill = when (card.colors.size) {
                 0 -> null
@@ -741,17 +654,15 @@ private fun PromoCardView(card: PromoCard, modifier: Modifier) {
             Text(
                 card.title.forLanguage(language) ?: stringResource(kind.title),
                 fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 card.subtitle.forLanguage(language) ?: card.url.removePrefix("https://").removeSuffix("/"),
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -929,32 +840,6 @@ private fun ImportButton(icon: ImageVector, text: Int, onClick: () -> Unit, modi
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(text), fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-/** While typing, show the matches before the keyboard and keep the group menu available. */
-@Composable
-private fun SearchGroupHeader(group: ServerGroup, matches: Int, actions: HomeActions) {
-    val colors = MaterialTheme.colorScheme
-    val summary = stringResource(R.string.server_matches, matches, group.profiles.size)
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(colors.surfaceContainerLow)
-            .padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            group.displayName(), Modifier.weight(1f).padding(end = 8.dp), fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            "$matches / ${group.profiles.size}", Modifier.clearAndSetSemantics { contentDescription = summary },
-            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-        )
-        IconButton(onClick = { actions.onGroupMenu(group) }) {
-            Icon(LucideIcons.MoreVertical, stringResource(R.string.more), Modifier.size(21.dp))
         }
     }
 }

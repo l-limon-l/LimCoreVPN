@@ -98,6 +98,20 @@ void onMessage(QtMsgType type, const QMessageLogContext &context, const QString 
 
 }  // namespace
 
+bool graphicsCrash(const QString &dataDir)
+{
+    QFile marker(dataDir + QStringLiteral("/running.txt"));
+    if (!marker.open(QIODevice::ReadOnly)) return false;
+    marker.readLine(512); // version and start time
+    const QByteArray fault = marker.readLine(512).trimmed().toLower();
+    if (!fault.startsWith("exception 0xc0000005 at ")) return false;
+    const QByteArray module = fault.mid(sizeof("exception 0xc0000005 at ") - 1).split('+').first();
+    if (module == "nvwgf2umx.dll" || module == "fps-mon64.dll") return true;
+    // QtGui handles much more than drawing. Require the Quick render stack too.
+    if (module != "qt6gui.dll" && module != "qt6quick.dll") return false;
+    return marker.read(4096).toLower().count(" qt6quick.dll+0x") >= 4;
+}
+
 QString install(const QString &dataDir, const QString &version)
 {
     g_marker = dataDir + QStringLiteral("/running.txt");

@@ -782,7 +782,6 @@
     <string name="auto_switch_to">%1$s не отвечает. Переключение на %2$s</string>
     <string name="auto_switch_none">Для %1$s нет доступной замены</string>
     <string name="proxy_hotspot">Выберите адрес телефона в сети точки доступа. Сканируйте QR-код в совместимом прокси-клиенте или введите адрес и порт вручную. Через туннель пойдут только приложения с этим прокси. Логин и пароль вводятся отдельно.</string>
-    <string name="server_filter">Сервер, страна или адрес</string>
     <string name="server_no_matches">Подходящих серверов нет</string>
     <string name="preset_title">Профили подключения</string>
     <string name="preset_name">Название профиля</string>
@@ -817,7 +816,6 @@
     <string name="ping_pending">Проверяем пинг</string>
     <string name="subscription_url_error">Введите полный адрес подписки с протоколом HTTPS или HTTP</string>
     <string name="server_search_short">Поиск серверов</string>
-    <string name="server_matches">Найдено %1$d из %2$d</string>
     <plurals name="server_total">
         <item quantity="one">%1$d сервер</item>
         <item quantity="few">%1$d сервера</item>

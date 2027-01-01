@@ -5,6 +5,7 @@
 #include "app/Setup.h"
 #include "app/Tray.h"
 #include "core/AppPaths.h"
+#include "core/CrashGuard.h"
 #include "system/QpaChoice.h"
 #include "system/SingleInstance.h"
 #include "app/CommandLine.h"
@@ -177,7 +178,8 @@ void applyStartupSettings()
     if (api == QLatin1String("DIRECT3D")) return QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
     // Without a graphics card (a virtual machine, no driver) Windows does Direct3D on the CPU: the
     // connected window alone took two cores of it. Qt's own CPU drawing needs a fiftieth of that.
-    if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND") && qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND") && WindowsSystem::softwareGraphics())
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND") && qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND")
+        && (CrashGuard::graphicsCrash(AppPaths::dataDir()) || WindowsSystem::softwareGraphics()))
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #endif
 }
