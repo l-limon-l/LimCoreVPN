@@ -9,6 +9,8 @@
 'require uci';
 'require ui';
 'require view';
+'require dom';
+'require poll';
 'require limcore.helpers as helpers';
 
 const callOverviewInfo = rpc.declare({
@@ -34,7 +36,7 @@ const nodeFlagCodes = new Set('ad ae af ag ai al am ao aq ar as at au aw ax az b
 /* LimCore's look (limcore/ui.css) on every LimCore page, over whatever theme LuCI uses.
  * Every LimCore view loads this module, so this is the one place to put it. */
 if (!document.getElementById('lc-ui-css')) {
-	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic5' }));
+	document.head.appendChild(E('link', { 'id': 'lc-ui-css', 'rel': 'stylesheet', 'href': L.resource('limcore/ui.css') + (resourceQuery || '?v=local') + '-classic7' }));
 	document.body.classList.add('lc-ui');
 }
 
@@ -126,7 +128,7 @@ function foldRows(pane, groups) {
 	}
 }
 
-function prepareForm(node, menu, onPage) {
+function prepareForm(node, menu, onPage, shared) {
 	if (menu.classList.contains('lc-pages')) return;
 	menu.classList.add('lc-pages');
 	const heading = node.querySelector('h2');
@@ -150,7 +152,7 @@ function prepareForm(node, menu, onPage) {
 	};
 	for (const pane of group.children) {
 		const key = pane.getAttribute('data-tab');
-		if (onPage.includes(key) && sections[key]) foldRows(pane, sections[key]);
+		if ((shared || onPage.includes(key)) && sections[key]) foldRows(pane, sections[key]);
 	}
 	const refresh = () => {
 		const count = Array.from(menu.children).filter((li) => onPage.includes(li.dataset.tab) && li.style.display !== 'none').length;
@@ -169,7 +171,7 @@ function prepareForm(node, menu, onPage) {
 		const title = key === 'ping' ? pageHeading(_('Ping settings'), _('Settings')) :
 			key === 'access' ? pageHeading(home, _('Devices'), 'devices/control') :
 			onPage.includes('node') ? pageHeading(key === 'subscription' ? _('Subscriptions') :
-				_('Own nodes and folders'), _('Servers'), 'overview') : pageHeading(home);
+				_('Own nodes and folders'), _('Servers'), 'overview') : pageHeading(shared ? shared.current.title : home);
 		heading.replaceChildren(...title.childNodes);
 	};
 	refresh();
@@ -183,19 +185,23 @@ function settingsHeading(node) {
 	return node;
 }
 
-// Keep LuCI's view and form footer together, leaving dialogs and notices outside.
-function mountDesktop(view) {
-	const url = (path) => L.url('admin/vpn/limcore/' + path);
-	for (const key of Object.keys(localOptions)) desktopOption(key);
+function navSection() {
 	const query = new URLSearchParams(location.search);
 	const path = location.pathname.split('/').filter(Boolean).pop();
 	const current = ({ limcore: 'overview', system: 'core' })[path] || path;
-	const section = ({
+	return ({
 		overview: query.get('panel') === 'stats' ? 'stats' : 'overview',
 		node: query.get('tab') === 'ping' ? 'settings' : 'overview',
 		routing: 'routing', dns: 'dns', devices: 'devices', control: 'devices', access: 'devices',
 		support: 'support', core: query.get('panel') === 'logs' ? 'settings' : 'support'
 	})[current] || 'settings';
+}
+
+// Keep LuCI's view and form footer together, leaving dialogs and notices outside.
+function mountDesktop(view) {
+	const url = (path) => L.url('admin/vpn/limcore/' + path);
+	for (const key of Object.keys(localOptions)) desktopOption(key);
+	const section = navSection();
 	const icons = {
 		menu: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16m5-11 3 3-3 3',
 		routing: 'M6 20v-3a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V3m-4 4 4-4 4 4M6 12V3M2 7l4-4 4 4',
@@ -227,9 +233,19 @@ function mountDesktop(view) {
 		item('support', _('About'), url('system/support'))
 	]);
 	const shell = E('div', { 'class': 'lc-desktop' }, [ rail ]);
+	// Bootstrap has no surface variables. Sample the original page before
+	// wrapping the view, keeping opaque surfaces for sticky rows.
+	const ink = getComputedStyle(view).color;
+	let bg = '';
+	for (let el = view; el; el = el.parentElement) {
+		const color = getComputedStyle(el).backgroundColor;
+		if (color.startsWith('rgb(')) { bg = color; break; }
+	}
+	document.body.style.setProperty('--lc-host-ink', ink);
+	document.body.style.setProperty('--lc-host-bg', bg || 'Canvas');
 	// Other LuCI themes may not expose LimCore's data-darkmode attribute.
 	if (!document.documentElement.hasAttribute('data-darkmode')) {
-		const rgb = getComputedStyle(view).color.match(/\d+/g);
+		const rgb = ink.match(/\d+/g);
 		if (rgb) document.body.classList.toggle('lc-dark', +rgb[1] > 145);
 	}
 	// Keep LuCI's brand, navigation, indicators and mobile menu intact.
@@ -452,8 +468,115 @@ async function readConfig() {
 	}
 }
 
-function configView(page) {
+// LuCI normally constructs a view once per document. Load its module once,
+// then give each visit fresh controller state and a bounded polling lifetime.
+const routes = new Map(Object.entries({
+	'': 'overview', overview: 'overview', routing: 'routing', dns: 'dns',
+	devices: 'devices', 'devices/control': 'devices', 'devices/access': 'access',
+	node: 'node', settings: 'preferences', system: 'status', 'system/core': 'status',
+	'system/support': 'support', 'system/server': 'server', 'system/diagnostics': 'diagnostics'
+}));
+const basePath = desktopView && L.url('admin/vpn/limcore');
+const timers = new Set();
+let started = false, pending = false, revision = 0, sharedRoute = null;
+
+function routeFor(url) {
+	if (url.origin !== location.origin || url.hash ||
+	    (url.pathname !== basePath && !url.pathname.startsWith(basePath + '/'))) return;
+	return routes.get(url.pathname.slice(basePath.length + 1).replace(/\/$/, ''));
+}
+
+function pagePoll(fn, interval) {
+	timers.add(fn);
+	poll.add(fn, interval);
+}
+
+function leaveView() {
+	for (const fn of timers) poll.remove(fn);
+	timers.clear();
+	sharedRoute = null;
+}
+
+function appView(options) {
 	return view.extend({
+		...options,
+		__init__() {
+			// L.require also constructs the module during later navigations.
+			if (started) return;
+			started = true;
+			dom.content(desktopView, E('div', { 'class': 'spinning' }, _('Loading view…')));
+			if (window.L.loaded) queueMicrotask(() => openView(this));
+			else document.addEventListener('luci-loaded', () => openView(this), { once:true });
+		}
+	});
+}
+
+async function openView(initial) {
+	const id = ++revision;
+	const target = routeFor(new URL(location.href));
+	const section = navSection();
+	for (const link of document.querySelectorAll('.lc-rail a')) {
+		if (link.classList.contains('lc-nav-' + section)) link.setAttribute('aria-current', 'page');
+		else link.removeAttribute('aria-current');
+	}
+	if (!initial && !pending && sharedRoute && (target === 'routing' || target === 'dns')) {
+		sharedRoute(target);
+		return;
+	}
+	if (pending) return; // The outstanding render will start the latest destination.
+	pending = true;
+	leaveView();
+	desktopView.setAttribute('aria-busy', 'true');
+	desktopView.inert = true;
+	try {
+		const mod = initial || await L.require('view.limcore.' + target);
+		if (id !== revision) return;
+		const controller = Object.create(mod);
+		if (!initial) uci.unload('limcore');
+		const data = await controller.load();
+		if (id !== revision) return;
+		const nodes = await controller.render(data);
+		if (id !== revision) return;
+		dom.content(desktopView, nodes);
+		dom.append(desktopView, controller.addFooter());
+		desktopView.scrollTop = 0;
+		if (!initial && desktopView.getBoundingClientRect().top < 0)
+			desktopView.closest('.lc-desktop').scrollIntoView({ block:'start' });
+	} catch (error) {
+		leaveView();
+		dom.content(desktopView, loadError(_('LuCI could not read the LimCore settings.')));
+		console.error(error);
+	} finally {
+		pending = false;
+		desktopView.inert = false;
+		desktopView.removeAttribute('aria-busy');
+		if (id !== revision) {
+			leaveView();
+			openView();
+		}
+	}
+}
+
+if (desktopView) {
+	desktopView.closest('.lc-panel').addEventListener('click', e => {
+		const a = e.target.closest('a[href]');
+		if (!a || !started || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ||
+		    a.target || a.getAttribute('href').startsWith('#') || a.hasAttribute('download') || !routeFor(new URL(a.href))) return;
+		e.preventDefault();
+		if (a.href === location.href) {
+			desktopView.scrollTop = 0;
+			return;
+		}
+		history.pushState(null, '', a.href);
+		openView();
+	});
+	window.addEventListener('popstate', () => {
+		if (routeFor(new URL(location.href))) openView();
+	});
+}
+
+function configView(page) {
+	return appView({
 		...page,
 		async load() {
 			// These views only read feature flags, host hints or live device data
@@ -700,8 +823,8 @@ function slideAttach(bar, spec) {
 	/* Measured again whenever the bar's size changes: ui.css arrives after the first
 	 * measure, and a pill sized by the theme's bare tabs overflowed the bar. */
 	if (window.ResizeObserver) new ResizeObserver(() => rest(true)).observe(bar);
-	window.addEventListener('resize', () => rest(true));
-	document.getElementById('lc-ui-css')?.addEventListener('load', () => rest(true));
+	else window.addEventListener('resize', () => rest(true));
+	document.getElementById('lc-ui-css')?.addEventListener('load', () => rest(true), { once:true });
 	document.fonts?.ready?.then(() => rest(true));
 	rest(true);
 }
@@ -740,7 +863,8 @@ if (!window.__lcSlide) {
 }
 
 return baseclass.extend({
-	configView,
+	configView, appView, pagePoll,
+	setSharedRoute(fn) { sharedRoute = fn; },
 	loadError,
 	callOverviewInfo,
 	async hasPendingChanges() {
@@ -823,10 +947,16 @@ return baseclass.extend({
 	 *
 	 * `section` is the tabbed section whose top-level tabs make up the pages; `onPage`
 	 * lists the tab names this page shows. */
-	renderPage(map, section, onPage) {
-		const offPage = (section.tab_names || []).filter((t) => !onPage.includes(t));
-		const css = offPage.map((t) => '[data-tab="%s"]'.format(t)).join(',\n') +
-			' { display: none !important; }';
+	renderPage(map, section, onPage, shared) {
+		onPage = onPage.slice();
+		const style = E('style');
+		const syncTabs = () => {
+			const offPage = (section.tab_names || []).filter((t) => !onPage.includes(t));
+			const css = offPage.map((t) => '[data-tab="%s"]'.format(t)).join(',\n') +
+				' { display: none !important; }';
+			style.textContent = offPage.length ? css : '';
+		};
+		syncTabs();
 
 		return map.render().then((node) => {
 			/* LuCI opens the first tab, or the one last used under this URL. Either can be
@@ -841,7 +971,7 @@ return baseclass.extend({
 						window.setTimeout(() => settle(tries + 1, previous), 20);
 					return;
 				}
-				prepareForm(node, menu, onPage);
+				prepareForm(node, menu, onPage, shared);
 				const params = new URLSearchParams(location.search);
 				const requested = previous || params.get('tab');
 				const field = params.get('field');
@@ -880,7 +1010,15 @@ return baseclass.extend({
 				settle(0, prior);
 			}).observe(node, { childList: true });
 
-			return E([ E('style', {}, offPage.length ? css : ''), node ]);
+			if (shared) shared.connect((page) => {
+				onPage.splice(0, onPage.length, ...page.tabs);
+				syncTabs();
+				settle(0);
+				desktopView.scrollTop = 0;
+				if (desktopView.getBoundingClientRect().top < 0)
+					desktopView.closest('.lc-desktop').scrollIntoView({ block: 'start' });
+			});
+			return E([ style, node ]);
 		});
 	},
 

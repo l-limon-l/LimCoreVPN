@@ -1,4 +1,3 @@
-- Restored the classic overview layout. You can switch layouts in Settings.
-- Fixed scrolling, traffic quota display and the routing mode selector on narrow screens.
-- Click the active server name at the top to locate its card. Search now shows the match count.
-- Server selection and automatic pool setup now pause and warn you when LuCI has pending changes.
+- Navigate the LimCore menu and Settings links without reloading the page. Browser Back and Forward work across sections.
+- Routing and DNS share a form. Switching between them preserves edits, and saving applies to both sections.
+- The classic layout follows the selected LuCI theme. Removed the tab blur and the extra outline around the overview.

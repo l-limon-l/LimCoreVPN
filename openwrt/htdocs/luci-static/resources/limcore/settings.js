@@ -1817,6 +1817,23 @@ function buildMap(page, features, hosts, live) {
 	return { map: m, section: s };
 }
 
+// Routing and DNS are two views of the same LuCI form. Keep one map,
+// one set of validation handlers and one polling callback across visits.
+function sharedForm(initial, live) {
+	const shared = {
+		current: PAGES[initial],
+		connect(show) {
+			limcore.setSharedRoute(key => {
+				shared.current = PAGES[key];
+				show(shared.current);
+				if (key === 'routing') L.resolveDefault(live.refresh(), null);
+			});
+			limcore.pagePoll(() => document.hidden || shared.current !== PAGES.routing ? Promise.resolve() : live.refresh());
+		}
+	};
+	return shared;
+}
+
 return baseclass.extend({
 	page(name) {
 		if (!PAGES[name])
@@ -1827,7 +1844,7 @@ return baseclass.extend({
 				return Promise.all([
 					limcore.getBuiltinFeatures(),
 					L.resolveDefault(network.getHostHints(), {}),
-					name === 'routing' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
+					name !== 'access' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
 				]);
 			},
 
@@ -1837,14 +1854,15 @@ return baseclass.extend({
 				const { map, section } = buildMap(name, features, hosts, live);
 
 				/* Only the Routing page shows the pool controls. */
-				if (name == 'routing')
-					poll.add(() => document.hidden ? Promise.resolve() : live.refresh());
+				const shared = name === 'access' ? null : sharedForm(name, live);
+				if (!shared && name == 'routing')
+					limcore.pagePoll(() => document.hidden ? Promise.resolve() : live.refresh());
 
 				this.live = live;
 				this.map = map;
 
 				/* The active node at once, not on the poll's first tick five seconds later. */
-				return limcore.renderPage(map, section, PAGES[name].tabs).then((node) => {
+				return limcore.renderPage(map, section, PAGES[name].tabs, shared).then((node) => {
 					if (name == 'routing') window.setTimeout(() => L.resolveDefault(live.refresh(), null), 0);
 					return node;
 				});

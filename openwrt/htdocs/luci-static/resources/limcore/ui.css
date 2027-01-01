@@ -1185,7 +1185,6 @@ body.lc-ui .lc-desktop #view .cbi-value-title:has(+ .cbi-value-field .cbi-checkb
 }
 @media (prefers-reduced-motion:no-preference) {
 	@keyframes lc-enter { from { opacity:.35; transform:translateY(4px) } }
-	#view .cbi-section-node-tabbed > div[data-tab-active=true]:not(.tab-content-exit) { animation:lc-enter .16s ease-out }
 }
 @media (prefers-reduced-motion:reduce) {
 	body.lc-ui :is(.lc-panel,#modal_overlay) :is(.lc-ov-power,.lc-slide-pill,.lc-rail > *,.lc-ov-mini,.btn,.cbi-button,.lc-fold:after,.lc-ov-more > span) { transition:none; transform:none }
@@ -1738,16 +1737,25 @@ body.lc-ui #modal_overlay .cbi-modal ul.cbi-tabmenu:has(> [data-tab=field_other]
 	body.lc-ui #modal_overlay .cbi-modal ul.cbi-tabmenu:has(> [data-tab=field_other]) { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 
-/* Classic LuCI palette and horizontal navigation. */
-html[data-darkmode=true]:has(body[data-lc-layout=classic]) {
-	--background:#222; --page-bg:#222; --header-bg:#222; --panel-bg:#292929; --border:#393939;
+/* The layout belongs to LimCore. The page and surface colours belong to LuCI. */
+body.lc-ui[data-lc-layout=classic] {
+	--lc-window:var(--page-bg,var(--lc-host-bg));
+	--lc-ink:var(--foreground,var(--lc-host-ink));
+	--lc-panel:var(--panel-bg,color-mix(in srgb,var(--lc-ink) 4%,var(--lc-window)));
+	--lc-card:var(--label-surface,color-mix(in srgb,var(--lc-ink) 5%,var(--lc-panel)));
+	--lc-input:var(--card,var(--lc-window));
+	--lc-rule:var(--border,color-mix(in srgb,var(--lc-ink) 13%,var(--lc-window)));
+	--lc-control:color-mix(in srgb,var(--lc-ink) 9%,var(--lc-panel));
+	--lc-selected:color-mix(in srgb,var(--lc-ink) 15%,var(--lc-panel));
+	--lc-sub:color-mix(in srgb,var(--lc-ink) 75%,var(--lc-panel));
+	--lc-focus:var(--link,var(--lc-ink));
 }
-[data-darkmode=true] body.lc-ui[data-lc-layout=classic], body.lc-ui.lc-dark[data-lc-layout=classic] {
-	--lc-window:#222; --lc-panel:#292929; --lc-card:#303030; --lc-input:#333;
-	--lc-ink:#dedede; --lc-sub:#bababa; --lc-rule:#3c3c3c; --lc-control:#363636;
-	--lc-selected:#414141; --lc-focus:#73c6e5; --lc-button:#396980; --lc-button-text:#fff;
-	background-color:var(--lc-window);
-}
+/* menu-limcore waits for animationend before forwarding a tab click.
+ * Keep the event, without fading the old pane or blurring the next one. */
+@keyframes lc-tab-ready { from { opacity:1 } to { opacity:1 } }
+body.lc-ui #view .tab-content-exit { animation:lc-tab-ready 1ms linear !important }
+body.lc-ui #view.tab-content-enter, body.lc-ui #view .tab-content-enter,
+body.lc-ui #view .cbi-section-node-tabbed > div[data-tab-active=true]:not(.tab-content-exit) { animation:none }
 body[data-lc-layout=classic] .lc-panel { background:transparent; border:0; box-shadow:none; border-radius:0 }
 [data-lc-layout=classic] .lc-panel .lc-panel-bar { padding:0 3px; font-size:23px; min-height:52px; gap:10px }
 [data-lc-layout=classic] .lc-panel-bar svg { width:34px; height:34px }
@@ -1989,3 +1997,8 @@ body.lc-ui[data-lc-layout=classic] .lc-desktop #view .cbi-value-field > .cbi-dro
 	background:var(--lc-control); color:var(--lc-focus); width:auto; padding:7px 10px;
 	border:0; border-radius:10px; cursor:pointer; font-size:13px;
 }
+
+/* The scroll region is not an action. Keep focus rings on its controls. */
+body.lc-ui .lc-desktop > #view { outline:none !important; transition:none !important }
+body.lc-ui .lc-desktop > #view:has(.lc-home) { border:0 !important; box-shadow:none !important }
+body.lc-ui .lc-desktop > #view[aria-busy=true] { cursor:progress }

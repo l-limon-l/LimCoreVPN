@@ -1266,3 +1266,77 @@ check('pool save applies the exact selection once with a clean LuCI queue', asyn
 	assert.deepEqual(state.config.config.main_urltest_nodes, ['n1']);
 	assert.equal(state.calls.filter(c => c.method === 'set').length, 1);
 });
+for (const bootstrap of [true, false]) {
+	check('Routing and DNS share one form and respect the theme, bootstrap=' + bootstrap, async ({ visit, page }) => {
+		await visit('routing?tab=routing');
+		await settle(page);
+		const option = page.locator('[data-name=no_proxy_torrents] input');
+		const checked = await option.isChecked();
+		await page.locator('[data-name=no_proxy_torrents] label.cbi-value-title').click();
+		const form = await page.locator('#view .cbi-map').first().elementHandle();
+		const root = await page.evaluate(() => {
+			const theme = getComputedStyle(document.documentElement);
+			return ['--page-bg', '--header-bg', '--panel-bg'].map(key => theme.getPropertyValue(key).trim());
+		});
+		if (!bootstrap) assert.deepEqual(root, ['#09090b', '#09090b', '#111']);
+		await page.locator('.lc-nav-dns').click();
+		await page.locator('[data-name=dns_through_vpn]:visible').waitFor();
+		assert(await form.evaluate(el => el.isConnected));
+		assert(await page.locator('.lc-nav-dns[aria-current=page]').isVisible());
+		await page.goBack();
+		await page.locator('div[data-tab=routing][data-tab-active=true]:visible').waitFor();
+		await page.goForward();
+		await page.locator('[data-name=dns_through_vpn]:visible').waitFor();
+		await page.locator('.lc-nav-routing').click();
+		await page.locator('div[data-tab=routing][data-tab-active=true]:visible').waitFor();
+		assert(await form.evaluate(el => el.isConnected));
+		assert.notEqual(await option.isChecked(), checked);
+		await switchTab(page, 'lists');
+	}, { bootstrap });
+}
+
+for (const bootstrap of [false, true]) {
+	check('single document navigation and history across all LimCore sections, bootstrap=' + bootstrap, async ({ page, visit }) => {
+		await visit('overview');
+		const shell = await page.locator('.lc-panel').elementHandle();
+		const loaded = async () => {
+			await page.locator('#view:not([aria-busy])').waitFor();
+			assert(await shell.evaluate(el => el.isConnected), 'replaced the application shell');
+			assert.equal(await page.locator('.lc-rail a[aria-current]').count(), 1);
+			assert.equal(await page.locator('.lc-load-error').count(), 0);
+			assert(await page.locator('#view .cbi-page-actions').count() <= 1);
+			assert.equal(await page.locator('#view').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+		};
+		for (const [key, content] of Object.entries({
+			routing: '.lc-pages', dns:'[data-name=dns_through_vpn]', devices:'.lc-dev-table',
+			stats:'.lc-stats', support:'.lc-maintenance', settings:'.lc-pref-grid', overview:'.lc-home'
+		})) {
+			await page.locator('.lc-nav-' + key).click();
+			await loaded();
+			assert(await page.locator('#view ' + content).first().isVisible(), key);
+			assert.equal(await page.locator('.lc-nav-' + key).getAttribute('aria-current'), 'page');
+		}
+		await page.goBack();
+		await loaded();
+		await page.locator('.lc-pref-grid').waitFor();
+		for (const href of await page.locator('.lc-pref-grid a').evaluateAll(list => list.map(a => a.getAttribute('href')))) {
+			await page.locator('.lc-pref-grid a[href="' + href + '"]').click();
+			await loaded();
+			assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, href);
+			if (href.includes('panel=logs')) assert(await page.locator('#view details').count());
+			await page.locator('.lc-nav-settings').click();
+			await loaded();
+		}
+		await page.evaluate(() => {
+			for (const key of ['routing','devices','dns','stats','overview'])
+				document.querySelector('.lc-nav-' + key).click();
+		});
+		await loaded();
+		await page.locator('.lc-home').waitFor();
+		assert.deepEqual(await page.locator('#view').evaluate(el => {
+			el.focus();
+			const css = getComputedStyle(el);
+			return [css.outlineStyle, css.borderTopWidth];
+		}), ['none', '0px']);
+	}, { bootstrap });
+}

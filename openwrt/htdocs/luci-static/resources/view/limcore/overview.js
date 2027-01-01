@@ -1416,10 +1416,10 @@ return limcore.configView({
 		};
 		refreshActive();
 		refresh();
-		poll.add(refresh, 5);
-		poll.add(() => document.hidden || !running || fixedMain
+		limcore.pagePoll(refresh, 5);
+		limcore.pagePoll(() => document.hidden || !running || fixedMain
 			? Promise.resolve() : refreshActive(), 10);
-		poll.add(refreshStats, 3);
+		limcore.pagePoll(refreshStats, 3);
 		if (!statsOnly && !classic)
 			return E('div', { 'class': 'lc-ov lc-home' }, [ nodesBlock, hero ]);
 

@@ -387,7 +387,7 @@ return limcore.configView({
 			'click': ui.createHandlerFn(this, 'handleResumeAll')
 		}, _('Resume all'));
 
-		poll.add(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
+		limcore.pagePoll(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
 
 		return E('div', { 'class': 'cbi-map' }, [
 			limcore.pageHeading(_('Devices')),
