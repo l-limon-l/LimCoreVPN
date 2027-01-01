@@ -1,2 +1,2 @@
-- Fixed Xray subscriptions with a loopback fallback. Several countries could end up using the same fallback address and show “No response” on providers such as Sworkle. Refresh the subscription after installing this update, then run the ping test again.
-- Removed the extra background behind server actions in the classic overview. Cards in each row now have the same height, and the divider stays in place on hover.
+- If the default ping check times out or returns an error, LimCore tries another test site through the same server. This helps when only the test site is unreachable.
+- VLESS XHTTP cards show the TCP connection time separately when the VPN check fails. TCP-only results do not affect best-server selection.

@@ -1323,6 +1323,28 @@ check('dragging filters and local folders preserves selection, provider slots an
 	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
 });
 
+check('TCP-only measurements are marked and replaced by a successful tunnel check', async ({ page, state, visit }) => {
+	const rpc = state.rpc;
+	state.rpc = request => {
+		const reply = rpc(request);
+		if (request.params?.[2] === 'overview_info')
+			Object.assign(reply.result[1], {last:{n0:32,n1:null},tcp:{n1:47}});
+		return reply;
+	};
+	await visit('overview');
+	const tile = page.locator('.lc-list .lc-ov-node:visible').nth(1);
+	const badge = tile.locator('.lc-ov-ping');
+	await badge.filter({hasText:'TCP 47'}).waitFor();
+	assert.match(await badge.getAttribute('title'), /VPN/);
+	assert.match(await badge.getAttribute('class'), /\bbad\b/);
+	await tile.hover();
+	await tile.getByRole('button', { name:/Проверить задержку этого узла/ }).click();
+	await badge.filter({hasText:'55'}).waitFor();
+	assert.doesNotMatch(await badge.innerText(), /TCP/);
+	assert.equal(await badge.getAttribute('title'), '');
+	assert(!state.calls.some(c => ['set','apply','init','clash_select_node'].includes(c.method)));
+}, { bootstrap:true, width:1440, height:1000 });
+
 check('actions on a classic server are reachable without moving adjacent cards or switching the server', async ({ page, state, visit }) => {
 	state.service.running = true;
 	state.config.n0.label = '🇫🇮 Финляндия — длинное имя сервера';

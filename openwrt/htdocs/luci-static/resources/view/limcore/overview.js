@@ -646,12 +646,13 @@ return limcore.configView({
 			]);
 		};
 
-		const paintPing = (el, delay) => {
+		const paintPing = (el, delay, tcp) => {
 			el.classList.remove('mid', 'bad');
 			if (!Number.isFinite(delay) || delay <= 0 || limcore.delayBand(delay) === 'dead') {
-				el.textContent = _('No answer');
+				const reached = Number.isFinite(tcp) && tcp > 0 && tcp < 65535;
+				el.textContent = reached ? 'TCP ' + _('%d ms').format(tcp) : _('No answer');
 				el.classList.add('bad');
-				el.title = '';
+				el.title = reached ? _('TCP connection only. The VPN test did not respond.') : '';
 				return null;
 			}
 			el.textContent = _('%d ms').format(delay);
@@ -660,9 +661,9 @@ return limcore.configView({
 			if (cls) el.classList.add(cls);
 			return delay;
 		};
-		const paint = (row, delay) => {
-			row.pingMs = paintPing(row.delay, delay);
-			if (selected === row) paintPing(viaPing, delay);
+		const paint = (row, delay, tcp) => {
+			row.pingMs = paintPing(row.delay, delay, tcp);
+			if (selected === row) paintPing(viaPing, delay, tcp);
 		};
 
 		/* Down / up in Mbit/s under the name. Below 10 is why video buffers, however well
@@ -730,7 +731,7 @@ return limcore.configView({
 						if (typeof st?.running !== 'boolean') throw new Error(_('RPC error'));
 						for (const r of (st?.results || [])) {
 							const row = rowOf(r.section);
-							if (row) paint(row, r.delay);
+							if (row) paint(row, r.delay, r.tcp);
 						}
 						const seen = (st?.results || []).length;
 						if (!st || st.running !== true) {
@@ -750,7 +751,7 @@ return limcore.configView({
 					for (const [row, text, cls, title] of previous) {
 						if (row.delay.textContent !== '…') continue;
 						// The initial snapshot may have arrived while this check was running.
-						if (!text && info?.last && row.sid in info.last) paint(row, info.last[row.sid]);
+						if (!text && info?.last && row.sid in info.last) paint(row, info.last[row.sid], info.tcp?.[row.sid]);
 						else {
 							row.delay.textContent = text;
 							row.delay.className = cls;
@@ -1272,6 +1273,7 @@ return limcore.configView({
 				showName(hasMain ? nodeLabel(mainNode) : isPool ? _('Best node') : _('No active node'));
 				viaPing.textContent = selected?.delay.textContent || '';
 				viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
+				viaPing.title = selected?.delay.title || '';
 				howText = running ? _('Main node') : '';
 				paintHow();
 				for (const row of nodeRows) row.tile.classList.toggle('active', row.sid === mainNode);
@@ -1301,6 +1303,7 @@ return limcore.configView({
 					if (limcore.delayBand(ret.delay) === 'none') {
 						viaPing.textContent = selected?.delay.textContent || '';
 						viaPing.className = selected?.delay.className || 'lc-ov-ping mono';
+						viaPing.title = selected?.delay.title || '';
 					}
 					else paintPing(viaPing, ret.delay);
 				}
@@ -1357,7 +1360,7 @@ return limcore.configView({
 				picker.update(info);
 				for (const [sid, delay] of Object.entries(info.last || {})) {
 					const row = rowOf(sid);
-					if (row && !row.delay.textContent) paint(row, delay);
+					if (row && !row.delay.textContent) paint(row, delay, info.tcp?.[sid]);
 				}
 				if (sort.value === 'ping') {
 					applyOrder();

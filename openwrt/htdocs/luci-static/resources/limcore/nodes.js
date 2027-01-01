@@ -563,14 +563,17 @@ function delayCell(section_id) {
 	return document.querySelector('tr[data-sid="%s"] [data-name="_delay"]'.format(section_id));
 }
 
-function paintDelay(section_id, delay) {
+function paintDelay(section_id, delay, tcp) {
 	const el = delayCell(section_id);
 	if (!el)
 		return;
 
 	el.removeAttribute('aria-busy');
+	el.title = '';
 	if (delay == null || limcore.delayBand(delay) === 'dead') {
-		el.textContent = _('No answer');
+		const reached = Number.isFinite(tcp) && tcp > 0 && tcp < 65535;
+		el.textContent = reached ? 'TCP ' + _('%d ms').format(tcp) : _('No answer');
+		if (reached) el.title = _('TCP connection only. The VPN test did not respond.');
 		el.style.color = limcore.delayColor(65535);
 		return;
 	}
@@ -672,7 +675,7 @@ function runNodeSweep(msgEl, sections) {
 			.then(callNodesProbeStatus)
 			.then((st) => {
 				for (const r of (st?.results || []))
-					paintDelay(r.section, r.delay);
+					paintDelay(r.section, r.delay, r.tcp);
 
 				if (!st || st.running !== true) {
 					const seen = (st?.results || []).length;
