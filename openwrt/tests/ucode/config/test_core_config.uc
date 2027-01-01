@@ -221,11 +221,13 @@ eq(byTag(made.inbounds, 'tproxy-in').udp_timeout, '300s', 'tproxy timeout');
 eq(byTag(made.inbounds, 'redirect-in').udp_timeout, null, 'redirect is TCP');
 eq(made.log.level, 'debug', 'log level');
 eq(made.ntp.server, '1.1.1.1', 'ntp server');
-eq(slice(rules(made), 4, 7), [
+eq(slice(rules(made), 2, 6), [
+	{ network: [ 'udp' ], action: 'sniff', sniffer: [ 'bittorrent' ] },
+	{ action: 'sniff' },
 	{ protocol: [ 'bittorrent' ], action: 'route', outbound: 'direct-out' },
-	{ port_range: [ '6881:6889', '51413:51413' ], action: 'route', outbound: 'direct-out' },
-	{ network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' }
-], 'torrents and Spotify (calls are not looked at any more)');
+	{ port_range: [ '6881:6889', '51413:51413' ], action: 'route', outbound: 'direct-out' }
+], 'torrents immediately after sniff');
+eq(rules(made)[8], { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' }, 'Spotify after resolve');
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: 'nil' } }).ntp, null, 'ntp off');
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: '' } }).ntp.server, 'time.apple.com', 'an empty ntp server is absent');
 
@@ -831,6 +833,35 @@ eq(slice(rules(made), 1, 5), [
 	{ source_mac_address: [ 'aa:bb:cc:dd:ee:ff' ], action: 'route', outbound: 'cfg-b-out' }
 ], 'devices');
 eq(tags(made.endpoints), [ 'cfg-wg-out' ], 'a device brings its endpoint');
+for (let mode in [ 'proxy_banned_ru', 'global' ]) {
+	for (let mechanism in [ 'redirect', 'redirect_tproxy', 'redirect_tun', 'tun' ]) {
+		let base = { main_node: 'a', main_udp_node: 'b', routing_mode: mode, proxy_mode: mechanism,
+			dns_through_vpn: '1', show_advanced_rules: '1', no_proxy_torrents: '1' };
+		let extras = [ ...devices, rule('proxy', { network: [ 'tcp', 'udp' ], outbound: 'main-out' }),
+			rule('deny', { action: 'reject', port: '6881' }) ];
+		let rr = rules(config({ config: base }, extras, LISTS));
+		let pos = (test) => index(rr, filter(rr, test)[0]);
+		let sniff = pos((r) => r.action == 'sniff'), bt = pos((r) => r.protocol?.[0] == 'bittorrent');
+		let device = pos((r) => r.source_mac_address && r.action == 'route');
+		eq([rr[0].action, rr[1].action, rr[2].action, rr[3].action],
+			[ 'hijack-dns', 'hijack-dns', 'reject', 'reject' ], 'DNS and lost devices stay protected');
+		ok(sniff > 3 && bt > sniff && device > bt + 2, `${mode} ${mechanism}: device cannot capture torrents`);
+		ok('router.bittorrent.com' in rr[bt + 2].domain, 'DHT bootstrap');
+		if (mode == 'global')
+			ok(pos((r) => r.outbound == 'main-udp-out') > device, 'separate UDP comes last');
+		else {
+			eq(rr[bt - 1].action, 'reject', 'deny overrides torrent exception');
+			eq(rr[bt - 1].mode, 'and', 'deny only lifted for torrents');
+			eq(rr[bt - 1].rules[1].rules, [ { port: [6881] } ], 'only conditions in child rule');
+			let proxy = pos((r) => r.network?.[0] == 'tcp' && r.outbound == 'main-out');
+			ok(proxy > device && pos((r) => r.port?.[0] == 6881) > proxy, 'original advanced rule order retained');
+		}
+		let off = rules(config({ config: { ...base, no_proxy_torrents: '0' } }, extras));
+		eq(length(filter(off, (r) => r.sniffer || r.protocol?.[0] == 'bittorrent' || r.port_range)), 0, 'disabled');
+	}
+}
+eq(length(filter(rules(make({ config: { routing_mode: 'custom', no_proxy_torrents: '1' },
+	routing: { default_outbound: 'direct-out' } })[0]), (r) => r.protocol?.[0] == 'bittorrent')), 0, 'custom untouched');
 made = config({ config: { main_node: 'a', dns_through_vpn: '1' } }, [ ...devices, ru('1', 'ai', { node: 'b' }) ]);
 eq(rules(made)[0], { port: 53, action: 'hijack-dns' }, 'protected DNS');
 eq(rules(made)[2].source_mac_address, [ '00:00:00:00:00:01' ], 'devices follow the DNS rules');

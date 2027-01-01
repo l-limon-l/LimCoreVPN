@@ -215,6 +215,7 @@ function settings(raw, problems) {
 	let cfg = {
 		custom,
 		rules: by_rules,
+		torrents: (by_rules || routing_mode === 'global') && string('config', 'no_proxy_torrents') === '1',
 		doh: by_rules && string('config', 'block_doh', '1') === '1',
 		groups: [],
 		mechanisms: { ...MODES[proxy_mode] },
@@ -483,7 +484,17 @@ function take(cfg, kind, hook) {
 
 /* The chains of one mechanism on one hook; the first one is called name */
 function chains(cfg, protocols, kind, hook, name) {
-	let out = chain(`${name}_take`, take(cfg, kind, hook));
+	// sing-box recognises peer handshakes, uTP and UDP trackers, but not
+	// BEP 5 DHT. Drop only intercepted KRPC packets before TProxy/TUN.
+	// @th starts at the UDP header. Match "d1:ad" / "d1:rd" plus a
+	// dictionary key, or the compact IP prefix of a reply ("d2:ip6:").
+	// A return here could expose a blocked device or forward a FakeIP.
+	let guard = (cfg.torrents && ('udp' in protocols)) ? [
+		'meta l4proto udp udp length >= 40 @th,64,40 { 0x64313a6164, 0x64313a7264 } @th,104,8 0x31-0x39 counter drop comment "!limcore: DHT"',
+		'meta l4proto udp udp length >= 40 @th,64,56 0x64323a6970363a @th,168,32 0x313a7264 counter drop comment "!limcore: DHT IPv4"',
+		'meta l4proto udp udp length >= 48 @th,64,64 0x64323a697031383a @th,272,32 0x313a7264 counter drop comment "!limcore: DHT IPv6"'
+	] : [];
+	let out = chain(`${name}_take`, [ ...guard, ...take(cfg, kind, hook) ]);
 
 	if (cfg.ports) {
 		let matches = length(cfg.ports.both) ? map(protocols, (protocol) => `${protocol} dport @limcore_ports`) : [];

@@ -878,12 +878,51 @@ function resolveAction(c) {
 	return compact({ action: 'resolve', strategy: c.ipv6 ? null : 'ipv4_only' });
 }
 
+// HTTPS trackers and DHT bootstrap nodes do not send a peer handshake.
+const TORRENT_MATCHES = [
+	{ protocol: [ 'bittorrent' ] },
+	{ port_range: [ '6881:6889', '51413:51413' ] },
+	{ domain: [
+		'router.bittorrent.com', 'router.utorrent.com', 'dht.transmissionbt.com', 'dht.libtorrent.org',
+		'tracker.opentrackr.org', 'tracker.openbittorrent.com', 'tracker.torrent.eu.org',
+		'open.tracker.cl', 'open.stealth.si', 'tracker.tamersunion.org'
+	] }
+];
+
+function denyMatch(rule) {
+	let out = {};
+	for (let key, value in rule)
+		if (MATCHERS[key] || key in [ 'invert', 'rule_set', 'rule_set_ip_cidr_match_source' ])
+			out[key] = value;
+	return out;
+}
+
 function routeRules(c, services, advanced) {
-	let rules = [
-		{ inbound: [ 'dns-in' ], action: 'hijack-dns' },
-		to('main-out', { inbound: [ 'delay-in' ] }),
-		{ action: 'sniff' }
-	];
+	let rules = [ { inbound: [ 'dns-in' ], action: 'hijack-dns' } ];
+	let resolved = false, start = [ to('main-out', { inbound: [ 'delay-in' ] }) ];
+	let bypass = flag(c.config.no_proxy_torrents);
+	// Some uTP SYNs also parse as empty DNS messages. Test uTP first,
+	// then keep the default sniffers (including UDP tracker detection).
+	if (bypass)
+		push(start, { network: [ 'udp' ], action: 'sniff', sniffer: [ 'bittorrent' ] });
+	push(start, { action: 'sniff' });
+	if (bypass) {
+		// A per-device exit is itself a terminal route. Sniff and apply the
+		// exceptions before it, including in Global with a separate UDP exit.
+		let blocked = filter(advanced, (r) => r.action == 'reject' || r.outbound == 'block-out');
+		// Check explicit denials only for traffic we would send direct.
+		// Moving all denials up would break allow-then-deny lists.
+		if (length(blocked)) {
+			push(start, resolveAction(c), { type: 'logical', mode: 'and', rules: [
+				{ type: 'logical', mode: 'or', rules: TORRENT_MATCHES },
+				{ type: 'logical', mode: 'or', rules: map(blocked, denyMatch) }
+			], action: 'reject' });
+			resolved = true;
+		}
+		c.beforeDevices = [ ...start, ...map(TORRENT_MATCHES, (match_) => to('direct-out', match_)) ];
+	}
+	else
+		push(rules, ...start);
 	if (c.sets['direct-domain'])
 		push(rules, to('direct-out', { rule_set: [ 'direct-domain' ] }));
 	if (!c.selective) {
@@ -892,11 +931,9 @@ function routeRules(c, services, advanced) {
 		return rules;
 	}
 
-	push(rules, resolveAction(c), ...advanced);
-	if (flag(c.config.no_proxy_torrents))
-		push(rules,
-			to('direct-out', { protocol: [ 'bittorrent' ] }),
-			to('direct-out', { port_range: [ '6881:6889', '51413:51413' ] }));
+	if (!resolved)
+		push(rules, resolveAction(c));
+	push(rules, ...advanced);
 	/* Spotify's QUIC breaks in tproxy, its TCP works */
 	let spotifyIp = serviceTag('spotify', c.config.update_channel) + '-ip';
 	if (c.sets[spotifyIp])
@@ -1080,7 +1117,7 @@ export function coreConfig(snapshot, env) {
 
 	protect_dns(config, flag(c.config.dns_through_vpn), c.custom ? config.route.final : 'main-out');
 	device_routes(config, filter(sections(c, 'device'), (device) => text(device.vpn_node) != null),
-		(name) => (living(c, name) ? addNode(c, name) : null));
+		(name) => (living(c, name) ? addNode(c, name) : null), c.beforeDevices);
 	if (!length(config.endpoints))
 		delete config.endpoints;
 	return config;

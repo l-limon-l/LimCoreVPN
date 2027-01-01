@@ -97,6 +97,13 @@ each([
 
 const steam = [{ enabled: '1', source: 'steam' }];
 
+for (let mode in [ 'proxy_banned_ru', 'global', 'custom', 'custom_json' ]) {
+	let cfg = { routing_mode: mode, main_udp_node: 'same', no_proxy_torrents: '1' };
+	let post = make({ config: cfg }).post;
+	equal(`${mode}: DHT guard`, index(post, '!limcore: DHT') >= 0, mode in [ 'proxy_banned_ru', 'global' ]);
+	hasnt('disabled', make({ config: { ...cfg, no_proxy_torrents: '0' } }).post, '!limcore: DHT');
+}
+
 /* ---- Interception by rules (section 3a) ---- */
 
 each([
@@ -424,7 +431,7 @@ const HOSTILE = ['EVIL', '"; EVIL', '" } EVIL {', '1 EVIL', '443; EVIL', '443\nE
 	'$(EVIL)', '`EVIL`', '#EVIL', '@EVIL', 'EVIL*', ['EVIL "'], [['EVIL }']], { 'EVIL "': 'EVIL' }, 0, -1, 1e300, true];
 const OPTIONS = {
 	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'main_node', 'main_udp_node', 'dns_through_vpn',
-		'rules_wide_ips', 'block_doh'],
+		'rules_wide_ips', 'block_doh', 'no_proxy_torrents'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark', 'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],
 	routing: ['default_outbound'], server: ['enabled'], dhcp: ['dns_redirect', 'port'],

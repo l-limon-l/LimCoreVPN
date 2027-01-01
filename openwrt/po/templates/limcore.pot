@@ -2835,7 +2835,7 @@ msgid "Do not proxify torrents"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:608
-msgid "Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy."
+msgid "Detected BitTorrent, common peer ports and known trackers go direct, exposing your ISP address to peers. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:613

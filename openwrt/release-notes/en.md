@@ -1,3 +1,3 @@
-- Expanded AmneziaWG support. Go to Servers → Add → Import share links and paste an awg://, amneziawg:// or vpn:// link, or paste the configuration text. To load a file from your device, choose Import .conf file.
-- WireGuard and AmneziaWG imports and exports now preserve all peers, their allowed IPs and keepalive intervals. You can edit the first peer and view the addresses of the others.
-- Subscriptions now recognize AmneziaWG links and configurations with AWG settings. Compressed vpn:// links in subscriptions require the ucode-mod-zlib package. You can still import them manually without it.
+- “Do not proxify torrents” now works in Global mode too. Detected BitTorrent, common peer ports and known trackers go direct even with a dedicated device or UDP exit.
+- Intercepted DHT packets on arbitrary UDP ports are dropped before they enter the tunnel. Explicit blocks remain in force.
+- Direct connections expose your ISP address to peers. Encrypted connections on arbitrary ports may go undetected.

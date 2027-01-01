@@ -605,10 +605,11 @@ function buildRoutingTab(s, features, live) {
 	o.depends('main_udp_node', 'urltest');
 
 	o = s.taboption('routing', form.Flag, 'no_proxy_torrents', _('Do not proxify torrents'),
-		_('Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy.'));
+		_('Detected BitTorrent, common peer ports and known trackers go direct, exposing your ISP address to peers. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed.'));
 	o.default = '1';
 	o.rmempty = false;
-	dependsSelective(o);
+	o.retain = true;
+	o.depends({ routing_mode: NO_CUSTOM });
 
 	o = s.taboption('routing', form.Flag, 'show_advanced_rules', _('Advanced custom rules'),
 		_('Show Routing Nodes and Routing Rules tabs for additional custom rules.'));

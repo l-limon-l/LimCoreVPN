@@ -14,7 +14,7 @@ import { addressDir, addressLists } from 'routing_lists';
 
 const OPTIONS = {
 	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'main_node', 'main_udp_node',
-		'dns_through_vpn', 'rules_wide_ips', 'block_doh', 'update_channel'],
+		'dns_through_vpn', 'rules_wide_ips', 'block_doh', 'update_channel', 'no_proxy_torrents'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark',
 		'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],
