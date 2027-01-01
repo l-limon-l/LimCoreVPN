@@ -1325,16 +1325,27 @@ check('dragging filters and local folders preserves selection, provider slots an
 
 check('actions on a classic server are reachable without moving adjacent cards or switching the server', async ({ page, state, visit }) => {
 	state.service.running = true;
+	state.config.n0.label = '🇫🇮 Финляндия — длинное имя сервера';
+	state.config.n1.label = '🇵🇱 Польша';
 	await visit('overview');
 	const tile = page.locator('.lc-list .lc-ov-node:visible').nth(1);
 	const next = page.locator('.lc-list .lc-ov-node:visible').last();
 	await tile.scrollIntoViewIfNeeded();
 	const top = () => next.evaluate(el => el.offsetTop);
 	const before = await top();
+	const first = await page.locator('.lc-list .lc-ov-node:visible').first().boundingBox();
+	const box = await tile.boundingBox();
+	assert.equal(box.y, first.y);
+	assert.equal(box.height, first.height);
+	const protocol = await tile.locator('.lc-meta .p').boundingBox();
 	await tile.hover();
+	const actions = tile.locator('.lc-ov-tools');
+	assert.equal(await actions.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+	assert.deepEqual(await actions.boundingBox(), protocol);
 	const ping = tile.getByRole('button', { name:/Проверить задержку этого узла/ });
 	await ping.waitFor();
-	assert((await ping.boundingBox()).height >= 40);
+	const button = await ping.boundingBox();
+	assert(button.height >= 40 && box.y + box.height - button.y - button.height >= 4);
 	assert.equal(await top(), before);
 	await tile.locator('.lc-ov-more').click();
 	await page.mouse.move(0,0);

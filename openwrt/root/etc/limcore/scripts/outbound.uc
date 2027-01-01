@@ -404,17 +404,37 @@ function balancerMembers(config, outbounds) {
 		if (tag != null)
 			balancers[tag] ??= b;
 	}
+	/* Xray may send a failed pool back through a loopback outbound. Its rule
+	 * often comes first, but only handles traffic returning from that outbound.
+	 * Keep it as a last resort when no ordinary rule has usable members. */
+	let returns = {}, backup = [];
+	for (let out in arr(config.outbounds)) {
+		if (obj(out).protocol != 'loopback')
+			continue;
+		let tag = text(obj(out.settings).inboundTag);
+		if (tag != null)
+			returns[tag] = true;
+	}
 	for (let rule in arr(routing.rules)) {
 		let balancer = balancers[text(obj(rule).balancerTag) ?? ''];
 		if (!balancer)
 			continue;
 		let selectors = filter(arr(balancer.selector), (s) => type(s) == 'string');
 		let members = filter(outbounds, (o) => length(filter(selectors, (s) => startsWith(o.tag, s))) > 0);
+		if (!length(members))
+			continue;
+		let inbound = list(rule.inboundTag);
+		let loop = length(inbound) && !length(filter(inbound, (tag) => !returns[tag]));
+		if (loop && length(backup))
+			continue;
 		let tests = costTests(balancer);
 		let cheap = filter(members, (o) => !length(filter(tests, (test) => test(o.tag))));
-		return length(cheap) ? cheap : members;
+		let selected = length(cheap) ? cheap : members;
+		if (!loop)
+			return selected;
+		backup = selected;
 	}
-	return [];
+	return backup;
 }
 
 export function serverOutbounds(config) {

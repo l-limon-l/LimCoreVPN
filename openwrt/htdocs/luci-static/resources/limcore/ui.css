@@ -1899,19 +1899,20 @@ body.lc-ui[data-lc-layout=classic] .lc-desktop:not(.lc-bounded) #view :is(h2.lc-
 }
 /* Reserve one line for the protocol or actions. Opening a card never moves
    neighbouring servers under the pointer. Touch and keyboard use the chevron. */
-[data-lc-layout=classic] #view .lc-home .lc-list .lc-ov-node { padding-bottom:46px }
-[data-lc-layout=classic] #view .lc-home .lc-list button.lc-ov-select { min-height:50px; padding-block:6px }
-[data-lc-layout=classic] #view .lc-home .lc-list .lc-ov-more { align-self:start; margin-top:4px }
+[data-lc-layout=classic] #view .lc-home .lc-list .lc-ov-node {
+	--lc-actions-h:52px; padding-bottom:var(--lc-actions-h); align-self:stretch; align-content:stretch;
+}
+[data-lc-layout=classic] #view .lc-home .lc-list button.lc-ov-select { min-height:50px; padding-block:6px; align-self:stretch }
 [data-lc-layout=classic] #view .lc-home .lc-list .lc-meta .lc-node-label {
 	display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
 }
-[data-lc-layout=classic] #view .lc-home .lc-list .lc-meta .p {
-	position:absolute; inset:auto 12px 0; height:46px; display:flex; align-items:center;
-	border-top:1px solid var(--lc-rule); pointer-events:none;
+[data-lc-layout=classic] #view .lc-home .lc-list :is(.lc-meta .p,.lc-ov-tools) {
+	position:absolute; inset:auto 12px 0; height:var(--lc-actions-h); box-sizing:border-box;
+	border-top:1px solid var(--lc-rule); align-items:center;
 }
+[data-lc-layout=classic] #view .lc-home .lc-list .lc-meta .p { display:flex; pointer-events:none }
 [data-lc-layout=classic] #view .lc-home .lc-list .lc-ov-tools {
-	position:absolute; inset:auto 4px 3px; padding:0; flex-wrap:nowrap; justify-content:space-evenly;
-	background:inherit;
+	grid-column:auto; padding:0; flex-wrap:nowrap; justify-content:space-evenly; background:transparent;
 }
 [data-lc-layout=classic] #view .lc-home .lc-list .lc-ov-tools .lc-ov-mini {
 	width:clamp(36px,20%,48px); min-width:0; padding:0; flex-shrink:1;

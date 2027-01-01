@@ -216,7 +216,21 @@ function balanced(selector, costs, rules) {
 	} };
 }
 
+/* A loopback re-enters routing with its own inbound tag when the main pool fails. */
+function withReturn(inbound, main) {
+	let config = balanced([ 'de' ], null, [ { balancerTag: 'A', inboundTag: inbound }, ...main ]);
+	push(config.outbounds, { protocol: 'loopback', tag: 'on-failure', settings: { inboundTag: 'retry' } });
+	config.routing.balancers[1].fallbackTag = 'on-failure';
+	return config;
+}
+
+const ordinary = [ { network: 'tcp,udp', balancerTag: 'B' } ];
 for (let t in [
+	[ 'loopback rule before default', withReturn([ 'retry' ], ordinary), [ 'de-1', 'de-2' ] ],
+	[ 'loopback before real inbound', withReturn('retry', [ { inboundTag: [ 'socks' ], balancerTag: 'B' } ]), [ 'de-1', 'de-2' ] ],
+	[ 'loopback as the only pool', withReturn([ 'retry' ], []), [ 'fi-1' ] ],
+	[ 'mixed loopback and normal inbound', withReturn([ 'retry', 'socks' ], ordinary), [ 'fi-1' ] ],
+	[ 'normal inbound is not a loopback', withReturn([ 'socks' ], ordinary), [ 'fi-1' ] ],
 	[ 'balancer', balanced([ 'de' ]), [ 'de-1', 'de-2' ] ],
 	[ 'two selectors', balanced([ 'de-2', 'fi' ]), [ 'de-2', 'fi-1' ] ],
 	[ 'first balancer named', balanced([ 'de' ], null, [ { balancerTag: 'no' }, { balancerTag: 'A' }, { balancerTag: 'B' } ]), [ 'fi-1' ] ],
