@@ -153,11 +153,14 @@ check('dashboard visits read cached versions without forcing refresh, init or pr
 	const versions = state.calls.filter(c => c.method === 'check_all_updates');
 	assert.equal(versions.length, 5);
 	assert(versions.every(c => c.args.refresh === ''));
+	const promos = requests.filter(batch => batch.includes('luci.limcore.promo'));
+	assert.equal(promos.length, 5);
+	for (const batch of promos) assert.deepEqual(batch, ['luci.limcore.promo']);
 	for (const batch of requests) {
 		if (batch.includes(config)) assert.deepEqual(batch, [config]);
 		for (const method of batch)
 			if (method.startsWith('luci.limcore.') || method.startsWith('rc.'))
-				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats', 'luci.limcore.devices',
+				assert([config, 'luci.limcore.promo', 'luci.limcore.overview_info', 'luci.limcore.overview_stats', 'luci.limcore.devices',
 					'luci.limcore.check_all_updates'].includes(method));
 	}
 }, { bootstrap: true });
