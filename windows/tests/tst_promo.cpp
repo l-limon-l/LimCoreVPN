@@ -1,6 +1,9 @@
 // promo.json as both apps read it (docs/promo-repo/README.md on the android branch).
 #include "core/Promo.h"
 
+#include <QFile>
+#include <QImage>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace limcore;
@@ -55,6 +58,37 @@ private slots:
         QVERIFY(a.endsWith(QStringLiteral(".svg")));
         QVERIFY(Promo::iconPath(QStringLiteral("/d"), QStringLiteral("https://x.org/pic?size=2")).endsWith(QStringLiteral(".png")));
         QVERIFY(a != Promo::iconPath(QStringLiteral("/d"), QStringLiteral("icons/b.svg")));
+    }
+
+    void cachedPictureHasRoundCorners()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile manifest(dir.filePath(QStringLiteral("promo.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(js("{'cards':[{'url':'https://example.org','icon':'icons/card.png'}]}")) > 0);
+        manifest.close();
+
+        const QString path = Promo::iconPath(dir.path(), QStringLiteral("icons/card.png"));
+        QImage source(120, 60, QImage::Format_RGB32);
+        source.fill(Qt::green);
+        QVERIFY(source.save(path));
+
+        const auto imageUrl = [&] {
+            return Promo(dir.path()).cards().first().toMap().value(QStringLiteral("image")).toString();
+        };
+        const QString uri = imageUrl();
+        const QString prefix = QStringLiteral("data:image/png;base64,");
+        QVERIFY(uri.startsWith(prefix));
+        const QImage rounded = QImage::fromData(QByteArray::fromBase64(uri.mid(prefix.size()).toLatin1()));
+        QVERIFY(!rounded.isNull());
+        QCOMPARE(rounded.pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(rounded.pixelColor(159, 0).alpha(), 0);
+        QCOMPARE(rounded.pixelColor(0, 159).alpha(), 0);
+        QCOMPARE(rounded.pixelColor(159, 159).alpha(), 0);
+        QCOMPARE(rounded.pixelColor(80, 80), QColor(Qt::green));
+        QVERIFY(QFile::remove(path));
+        QVERIFY(imageUrl().isEmpty());
     }
 };
 

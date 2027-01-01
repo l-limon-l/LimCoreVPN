@@ -1,5 +1,1 @@
-- With torrent bypass enabled, Xray now recognizes DHT queries and replies and UDP tracker connections on nonstandard ports.
-- Changed the way background gradients and card images are drawn to address Qt Quick crashes on Windows 10 and 11.
-- After a graphics crash, automatic mode uses software rendering for the next launch. An explicit graphics setting still takes precedence.
-- Ping indicators redraw less often and pause when the window is minimized.
-- Promo cards above the servers now wrap long text and show the whole image.
+- Restored the round icon on the promo card above the servers.

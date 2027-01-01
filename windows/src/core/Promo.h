@@ -22,7 +22,7 @@ class Promo : public QObject {
     /**
      * The cards to show (empty while switched off): url, title and subtitle (maps by language,
      * "" for any), mark (a built-in badge: telegram, instagram, whatsapp, vk, youtube, globe, or ""),
-     * image (a file:/// URL of the downloaded picture, or ""), colors (badge background).
+     * image (a PNG data URL of the round picture, or ""), colors (badge background).
      */
     Q_PROPERTY(QVariantList cards READ cards NOTIFY changed)
 

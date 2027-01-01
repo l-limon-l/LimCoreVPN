@@ -2,15 +2,19 @@
 
 #include "core/AppLog.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QPainter>
+#include <QPainterPath>
 #include <QSaveFile>
 #include <QUrl>
 #include <memory>
@@ -61,6 +65,33 @@ bool flag(const QJsonValue &value, bool fallback)
     return fallback;
 }
 
+/** Paint the circular icon before Qt Quick displays it, including on the software backend. */
+QString roundIcon(const QString &path)
+{
+    if (path.isEmpty()) return {};
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QImage original = reader.read();
+    if (original.isNull()) return {};
+    const int crop = qMin(original.width(), original.height());
+    const QRect source((original.width() - crop) / 2, (original.height() - crop) / 2, crop, crop);
+    QImage icon(160, 160, QImage::Format_ARGB32_Premultiplied);
+    icon.fill(Qt::transparent);
+    {
+        QPainter painter(&icon);
+        painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        QPainterPath circle;
+        circle.addEllipse(QRectF(icon.rect()));
+        painter.setClipPath(circle);
+        painter.drawImage(icon.rect(), original, source);
+    }
+    QBuffer png;
+    png.open(QIODevice::WriteOnly);
+    return icon.save(&png, "PNG")
+        ? QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.data().toBase64())
+        : QString();
+}
+
 }  // namespace
 
 Promo::Promo(const QString &dir, QObject *parent) : QObject(parent), m_dir(dir)
@@ -101,7 +132,7 @@ QList<Promo::Card> Promo::parse(const QByteArray &json, const QString &platform)
 QString Promo::iconPath(const QString &dir, const QString &iconSource)
 {
     const QString hash = QString::fromLatin1(QCryptographicHash::hash(iconSource.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
-    // The extension tells QML's Image the format (an SVG is drawn as a vector).
+    // Keep the format so Qt can load the original from the cache.
     QString suffix = QFileInfo(QUrl(iconSource).path()).suffix().toLower();
     if (suffix.isEmpty() || suffix.size() > 4) suffix = QStringLiteral("png");
     return dir + QStringLiteral("/icon-") + hash + QLatin1Char('.') + suffix;
@@ -119,11 +150,8 @@ void Promo::load()
                 {QStringLiteral("title"), card.title},
                 {QStringLiteral("subtitle"), card.subtitle},
                 {QStringLiteral("mark"), card.mark},
-                // A picture that couldn't be downloaded leaves the badge of the link's host.
-                // The file's time in the URL: QML caches images by URL, and a refresh can replace it.
-                {QStringLiteral("image"), !icon.isEmpty() && QFile::exists(icon)
-                                              ? QUrl::fromLocalFile(icon).toString() + QStringLiteral("?v=") + QString::number(QFileInfo(icon).lastModified().toMSecsSinceEpoch())
-                                              : QString()},
+                // An unavailable picture leaves the badge of the link's host.
+                {QStringLiteral("image"), roundIcon(icon)},
                 {QStringLiteral("colors"), card.colors},
             };
         }
@@ -193,7 +221,7 @@ void Promo::refresh()
                 if (error.isEmpty() && !bytes.isEmpty()) {
                     const QString path = iconPath(m_dir, source);
                     QFile old(path);
-                    // The same picture again: the file (and its time, in the image's URL) stays.
+                    // Avoid replacing cached originals if the server sends the same picture.
                     const bool same = old.open(QIODevice::ReadOnly) && old.readAll() == bytes;
                     old.close();
                     QSaveFile out(path);

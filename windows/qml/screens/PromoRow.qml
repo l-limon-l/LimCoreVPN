@@ -66,7 +66,6 @@ Flickable {
                     id: picture
                     anchors.fill: badge
                     source: card.modelData.image || ""
-                    sourceSize: Qt.size(80, 80)
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                 }
