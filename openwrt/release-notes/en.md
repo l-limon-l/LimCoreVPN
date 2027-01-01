@@ -1,5 +1,4 @@
-- In the classic layout, server lists and proxy rules scroll with the LuCI page. The desktop layout keeps its scrollable panels.
-- Run ping and speed tests for any folder or subscription, even one with a single server. When searching, only matching nodes are tested.
-- Low latency values appear in white on a brighter green background in both light and dark themes.
-- Overview shows the LimCore and core versions immediately. The arrow opens About for manual update checks.
-- The device VPN dialog uses compact cards again, with a green border around the selected mode.
+- Updated the classic LuCI interface and improved navigation, scrolling and device controls.
+- Added AmneziaWG profile import and support for multiple peers.
+- Improved large subscription handling, added server sorting and speed checks, and fixed ping retries and server selection after stopping the VPN.
+- Separated website routing from BitTorrent traffic and refined tracker handling and routing list updates.

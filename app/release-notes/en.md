@@ -1,2 +1,11 @@
+- Added AmneziaWG support. Tap “+ → Choose file” and open a .conf profile. You can also scan a QR code or copy a vpn://, awg:// or amneziawg:// link and tap “From clipboard”.
+- On Android TV, select “Send from phone”. Scan the on-screen code with your phone and paste the link or profile text. Use a trusted Wi-Fi network.
+- Subscriptions can no longer change the ping method. This update resets it to GET through the proxy once. You can choose another method in Ping settings.
+- If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
+- Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
+- Restored “Send diagnostics” and “Error reports” under Settings → Other settings. A build issue hid both options in beta 2.8.9.
+- Removed the server search field from the home screen. Search is still available when choosing a server for a widget.
+- The banner above the servers wraps long text, shows the full image and scrolls with the list.
+- With torrent bypass enabled, Xray now recognizes DHT queries and replies and UDP tracker connections on nonstandard ports.
 - Restored the round icon on the promo card above the servers.
 - Server rows fade at the edges of the list as you scroll.

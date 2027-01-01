@@ -1,1 +1,11 @@
+- Added AmneziaWG support. Open “Add configuration → File or QR code” and select a .conf profile or a QR code image. You can also paste a vpn://, awg:// or amneziawg:// link in the Configuration tab.
+- To set up a server manually, choose “Manual entry → AmneziaWG”. Enter the keys in their own fields and paste the AmneziaWG options from [Interface], one per line.
+- Subscriptions can no longer change the ping method. This update resets it to GET through the proxy once. You can choose another method in Ping settings.
+- If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
+- Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
+- With torrent bypass enabled, Xray now recognizes DHT queries and replies and UDP tracker connections on nonstandard ports.
+- Changed the way background gradients and card images are drawn to address Qt Quick crashes on Windows 10 and 11.
+- After a graphics crash, automatic mode uses software rendering for the next launch. An explicit graphics setting still takes precedence.
+- Ping indicators redraw less often and pause when the window is minimized.
+- Promo cards above the servers now wrap long text and show the whole image.
 - Restored the round icon on the promo card above the servers.

@@ -1,3 +1,7 @@
+- Added AmneziaWG support. Open “Add configuration → File or QR code” and select a .conf profile or a QR code image. You can also paste a vpn://, awg:// or amneziawg:// link in the Configuration tab.
+- On Steam Deck, add the profile in LimCore in Desktop Mode. Return to Gaming Mode and select the server in the LimCore plugin for Decky.
+- Fixed the “File is too large” error when updating routing profiles. Domain and IP address lists can now be up to 256 MiB each.
 - Subscriptions can no longer change the ping method. This update resets it to GET through the proxy once. You can choose another method in Ping settings.
 - If a subscription refreshes during a latency check, unchanged servers keep their results. LimCore automatically checks new and changed servers.
 - Lists sorted by latency keep their order during a refresh. Stopping a check prevents the refresh from restarting it.
+- When torrent bypass is enabled, Xray detects DHT and UDP tracker traffic on nonstandard ports.
