@@ -244,6 +244,14 @@ if [ "$PM" = apk ]; then
 	done
 	spin "устанавливаю пакет" apk add --allow-untrusted /tmp/app.$EXT ||
 		{ show_tail "$SPIN_OUT"; die "apk add завершился ошибкой."; }
+	# apk may preserve edited code under /etc and report success. Avoid
+	# reloading the VPN with routing modules from different versions.
+	for module in core_config.uc device_routes.uc firewall.uc firewall_rules.uc; do
+		active="/etc/limcore/scripts/$module"
+		[ -f "$active.apk-new" ] || continue
+		cmp -s "$active" "$active.apk-new" ||
+			die "Пакет установлен, но apk оставил локальный $module. Сравните его с $active.apk-new и примените изменения перед перезапуском LimCore."
+	done
 else
 	# --force-downgrade: v2 нумеруется 2.0, 2.0.1, 2.1…, а старые сборки — датой (2026.09.26-r127),
 	# и без флага opkg счёл бы переход на v2 откатом и молча отказался ставить.

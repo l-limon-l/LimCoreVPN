@@ -97,6 +97,13 @@ each([
 
 const steam = [{ enabled: '1', source: 'steam' }];
 
+for (let mode in [ 'proxy_banned_ru', 'global', 'custom', 'custom_json' ]) {
+	let cfg = { routing_mode: mode, main_udp_node: 'same', no_proxy_torrents: '1' };
+	let post = make({ config: cfg }).post;
+	equal(`${mode}: DHT guard`, index(post, '!limcore: DHT') >= 0, mode in [ 'proxy_banned_ru', 'global' ]);
+	hasnt('disabled', make({ config: { ...cfg, no_proxy_torrents: '0' } }).post, '!limcore: DHT');
+}
+
 /* ---- Interception by rules (section 3a) ---- */
 
 each([
@@ -424,7 +431,7 @@ const HOSTILE = ['EVIL', '"; EVIL', '" } EVIL {', '1 EVIL', '443; EVIL', '443\nE
 	'$(EVIL)', '`EVIL`', '#EVIL', '@EVIL', 'EVIL*', ['EVIL "'], [['EVIL }']], { 'EVIL "': 'EVIL' }, 0, -1, 1e300, true];
 const OPTIONS = {
 	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'main_node', 'main_udp_node', 'dns_through_vpn',
-		'rules_wide_ips', 'block_doh'],
+		'rules_wide_ips', 'block_doh', 'no_proxy_torrents'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark', 'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],
 	routing: ['default_outbound'], server: ['enabled'], dhcp: ['dns_redirect', 'port'],
@@ -564,6 +571,62 @@ const files = (out) => map(['fw4_forward.nft', 'fw4_input.nft', 'fw4_post.nft'],
 	got = lists('');
 	has('ip_lists: a full run asks every list', got.fetched, 'aws_ip.txt');
 	equal('ip_lists: a full run replaces a changed list', got.out, 'changed\n');
+
+	/* In dev only sets with addresses have .txt files, and --missing must not use a stable cache entry. */
+	const dev = { limcore: {
+		config: { '.type': 'limcore', main_node: 'n', update_channel: 'dev', rules_wide_ips: '1' },
+		r1: { '.type': 'proxy_ru_rule', enabled: '1', source: [
+			'ai', 'google_ai', 'github', 'spotify', 'steam', 'aws', 'refilter', 'russia-inside', 'youtube', 'epicgames', 'anydesk',
+			'cloudflare', 'cloudfront', 'digitalocean', 'discord', 'google-meet', 'hetzner', 'meta', 'ovh', 'roblox', 'telegram', 'twitter'
+		] }
+	} };
+	const paths = [
+		'ai/claude_ip', 'github_ip', 'spotify_ip', 'steam_ip', 'aws_ip', 'refilter/ruleset-ip-refilter_ipsum', 'itdoginfo/cloudflare',
+		'itdoginfo/cloudfront', 'itdoginfo/digitalocean', 'itdoginfo/discord', 'itdoginfo/google_meet', 'itdoginfo/hetzner',
+		'itdoginfo/meta', 'itdoginfo/ovh', 'itdoginfo/roblox', 'itdoginfo/telegram', 'itdoginfo/twitter'
+	];
+	writefile(`${dir}/cached/itdoginfo__telegram.txt`, '5.28.192.0/18\n');
+	writefile(`${dir}/cached/stable-only.txt`, '5.0.0.0/8\n');
+	writefile(`${dir}/uci.json`, sprintf('%J', dev));
+	got = lists('--missing');
+	equal('dev: only available lists, including ones cached on stable', sort(split(trim(got.fetched), '\n')),
+		sort(map(paths, (path) => 'https://limcore.cc/updates/routing-dev/' + path + '.txt')));
+	equal('dev: no second download', lists('--missing'), { out: '', fetched: '' });
+	equal('dev: separate cache', readfile(`${dir}/cached-dev/itdoginfo__telegram.txt`), '10.9.8.0/24\n');
+	equal('dev: stable cache unchanged', readfile(`${dir}/cached/itdoginfo__telegram.txt`), '5.28.192.0/18\n');
+	equal('dev: stable cleanup skipped', readfile(`${dir}/cached/stable-only.txt`), '5.0.0.0/8\n');
+	dev.limcore.r1.source = 'telegram';
+	for (let channel in [ 'dev', 'release' ]) {
+		dev.limcore.config.update_channel = channel;
+		writefile(`${dir}/uci.json`, sprintf('%J', dev));
+		equal(channel + ': firewall script', shell(`LIMCORE_TEST_UCI=${dir}/uci.json LIMCORE_FW_DIR=${dir}/rules LIMCORE_IPLIST_DIR=${dir}/cached ucode -L stub firewall.uc`), '');
+		const post = files(`${dir}/rules`)[2];
+		has(channel + ': own cache', post, channel == 'dev' ? '10.9.8.0/24' : '5.28.192.0/18');
+		hasnt(channel + ': other cache ignored', post, channel == 'dev' ? '5.28.192.0/18' : '10.9.8.0/24');
+	}
+
+	/* An explicit Claude switch also owns its IP set, including data left in the cache from an earlier run. */
+	dev.limcore.config.update_channel = 'dev';
+	dev.limcore.r1.source = 'ai';
+	dev.limcore.r2 = { '.type': 'proxy_ru_rule', enabled: '0', source: 'ai.claude' };
+	const claude = `${dir}/cached-dev/ai__claude_ip.txt`;
+	writefile(claude, '160.79.104.0/23\n');
+	for (let enabled in [ '0', '1' ]) {
+		dev.limcore.r2.enabled = enabled;
+		writefile(`${dir}/uci.json`, sprintf('%J', dev));
+		equal('Claude: firewall', shell(`LIMCORE_TEST_UCI=${dir}/uci.json LIMCORE_FW_DIR=${dir}/rules LIMCORE_IPLIST_DIR=${dir}/cached ucode -L stub firewall.uc`), '');
+		equal('Claude: cache only used if enabled', index(files(`${dir}/rules`)[2], '160.79.104.0/23') >= 0, enabled == '1');
+		equal('Claude: exactly one download if enabled', lists('').fetched,
+			enabled == '1' ? 'https://limcore.cc/updates/routing-dev/ai/claude_ip.txt\n' : '');
+		if (enabled == '0') {
+			equal('Claude: stale list removed', readfile(claude), null);
+			writefile(claude, '160.79.104.0/23\n');
+		}
+	}
+	dev.limcore.config.update_channel = 'release';
+	writefile(`${dir}/uci.json`, sprintf('%J', dev));
+	equal('release: only the original AI URLs', sort(split(trim(lists('').fetched), '\n')),
+		[ 'https://limcore.cc/updates/routing/ai.txt', 'https://limcore.cc/updates/routing/ai_ip.txt' ]);
 
 	equal('empty configuration', run({}, `${dir}/empty`), '');
 	equal('empty configuration: Russia, the DoH rows only', slice(files(`${dir}/empty`), 0, 2),

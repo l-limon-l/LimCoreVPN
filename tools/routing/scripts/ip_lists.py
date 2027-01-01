@@ -46,7 +46,7 @@ def lines_of(path, sing_box):
         subprocess.run([sing_box, 'rule-set', 'decompile', '--output', out, path], check=True)
         with open(out, encoding='utf-8') as f:
             data = json.load(f)
-    lines, skipped = [], 0
+    lines, skipped = {}, 0
     for rule in data.get('rules', []):
         if 'ip_cidr' not in rule:
             continue
@@ -60,12 +60,12 @@ def lines_of(path, sing_box):
         for cidr in items(rule['ip_cidr']):
             net = ipaddress.ip_network(cidr, strict=False)
             line = f'{net}{tail}'
-            if line not in lines:
-                lines.append(line)
-    return lines, skipped
+            lines[line] = None
+    return list(lines), skipped
 
 
-def main(sing_box, dist):
+def main(sing_box, dist, dev=False):
+    folder = 'routing-dev' if dev else 'routing'
     written = 0
     for root, _, files in os.walk(dist):
         for name in sorted(files):
@@ -75,11 +75,13 @@ def main(sing_box, dist):
             lines, skipped = lines_of(path, sing_box)
             rel = os.path.relpath(path, dist)
             if skipped:
+                if dev:
+                    sys.exit(f'{rel}: {skipped} unsupported address rules')
                 print(f'  {rel}: {skipped} rules with addresses cannot be said as lines, left out')
             if not lines:
                 continue
             with open(path[:-4] + '.txt', 'w', encoding='utf-8', newline='\n') as f:
-                f.write(f'# {rel}: addresses for interception by rules, from limcore.cc/updates/routing/\n')
+                f.write(f'# {rel}: addresses for interception by rules, from limcore.cc/updates/{folder}/\n')
                 f.write('\n'.join(lines) + '\n')
             written += 1
             print(f'  {rel[:-4]}.txt: {len(lines)} lines')
@@ -87,4 +89,4 @@ def main(sing_box, dist):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], len(sys.argv) > 3 and sys.argv[3] == 'dev')

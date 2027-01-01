@@ -192,14 +192,14 @@ function renderLimcoreCard(info, lock, subscribe) {
 		});
 	}
 
-	function changeChannel() {
+	async function changeChannel() {
 		const next = channelSelect.value;
 		if (channel === next) return;
 		const question = (next === 'dev')
 			? _('Switch to the beta channel? LimCore installs the newest beta build now and then follows the betas. They are tested less and may break.')
 			: _('Switch to the stable channel? LimCore installs the current stable release now, even if it is older than the beta you have.');
 
-		if (!confirm(question)) {
+		if (!await limcore.ask(question, _('Switch channel'))) {
 			restoreChoice(channelSelect, channel);
 			return Promise.resolve();
 		}
@@ -269,7 +269,7 @@ function renderCoreCard(info, lock, subscribe, onInstalled) {
 		if (!state.installed)
 			return _('Install');
 		if (state.variant && state.variant !== state.selected)
-			return _('Switch');
+			return _('Switch build');
 		return current ? _('Reinstall') : _('Update');
 	}
 
@@ -377,8 +377,8 @@ function renderCoreCard(info, lock, subscribe, onInstalled) {
 			paint(message, _('Core installed. Check kmod-nft-tproxy and kmod-tun in the package manager. Module installation was not confirmed.'), 'warn');
 	}
 
-	function remove() {
-		if (!confirm(_('Remove') + ' sing-box-extended?'))
+	async function remove() {
+		if (!await limcore.ask(_('Remove') + ' sing-box-extended?', _('Remove')))
 			return Promise.resolve();
 		installButton.disabled = true;
 		removeButton.disabled = true;
@@ -504,7 +504,7 @@ function renderNoCore(customPath) {
 function renderService(lock) {
 	const message = liveMessage();
 	const restart = button(_('Restart'), 'reset', async () => {
-		if (!confirm(_('Restart LimCore now? The connection drops for a few seconds.'))) return;
+		if (!await limcore.ask(_('Restart LimCore now? The connection drops for a few seconds.'), _('Restart'))) return;
 		lock(true);
 		paint(message, _('Restarting… (may take ~5 s)'), 'muted');
 		const reply = await callRestart();

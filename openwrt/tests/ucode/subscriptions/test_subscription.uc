@@ -492,6 +492,18 @@ w.s.about = { [URL_A]: 'HTTP/1.1 200 OK\n\n' };
 run(w.uci, w.s);
 check('an answer without them drops them', [ about.subscription_title, about.subscription_info ], [ [ B + ' Old title' ], null ]);
 
+/* A subscription refresh replaces an old loopback destination under the same label. */
+let rerouted = pool('Geo', 'east', 'west');
+push(rerouted.outbounds, outbound('spare', 'backup'), { tag: 'loop', protocol: 'loopback', settings: { inboundTag: 'retry' } });
+rerouted.routing.balancers[0].fallbackTag = 'loop';
+push(rerouted.routing.balancers, { tag: 'backup', selector: [ 'spare' ] });
+unshift(rerouted.routing.rules, { inboundTag: [ 'retry' ], balancerTag: 'backup' });
+w = started({ [XRAY_AGENT + ' ' + URL_A]: sprintf('%J', [ single('Geo', 'backup') ]) });
+let geoName = md5('Geo');
+w.s.answers[XRAY_AGENT + ' ' + URL_A] = sprintf('%J', [ rerouted ]);
+check('route the refreshed subscription through its ordinary pool', [ run(w.uci, w.s), labels(w.uci), w.uci.get('limcore', geoName, 'type') ],
+	[ true, [ 'Geo', 'Geo · p-east', 'Geo · p-west' ], 'urltest' ]);
+
 /* Pools of Xray */
 w = started({ [XRAY_AGENT + ' ' + URL_A]: sprintf('%J', [ pool('P', 'a', 'b'), pool('Q', 'b', 'a'), single('S', 'a') ]), [URL_A]: link('never', 'z') });
 check('two balancers over one server', labels(w.uci), [ 'P', 'P · p-a', 'P · p-b', 'Q', 'Q · p-b', 'Q · p-a', 'S' ]);

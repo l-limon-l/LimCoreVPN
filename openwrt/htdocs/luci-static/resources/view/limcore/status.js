@@ -9,10 +9,6 @@
 'require limcore.about as about';
 'require limcore.maintenance as maintenance';
 
-// Bookmarks to /system and /system/core open the same screen as /system/support.
-if (new URLSearchParams(location.search).get('panel') !== 'logs')
-	return maintenance.page(about.renderAbout);
-
 const callLogClean = rpc.declare({
 	object: 'luci.limcore', method: 'log_clean', params: ['type'], expect: { '': {} }
 });
@@ -74,7 +70,7 @@ function renderLog(title, type, logLevel) {
 		}).finally(() => { reading = null; });
 	};
 	panel.addEventListener('toggle', refresh);
-	poll.add(refresh, L.env.pollinterval);
+	limcore.pagePoll(refresh, L.env.pollinterval);
 
 	const controls = [];
 
@@ -112,7 +108,7 @@ function renderLog(title, type, logLevel) {
 	}
 
 	const clean = button(_('Clean log'), 'negative', async () => {
-		if (!confirm(_('Clean log') + ' — ' + title + '?')) return;
+		if (!await limcore.ask(_('Clean log') + ' — ' + title + '?', _('Clean log'))) return;
 		clean.disabled = true;
 		try {
 			const reply = await L.resolveDefault(callLogClean(type), {});
@@ -134,6 +130,8 @@ function renderLog(title, type, logLevel) {
 }
 
 return maintenance.page(info => {
+	if (new URLSearchParams(location.search).get('panel') !== 'logs')
+		return about.renderAbout(info);
 	const main = renderLog('LimCore', 'daemon');
 	main.open = true;
 	return E('div', { 'class': 'cbi-map lc-sys' }, [

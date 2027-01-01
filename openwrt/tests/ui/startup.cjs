@@ -136,7 +136,7 @@ check('a truncated page never populates the editor', async ({ visit, page, injec
 	assert.equal(await page.locator('.cbi-map, .cbi-button-apply').count(), 0);
 });
 
-check('repeated dashboard visits never execute the init script, core version check or a probe', async ({ visit, page, state, requests }) => {
+check('dashboard visits read cached versions without forcing refresh, init or probes', async ({ visit, page, state, requests }) => {
 	state.service.running = true;
 	for (let i = 0; i < 5; i++) {
 		if (i) {
@@ -146,14 +146,19 @@ check('repeated dashboard visits never execute the init script, core version che
 		await visit('');
 		await page.locator('.lc-ov-power[aria-pressed=true]:enabled').waitFor();
 		await page.locator('.lc-selected').filter({ hasText: '35' }).waitFor();
+		await page.locator('.lc-overview-side .val.ok').waitFor();
 		assert.equal(await page.locator('.lc-ov-node').count(), 6);
 	}
 	assert.equal(requests.filter(batch => batch.includes(config)).length, 5);
+	const versions = state.calls.filter(c => c.method === 'check_all_updates');
+	assert.equal(versions.length, 5);
+	assert(versions.every(c => c.args.refresh === ''));
 	for (const batch of requests) {
 		if (batch.includes(config)) assert.deepEqual(batch, [config]);
 		for (const method of batch)
 			if (method.startsWith('luci.limcore.') || method.startsWith('rc.'))
-				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats'].includes(method));
+				assert([config, 'luci.limcore.overview_info', 'luci.limcore.overview_stats', 'luci.limcore.devices',
+					'luci.limcore.check_all_updates'].includes(method));
 	}
 }, { bootstrap: true });
 
@@ -202,10 +207,20 @@ check('a delayed procd response leaves the list available and toggles disabled u
 	await page.locator('.lc-ov-title').filter({ hasText: 'неизвестно' }).waitFor();
 	assert(await page.locator('.lc-ov-power').isDisabled());
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 0);
+	await page.locator('.lc-group-tabs button').first().click();
 	await page.locator('.lc-search').fill('Швеция');
 	assert.equal(await page.locator('.lc-ov-node:visible').count(), 1);
 	await page.locator('.lc-ov-power[aria-pressed=true]:enabled').waitFor({ timeout: 8000 });
+	assert.equal(await page.locator('.lc-ov-node:visible').count(), 1);
 	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 6);
+});
+
+check('a denied service list is not mistaken for a stopped VPN', async ({ page, visit, inject }) => {
+	inject(batch => batch.includes('service.list') ? [6] : null);
+	await visit('');
+	await page.locator('.lc-ov-title').filter({ hasText: 'неизвестно' }).waitFor();
+	assert(await page.locator('.lc-ov-power').isDisabled());
+	assert.equal(await page.locator('.lc-ov-node .lc-ov-select:enabled').count(), 0);
 });
 
 check('unavailable optional info does not claim that the core is missing', async ({ visit, page, inject }) => {

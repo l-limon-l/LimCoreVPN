@@ -207,13 +207,14 @@ return limcore.configView({
 		fields.addEventListener('click', sync);
 
 		const dialog = ui.showModal(title, [
-			fields, error,
+			E('div', { 'class': 'lc-dev-body' }, [ fields, error ]),
 			E('div', { 'class': 'right' }, [ cancel, ' ', save ])
 		], 'lc-dev-dialog');
 		dialog.setAttribute('role', 'dialog');
 		dialog.setAttribute('aria-modal', 'true');
 		dialog.setAttribute('aria-label', title);
 		sync();
+		return dialog;
 	},
 
 	handleVpnNode: async function(dev, event) {
@@ -262,7 +263,10 @@ return limcore.configView({
 							}
 						}, [ limcore.renderNodeLabel(nodeName(sid)),
 							uci.get('limcore', sid, 'type') === 'urltest' ? E('small', {}, _('auto-select')) : '',
-							delays && sid in delays ? E('small', {}, limcore.delaySuffix(delays, sid)) : ''
+							delays && sid in delays ? E('small', {
+								'class': 'lc-dev-delay',
+								style: 'color:' + limcore.delayColor(delays[sid] ?? 65535)
+							}, limcore.delaySuffix(delays, sid)) : ''
 						]));
 					});
 				});
@@ -275,6 +279,7 @@ return limcore.configView({
 				input.addEventListener('change', () => {
 					mode = m.id;
 					picker.hidden = mode !== 'node';
+					if (!picker.hidden) picker.scrollIntoView({ block: 'nearest' });
 				});
 				return E('label', { 'class': 'lc-dev-mode' }, [
 					input, E('span', {}, [ E('strong', {}, m.title), E('span', { 'class': 'lc-dev-help' }, m.descr) ])
@@ -283,7 +288,7 @@ return limcore.configView({
 			picker.hidden = mode !== 'node';
 			drawList();
 			refreshChosen();
-			this.showDeviceDialog(_('VPN for device'), [
+			const dialog = this.showDeviceDialog(_('VPN for device'), [
 				E('p', {}, [ E('strong', {}, [ dev.display ]), ' · ', E('code', {}, [ dev.mac ]) ]),
 				...radios,
 				picker,
@@ -296,7 +301,8 @@ return limcore.configView({
 				if (!result.applied && mode)
 					ui.addNotification(null, E('p', {}, _('Device route saved. It will apply when LimCore starts.')), 'info');
 			});
-			document.querySelector('.lc-dev-mode input:checked')?.focus({ preventScroll: true });
+			dialog.classList.add('lc-dev-vpn');
+			dialog.querySelector('.lc-dev-mode input:checked')?.focus({ preventScroll: true });
 		} catch (err) {
 			this.busy = false;
 			ui.addNotification(null, E('p', {}, [ _('Could not load VPN nodes.') + ' ' + (err.message || '') ]), 'error');
@@ -387,7 +393,7 @@ return limcore.configView({
 			'click': ui.createHandlerFn(this, 'handleResumeAll')
 		}, _('Resume all'));
 
-		poll.add(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
+		limcore.pagePoll(function() { return document.hidden ? Promise.resolve() : self.refresh(); }, 10);
 
 		return E('div', { 'class': 'cbi-map' }, [
 			limcore.pageHeading(_('Devices')),

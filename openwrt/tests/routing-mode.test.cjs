@@ -53,7 +53,7 @@ test('Russia rules remain selectable after loading global mode', () => {
 				value(key, label) { this.keylist.push(key); this.vallist.push(label); }
 			};
 		} } };
-		build(() => mode, { sections: () => rows })({ taboption: () => grid });
+		build(() => mode, { sections: () => rows, get: () => 'release' })({ taboption: () => grid });
 		assert.equal(grid.retain, true);
 		assert.equal(fields.source.keylist[0], '');
 		for (const row of rows) {

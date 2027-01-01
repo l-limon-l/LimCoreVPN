@@ -3,6 +3,7 @@
 'use strict';
 
 import { vlessEncryption } from 'link';
+import { wgKey } from './wgconf.uc';
 
 /* ucode compiles a regex literal every time it is evaluated, which is most of a node's time. */
 const BASE64 = /^[A-Za-z0-9+\/]+={0,2}$/;
@@ -18,7 +19,7 @@ const KEY32 = /^[A-Za-z0-9+\/_-]{43}=?$/;
 const LETTERS = /^[A-Za-z]+$/;
 const LINE_ENDS = /[\r\n]/;
 const MARK = /^(0x[0-9A-Fa-f]{1,8}|[0-9]{1,10})$/;
-const PACKET = /^([ ]*<[a-z]+( [0-9A-Za-z]+)?>[ ]*)+$/;
+const PACKET_TAG = /^<([a-z]+)( +([0-9A-Za-z]+))?$/;
 const PREFIX = /^([^\/]+)(\/([0-9]+))?$/;
 const RANGE = /^([0-9]{1,10})(-([0-9]{1,10}))?$/;
 const SHORT_ID = /^([0-9A-Fa-f][0-9A-Fa-f]){0,8}$/;
@@ -966,23 +967,60 @@ function prefixes(v) {
 	return length(out) ? out : null;
 }
 
+/* Never broaden an imported peer to the default routes on an invalid AllowedIPs entry. */
+function allowedPrefixes(v) {
+	let raw = items(v), addresses = prefixes(raw);
+	return length(addresses) == length(raw) ? addresses : null;
+}
+
 function reservedBytes(v) {
 	let list = map(split(join(',', items(v)), ','), (s) => integer(0, 255)(trim(s)));
 	return (length(list) == 3 && !(null in list)) ? list : null;
 }
 
-/* Packets described by tags: <b 0x00ff><r 20><t> */
+/* Limit the expanded size too. The device allocates it on every handshake. */
 function packetSpec(v) {
-	return whole(v, PACKET, 16384);
+	let value = text(v), size = 0;
+	if (!value || length(value) > 16384 || match(value, LINE_ENDS))
+		return null;
+	let tags = split(trim(value), '>');
+	if (pop(tags) !== '')
+		return null;
+	for (let tag in tags) {
+		let parts = match(trim(tag), PACKET_TAG);
+		if (!parts)
+			return null;
+		let name = parts[1], arg = parts[3];
+		if (name in [ 'c', 't', 'd', 'ds' ]) {
+			if (arg)
+				return null;
+			if (name in [ 'c', 't' ])
+				size += 4;
+		}
+		else if (name == 'b') {
+			let bytes = replace(arg ?? '', /^0x/, '');
+			if (!match(bytes, /^[0-9a-fA-F]+$/) || length(bytes) % 2)
+				return null;
+			size += length(bytes) / 2;
+		}
+		else if ((name in [ 'r', 'rc', 'rd', 'dz' ]) && whole(arg, /^[0-9]{1,5}$/))
+			size += int(arg, 10);
+		else
+			return null;
+		if (size > 65507)
+			return null;
+	}
+	return size ? value : null;
 }
 
-const header = must(spanText(0, 4294967295)), timing = spanText(0);
+const header = must(spanText(0, 4294967295)), timing = header;
+const amountAWG = must(integer(0, 1500)), packetAWG = must(packetSpec);
 
 const AMNEZIA = prefixed('amnezia_', {
-	jc: count, jmin: count, jmax: count, s1: count, s2: count, s3: count, s4: count,
+	jc: must(integer(0, 128)), jmin: amountAWG, jmax: amountAWG, s1: amountAWG, s2: amountAWG, s3: amountAWG, s4: amountAWG,
 	h1: header, h2: header, h3: header, h4: header,
-	i1: packetSpec, i2: packetSpec, i3: packetSpec, i4: packetSpec, i5: packetSpec,
-	header_protection_key: must(key32), content_padding_addition: timing, rekey_after_time: timing,
+	i1: packetAWG, i2: packetAWG, i3: packetAWG, i4: packetAWG, i5: packetAWG,
+	header_protection_key: must(wgKey), content_padding_addition: must(spanText(0, 1500)), rekey_after_time: timing,
 	rekey_timeout: timing, reject_after_time: timing, keepalive_timeout: timing, max_handshake_attempts: timing,
 	random_trailers: flag, disable_cookies: flag
 });
@@ -995,13 +1033,19 @@ function amneziaOf(node, env) {
 	for (let name in AMNEZIA_FLAGS)
 		if (out[name] && !accepts(env, 'awg-flags'))
 			delete out[name];
-	/* what amneziawg-go refuses; junk is the client's own business, the rest must equal the server's */
-	if ((out.jmin ?? 0) > (out.jmax ?? 0))
-		for (let name in [ 'jc', 'jmin', 'jmax' ])
-			delete out[name];
-	if (out.s1 != null && out.s2 != null && out.s1 + 56 == out.s2)
-		die('s1 and s2 make packets of equal size');
-	let spans = filter(map([ 'h1', 'h2', 'h3', 'h4' ], (name) => span(out[name], 0, 4294967295)), (s) => s != null);
+	/* A broken AmneziaWG node must not turn into a plain WireGuard connection. */
+	if (!length(out))
+		die('no AmneziaWG options');
+	if ((out.jmin ?? 0) > (out.jmax ?? 0) || (out.jc && !out.jmax))
+		die('invalid AmneziaWG junk packet sizes');
+	if (out.header_protection_key) {
+		if (match(out.header_protection_key, /^A{42}[A-D]=$/))
+			die('invalid AmneziaWG header protection key');
+		for (let name in [ 's1', 's2', 's3', 's4' ])
+			if ((out[name] ?? 0) < 12)
+				die('AmneziaWG header protection requires s1-s4 of at least 12');
+	}
+	let spans = map([ 'h1', 'h2', 'h3', 'h4' ], (name, i) => span(out[name] ?? '' + (i + 1), 0, 4294967295));
 	for (let i = 0; i < length(spans); i++)
 		for (let j = 0; j < i; j++)
 			if (spans[i][0] <= spans[j][1] && spans[j][0] <= spans[i][1])
@@ -1012,25 +1056,34 @@ function amneziaOf(node, env) {
 const WIREGUARD = {
 	address: [ 'wireguard_local_address', need(prefixes) ],
 	mtu: [ 'wireguard_mtu', integer(576, 65535) ],
-	private_key: [ 'wireguard_private_key', need(key32) ]
+	private_key: [ 'wireguard_private_key', need(wgKey) ]
 };
 
 const WIREGUARD_PEER = {
 	address: [ 'address', need(host) ],
 	port: [ 'port', need(port) ],
-	public_key: [ 'wireguard_peer_public_key', need(key32) ],
-	pre_shared_key: [ 'wireguard_pre_shared_key', must(key32) ],
+	public_key: [ 'wireguard_peer_public_key', need(wgKey) ],
+	pre_shared_key: [ 'wireguard_pre_shared_key', must(wgKey) ],
+	allowed_ips: [ 'wireguard_allowed_ips', must(allowedPrefixes) ],
 	persistent_keepalive_interval: [ 'wireguard_persistent_keepalive_interval', integer(0, 65535) ],
 	reserved: [ 'wireguard_reserved', reservedBytes ]
 };
 
 function endpointOf(node, env, tag) {
-	let peer = { ...fields(node, WIREGUARD_PEER), allowed_ips: [ '0.0.0.0/0', '::/0' ] };
-	if (peer.reserved && !accepts(env, 'wg-reserved')) {
-		delete peer.reserved;
-		report(env, nameOf(node), 'the core has no reserved bytes');
+	let peers = [], seen = {};
+	for (let options in [ node, ...map(items(node.wireguard_extra_peers), objectOf) ]) {
+		let peer = fields(options, WIREGUARD_PEER);
+		if (seen[peer.public_key])
+			die('duplicate WireGuard peer');
+		seen[peer.public_key] = true;
+		peer.allowed_ips ??= [ '0.0.0.0/0', '::/0' ];
+		if (peer.reserved && !accepts(env, 'wg-reserved')) {
+			delete peer.reserved;
+			report(env, nameOf(node), 'the core has no reserved bytes');
+		}
+		push(peers, peer);
 	}
-	let out = { type: 'wireguard', tag: tag, system: false, ...fields(node, WIREGUARD), peers: [ peer ] };
+	let out = { type: 'wireguard', tag: tag, system: false, ...fields(node, WIREGUARD), peers: peers };
 	let amnezia = node.type == 'amneziawg' ? amneziaOf(node, env) : {};
 	if (length(amnezia))
 		out.amnezia = amnezia;

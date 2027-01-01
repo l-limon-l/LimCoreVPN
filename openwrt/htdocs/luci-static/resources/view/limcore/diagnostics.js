@@ -307,7 +307,7 @@ return limcore.configView({
 		const watchNode = (label, tag) => {
 			const value = E('span', { 'class': 'diag-gray' }, [ '—' ]);
 
-			poll.add(() => document.hidden ? Promise.resolve() : callActiveNode(tag, true).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
+			limcore.pagePoll(() => document.hidden ? Promise.resolve() : callActiveNode(tag, true).then((reply) => dom.content(value, activeNode(reply))), L.env.pollinterval);
 			nodeRows.push(diagRow(label, value));
 		};
 

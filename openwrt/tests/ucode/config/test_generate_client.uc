@@ -90,6 +90,11 @@ for (let dns in [ 'off', 'die', '' ])
 eq(run(settings(), [], { LIMCORE_CORE_OUT: '' }).code, 0, 'the default place');
 ok(length(readfile(`${RUN}/core.json`)) > 100, 'the default place has it');
 
+for (let channel, path in { release: 'routing/ai.srs', dev: 'routing-dev/ai/chatgpt.srs' }) {
+	const made = run(settings({ update_channel: channel }, [ { '.name': 'ai1', '.type': 'proxy_ru_rule', enabled: '1', source: 'ai' } ]));
+	eq(json(made.file).route.rule_set[2].url, 'https://limcore.cc/updates/' + path, 'channel from UCI: ' + channel);
+}
+
 /* ---- whole or nothing ---- */
 
 writefile(OUT, 'old');

@@ -19,11 +19,8 @@
 /* The Nodes page: own nodes (grid and edit dialog), their import, the subscriptions and the
  * ping settings. Blocks marked KEPT are carried over unchanged. */
 
-/* KEPT K1: carried over word for word */
 /* AmneziaWG 3.x options, as the .conf (and Amnezia's own JSON) names them, with the UCI
- * option each is kept in. Values are numbers or ranges ("100-120"), the key a string.
- * RandomTrailers and DisableCookies have no field in the core's config, so they are not
- * carried. */
+ * option each is kept in. Values are numbers or ranges ("100-120"), the key a string. */
 const AWG3_FIELDS = [
 	[ 'HeaderProtectionKey',    'amnezia_header_protection_key' ],
 	[ 'ContentPaddingAddition', 'amnezia_content_padding_addition' ],
@@ -41,7 +38,18 @@ const AWG3_FLAGS = [
 const awgFlag = (v) => /^(on|true|1|yes)$/i.test(String(v ?? '').trim()) ? '1' : null;
 /* PersistentKeepalive may come as a range ("25-35"); the core takes one number. */
 const awgKeepalive = (v) => (String(v ?? '').match(/^\s*(\d+)/) || [])[1] || null;
-/* END KEPT K1 */
+
+const callConfParse = rpc.declare({
+	object: 'luci.limcore',
+	method: 'conf_parse',
+	params: [ 'text' ],
+	reject: true
+});
+
+function isWgConf(text) {
+	const first = text.split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[#;]/.test(line));
+	return /^\[interface\]\s*(?:[#;].*)?$/i.test(first || '');
+}
 
 /* ---- Amnezia vpn:// links ---- */
 
@@ -93,9 +101,15 @@ function parseJSON(text) {
 	}
 }
 
-/* base64url of a 4-byte big-endian length followed by a zlib stream of JSON. */
+/* Qt qCompress prefixes its zlib stream with the big-endian JSON size. Bound the
+ * actual decompressed size too, as the size field comes from the pasted link. */
 async function decodeVpnPayload(line) {
-	let data = line.slice('vpn://'.length).trim().replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+	const limit = 1024 * 1024;
+	if (line.length > limit * 2)
+		throw new Error('oversize vpn:// link');
+
+	let data = decodeURIComponent(line.slice('vpn://'.length).split('#', 1)[0].trim())
+		.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
 
 	data += '='.repeat((4 - data.length % 4) % 4);
 
@@ -104,50 +118,189 @@ async function decodeVpnPayload(line) {
 	if (bytes.length < 5)
 		throw new Error('short vpn:// link');
 
-	const stream = new Blob([ bytes.subarray(4) ]).stream().pipeThrough(new DecompressionStream('deflate'));
+	if (bytes.length <= limit && (bytes[0] === 0x7b || bytes[0] === 0xef || /\s/.test(String.fromCharCode(bytes[0]))))
+		return JSON.parse(new TextDecoder().decode(bytes));
 
-	return JSON.parse(await new Response(stream).text());
+	/* Some generators omit the Qt prefix and emit the zlib stream directly. */
+	const bare = (bytes[0] & 15) === 8 && (bytes[0] * 256 + bytes[1]) % 31 === 0;
+	const size = bare ? limit : new DataView(bytes.buffer).getUint32(0);
+	if (!size || size > limit)
+		throw new Error('invalid vpn:// payload length');
+
+	const reader = new Blob([ bare ? bytes : bytes.subarray(4) ]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+	const chunks = [];
+	let offset = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (offset + value.length > size) {
+			await reader.cancel();
+			throw new Error('oversize vpn:// payload');
+		}
+		chunks.push(value);
+		offset += value.length;
+	}
+	if (!bare && offset !== size)
+		throw new Error('truncated vpn:// payload');
+	return JSON.parse(await new Blob(chunks).text());
 }
 
-function amneziaAwgNode(doc, container, baseLabel) {
-	const awg = container.awg;
+function awgPrefixes(value) {
+	return [].concat(value || []).flatMap(item => String(item).split(','))
+		.map(item => item.trim()).filter(Boolean)
+		.map(ip => ip.includes('/') ? ip : ip + (ip.includes(':') ? '/128' : '/32'));
+}
+
+function wgKey(value, header = false) {
+	if (/^[0-9a-f]{64}$/i.test(value))
+		value = btoa(String.fromCharCode(...value.match(/../g).map(pair => parseInt(pair, 16))));
+	if (!/^[A-Za-z0-9+/_-]{43}=?$/.test(value)) return null;
+	const key = value.slice(0, 43).replace(/-/g, '+').replace(/_/g, '/') + '=';
+	return header && !/[^\x00]/.test(atob(key)) ? null : key;
+}
+
+function awgRange(value, max = 4294967295) {
+	const parts = /^(\d{1,10})(?:-(\d{1,10}))?$/.exec(value);
+	if (!parts) return null;
+	const low = +parts[1], high = +(parts[2] ?? parts[1]);
+	return low <= high && high <= max ? [ low, high ] : null;
+}
+
+/* Requirements shared by the form, file and link imports.
+ * Use the same defaults as the device for omitted magic headers. */
+function awgRequirement(key, value, read) {
+	if (value == null || value === '') return null;
+	if (/^(jc|jmin|jmax|s[1-4])$/.test(key)) {
+		const max = key === 'jc' ? 128 : 1500;
+		if (!/^\d{1,10}$/.test(value) || +value > max) return '0…' + max;
+		if (key === 'jc' && +value && !(+read('jmax') > 0)) return 'Jmax > 0';
+		if (key === 'jmin' && +value > +(read('jmax') || 0)) return 'Jmin ≤ Jmax';
+	}
+	else if (/^h[1-4]$/.test(key)) {
+		const range = awgRange(value);
+		if (!range) return '0…4294967295';
+		for (let i = 1; i <= 4; i++) {
+			if (key === 'h' + i) continue;
+			const other = awgRange(read('h' + i) || String(i));
+			if (other && range[0] <= other[1] && other[0] <= range[1])
+				return [ key.toUpperCase(), 'H' + i ];
+		}
+	}
+	else if (key === 'header_protection_key') {
+		if (!wgKey(value, true)) return 'Base64 (32 B) / HEX (64), ≠ 0';
+		if ([ 's1', 's2', 's3', 's4' ].some(name => !(+read(name) >= 12))) return 'S1, S2, S3, S4 ≥ 12';
+	}
+	else if (AWG3_FIELDS.some(([, option]) => option === 'amnezia_' + key)) {
+		const max = key === 'content_padding_addition' ? 1500 : 4294967295;
+		if (!awgRange(value, max)) return '0…' + max;
+	}
+	return null;
+}
+
+/* Match the editor's CIDR and padded base64 inputs for all import paths. */
+function editableWgNode(node) {
+	if (node?.type !== 'amneziawg' && node?.type !== 'wireguard') return node;
+	for (const key of [ 'wireguard_local_address', 'wireguard_allowed_ips' ])
+		if (node[key]) node[key] = awgPrefixes(node[key]);
+	for (const key of [ 'wireguard_private_key', 'wireguard_peer_public_key', 'wireguard_pre_shared_key', 'amnezia_header_protection_key' ]) {
+		if (!node[key] && (key === 'wireguard_pre_shared_key' || key === 'amnezia_header_protection_key')) continue;
+		node[key] = wgKey(node[key], key === 'amnezia_header_protection_key');
+		if (!node[key]) return null;
+	}
+	if (node.type === 'amneziawg') {
+		const fields = Object.keys(node).filter(key => key.startsWith('amnezia_') && scalar(node[key]) != null);
+		if (!fields.length || fields.some(key => awgRequirement(key.slice(8), node[key], name => node['amnezia_' + name])))
+			return null;
+	}
+	return node;
+}
+
+async function parseWgConf(text) {
+	const reply = await callConfParse(text);
+	if (reply?.node) reply.node = editableWgNode(reply.node);
+	return reply;
+}
+
+const awgName = name => name.toLowerCase().replace(/[_-]/g, '');
+
+/* An embedded .conf may be missing credentials that are present only as JSON.
+ * Fill the missing fields of a single peer without altering its other settings. */
+async function embeddedAwg(text, cfg, address) {
+	const lines = text.split(/\r?\n/);
+	const section = line => line.split(/[#;]/, 1)[0].trim().toLowerCase();
+	const seen = new Set(lines.filter(line => line.includes('=')).map(line => awgName(line.split('=', 1)[0].trim())));
+	const merged = [];
+	const add = (name, value) => {
+		if (!value || seen.has(awgName(name))) return;
+		if (/[#;\x00-\x1f\x7f]/.test(value)) throw new Error('invalid vpn:// field');
+		merged.push(name + ' = ' + value);
+	};
+	const singlePeer = lines.filter(line => section(line) === '[peer]').length === 1;
+	for (const line of lines) {
+		merged.push(line);
+		if (section(line) === '[interface]') add('PrivateKey', scalar(cfg.clientprivkey));
+		if (section(line) === '[peer]' && singlePeer) {
+			add('PublicKey', scalar(cfg.serverpubkey));
+			if (address && cfg.port) add('Endpoint', address + ':' + cfg.port);
+		}
+	}
+	return (await callConfParse(merged.join('\n')))?.node;
+}
+
+async function amneziaAwgNode(doc, container, baseLabel) {
+	const awg = container.awg && Object.keys(container.awg).length ? container.awg : (container.awg2 ?? container.awg3);
 
 	if (!awg || typeof awg !== 'object')
 		return null;
 
-	let cfg = awg;
-
-	if (awg.last_config != null) {
-		const last = parseJSON(awg.last_config);
-
-		if (last && typeof last === 'object')
-			cfg = Object.assign({}, awg, last);
-	}
-
-	const clientIp = scalar(cfg.client_ip);
+	const raw = awg.last_config;
+	const last = typeof raw !== 'string' ? raw : isWgConf(raw) ? { config: raw } : parseJSON(raw);
+	if (raw != null && (!last || typeof last !== 'object' || !Object.keys(last).length)) return null;
+	const cfg = Object.create(null);
+	for (const source of [ awg, last || {} ])
+		for (const [ key, value ] of Object.entries(source))
+			if (value != null && value !== '') cfg[awgName(key)] = value;
+	/* Some exports put the connection only in last_config.config. Reuse the
+	 * same router parser as for files. Explicit structured fields take priority. */
+	const text = scalar(cfg.config);
+	const embedded = text && isWgConf(text) ? await embeddedAwg(text, cfg, firstScalar(cfg.hostname, doc.hostName)) : null;
+	if (text && !embedded) return null;
+	const address = firstScalar(cfg.hostname, embedded?.address, doc.hostName)?.replace(/^\[|\]$/g, '');
+	const port = firstScalar(cfg.port, embedded?.port);
+	const clientIps = awgPrefixes([].concat(cfg.clientip || [], cfg.clientipv6 || []));
+	const allowed = awgPrefixes(cfg.allowedips);
 	const node = {
-		label: (baseLabel || '%s:%s'.format(cfg.hostName, cfg.port)) + '-awg',
+		...embedded,
+		label: (baseLabel || address + ':' + port) + '-awg',
 		type: 'amneziawg',
-		address: firstScalar(cfg.hostName, doc.hostName),
-		port: firstScalar(cfg.port, awg.port),
-		wireguard_local_address: clientIp ? [ clientIp.includes('/') ? clientIp : clientIp + '/32' ] : null,
-		wireguard_private_key: cfg.client_priv_key,
-		wireguard_peer_public_key: cfg.server_pub_key,
-		wireguard_pre_shared_key: cfg.psk_key,
-		wireguard_mtu: cfg.mtu,
-		wireguard_persistent_keepalive_interval: awgKeepalive(cfg.persistent_keep_alive)
+		address, port,
+		wireguard_local_address: clientIps.length ? clientIps : embedded?.wireguard_local_address,
+		wireguard_allowed_ips: allowed.length ? allowed : embedded?.wireguard_allowed_ips,
+		wireguard_private_key: firstScalar(cfg.clientprivkey, embedded?.wireguard_private_key),
+		wireguard_peer_public_key: firstScalar(cfg.serverpubkey, embedded?.wireguard_peer_public_key),
+		wireguard_pre_shared_key: firstScalar(cfg.pskkey, embedded?.wireguard_pre_shared_key),
+		wireguard_mtu: firstScalar(cfg.mtu, embedded?.wireguard_mtu),
+		wireguard_persistent_keepalive_interval: awgKeepalive(cfg.persistentkeepalive ?? embedded?.wireguard_persistent_keepalive_interval)
 	};
 
-	for (const key of [ 'Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3', 'H4', 'I1', 'I2', 'I3', 'I4', 'I5' ])
-		node['amnezia_' + key.toLowerCase()] = awg[key];
+	for (const key of [ 'Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3', 'H4', 'I1', 'I2', 'I3', 'I4', 'I5' ]) {
+		const option = 'amnezia_' + key.toLowerCase();
+		node[option] = firstScalar(cfg[awgName(key)], embedded?.[option]);
+	}
 
 	for (const [ key, option ] of AWG3_FIELDS)
-		node[option] = firstScalar(cfg[key], awg[key]);
+		node[option] = firstScalar(cfg[awgName(key)], embedded?.[option]);
 
 	for (const [ key, option ] of AWG3_FLAGS)
-		node[option] = awgFlag(cfg[key] ?? awg[key]);
+		node[option] = awgFlag(cfg[awgName(key)] ?? embedded?.[option]);
 
-	return compactNode(node);
+	if (!address || /[\s/]/.test(address) || !/^\d{1,5}$/.test(port) || +port < 1 || +port > 65535 ||
+		!node.wireguard_local_address?.length || !editableWgNode(node))
+		return null;
+
+	const result = compactNode(node);
+	if (Object.values(result).some(value => /[\x00-\x1f\x7f]/.test(String(value)))) return null;
+	return result;
 }
 
 const XRAY_TRANSPORTS = {
@@ -263,7 +416,8 @@ async function parseVpnLink(line) {
 		return null;
 
 	const containers = Array.isArray(doc.containers) ? doc.containers : [];
-	const container = containers.find((c) => c && c.container === doc.defaultContainer) || containers[0];
+	const supported = containers.filter(c => [ 'amnezia-awg', 'amnezia-awg2', 'amnezia-awg3', 'amnezia-xray' ].includes(c?.container));
+	const container = supported.find(c => c.container === doc.defaultContainer) || supported[0];
 
 	if (!container || typeof container !== 'object')
 		return null;
@@ -273,6 +427,7 @@ async function parseVpnLink(line) {
 	switch (container.container) {
 	case 'amnezia-awg':
 	case 'amnezia-awg2':
+	case 'amnezia-awg3':
 		return amneziaAwgNode(doc, container, baseLabel);
 	case 'amnezia-xray':
 		return amneziaXrayNode(doc, container, baseLabel);
@@ -281,7 +436,6 @@ async function parseVpnLink(line) {
 	}
 }
 
-/* KEPT K2: carried over word for word */
 const callLinksParse = rpc.declare({
 	object: 'luci.limcore',
 	method: 'links_parse',
@@ -295,7 +449,7 @@ async function parseShareLinks(lines, features) {
 	for (let i = 0; i < lines.length; i += 100) {
 		const answer = await callLinksParse(lines.slice(i, i + 100), features);
 		if (!Array.isArray(answer?.results)) throw new Error(answer?.error || 'links_parse');
-		answer.results.forEach(result => nodes.push(result.node || null));
+		answer.results.forEach(result => nodes.push(editableWgNode(result.node) || null));
 	}
 	return nodes;
 }
@@ -317,6 +471,12 @@ function importedNodeKey(config) {
 }
 
 async function parseImportedLinks(text, features) {
+	if (isWgConf(text)) {
+		const reply = await parseWgConf(text);
+		return { configs: reply?.node ? [ reply.node ] : [], invalidConf: !reply?.node,
+			warnings: reply?.warnings, duplicateLines: [], invalidLines: [] };
+	}
+
 	const seen = new Set(), duplicateLines = [], invalidLines = [], entries = [];
 	text.split(/\r?\n/).forEach((raw, i) => {
 		const line = raw.trim();
@@ -326,7 +486,7 @@ async function parseImportedLinks(text, features) {
 		entries.push({ line, number: i + 1 });
 	});
 
-	const isVpn = entry => entry.line.startsWith('vpn://');
+	const isVpn = entry => /^vpn:\/\//i.test(entry.line);
 	const links = entries.filter(entry => !isVpn(entry));
 	const parsed = links.length ? await parseShareLinks(links.map(entry => entry.line), features) : [];
 	links.forEach((entry, i) => { entry.config = parsed[i]; });
@@ -374,7 +534,6 @@ function storeImportedNodes(configs, configName, folder, allowInsecure, packetEn
 	});
 	return { added, duplicates };
 }
-/* END KEPT K2 */
 /* KEPT K3: carried over word for word */
 const callNodesProbeStart = rpc.declare({
 	object: 'luci.limcore',
@@ -404,14 +563,17 @@ function delayCell(section_id) {
 	return document.querySelector('tr[data-sid="%s"] [data-name="_delay"]'.format(section_id));
 }
 
-function paintDelay(section_id, delay) {
+function paintDelay(section_id, delay, tcp) {
 	const el = delayCell(section_id);
 	if (!el)
 		return;
 
 	el.removeAttribute('aria-busy');
+	el.title = '';
 	if (delay == null || limcore.delayBand(delay) === 'dead') {
-		el.textContent = _('No answer');
+		const reached = Number.isFinite(tcp) && tcp > 0 && tcp < 65535;
+		el.textContent = reached ? 'TCP ' + _('%d ms').format(tcp) : _('No answer');
+		if (reached) el.title = _('TCP connection only. The VPN test did not respond.');
 		el.style.color = limcore.delayColor(65535);
 		return;
 	}
@@ -454,7 +616,7 @@ function paintSpeed(section_id, row) {
 	 * still on its way up is not read as the answer. */
 	const running = (row.state !== 'done');
 	if (running && row.download == null) {
-		el.textContent = speedtestStageText(row.state);
+		el.textContent = limcore.speedtestStageText(row.state);
 		el.style.color = 'var(--lc-muted)';
 		return;
 	}
@@ -513,7 +675,7 @@ function runNodeSweep(msgEl, sections) {
 			.then(callNodesProbeStatus)
 			.then((st) => {
 				for (const r of (st?.results || []))
-					paintDelay(r.section, r.delay);
+					paintDelay(r.section, r.delay, r.tcp);
 
 				if (!st || st.running !== true) {
 					const seen = (st?.results || []).length;
@@ -601,17 +763,6 @@ function fmtMbit(mbit) {
 	return (mbit >= 100) ? mbit.toFixed(0) : mbit.toFixed(1);
 }
 
-function speedtestStageText(state) {
-	switch (state) {
-		case 'core':      return _('starting…');
-		case 'servers':   return _('server…');
-		case 'measuring': return _('response…');
-		case 'download':  return _('download…');
-		case 'upload':    return _('upload…');
-		default:          return _('testing…');
-	}
-}
-
 /* A speed test, next to the reachability sweep, because latency alone answers the wrong
  * question. A node fronted by a CDN pings from the nearest edge and can still stall real
  * transfers — which is how a pool ends up parked on its "fastest" node while media loads
@@ -656,13 +807,7 @@ function runSpeedtestSweep(msgEl, sections) {
 			startCells(sections, speedCell);
 
 		const total = sections.length;
-		/* A minute a node, and never less than two: a deadline tied to the node count is
-		 * the only one that neither cuts a long list off part way nor leaves the button
-		 * dead for ten minutes over a list of two. A sweep we queued behind or joined has
-		 * an unknown number of nodes in front of it, so it gets the run's own ceiling. */
-		const deadline = Date.now() + ((queued || attached)
-			? 1800000
-			: Math.max(120000, total * 60000));
+		const timedOut = limcore.speedtestTimeout(queued || attached);
 
 		/* Rows for other tabs are painted too — that is how a sweep fills in the tabs
 		 * nobody is looking at — but the progress line counts only what this press asked
@@ -697,7 +842,7 @@ function runSpeedtestSweep(msgEl, sections) {
 				else
 					msgEl.textContent = _('Testing… %d of %d').format(ours.length, total);
 
-				if (Date.now() > deadline) {
+				if (timedOut(results)) {
 					msgEl.style.color = 'var(--lc-err)';
 					msgEl.textContent = _('Test timed out.');
 					return;
@@ -761,6 +906,8 @@ function addFolderBar(s, tabname, belongs, onChange) {
 	const o = s.taboption(tabname, form.DummyValue, '_node_folders', _('Folders'));
 	o.cfgvalue = function() {
 		const bar = E('div', { 'class': 'lc-folders' });
+		const order = limcore.nodeGroups(false, true).map(group => group.key);
+		let saved = order.filter(key => key.startsWith('folder:'));
 		const draw = () => {
 			const folders = ownFolders(belongs);
 			/* One made here stays on screen while empty, so nodes can be put into it. */
@@ -791,8 +938,19 @@ function addFolderBar(s, tabname, belongs, onChange) {
 			const items = [];
 			if (folders.length) {
 				items.push(btn(null, _('All')));
-				if (count('') > 0) items.push(btn('', _('No folder')));
-				for (const f of folders) items.push(btn(f, f));
+				if (count('') > 0) folders.unshift('');
+				const names = new Set(folders);
+				const keys = saved.filter(key => names.has(key.slice(7)));
+				const reorder = limcore.groupReorder(keys, next => {
+					saved = next;
+					draw();
+				}, order);
+				const sorted = keys.map(key => key.slice(7));
+				for (const f of sorted.concat(folders.filter(f => !sorted.includes(f)))) {
+					const button = btn(f, f || _('No folder'));
+					if (!s.map.readonly) reorder(button, 'folder:' + f);
+					items.push(button);
+				}
 			}
 			const addEl = E('button', {
 				type: 'button', 'class': 'lc-folder add', disabled: s.map.readonly || null,
@@ -833,15 +991,6 @@ function addFolderBar(s, tabname, belongs, onChange) {
 
 /* END KEPT K3 */
 
-/* ---- Router-side .conf parser ---- */
-
-const callConfParse = rpc.declare({
-	object: 'luci.limcore',
-	method: 'conf_parse',
-	params: [ 'text' ],
-	reject: true
-});
-
 /* ---- Small helpers ---- */
 
 const expecting = (what) => _('Expecting: %s').format(what);
@@ -865,8 +1014,8 @@ function setDescription(sid, option, html) {
 }
 
 /* A flag that lowers TLS checks asks first; declined, the box is unchecked again. */
-function confirmInsecure(ev, sid, value) {
-	if (value === '1' && !confirm(_('Are you sure to allow insecure?'))) {
+async function confirmInsecure(ev, sid, value) {
+	if (value === '1' && !await limcore.ask(_('Are you sure to allow insecure?'), _('Enable'))) {
 		const box = checkboxOf(sid, this.option);
 
 		if (box)
@@ -1060,12 +1209,16 @@ function showImportDialog(title, description, widget, folder, handler) {
 }
 
 function showLinkImport(map, features) {
-	const textarea = new ui.Textarea('', { rows: 10, placeholder: 'vless://…' });
+	const textarea = new ui.Textarea('', { rows: 10, placeholder: 'vless://…\nawg://…\nvpn://…' });
 	const folderEl = folderInput(ownNode);
 
 	const doImport = (report) => {
 		const folder = folderValue(folderEl);
 		return parseImportedLinks(String(textarea.getValue() || ''), features).then((batch) => {
+			if (batch.invalidConf) {
+				report(_('No valid WireGuard/AmneziaWG config found.'));
+				return;
+			}
 			const result = storeImportedNodes(batch.configs, 'limcore', folder,
 				uci.get('limcore', 'subscription', 'allow_insecure'),
 				uci.get('limcore', 'subscription', 'packet_encoding'));
@@ -1085,6 +1238,7 @@ function showLinkImport(map, features) {
 				ui.hideModal();
 				notify(summary, 'info');
 				if (invalid) notify(invalid, 'info');
+				for (const warning of batch.warnings || []) notify(String(warning), 'info');
 			});
 		}).catch(() => {
 			report(_('Could not save imported nodes. No successful import was confirmed.'));
@@ -1092,7 +1246,8 @@ function showLinkImport(map, features) {
 	};
 
 	showImportDialog(_('Import share links'),
-		_('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).'),
+		_('Supported: Amnezia (vpn://), Hysteria, Mieru, NaïveProxy (naive://), Shadowsocks (ss://), SSH, Trojan, v2rayN (VMess), WireGuard and VLESS (vless://).') +
+			' AmneziaWG (awg://, amneziawg://, .conf).',
 		textarea.render(), folderEl, doImport);
 }
 
@@ -1159,7 +1314,7 @@ function showConfImport(map) {
 		const folder = folderValue(folderEl);
 
 		return readFileText(file)
-			.then((text) => callConfParse(text))
+			.then((text) => parseWgConf(text))
 			.catch(() => null)
 			.then((reply) => {
 				if (!reply || reply.error || !reply.node || typeof reply.node !== 'object') {
@@ -1245,8 +1400,20 @@ function onTransportChange(features, ev, sid, value) {
 	}
 }
 
-function validateAwgRange(sid, value) {
-	return /^(?:\d+(?:-\d+)?)?$/.test(String(value ?? '').trim()) ? true : expecting(_('a number or a range, e.g. 100-120'));
+function validateAwgField(sid, value) {
+	const requirement = awgRequirement(this.option.slice(8), value, name => this.section.formvalue(sid, 'amnezia_' + name));
+	if (Array.isArray(requirement))
+		return _('Header ranges %s and %s overlap.').format(...requirement);
+	return requirement ? expecting(requirement) : true;
+}
+
+function peerEndpoints(entries) {
+	return [].concat(entries || []).map((text, index) => {
+		const peer = parseJSON(text);
+		const host = scalar(peer?.address)?.replace(/^\[|\]$/g, '');
+		if (!host || !/^\d+$/.test(peer?.port)) return '[Peer ' + (index + 2) + '] ?';
+		return '[Peer ' + (index + 2) + '] ' + (host.includes(':') ? '[' + host + ']' : host) + ':' + peer.port;
+	});
 }
 
 function validateVlessEncryption(sid, value) {
@@ -1739,7 +1906,12 @@ function buildNodeEditor(ss, features) {
 
 	/* WireGuard / AmneziaWG */
 	const wgTypes = [ 'wireguard', 'amneziawg' ];
-	const base64Key = function(sid, value) { return limcore.validateBase64Key(44, sid, value); };
+	const base64Key = function(sid, value) {
+		return !value || wgKey(value) ? true : expecting('Base64 (32 B) / HEX (64)');
+	};
+	const writeKey = function(sid, value) {
+		return form.Value.prototype.write.call(this, sid, wgKey(value));
+	};
 
 	o = ss.option(form.DynamicList, 'wireguard_local_address', _('Local address'),
 		_('List of IP (v4 or v6) addresses prefixes to be assigned to the interface.'));
@@ -1751,6 +1923,7 @@ function buildNodeEditor(ss, features) {
 	o = ss.option(form.Value, 'wireguard_private_key', _('Private key'), _('WireGuard requires base64-encoded private keys.'));
 	o.password = true;
 	o.validate = base64Key;
+	o.write = writeKey;
 	o.rmempty = false;
 	o.modalonly = true;
 	dependsTypes(o, wgTypes);
@@ -1758,6 +1931,7 @@ function buildNodeEditor(ss, features) {
 	/* The typo is the msgid. */
 	o = ss.option(form.Value, 'wireguard_peer_public_key', _('Peer pubkic key'), _('WireGuard peer public key.'));
 	o.validate = base64Key;
+	o.write = writeKey;
 	o.rmempty = false;
 	o.modalonly = true;
 	dependsTypes(o, wgTypes);
@@ -1765,8 +1939,24 @@ function buildNodeEditor(ss, features) {
 	o = ss.option(form.Value, 'wireguard_pre_shared_key', _('Pre-shared key'), _('WireGuard pre-shared key.'));
 	o.password = true;
 	o.validate = base64Key;
+	o.write = writeKey;
 	o.modalonly = true;
 	dependsTypes(o, wgTypes);
+
+	o = ss.option(form.DynamicList, 'wireguard_allowed_ips', 'AllowedIPs');
+	o.datatype = 'cidr';
+	o.placeholder = '0.0.0.0/0, ::/0';
+	o.modalonly = true;
+	dependsTypes(o, wgTypes);
+	/* Only edit the first peer. Keep the extra peer JSON in UCI and never put
+	 * its keys into the DOM, not even as hidden inputs. */
+	o.renderWidget = function(sid, ...args) {
+		const widget = form.DynamicList.prototype.renderWidget.call(this, sid, ...args);
+		const peers = peerEndpoints(uci.get('limcore', sid, 'wireguard_extra_peers'));
+		if (!peers.length) return widget;
+		return E('div', {}, [ widget, E('strong', {}, _('Additional peers (read-only)')),
+			...peers.map(endpoint => E('div', {}, [ endpoint ])) ]);
+	};
 
 	o = ss.option(form.DynamicList, 'wireguard_reserved', _('Reserved field bytes'));
 	o.datatype = 'integer';
@@ -1774,30 +1964,30 @@ function buildNodeEditor(ss, features) {
 	o.depends('type', 'wireguard');
 
 	o = ss.option(form.Value, 'wireguard_mtu', _('MTU'));
-	o.datatype = 'range(0,9000)';
+	o.datatype = 'range(576,65535)';
 	o.placeholder = '1408';
 	o.modalonly = true;
 	dependsTypes(o, wgTypes);
 
 	o = ss.option(form.Value, 'wireguard_persistent_keepalive_interval', _('Persistent keepalive interval'),
 		_('In seconds. Disabled by default.'));
-	o.datatype = 'uinteger';
+	o.datatype = 'range(0,65535)';
 	o.modalonly = true;
 	dependsTypes(o, wgTypes);
 
-	for (const [ option, title, description, required ] of [
-		[ 'amnezia_jc', _('Jc'), _('Junk packet count.'), true ],
-		[ 'amnezia_jmin', _('Jmin'), _('Junk packet minimum size.'), true ],
-		[ 'amnezia_jmax', _('Jmax'), _('Junk packet maximum size.'), true ],
-		[ 'amnezia_s1', _('S1'), null, true ],
-		[ 'amnezia_s2', _('S2'), null, true ],
-		[ 'amnezia_s3', _('S3'), null, false ],
-		[ 'amnezia_s4', _('S4'), null, false ]
+	/* Partial AWG profiles need not define every group of parameters. */
+	for (const [ option, title, description ] of [
+		[ 'amnezia_jc', _('Jc'), _('Junk packet count.') ],
+		[ 'amnezia_jmin', _('Jmin'), _('Junk packet minimum size.') ],
+		[ 'amnezia_jmax', _('Jmax'), _('Junk packet maximum size.') ],
+		[ 'amnezia_s1', _('S1') ],
+		[ 'amnezia_s2', _('S2') ],
+		[ 'amnezia_s3', _('S3') ],
+		[ 'amnezia_s4', _('S4') ]
 	]) {
 		o = ss.option(form.Value, option, title, description);
-		o.datatype = 'uinteger';
-		if (required)
-			o.rmempty = false;
+		o.datatype = option === 'amnezia_jc' ? 'range(0,128)' : 'range(0,1500)';
+		o.validate = validateAwgField;
 		o.modalonly = true;
 		o.depends('type', 'amneziawg');
 	}
@@ -1809,7 +1999,7 @@ function buildNodeEditor(ss, features) {
 		[ 'amnezia_h4', _('H4'), _('Magic header range, e.g. 2141792848-2142674170') ]
 	]) {
 		o = ss.option(form.Value, option, title, description);
-		o.rmempty = false;
+		o.validate = validateAwgField;
 		o.modalonly = true;
 		o.depends('type', 'amneziawg');
 	}
@@ -1823,6 +2013,11 @@ function buildNodeEditor(ss, features) {
 		[ 'amnezia_header_protection_key', _('Header protection key'), _('AmneziaWG 3.x. Leave empty unless the server sets it.') ]
 	]) {
 		o = ss.option(form.Value, option, title, description);
+		if (option === 'amnezia_header_protection_key') {
+			o.password = true;
+			o.validate = validateAwgField;
+			o.write = writeKey;
+		}
 		o.modalonly = true;
 		o.depends('type', 'amneziawg');
 	}
@@ -1836,7 +2031,7 @@ function buildNodeEditor(ss, features) {
 		[ 'amnezia_max_handshake_attempts', _('Max handshake attempts') ]
 	]) {
 		o = ss.option(form.Value, option, title);
-		o.validate = validateAwgRange;
+		o.validate = validateAwgField;
 		o.modalonly = true;
 		o.depends('type', 'amneziawg');
 	}

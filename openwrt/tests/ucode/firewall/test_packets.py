@@ -218,11 +218,14 @@ def probe(proto, dst, port, opt):
             s.bind(('::' if family == socket.AF_INET6 else '0.0.0.0', opt['sport']))
         s.connect((dst, port))
         if proto == 'udp':
-            s.send(b'hi')
+            s.send(opt.get('payload', 'hi').encode())
         answer = s.recv(200).decode()
         if answer.startswith('TAKEN'):
             return 'TAKEN' if answer == f'TAKEN {dst} {port}' else f'WRONG {answer}'
         return answer or 'EMPTY'
+    except PermissionError:
+        # A local nft output drop is reported by send() immediately.
+        return 'DENIED'
     except ConnectionRefusedError:
         return 'TUN' if proto == 'tcp' else 'REFUSED'
     except (socket.timeout, OSError) as e:
@@ -627,6 +630,9 @@ def rule_expectations(mode, v6, ports, lan_mode='disabled', routing='proxy_banne
 
 
 CONFIGURATIONS = [
+    ('torrent: global tun', dict(mode='tun', v6=True, ports='all', no_proxy_torrents='1')),
+    ('torrent: selective tproxy', dict(mode='redirect_tproxy', v6=True, ports='all', routing='proxy_banned_ru',
+                                      no_proxy_torrents='1')),
     ('redirect, every port', dict(mode='redirect', v6=True, ports='all')),
     ('redirect+tproxy, every port, IPv4 only', dict(mode='redirect_tproxy', v6=False, ports='all')),
     ('redirect+tproxy, every port', dict(mode='redirect_tproxy', v6=True, ports='all')),
@@ -704,6 +710,16 @@ def main(prefix):
                                      'rules: redirect+tproxy'):
                         continue
                 expected = (rule_expectations if options.get('routing') == 'proxy_banned_ru' else expectations)(**options)
+                if title.startswith('torrent:'):
+                    for source in ('router', 'node', 'plain'):
+                        for dst in DST['proxied']:
+                            for prefix in ('d1:ad', 'd1:rd', 'd2:ip6:1234561:rd', 'd2:ip18:1234567890123456781:rd', 'd1:xd'):
+                                body = prefix + '2:id20:abcdefghijabcdefghije1:q4:ping1:t2:aa1:y1:qe'
+                                answer = 'DENIED' if source == 'router' else 'NONE'
+                                if prefix == 'd1:xd':
+                                    answer = MECHANISM[options['mode']][1]
+                                expected[source].append(('DHT ' + prefix, answer,
+                                                         ('udp', dst, 42359, dict(payload=body, timeout=0.7, once=True))))
                 if masked:          # a foreign bit on the router's own packets: still the core's, still taken
                     expected = {'router': [(f'masked marks: {row}', answer, (p, d, port, {**opt, 'mark': opt.get('mark', 0) | 0x100}))
                                            for row, answer, (p, d, port, opt) in expected['router']]}

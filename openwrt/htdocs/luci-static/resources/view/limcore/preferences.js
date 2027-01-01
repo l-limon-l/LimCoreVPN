@@ -11,7 +11,7 @@ return maintenance.page(info => {
 		]);
 	};
 	const group = (title, rows) => E('section', {}, [ E('h3', {}, title), E('div', {}, rows) ]);
-	// Theme and language belong to the router. These three options are local to this browser.
+	// Theme and language belong to the router. These options are local to this browser.
 	const screen = new URLSearchParams(location.search).get('screen');
 	const choice = (label, key, values) => {
 		const control = E('select', { 'aria-label': label }, Object.entries(values).map(([ value, text ]) =>
@@ -33,6 +33,7 @@ return maintenance.page(info => {
 		}
 	}));
 	const appearance = group(_('Appearance'), [
+		choice(_('Layout'), 'layout', { classic: _('Classic'), desktop: _('Desktop') }),
 		choice(_('Row spacing'), 'density', { standard: _('Standard'), compact: _('Compact') }),
 		choice(_('Setting descriptions'), 'hints', { auto: _('On demand'), show: _('Show'), hide: _('Hide') }),
 		E('div', { 'class': 'lc-pref lc-accent-label' }, [ E('span', {}, _('Accent color')), value ]),
@@ -47,8 +48,11 @@ return maintenance.page(info => {
 		limcore.pageHeading(_('Settings')),
 		E('div', { 'class': 'lc-pref-grid' }, [
 			group(_('Router'), [
+				row(_('Nodes'), 'node'),
+				row(_('Access policies'), 'devices/access'),
 				row(_('Ping settings'), 'node?tab=ping', ping),
 				row(_('Server Settings'), 'system/server'),
+				row(_('Core and updates'), 'system/core'),
 				row(_('Diagnostics'), 'system/diagnostics'),
 				row(_('Logs'), 'system/core?panel=logs')
 			]),

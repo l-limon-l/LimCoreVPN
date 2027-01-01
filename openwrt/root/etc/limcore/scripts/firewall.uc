@@ -10,11 +10,11 @@
 import { readfile, writefile, rename, unlink, mkdir } from 'fs';
 import { cursor } from 'uci';
 import { settings, build } from 'firewall_rules';
-import { addressLists } from 'routing_lists';
+import { addressDir, addressLists } from 'routing_lists';
 
 const OPTIONS = {
 	config: ['routing_mode', 'proxy_mode', 'ipv6_support', 'routing_port', 'main_node', 'main_udp_node',
-		'dns_through_vpn', 'rules_wide_ips', 'block_doh'],
+		'dns_through_vpn', 'rules_wide_ips', 'block_doh', 'update_channel', 'no_proxy_torrents'],
 	infra: ['common_port', 'redirect_port', 'tproxy_port', 'tproxy_mark', 'self_mark', 'tun_name', 'tun_mark',
 		'dns_redirect'],
 	control: ['listen_interfaces', 'lan_proxy_mode'],
@@ -44,21 +44,12 @@ function read_config() {
 	}
 
 	/* The cached address lists of the enabled rules, for interception by rules */
-	const dir = getenv('LIMCORE_IPLIST_DIR') || '/etc/limcore/iplists';
-	let seen = {};
+	const channel = raw.config.update_channel, dir = addressDir(channel);
 	raw.rule_lists = [];
-	for (let rule in raw.rules) {
-		if (`${rule.enabled}` !== '1')
-			continue;
-		for (let source in (type(rule.source) === 'array' ? rule.source : [rule.source]))
-			for (let list in addressLists(source)) {
-				if (seen[list.path])
-					continue;
-				seen[list.path] = true;
-				const text = readfile(`${dir}/${list.file}`);
-				if (text != null)
-					push(raw.rule_lists, { name: list.path, wide: list.wide, text });
-			}
+	for (let list in addressLists(raw.rules, channel)) {
+		const text = readfile(`${dir}/${list.file}`);
+		if (text != null)
+			push(raw.rule_lists, { name: list.path, wide: list.wide, text });
 	}
 	return raw;
 }

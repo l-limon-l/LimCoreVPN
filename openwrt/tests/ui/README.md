@@ -36,10 +36,13 @@ Set `LIMCORE_UI_SHOTS=1` to capture viewport PNGs in `.build-env/wrt-check/regre
 - Entry through Bootstrap and the bundled theme, timeouts and permission errors, safe recovery, and absence of legacy submenus while the view script is still loading.
 - A 1,974-node package, split reads during initial load and Save, changes between pages, truncated replies and editing the last manual node. The server-side byte and session checks are in `tests/rpc/test_config_page.uc`.
 - Six subscriptions, 101 provider nodes and 27 manual nodes on both themes. Bootstrap uses a simulated Russian FriendlyWrt navigation menu with real LuCI scripts and styles. Checks include the active group, timeouts, supported proxy modes, pending changes, folder and URL fields, and wrapping rule names.
-- Settings, logs and About use the compact maintenance RPC. The suite checks access errors, deferred update checks and the legacy page links.
+- Settings, logs and About use the compact maintenance RPC. The classic overview shows cached versions automatically and links to About for manual checks.
 - Desktop through mobile sizes, including the 1024 px LuCI sidebar breakpoint, landscape, portrait and 320 px layouts. The runner checks the document, panel, forms and list areas for unexpected horizontal overflow, rejects duplicate headings and verifies that Save & Apply can be reached by scrolling.
 - Real theme navigation, checkbox label clicks, first-click tab switches with and without reduced motion, nested DNS panels, saved display preferences and older settings links.
-- Server search and expansion, keyboard input, the selected server name and latency, the blank setup screen, device dialogs and diagnostic report actions.
+- Server search and expansion, keyboard input, the selected server name and latency, the blank setup screen, per-device VPN choices and diagnostic report actions.
+- Document scrolling in the classic server list and proxy rules. The desktop layout retains separate scrolling panels.
+- Ping and speed checks from folder and subscription headers, including one server, collapsed groups and filtered searches in both layouts.
+- Server order within each folder and subscription, saved sorting preferences, fresh and cached measurements, missing results, and restoring the original order.
 - Mock service action order, live server selection and LuCI writes after folding edited fields. The fixture does not implement full UCI transactions or applying configuration.
 - Sticky heading coverage while scrolling a long URLTest pool with the navigation expanded. The test checks hit targets across the full top edge of the panel.
 - Failed ping requests and stopped speed checks, including cleanup of pending results and the availability of controls after cancellation.

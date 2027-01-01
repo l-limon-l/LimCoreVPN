@@ -1,2 +1,5 @@
-- On the Servers page in LuCI, paste a regular Happ, Incy or LimCore link into the subscription URL field. LuCI saves the subscription URL without the app prefix. Encrypted links are unsupported.
-- Fixed log redaction before sending diagnostics. LimCore hides Cookie and API-Key values and keeps error messages alongside redacted subscription links.
+- In the classic layout, server lists and proxy rules scroll with the LuCI page. The desktop layout keeps its scrollable panels.
+- Run ping and speed tests for any folder or subscription, even one with a single server. When searching, only matching nodes are tested.
+- Low latency values appear in white on a brighter green background in both light and dark themes.
+- Overview shows the LimCore and core versions immediately. The arrow opens About for manual update checks.
+- The device VPN dialog uses compact cards again, with a green border around the selected mode.

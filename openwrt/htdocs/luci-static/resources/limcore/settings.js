@@ -17,6 +17,7 @@
 'require tools.firewall as fwtool';
 'require tools.widgets as widgets';
 'require limcore';
+'require limcore.service-catalog as serviceCatalog';
 
 /* The Routing, DNS and Access policies pages. They are one form: see buildMap(). */
 
@@ -604,10 +605,11 @@ function buildRoutingTab(s, features, live) {
 	o.depends('main_udp_node', 'urltest');
 
 	o = s.taboption('routing', form.Flag, 'no_proxy_torrents', _('Do not proxify torrents'),
-		_('Force torrent traffic (BitTorrent protocol + common ports) to bypass the proxy.'));
+		_('Torrent websites follow normal routing rules. Detected BitTorrent, common peer ports and known tracker connections go direct. Peers and trackers see your ISP address. Intercepted DHT packets are dropped. Encrypted peers on random ports may be missed.'));
 	o.default = '1';
 	o.rmempty = false;
-	dependsSelective(o);
+	o.retain = true;
+	o.depends({ routing_mode: NO_CUSTOM });
 
 	o = s.taboption('routing', form.Flag, 'show_advanced_rules', _('Advanced custom rules'),
 		_('Show Routing Nodes and Routing Rules tabs for additional custom rules.'));
@@ -898,6 +900,7 @@ function prepareRuleGrid(grid) {
 }
 
 function buildProxyRulesTab(s) {
+	const dev = uci.get(CONFIG, 'config', 'update_channel') === 'dev';
 	const nodes = nodeChoices();
 	const nodeList = nodeChoices('grouped');
 	let o;
@@ -908,7 +911,9 @@ function buildProxyRulesTab(s) {
 	const ss = o.subsection;
 	prepareRuleGrid(ss);
 	ss.anonymous = true;
-	ss.description = proxyRulesDescription();
+	ss.description = dev
+		? _('Each service can use its own VPN node. An individual AI rule overrides its previous group, even when disabled.<br>Priority goes to AI, then other services, categories and hosting, Russia Inside, and finally Re:filter. Within each group, the first match wins. Other traffic goes direct.')
+		: proxyRulesDescription();
 	ss.addbtntitle = _('New rule');
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
@@ -926,8 +931,21 @@ function buildProxyRulesTab(s) {
 	o = ss.option(RuleChoice, 'source', _('Source'));
 	/* The grid can appear before the new mode is saved. Include all sources
 	   even when loaded in global mode and keep new rows empty. */
-	setChoices(o, [ [ '', _('— not selected —') ] ]
-		.concat(RUSSIA_SOURCES, SERVICE_SOURCES));
+	const choices = dev ? Object.entries({ ...serviceCatalog.names, ...serviceCatalog.previous })
+		: RUSSIA_SOURCES.concat(SERVICE_SOURCES);
+	setChoices(o, [ [ '', _('— not selected —') ], ...choices ]);
+	// A modal has its own map with just one row. Read edits in the original grid too.
+	const sourceField = o;
+	const selectedSources = () => uci.sections(CONFIG, 'proxy_ru_rule').map((rule, index) => ({
+		sid: rule['.name'], number: index + 1,
+		source: sourceField.formvalue(rule['.name']) ?? rule.source
+	}));
+	if (dev) {
+		const render = o.renderWidget;
+		o.renderWidget = function(...args) {
+			return serviceCatalog.arrange(render.apply(this, args), args[0], selectedSources);
+		};
+	}
 	o.rmempty = false;
 	o.editable = true;
 	o.validate = function(sid, value) {
@@ -938,14 +956,7 @@ function buildProxyRulesTab(s) {
 			return _('Pick a service for this rule, or delete the rule');
 
 		/* Against the other rows as they are in the form: two new rows can clash too. */
-		const clash = uci.sections(CONFIG, 'proxy_ru_rule').some((other) => {
-			if (other['.name'] == sid)
-				return false;
-
-			const shown = this.formvalue(other['.name']);
-
-			return (shown != null ? shown : other.source) == value;
-		});
+		const clash = selectedSources().some(other => other.sid !== sid && other.source === value);
 
 		return clash ? _('Duplicate source — only the first rule will take effect') : true;
 	};
@@ -1806,6 +1817,23 @@ function buildMap(page, features, hosts, live) {
 	return { map: m, section: s };
 }
 
+// Routing and DNS are two views of the same LuCI form. Keep one map,
+// one set of validation handlers and one polling callback across visits.
+function sharedForm(initial, live) {
+	const shared = {
+		current: PAGES[initial],
+		connect(show) {
+			limcore.setSharedRoute(key => {
+				shared.current = PAGES[key];
+				show(shared.current);
+				if (key === 'routing') L.resolveDefault(live.refresh(), null);
+			});
+			limcore.pagePoll(() => document.hidden || shared.current !== PAGES.routing ? Promise.resolve() : live.refresh());
+		}
+	};
+	return shared;
+}
+
 return baseclass.extend({
 	page(name) {
 		if (!PAGES[name])
@@ -1816,7 +1844,7 @@ return baseclass.extend({
 				return Promise.all([
 					limcore.getBuiltinFeatures(),
 					L.resolveDefault(network.getHostHints(), {}),
-					name === 'routing' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
+					name !== 'access' ? L.resolveDefault(limcore.loadNodeDelays(), {}) : {}
 				]);
 			},
 
@@ -1826,14 +1854,15 @@ return baseclass.extend({
 				const { map, section } = buildMap(name, features, hosts, live);
 
 				/* Only the Routing page shows the pool controls. */
-				if (name == 'routing')
-					poll.add(() => document.hidden ? Promise.resolve() : live.refresh());
+				const shared = name === 'access' ? null : sharedForm(name, live);
+				if (!shared && name == 'routing')
+					limcore.pagePoll(() => document.hidden ? Promise.resolve() : live.refresh());
 
 				this.live = live;
 				this.map = map;
 
 				/* The active node at once, not on the poll's first tick five seconds later. */
-				return limcore.renderPage(map, section, PAGES[name].tabs).then((node) => {
+				return limcore.renderPage(map, section, PAGES[name].tabs, shared).then((node) => {
 					if (name == 'routing') window.setTimeout(() => L.resolveDefault(live.refresh(), null), 0);
 					return node;
 				});

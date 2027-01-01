@@ -9,7 +9,7 @@
 import { readfile } from 'fs';
 import { coreConfig, nodeEnv, speedtestTarget } from 'core_config';
 import { probeConfig, speedtestConfig } from 'node_outbound';
-import { service } from 'routing_lists';
+import { AI_SERVICES, GOOGLE_AI, service } from 'routing_lists';
 import { goRegex, portRange, cidr, host, filePath, duration, httpUrl, urlPath } from 'option_values';
 import { ok, eq, has, byTag, done, problemsOf, HOSTILE } from 'gen_lib';
 
@@ -221,13 +221,37 @@ eq(byTag(made.inbounds, 'tproxy-in').udp_timeout, '300s', 'tproxy timeout');
 eq(byTag(made.inbounds, 'redirect-in').udp_timeout, null, 'redirect is TCP');
 eq(made.log.level, 'debug', 'log level');
 eq(made.ntp.server, '1.1.1.1', 'ntp server');
-eq(slice(rules(made), 4, 7), [
+eq(slice(rules(made), 2, 6), [
+	{ network: [ 'udp' ], action: 'sniff', sniffer: [ 'bittorrent' ] },
+	{ action: 'sniff' },
 	{ protocol: [ 'bittorrent' ], action: 'route', outbound: 'direct-out' },
-	{ port_range: [ '6881:6889', '51413:51413' ], action: 'route', outbound: 'direct-out' },
-	{ network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' }
-], 'torrents and Spotify (calls are not looked at any more)');
+	{ port_range: [ '6881:6889', '51413:51413' ], action: 'route', outbound: 'direct-out' }
+], 'torrents immediately after sniff');
+eq(rules(made)[8], { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' }, 'Spotify after resolve');
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: 'nil' } }).ntp, null, 'ntp off');
 eq(config({ config: { main_node: 'a' }, infra: { ntp_server: '' } }).ntp.server, 'time.apple.com', 'an empty ntp server is absent');
+
+// A proxy keyword for the website also captures its UDP announce hostname.
+// FakeIP keeps the original name visible until the earlier direct rule runs.
+for (let bypass in [ '0', '1' ]) {
+	let c = config({ config: { main_node: 'a', routing_mode: 'proxy_banned_ru', no_proxy_torrents: bypass } },
+		[], { proxyList: 'rutor.info' });
+	let rr = rules(c);
+	let proxy = index(rr, filter(rr, (r) => r.rule_set?.[0] == 'proxy-domain')[0]);
+	let tracker = index(rr, filter(rr, (r) => 'bt.rutor.info' in (r.domain_suffix ?? []))[0]);
+	ok(proxy > 0 && (bypass == '1' ? tracker >= 0 && tracker < proxy : tracker < 0), 'bt.rutor.info vs proxy keyword');
+	if (bypass == '1') {
+		let hostRule = rr[tracker];
+		for (let host in [ 'bt.rutor.info', 'bt2.t-ru.org', 'bt4.rutracker.cc', 'tracker2.kinozal.tv' ])
+			ok(length(filter(hostRule.domain_regex, (p) => match(host, regexp(p)))), host + ' announces direct');
+		for (let host in [ 'rutor.info', 'www.rutor.info', 'rutracker.org', 'forum.rutracker.org',
+				'kinozal.tv', 'bt.rutor.info.example.org', 'notbt.rutor.info', 'tracker.example.org' ]) {
+			ok(!(host in hostRule.domain_suffix) && !length(filter(hostRule.domain_regex, (p) => match(host, regexp(p)))),
+				host + ' keeps its normal route');
+		}
+	}
+	ok(length(filter(c.dns.rules, (r) => r.server == 'fakeip-dns' && 'proxy-domain' in (r.rule_set ?? []))), 'FakeIP for UDP announces');
+}
 
 /* defaults of infra: for what is absent in silence, for what is invalid with a warning */
 let bad = {
@@ -264,6 +288,72 @@ for (let source, files in {
 }
 for (let source in [ 'Upper', 'a/b', '../x', 'a b', 'a\nb', 'é', '', null, 'a.b', [] ])
 	eq(service(source), null, `no source ${source}`);
+
+/* Built-in sets follow the app channel, including every DNS and routing reference. */
+{
+	const dev = { config: { main_node: 'a', update_channel: 'dev' } };
+	const base = 'https://limcore.cc/updates/routing-dev/';
+	const ai = ru('ai1', 'ai', { node: 'b' });
+	const entries = [
+		ru('1', 'refilter'), ru('2', 'aws'), ru('3', 'russia-inside'), ai,
+		ru('4', 'news'), ru('5', 'cloudflare'), ru('6', 'spotify'), ru('7', 'google_meet')
+	];
+	const all = config(dev, entries);
+	eq(map(all.route.rule_set, (s) => s.url), map([
+		'ai/chatgpt', 'ai/claude', 'ai/claude_ip', 'spotify', 'spotify_ip', 'itdoginfo/google_meet', 'aws', 'aws_ip', 'itdoginfo/news',
+		'itdoginfo/cloudflare', 'itdoginfo/russia_inside', 'refilter/ruleset-domain-refilter_domains', 'refilter/ruleset-ip-refilter_ipsum'
+	], (file) => base + file + '.srs'), 'dev: services before clouds and categories, then Russia Inside and Re-filter');
+	const aiTags = [ 'lc-dev-ru-ai_chatgpt', 'lc-dev-ru-ai_claude' ], claudeIp = 'lc-dev-ru-ai_claude-ip';
+	const others = [
+		'lc-dev-ru-spotify', 'lc-dev-ru-google_meet', 'lc-dev-ru-aws', 'lc-dev-ru-news',
+		'lc-dev-ru-cloudflare', 'lc-dev-ru-russia-inside', 'lc-dev-ru-refilter-domain'
+	];
+	const routeOrder = (made) => map(filter(rules(made), (r) => r.rule_set && r.action == 'route'), (r) => r.rule_set[0]);
+	eq(routeOrder(all), [ aiTags[0], ...others ], 'dev: route order');
+	has(all.dns.rules, { rule_set: [ ...aiTags, ...others ], query_type: [ 1, 28 ], action: 'route', server: 'fakeip-dns' }, 'dev: FakeIP order');
+	has(all.dns.rules, { rule_set: aiTags, action: 'route', server: 'lc-ru-ai-dns' }, 'dev: legacy AI resolver');
+	has(rules(all), { rule_set: [ ...aiTags, claudeIp ], action: 'route', outbound: 'lc-ru-ai-out' }, 'dev: legacy AI node');
+	has(rules(all), { network: [ 'udp' ], rule_set: [ 'lc-dev-ru-spotify-ip' ], action: 'reject' }, 'dev: Spotify rejects UDP');
+
+	eq(length(AI_SERVICES), 37, 'dev: individual AI services');
+	const services = map(AI_SERVICES, (slug) => ru('r_' + slug, 'ai.' + slug));
+	const individual = config(dev, [ ru('gh', 'github'), ru('x', 'twitter'), ...services ]);
+	const bySlug = (slug) => 'lc-dev-ru-ai_' + slug;
+	eq(routeOrder(individual), [ ...map(AI_SERVICES, bySlug), 'lc-dev-ru-github', 'lc-dev-ru-twitter' ],
+		'dev: every individual AI rule precedes GitHub and Twitter, preserving order within groups');
+	for (let slug in AI_SERVICES) {
+		eq(byTag(individual.route.rule_set, bySlug(slug)).url, base + 'ai/' + slug + '.srs', 'dev: AI URL for ' + slug);
+		eq(service('ai.' + slug, 'release'), null, 'release: no dev service ' + slug);
+	}
+	eq(length(individual.route.rule_set), length(AI_SERVICES) + 4, 'dev: IP sets only for Claude and GitHub');
+	for (let source in [ 'ai.unknown', 'ai.', 'ai.Claude', 'ai.claude_ip', 'ai.claude/x', 'ai_claude', 'ai.claude\n' ])
+		eq(service(source, 'dev'), null, 'dev: invalid service ' + source);
+
+	const google = ru('g', [ 'google_ai' ], { node: 'urltest', urltest_nodes: [ 'a', 'b' ] });
+	const group = config(dev, [ google, ru('gem', 'ai.gemini', { node: 'c' }), ru('labs', 'ai.labs', { enabled: '0' }) ]);
+	const googleTags = map(filter(GOOGLE_AI, (slug) => !(slug in [ 'gemini', 'labs' ])), bySlug);
+	eq(length(googleTags), 8, 'dev: legacy Google services minus two explicit choices');
+	eq(tags(group.route.rule_set), [ ...googleTags, bySlug('gemini') ], 'dev: one list per Google service, none for disabled Labs');
+	eq(tags(filter(group.outbounds, (s) => s.type == 'urltest')), [ 'lc-ru-google_ai-out' ], 'dev: one pool for the legacy Google rule');
+	has(rules(group), { rule_set: googleTags, action: 'route', outbound: 'lc-ru-google_ai-out' }, 'dev: existing Google pool');
+	has(group.dns.rules, { rule_set: googleTags, action: 'route', server: 'lc-ru-google_ai-dns' }, 'dev: existing Google resolver');
+	has(rules(group), { rule_set: [ bySlug('gemini') ], action: 'route', outbound: 'lc-ru-ai.gemini-out' }, 'dev: own Gemini node');
+	eq(config(dev, [ ai, ...services, google ]), config(dev, services), 'dev: fully overridden legacy rules leave no sets, pools or resolvers');
+	for (let enabled in [ '0', '1' ]) {
+		const separate = config(dev, [ ai, ru('cl', 'ai.claude', { enabled, node: 'c' }) ]);
+		eq(tags(separate.route.rule_set), enabled == '1' ? [ ...aiTags, claudeIp ] : [ aiTags[0] ], 'dev: no duplicated or disabled Claude IP');
+		has(rules(separate), { rule_set: [ aiTags[0] ], action: 'route', outbound: 'lc-ru-ai-out' }, 'dev: only ChatGPT on old node');
+		if (enabled == '1')
+			has(rules(separate), { rule_set: [ aiTags[1], claudeIp ], action: 'route', outbound: 'lc-ru-ai.claude-out' }, 'dev: own Claude node');
+	}
+	const stable = config({ config: { main_node: 'a' } }, entries);
+	eq(tags(stable.route.rule_set), [
+		'lc-ru-aws', 'lc-ru-aws-ip', 'lc-ru-ai', 'lc-ru-ai-ip', 'lc-ru-news', 'lc-ru-cloudflare', 'lc-ru-spotify',
+		'lc-ru-spotify-ip', 'lc-ru-google_meet', 'lc-ru-russia-inside', 'lc-ru-refilter-domain', 'lc-ru-refilter-ip'
+	], 'stable: original cache tags and order');
+	for (let channel in [ 'release', 'beta', 'dev/', [ 'dev' ] ])
+		eq(config({ config: { main_node: 'a', update_channel: channel } }, [ ...entries, ...services ]), stable, 'only dev opts in');
+}
 
 /* own ways */
 made = config({ config: { main_node: 'a' } }, [
@@ -732,6 +822,13 @@ eq(dns({
 }), [ {
 	domain: [ 'a' ], action: 'predefined', rcode: 'NXDOMAIN', answer: [ 'a.b. IN A 1.2.3.4', 'a.b. 60 IN AAAA ::1' ], ns: [ 'a.b. IN NS c.d.' ], extra: [ 'a.b. IN TXT "x y"' ]
 } ], 'predefined');
+let txt255 = sprintf('%0255d', 1);
+eq(length(txt255), 255, 'TXT fixture length');
+eq(dns({ domain: 'a', action: 'predefined', predefined_answer: [
+	'a.b TXT ""', 'a.b TXT ' + txt255, 'a.b TXT "' + txt255 + '"',
+	'a.b TXT ' + txt255 + 'x', 'a.b TXT "' + txt255 + 'x"', 'a.b TXT "x\\y"', 'a.b TXT "x"y"'
+] })[0].answer, [ 'a.b. IN TXT ""', 'a.b. IN TXT ' + txt255, 'a.b. IN TXT "' + txt255 + '"' ],
+'TXT accepts up to 255 bytes excluding quotes');
 eq(dns({ domain: 'a', outbound: 'any-out', server: 'd2' }), null, 'a rule by outbound');
 eq(dns({ ...every, ip_cidr: null, ip_is_private: '0', server: 'd2' })[0].port, [ 53, 0 ], 'every field of a DNS rule');
 
@@ -758,6 +855,45 @@ eq(slice(rules(made), 1, 5), [
 	{ source_mac_address: [ 'aa:bb:cc:dd:ee:ff' ], action: 'route', outbound: 'cfg-b-out' }
 ], 'devices');
 eq(tags(made.endpoints), [ 'cfg-wg-out' ], 'a device brings its endpoint');
+for (let mode in [ 'proxy_banned_ru', 'global' ]) {
+	for (let mechanism in [ 'redirect', 'redirect_tproxy', 'redirect_tun', 'tun' ]) {
+		let base = { main_node: 'a', main_udp_node: 'b', routing_mode: mode, proxy_mode: mechanism,
+			dns_through_vpn: '1', show_advanced_rules: '1', no_proxy_torrents: '1' };
+		let extras = [ ...devices, rule('proxy', { network: [ 'tcp', 'udp' ], outbound: 'main-out' }),
+			rule('deny', { action: 'reject', port: '6881' }) ];
+		let client = config({ config: base }, extras, LISTS);
+		let rr = rules(client);
+		let pos = (test) => index(rr, filter(rr, test)[0]);
+		let sniff = pos((r) => r.action == 'sniff'), bt = pos((r) => r.protocol?.[0] == 'bittorrent');
+		let device = pos((r) => r.source_mac_address && r.action == 'route');
+		eq([rr[0].action, rr[1].action, rr[2].action, rr[3].action],
+			[ 'hijack-dns', 'hijack-dns', 'reject', 'reject' ], 'DNS and lost devices stay protected');
+		ok(sniff > 3 && bt > sniff && device > bt + 2, `${mode} ${mechanism}: device cannot capture torrents`);
+		let names = rr[bt + 2].domain_suffix;
+		ok('router.bittorrent.com' in names && 'tracker.opentrackr.org' in names, 'DHT and announce names');
+		ok('bt.t-ru.org' in names && !('rutracker.org' in names) && !('rutor.info' in names), 'websites stay on their normal route');
+		eq(rr[bt + 2].outbound, 'direct-out', 'tracker host before device and proxy lists');
+		let resolver = mode == 'global' ? 'default-dns' : 'russia-dns';
+		let dns = filter(client.dns.rules, (r) => 'bt.t-ru.org' in (r.domain_suffix ?? []))[0];
+		eq(dns, { domain_suffix: names, domain_regex: rr[bt + 2].domain_regex, action: 'route', server: resolver }, 'same tracker list in DNS');
+		eq(byTag(client.dns.servers, resolver).type, 'fallback', 'DNS protection stays on');
+		if (mode == 'global')
+			ok(pos((r) => r.outbound == 'main-udp-out') > device, 'separate UDP comes last');
+		else {
+			eq(rr[bt - 1].action, 'reject', 'deny overrides torrent exception');
+			eq(rr[bt - 1].mode, 'and', 'deny only lifted for torrents');
+			eq(rr[bt - 1].rules[1].rules, [ { port: [6881] } ], 'only conditions in child rule');
+			let proxy = pos((r) => r.network?.[0] == 'tcp' && r.outbound == 'main-out');
+			ok(proxy > device && pos((r) => r.port?.[0] == 6881) > proxy, 'original advanced rule order retained');
+		}
+		let disabled = config({ config: { ...base, no_proxy_torrents: '0' } }, extras);
+		let off = rules(disabled);
+		eq(length(filter([ ...off, ...(disabled.dns.rules ?? []) ], (r) => 'bt.t-ru.org' in (r.domain_suffix ?? []))), 0, 'no tracker overrides when off');
+		eq(length(filter(off, (r) => r.sniffer || r.protocol?.[0] == 'bittorrent' || r.port_range)), 0, 'disabled');
+	}
+}
+eq(length(filter(rules(make({ config: { routing_mode: 'custom', no_proxy_torrents: '1' },
+	routing: { default_outbound: 'direct-out' } })[0]), (r) => r.protocol?.[0] == 'bittorrent')), 0, 'custom untouched');
 made = config({ config: { main_node: 'a', dns_through_vpn: '1' } }, [ ...devices, ru('1', 'ai', { node: 'b' }) ]);
 eq(rules(made)[0], { port: 53, action: 'hijack-dns' }, 'protected DNS');
 eq(rules(made)[2].source_mac_address, [ '00:00:00:00:00:01' ], 'devices follow the DNS rules');

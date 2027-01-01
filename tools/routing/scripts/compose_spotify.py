@@ -12,6 +12,7 @@
 import ipaddress
 import json
 import pathlib
+import sys
 import urllib.parse
 import urllib.request
 
@@ -69,6 +70,6 @@ if not resolved:
 nets |= resolved
 
 cidrs = [str(n) for n in sorted(nets, key=lambda n: (n.version, n))]
-out = ROOT / "spotify" / "ip.json"
+out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "spotify" / "ip.json"
 out.write_text(json.dumps({"version": 1, "rules": [{"ip_cidr": cidrs}]}, indent=2) + "\n", "utf-8")
 print(f"spotify_ip: {len(cidrs)} сетей, из них адресов серверов {len(resolved)}")

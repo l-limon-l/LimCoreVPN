@@ -37,7 +37,7 @@ return baseclass.extend({
 	select,
 	restoreChoice,
 	page(render) {
-		return view.extend({
+		return limcore.appView({
 			async load() {
 				try {
 					const info = await read();

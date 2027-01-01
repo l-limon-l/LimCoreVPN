@@ -125,7 +125,9 @@ start_core() {
 }
 
 pick_server() {
-	status=$(curl -sf $PROXY --retry 2 --retry-connrefused --max-time 15 \
+	# Retry a cold local listener, but do not spend three full timeouts on
+	# a dead tunnel before the next node in the queue can start.
+	status=$(curl -sf $PROXY --retry 1 --retry-connrefused --retry-max-time 4 --connect-timeout 5 --max-time 8 \
 		-o "$TMPD/list.json" -w '%{http_code}' "$API")
 	rc=$?
 	echo "list curl=$rc http=$status" >> "$RESULT.trace"
@@ -149,9 +151,13 @@ pick_server() {
 	# Some servers only support transfers. Keep the first as a fallback if
 	# none responds to a latency probe.
 	read -r HOST BASE SERVER < "$TMPD/servers" || return 1
+	# Don't let ten failed latency endpoints hold up the first transfer.
+	probes=0
 	while read -r candidate base label; do
 		for endpoint in "$base/latency.txt" "http://$candidate/hello"; do
-			if curl -sf $PROXY --max-time 6 -o /dev/null "$endpoint?x=$NONCE"; then
+			[ "$probes" -lt 4 ] || return 0
+			probes=$((probes+1))
+			if curl -sf $PROXY --max-time 3 -o /dev/null "$endpoint?x=$NONCE"; then
 				HOST="$candidate"
 				BASE="$base"
 				SERVER="$label"
@@ -169,7 +175,7 @@ pick_server() {
 measure_ping() {
 	i=0
 	while [ -n "$PING_URL" ] && [ $i -lt 2 ]; do
-		T=$(curl -s $PROXY --max-time 6 -o /dev/null -w '%{time_starttransfer}' \
+		T=$(curl -sf $PROXY --max-time 3 -o /dev/null -w '%{time_starttransfer}' \
 			"$PING_URL?x=$NONCE$i" 2>/dev/null)
 		case "$T" in
 			''|0.000000|*[!0-9.]*) ;;
@@ -281,7 +287,7 @@ start_streams() {
 	while [ $i -lt $PAR ]; do
 		# No -s: silent suppresses the progress meter along with everything else, and the
 		# meter is the only live view of the transfer there is.
-		curl $PROXY --max-time "$3" -o /dev/null \
+		curl $PROXY --connect-timeout 5 --speed-limit 1024 --speed-time 5 --max-time "$3" -o /dev/null \
 			-w '%{speed_download} %{size_download}\n' "$url&stream=$i" \
 			> "$TMPD/$pfx.$i.res" 2> "$TMPD/$pfx.$i.prog" &
 		PIDS="$PIDS $!"
@@ -336,7 +342,7 @@ measure_upload() {
 		PIDS=''
 		i=0
 		while [ $i -lt $PAR ]; do
-			cat /dev/zero | curl $PROXY --max-time "$UP_TIME" -o /dev/null \
+			cat /dev/zero | curl $PROXY --connect-timeout 5 --speed-limit 1024 --speed-time 5 --max-time "$UP_TIME" -o /dev/null \
 				-X POST -H 'Content-Type: application/octet-stream' -T - \
 				-w '%{speed_upload} %{size_upload}\n' "$U&stream=$i" \
 				> "$TMPD/ul.$i.res" 2> "$TMPD/ul.$i.prog" &
@@ -389,14 +395,13 @@ run_one() {
 	flush measuring
 	measure_ping
 	flush download
-	measure_download
-	flush upload
-	measure_upload
-
-	if [ -z "$DL" ]; then
-		flush error "the Speedtest server accepted no transfer through this node"
-	else
+	if measure_download; then
+		flush upload
+		measure_upload
 		flush done
+	else
+		# There is no valid result without a download. Skip both uploads.
+		flush error "the Speedtest server accepted no transfer through this node"
 	fi
 	commit
 	cleanup_core

@@ -11,7 +11,7 @@ import {
 	ip, prefix, cidr, host, iface, urlPath, httpUrl, filePath, headers, portRange, goRegex, fields, sameNames, compact
 } from 'option_values';
 import { nodeTag, groupMembers, nodeEntries } from 'node_outbound';
-import { service, serviceRank } from 'routing_lists';
+import { explicitAi, service, serviceRank, serviceTag } from 'routing_lists';
 import { serverInbound } from 'server_inbound';
 import { protect_dns } from 'dns_policy';
 import { device_routes } from 'device_routes';
@@ -20,7 +20,8 @@ const HEX_MARK = /^0x[0-9A-Fa-f]{1,8}$/;
 const HOST_PORT = /^(.*):([0-9]{1,5})$/;
 const LABEL = /^[A-Za-z0-9_*-]{1,63}$/;
 const RECORD = /^([A-Za-z0-9_.*-]+)([ \t]+[0-9]{1,9})?([ \t]+IN)?[ \t]+([A-Z]+)[ \t]+([^ \t].*)$/;
-const RECORD_TEXT = /^("[^"\\]{0,255}"|[A-Za-z0-9_=:.+\/-]{1,255})$/;
+/* musl expands bounded repetitions while compiling the module. Check the TXT byte limit separately. */
+const RECORD_TEXT = /^("[^"\\]*"|[A-Za-z0-9_=:.+\/-]+)$/;
 const SCHEME = /^([a-z0-9]+):\/\//;
 
 const MODES = [ 'proxy_banned_ru', 'global', 'custom' ];
@@ -44,6 +45,44 @@ const DOH_DOMAINS = [
 ];
 const ADDRESS_QUERIES = [ 1, 28 ];
 const HINT_QUERIES = [ 64, 65 ];
+
+// HTTPS announces and DHT bootstrap requests do not send a peer handshake. Match
+// DNS labels, never arbitrary "tracker" substrings or shared CDN addresses.
+// Public announce hosts: https://github.com/ngosang/trackerslist
+const TORRENT_DOMAINS = [
+	'router.bittorrent.com', 'router.utorrent.com', 'dht.transmissionbt.com', 'dht.libtorrent.org',
+	'004430.xyz', '1337.abcvg.info', 'anime-tracker.aruku.kro.kr', 'announce.opensharing.org',
+	'announce.opensharing.ru', 'archive.torrentonline.cc', 'bittorrent-tracker.e-n-c-r-y-p-t.net',
+	'bt.inteleca.ru', 'bt2.new-team.info', 'exodus.desync.com', 'explodie.org', 'ht.therarbg.to',
+	'ipv4announce.sktorrent.eu', 'open.demonii.com', 'open.ftorrent.com', 'open.stealth.si',
+	'open.tracker.cl', 'opentracker.lain.moscow', 'retracker.local', 'retracker01-msk-virt.corbina.net',
+	't.213891.xyz', 't.overflow.biz', 't1.hloli.org', 't1.itrus.su', 't2.itrus.su', 'tr.highstar.shop',
+	'tr.nyacat.pw', 'tr4ck3r.duckdns.org', 'track3r.site', 'tracker-udp.gbitt.info', 'tracker.004430.xyz',
+	'tracker.23794.top', 'tracker.2550505.my', 'tracker.7471.top', 'tracker.aburaya.live',
+	'tracker.bitsearch.to', 'tracker.bittor.pw', 'tracker.bluefrog.pw', 'tracker.bunk.im',
+	'tracker.cn.nyaa.net', 'tracker.corpscorp.online', 'tracker.dhitechnical.com', 'tracker.dler.com',
+	'tracker.dler.org', 'tracker.ducks.party', 'tracker.edkj.club', 'tracker.evergarden.uk',
+	'tracker.farted.net', 'tracker.filemail.com', 'tracker.foreverpirates.co', 'tracker.gbitt.info',
+	'tracker.gcrenwp.top', 'tracker.gmi.gd', 'tracker.grepler.com', 'tracker.ilibr.org',
+	'tracker.ixuexi.click', 'tracker.k.vu', 'tracker.kagami.blog', 'tracker.leechers-paradise.org',
+	'tracker.moeking.me', 'tracker.mywaifu.best', 'tracker.nekomi.cn', 'tracker.nyaa.net', 'tracker.nyaa.vc',
+	'tracker.okade.pro', 'tracker.openbittorrent.com', 'tracker.opentrackr.com', 'tracker.opentrackr.org',
+	'tracker.peerfect.org', 'tracker.playground.ru', 'tracker.pmman.tech', 'tracker.publicbt.com',
+	'tracker.qu.ax', 'tracker.renfei.net', 'tracker.skynetcloud.site', 'tracker.startwork.cv',
+	'tracker.t-rb.org', 'tracker.tamersunion.org', 'tracker.theoks.net', 'tracker.torrent.eu.org',
+	'tracker.torrents.observer', 'tracker.torrenttracker.nl', 'tracker.tryhackx.org', 'tracker.wildkat.net',
+	'tracker.zhuqiy.com', 'tracker.zhuqiy.dgj055.icu', 'tracker2.dler.org', 'whybother.torrentonline.cc',
+	'bt.rutor.info', 'bt.rutor.is', 'bt.rutor.org', 'bt.t-ru.org'
+];
+// A site and its announce service can share a parent domain. Leave the
+// website (including www, forum and CDN hosts) to the normal proxy rules.
+const TORRENT_HOSTS = {
+	domain_suffix: TORRENT_DOMAINS,
+	domain_regex: [
+		'^(bt|tr|tracker|announce)[0-9]*[.](t-ru[.]org|rutor[.](info|is|org)|rutracker[.](org|net|cc))$',
+		'^(bt|tr|tracker|announce)[0-9]*[.](nnmclub[.]to|nnm-club[.]me|kinozal[.](tv|me)|nyaa[.]si)$'
+	]
+};
 
 /* ---- the snapshot ---- */
 
@@ -559,7 +598,7 @@ function record(v) {
 	else if (kind in [ 'CNAME', 'NS', 'PTR' ])
 		good = (data = fullName(data)) != null;
 	else if (kind == 'TXT')
-		good = match(data, RECORD_TEXT);
+		good = length(data) <= (substr(data, 0, 1) == '"' ? 257 : 255) && match(data, RECORD_TEXT);
 	return (owner && good) ? `${owner}${m[2] ? ' ' + trim(m[2]) : ''} IN ${kind} ${data}` : null;
 }
 
@@ -694,7 +733,7 @@ function baseServers(c) {
 }
 
 function byList(tag, server, extra) {
-	return { rule_set: [ tag ], action: 'route', server: server, ...(extra ?? {}) };
+	return { rule_set: type(tag) == 'array' ? [ ...tag ] : [ tag ], action: 'route', server: server, ...(extra ?? {}) };
 }
 
 function russiaDns(c, services) {
@@ -711,13 +750,19 @@ function russiaDns(c, services) {
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'russia-dns'));
 	push(rules, { domain_suffix: GAME_DOMAINS, action: 'route', server: 'russia-dns' });
-	let proxied = [ ...(c.sets['proxy-domain'] ? [ 'proxy-domain' ] : []), ...map(services, (item) => item.domain) ];
+	let proxied = c.sets['proxy-domain'] ? [ 'proxy-domain' ] : [];
+	for (let item in services)
+		push(proxied, ...item.domains);
 	push(servers, compact({ type: 'fakeip', tag: 'fakeip-dns', inet4_range: FAKEIP_V4, inet6_range: c.ipv6 ? FAKEIP_V6 : null }));
 	for (let match_ in [ { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }, length(proxied) ? { rule_set: proxied } : null ])
 		if (match_)
 			push(rules,
 				{ ...match_, query_type: ADDRESS_QUERIES, action: 'route', server: 'fakeip-dns' },
 				{ ...match_, query_type: HINT_QUERIES, action: 'reject' });
+	// Keep FakeIP for intercepted names so even UDP retains its domain.
+	// Other queries use the direct resolver unless DNS protection wraps it.
+	if (flag(c.config.no_proxy_torrents))
+		push(rules, { ...TORRENT_HOSTS, action: 'route', server: 'russia-dns' });
 	push(rules, { domain_suffix: [ DIAGNOSTIC_DOMAIN ], action: 'route', server: 'secure-dns' });
 	if (c.sets['proxy-domain'])
 		push(rules, byList('proxy-domain', 'secure-dns'));
@@ -725,14 +770,14 @@ function russiaDns(c, services) {
 	for (let item in services) {
 		if (item.way == 'main-out') {
 			if (secure)
-				push(secure.rule_set, item.domain);
+				push(secure.rule_set, ...item.domains);
 			else
-				push(rules, secure = byList(item.domain, 'secure-dns'));
+				push(rules, secure = byList(item.domains, 'secure-dns'));
 			continue;
 		}
 		let tag = `lc-ru-${item.source}-dns`;
 		push(servers, dnsServer(c, tag, 'secure_dns_server', SECURE_DNS, item.way, 'russia-dns'));
-		push(rules, byList(item.domain, tag));
+		push(rules, byList(item.domains, tag));
 		secure = null;
 	}
 	return { servers: servers, rules: rules, final: 'russia-dns' };
@@ -744,6 +789,8 @@ function globalDns(c) {
 		...baseServers(c),
 		dnsServer(c, 'main-dns', 'dns_server', wanDns(c), 'main-out', 'default-dns')
 	];
+	if (flag(c.config.no_proxy_torrents))
+		push(rules, { ...TORRENT_HOSTS, action: 'route', server: 'default-dns' });
 	if (c.sets['direct-domain'])
 		push(rules, byList('direct-domain', 'default-dns'));
 	if (c.sets['proxy-domain'])
@@ -825,21 +872,22 @@ function customDns(c, resolvers) {
 
 /* ---- service rules ---- */
 
-/* [ { source, domain, sets, way } ] in the order of the rules; the ways and the rule-sets are written here. */
+/* [ { source, domains, sets, way } ] in the order of the rules; the ways and the rule-sets are written here. */
 function addServices(c) {
-	let found = [ [], [], [] ], seen = {}, out = [];
+	let found = [ [], [], [], [], [] ], seen = {}, out = [], channel = c.config.update_channel;
+	let explicit = explicitAi(sections(c, 'proxy_ru_rule'), channel);
 	for (let section in enabled(c, 'proxy_ru_rule')) {
-		let item = service(first(section.source)), owner = `service rule ${section['.name']}`;
+		let item = service(first(section.source), channel, explicit), owner = `service rule ${section['.name']}`;
 		if (!item) {
 			c.log(`${owner}: no such source`);
 			continue;
 		}
-		if (seen[item.source])
+		if (!length(item.sets) || seen[item.source])
 			continue;
 		seen[item.source] = true;
-		push(found[serviceRank(item.source)], { ...item, section: section, owner: owner });
+		push(found[serviceRank(item.source, channel)], { ...item, section: section, owner: owner });
 	}
-	for (let item in [ ...found[0], ...found[1], ...found[2] ]) {
+	for (let item in [ ...found[0], ...found[1], ...found[2], ...found[3], ...found[4] ]) {
 		let section = item.section, name = text(section.node), tag = `lc-ru-${item.source}-out`, way = null;
 		if (length(filter(item.sets, (entry) => c.sets[entry.tag]))) {
 			c.log(`${item.owner}: its lists have the names of another's`);
@@ -874,12 +922,46 @@ function resolveAction(c) {
 	return compact({ action: 'resolve', strategy: c.ipv6 ? null : 'ipv4_only' });
 }
 
+const TORRENT_MATCHES = [
+	{ protocol: [ 'bittorrent' ] },
+	{ port_range: [ '6881:6889', '51413:51413' ] },
+	TORRENT_HOSTS
+];
+
+function denyMatch(rule) {
+	let out = {};
+	for (let key, value in rule)
+		if (MATCHERS[key] || key in [ 'invert', 'rule_set', 'rule_set_ip_cidr_match_source' ])
+			out[key] = value;
+	return out;
+}
+
 function routeRules(c, services, advanced) {
-	let rules = [
-		{ inbound: [ 'dns-in' ], action: 'hijack-dns' },
-		to('main-out', { inbound: [ 'delay-in' ] }),
-		{ action: 'sniff' }
-	];
+	let rules = [ { inbound: [ 'dns-in' ], action: 'hijack-dns' } ];
+	let resolved = false, start = [ to('main-out', { inbound: [ 'delay-in' ] }) ];
+	let bypass = flag(c.config.no_proxy_torrents);
+	// Some uTP SYNs also parse as empty DNS messages. Test uTP first,
+	// then keep the default sniffers (including UDP tracker detection).
+	if (bypass)
+		push(start, { network: [ 'udp' ], action: 'sniff', sniffer: [ 'bittorrent' ] });
+	push(start, { action: 'sniff' });
+	if (bypass) {
+		// A per-device exit is itself a terminal route. Sniff and apply the
+		// exceptions before it, including in Global with a separate UDP exit.
+		let blocked = filter(advanced, (r) => r.action == 'reject' || r.outbound == 'block-out');
+		// Check explicit denials only for traffic we would send direct.
+		// Moving all denials up would break allow-then-deny lists.
+		if (length(blocked)) {
+			push(start, resolveAction(c), { type: 'logical', mode: 'and', rules: [
+				{ type: 'logical', mode: 'or', rules: TORRENT_MATCHES },
+				{ type: 'logical', mode: 'or', rules: map(blocked, denyMatch) }
+			], action: 'reject' });
+			resolved = true;
+		}
+		c.beforeDevices = [ ...start, ...map(TORRENT_MATCHES, (match_) => to('direct-out', match_)) ];
+	}
+	else
+		push(rules, ...start);
 	if (c.sets['direct-domain'])
 		push(rules, to('direct-out', { rule_set: [ 'direct-domain' ] }));
 	if (!c.selective) {
@@ -888,14 +970,13 @@ function routeRules(c, services, advanced) {
 		return rules;
 	}
 
-	push(rules, resolveAction(c), ...advanced);
-	if (flag(c.config.no_proxy_torrents))
-		push(rules,
-			to('direct-out', { protocol: [ 'bittorrent' ] }),
-			to('direct-out', { port_range: [ '6881:6889', '51413:51413' ] }));
+	if (!resolved)
+		push(rules, resolveAction(c));
+	push(rules, ...advanced);
 	/* Spotify's QUIC breaks in tproxy, its TCP works */
-	if (c.sets['lc-ru-spotify-ip'])
-		push(rules, { network: [ 'udp' ], rule_set: [ 'lc-ru-spotify-ip' ], action: 'reject' });
+	let spotifyIp = serviceTag('spotify', c.config.update_channel) + '-ip';
+	if (c.sets[spotifyIp])
+		push(rules, { network: [ 'udp' ], rule_set: [ spotifyIp ], action: 'reject' });
 	if (c.russia)
 		push(rules, to('direct-out', { domain_suffix: GAME_DOMAINS }));
 	push(rules, to('main-out', { domain_suffix: [ DIAGNOSTIC_DOMAIN ] }));
@@ -1075,7 +1156,7 @@ export function coreConfig(snapshot, env) {
 
 	protect_dns(config, flag(c.config.dns_through_vpn), c.custom ? config.route.final : 'main-out');
 	device_routes(config, filter(sections(c, 'device'), (device) => text(device.vpn_node) != null),
-		(name) => (living(c, name) ? addNode(c, name) : null));
+		(name) => (living(c, name) ? addNode(c, name) : null), c.beforeDevices);
 	if (!length(config.endpoints))
 		delete config.endpoints;
 	return config;

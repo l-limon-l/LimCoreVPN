@@ -110,12 +110,8 @@ const ST_MAX_RUN = 1800;
  * URLTest still re-selects on the API's own figures, so the pool test keeps asking the API
  * as well — this is what is shown, not what the core decides on. */
 const WARM_URL   = 'https://www.gstatic.com/generate_204';
-/* Asked when a node refused the check URL rather than failed to answer it. Some servers
- * work for nearly everything yet block a handful of hosts, gstatic.com among them: a
- * Sworkle server opened Google, YouTube and GitHub through it, closed every request to
- * gstatic at once, and the page called it dead while Happ, checking elsewhere, did not.
- * Over https: the same server turned plain http to Cloudflare away too. A request that
- * timed out is not repeated, so a really dead node costs no extra wait. */
+/* A working tunnel may refuse the default test host or leave it waiting.
+ * Only the built-in URL gets a second destination on timeout. */
 const FALLBACK_URL = 'https://cp.cloudflare.com/generate_204';
 /* The same pair as the core's Clash API takes them (url=, encoded), and the shell that asks
  * the API again at the fallback, leaving the answer in $R. uclient-fetch prints nothing for
@@ -184,12 +180,19 @@ function warm_cmd(port, user) {
 	const url = shellquote(pc.url);
 	/* curl reuses a connection between the URLs of one run unless told to close it. */
 	const opts = ((pc.type === 'head') ? '-I ' : '') + ((pc.mode !== 'keepalive') ? "-H 'Connection: close' " : '');
-	const curl = `curl -s -k --fail-early ${opts}-x "socks5h://${auth}127.0.0.1:${port}" --connect-timeout 5 --max-time 6 ` +
-		`-o /dev/null -o /dev/null -w '%{http_code}:%{time_total} '`;
-	/* curl exits 28 on a timeout; any other failure is a refusal, worth one more try at
-	 * FALLBACK_URL. Both runs print, and warm_delay skips the failed attempts. */
+	const curl = `curl -s -k --fail-early ${opts}-x "socks5h://${auth}127.0.0.1:${port}" --connect-timeout 5 ` +
+		`-w ' %{http_code}:%{time_total}' -o /dev/null`;
+	const pair = `${curl} --max-time 6 -o /dev/null`;
 	const fb = shellquote(FALLBACK_URL);
-	return `{ ${curl} ${url} ${url}; rc=$?; [ $rc -ne 0 ] && [ $rc -ne 28 ] && ${curl} ${fb} ${fb}; } 2>/dev/null`;
+	/* curl can print a 200 even on an incomplete transfer. Remove the failed
+	 * last sample, preserving a completed first one. Bound the extra wait on
+	 * timeout or HTTP errors and leave custom URLs alone in those cases. */
+	const retry = pc.url === WARM_URL ? `sample ${curl} --max-time 4 ${fb}` : ':';
+	return `{ sample() { P=$("$@"); rc=$?; [ "$rc" = 0 ] || P=\${P% *}; }; ` +
+		`sample ${pair} ${url} ${url}; case "$P" in ` +
+		`*" "[23][0-9][0-9]:*) ;; ` +
+		`*) case "$rc" in 0|28) ${retry};; *) sample ${pair} ${fb} ${fb};; esac;; esac; ` +
+		`printf "%s" "$P"; } 2>/dev/null`;
 }
 
 /* Protocols that do not answer a TCP connect or run over UDP: TCP and ICMP pings mean
@@ -257,7 +260,20 @@ function warm_delay(raw) {
 	return (delay != null && delay < 1) ? 1 : delay;
 }
 
-/* The finished lines of NP_RESULT as [{ section, delay }]. */
+/* A TCP sample only reports that the XHTTP endpoint accepted a connection.
+ * Look up the actual member in the generated probe, never another subscription
+ * with a matching label. One connect to one endpoint bounds the extra work. */
+function xhttp_endpoint(entries, tag) {
+	let entry = entries[tag];
+	if (entry?.type === 'urltest')
+		entry = entries[entry.outbounds?.[0]];
+	if (entry?.type !== 'vless' || entry.transport?.type !== 'xhttp' || entry.detour ||
+	    !entry.server || !int(entry.server_port))
+		return null;
+	return shellquote(entry.server) + ' ' + int(entry.server_port);
+}
+
+/* TCP-only results carry a separate tcp time and a null tunnel delay. */
 function np_results() {
 	let results = [];
 	for (let line in split(trim(readfile(NP_RESULT) || ''), '
@@ -269,6 +285,11 @@ function np_results() {
 			continue;
 		}
 
+		m = match(line, /^cfg-(.+)-out tcp ?(.*)$/);
+		if (m) {
+			push(results, { section: m[1], delay: null, tcp: warm_delay(m[2]) });
+			continue;
+		}
 		m = match(line, /^cfg-(.+)-out warm ?(.*)$/);
 		if (m)
 			push(results, { section: m[1], delay: warm_delay(m[2]) });
@@ -276,21 +297,38 @@ function np_results() {
 	return results;
 }
 
-/* NP_LAST with these results merged in, nodes that no longer exist dropped. */
+/* Keep TCP-only times out of the delay map used by sorting and node selection. */
+function read_delays(path) {
+	let data;
+	try { data = json(readfile(path) || '{}'); } catch (e) {}
+	return type(data) === 'object' ? data : {};
+}
+
+function merge_sample(last, tcp, r) {
+	last[r.section] = r.delay;
+	if (r.tcp && r.delay == null)
+		tcp[r.section] = r.tcp;
+	else
+		delete tcp[r.section];
+}
+
 function np_last(results) {
-	let last;
-	try { last = json(readfile(NP_LAST) || '{}'); } catch (e) { last = null; }
-	if (type(last) !== 'object') last = {};
+	let last = read_delays(NP_LAST);
 	if (!length(results)) return last;
+	let tcp = read_delays(NP_LAST + '.tcp');
 	for (let r in results)
-		last[r.section] = r.delay;
+		merge_sample(last, tcp, r);
 	const uci = cursor();
 	uci.load('limcore');
 	for (let sid in keys(last))
 		if (uci.get('limcore', sid) !== 'node')
 			delete last[sid];
+	for (let sid in keys(tcp))
+		if (!(sid in last) || last[sid] != null)
+			delete tcp[sid];
 	writefile(NP_LAST + '.tmp', sprintf('%J', last));
-	system(`mv -f ${NP_LAST}.tmp ${NP_LAST}`);
+	writefile(NP_LAST + '.tcp.tmp', sprintf('%J', tcp));
+	system(`mv -f ${NP_LAST}.tcp.tmp ${NP_LAST}.tcp && mv -f ${NP_LAST}.tmp ${NP_LAST}`);
 	return last;
 }
 
@@ -522,15 +560,15 @@ const methods = {
 	 * core, an init script, a probe or the probe job cleanup from this call. */
 	overview_info: {
 		call: function() {
-			const last = np_last([]);
+			const last = np_last([]), tcp = read_delays(NP_LAST + '.tcp');
 			if (access(NP_RUNNING) || access(NP_DONE))
 				for (let r in np_results())
-					last[r.section] = r.delay;
+					merge_sample(last, tcp, r);
 			return {
 				...proxyFeatures(io),
 				installed: !!get_active_core(),
 				enabled: !!length(filter(io.list('/etc/rc.d'), (n) => match(n, /^S[0-9]+limcore$/))),
-				last: last
+				last: last, tcp: tcp
 			};
 		}
 	},
@@ -555,8 +593,7 @@ const methods = {
 				uci.set('limcore', 'config', 'group_order', order);
 			else
 				uci.delete('limcore', 'config', 'group_order');
-			uci.commit('limcore');
-			return { result: true };
+			return { result: !!uci.commit('limcore') };
 		}
 	},
 
@@ -672,12 +709,13 @@ const methods = {
 			if (!length(tags))
 				return { result: false, error: 'no nodes configured' };
 
-			/* Warm, through the probe core's SOCKS port (see warm_cmd). Without curl the
-			 * Clash API is still asked, as before. */
-			const url = 'http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204';
 			/* One worker per node. A TCP or ICMP ping goes straight to the node and needs
 			 * neither curl nor the probe core; the rest are measured through the core. */
 			const pc = ping_conf();
+			let entries = {};
+			if ((pc.type in [ 'get', 'head' ]) && pc.url === WARM_URL)
+				for (let entry in json(cfg).outbounds || [])
+					entries[entry.tag] = entry;
 			let workers = '', batch = 0;
 			for (let T in tags) {
 				/* At most PROBE_PARALLEL workers at a time. One per node all at once was a
@@ -686,12 +724,12 @@ const methods = {
 				if (batch++ > 0 && batch % PROBE_PARALLEL === 1)
 					workers += `[ -n "$WORKERS" ] && wait $WORKERS\nWORKERS=""\n`;
 				const direct = direct_cmd(tag_sid(T), pc);
+				const endpoint = xhttp_endpoint(entries, T);
 				workers += direct
 					? `( R=$(${direct}); echo "${T} warm $R" >> ${NP_RESULT} ) &\nWORKERS="$WORKERS $!"\n`
 					: `					(
 						if [ -n "$CURL" ]; then
-							R=$(${warm_cmd(NP_SOCKS, T)})
-							echo "${T} warm $R" >> ${NP_RESULT}
+							check_node "${T}" ${endpoint || ''} >> ${NP_RESULT}
 						else
 							${api_delay_cmd(`http://127.0.0.1:${NP_PORT}`, T, 12)}
 							D=$(echo "$R" | sed -n 's/.*"delay":\\([0-9]*\\).*/\\1/p')
@@ -716,6 +754,16 @@ WORKERS="$WORKERS $!"\n`;
 				done
 				${settle}
 				CURL=$(command -v curl)
+				check_node() {
+					R=$(${warm_cmd(NP_SOCKS, '$1')})
+					case " $R" in
+						*" "[23][0-9][0-9]:*) echo "$1 warm $R";;
+						*) if [ "$#" -eq 3 ]; then
+							D=$(ucode /usr/share/limcore/scripts/tcping.uc ${pc.mark} "$2" "$3" 1 2>/dev/null)
+							echo "$1 tcp $D"
+						else echo "$1 FAIL"; fi;;
+					esac
+				}
 				WORKERS=""
 ${workers}
 				# Only the workers. A bare wait also waits on the core, which is a server and

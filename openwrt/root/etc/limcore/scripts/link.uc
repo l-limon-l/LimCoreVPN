@@ -2,6 +2,8 @@
 /* LimCore - link parser. Copyright (C) 2026 l_limon_l */
 'use strict';
 
+import { amneziaOptions, parseVpnAwg, wgKey, wgName } from './wgconf.uc';
+
 /* ---- values ---- */
 
 /* A scalar as a non-empty string, or null. */
@@ -129,6 +131,8 @@ const PLUS_KEYS = [
 	'publicKey', 'publickey', 'presharedKey', 'presharedkey', 'password', 'passphrase',
 	'obfs-password', 'obfsParam', 'auth'
 ];
+const WG_SCHEMES = [ 'wg', 'wireguard', 'awg', 'amneziawg' ];
+const WG_KEYS = [ 'privatekey', 'secretkey', 'publickey', 'peerpublickey', 'pbk', 'presharedkey', 'psk', 'headerprotectionkey', 'reserved' ];
 
 /* The text before and after position i; the whole text and null when i is negative. */
 function cut(s, i) {
@@ -139,13 +143,15 @@ function cutAt(s, separator) {
 	return cut(s, index(s, separator));
 }
 
-function readQuery(s) {
+function readQuery(s, wg) {
 	let query = {};
 	for (let pair in split(s ?? '', '&')) {
 		let kv = cutAt(pair, '='), key = kv[0], value = kv[1] ?? '';
+		if (wg)
+			key = wgName(percentDecode(key));
 		if (key === '' || key in query)
 			continue;
-		if (!(key in PLUS_KEYS))
+		if (!(key in (wg ? WG_KEYS : PLUS_KEYS)))
 			value = swap(value, '+', ' ');
 		query[key] = percentDecode(value);
 	}
@@ -206,7 +212,7 @@ function readParts(link, slashUser) {
 		host: target[0],
 		port: target[1],
 		path: path,
-		query: readQuery(parts[1]),
+		query: readQuery(parts[1], link.scheme in WG_SCHEMES),
 		fragment: link.fragment
 	} : null;
 }
@@ -649,16 +655,39 @@ const KINDS = {
 	},
 
 	wireguard: {
-		schemes: [ 'wg', 'wireguard' ], needs: [ 'with_wireguard', 'with_gvisor' ], slash: true,
+		schemes: WG_SCHEMES, needs: [ 'with_wireguard', 'with_gvisor' ], slash: true,
 		build: function(url, q) {
-			let key = text(url.userinfo) ?? pick(q, [ 'privateKey', 'privatekey' ]);
-			return key == null ? malformed() : {
+			let key = text(url.userinfo) ?? pick(q, [ 'privatekey', 'secretkey' ]);
+			let peer = pick(q, [ 'publickey', 'peerpublickey', 'pbk' ]);
+			let psk = pick(q, [ 'presharedkey', 'psk' ]);
+			let awg = amneziaOptions(q), explicit = url.scheme in [ 'awg', 'amneziawg' ];
+			if (key == null || awg.error || (explicit && !awg.marked))
+				return malformed();
+			if (awg.marked) {
+				if (!wgKey(key) || !wgKey(peer) || (psk && !wgKey(psk)))
+					return malformed();
+				key = wgKey(key);
+				peer = wgKey(peer);
+				psk = wgKey(psk);
+			}
+			let keepalive = pick(q, [ 'persistentkeepalive', 'persistentkeepaliveinterval', 'keepalive' ]);
+			let reserved = list(q.reserved);
+			if (length(reserved) == 1) {
+				let bytes = decodeBase64(reserved[0]);
+				if (length(bytes) == 3)
+					reserved = map([ 0, 1, 2 ], (i) => '' + ord(bytes, i));
+			}
+			return {
+				type: awg.marked ? 'amneziawg' : 'wireguard',
 				wireguard_private_key: key,
-				wireguard_peer_public_key: pick(q, [ 'publicKey', 'publickey' ]),
-				wireguard_pre_shared_key: pick(q, [ 'presharedKey', 'presharedkey' ]),
-				wireguard_local_address: list(pick(q, [ 'address', 'ip' ])),
+				wireguard_peer_public_key: peer,
+				wireguard_pre_shared_key: psk,
+				wireguard_local_address: list(pick(q, [ 'address', 'ip', 'localaddress' ]) ?? (awg.marked ? '10.0.0.2/32' : null)),
+				wireguard_allowed_ips: list(q.allowedips),
+				wireguard_persistent_keepalive_interval: match(keepalive ?? '', /^[0-9]+/)?.[0],
 				wireguard_mtu: q.mtu,
-				wireguard_reserved: list(q.reserved)
+				wireguard_reserved: reserved,
+				...awg.options
 			};
 		}
 	}
@@ -699,6 +728,8 @@ function parse(s, env) {
 	let link = readScheme(s);
 	if (!link)
 		return malformed();
+	if (link.scheme == 'vpn')
+		return length(link.body) <= 524288 ? parseVpnAwg(decodeBase64(percentDecode(link.body)), cleanLabel(link.fragment)) : malformed();
 	let desc = SCHEMES[link.scheme];
 	if (!desc)
 		return { error: 'unknown-scheme' };
@@ -726,7 +757,7 @@ function parse(s, env) {
 	let label = cleanLabel(url.fragment);
 	if (!length(label))
 		label = (index(url.host, ':') < 0 ? url.host : '[' + url.host + ']') + ':' + port;
-	return { node: compact({ ...fields, type: desc.type, label: label, address: url.host, port: port }) };
+	return { node: compact({ ...fields, type: fields.type ?? desc.type, label: label, address: url.host, port: port }) };
 }
 
 export function parseLink(s, env) {

@@ -4,20 +4,24 @@
  * Copyright (C) 2026 l_limon_l
  *
  * Keeps the address lists of the enabled rules for interception by rules (service.md, section 2a): each one beside
- * its rule-set on limcore.cc, cached in /etc/limcore/iplists. Prints "changed" when a file was written or removed.
+ * its rule-set on limcore.cc, cached in /etc/limcore/iplists or iplists-dev. Prints "changed" on a write or removal.
  * With --missing only the lists not cached yet are asked (after a reload: a rule or the wide lists just turned on).
  */
 'use strict';
 
 import { readfile, writefile, rename, unlink, mkdir, lsdir, stat } from 'fs';
 import { cursor } from 'uci';
-import { addressLists } from 'routing_lists';
+import { addressDir, addressLists } from 'routing_lists';
 import { address_list } from 'firewall_rules';
 
-const DIR = getenv('LIMCORE_IPLIST_DIR') || '/etc/limcore/iplists';
 const FETCH = getenv('LIMCORE_FETCH') || 'wget';
 const MAX_BYTES = 4 * 1024 * 1024;
 const MISSING_ONLY = (ARGV ?? [])[0] === '--missing';
+
+const uci = cursor();
+uci.load('limcore');
+const channel = uci.get('limcore', 'config', 'update_channel');
+const DIR = addressDir(channel);
 
 function quote(text) {
 	return "'" + replace(text, "'", "'\\''") + "'";
@@ -34,22 +38,16 @@ function fetch(url) {
 	return body;
 }
 
-const uci = cursor();
-uci.load('limcore');
 const mode = uci.get('limcore', 'config', 'routing_mode') ?? 'proxy_banned_ru';
 if (mode !== 'proxy_banned_ru')
 	exit(0);
 const wide = uci.get('limcore', 'config', 'rules_wide_ips') === '1';
 
-let wanted = {};
-uci.foreach('limcore', 'proxy_ru_rule', (rule) => {
-	if (rule.enabled !== '1')
-		return;
-	for (let source in (type(rule.source) === 'array' ? rule.source : [rule.source]))
-		for (let list in addressLists(source))
-			if (wide || !list.wide)
-				wanted[list.file] = list;
-});
+let wanted = {}, rules = [];
+uci.foreach('limcore', 'proxy_ru_rule', (rule) => { push(rules, rule); });
+for (let list in addressLists(rules, channel))
+	if (wide || !list.wide)
+		wanted[list.file] = list;
 
 mkdir(DIR);
 let changed = false;

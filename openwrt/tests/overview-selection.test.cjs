@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/view/limcore/overview.js'), 'utf8');
-const choose = src.slice(src.indexOf('const choose = (tile, sid)'), src.indexOf('const mini = (iconName'));
+const choose = src.slice(src.indexOf('let savingNode = false;'), src.indexOf('const mini = (iconName'));
 
 async function click(running, mainNode, sid, pool = ['a', 'b']) {
 	const calls = [];
@@ -15,7 +15,7 @@ async function click(running, mainNode, sid, pool = ['a', 'b']) {
 	const tile = { classList: { add() {}, remove() {} } };
 	const context = {
 		running, mainNode, isPool: mainNode === 'urltest', sid, pool, uci, ui, tile,
-		AUTO: 'main-urltest-out', nodeLabel: id => id, _: s => s,
+		limcore: { hasPendingChanges: async () => false }, AUTO: 'main-urltest-out', nodeLabel: id => id, _: s => s,
 		editPool: () => calls.push('edit'),
 		L: { resolveDefault: async value => value },
 		callSelectNode: (...args) => { calls.push(args); return { result: true }; },
