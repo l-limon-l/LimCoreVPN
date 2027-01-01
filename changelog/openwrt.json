@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.6.0",
+    "date": "2027-01-02",
+    "ru": "- Обновили классический интерфейс LuCI. Улучшили навигацию, прокрутку и управление VPN для отдельных устройств.\n- Добавили импорт профилей AmneziaWG и поддержку нескольких пиров.\n- Ускорили работу с большими подписками, добавили сортировку серверов и проверку скорости. Исправили повторные проверки пинга и выбор сервера после остановки VPN.\n- Разделили правила для сайтов и трафика BitTorrent. Уточнили обработку трекеров и обновление списков маршрутизации.",
+    "en": "- Updated the classic LuCI interface and improved navigation, scrolling and device controls.\n- Added AmneziaWG profile import and support for multiple peers.\n- Improved large subscription handling, added server sorting and speed checks, and fixed ping retries and server selection after stopping the VPN.\n- Separated website routing from BitTorrent traffic and refined tracker handling and routing list updates."
+  },
+  {
     "version": "2.5.16",
     "date": "2026-12-26",
     "ru": "- В настройках подписок появился редактор данных устройства: HWID, ОС, версия ОС и модель. Пустые поля используют профиль Android и стабильный HWID из 16 шестнадцатеричных символов.\n- Обновления, документация и телеметрия переехали на limcore.cc.",
