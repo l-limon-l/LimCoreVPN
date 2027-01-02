@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overlay reviewed beta domains on a fresh build. Never modify the release files."""
+"""Compile individual AI sets for both channels and apply extra service overlays in dev."""
 import json
 from pathlib import Path
 import subprocess
@@ -47,7 +47,7 @@ def check_ownership(services, google):
         raise ValueError(f"review new AI domains in dev/ai.json: {sorted(missing)}")
     if shared & owners.keys():
         raise ValueError("shared Google names cannot be assigned to an AI service")
-    print(f"dev: {len(owners)} unique domain entries in {len(services)} AI services")
+    print(f"AI: {len(owners)} unique domain entries in {len(services)} AI services")
 
 
 def separate(rule, excluded):
@@ -63,11 +63,9 @@ def separate(rule, excluded):
     return result
 
 
-def compose(binary, dist, google):
+def compose(binary, dist, google, channel="dev"):
     services = load(DEV / "ai.json")
     check_ownership(services, google)
-    additions = load(DEV / "services.json")
-    additions["itdoginfo/twitter"] = {}
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "set.json"
 
@@ -78,6 +76,10 @@ def compose(binary, dist, google):
         for slug, rule in services.items():
             write("ai/" + slug, {"version": 1, "rules": [rule]})
 
+        if channel == "release":
+            return
+        additions = load(DEV / "services.json")
+        additions["itdoginfo/twitter"] = {}
         for name, extra in additions.items():
             subprocess.run([binary, "rule-set", "decompile", "-o", src, dist / (name + ".srs")], check=True)
             data = load(src)
@@ -96,4 +98,4 @@ def compose(binary, dist, google):
 
 
 if __name__ == "__main__":
-    compose(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    compose(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), *sys.argv[4:])

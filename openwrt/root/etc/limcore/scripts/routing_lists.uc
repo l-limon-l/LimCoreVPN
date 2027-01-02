@@ -19,14 +19,21 @@ export const AI_SERVICES = [
 	'firefly', 'deepseek', 'elevenlabs', 'mistral', 'perplexity', 'reve'
 ];
 
-/* A separate rule, even a disabled one, takes its service out of a legacy group. */
+/* Individual rules opt out even if disabled. Enabled legacy groups keep their
+ * node when an all-services rule is added, independent of row order. */
 export function explicitAi(rules, channel) {
-	let names = {};
-	if (channel === 'dev')
-		for (let rule in rules)
-			for (let source in items(rule.source))
-				if (whole(source, AI_SOURCE, 64))
+	// Stable keeps its combined files and ordering until the user adds a catalog rule.
+	let names = { split: channel === 'dev' };
+	for (let rule in rules)
+		for (let source in items(rule.source)) {
+			if (source in [ 'ai', 'google_ai' ]) {
+				if (`${rule.enabled}` === '1')
 					names[source] = true;
+			} else if (source == 'ai.all' || (whole(source, AI_SOURCE, 64) && substr(source, 3) in AI_SERVICES)) {
+				names.split = true;
+				names[source] = true;
+			}
+		}
 	return names;
 };
 
@@ -52,14 +59,19 @@ function remote(tag, url) {
 }
 
 /* Keep one outbound, pool and resolver per original rule, with an independent cache tag for every file. */
-function aiService(source, explicit) {
+function aiService(source, channel, explicit) {
 	let group = source == 'ai' ? LEGACY_AI : (source == 'google_ai' ? GOOGLE_AI : null);
-	let slugs = group ? filter(group, (slug) => !explicit?.['ai.' + slug]) : [ substr(source, 3) ];
-	let domains = [], sets = [], base = baseUrl('dev') + 'ai/';
+	let slugs = [ substr(source, 3) ];
+	if (source == 'ai.all')
+		slugs = filter(AI_SERVICES, (slug) => !explicit?.['ai.' + slug] &&
+			!(explicit?.ai && slug in LEGACY_AI) && !(explicit?.google_ai && slug in GOOGLE_AI));
+	else if (group)
+		slugs = filter(group, (slug) => !explicit?.['ai.' + slug]);
+	let domains = [], sets = [], base = baseUrl(channel) + 'ai/';
 	for (let slug in slugs) {
 		if (!(slug in AI_SERVICES))
 			return null;
-		let tag = serviceTag('ai_' + slug, 'dev');
+		let tag = serviceTag('ai_' + slug, channel);
 		push(domains, tag);
 		push(sets, remote(tag, base + slug + '.srs'));
 		if (slug == 'claude')
@@ -70,13 +82,13 @@ function aiService(source, explicit) {
 
 /* { source, domains, sets }: domains holds only the tags for names. Null for an invalid source. */
 export function service(name, channel, explicit) {
-	if (channel === 'dev' && whole(name, AI_SOURCE, 64))
-		return aiService(name, explicit);
+	if (whole(name, AI_SOURCE, 64))
+		return aiService(name, channel, explicit);
 	let source = whole(name, SOURCE, 64);
 	if (source == null || index(source, 'ai_') == 0)
 		return null;
-	if (channel === 'dev' && source in [ 'ai', 'google_ai' ])
-		return aiService(source, explicit);
+	if (source in [ 'ai', 'google_ai' ] && (channel === 'dev' || explicit?.split))
+		return aiService(source, channel, explicit);
 	let tag = serviceTag(source, channel), base = baseUrl(channel);
 	if (source == 'refilter')
 		return {
@@ -98,12 +110,12 @@ const WIDE_SERVICES = [
 	'aws', 'cloudflare', 'cloudfront', 'digitalocean', 'hetzner', 'ovh', 'geoblock', 'hodca', 'news', 'anime', 'porn'
 ];
 
-export function serviceRank(source, channel) {
+export function serviceRank(source, channel, explicit) {
 	if (source == 'refilter')
 		return 4;
 	if (source == 'russia-inside')
 		return 3;
-	if (channel === 'dev' && (source in [ 'ai', 'google_ai' ] || index(source, 'ai.') == 0))
+	if (index(source, 'ai.') == 0 || (explicit?.split && source in [ 'ai', 'google_ai' ]))
 		return 0;
 	return channel === 'dev' && source in WIDE_SERVICES ? 2 : 1;
 };
@@ -115,8 +127,8 @@ const WIDE_ADDRESSES = [
 	'itdoginfo/hetzner', 'itdoginfo/ovh'
 ];
 
-/* The dev snapshot has text files only for sets containing addresses (tools/routing/scripts/ip_lists.py). */
-const DEV_ADDRESSES = [
+/* AI lists in both channels and other dev sets only have text files for actual addresses. */
+const ADDRESS_SETS = [
 	...WIDE_ADDRESSES, 'ai/claude_ip', 'github_ip', 'spotify_ip', 'steam_ip', 'itdoginfo/discord', 'itdoginfo/google_meet',
 	'itdoginfo/meta', 'itdoginfo/roblox', 'itdoginfo/telegram', 'itdoginfo/twitter'
 ];
@@ -131,7 +143,7 @@ export function addressLists(rules, channel) {
 			let item = service(source, channel, explicit);
 			for (let entry in item?.sets ?? []) {
 				let path = substr(entry.url, length(base), length(entry.url) - length(base) - 4);
-				if (seen[path] || (channel === 'dev' && !(path in DEV_ADDRESSES)))
+				if (seen[path] || ((channel === 'dev' || index(path, 'ai/') == 0) && !(path in ADDRESS_SETS)))
 					continue;
 				seen[path] = true;
 				push(out, { path, url: `${base}${path}.txt`, file: replace(path, /\//g, '__') + '.txt', wide: path in WIDE_ADDRESSES });

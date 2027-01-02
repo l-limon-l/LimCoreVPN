@@ -2598,6 +2598,12 @@ msgstr "ChatGPT и Claude (старое правило)"
 msgid "Google AI (previous rule)"
 msgstr "Google AI (старое правило)"
 
+msgid "AI groups"
+msgstr "Группы ИИ"
+
+msgid "All AI services"
+msgstr "Все ИИ-сервисы"
+
 #: htdocs/luci-static/resources/limcore/service-catalog.js:13
 msgid "AI assistants"
 msgstr "ИИ-ассистенты"
@@ -3303,8 +3309,8 @@ msgid "Drag to reorder"
 msgstr "Перетащите для изменения порядка"
 
 #: htdocs/luci-static/resources/limcore/settings.js:915
-msgid "Each service can use its own VPN node. An individual AI rule overrides its previous group, even when disabled.<br>Priority goes to AI, then other services, categories and hosting, Russia Inside, and finally Re:filter. Within each group, the first match wins. Other traffic goes direct."
-msgstr "Для каждого сервиса можно выбрать свой VPN-узел. Отдельное правило ИИ исключает сервис из старой группы, даже если его выключить.<br>Сначала проверяются ИИ-сервисы, затем остальные сервисы, категории и хостинги, Russia Inside и Re:filter. Внутри группы важен порядок строк. Остальной трафик идёт напрямую."
+msgid "Choose all AI services or a separate VPN node for each one. Individual rules override groups even when disabled. Enabled legacy groups keep their own node.<br>Individual AI services and the all-services rule take priority over general lists. Other traffic goes direct."
+msgstr "Выберите все ИИ-сервисы или задайте отдельный VPN-узел для каждого. Отдельное правило исключает сервис из групп, даже если его выключить. Включённые старые группы сохраняют свой узел.<br>Отдельные ИИ-сервисы и правило «Все ИИ-сервисы» имеют приоритет перед общими списками. Остальной трафик идёт напрямую."
 
 #: htdocs/luci-static/resources/limcore/settings.js:917
 #: htdocs/luci-static/resources/limcore/settings.js:923

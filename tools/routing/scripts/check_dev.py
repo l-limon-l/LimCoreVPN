@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline acceptance checks for the beta snapshot, run before replacing dist-dev."""
+"""Check shared AI sets before replacing either snapshot and service overlays in dev."""
 import json
 from pathlib import Path
 import subprocess
@@ -20,6 +20,10 @@ CHECKS = {
     "ai/claude": ("claude.ai api.anthropic.com code.claude.com example.livepreview.claude.app", "chatgpt.com"),
     "ai/gemini": ("gemini.google.com generativelanguage.googleapis.com geminiweb-pa.clients6.google.com",
                   "aistudio.google.com notebooklm.google.com meetings.clients6.google.com www.google.com"),
+    "ai/microsoft_copilot": ("copilot.com www.copilot.com copilot.ai copilot.microsoft.com copilot.cloud.microsoft "
+                             "sydney.bing.com edgeservices.bing.com",
+                             "githubcopilot.com api.githubcopilot.com www.bing.com login.microsoftonline.com "
+                             "microsoft.com notcopilot.com copilot.com.example.org"),
     "ai/github_copilot": ("api.individual.githubcopilot.com copilot-proxy.githubusercontent.com", "github.com"),
     "ai/grok": ("grok.x.com x.ai", "x.com"),
     "ai/jetbrains": ("api.jetbrains.ai grazie.ai api.app.prod.grazie.aws.intellij.net api.ai.jetbrains.com.cn",
@@ -40,26 +44,31 @@ CHECKS = {
 }
 
 
-def check(binary, dist):
-    for obsolete in ["ai", "ai_all", "ai_ip", "google_ai", "itdoginfo/google_ai"]:
-        if (dist / (obsolete + ".srs")).exists():
-            raise ValueError(f"{obsolete}: combined AI list in dev")
+def check(binary, dist, channel="dev"):
+    dev = channel == "dev"
+    if dev:
+        for obsolete in ["ai", "ai_all", "ai_ip", "google_ai", "itdoginfo/google_ai"]:
+            if (dist / (obsolete + ".srs")).exists():
+                raise ValueError(f"{obsolete}: combined AI list in dev")
     ai = json.loads((Path(__file__).resolve().parents[1] / "dev/ai.json").read_text(encoding="utf-8"))
     if len(ai) != 37:
         raise ValueError("review AI catalog changes in LuCI and routing_lists.uc")
-    checks = CHECKS.copy()
+    checks = {name: cases for name, cases in CHECKS.items() if dev or name.startswith("ai/")}
     for slug, rule in ai.items():
         checks.setdefault("ai/" + slug, (next(iter(rule.values()))[0], "www.google.com"))
     required = set(OWN.split()) | {"itdoginfo/" + n for n in MIRRORS.split()}
+    if not dev:
+        required.update(["ai", "ai_ip", "google_ai"])
     required.update("ai/" + slug for slug in ai)
     required |= {REFILTER, "refilter/ruleset-domain-refilter_domains"}
     for name in sorted(required):
         if (dist / (name + ".srs")).stat().st_size <= 8:
             raise ValueError(f"{name}: empty rule-set")
     actual = {f.relative_to(dist).with_suffix("").as_posix() for f in dist.rglob("*.txt")}
-    if actual != TEXT:
-        raise ValueError(f"review the dev address catalog in routing_lists.uc: {sorted(actual ^ TEXT)}")
-    for name in sorted(TEXT):
+    expected_text = TEXT if dev else TEXT | {"ai_ip"}
+    if actual != expected_text:
+        raise ValueError(f"review the address catalog in routing_lists.uc: {sorted(actual ^ expected_text)}")
+    for name in sorted(expected_text):
         path = dist / (name + ".txt")
         lines = [s for s in path.read_text().splitlines() if s and not s.startswith("#")]
         if not lines or path.stat().st_size > 4 * 1024 * 1024:
@@ -81,8 +90,8 @@ def check(binary, dist):
                 if ("match rules." in result.stdout) != expected:
                     raise ValueError(f"{name}: unexpected match result for {host}")
                 tested += 1
-    print(f"dev: {len(required)} required rule-sets, {len(TEXT)} address lists, {tested} matching checks passed")
+    print(f"{channel}: {len(required)} required rule-sets, {len(expected_text)} address lists, {tested} matching checks passed")
 
 
 if __name__ == "__main__":
-    check(sys.argv[1], Path(sys.argv[2]))
+    check(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])

@@ -2598,6 +2598,12 @@ msgstr ""
 msgid "Google AI (previous rule)"
 msgstr ""
 
+msgid "AI groups"
+msgstr ""
+
+msgid "All AI services"
+msgstr ""
+
 #: htdocs/luci-static/resources/limcore/service-catalog.js:13
 msgid "AI assistants"
 msgstr ""
@@ -3303,7 +3309,7 @@ msgid "Drag to reorder"
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:915
-msgid "Each service can use its own VPN node. An individual AI rule overrides its previous group, even when disabled.<br>Priority goes to AI, then other services, categories and hosting, Russia Inside, and finally Re:filter. Within each group, the first match wins. Other traffic goes direct."
+msgid "Choose all AI services or a separate VPN node for each one. Individual rules override groups even when disabled. Enabled legacy groups keep their own node.<br>Individual AI services and the all-services rule take priority over general lists. Other traffic goes direct."
 msgstr ""
 
 #: htdocs/luci-static/resources/limcore/settings.js:917

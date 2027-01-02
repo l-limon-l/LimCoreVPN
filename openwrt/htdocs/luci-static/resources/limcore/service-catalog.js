@@ -10,6 +10,7 @@ const previous = {
 };
 
 const groups = [
+	[ _('AI groups'), { 'ai.all': _('All AI services') } ],
 	[ _('AI assistants'), {
 		'ai.chatgpt': 'ChatGPT · OpenAI, Codex, Sora', 'ai.claude': 'Claude · Anthropic, Claude Code',
 		'ai.grok': 'Grok · xAI', 'ai.deepseek': 'DeepSeek', 'ai.perplexity': 'Perplexity',

@@ -301,8 +301,11 @@ for (const bootstrap of [false, true]) {
 		assert.equal(state.config.rule1, undefined);
 		assert.equal(state.calls.filter(c => c.method === 'delete' && c.args.section === 'rule1').length, 1);
 	}, { bootstrap, reducedMotion: 'reduce' });
+}
 
-	check('AI services are independent and searchable on dev, bootstrap=' + bootstrap, async ({ visit, state, page }) => {
+for (const bootstrap of [false, true]) for (const channel of ['release', 'dev']) {
+	check('AI services are independent and searchable on ' + channel + ', bootstrap=' + bootstrap, async ({ visit, state, page }) => {
+		state.config.config.update_channel = channel;
 		for (const [index, source] of ['ai', 'ai.claude', 'google_ai', 'ai.gemini'].entries()) {
 			const name = 'rule' + index;
 			state.config[name] = { '.type': 'proxy_ru_rule', '.name': name, '.index': 140 + index,
@@ -316,8 +319,8 @@ for (const bootstrap of [false, true]) {
 		assert.equal(await source.locator('option[value=ai], option[value=google_ai]').count(), 0);
 		const keys = await source.locator('option[value^="ai."]').evaluateAll(oo => oo.map(o => o.value.slice(3)));
 		const services = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../tools/routing/dev/ai.json')));
-		assert.deepEqual(keys.sort(), Object.keys(services).sort());
-		assert.equal(await source.locator('optgroup').count(), 10);
+		assert.deepEqual(keys.sort(), ['all', ...Object.keys(services)].sort());
+		assert.equal(await source.locator('optgroup').count(), 11);
 		await page.setViewportSize({ width: 360, height: 760 });
 		assert.deepEqual(await auditLayout(page, 'ai-' + bootstrap), []);
 		if (bootstrap) {
@@ -409,17 +412,42 @@ check('pending edits, additions and reordering use individual UCI reads', async 
 	assert(!state.calls.some(c => c.method === 'set' || c.method === 'delete' || c.method === 'apply'));
 });
 
-check('release keeps the original routing catalog', async ({ visit, page, state }) => {
+check('default channel preserves dev choices and offers Microsoft Copilot in new rules', async ({ visit, page, state }) => {
 	delete state.config.config.update_channel;
-	state.config.rule = { '.type': 'proxy_ru_rule', '.name': 'rule', '.index': 140,
-		enabled: '1', source: 'google_ai', node: 'main-out' };
+	const sources = ['google_ai', 'ai.all', 'ai.claude'];
+	for (const [index, source] of sources.entries()) {
+		const name = 'rule' + index;
+		state.config[name] = { '.type': 'proxy_ru_rule', '.name': name, '.index': 140 + index,
+			enabled: '1', source, node: 'main-out' };
+	}
 	await visit('routing?tab=ru_rules');
-	const source = page.locator('.lc-rules:visible [data-name=source] select').first();
-	assert.equal(await source.inputValue(), 'google_ai');
-	assert.equal(await source.locator('option[value=ai]').count(), 1);
-	assert.equal(await source.locator('option[value^="ai."]').count(), 0);
+	const grid = page.locator('.lc-rules:visible');
+	const rows = grid.locator('[data-name=source] select');
+	await rows.first().waitFor({ state: 'attached' });
+	assert.deepEqual(await rows.evaluateAll(rr => rr.map(r => r.value)), sources);
 	assert(!state.calls.some(c => c.method === 'set'));
-});
+	await grid.locator('.cbi-button-add').first().click();
+	const dialog = page.locator('#modal_overlay .lc-sources');
+	assert(await dialog.locator('option[value="ai.all"]').isDisabled());
+	assert.equal(await dialog.locator('option[value="ai.all"]').textContent(), 'Все ИИ-сервисы');
+	await dialog.locator('select').selectOption('ai.microsoft_copilot');
+	await page.locator('#modal_overlay .btn').filter({ hasText: 'Сохранить' }).click();
+	await dialog.waitFor({ state: 'hidden' });
+	await rows.nth(3).waitFor({ state: 'attached' });
+	const expected = [...sources, 'ai.microsoft_copilot'];
+	assert.deepEqual(await rows.evaluateAll(rr => rr.map(r => r.value)), expected);
+	await Promise.all([
+		page.waitForResponse(r => new URL(r.url()).pathname === '/ubus' &&
+			Object.values(state.config).some(rule => rule.source === 'ai.microsoft_copilot')),
+		page.locator('.cbi-page-actions .cbi-button-save').click()
+	]);
+	for (const channel of ['dev', 'release']) {
+		state.config.config.update_channel = channel;
+		await visit('routing?tab=ru_rules');
+		await rows.nth(3).waitFor({ state: 'attached' });
+		assert.deepEqual(await rows.evaluateAll(rr => rr.map(r => r.value)), expected);
+	}
+}, { bootstrap: true, reducedMotion: 'reduce' });
 
 check('proxy shortcut offers supported modes and never applies pending changes', async ({ visit, state, page }) => {
 	const rpc = state.rpc;

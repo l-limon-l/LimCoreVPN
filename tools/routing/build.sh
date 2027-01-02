@@ -47,10 +47,10 @@ python3 "$HERE/scripts/compose_spotify.py" "$generated/spotify/ip.json"
 compile() { "$BIN" rule-set compile --output "$work/out/$1.srs" "${3:-$HERE}/$2"; }
 compile spotify spotify/domain.json
 compile spotify_ip spotify/ip.json "$generated"
-if [ "$CHANNEL" = dev ]; then
-    mkdir "$work/out/ai"
-    compile ai/claude_ip ai/ip.json
-else
+mkdir "$work/out/ai"
+compile ai/claude_ip ai/ip.json
+# Keep combined lists for installed stable clients.
+if [ "$CHANNEL" = release ]; then
     compile ai ai/domain.json
     compile ai_ip ai/ip.json
     compile google_ai google_ai/domain.json "$generated"
@@ -64,13 +64,9 @@ compile github_ip github/ip.json
 compile aws aws/domain.json
 compile aws_ip aws/ip.json "$generated"
 python3 "$HERE/mirror_lists.py" "$BIN" "$work/out" "$CHANNEL"
-if [ "$CHANNEL" = dev ]; then
-    python3 "$HERE/scripts/compose_dev.py" "$BIN" "$work/out" "$generated/google_ai/domain.json"
-fi
+python3 "$HERE/scripts/compose_dev.py" "$BIN" "$work/out" "$generated/google_ai/domain.json" "$CHANNEL"
 python3 "$HERE/scripts/ip_lists.py" "$BIN" "$work/out" "$CHANNEL"
-if [ "$CHANNEL" = dev ]; then
-    python3 "$HERE/scripts/check_dev.py" "$BIN" "$work/out"
-fi
+python3 "$HERE/scripts/check_dev.py" "$BIN" "$work/out" "$CHANNEL"
 # Keep the previous snapshot until every source and check succeeded.
 if [ -d "$DEST" ]; then mv "$DEST" "$work/previous"; fi
 mv "$work/out" "$DEST"

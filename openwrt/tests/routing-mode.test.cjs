@@ -34,17 +34,20 @@ test('TProxy UDP is independent of TUN and a missing module never drops the save
 			assert.ok(proxyField(features, mode).choices.includes(mode));
 	}
 });
-const build = new Function('storedMode', 'uci', `
+const catalog = new Function('baseclass', '_', fs.readFileSync(
+	path.join(__dirname, '../htdocs/luci-static/resources/limcore/service-catalog.js'), 'utf8'
+))({ extend: obj => obj }, x => x);
+const build = new Function('storedMode', 'uci', 'serviceCatalog', `
 	const CONFIG = 'limcore', SELECTIVE_MODES = ['proxy_banned_ru'];
 	const _ = x => x, form = {}, RuleChoice = {}, limcore = { preserveModalEdits() {} }, groupNodes = () => {}, nodeChoices = () => [];
 	${part('function setChoices(', '\n}')} }
 	${part('function dependsSelective(', '\n}')} }
-	${part('const RUSSIA_SOURCES', '/* ---- Grids')}
+	${part('function prepareRuleGrid', '/* ---- Grids')}
 	return buildProxyRulesTab;
 `);
 
 test('Russia rules remain selectable after loading global mode', () => {
-	const rows = ['refilter', 'russia-inside', 'youtube'].map(source => ({ '.name': source, source }));
+	const rows = ['refilter', 'russia-inside', 'youtube', 'ai.all', 'ai.microsoft_copilot'].map(source => ({ '.name': source, source }));
 	for (const mode of ['proxy_banned_ru', 'global', 'proxy_banned_ru']) {
 		const fields = {};
 		const grid = { depends() {}, subsection: { option(type, name) {
@@ -53,7 +56,7 @@ test('Russia rules remain selectable after loading global mode', () => {
 				value(key, label) { this.keylist.push(key); this.vallist.push(label); }
 			};
 		} } };
-		build(() => mode, { sections: () => rows, get: () => 'release' })({ taboption: () => grid });
+		build(() => mode, { sections: () => rows, get: () => 'release' }, catalog)({ taboption: () => grid });
 		assert.equal(grid.retain, true);
 		assert.equal(fields.source.keylist[0], '');
 		for (const row of rows) {

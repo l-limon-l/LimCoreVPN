@@ -625,8 +625,12 @@ const files = (out) => map(['fw4_forward.nft', 'fw4_input.nft', 'fw4_post.nft'],
 	}
 	dev.limcore.config.update_channel = 'release';
 	writefile(`${dir}/uci.json`, sprintf('%J', dev));
-	equal('release: only the original AI URLs', sort(split(trim(lists('').fetched), '\n')),
-		[ 'https://limcore.cc/updates/routing/ai.txt', 'https://limcore.cc/updates/routing/ai_ip.txt' ]);
+	equal('release: individual Claude survives a channel switch', lists('').fetched,
+		'https://limcore.cc/updates/routing/ai/claude_ip.txt\n');
+	dev.limcore.r1.source = 'ai.all';
+	dev.limcore.r2.enabled = '0';
+	writefile(`${dir}/uci.json`, sprintf('%J', dev));
+	equal('release: no address downloads for AI domains or disabled Claude', lists('').fetched, '');
 
 	equal('empty configuration', run({}, `${dir}/empty`), '');
 	equal('empty configuration: Russia, the DoH rows only', slice(files(`${dir}/empty`), 0, 2),

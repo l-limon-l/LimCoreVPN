@@ -246,7 +246,7 @@ if [ "$PM" = apk ]; then
 		{ show_tail "$SPIN_OUT"; die "apk add завершился ошибкой."; }
 	# apk may preserve edited code under /etc and report success. Avoid
 	# reloading the VPN with routing modules from different versions.
-	for module in core_config.uc device_routes.uc firewall.uc firewall_rules.uc; do
+	for module in core_config.uc routing_lists.uc device_routes.uc firewall.uc firewall_rules.uc; do
 		active="/etc/limcore/scripts/$module"
 		[ -f "$active.apk-new" ] || continue
 		cmp -s "$active" "$active.apk-new" ||

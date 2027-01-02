@@ -832,45 +832,6 @@ function buildResolversTab(s) {
 
 /* ---- Tab ru_rules ---- */
 
-const RUSSIA_SOURCES = [
-	[ 'refilter', _('Re-filter (Russia blocklist: 60000+ banned domains + 25000+ IPs)') ],
-	[ 'russia-inside', _('itdoginfo/allow-domains - Russia Inside (1000+ entries)') ]
-];
-
-const SERVICE_SOURCES = [
-	[ 'youtube', _('YouTube') ],
-	[ 'twitter', _('Twitter/X') ],
-	[ 'tiktok', _('TikTok') ],
-	[ 'telegram', _('Telegram') ],
-	[ 'spotify', _('Spotify') ],
-	[ 'roblox', _('Roblox') ],
-	[ 'porn', _('Adult content') ],
-	[ 'ovh', _('OVH (France cloud hosting)') ],
-	[ 'news', _('International news sites') ],
-	[ 'meta', _('Meta (Facebook, Instagram)') ],
-	[ 'hodca', _('HODCA') ],
-	[ 'hetzner', _('Hetzner (Germany cloud hosting)') ],
-	[ 'hdrezka', _('HDRezka') ],
-	[ 'google_ai', _('Google AI services') ],
-	[ 'google_play', _('Google Play') ],
-	[ 'geoblock', _('GeoBlock services') ],
-	[ 'anime', _('Anime streaming') ],
-	[ 'ai', _('AI services (ChatGPT, Claude)') ],
-	[ 'cloudflare', _('Cloudflare CDN') ],
-	[ 'cloudfront', _('CloudFront CDN') ],
-	[ 'discord', _('Discord') ],
-	[ 'digitalocean', _('DigitalOcean cloud hosting') ],
-	[ 'epicgames', _('Epic Games (launcher, store, EOS)') ],
-	[ 'steam', _('Steam (store, community, sign-in; game downloads stay direct)') ],
-	[ 'anydesk', _('AnyDesk (relay network)') ],
-	[ 'github', _('GitHub (site, git, releases)') ],
-	[ 'aws', _('AWS (game servers on Amazon: EC2, GameLift)') ]
-];
-
-function proxyRulesDescription() {
-	return _('Default route is Direct. Added rules are proxied, with automatic priority:<br>1. Smaller lists (YouTube, Discord etc.)<br>2. <b>Russia Inside</b> (1000+ domains, itdoginfo) — the in-Russia must-have set (YouTube, Discord, Telegram, Meta…) routed through the proxy<br>3. <b>Re-filter</b> (60000+ domains + 25000+ IPs) — community blocklist of domains and IPs banned in Russia (Roskomnadzor)');
-}
-
 function prepareRuleGrid(grid) {
 	grid.addremove = true;
 	grid.sortable = true;
@@ -900,7 +861,6 @@ function prepareRuleGrid(grid) {
 }
 
 function buildProxyRulesTab(s) {
-	const dev = uci.get(CONFIG, 'config', 'update_channel') === 'dev';
 	const nodes = nodeChoices();
 	const nodeList = nodeChoices('grouped');
 	let o;
@@ -911,9 +871,7 @@ function buildProxyRulesTab(s) {
 	const ss = o.subsection;
 	prepareRuleGrid(ss);
 	ss.anonymous = true;
-	ss.description = dev
-		? _('Each service can use its own VPN node. An individual AI rule overrides its previous group, even when disabled.<br>Priority goes to AI, then other services, categories and hosting, Russia Inside, and finally Re:filter. Within each group, the first match wins. Other traffic goes direct.')
-		: proxyRulesDescription();
+	ss.description = _('Choose all AI services or a separate VPN node for each one. Individual rules override groups even when disabled. Enabled legacy groups keep their own node.<br>Individual AI services and the all-services rule take priority over general lists. Other traffic goes direct.');
 	ss.addbtntitle = _('New rule');
 	ss.modaltitle = function(sid) {
 		const source = stored(sid, 'source');
@@ -931,8 +889,7 @@ function buildProxyRulesTab(s) {
 	o = ss.option(RuleChoice, 'source', _('Source'));
 	/* The grid can appear before the new mode is saved. Include all sources
 	   even when loaded in global mode and keep new rows empty. */
-	const choices = dev ? Object.entries({ ...serviceCatalog.names, ...serviceCatalog.previous })
-		: RUSSIA_SOURCES.concat(SERVICE_SOURCES);
+	const choices = Object.entries({ ...serviceCatalog.names, ...serviceCatalog.previous });
 	setChoices(o, [ [ '', _('— not selected —') ], ...choices ]);
 	// A modal has its own map with just one row. Read edits in the original grid too.
 	const sourceField = o;
@@ -940,12 +897,10 @@ function buildProxyRulesTab(s) {
 		sid: rule['.name'], number: index + 1,
 		source: sourceField.formvalue(rule['.name']) ?? rule.source
 	}));
-	if (dev) {
-		const render = o.renderWidget;
-		o.renderWidget = function(...args) {
-			return serviceCatalog.arrange(render.apply(this, args), args[0], selectedSources);
-		};
-	}
+	const render = o.renderWidget;
+	o.renderWidget = function(...args) {
+		return serviceCatalog.arrange(render.apply(this, args), args[0], selectedSources);
+	};
 	o.rmempty = false;
 	o.editable = true;
 	o.validate = function(sid, value) {

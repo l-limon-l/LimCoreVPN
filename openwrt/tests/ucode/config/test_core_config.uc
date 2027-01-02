@@ -323,7 +323,8 @@ for (let source in [ 'Upper', 'a/b', '../x', 'a b', 'a\nb', 'é', '', null, 'a.b
 		'dev: every individual AI rule precedes GitHub and Twitter, preserving order within groups');
 	for (let slug in AI_SERVICES) {
 		eq(byTag(individual.route.rule_set, bySlug(slug)).url, base + 'ai/' + slug + '.srs', 'dev: AI URL for ' + slug);
-		eq(service('ai.' + slug, 'release'), null, 'release: no dev service ' + slug);
+		eq(service('ai.' + slug, 'release').sets[0].url, 'https://limcore.cc/updates/routing/ai/' + slug + '.srs',
+			'release: distinct AI URL for ' + slug);
 	}
 	eq(length(individual.route.rule_set), length(AI_SERVICES) + 4, 'dev: IP sets only for Claude and GitHub');
 	for (let source in [ 'ai.unknown', 'ai.', 'ai.Claude', 'ai.claude_ip', 'ai.claude/x', 'ai_claude', 'ai.claude\n' ])
@@ -352,7 +353,31 @@ for (let source in [ 'Upper', 'a/b', '../x', 'a b', 'a\nb', 'é', '', null, 'a.b
 		'lc-ru-spotify-ip', 'lc-ru-google_meet', 'lc-ru-russia-inside', 'lc-ru-refilter-domain', 'lc-ru-refilter-ip'
 	], 'stable: original cache tags and order');
 	for (let channel in [ 'release', 'beta', 'dev/', [ 'dev' ] ])
-		eq(config({ config: { main_node: 'a', update_channel: channel } }, [ ...entries, ...services ]), stable, 'only dev opts in');
+		eq(config({ config: { main_node: 'a', update_channel: channel } }, [ ...entries, ...services ]),
+			config({ config: { main_node: 'a' } }, [ ...entries, ...services ]), 'non-dev channels use the stable catalog');
+
+	for (let channel in [ 'release', 'dev' ]) {
+		const opts = { config: { main_node: 'a', update_channel: channel } };
+		const prefix = channel == 'dev' ? 'lc-dev-ru-ai_' : 'lc-ru-ai_';
+		const full = ru('all', 'ai.all', { node: 'b' });
+		const copilot = ru('ms', 'ai.microsoft_copilot', { node: 'c' });
+		const disabled = ru('skip', 'ai.claude', { enabled: '0' });
+		const complete = config(opts, [ full ]);
+		eq(length(complete.route.rule_set), 38, channel + ': all AI includes 37 services and Claude IP');
+		eq(routeOrder(complete), [ prefix + 'chatgpt' ], channel + ': one route for all AI');
+		const mixed = config(opts, [ ru('cloud', 'aws'), full, ai, disabled, copilot ]);
+		eq(length(mixed.route.rule_set), 38, channel + ': 36 AI domains plus AWS domains and IPs');
+		eq(slice(routeOrder(mixed), 0, 3), [ prefix + 'gemini', prefix + 'chatgpt', prefix + 'microsoft_copilot' ],
+			channel + ': all AI routes before hosting');
+		has(rules(mixed), { rule_set: [ prefix + 'chatgpt' ], action: 'route', outbound: 'lc-ru-ai-out' }, channel + ': old group owns ChatGPT');
+		has(rules(mixed), { rule_set: [ prefix + 'microsoft_copilot' ], action: 'route', outbound: 'lc-ru-ai.microsoft_copilot-out' },
+			channel + ': Copilot on separate node');
+		has(mixed.dns.rules, { rule_set: [ prefix + 'microsoft_copilot' ], action: 'route', server: 'lc-ru-ai.microsoft_copilot-dns' },
+			channel + ': Copilot DNS uses separate node');
+		eq(byTag(mixed.outbounds, 'lc-ru-ai.microsoft_copilot-out').server, 'c.example.com', channel + ': selected node survives');
+		eq(tags(config(opts, [ ai, disabled ]).route.rule_set), [ prefix + 'chatgpt' ], channel + ': disabled Claude leaves old group');
+		eq(config(opts, [ full, ...services ]), config(opts, services), channel + ': no empty all-AI route');
+	}
 }
 
 /* own ways */

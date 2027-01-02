@@ -144,7 +144,7 @@
     ]
   },
   "microsoft_copilot": {
-    "domain_suffix": ["copilot.microsoft.com"],
+    "domain_suffix": ["copilot.com", "copilot.ai", "copilot.microsoft.com", "copilot.cloud.microsoft"],
     "domain": ["edgeservices.bing.com", "sydney.bing.com"]
   },
   "designer": {

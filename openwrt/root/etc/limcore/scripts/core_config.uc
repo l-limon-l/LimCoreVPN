@@ -885,7 +885,7 @@ function addServices(c) {
 		if (!length(item.sets) || seen[item.source])
 			continue;
 		seen[item.source] = true;
-		push(found[serviceRank(item.source, channel)], { ...item, section: section, owner: owner });
+		push(found[serviceRank(item.source, channel, explicit)], { ...item, section: section, owner: owner });
 	}
 	for (let item in [ ...found[0], ...found[1], ...found[2], ...found[3], ...found[4] ]) {
 		let section = item.section, name = text(section.node), tag = `lc-ru-${item.source}-out`, way = null;
